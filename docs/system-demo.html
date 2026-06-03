@@ -142,6 +142,43 @@
   @media(max-width:720px){.glossary{grid-template-columns:1fr}}
   .glossary span{font-size:12.8px;color:var(--dim);line-height:1.5}
   .glossary b{color:var(--ink)}
+
+  /* ---- The Brain (company vision) ---- */
+  .hero{position:relative;border-radius:18px;padding:30px 26px;margin:0 0 18px;overflow:hidden;
+    background:radial-gradient(120% 140% at 80% -10%,rgba(232,121,196,.20),transparent 55%),
+               radial-gradient(120% 140% at 0% 120%,rgba(244,162,89,.16),transparent 55%),
+               linear-gradient(180deg,#171c27,#11151d);border:1px solid #2c3550}
+  .hero .eyebrow{font-size:12px;letter-spacing:1.4px;text-transform:uppercase;color:var(--human);font-weight:700;margin:0 0 8px}
+  .hero h2{font-size:27px;margin:0 0 10px;letter-spacing:-.4px}
+  .hero p{color:#c4cfdd;max-width:760px;margin:0;font-size:15px;line-height:1.65}
+  .hero .lede{font-size:16.5px;color:var(--ink)}
+  .rocket{display:flex;gap:14px;align-items:flex-start;margin:18px 0 0;padding:15px 17px;
+    background:rgba(255,255,255,.04);border:1px solid #33405c;border-radius:13px}
+  .rocket .ic{font-size:26px;line-height:1.2;flex:0 0 auto}
+  .rocket .tx{font-size:14.5px;line-height:1.6;color:#d4dce8}
+  .rocket .tx b{color:var(--traktor)}
+  .brainmap{display:grid;grid-template-columns:1fr;gap:14px;margin:0 0 16px}
+  .center{display:flex;flex-direction:column;align-items:center;text-align:center;
+    border:1px solid var(--human);border-radius:16px;padding:20px;
+    background:radial-gradient(90% 120% at 50% 0%,rgba(232,121,196,.14),transparent 60%),var(--panel2)}
+  .center .big{font-size:19px;font-weight:700;display:flex;align-items:center;gap:9px}
+  .center .big .dot{width:11px;height:11px;background:var(--human)}
+  .center .role{color:var(--dim);font-size:13.5px;margin-top:5px;max-width:520px}
+  .feeds{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+  @media(max-width:820px){.feeds{grid-template-columns:repeat(2,1fr)}}
+  .feed{background:var(--panel2);border:1px solid var(--line);border-top:2px solid var(--human);
+    border-radius:11px;padding:13px 12px;text-align:center}
+  .feed .fn{font-size:13px;font-weight:700;color:var(--ink)}
+  .feed .fd{font-size:11px;color:var(--faint);margin-top:5px;line-height:1.45}
+  .uses{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  @media(max-width:820px){.uses{grid-template-columns:1fr}}
+  .use{background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:14px}
+  .use b{color:var(--peasant)} .use .s{color:var(--dim);font-size:13px;display:block;margin-top:3px}
+  .loop{text-align:center;color:var(--faint);font-size:12.5px;margin:4px 0;letter-spacing:.3px}
+  .vrow{display:flex;gap:12px;flex-wrap:wrap}
+  .vrow .vcard{flex:1;min-width:220px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:15px}
+  .vrow .vcard h4{margin:0 0 6px;font-size:14px}
+  .vrow .vcard p{margin:0;color:var(--dim);font-size:13px;line-height:1.55}
 </style>
 </head>
 <body>
@@ -399,65 +436,66 @@
   <p class="note">Prefer Agent Teams for short in-session bursts. Prefer the Traktor hub for work spanning days, needing an audit trail, true worktree isolation, a shared database, or phone-driven supervision over time. They compose: a Peasant can use Agent Teams inside its own worktree.</p>
 </section>
 
-<!-- ===================== SCENE: BRAIN & FUTURE ===================== -->
+<!-- ===================== SCENE: THE BRAIN (company vision) ===================== -->
 <section class="scene" data-scene="brain">
-  <h2>The Brain — and where this is heading</h2>
-  <p class="sub">Traktor organizes <em>who does what</em>. The <b>Brain</b> is a separate thing: it holds <em>what the project knows</em>. Two systems side by side — one runs the workers, one remembers everything. This is the full picture, plus the next step.</p>
-
-  <div class="panel">
-    <h3 style="margin-top:0">Two systems, side by side</h3>
-    <div class="grid2">
-      <div class="node traktor" style="background:var(--panel2)">
-        <div class="t"><span class="dot"></span> Traktor + workers <span class="tag t">does the work</span></div>
-        <div class="d">The orchestrator and its worker sessions (from the "Three levels" tab). They write code, in parallel, each in its own sandbox.</div>
-      </div>
-      <div class="node" style="border-color:var(--human);background:var(--panel2)">
-        <div class="t"><span class="dot" style="background:var(--human)"></span> The Brain <span class="tag" style="background:rgba(232,121,196,.16);color:var(--human)">remembers the work</span></div>
-        <div class="d">A separate library of plain-text notes (Obsidian / <span class="pill">.md</span> files, kept on GitHub): the project's domain knowledge, feature specs, decisions, requirements. One trusted place for "what we agreed and why."</div>
-      </div>
+  <div class="hero">
+    <div class="eyebrow">The vision</div>
+    <h2>The Brain — and Where This is Heading</h2>
+    <p class="lede">Everything so far is the engine room. <b>This</b> is what it's for: an <b>AI-first company</b> built around one living center — the <b>Brain</b> — that knows the whole project, and turns that knowledge into shipped product.</p>
+    <div class="rocket">
+      <div class="ic" aria-hidden="true">↗</div>
+      <div class="tx">What we're holding is <b>a driver's licence for a rocket.</b> You can use it to nip to the shop for bread — or you can go a great deal further. We intend to go further. The capability in our hands is not to be squandered; this gets done properly.</div>
     </div>
-    <p class="note">Plain words: the Brain is the project's long-term memory. People and agents both read from it and add to it, so nobody re-decides things that were already settled.</p>
   </div>
 
   <div class="panel">
-    <h3 style="margin-top:0">How they connect — three links</h3>
+    <h3 style="margin-top:0">The Brain is the center of the company</h3>
+    <p style="color:var(--dim);margin:0 0 16px;font-size:14px">Not a wiki on the side — the hub of how we operate. We feed it, in a <b>structured</b> way, with every kind of input we have about a project. It comes to know everything that's going on, so every decision downstream is made from the full picture.</p>
+    <div class="brainmap">
+      <div class="center">
+        <div class="big"><span class="dot"></span> THE BRAIN</div>
+        <div class="role">One structured, living knowledge base — on GitHub, in plain Obsidian notes. The single place that holds the truth of the project across every angle.</div>
+      </div>
+      <div class="loop">↑ fed by structured inputs from every angle ↑</div>
+      <div class="feeds">
+        <div class="feed"><div class="fn">Technical</div><div class="fd">backend &amp; system state — how it's actually built</div></div>
+        <div class="feed"><div class="fn">Business</div><div class="fd">the commercial context &amp; goals behind the work</div></div>
+        <div class="feed"><div class="fn">Product</div><div class="fd">requirements — what the thing must do</div></div>
+        <div class="feed"><div class="fn">Design</div><div class="fd">how it looks &amp; feels — Android, iOS, or both</div></div>
+        <div class="feed"><div class="fn">User view</div><div class="fd">the whole project seen through real users' eyes</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h3 style="margin-top:0">Knowledge in → product out</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Once the Brain holds it, we don't just store it — we <b>use</b> it. Every input becomes fuel for the next thing we ship.</p>
+    <div class="uses">
+      <div class="use"><b>1 · Spec new features</b><span class="s">Draw on what's already known — domain, decisions, user needs — to define the next feature precisely, not from a blank page.</span></div>
+      <div class="use"><b>2 · Build the roadmap</b><span class="s">Sequence those features into a plan that reflects the real business and technical picture, not guesswork.</span></div>
+      <div class="use"><b>3 · Ship it</b><span class="s">Hand the structured plan to the Traktor; it splits the work across parallel workers and builds it. Then the result flows back into the Brain.</span></div>
+    </div>
+    <div class="loop" style="margin-top:14px">…and what ships becomes new knowledge — the loop tightens with every cycle.</div>
+  </div>
+
+  <div class="panel">
+    <h3 style="margin-top:0">How a conversation becomes shipped software</h3>
     <div class="flow">
-      <div class="step"><div class="n" style="color:var(--human)">1</div><div class="b"><b>Every agent reads &amp; writes the Brain</b><span>Before working, a Traktor or worker pulls the relevant notes (domain rules, the feature spec, past decisions) so it builds the right thing. As it learns or decides something, it writes that back. The Brain is the shared memory behind the whole orchestra — not a per-session scratchpad that vanishes when the session ends.</span></div></div>
-      <div class="step"><div class="n" style="color:var(--human)">2</div><div class="b"><b>We feed the Brain from our meetings</b><span>Planning calls and brainstorms are auto-transcribed by the meeting note-taker. We then ask an agent to turn each transcript into a clean decisions / how-to document and file it in the Brain. So a conversation becomes durable, searchable project knowledge — automatically, not by hand.</span></div></div>
-      <div class="step"><div class="n" style="color:var(--human)">3</div><div class="b"><b>The Brain feeds the Traktor's plan</b><span>The Brain holds our goals and guidelines. The Traktor hands back a fill-in template (the "plan contract") that turns those goals into clearly separated tasks the workers can pick up in parallel. Goals in → splittable plan out → workers go. A loop, not a one-way street.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--human)">1</div><div class="b"><b>We talk — and it's captured</b><span>Planning calls and brainstorms are auto-transcribed. Nothing said is lost.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--human)">2</div><div class="b"><b>An assistant distils it into the Brain</b><span>The transcript becomes a clean decisions / spec document, filed where it belongs. The conversation turns into durable, searchable knowledge — automatically.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--human)">3</div><div class="b"><b>The Brain shapes the plan</b><span>That knowledge feeds a feature spec and a roadmap entry, then a clean, splittable plan.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--human)">4</div><div class="b"><b>The Traktor builds it</b><span>Parallel workers execute the plan, grounded in the same Brain — so what gets built is what we actually meant.</span></div></div>
     </div>
   </div>
 
   <div class="panel">
-    <h3 style="margin-top:0">The whole picture</h3>
-    <div class="row">
-      <div class="node" style="border-color:var(--human);max-width:300px"><div class="t"><span class="dot" style="background:var(--human)"></span> The Brain (knowledge)</div><div class="d">specs · decisions · domain · requirements — on GitHub</div></div>
+    <h3 style="margin-top:0">Why it matters</h3>
+    <div class="vrow">
+      <div class="vcard"><h4 style="color:var(--human)">An AI-first company, for real</h4><p>Not "we use AI sometimes." The Brain is the operating center; AI reads it, plans from it, builds against it, and writes back to it. The company compounds its own knowledge.</p></div>
+      <div class="vcard"><h4 style="color:var(--peasant)">For builders</h4><p>Every agent starts fully informed. Work spans days without losing context. Specs, decisions and code stay in one truth — no drift, no re-litigating settled calls.</p></div>
+      <div class="vcard"><h4 style="color:var(--traktor)">For everyone else</h4><p>Your meetings turn themselves into the product's living handbook. Ideas don't evaporate. The whole team — human and machine — moves from the same, current understanding of what we're building and why.</p></div>
     </div>
-    <div class="arrow">↑ feed from meeting transcripts &nbsp;·&nbsp; read/write by every agent &nbsp;·&nbsp; goals → plan template ↓</div>
-    <div class="row">
-      <div class="node traktor" style="max-width:300px"><div class="t"><span class="dot"></span> Traktor (orchestrator)</div><div class="d">plans · splits · launches · keeps it all in sync</div></div>
-    </div>
-    <div class="arrow">↓ launches &amp; coordinates ↓</div>
-    <div class="row">
-      <div class="node peasant"><div class="t"><span class="dot"></span> worker m1</div><div class="d">↕ Brain</div></div>
-      <div class="node peasant"><div class="t"><span class="dot"></span> worker m2</div><div class="d">↕ Brain</div></div>
-      <div class="node peasant"><div class="t"><span class="dot"></span> worker m3</div><div class="d">↕ Brain</div></div>
-    </div>
-    <p class="note">Each worker line "↕ Brain" means: that worker reads from and writes to the shared knowledge as it goes. The Brain sits above all of it as the common memory.</p>
-  </div>
-
-  <div class="panel">
-    <h3 style="margin-top:0">Why this matters — the value</h3>
-    <div class="grid2">
-      <div>
-        <p style="margin:0 0 6px"><b style="color:var(--peasant)">For builders</b></p>
-        <p style="color:var(--dim);font-size:13.5px;margin:0">Parallel agents that don't collide, never lose context across days or restarts, and stay grounded in one spec instead of drifting. The knowledge layer means a fresh worker is instantly as informed as the last one.</p>
-      </div>
-      <div>
-        <p style="margin:0 0 6px"><b style="color:var(--human)">For everyone else</b></p>
-        <p style="color:var(--dim);font-size:13.5px;margin:0">Your meetings turn themselves into a living handbook of the product. Decisions stop getting lost. The team — human and AI — always works from the same, current understanding of what we're building and why.</p>
-      </div>
-    </div>
+    <p class="note">This is the part we don't take lightly. The orchestration is the rocket; the Brain is knowing where to point it. Together: we can go a lot further than the shop.</p>
   </div>
 </section>
 
@@ -473,7 +511,7 @@ const scenes = [
   ["planning","Planning handoff"],
   ["compare","Capability map"],
   ["ecosystem","Ecosystem"],
-  ["brain","The Brain & what's next"],
+  ["brain","The Brain"],
 ];
 const tabs = document.getElementById('tabs');
 scenes.forEach(([id,label],i)=>{
