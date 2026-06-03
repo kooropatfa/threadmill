@@ -82,6 +82,28 @@
   .decision .opt b{color:var(--traktor)}
   .kbd{font-family:ui-monospace,monospace;background:#0b0e13;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 6px;font-size:12px}
 
+  /* ---- intro overlay ---- */
+  .intro{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;
+    padding:30px;background:
+      radial-gradient(120% 90% at 50% 0%,rgba(244,162,89,.10),transparent 60%),
+      radial-gradient(100% 80% at 50% 120%,rgba(43,182,166,.10),transparent 60%),
+      #0a0c10;
+    transition:opacity .7s ease;}
+  .intro.gone{opacity:0;pointer-events:none}
+  .introInner{max-width:680px;text-align:center;animation:rise .8s ease both}
+  @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+  .introEyebrow{font-size:12px;letter-spacing:2.2px;text-transform:uppercase;color:var(--faint);margin:0 0 22px}
+  .introBody p{font-size:18px;line-height:1.7;color:#c7d2df;margin:0 0 18px}
+  .introBody p b{color:var(--ink)}
+  .introPunch{font-size:23px!important;font-weight:700;color:var(--traktor)!important;
+    letter-spacing:-.2px;margin-top:26px!important}
+  .introCta{font-size:17px!important;font-weight:600;color:var(--ink)!important;margin-top:18px!important}
+  .introBtn{margin-top:30px;background:var(--traktor);color:#1a1205;border:0;
+    font-size:15px;font-weight:700;padding:12px 30px;border-radius:999px;cursor:pointer;
+    letter-spacing:.3px;transition:.18s ease;box-shadow:0 6px 24px rgba(244,162,89,.25)}
+  .introBtn:hover{transform:translateY(-1px);box-shadow:0 9px 30px rgba(244,162,89,.35)}
+  body.locked{overflow:hidden}
+
   /* ---- interface mockup ---- */
   .mock{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#0b0e13;box-shadow:0 8px 30px rgba(0,0,0,.35)}
   .mock .bar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:#10151d;border-bottom:1px solid var(--line)}
@@ -185,6 +207,21 @@
 </style>
 </head>
 <body>
+
+<!-- ===================== INTRO OVERLAY ===================== -->
+<div class="intro" id="intro">
+  <div class="introInner">
+    <p class="introEyebrow">Heads up</p>
+    <div class="introBody">
+      <p>Once, people worked the fields by hand. Then the machines came — same work, a fraction of the time — and hand labour didn't lose on principle, it just got left behind. Slower, costlier, outmatched.</p>
+      <p>Now it's <b>intellectual work's</b> turn.</p>
+      <p class="introPunch">The Traktor is coming.</p>
+      <p class="introCta">So jump on — let's ride it.</p>
+    </div>
+    <button class="introBtn" id="introBtn">Let's go — it's moving &rarr;</button>
+  </div>
+</div>
+
 <div class="wrap">
 <header>
   <h1><b>Traktor</b> — running many AI coding assistants at once, without chaos</h1>
@@ -198,6 +235,25 @@
 </header>
 
 <div class="tabs" id="tabs"></div>
+
+<!-- ===================== SCENE: START ===================== -->
+<section class="scene" data-scene="start">
+  <div class="hero">
+    <div class="eyebrow">What you're looking at</div>
+    <h2>Traktor — many AI coding assistants, working as one team</h2>
+    <p class="lede">The fields got mechanized. Now it's our turn. <b>Traktor</b> is how we put that to work: one assistant in charge plans the job and runs a whole team of worker assistants at the same time — each in its own sealed-off copy of the project, all coordinating through shared files so nothing collides and nothing is lost.</p>
+  </div>
+  <div class="panel">
+    <h3 style="margin-top:0">How to read this</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Nine tabs, left to right, build the picture from the ground up. You can click around freely, but in order they tell the whole story:</p>
+    <div class="uses">
+      <div class="use"><b>The machinery</b><span class="s">Tabs 1–6: who runs whom, how the boss sizes up a job, how workers are launched, tracked, and recovered if one dies.</span></div>
+      <div class="use"><b>Where it sits</b><span class="s">Tabs 7–8: how this compares to other tools, and how it fits with what you might already use — it adds to them, doesn't fight them.</span></div>
+      <div class="use"><b>The point of it all</b><span class="s">The final tab, <span style="color:var(--brain)">The Brain</span>: the company this is really for, and where we're taking it.</span></div>
+    </div>
+    <p class="note">Plain-language throughout, with the deeper technical detail kept in the footnotes. Built to make sense whether or not you write code.</p>
+  </div>
+</section>
 
 <!-- ===================== SCENE: LAYERS ===================== -->
 <section class="scene" data-scene="layers">
@@ -509,6 +565,7 @@
 
 <script>
 const scenes = [
+  ["start","Start"],
   ["layers","Three levels"],
   ["classify","Classify request"],
   ["modes","Launch modes"],
@@ -535,7 +592,7 @@ function setMode(m){
   document.querySelectorAll('.modePanel').forEach(p=>p.classList.toggle('on',p.dataset.mode===m));
 }
 setMode('manual');
-document.querySelector('.scene[data-scene="layers"]').classList.add('on');
+show('start');
 
 // rail: clicking an agent selects it (visual only — illustrates manual navigation)
 document.addEventListener('click',e=>{
@@ -543,6 +600,17 @@ document.addEventListener('click',e=>{
   a.closest('.rail').querySelectorAll('.agent').forEach(x=>x.classList.remove('sel'));
   a.classList.add('sel');
 });
+
+// intro overlay: lock scroll until dismissed, then reveal the presentation
+document.body.classList.add('locked');
+function enter(){
+  const i=document.getElementById('intro');
+  i.classList.add('gone');
+  document.body.classList.remove('locked');
+  setTimeout(()=>{ i.style.display='none'; },750);
+}
+document.getElementById('introBtn').addEventListener('click',enter);
+document.getElementById('intro').addEventListener('click',e=>{ if(e.target.id==='intro') enter(); });
 </script>
 </body>
 </html>
