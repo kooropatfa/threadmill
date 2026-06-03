@@ -81,6 +81,62 @@
   .decision .opt{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:8px 0;background:var(--panel2)}
   .decision .opt b{color:var(--traktor)}
   .kbd{font-family:ui-monospace,monospace;background:#0b0e13;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 6px;font-size:12px}
+
+  /* ---- interface mockup ---- */
+  .mock{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#0b0e13;box-shadow:0 8px 30px rgba(0,0,0,.35)}
+  .mock .bar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:#10151d;border-bottom:1px solid var(--line)}
+  .mock .bar .dots{display:flex;gap:6px}
+  .mock .bar .dots i{width:11px;height:11px;border-radius:50%;display:block}
+  .mock .bar .dots i:nth-child(1){background:#f06d6d}.mock .bar .dots i:nth-child(2){background:#f0c54a}.mock .bar .dots i:nth-child(3){background:#5ad19a}
+  .mock .bar .title{font-family:ui-monospace,monospace;font-size:12px;color:var(--dim);margin-left:6px}
+  .mock .bar .title b{color:var(--peasant)}
+  .screen{display:grid;grid-template-columns:1fr 232px;min-height:430px}
+  @media(max-width:720px){.screen{grid-template-columns:1fr}.rail{display:none!important}}
+  .main{padding:14px 16px;display:flex;flex-direction:column;gap:10px;border-right:1px solid var(--line);min-width:0}
+  .main .who{font-family:ui-monospace,monospace;font-size:11px;color:var(--faint);text-transform:uppercase;letter-spacing:.5px;display:flex;justify-content:space-between;align-items:center}
+  .main .who .conn{color:var(--ok)}
+  .chat{display:flex;flex-direction:column;gap:8px;flex:1;overflow:auto}
+  .bub{max-width:84%;padding:8px 11px;border-radius:12px;font-size:13px;line-height:1.5}
+  .bub.you{align-self:flex-end;background:#1f2a3a;border:1px solid #2c3a4f}
+  .bub.ag{align-self:flex-start;background:var(--panel2);border:1px solid var(--line)}
+  .bub .lbl{font-family:ui-monospace,monospace;font-size:10.5px;color:var(--faint);margin-bottom:3px}
+  .bub.ag.viahub{border-style:dashed;border-color:var(--traktor)}
+  .bub.ag.viahub .lbl{color:var(--traktor)}
+  .composer{display:flex;gap:8px;align-items:center;border-top:1px solid var(--line);padding-top:10px;margin-top:2px}
+  .composer .inp{flex:1;background:#10151d;border:1px solid var(--line);border-radius:9px;padding:8px 11px;color:var(--faint);font-size:13px}
+  .composer .send{background:var(--peasant);color:#04121d;border-radius:9px;padding:8px 13px;font-size:12.5px;font-weight:700}
+  .composer.locked .inp{color:var(--faint);font-style:italic}
+  .composer.locked .send{background:var(--line);color:var(--faint)}
+  /* right rail = all parallel agents */
+  .rail{background:#0d1219;display:flex;flex-direction:column}
+  .rail .rh{padding:10px 12px;font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--dim);border-bottom:1px solid var(--line);display:flex;justify-content:space-between}
+  .rail .rh .cnt{color:var(--faint)}
+  .agent{display:flex;gap:9px;align-items:flex-start;padding:9px 12px;border-bottom:1px solid var(--line);cursor:pointer;transition:.12s}
+  .agent:hover{background:#11171f}
+  .agent.sel{background:#141d2a;box-shadow:inset 3px 0 0 var(--peasant)}
+  .agent .st{flex:0 0 9px;height:9px;border-radius:50%;margin-top:5px}
+  .st.work{background:var(--ok);box-shadow:0 0 0 3px rgba(90,209,154,.16)}
+  .st.wait{background:var(--warn);box-shadow:0 0 0 3px rgba(240,197,74,.16)}
+  .st.need{background:var(--bad);box-shadow:0 0 0 3px rgba(240,109,109,.16);animation:pulse 1.4s infinite}
+  .st.done{background:var(--peasant)}
+  .st.idle{background:var(--faint)}
+  @keyframes pulse{0%,100%{box-shadow:0 0 0 3px rgba(240,109,109,.16)}50%{box-shadow:0 0 0 6px rgba(240,109,109,.05)}}
+  .agent .meta{min-width:0;flex:1}
+  .agent .meta .id{font-family:ui-monospace,monospace;font-size:12.5px;color:var(--ink);display:flex;gap:6px;align-items:center}
+  .agent .meta .id .lock{font-size:10px;color:var(--faint)}
+  .agent .meta .ln{font-size:11.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .agent .meta .stt{font-size:10.5px;font-family:ui-monospace,monospace;margin-top:2px}
+  .stt.work{color:var(--ok)}.stt.wait{color:var(--warn)}.stt.need{color:var(--bad)}.stt.done{color:var(--peasant)}.stt.idle{color:var(--faint)}
+  .railnote{padding:10px 12px;font-size:11px;color:var(--faint);line-height:1.5;border-top:1px solid var(--line)}
+  .connbar{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+  .connbar .c{font-size:10.5px;font-family:ui-monospace,monospace;border:1px solid var(--line);border-radius:6px;padding:2px 6px;color:var(--dim)}
+  .connbar .c.on{border-color:var(--ok);color:var(--ok)}
+  .connbar .c.off{opacity:.45;text-decoration:line-through}
+  .caption{font-size:12.5px;color:var(--dim);margin:10px 2px 0}
+  .caption b{color:var(--ink)}
+  .mockbanner{background:rgba(240,197,74,.1);border:1px solid var(--warn);border-radius:10px;
+    padding:10px 13px;font-size:12.5px;color:#e8d28a;margin:0 0 14px;line-height:1.5}
+  .mockbanner b{color:var(--warn)}
 </style>
 </head>
 <body>
@@ -141,53 +197,99 @@
 <!-- ===================== SCENE: MODES ===================== -->
 <section class="scene" data-scene="modes">
   <h2>Two launch modes — chosen per run, no default</h2>
-  <p class="sub">The Traktor asks which mode at the start of a wave. It's a choice about <em>this</em> session, not a project setting.</p>
+  <p class="sub">The Traktor asks which mode at the start of a wave. It's a choice about <em>this</em> session, not a project setting. <b>Manual</b> = the user queues the Claudes; <b>Auto</b> = Claude (the Traktor) queues them.</p>
+  <div class="mockbanner">Proposed mockup — illustrates the <b>logic</b> of Manual vs Auto mode, not a shipping interface. Today the real surface is CLI + hub JSON + push notifications. A web UI like this is a later step.</div>
   <div class="toggle">
-    <button data-mode="A" class="on" onclick="setMode('A')">Mode A · manual</button>
-    <button data-mode="B" onclick="setMode('B')">Mode B · autonomous</button>
+    <button data-mode="manual" class="on" onclick="setMode('manual')">Manual · user queues</button>
+    <button data-mode="auto" onclick="setMode('auto')">Auto · Claude queues</button>
   </div>
 
-  <div class="modePanel on" data-mode="A">
-    <div class="grid2">
-      <div class="panel">
-        <h3 style="margin-top:0">You open the terminals</h3>
-        <p style="color:var(--dim);font-size:13.5px">The Traktor prints exact paste-commands; you launch each Peasant yourself.</p>
-        <div class="mono pill" style="display:block;white-space:pre-wrap;padding:10px;line-height:1.7">cd ../proj-worktrees/m3-rozmowa-z-ai &amp;&amp; claude
-# then: "load multi-agent-hub, run Phase 0, you are m3"</div>
+  <!-- ===== MANUAL MODE MOCKUP ===== -->
+  <div class="modePanel on" data-mode="manual">
+    <div class="mock">
+      <div class="bar">
+        <div class="dots"><i></i><i></i><i></i></div>
+        <div class="title">direct connection → <b>m3-rozmowa-z-ai</b> · its own session, its own remote-control</div>
       </div>
-      <div class="panel">
-        <h3 style="margin-top:0">What you get / give up</h3>
-        <table>
-          <tr><td>Each Peasant is a full session</td><td><span class="y">✓</span></td></tr>
-          <tr><td>Own mobile remote-control per Peasant</td><td><span class="y">✓ talk to each from phone</span></td></tr>
-          <tr><td>Traktor can restart a dead Peasant</td><td><span class="n">✗ it's your process → escalates</span></td></tr>
-          <tr><td>Your effort</td><td><span class="m">open N windows</span></td></tr>
-        </table>
+      <div class="screen">
+        <div class="main">
+          <div class="who">
+            <span>talking to <b style="color:var(--peasant)">m3</b> directly — not through the Traktor</span>
+            <span class="conn">● connected</span>
+          </div>
+          <div class="chat">
+            <div class="bub ag"><div class="lbl">m3 · [m3][chat-api] working</div>Streaming endpoint is up. Now wiring the jajka HUD counter to the live token usage.</div>
+            <div class="bub you"><div class="lbl">you · direct</div>Use the cost-cap layer for the counter, don't read tokens raw.</div>
+            <div class="bub ag"><div class="lbl">m3 · direct reply</div>Got it — subscribing to the cap layer's per-request event instead.</div>
+            <div class="bub ag viahub"><div class="lbl">▤ via hub · thread m3↔m2</div>m2 answered my event-bus question: subscribe via <code>lib/game/events</code>.</div>
+          </div>
+          <div class="composer">
+            <div class="inp">Message m3 directly…</div>
+            <div class="send">Send ↵</div>
+          </div>
+          <div class="connbar">
+            <span class="c on">terminal window</span>
+            <span class="c on">mobile remote-control</span>
+            <span class="c on">via Traktor (hub)</span>
+            <span style="font-size:11px;color:var(--faint);align-self:center">three ways into m3 — pick any</span>
+          </div>
+        </div>
+        <aside class="rail">
+          <div class="rh"><span>Parallel agents</span><span class="cnt">6 live</span></div>
+          <div class="agent sel"><span class="st work"></span><div class="meta"><div class="id">m3 <span class="lock">⌁ open</span></div><div class="ln">[m3][chat-api]</div><div class="stt work">working</div></div></div>
+          <div class="agent"><span class="st need"></span><div class="meta"><div class="id">m8</div><div class="ln">[m8][p24-webhook]</div><div class="stt need">⏸ needs input</div></div></div>
+          <div class="agent"><span class="st wait"></span><div class="meta"><div class="id">m4</div><div class="ln">[m4][generator]</div><div class="stt wait">waiting_for_agent → m2</div></div></div>
+          <div class="agent"><span class="st work"></span><div class="meta"><div class="id">m2</div><div class="ln">[m2][pixi-render]</div><div class="stt work">working</div></div></div>
+          <div class="agent"><span class="st done"></span><div class="meta"><div class="id">m1</div><div class="ln">[m1][app-shell]</div><div class="stt done">✓ done · PR #1</div></div></div>
+          <div class="agent"><span class="st wait"></span><div class="meta"><div class="id">m5 <span class="lock">⌁ lock</span></div><div class="ln">[m5][catalog]</div><div class="stt wait">blocked_on_lock</div></div></div>
+          <div class="railnote">Click any agent to open <b>its</b> window/phone session. The rail is your manual navigator — every parallel Peasant, live status, always on the right.</div>
+        </aside>
       </div>
     </div>
+    <p class="caption"><b>Manual Mode — you queued them, you can reach each one.</b> The right rail lists every Peasant you launched, with live status (working / needs-input / waiting / done / lock). Selecting one opens its session — you talk to it <b>directly</b> (terminal or phone), and you <em>also</em> see what reaches it through the hub. Pulsing red = a Peasant raised an attention signal and wants you.</p>
   </div>
 
-  <div class="modePanel" data-mode="B">
-    <div class="grid2">
-      <div class="panel">
-        <h3 style="margin-top:0">The Traktor launches them</h3>
-        <p style="color:var(--dim);font-size:13.5px">Background sessions via the Agent tool (<code>run_in_background</code>, <code>isolation: worktree</code>). The Traktor owns them.</p>
-        <div class="mono pill" style="display:block;white-space:pre-wrap;padding:10px;line-height:1.7">Agent(run_in_background, isolation:"worktree")
-→ TaskList / TaskOutput to watch
-→ TaskStop + re-dispatch if hung</div>
+  <!-- ===== AUTO MODE MOCKUP ===== -->
+  <div class="modePanel" data-mode="auto">
+    <div class="mock">
+      <div class="bar">
+        <div class="dots"><i></i><i></i><i></i></div>
+        <div class="title">you are connected to <b>the Traktor</b> only · Peasants run as its background tasks</div>
       </div>
-      <div class="panel">
-        <h3 style="margin-top:0">What you get / give up</h3>
-        <table>
-          <tr><td>Each Peasant is a background task</td><td><span class="m">owned by Traktor</span></td></tr>
-          <tr><td>Own mobile remote-control per Peasant</td><td><span class="n">✗ you see only the Traktor on phone</span></td></tr>
-          <tr><td>Talk to a Peasant directly</td><td><span class="n">✗ hub threads only</span></td></tr>
-          <tr><td>Traktor can restart a dead Peasant</td><td><span class="y">✓ TaskStop + re-dispatch</span></td></tr>
-          <tr><td>Your effort</td><td><span class="y">zero — fire and forget</span></td></tr>
-        </table>
+      <div class="screen">
+        <div class="main">
+          <div class="who">
+            <span>talking to <b style="color:var(--traktor)">the Traktor</b> — it relays to Peasants</span>
+            <span style="color:var(--faint)">● Peasants: no direct line</span>
+          </div>
+          <div class="chat">
+            <div class="bub ag" style="border-color:var(--traktor)"><div class="lbl" style="color:var(--traktor)">Traktor</div>Wave 2 launched: m2, m4, m5 running in background. m8 just raised <b>needs-input</b>.</div>
+            <div class="bub you"><div class="lbl">you → Traktor</div>Tell m8 to use BLIK first, card later.</div>
+            <div class="bub ag" style="border-color:var(--traktor)"><div class="lbl" style="color:var(--traktor)">Traktor → hub thread → m8</div>Relayed via hub. m8 picked it up, status back to <b>working</b>.</div>
+            <div class="bub ag viahub"><div class="lbl">▤ the only channel to a Peasant = the hub</div>You never type into m8 directly in this mode. The Traktor writes the thread; m8 reads it on its next beat.</div>
+          </div>
+          <div class="composer locked">
+            <div class="inp">Message the Traktor… (Peasants reachable only via hub relay)</div>
+            <div class="send">Send ↵</div>
+          </div>
+          <div class="connbar">
+            <span class="c off">terminal window</span>
+            <span class="c off">mobile per-Peasant</span>
+            <span class="c on">via Traktor (hub) — only way in</span>
+          </div>
+        </div>
+        <aside class="rail">
+          <div class="rh"><span>Background tasks</span><span class="cnt">TaskList · 4 running</span></div>
+          <div class="agent"><span class="st work"></span><div class="meta"><div class="id">m2 <span class="lock">bg</span></div><div class="ln">[m2][pixi-render]</div><div class="stt work">working · 2m ago</div></div></div>
+          <div class="agent"><span class="st need"></span><div class="meta"><div class="id">m8 <span class="lock">bg</span></div><div class="ln">[m8][p24-webhook]</div><div class="stt need">⏸ needs input</div></div></div>
+          <div class="agent"><span class="st wait"></span><div class="meta"><div class="id">m4 <span class="lock">bg</span></div><div class="ln">[m4][generator]</div><div class="stt wait">waiting → m2</div></div></div>
+          <div class="agent"><span class="st work"></span><div class="meta"><div class="id">m5 <span class="lock">bg</span></div><div class="ln">[m5][catalog]</div><div class="stt work">working · 40s ago</div></div></div>
+          <div class="railnote">Same rail, but these are the Traktor's <b>background tasks</b> (TaskList). You watch status and read output — clicking shows <code>TaskOutput</code>, not a chat box. No direct line in. Hung one? Traktor does <code>TaskStop</code> + restart.</div>
+        </aside>
       </div>
     </div>
-    <p class="note">Verified harness limit: a background session does not get its own mobile remote-control endpoint — direct phone-to-Peasant chat requires Mode A.</p>
+    <p class="caption"><b>Auto Mode — fire &amp; forget, hub-only contact.</b> You still see the full list of working agents and their live status on the right — but it's the Traktor's task list, read-only. To steer a Peasant you tell the <b>Traktor</b>, which relays through a hub thread. The trade: zero launching effort and auto-restart of dead Peasants, at the cost of no direct phone-to-Peasant chat.</p>
+    <p class="note">Verified harness limit: a background session does not get its own mobile remote-control endpoint — direct phone-to-Peasant chat requires Manual Mode.</p>
   </div>
 </section>
 
@@ -198,7 +300,7 @@
   <div class="grid2">
     <div class="panel">
       <h3 style="margin-top:0">Channels</h3>
-      <div class="ch"><div class="ico">▦</div><div><b>Tab title</b> <span style="color:var(--faint)">(Mode A, continuous)</span><br><span style="color:var(--dim);font-size:13px">OSC escape. Prefixes <span class="kbd">⏸</span> needs-input <span class="kbd">❌</span> failed <span class="kbd">✓</span> done.</span></div></div>
+      <div class="ch"><div class="ico">▦</div><div><b>Tab title</b> <span style="color:var(--faint)">(Manual Mode, continuous)</span><br><span style="color:var(--dim);font-size:13px">OSC escape. Prefixes <span class="kbd">⏸</span> needs-input <span class="kbd">❌</span> failed <span class="kbd">✓</span> done.</span></div></div>
       <div class="ch"><div class="ico">▤</div><div><b>Hub <code>agents/&lt;id&gt;.json</code></b> <span style="color:var(--faint)">(both modes)</span><br><span style="color:var(--dim);font-size:13px">Authoritative orchestra state the Traktor reads.</span></div></div>
       <div class="ch"><div class="ico">▲</div><div><b>PushNotification</b> <span style="color:var(--faint)">(both modes)</span><br><span style="color:var(--dim);font-size:13px">Phone. ONLY needs-input / blocked / done. Never routine progress.</span></div></div>
     </div>
@@ -227,9 +329,9 @@
   <p class="sub">Detection: 3 missed heartbeats (~10 min) not covered by <code>quiet_until</code> → presumed dead. The response depends on the mode.</p>
   <div class="panel flow">
     <div class="step"><div class="n">1</div><div class="b"><b>Detect</b><span>Heartbeat mtime stale &gt;10 min, no <code>quiet_until</code>, hub status unchanged. (Or: a thread the Peasant should answer is past its window.)</span></div></div>
-    <div class="step"><div class="n">2</div><div class="b"><b>Mode B → auto-restart once</b><span><code>TaskStop</code> + re-dispatch the same brief, same worktree/branch. Logged to <code>human-escalations/</code>. The restarted Peasant re-runs Phase 0 and resumes from its branch + hub state — nothing lost, because work lives in commits, not session memory.</span></div></div>
-    <div class="step"><div class="n">2′</div><div class="b"><b>Mode A → escalate immediately</b><span>The Traktor can't resurrect your process. Push: "restart window m3" + a <code>human-escalations/</code> entry + surfaced in the next state report.</span></div></div>
-    <div class="step"><div class="n">3</div><div class="b"><b>Dies again (Mode B) → escalate to human</b><span>PushNotification + <code>human-escalations/</code> entry. The Traktor does not loop-restart forever.</span></div></div>
+    <div class="step"><div class="n">2</div><div class="b"><b>Auto Mode → auto-restart once</b><span><code>TaskStop</code> + re-dispatch the same brief, same worktree/branch. Logged to <code>human-escalations/</code>. The restarted Peasant re-runs Phase 0 and resumes from its branch + hub state — nothing lost, because work lives in commits, not session memory.</span></div></div>
+    <div class="step"><div class="n">2′</div><div class="b"><b>Manual Mode → escalate immediately</b><span>The Traktor can't resurrect your process. Push: "restart window m3" + a <code>human-escalations/</code> entry + surfaced in the next state report.</span></div></div>
+    <div class="step"><div class="n">3</div><div class="b"><b>Dies again (Auto Mode) → escalate to human</b><span>PushNotification + <code>human-escalations/</code> entry. The Traktor does not loop-restart forever.</span></div></div>
   </div>
   <p class="note">Same path covers "Traktor messaged a Peasant, no reply": the thread stays <code>open</code>, broadcasts after its window, and if the Peasant looks dead it becomes a dead-Peasant escalation rather than hanging forever.</p>
 </section>
@@ -277,7 +379,7 @@
         <tr><td>Dependency-aware (DAG)</td><td><span class="y">✓</span></td><td><span class="n">✗</span></td><td><span class="n">✗</span></td><td><span class="n">✗</span></td><td class="us"><span class="y">✓</span></td></tr>
         <tr><td>Shared-resource / migration lock</td><td><span class="n">✗</span></td><td><span class="n">✗</span></td><td><span class="n">✗</span></td><td><span class="n">✗</span></td><td class="us"><span class="y">✓ unique</span></td></tr>
         <tr><td>Git-persisted (survives restart/days)</td><td><span class="n">✗ ~/.claude</span></td><td><span class="m">~</span></td><td><span class="m">~</span></td><td><span class="m">~</span></td><td class="us"><span class="y">✓ in repo</span></td></tr>
-        <tr><td>Mobile per independent session</td><td><span class="m">panes</span></td><td><span class="m">dash</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td class="us"><span class="y">✓ Mode A</span></td></tr>
+        <tr><td>Mobile per independent session</td><td><span class="m">panes</span></td><td><span class="m">dash</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td class="us"><span class="y">✓ Manual</span></td></tr>
       </tbody>
     </table>
   </div>
@@ -312,7 +414,15 @@ function setMode(m){
   document.querySelectorAll('.toggle button').forEach(b=>b.classList.toggle('on',b.dataset.mode===m));
   document.querySelectorAll('.modePanel').forEach(p=>p.classList.toggle('on',p.dataset.mode===m));
 }
+setMode('manual');
 document.querySelector('.scene[data-scene="layers"]').classList.add('on');
+
+// rail: clicking an agent selects it (visual only — illustrates manual navigation)
+document.addEventListener('click',e=>{
+  const a=e.target.closest('.rail .agent'); if(!a) return;
+  a.closest('.rail').querySelectorAll('.agent').forEach(x=>x.classList.remove('sel'));
+  a.classList.add('sel');
+});
 </script>
 </body>
 </html>

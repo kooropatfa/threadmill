@@ -34,7 +34,7 @@ The optimal Traktor input is a Regime-3 plan. Regimes 1 and 2 are the off-ramps 
 
 There is **no default launch mode** — it is a per-run choice about *this orchestra session*, not a project setting. Ask the user once at the start of a wave.
 
-**Mode A — manual / interactive.** The user opens `claude` in each worktree terminal themselves. The Traktor prints the exact commands to paste (one per peasant), e.g.:
+**Manual Mode — the user queues the agents.** The user opens `claude` in each worktree terminal themselves. The Traktor prints the exact commands to paste (one per peasant), e.g.:
 ```
 # paste into a new terminal, one per peasant:
 cd ../<project>-worktrees/m3-rozmowa-z-ai && claude
@@ -42,7 +42,7 @@ cd ../<project>-worktrees/m3-rozmowa-z-ai && claude
 ```
 Each peasant is a FULL independent session with its **own remote-control endpoint** → the user can talk to it directly from phone. The Traktor coordinates through the hub but **cannot resurrect** a dead peasant (it's the user's process) — it escalates "restart window m3".
 
-**Mode B — lazy / autonomous.** The Traktor launches peasants itself as background sessions (`Agent` tool, `run_in_background: true`, `isolation: "worktree"`). **Verified limit:** a background session does NOT get its own mobile remote-control — it is a task owned by the Traktor; the user sees only the Traktor on the phone and reaches peasants only through the hub. Upside: the Traktor can `TaskStop` + re-dispatch a hung peasant. Trade-off: lazier, but less interactive (no direct phone-to-peasant chat).
+**Auto Mode — the Traktor (Claude) queues the agents.** The Traktor launches peasants itself as background sessions (`Agent` tool, `run_in_background: true`, `isolation: "worktree"`). **Verified limit:** a background session does NOT get its own mobile remote-control — it is a task owned by the Traktor; the user sees only the Traktor on the phone and reaches peasants only through the hub. Upside: the Traktor can `TaskStop` + re-dispatch a hung peasant. Trade-off: lazier, but less interactive (no direct phone-to-peasant chat).
 
 Whichever mode: the Traktor never becomes a peasant, and **no peasant ever launches another peasant** (sub-peasants via `subagent-driven-development` are in-session and don't count — they're not hub members).
 
@@ -50,7 +50,7 @@ Whichever mode: the Traktor never becomes a peasant, and **no peasant ever launc
 
 Every peasant (and the Traktor) keeps status legible on three channels with the **same label format**: `[<milestone>][<subtask>] <status>`, e.g. `[m3][chat-api] working`.
 
-1. **Tab title** (terminal OSC, continuous, Mode A only): set via `parallel-work` Phase 0.5. State prefixes `⏸` (needs input) / `❌` (failed) / `✓` (done).
+1. **Tab title** (terminal OSC, continuous, Manual Mode only): set via `parallel-work` Phase 0.5. State prefixes `⏸` (needs input) / `❌` (failed) / `✓` (done).
 2. **Hub `agents/<id>.json` status** (both modes): the authoritative orchestra state the Traktor reads.
 3. **`PushNotification` to phone** (both modes): fired ONLY on events that genuinely need the user — needs-input, blocked, done. This is the mobile attention channel; don't push routine progress.
 
@@ -59,14 +59,14 @@ Every peasant (and the Traktor) keeps status legible on three channels with the 
 Do not conflate "am I alive" with "I need you." They run on different clocks:
 
 - **Liveness heartbeat** — every 3 min, local `.agent-heartbeat` mtime (+ occasional hub commit). Slow on purpose: we never restart a peasant after 30s of silence. Detects only silent death.
-- **Attention signal** — instant, event-driven. The moment a peasant needs input / is blocked / is done, it fires `PushNotification` + sets hub status + (Mode A) sets the `⏸` tab title — it does NOT wait for the next heartbeat. This is why the user learns about a block in seconds, not minutes.
+- **Attention signal** — instant, event-driven. The moment a peasant needs input / is blocked / is done, it fires `PushNotification` + sets hub status + (Manual Mode) sets the `⏸` tab title — it does NOT wait for the next heartbeat. This is why the user learns about a block in seconds, not minutes.
 - **Adaptive `quiet_until`** — before a long quiet operation (big build, install, generation), a peasant writes `"quiet_until": "<utc-iso>"` in its `agents/<id>.json`. The Traktor suppresses dead-peasant alarms until that time, so a legitimately busy peasant isn't falsely declared dead.
 
 ## Dead / hung / non-responding peasant
 
 Detection: **3 missed liveness heartbeats (~10 min)** not covered by `quiet_until` → presumed dead. (Also reached via the escalation ladder: a thread the peasant should answer goes unanswered past its window AND the peasant looks dead.)
-- **Mode B:** the Traktor auto-restarts ONCE (`TaskStop` + re-dispatch the same brief, same worktree/branch), logs it in `human-escalations/`. Dies again → escalate to the user via `PushNotification` + a `human-escalations/` entry.
-- **Mode A:** the Traktor cannot resurrect (user's process). Escalate immediately: push "restart window m3", write the escalation, surface it in the next state report.
+- **Auto Mode:** the Traktor auto-restarts ONCE (`TaskStop` + re-dispatch the same brief, same worktree/branch), logs it in `human-escalations/`. Dies again → escalate to the user via `PushNotification` + a `human-escalations/` entry.
+- **Manual Mode:** the Traktor cannot resurrect (user's process). Escalate immediately: push "restart window m3", write the escalation, surface it in the next state report.
 
 A peasant that comes back from a restart re-runs Phase 0 boot ritual and resumes from its branch + hub state — nothing is lost, because work lives in commits and the hub, not in session memory.
 
@@ -371,15 +371,15 @@ Each agent owns their own milestone's section. Edits go through `bin/hub-write.s
 
 ## Running the show (Traktor's runbook)
 
-The Traktor (or the human, in Mode A) drives waves off the `depends_on` DAG:
+The Traktor (or the human, in Manual Mode) drives waves off the `depends_on` DAG:
 
 1. **Wave 1:** launch agents whose `depends_on` is empty. For ejajowanie that's `m1`.
 2. When `m1` flips `status: done`, **launch Wave 2:** agents whose `depends_on` ⊆ {done agents}. Usually `m2`, sometimes `m5`/`m8` alongside.
 3. Continue until all done.
 
 How "launch" happens depends on the mode chosen for this run:
-- **Mode A:** the Traktor does NOT spawn anyone. It prints the paste-commands and the human opens the terminals. Wave timing is the human's call, informed by the Traktor's state reports.
-- **Mode B:** the Traktor spawns the wave itself (`Agent`, `run_in_background`, `isolation: worktree`), watches `agents/*.json` for `done`, and spawns the next wave automatically. It still surfaces each wave transition to the user via `PushNotification` so they're never surprised.
+- **Manual Mode:** the Traktor does NOT spawn anyone. It prints the paste-commands and the human opens the terminals. Wave timing is the human's call, informed by the Traktor's state reports.
+- **Auto Mode:** the Traktor spawns the wave itself (`Agent`, `run_in_background`, `isolation: worktree`), watches `agents/*.json` for `done`, and spawns the next wave automatically. It still surfaces each wave transition to the user via `PushNotification` so they're never surprised.
 
 Either way: a launched agent comes up through `parallel-work` (worktree, branch, DB scope, env), loads this skill, runs Phase 0 boot ritual. **No peasant launches another peasant** — only the Traktor launches, and only hub members (not in-session sub-peasants) count as launches.
 
@@ -411,7 +411,7 @@ This hub is a coordination **protocol**, agnostic to how sessions are launched a
 - **Launcher owns:** spawning sessions, the worktree-per-session plumbing, the cross-device/mobile UI, and the visual dashboard.
 - **Traktor + hub own:** what each agent works on (`scope`/`owns`/`depends_on`), how they talk (threads), shared-resource locks, escalations, and the autonomy contract.
 
-Concretely, when such a launcher is present the Traktor **delegates Mode-A launching and mobile to it** instead of printing paste-commands: the user spawns the worktree sessions from the launcher's UI, each session loads this skill and runs Phase 0, and the launcher's mobile view replaces (or augments) the Traktor's `PushNotification` channel. The Traktor stops trying to own launching and keeps only coordination. Detect this from the environment or just ask once: *"Are you launching these through paseo/conductor, or should I print paste-commands (Mode A) / spawn them myself (Mode B)?"* Nothing else in the protocol changes — the hub files are the same regardless of who pressed start.
+Concretely, when such a launcher is present the Traktor **delegates Manual-Mode launching and mobile to it** instead of printing paste-commands: the user spawns the worktree sessions from the launcher's UI, each session loads this skill and runs Phase 0, and the launcher's mobile view replaces (or augments) the Traktor's `PushNotification` channel. The Traktor stops trying to own launching and keeps only coordination. Detect this from the environment or just ask once: *"Are you launching these through paseo/conductor, or should I print paste-commands (Manual Mode) / spawn them myself (Auto Mode)?"* Nothing else in the protocol changes — the hub files are the same regardless of who pressed start.
 
 ## PR opening — special rule for ejajowanie
 
@@ -428,7 +428,7 @@ If `/simplify` or `/code-review` produce no findings, that's fine — just note 
 
 ## Things this skill explicitly does NOT do
 
-- **Peasants** do not start or stop other agents — only the **Traktor** launches, and only in Mode B (in Mode A the human launches). Sub-peasants via `subagent-driven-development` are in-session and don't count.
+- **Peasants** do not start or stop other agents — only the **Traktor** launches, and only in Auto Mode (in Manual Mode the human launches). Sub-peasants via `subagent-driven-development` are in-session and don't count.
 - Does not modify another agent's `agents/*.json` ever, even with good intentions.
 - Does not bypass `bin/hub-write.sh` for hub writes.
 - Does not poll the user — escalations are file-based + a single push; the user comes to you.

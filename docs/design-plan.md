@@ -106,41 +106,41 @@ Already done: `multi-agent-hub` is generic. The ejajowanie `.agents-hub/` and `b
 - `/Users/m/projects/ejajowanie/bin/bootstrap-agents.sh` — minor: also drop `.agents-hub/parallel-work-defaults.json` for inheriting hub-level Phase 1 answers.
 - `/Users/m/projects/ejajowanie/.agents-hub/parallel-work-defaults.json` — new file, hub-level pre-fills (push policy, promote-to-next-env policy, notification channels) so 9 agents don't all re-ask.
 
-## Conductor / Peasant orchestration (added after review)
+## Traktor / Peasant orchestration (added after review)
 
-**Naming (locked):** main supervising session = **Conductor**. Worker sessions/sub-agents = **Peasant** (parobek). Deeper sub-sub-agents are also peasants. Naming legible at a glance on mobile: enforced format `[<milestone>][<subtask>] <status>`, e.g. `[m3][chat-api] ⏸ waiting-input`.
+**Naming (locked):** main supervising session = **Traktor**. Worker sessions/sub-agents = **Peasant** (parobek). Deeper sub-sub-agents are also peasants. Naming legible at a glance on mobile: enforced format `[<milestone>][<subtask>] <status>`, e.g. `[m3][chat-api] ⏸ waiting-input`.
 
 ### Two launch modes (both implemented; user picks at start)
 
-**Mode A — manual / interactive.** User opens `claude` in each worktree terminal himself. Each peasant is a FULL independent session with its own remote-control endpoint → user can talk to it directly from phone. Conductor coordinates via hub but cannot resurrect a dead peasant. Cost: user launches N windows.
+**Manual Mode — manual / interactive.** User opens `claude` in each worktree terminal himself. Each peasant is a FULL independent session with its own remote-control endpoint → user can talk to it directly from phone. Traktor coordinates via hub but cannot resurrect a dead peasant. Cost: user launches N windows.
 
-**Mode B — lazy / autonomous.** Conductor launches peasants itself as background sessions (`Agent` tool, `run_in_background`, `isolation: worktree`) in their worktrees. Verified harness limit: **a background session does NOT get its own mobile remote-control** — it is a task owned by Conductor; user sees only Conductor on phone and talks to peasants only through the hub. Upside: Conductor can `TaskStop` + re-dispatch a hung peasant. Trade-off accepted: lazier = less interactive.
+**Auto Mode — lazy / autonomous.** Traktor launches peasants itself as background sessions (`Agent` tool, `run_in_background`, `isolation: worktree`) in their worktrees. Verified harness limit: **a background session does NOT get its own mobile remote-control** — it is a task owned by Traktor; user sees only Traktor on phone and talks to peasants only through the hub. Upside: Traktor can `TaskStop` + re-dispatch a hung peasant. Trade-off accepted: lazier = less interactive.
 
-Conductor's job in both modes: read `.agents-hub/`, either tell the user exactly which commands to paste into new terminals (Mode A) or launch peasants itself (Mode B); relay escalations; never become a peasant.
+Traktor's job in both modes: read `.agents-hub/`, either tell the user exactly which commands to paste into new terminals (Manual Mode) or launch peasants itself (Auto Mode); relay escalations; never become a peasant.
 
 ### Three status channels (not one)
 
-1. **Tab title** (terminal OSC, continuous, Mode A): `[m3][chat-api] working` / `⏸` / `❌` / `✓`.
-2. **Hub `agents/<id>.json` status** (Conductor reads, both modes) — authoritative orchestra state.
+1. **Tab title** (terminal OSC, continuous, Manual Mode): `[m3][chat-api] working` / `⏸` / `❌` / `✓`.
+2. **Hub `agents/<id>.json` status** (Traktor reads, both modes) — authoritative orchestra state.
 3. **`PushNotification` to phone** (both modes) — ONLY on events needing the user: needs-input, blocked, done. The mobile attention channel, since there's no clean API to rename a mobile session.
 
 ### Heartbeat vs attention — corrected
 
 - **Liveness heartbeat** — 3 min, "am I alive", local `.agent-heartbeat` mtime + occasional hub commit. 3 min is fine; we never restart after 30s silence.
-- **Attention signal** — instant, event-driven, "need input / blocked / done". Fires `PushNotification` + hub status + (Mode A) `⏸` tab title the MOMENT it happens. Does NOT wait a heartbeat cycle. Closes the "waiting minutes to learn a peasant needs input" worry.
-- **Adaptive `quiet_until`** — before a long quiet op (build/install) a peasant writes `quiet_until: <ts>` in its agent json; Conductor suppresses false dead-alarms until then.
+- **Attention signal** — instant, event-driven, "need input / blocked / done". Fires `PushNotification` + hub status + (Manual Mode) `⏸` tab title the MOMENT it happens. Does NOT wait a heartbeat cycle. Closes the "waiting minutes to learn a peasant needs input" worry.
+- **Adaptive `quiet_until`** — before a long quiet op (build/install) a peasant writes `quiet_until: <ts>` in its agent json; Traktor suppresses false dead-alarms until then.
 
 ### Dead / hung / non-responding peasant
 
 Detection: 3 missed liveness heartbeats (~10 min), not covered by `quiet_until` → presumed dead.
-- **Mode B:** Conductor auto-restarts ONCE (`TaskStop` + re-dispatch), logs it; dies again → escalate via push + `human-escalations/`.
-- **Mode A:** Conductor cannot resurrect (user's process) → escalate immediately: push "restart window m3" + `human-escalations/` + status report.
+- **Auto Mode:** Traktor auto-restarts ONCE (`TaskStop` + re-dispatch), logs it; dies again → escalate via push + `human-escalations/`.
+- **Manual Mode:** Traktor cannot resurrect (user's process) → escalate immediately: push "restart window m3" + `human-escalations/` + status report.
 
-Covers the original "Conductor wrote to peasant, no reply" case: thread stays `open`, broadcasts after the wait window, and if the peasant looks dead it becomes a dead-peasant escalation rather than hanging forever.
+Covers the original "Traktor wrote to peasant, no reply" case: thread stays `open`, broadcasts after the wait window, and if the peasant looks dead it becomes a dead-peasant escalation rather than hanging forever.
 
 ### Interactive HTML demo (new deliverable)
 
-Build `_build_plan/multi-agent-system.html` — single self-contained interactive page visualizing: the three levels (Conductor ↔ peasants ↔ sub-peasants), Mode A vs Mode B side by side, the three status channels, heartbeat-vs-attention timing, and the dead-peasant decision tree. Pure HTML/CSS/vanilla-JS layout + state toggles — NOT raster graphics, NOT brand assets (consistent with the no-self-generated-graphics rule, which targets product illustration). A presentable visual demo of the system logic. Lives in `_build_plan/` for now.
+Build `_build_plan/multi-agent-system.html` — single self-contained interactive page visualizing: the three levels (Traktor ↔ peasants ↔ sub-peasants), Manual Mode vs Auto Mode side by side, the three status channels, heartbeat-vs-attention timing, and the dead-peasant decision tree. Pure HTML/CSS/vanilla-JS layout + state toggles — NOT raster graphics, NOT brand assets (consistent with the no-self-generated-graphics rule, which targets product illustration). A presentable visual demo of the system logic. Lives in `_build_plan/` for now.
 
 ## What we explicitly do NOT change
 
