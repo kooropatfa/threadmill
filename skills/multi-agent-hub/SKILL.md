@@ -1,6 +1,6 @@
 ---
 name: multi-agent-hub
-description: Use when N parallel Claude agents need to work on disjoint slices (milestones/tickets) of one repository on one machine, coordinating through a git-backed file hub. Triggers on phrases like "start the hub", "multi-agent run", "parallel milestones", or when the repo contains `.agents-hub/`. Also use when authoring a roadmap intended to be executed by this hub (see "For planners" at the end).
+description: Use when N parallel Claude agents (a Traktor orchestrator + Peasant workers) need to work on disjoint slices (milestones/tickets) of one repository on one machine, coordinating through a git-backed file hub. Triggers on phrases like "start the hub", "multi-agent run", "parallel milestones", "be the traktor", "orchestrate the agents", "emit the plan contract", or when the repo contains `.agents-hub/`. Also use when authoring a roadmap intended to be executed by this hub (see "For planners" at the end).
 ---
 
 # Multi-Agent Hub
@@ -8,6 +8,67 @@ description: Use when N parallel Claude agents need to work on disjoint slices (
 This skill lets several Claude agents work in parallel on the same repository — each on its own worktree and branch — while coordinating through a git-backed file hub at `.agents-hub/` on the project's main branch. Built on top of, and fully compatible with, the `parallel-work` skill: worktrees, dedicated DB, atomic commits, autonomy contract, push protocol — all inherited.
 
 The hub is the social layer. `parallel-work` is the isolation layer. Read this skill before doing any coordination work; defer to `parallel-work` for everything about your own branch/worktree/PR.
+
+## Roles: Traktor and Peasants
+
+This system has two roles. Know which one you are before doing anything.
+
+- **Traktor** — the main supervising session the user chats with. It runs in the project's main repo, never owns a worktree of its own, and never writes feature code. Its job: analyze the incoming request, decide the regime (below), plan or delegate planning, split work into non-colliding pieces, launch or instruct the launch of workers, read the hub to report "state of the orchestra," relay escalations, and keep the machine awake. The Traktor is the conductor; it does not play an instrument.
+- **Peasant** (parobek) — a worker session that does the actual milestone/ticket work, each in its own isolated worktree under `parallel-work`. A Peasant may itself spawn short-lived **sub-peasants** (`superpowers:subagent-driven-development`) to parallelize inside its own milestone. Peasants talk to each other only through the hub; they never reach into each other's terminals.
+
+If you are a Peasant, your identity is in `.agent-session.md` (`agent-id`); skip to "Phase 0 — Boot ritual". If you are the Traktor, read "Traktor: classifying the request" and "Traktor: launching peasants" next.
+
+## Traktor: classifying the request
+
+When the user hands the Traktor a request, classify it **yourself** (the autonomy contract applies — act on a clear read, ask only on genuine doubt). Three regimes:
+
+1. **Small, one cohesive chunk** (a short enigmatic bug, a single endpoint, a contained change): **do it yourself, inline.** No hub, no peasants — the coordination overhead would dwarf the work. If the chunk has a few genuinely independent pieces (e.g. three unrelated test files), you MAY spawn sub-peasants via `superpowers:subagent-driven-development`, but you stay a single session.
+
+2. **Large, but UNSTRUCTURED** (a big goal with no decomposition: "build the whole payments milestone", "rewrite the dashboard"): **STOP — do not blind-plan-then-split.** Good splitting into non-colliding agents requires real thought about `owns`/`depends_on`, and that deserves its own session. Tell the user: *"This needs planning first. Run a planning session — I can print the plan contract (see 'Emit the plan contract' below) so you hand a separate session exactly the shape it must produce — then come back with a structured plan and I'll split it across the orchestra."*
+
+3. **Large, WITH structure** (a plan already in the milestone shape — `id` / `owns` (disjoint globs) / `depends_on` (DAG) / `done_when` / `out_of_scope`, see "For planners"): **this is what the hub is for.** Verify disjointness (the sanity checklist), create/refresh the hub, and launch peasants per the wave structure.
+
+The optimal Traktor input is a Regime-3 plan. Regimes 1 and 2 are the off-ramps for "too small to coordinate" and "not yet ready to coordinate."
+
+## Traktor: launching peasants — two modes (ask which, per run)
+
+There is **no default launch mode** — it is a per-run choice about *this orchestra session*, not a project setting. Ask the user once at the start of a wave.
+
+**Mode A — manual / interactive.** The user opens `claude` in each worktree terminal themselves. The Traktor prints the exact commands to paste (one per peasant), e.g.:
+```
+# paste into a new terminal, one per peasant:
+cd ../<project>-worktrees/m3-rozmowa-z-ai && claude
+# then tell it: "load multi-agent-hub, run Phase 0 boot ritual, you are m3"
+```
+Each peasant is a FULL independent session with its **own remote-control endpoint** → the user can talk to it directly from phone. The Traktor coordinates through the hub but **cannot resurrect** a dead peasant (it's the user's process) — it escalates "restart window m3".
+
+**Mode B — lazy / autonomous.** The Traktor launches peasants itself as background sessions (`Agent` tool, `run_in_background: true`, `isolation: "worktree"`). **Verified limit:** a background session does NOT get its own mobile remote-control — it is a task owned by the Traktor; the user sees only the Traktor on the phone and reaches peasants only through the hub. Upside: the Traktor can `TaskStop` + re-dispatch a hung peasant. Trade-off: lazier, but less interactive (no direct phone-to-peasant chat).
+
+Whichever mode: the Traktor never becomes a peasant, and **no peasant ever launches another peasant** (sub-peasants via `subagent-driven-development` are in-session and don't count — they're not hub members).
+
+## Status channels — three, not one
+
+Every peasant (and the Traktor) keeps status legible on three channels with the **same label format**: `[<milestone>][<subtask>] <status>`, e.g. `[m3][chat-api] working`.
+
+1. **Tab title** (terminal OSC, continuous, Mode A only): set via `parallel-work` Phase 0.5. State prefixes `⏸` (needs input) / `❌` (failed) / `✓` (done).
+2. **Hub `agents/<id>.json` status** (both modes): the authoritative orchestra state the Traktor reads.
+3. **`PushNotification` to phone** (both modes): fired ONLY on events that genuinely need the user — needs-input, blocked, done. This is the mobile attention channel; don't push routine progress.
+
+## Heartbeat vs attention — two different signals
+
+Do not conflate "am I alive" with "I need you." They run on different clocks:
+
+- **Liveness heartbeat** — every 3 min, local `.agent-heartbeat` mtime (+ occasional hub commit). Slow on purpose: we never restart a peasant after 30s of silence. Detects only silent death.
+- **Attention signal** — instant, event-driven. The moment a peasant needs input / is blocked / is done, it fires `PushNotification` + sets hub status + (Mode A) sets the `⏸` tab title — it does NOT wait for the next heartbeat. This is why the user learns about a block in seconds, not minutes.
+- **Adaptive `quiet_until`** — before a long quiet operation (big build, install, generation), a peasant writes `"quiet_until": "<utc-iso>"` in its `agents/<id>.json`. The Traktor suppresses dead-peasant alarms until that time, so a legitimately busy peasant isn't falsely declared dead.
+
+## Dead / hung / non-responding peasant
+
+Detection: **3 missed liveness heartbeats (~10 min)** not covered by `quiet_until` → presumed dead. (Also reached via the escalation ladder: a thread the peasant should answer goes unanswered past its window AND the peasant looks dead.)
+- **Mode B:** the Traktor auto-restarts ONCE (`TaskStop` + re-dispatch the same brief, same worktree/branch), logs it in `human-escalations/`. Dies again → escalate to the user via `PushNotification` + a `human-escalations/` entry.
+- **Mode A:** the Traktor cannot resurrect (user's process). Escalate immediately: push "restart window m3", write the escalation, surface it in the next state report.
+
+A peasant that comes back from a restart re-runs Phase 0 boot ritual and resumes from its branch + hub state — nothing is lost, because work lives in commits and the hub, not in session memory.
 
 **Hard rules — read first, never break:**
 - You write only files **you own**: your `agents/<your-id>.json`, and threads where `opened_by == <your-id>`. Replies in someone else's thread are an exception — see "Replying in a thread" below.
@@ -308,17 +369,49 @@ Lightweight tracking of overall progress. Format:
 
 Each agent owns their own milestone's section. Edits go through `bin/hub-write.sh` like any other hub write. The checklist is the file the human (you, Marek) checks to know "where are we." Keep entries terse — one line each.
 
-## Running the show (operator's runbook)
+## Running the show (Traktor's runbook)
 
-This is for the human (or for Claude when invoked with no specific milestone, in "operator" mode):
+The Traktor (or the human, in Mode A) drives waves off the `depends_on` DAG:
 
-1. **Wave 1:** start agents whose `depends_on` is empty. For ejajowanie that's `m1`.
-2. When `m1` flips `status: done` in its agent file, **start Wave 2:** agents whose `depends_on` ⊆ {done agents}. Usually `m2`, sometimes `m5` and `m8` in parallel with `m2`.
-3. Continue waves until all done.
+1. **Wave 1:** launch agents whose `depends_on` is empty. For ejajowanie that's `m1`.
+2. When `m1` flips `status: done`, **launch Wave 2:** agents whose `depends_on` ⊆ {done agents}. Usually `m2`, sometimes `m5`/`m8` alongside.
+3. Continue until all done.
 
-Wave decisions belong to the human — they look at `agents/*.json` statuses and decide who to spawn next. No agent should spawn another agent.
+How "launch" happens depends on the mode chosen for this run:
+- **Mode A:** the Traktor does NOT spawn anyone. It prints the paste-commands and the human opens the terminals. Wave timing is the human's call, informed by the Traktor's state reports.
+- **Mode B:** the Traktor spawns the wave itself (`Agent`, `run_in_background`, `isolation: worktree`), watches `agents/*.json` for `done`, and spawns the next wave automatically. It still surfaces each wave transition to the user via `PushNotification` so they're never surprised.
 
-Started agents launch through the `parallel-work` skill (which sets up their worktree, branch, DB scope, etc.), then load this skill on top, then run Phase 0 boot ritual.
+Either way: a launched agent comes up through `parallel-work` (worktree, branch, DB scope, env), loads this skill, runs Phase 0 boot ritual. **No peasant launches another peasant** — only the Traktor launches, and only hub members (not in-session sub-peasants) count as launches.
+
+## Emit the plan contract (the planning-handoff command)
+
+When the user wants to plan a large effort in a **separate session** (Regime 2 above), the Traktor can print the exact contract that a planning session must satisfy, so the resulting plan drops cleanly into the hub. Trigger it with an English phrase like *"print the Traktor plan contract"*, *"emit the plan spec"*, or *"what does a hub-ready plan need?"*.
+
+On that trigger, output (verbatim, ready to paste into another session):
+1. The per-milestone required fields and the "What planners must NOT do" rules from the **"For planners"** section below.
+2. The **milestone document template**.
+3. The **sanity checklist** ("hub-ready" gate).
+4. A one-line instruction: *"Produce one such document per milestone, ensure `owns` globs are disjoint and `depends_on` is a DAG, then hand the set back to the Traktor."*
+
+This is the bridge between "I have a big vague goal" and "I have a Regime-3 plan the Traktor can split." Planning stays a deliberate, separate act; the Traktor just defines the shape and later consumes the result.
+
+## Relationship to Claude Code Agent Teams
+
+Claude Code ships a native **Agent Teams** feature (experimental; `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`). It overlaps this hub: a team lead, teammates as independent sessions, a shared task list with dependency tracking + file-lock claiming, and a mailbox for direct messaging. Where it fits:
+
+- **Prefer Agent Teams** for short, in-session parallel work that finishes in one sitting — research, multi-angle review, competing-hypothesis debugging, a feature split across a few files for an hour. It's lighter to start and the messaging is built in.
+- **Prefer this git-backed hub** when the work: spans **days or weeks** (peasants restart, sessions die, context compacts — the hub survives because state is in commits); needs an **audit trail** (every status change and decision is a commit); needs **true worktree isolation** (Agent Teams teammates share one workspace and can overwrite each other's files — its own docs warn "break the work so each owns different files"); touches a **shared database / serialized resource** (Agent Teams has no migration lock — this hub does); or must be **driven from a phone over time**.
+
+These are not mutually exclusive: a Traktor running this hub can let an individual peasant use Agent Teams *inside* its own worktree for a sub-burst of parallel exploration. The hub coordinates across the long-lived orchestra; Agent Teams (or sub-peasants) handle short bursts within one peasant.
+
+## Optional layer: external launchers (paseo.sh, conductor.build, etc.)
+
+This hub is a coordination **protocol**, agnostic to how sessions are launched and surfaced. If the user runs an external launcher/control-plane — **paseo.sh** (open-source, launches & supervises existing CLIs, mobile/desktop/web/CLI, "your skills stay intact"), **conductor.build** (macOS app, worktree-per-session, dashboard, merge/PR UI, Linear), or similar — the split of responsibilities is:
+
+- **Launcher owns:** spawning sessions, the worktree-per-session plumbing, the cross-device/mobile UI, and the visual dashboard.
+- **Traktor + hub own:** what each agent works on (`scope`/`owns`/`depends_on`), how they talk (threads), shared-resource locks, escalations, and the autonomy contract.
+
+Concretely, when such a launcher is present the Traktor **delegates Mode-A launching and mobile to it** instead of printing paste-commands: the user spawns the worktree sessions from the launcher's UI, each session loads this skill and runs Phase 0, and the launcher's mobile view replaces (or augments) the Traktor's `PushNotification` channel. The Traktor stops trying to own launching and keeps only coordination. Detect this from the environment or just ask once: *"Are you launching these through paseo/conductor, or should I print paste-commands (Mode A) / spawn them myself (Mode B)?"* Nothing else in the protocol changes — the hub files are the same regardless of who pressed start.
 
 ## PR opening — special rule for ejajowanie
 
@@ -335,11 +428,12 @@ If `/simplify` or `/code-review` produce no findings, that's fine — just note 
 
 ## Things this skill explicitly does NOT do
 
-- Does not start or stop other agents. Wave orchestration is the human's job.
+- **Peasants** do not start or stop other agents — only the **Traktor** launches, and only in Mode B (in Mode A the human launches). Sub-peasants via `subagent-driven-development` are in-session and don't count.
 - Does not modify another agent's `agents/*.json` ever, even with good intentions.
 - Does not bypass `bin/hub-write.sh` for hub writes.
-- Does not poll the user — escalations are file-based, the user comes to you.
-- Does not duplicate `parallel-work`'s rules. If something is about *your branch/worktree/DB/PR*, read `parallel-work`. If it's about *talking to other agents*, read this skill.
+- Does not poll the user — escalations are file-based + a single push; the user comes to you.
+- Does not reinvent what Agent Teams or an external launcher already provides — it defers per the two sections above and keeps only the coordination protocol.
+- Does not duplicate `parallel-work`'s rules. If something is about *your branch/worktree/DB/PR*, read `parallel-work`. If it's about *talking to other agents or orchestrating them*, read this skill.
 
 ---
 
