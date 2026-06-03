@@ -164,6 +164,10 @@
   @media(max-width:720px){.glossary{grid-template-columns:1fr}}
   .glossary span{font-size:12.8px;color:var(--dim);line-height:1.5}
   .glossary b{color:var(--ink)}
+  .langlink{position:absolute;top:32px;right:22px;font-size:12.5px;font-family:ui-monospace,monospace;
+    border:1px solid var(--line);border-radius:999px;padding:4px 12px;color:var(--dim);text-decoration:none;transition:.18s ease}
+  .langlink:hover{color:var(--ink);border-color:#3a4658}
+  .wrap{position:relative}
 
   /* ---- The Brain (company vision) ---- */
   .hero{position:relative;border-radius:18px;padding:30px 26px;margin:0 0 18px;overflow:hidden;
@@ -223,6 +227,7 @@
 </div>
 
 <div class="wrap">
+<a class="langlink" href="system-demo.pl.html" hreflang="pl" lang="pl">PL</a>
 <header>
   <h1><b>Traktor</b> — running many AI coding assistants at once, without chaos</h1>
   <p>One assistant in charge (the <b style="color:var(--traktor)">Traktor</b>) plans the work and runs several worker assistants (<b style="color:var(--peasant)">Peasants</b>) at the same time. They each work in their own sealed-off copy of the project, and they coordinate through shared files so they never overwrite each other. Click the tabs to walk through it.</p>

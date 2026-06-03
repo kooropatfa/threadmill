@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Traktor — orkiestracja wielu agentów, wizualna mapa systemu</title>
+<style>
+  :root{
+    --bg:#0e1116; --panel:#161b22; --panel2:#1c2230; --line:#2b3444;
+    --ink:#e6edf3; --dim:#9aa7b8; --faint:#6b7888;
+    --traktor:#f4a259; --peasant:#5fb0e6; --sub:#8b7fd6;
+    --ok:#5ad19a; --warn:#f0c54a; --bad:#f06d6d; --human:#e879c4; --brain:#2bb6a6;
+    --r:14px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);
+    font:15px/1.55 ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial}
+  a{color:var(--peasant)}
+  .wrap{max-width:1180px;margin:0 auto;padding:32px 22px 80px}
+  header h1{font-size:30px;margin:0 0 4px;letter-spacing:-.3px}
+  header h1 b{color:var(--traktor)}
+  header p{color:var(--dim);margin:0 0 24px;max-width:760px}
+  .tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 22px;border-bottom:1px solid var(--line);padding-bottom:14px}
+  .tab{background:var(--panel);border:1px solid var(--line);color:var(--dim);
+    padding:8px 14px;border-radius:999px;cursor:pointer;font-size:13.5px;transition:.18s ease}
+  .tab:hover{color:var(--ink);border-color:#3a4658}
+  .tab.on{background:var(--traktor);color:#1a1205;border-color:var(--traktor);font-weight:600}
+  .scene{display:none;animation:fade .25s ease}
+  .scene.on{display:block}
+  @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  h2{font-size:20px;margin:4px 0 2px}
+  .sub{color:var(--dim);margin:0 0 20px;max-width:820px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px;margin:0 0 16px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:820px){.grid2{grid-template-columns:1fr}}
+  .node{border-radius:12px;padding:12px 14px;border:1px solid var(--line);background:var(--panel2)}
+  .node .t{font-weight:600;font-size:14px;display:flex;align-items:center;gap:8px}
+  .node .d{color:var(--dim);font-size:12.5px;margin-top:4px}
+  .dot{width:9px;height:9px;border-radius:50%;display:inline-block;flex:0 0 auto}
+  .traktor{border-color:var(--traktor)} .traktor .dot{background:var(--traktor)}
+  .peasant{border-color:var(--peasant)} .peasant .dot{background:var(--peasant)}
+  .subp{border-color:var(--sub)} .subp .dot{background:var(--sub)}
+  .arrow{text-align:center;color:var(--faint);font-size:20px;margin:6px 0}
+  .row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+  .row .node{flex:1;min-width:150px}
+  .tag{font-size:10.5px;text-transform:uppercase;letter-spacing:.6px;padding:2px 7px;border-radius:6px;font-weight:600}
+  .tag.t{background:rgba(244,162,89,.16);color:var(--traktor)}
+  .tag.p{background:rgba(95,176,230,.16);color:var(--peasant)}
+  .tag.s{background:rgba(139,127,214,.16);color:var(--sub)}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--dim);font-weight:600;font-size:11.5px;text-transform:uppercase;letter-spacing:.5px}
+  td .y{color:var(--ok);font-weight:600} td .n{color:var(--bad);font-weight:600} td .m{color:var(--warn)}
+  .us{background:rgba(244,162,89,.07)}
+  code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px}
+  .pill{display:inline-block;font-family:ui-monospace,monospace;font-size:11.5px;background:#0b0e13;
+    border:1px solid var(--line);border-radius:6px;padding:2px 7px;color:var(--dim)}
+  .flow{display:flex;flex-direction:column;gap:0}
+  .step{display:flex;gap:14px;align-items:flex-start;padding:12px 0;border-bottom:1px dashed var(--line)}
+  .step:last-child{border-bottom:0}
+  .step .n{flex:0 0 28px;height:28px;border-radius:50%;background:var(--panel2);border:1px solid var(--line);
+    display:flex;align-items:center;justify-content:center;font-size:13px;color:var(--traktor);font-weight:700}
+  .step .b{flex:1}
+  .step .b b{display:block;margin-bottom:2px}
+  .step .b span{color:var(--dim);font-size:13px}
+  .toggle{display:inline-flex;background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:3px;margin:0 0 16px;gap:3px}
+  .toggle button{background:transparent;border:0;color:var(--dim);padding:7px 16px;border-radius:999px;cursor:pointer;font-size:13.5px;font-weight:600}
+  .toggle button.on{background:var(--peasant);color:#04121d}
+  .modePanel{display:none} .modePanel.on{display:block}
+  .ch{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
+  .ch:last-child{border-bottom:0}
+  .ch .ico{flex:0 0 34px;height:34px;border-radius:9px;background:var(--panel2);display:flex;align-items:center;justify-content:center;font-size:17px}
+  .timeline{position:relative;margin:8px 0 0;padding-left:16px;border-left:2px solid var(--line)}
+  .ev{position:relative;padding:7px 0 7px 16px}
+  .ev::before{content:"";position:absolute;left:-9px;top:12px;width:12px;height:12px;border-radius:50%;border:2px solid var(--bg)}
+  .ev.beat::before{background:var(--faint)} .ev.att::before{background:var(--bad)}
+  .ev small{color:var(--faint)}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:var(--dim);margin-top:10px}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+  .note{font-size:12.5px;color:var(--faint);margin-top:10px;font-style:italic}
+  .decision .opt{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:8px 0;background:var(--panel2)}
+  .decision .opt b{color:var(--traktor)}
+  .kbd{font-family:ui-monospace,monospace;background:#0b0e13;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 6px;font-size:12px}
+
+  /* ---- intro overlay ---- */
+  .intro{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;
+    padding:30px;background:
+      radial-gradient(120% 90% at 50% 0%,rgba(244,162,89,.10),transparent 60%),
+      radial-gradient(100% 80% at 50% 120%,rgba(43,182,166,.10),transparent 60%),
+      #0a0c10;
+    transition:opacity .7s ease;}
+  .intro.gone{opacity:0;pointer-events:none}
+  .introInner{max-width:680px;text-align:center;animation:rise .8s ease both}
+  @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+  .introEyebrow{font-size:12px;letter-spacing:2.2px;text-transform:uppercase;color:var(--faint);margin:0 0 22px}
+  .introBody p{font-size:18px;line-height:1.7;color:#c7d2df;margin:0 0 18px}
+  .introBody p b{color:var(--ink)}
+  .introPunch{font-size:23px!important;font-weight:700;color:var(--traktor)!important;
+    letter-spacing:-.2px;margin-top:26px!important}
+  .introCta{font-size:17px!important;font-weight:600;color:var(--ink)!important;margin-top:18px!important}
+  .introBtn{margin-top:30px;background:var(--traktor);color:#1a1205;border:0;
+    font-size:15px;font-weight:700;padding:12px 30px;border-radius:999px;cursor:pointer;
+    letter-spacing:.3px;transition:.18s ease;box-shadow:0 6px 24px rgba(244,162,89,.25)}
+  .introBtn:hover{transform:translateY(-1px);box-shadow:0 9px 30px rgba(244,162,89,.35)}
+  body.locked{overflow:hidden}
+
+  /* ---- interface mockup ---- */
+  .mock{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#0b0e13;box-shadow:0 8px 30px rgba(0,0,0,.35)}
+  .mock .bar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:#10151d;border-bottom:1px solid var(--line)}
+  .mock .bar .dots{display:flex;gap:6px}
+  .mock .bar .dots i{width:11px;height:11px;border-radius:50%;display:block}
+  .mock .bar .dots i:nth-child(1){background:#f06d6d}.mock .bar .dots i:nth-child(2){background:#f0c54a}.mock .bar .dots i:nth-child(3){background:#5ad19a}
+  .mock .bar .title{font-family:ui-monospace,monospace;font-size:12px;color:var(--dim);margin-left:6px}
+  .mock .bar .title b{color:var(--peasant)}
+  .screen{display:grid;grid-template-columns:1fr 232px;min-height:430px}
+  @media(max-width:720px){.screen{grid-template-columns:1fr}.rail{display:none!important}}
+  .main{padding:14px 16px;display:flex;flex-direction:column;gap:10px;border-right:1px solid var(--line);min-width:0}
+  .main .who{font-family:ui-monospace,monospace;font-size:11px;color:var(--faint);text-transform:uppercase;letter-spacing:.5px;display:flex;justify-content:space-between;align-items:center}
+  .main .who .conn{color:var(--ok)}
+  .chat{display:flex;flex-direction:column;gap:8px;flex:1;overflow:auto}
+  .bub{max-width:84%;padding:8px 11px;border-radius:12px;font-size:13px;line-height:1.5}
+  .bub.you{align-self:flex-end;background:#1f2a3a;border:1px solid #2c3a4f}
+  .bub.ag{align-self:flex-start;background:var(--panel2);border:1px solid var(--line)}
+  .bub .lbl{font-family:ui-monospace,monospace;font-size:10.5px;color:var(--faint);margin-bottom:3px}
+  .bub.ag.viahub{border-style:dashed;border-color:var(--traktor)}
+  .bub.ag.viahub .lbl{color:var(--traktor)}
+  .composer{display:flex;gap:8px;align-items:center;border-top:1px solid var(--line);padding-top:10px;margin-top:2px}
+  .composer .inp{flex:1;background:#10151d;border:1px solid var(--line);border-radius:9px;padding:8px 11px;color:var(--faint);font-size:13px}
+  .composer .send{background:var(--peasant);color:#04121d;border-radius:9px;padding:8px 13px;font-size:12.5px;font-weight:700}
+  .composer.locked .inp{color:var(--faint);font-style:italic}
+  .composer.locked .send{background:var(--line);color:var(--faint)}
+  /* right rail = all parallel agents */
+  .rail{background:#0d1219;display:flex;flex-direction:column}
+  .rail .rh{padding:10px 12px;font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--dim);border-bottom:1px solid var(--line);display:flex;justify-content:space-between}
+  .rail .rh .cnt{color:var(--faint)}
+  .agent{display:flex;gap:9px;align-items:flex-start;padding:9px 12px;border-bottom:1px solid var(--line);cursor:pointer;transition:.12s}
+  .agent:hover{background:#11171f}
+  .agent.sel{background:#141d2a;box-shadow:inset 3px 0 0 var(--peasant)}
+  .agent .st{flex:0 0 9px;height:9px;border-radius:50%;margin-top:5px}
+  .st.work{background:var(--ok);box-shadow:0 0 0 3px rgba(90,209,154,.16)}
+  .st.wait{background:var(--warn);box-shadow:0 0 0 3px rgba(240,197,74,.16)}
+  .st.need{background:var(--bad);box-shadow:0 0 0 3px rgba(240,109,109,.16);animation:pulse 1.4s infinite}
+  .st.done{background:var(--peasant)}
+  .st.idle{background:var(--faint)}
+  @keyframes pulse{0%,100%{box-shadow:0 0 0 3px rgba(240,109,109,.16)}50%{box-shadow:0 0 0 6px rgba(240,109,109,.05)}}
+  .agent .meta{min-width:0;flex:1}
+  .agent .meta .id{font-family:ui-monospace,monospace;font-size:12.5px;color:var(--ink);display:flex;gap:6px;align-items:center}
+  .agent .meta .id .lock{font-size:10px;color:var(--faint)}
+  .agent .meta .ln{font-size:11.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .agent .meta .stt{font-size:10.5px;font-family:ui-monospace,monospace;margin-top:2px}
+  .stt.work{color:var(--ok)}.stt.wait{color:var(--warn)}.stt.need{color:var(--bad)}.stt.done{color:var(--peasant)}.stt.idle{color:var(--faint)}
+  .railnote{padding:10px 12px;font-size:11px;color:var(--faint);line-height:1.5;border-top:1px solid var(--line)}
+  .connbar{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+  .connbar .c{font-size:10.5px;font-family:ui-monospace,monospace;border:1px solid var(--line);border-radius:6px;padding:2px 6px;color:var(--dim)}
+  .connbar .c.on{border-color:var(--ok);color:var(--ok)}
+  .connbar .c.off{opacity:.45;text-decoration:line-through}
+  .caption{font-size:12.5px;color:var(--dim);margin:10px 2px 0}
+  .caption b{color:var(--ink)}
+  .mockbanner{background:rgba(240,197,74,.1);border:1px solid var(--warn);border-radius:10px;
+    padding:10px 13px;font-size:12.5px;color:#e8d28a;margin:0 0 14px;line-height:1.5}
+  .mockbanner b{color:var(--warn)}
+  .glossary{display:grid;grid-template-columns:1fr 1fr;gap:7px 22px;margin:8px 0 22px;
+    padding:14px 16px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+  @media(max-width:720px){.glossary{grid-template-columns:1fr}}
+  .glossary span{font-size:12.8px;color:var(--dim);line-height:1.5}
+  .glossary b{color:var(--ink)}
+  .langlink{position:absolute;top:32px;right:22px;font-size:12.5px;font-family:ui-monospace,monospace;
+    border:1px solid var(--line);border-radius:999px;padding:4px 12px;color:var(--dim);text-decoration:none;transition:.18s ease}
+  .langlink:hover{color:var(--ink);border-color:#3a4658}
+  .wrap{position:relative}
+
+  /* ---- The Brain (company vision) ---- */
+  .hero{position:relative;border-radius:18px;padding:30px 26px;margin:0 0 18px;overflow:hidden;
+    background:radial-gradient(120% 140% at 80% -10%,rgba(232,121,196,.20),transparent 55%),
+               radial-gradient(120% 140% at 0% 120%,rgba(244,162,89,.16),transparent 55%),
+               linear-gradient(180deg,#171c27,#11151d);border:1px solid #2c3550}
+  .hero .eyebrow{font-size:12px;letter-spacing:1.4px;text-transform:uppercase;color:var(--brain);font-weight:700;margin:0 0 8px}
+  .hero h2{font-size:27px;margin:0 0 10px;letter-spacing:-.4px}
+  .hero p{color:#c4cfdd;max-width:760px;margin:0;font-size:15px;line-height:1.65}
+  .hero .lede{font-size:16.5px;color:var(--ink)}
+  .rocket{display:flex;gap:14px;align-items:flex-start;margin:18px 0 0;padding:15px 17px;
+    background:rgba(255,255,255,.04);border:1px solid #33405c;border-radius:13px}
+  .rocket .ic{font-size:26px;line-height:1.2;flex:0 0 auto}
+  .rocket .tx{font-size:14.5px;line-height:1.6;color:#d4dce8}
+  .rocket .tx b{color:var(--traktor)}
+  .brainmap{display:grid;grid-template-columns:1fr;gap:14px;margin:0 0 16px}
+  .center{display:flex;flex-direction:column;align-items:center;text-align:center;
+    border:1px solid var(--brain);border-radius:16px;padding:20px;
+    background:radial-gradient(90% 120% at 50% 0%,rgba(232,121,196,.14),transparent 60%),var(--panel2)}
+  .center .big{font-size:19px;font-weight:700;display:flex;align-items:center;gap:9px}
+  .center .big .dot{width:11px;height:11px;background:var(--brain)}
+  .center .role{color:var(--dim);font-size:13.5px;margin-top:5px;max-width:520px}
+  .feeds{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+  @media(max-width:820px){.feeds{grid-template-columns:repeat(2,1fr)}}
+  .feed{background:var(--panel2);border:1px solid var(--line);border-top:2px solid var(--brain);
+    border-radius:11px;padding:13px 12px;text-align:center}
+  .feed .fn{font-size:13px;font-weight:700;color:var(--ink)}
+  .feed .fd{font-size:11px;color:var(--faint);margin-top:5px;line-height:1.45}
+  .uses{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  @media(max-width:820px){.uses{grid-template-columns:1fr}}
+  .use{background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:14px}
+  .use b{color:var(--peasant)} .use .s{color:var(--dim);font-size:13px;display:block;margin-top:3px}
+  .loop{text-align:center;color:var(--faint);font-size:12.5px;margin:4px 0;letter-spacing:.3px}
+  .vrow{display:flex;gap:12px;flex-wrap:wrap}
+  .vrow .vcard{flex:1;min-width:220px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:15px}
+  .vrow .vcard h4{margin:0 0 6px;font-size:14px}
+  .vrow .vcard p{margin:0;color:var(--dim);font-size:13px;line-height:1.55}
+  .closer{margin:18px 0 0;padding:16px 18px;border-left:3px solid var(--brain);
+    background:rgba(232,121,196,.07);border-radius:0 10px 10px 0;
+    font-size:15px;line-height:1.6;color:var(--ink);font-weight:500}
+</style>
+</head>
+<body>
+
+<!-- ===================== INTRO OVERLAY ===================== -->
+<div class="intro" id="intro">
+  <div class="introInner">
+    <p class="introEyebrow">Uwaga</p>
+    <div class="introBody">
+      <p>Kiedyś ludzie uprawiali pola ręcznie. Potem przyszły maszyny — ta sama praca w ułamku czasu — i praca rąk nie przegrała z zasady, po prostu została z tyłu. Wolniejsza, droższa, bez szans.</p>
+      <p>Teraz przyszła kolej na <b>pracę umysłową</b>.</p>
+      <p class="introPunch">Traktor nadjeżdża.</p>
+      <p class="introCta">Więc wskakuj — jedźmy razem.</p>
+    </div>
+    <button class="introBtn" id="introBtn">Dawaj — już jedzie &rarr;</button>
+  </div>
+</div>
+
+<div class="wrap">
+<a class="langlink" href="system-demo.html" hreflang="en" lang="en">EN</a>
+<header>
+  <h1><b>Traktor</b> — wielu asystentów kodujących AI naraz, bez chaosu</h1>
+  <p>Jeden asystent dowodzi (<b style="color:var(--traktor)">Traktor</b>): planuje pracę i prowadzi kilku asystentów-robotników (<b style="color:var(--peasant)">Peasantów</b>) jednocześnie. Każdy pracuje we własnej, odizolowanej kopii projektu, a koordynują się przez wspólne pliki, żeby nigdy nawzajem się nie nadpisać. Klikaj zakładki, żeby przejść przez to krok po kroku.</p>
+  <div class="glossary">
+    <span><b>Traktor</b> — asystent-szef, z którym rozmawiasz. Planuje i nadzoruje; sam nie pisze kodu.</span>
+    <span><b>Peasant</b> (parobek) — asystent-robotnik wykonujący jeden wycinek pracy, w izolacji.</span>
+    <span><b>Hub</b> — wspólna tablica wiadomości (folder plików na GitHubie), na której zespół się koordynuje: kto co robi, kto utknął i gdzie robotnicy zostawiają sobie wiadomości. Jednocześnie jedyne źródło prawdy <em>i</em> kanał, przez który rozmawiają.</span>
+    <span><b>Worktree</b> — funkcja gita: osobna kopia robocza tego samego repo, dzięki której dwóch robotników edytuje w pełnej izolacji i nigdy się nie zderza. (Warto poznać — to cały trik.)</span>
+  </div>
+</header>
+
+<div class="tabs" id="tabs"></div>
+
+<!-- ===================== SCENE: START ===================== -->
+<section class="scene" data-scene="start">
+  <div class="hero">
+    <div class="eyebrow">Na co patrzysz</div>
+    <h2>Traktor — wielu asystentów kodujących AI pracujących jak jeden zespół</h2>
+    <p class="lede">Pola zostały zmechanizowane. Teraz kolej na nas. <b>Traktor</b> to sposób, w jaki to wykorzystujemy: jeden asystent dowodzi i planuje zadanie, a jednocześnie prowadzi cały zespół asystentów-robotników — każdy we własnej, odizolowanej kopii projektu, wszyscy skoordynowani przez wspólne pliki, więc nic się nie zderza i nic nie ginie.</p>
+  </div>
+  <div class="panel">
+    <h3 style="margin-top:0">Jak to czytać</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Dziewięć zakładek, od lewej do prawej, buduje obraz od podstaw. Możesz klikać dowolnie, ale po kolei opowiadają całą historię:</p>
+    <div class="uses">
+      <div class="use"><b>Maszyneria</b><span class="s">Zakładki 1–6: kto kogo prowadzi, jak szef ocenia zadanie, jak robotnicy są odpalani, śledzeni i przywracani, gdy któryś padnie.</span></div>
+      <div class="use"><b>Gdzie to się mieści</b><span class="s">Zakładki 7–8: jak to wypada na tle innych narzędzi i jak pasuje do tego, czego być może już używasz — dokłada się do nich, nie walczy z nimi.</span></div>
+      <div class="use"><b>O co w tym wszystkim chodzi</b><span class="s">Ostatnia zakładka, <span style="color:var(--brain)">The Brain</span>: firma, dla której to naprawdę powstaje, i dokąd to prowadzimy.</span></div>
+    </div>
+    <p class="note">Wszędzie prosty język, a głębszy szczegół techniczny zostaje w przypisach. Zbudowane tak, by miało sens niezależnie od tego, czy piszesz kod.</p>
+  </div>
+</section>
+
+<!-- ===================== SCENE: LAYERS ===================== -->
+<section class="scene" data-scene="layers">
+  <h2>Trzy poziomy — kto kogo prowadzi</h2>
+  <p class="sub">Praca dzieje się na trzech poziomach. Jeden szef koordynuje długo działający zespół; każdy robotnik może, jeśli jego wycinek jest duży, powołać własnych drobnych, krótko żyjących pomocników. Odpowiedni rozmiar pomocnika do odpowiedniego rozmiaru zadania.</p>
+
+  <div class="panel">
+    <div class="row">
+      <div class="node traktor" style="max-width:360px">
+        <div class="t"><span class="dot"></span> Traktor <span class="tag t">szef</span></div>
+        <div class="d">Asystent, z którym rozmawiasz. Planuje pracę, dzieli ją, odpala robotników, pilnuje wspólnych plików, przynosi ci problemy i nie pozwala komputerowi zasnąć. Sam nie pisze kodu — dyryguje.</div>
+      </div>
+    </div>
+    <div class="arrow">↓ &nbsp; odpala i przydziela &nbsp; ↓</div>
+    <div class="row">
+      <div class="node peasant"><div class="t"><span class="dot"></span> Peasant m1 <span class="tag p">robotnik</span></div><div class="d">własny worktree gita (odizolowana kopia robocza); własny wpis to-do we wspólnych plikach</div></div>
+      <div class="node peasant"><div class="t"><span class="dot"></span> Peasant m2</div><div class="d">dociera do m1 tylko zostawiając wiadomość we wspólnych plikach — nigdy nie wchodząc z butami</div></div>
+      <div class="node peasant"><div class="t"><span class="dot"></span> Peasant m3</div><div class="d">gdy musi zmienić wspólną bazę danych, najpierw bierze „lock" (blokadę), żeby dwóch robotników się nie zderzyło</div></div>
+    </div>
+    <div class="arrow">↓ &nbsp; robotnik z dużym wycinkiem może powołać własnych pomocników &nbsp; ↓</div>
+    <div class="row">
+      <div class="node subp"><div class="t"><span class="dot"></span> pomocnik <span class="tag s">krótko żyjący</span></div><div class="d">robi jeden skupiony kawałek, potem druga tura sprawdza go względem specyfikacji i jakości kodu</div></div>
+      <div class="node subp"><div class="t"><span class="dot"></span> pomocnik</div><div class="d">żyje tylko na czas tego kawałka, raportuje swojemu robotnikowi; nie jest częścią wspólnych plików zespołu</div></div>
+    </div>
+    <div class="legend">
+      <span><span class="dot" style="background:var(--traktor)"></span> Szef ↔ robotnicy — koordynacja przez wspólne pliki</span>
+      <span><span class="dot" style="background:var(--peasant)"></span> Robotnik ↔ robotnik — zostaw wiadomość, bez przerywania</span>
+      <span><span class="dot" style="background:var(--sub)"></span> Robotnik ↔ jego pomocnicy — szybki zryw wewnątrz jednego robotnika</span>
+    </div>
+    <p class="note">Technicznie: poziom 1 = orkiestrator; poziom 2 = sesje Peasantów, każda we własnym worktree + gałęzi gita, koordynowane przez pliki <span class="pill">.agents-hub/</span>; poziom 3 = sub-agenci w obrębie sesji (superpowers:subagent-driven-development) z bramkami przeglądu specyfikacji i jakości kodu.</p>
+  </div>
+</section>
+
+<!-- ===================== SCENE: CLASSIFY ===================== -->
+<section class="scene" data-scene="classify">
+  <h2>Najpierw Traktor ocenia twoje zlecenie</h2>
+  <p class="sub">Nie wszystko wymaga zespołu. Traktor ocenia, o co prosisz, i wybiera jedną z trzech odpowiedzi — a pracę rozdziela na wielu robotników tylko wtedy, gdy zadanie da się naprawdę czysto podzielić.</p>
+  <div class="panel decision">
+    <div class="opt"><b>1 · Małe i samodzielne</b> — jeden błąd, jedna mała funkcja, ograniczona zmiana.<br>
+      → <b style="color:var(--ok)">Po prostu zrób to sam.</b> Stawianie zespołu kosztowałoby więcej niż sama praca. (Może i tak powołać jednego–dwóch szybkich pomocników, jeśli części są wyraźnie odrębne.)</div>
+    <div class="opt"><b>2 · Duże, ale mgliste</b> — np. „zbuduj całą funkcję płatności", bez rozpisania.<br>
+      → <b style="color:var(--warn)">Stop — nie zgaduj podziału.</b> Dobry podział pracy wymaga realnego namysłu. Traktor wręcza ci szablon do wypełnienia, planujesz to porządnie na osobnym posiedzeniu, a potem wracasz z jasnym rozpisaniem. (Patrz zakładka „Przekazanie do planowania".)</div>
+    <div class="opt"><b>3 · Duże i już rozpisane</b> — plan, w którym każdy kawałek mówi, kto jest właścicielem których plików, od czego zależy i kiedy jest „gotowy".<br>
+      → <b style="color:var(--peasant)">To jest moment na zespół.</b> Traktor sprawdza, że kawałki się nie nakładają, stawia wspólne pliki i odpala robotników falami (najpierw idą ci, którzy nie są zablokowani).</div>
+    <p class="note">Wersja prosta: małe zadanie → zrób solo; ogromne mgliste → najpierw zaplanuj; ogromne jasne → uruchom orkiestrę. Najlepszy wsad to zadanie już pocięte na nienakładające się kawałki.</p>
+  </div>
+</section>
+
+<!-- ===================== SCENE: MODES ===================== -->
+<section class="scene" data-scene="modes">
+  <h2>Dwa tryby odpalania — wybierane na dany przebieg, bez domyślnego</h2>
+  <p class="sub">Traktor pyta o tryb na początku fali. To wybór dotyczący <em>tej</em> sesji, nie ustawienie projektu. <b>Manual</b> = użytkownik kolejkuje Claude'y; <b>Auto</b> = Claude (Traktor) je kolejkuje.</p>
+  <div class="mockbanner">Proponowany mockup — ilustruje <b>logikę</b> trybu Manual vs Auto, a nie gotowy interfejs. Dziś realną powierzchnią jest CLI + JSON huba + powiadomienia push. Interfejs webowy jak ten to późniejszy krok.</div>
+  <div class="toggle">
+    <button data-mode="manual" class="on" onclick="setMode('manual')">Manual · użytkownik kolejkuje</button>
+    <button data-mode="auto" onclick="setMode('auto')">Auto · Claude kolejkuje</button>
+  </div>
+
+  <!-- ===== MANUAL MODE MOCKUP ===== -->
+  <div class="modePanel on" data-mode="manual">
+    <div class="mock">
+      <div class="bar">
+        <div class="dots"><i></i><i></i><i></i></div>
+        <div class="title">połączenie bezpośrednie → <b>m3-rozmowa-z-ai</b> · własna sesja, własne zdalne sterowanie</div>
+      </div>
+      <div class="screen">
+        <div class="main">
+          <div class="who">
+            <span>rozmawiasz z <b style="color:var(--peasant)">m3</b> bezpośrednio — nie przez Traktor</span>
+            <span class="conn">● połączono</span>
+          </div>
+          <div class="chat">
+            <div class="bub ag"><div class="lbl">m3 · [m3][chat-api] working</div>Endpoint strumieniowania działa. Teraz podpinam licznik HUD jajek do bieżącego zużycia tokenów.</div>
+            <div class="bub you"><div class="lbl">ty · bezpośrednio</div>Użyj warstwy limitu kosztów do licznika, nie czytaj tokenów na surowo.</div>
+            <div class="bub ag"><div class="lbl">m3 · odpowiedź bezpośrednia</div>Jasne — subskrybuję zdarzenie per-żądanie z warstwy limitu zamiast tego.</div>
+            <div class="bub ag viahub"><div class="lbl">▤ przez hub · wątek m3↔m2</div>m2 odpowiedział na moje pytanie o szynę zdarzeń: subskrybuj przez <code>lib/game/events</code>.</div>
+          </div>
+          <div class="composer">
+            <div class="inp">Napisz do m3 bezpośrednio…</div>
+            <div class="send">Wyślij ↵</div>
+          </div>
+          <div class="connbar">
+            <span class="c on">okno terminala</span>
+            <span class="c on">zdalne sterowanie z telefonu</span>
+            <span class="c on">przez Traktor (hub)</span>
+            <span style="font-size:11px;color:var(--faint);align-self:center">trzy drogi do m3 — wybierz dowolną</span>
+          </div>
+        </div>
+        <aside class="rail">
+          <div class="rh"><span>Agenci równolegli</span><span class="cnt">6 żywych</span></div>
+          <div class="agent sel"><span class="st work"></span><div class="meta"><div class="id">m3 <span class="lock">⌁ open</span></div><div class="ln">[m3][chat-api]</div><div class="stt work">working</div></div></div>
+          <div class="agent"><span class="st need"></span><div class="meta"><div class="id">m8</div><div class="ln">[m8][p24-webhook]</div><div class="stt need">⏸ needs input</div></div></div>
+          <div class="agent"><span class="st wait"></span><div class="meta"><div class="id">m4</div><div class="ln">[m4][generator]</div><div class="stt wait">waiting_for_agent → m2</div></div></div>
+          <div class="agent"><span class="st work"></span><div class="meta"><div class="id">m2</div><div class="ln">[m2][pixi-render]</div><div class="stt work">working</div></div></div>
+          <div class="agent"><span class="st done"></span><div class="meta"><div class="id">m1</div><div class="ln">[m1][app-shell]</div><div class="stt done">✓ done · PR #1</div></div></div>
+          <div class="agent"><span class="st wait"></span><div class="meta"><div class="id">m5 <span class="lock">⌁ lock</span></div><div class="ln">[m5][catalog]</div><div class="stt wait">blocked_on_lock</div></div></div>
+          <div class="railnote">Kliknij dowolnego agenta, by otworzyć <b>jego</b> sesję w oknie/telefonie. Listwa to twój ręczny nawigator — każdy równoległy Peasant, status na żywo, zawsze po prawej.</div>
+        </aside>
+      </div>
+    </div>
+    <p class="caption"><b>Tryb Manual — ty ich zakolejkowałeś, możesz dotrzeć do każdego.</b> Prawa listwa wymienia każdego odpalonego przez ciebie Peasanta ze statusem na żywo (working / needs-input / waiting / done / lock). Wybranie jednego otwiera jego sesję — rozmawiasz z nim <b>bezpośrednio</b> (terminal lub telefon) i <em>jednocześnie</em> widzisz, co dociera do niego przez hub. Pulsujący czerwony = Peasant podniósł sygnał uwagi i cię potrzebuje.</p>
+  </div>
+
+  <!-- ===== AUTO MODE MOCKUP ===== -->
+  <div class="modePanel" data-mode="auto">
+    <div class="mock">
+      <div class="bar">
+        <div class="dots"><i></i><i></i><i></i></div>
+        <div class="title">jesteś połączony tylko z <b>Traktorem</b> · Peasanci działają jako jego zadania w tle</div>
+      </div>
+      <div class="screen">
+        <div class="main">
+          <div class="who">
+            <span>rozmawiasz z <b style="color:var(--traktor)">Traktorem</b> — on przekazuje dalej do Peasantów</span>
+            <span style="color:var(--faint)">● Peasanci: brak bezpośredniej linii</span>
+          </div>
+          <div class="chat">
+            <div class="bub ag" style="border-color:var(--traktor)"><div class="lbl" style="color:var(--traktor)">Traktor</div>Fala 2 odpalona: m2, m4, m5 działają w tle. m8 właśnie podniósł <b>needs-input</b>.</div>
+            <div class="bub you"><div class="lbl">ty → Traktor</div>Powiedz m8, żeby najpierw BLIK, kartę później.</div>
+            <div class="bub ag" style="border-color:var(--traktor)"><div class="lbl" style="color:var(--traktor)">Traktor → wątek huba → m8</div>Przekazane przez hub. m8 to podjął, status z powrotem na <b>working</b>.</div>
+            <div class="bub ag viahub"><div class="lbl">▤ jedyny kanał do Peasanta = hub</div>W tym trybie nigdy nie piszesz do m8 bezpośrednio. Traktor pisze wątek; m8 odczytuje go przy najbliższym bicie.</div>
+          </div>
+          <div class="composer locked">
+            <div class="inp">Napisz do Traktora… (Peasanci osiągalni tylko przez przekaz huba)</div>
+            <div class="send">Wyślij ↵</div>
+          </div>
+          <div class="connbar">
+            <span class="c off">okno terminala</span>
+            <span class="c off">telefon per-Peasant</span>
+            <span class="c on">przez Traktor (hub) — jedyna droga do środka</span>
+          </div>
+        </div>
+        <aside class="rail">
+          <div class="rh"><span>Zadania w tle</span><span class="cnt">TaskList · 4 działają</span></div>
+          <div class="agent"><span class="st work"></span><div class="meta"><div class="id">m2 <span class="lock">bg</span></div><div class="ln">[m2][pixi-render]</div><div class="stt work">working · 2m temu</div></div></div>
+          <div class="agent"><span class="st need"></span><div class="meta"><div class="id">m8 <span class="lock">bg</span></div><div class="ln">[m8][p24-webhook]</div><div class="stt need">⏸ needs input</div></div></div>
+          <div class="agent"><span class="st wait"></span><div class="meta"><div class="id">m4 <span class="lock">bg</span></div><div class="ln">[m4][generator]</div><div class="stt wait">waiting → m2</div></div></div>
+          <div class="agent"><span class="st work"></span><div class="meta"><div class="id">m5 <span class="lock">bg</span></div><div class="ln">[m5][catalog]</div><div class="stt work">working · 40s temu</div></div></div>
+          <div class="railnote">Ta sama listwa, ale to <b>zadania w tle</b> Traktora (TaskList). Obserwujesz status i czytasz wyjście — kliknięcie pokazuje <code>TaskOutput</code>, a nie okno czatu. Brak bezpośredniej linii do środka. Któryś zawisł? Traktor robi <code>TaskStop</code> + restart.</div>
+        </aside>
+      </div>
+    </div>
+    <p class="caption"><b>Tryb Auto — odpal i zapomnij, kontakt tylko przez hub.</b> Po prawej nadal widzisz pełną listę pracujących agentów i ich status na żywo — ale to lista zadań Traktora, tylko do odczytu. Żeby pokierować Peasantem, mówisz <b>Traktorowi</b>, który przekazuje to przez wątek huba. Wymiana: zero wysiłku przy odpalaniu i automatyczny restart padłych Peasantów, kosztem braku bezpośredniego czatu telefon–Peasant.</p>
+    <p class="note">Zweryfikowane ograniczenie harnessu: sesja w tle nie dostaje własnego punktu zdalnego sterowania z telefonu — bezpośredni czat telefon–Peasant wymaga trybu Manual.</p>
+  </div>
+</section>
+
+<!-- ===================== SCENE: STATUS ===================== -->
+<section class="scene" data-scene="status">
+  <h2>Jak panujesz nad wszystkimi</h2>
+  <p class="sub">Każdy robotnik raportuje tak samo: etykietą w rodzaju <span class="pill">[m3][chat-api] working</span>. Liczą się dwa różne sygnały — wolny puls „wciąż żyję" i natychmiastowe „potrzebuję cię już teraz". Nie myl ich.</p>
+  <div class="grid2">
+    <div class="panel">
+      <h3 style="margin-top:0">Kanały</h3>
+      <div class="ch"><div class="ico">▦</div><div><b>Tytuł zakładki</b> <span style="color:var(--faint)">(tryb Manual, ciągle)</span><br><span style="color:var(--dim);font-size:13px">Sekwencja OSC. Prefiksy <span class="kbd">⏸</span> needs-input <span class="kbd">❌</span> failed <span class="kbd">✓</span> done.</span></div></div>
+      <div class="ch"><div class="ico">▤</div><div><b>Wspólny plik statusu</b> <span style="color:var(--faint)">(oba tryby)</span><br><span style="color:var(--dim);font-size:13px">Każdy robotnik trzyma mały plik ze swoim bieżącym stanem. To jest prawda, którą czyta szef. <span class="pill">agents/&lt;id&gt;.json</span></span></div></div>
+      <div class="ch"><div class="ico">▲</div><div><b>Push na twój telefon</b> <span style="color:var(--faint)">(oba tryby)</span><br><span style="color:var(--dim);font-size:13px">Tylko gdy naprawdę cię potrzebuje — needs-input, zablokowany albo gotowy. Nigdy rutynowy szum.</span></div></div>
+    </div>
+    <div class="panel">
+      <h3 style="margin-top:0">Oś czasu jednego Peasanta</h3>
+      <div class="timeline">
+        <div class="ev beat">heartbeat <small>· t+0 · „żyję"</small></div>
+        <div class="ev beat">heartbeat <small>· t+3m</small></div>
+        <div class="ev att">⚡ needs input <small>· natychmiastowy push, NIE czeka na następny bit</small></div>
+        <div class="ev beat">heartbeat <small>· t+6m</small></div>
+        <div class="ev beat"><code>quiet_until</code> ustawiony <small>· „instaluję zależności, cisza do t+12m"</small></div>
+        <div class="ev att">⚡ done <small>· natychmiastowy push</small></div>
+      </div>
+      <div class="legend">
+        <span><span class="dot" style="background:var(--faint)"></span> heartbeat żywotności — puls co 3 min</span>
+        <span><span class="dot" style="background:var(--bad)"></span> uwaga — sterowana zdarzeniem, natychmiast</span>
+      </div>
+      <p class="note">Puls co 3 minuty jest celowo wolny — nigdy nie ubilibyśmy robotnika po 30 sekundach ciszy. Ale alert „potrzebuję cię" jest natychmiastowy, więc o blokadzie słyszysz w sekundy, nie w minuty. <span class="pill">quiet_until</span> pozwala robotnikowi powiedzieć „będę zajęty instalacją przez 12 min, nie martw się o mnie", żeby nie wziąć go za martwego.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== SCENE: DEAD PEASANT ===================== -->
+<section class="scene" data-scene="dead">
+  <h2>Gdy Peasant zawiśnie albo padnie</h2>
+  <p class="sub">Wykrycie: 3 pominięte heartbeaty (~10 min) nieobjęte przez <code>quiet_until</code> → uznany za martwego. Reakcja zależy od trybu.</p>
+  <div class="panel flow">
+    <div class="step"><div class="n">1</div><div class="b"><b>Wykryj</b><span>mtime heartbeatu stary &gt;10 min, brak <code>quiet_until</code>, status w hubie bez zmian. (Albo: wątek, na który Peasant powinien odpowiedzieć, jest po terminie.)</span></div></div>
+    <div class="step"><div class="n">2</div><div class="b"><b>Tryb Auto → automatyczny restart, raz</b><span><code>TaskStop</code> + ponowne wysłanie tego samego briefu, ten sam worktree/gałąź. Zapisane do <code>human-escalations/</code>. Zrestartowany Peasant ponawia Fazę 0 i wznawia z własnej gałęzi + stanu huba — nic nie ginie, bo praca żyje w commitach, nie w pamięci sesji.</span></div></div>
+    <div class="step"><div class="n">2′</div><div class="b"><b>Tryb Manual → eskalacja natychmiast</b><span>Traktor nie wskrzesi twojego procesu. Push: „zrestartuj okno m3" + wpis w <code>human-escalations/</code> + wypłynie w następnym raporcie stanu.</span></div></div>
+    <div class="step"><div class="n">3</div><div class="b"><b>Pada ponownie (tryb Auto) → eskalacja do człowieka</b><span>PushNotification + wpis w <code>human-escalations/</code>. Traktor nie restartuje w pętli w nieskończoność.</span></div></div>
+  </div>
+  <p class="note">Ta sama ścieżka obejmuje „Traktor napisał do Peasanta, brak odpowiedzi": wątek zostaje <code>open</code>, rozgłasza się po upływie okna, a jeśli Peasant wygląda na martwego, staje się to eskalacją martwego Peasanta, a nie wiecznym zawieszeniem.</p>
+</section>
+
+<!-- ===================== SCENE: PLANNING HANDOFF ===================== -->
+<section class="scene" data-scene="planning">
+  <h2>Zamiana wielkiego celu w czysty plan</h2>
+  <p class="sub">To dzieje się przy zleceniu „dużym, ale mglistym". Dobry podział pracy to osobne zadanie — więc Traktor nie zgaduje. Daje ci formę do wypełnienia, ty planujesz to porządnie, a on bierze wynik.</p>
+  <div class="panel flow">
+    <div class="step"><div class="n">A</div><div class="b"><b>Zaczynasz od wielkiego, mglistego celu</b><span>„Zbuduj funkcję płatności." Za duże, by ciąć na wyczucie.</span></div></div>
+    <div class="step"><div class="n">B</div><div class="b"><b>Poproś Traktor o szablon planowania</b><span>Powiedz <span class="pill">„wypisz kontrakt planu"</span>, a wręczy ci formularz do wypełnienia: dla każdego kawałka pracy — jakich plików jest właścicielem, na co czeka, kiedy liczy się jako „gotowy" i co jest poza zakresem — plus checklistę „czy ten plan jest gotowy do uruchomienia".</span></div></div>
+    <div class="step"><div class="n">C</div><div class="b"><b>Zaplanuj to na osobnym posiedzeniu</b><span>Ty (z asystentem) wypełniasz po jednym wpisie na kawałek, pilnując, by żadne dwa kawałki nie dotykały tych samych plików i by kolejność miała sens. Spokojnie, z namysłem — nie wciśnięte w środek budowy.</span></div></div>
+    <div class="step"><div class="n">D</div><div class="b"><b>Przynieś gotowy plan z powrotem</b><span>Teraz to przypadek „duże i już rozpisane". Traktor podwójnie sprawdza, że kawałki się nie nakładają, stawia wspólną tablicę wiadomości i odpala robotników.</span></div></div>
+  </div>
+  <p class="note">Po co to: plan, w którym kawałki się nie nakładają, to dokładnie to, co pozwala wielu robotnikom działać naraz bez zderzeń. Całe przyspieszenie zależy od tego, by ten krok był zrobiony dobrze.</p>
+</section>
+
+<!-- ===================== SCENE: ECOSYSTEM ===================== -->
+<section class="scene" data-scene="ecosystem">
+  <h2>Jak Traktor pasuje do innych narzędzi — dokłada się do nich, nie walczy z nimi</h2>
+  <p class="sub">Prowadzenie asystentów kodujących AI ma trzy warstwy. Traktor jest tą <b>środkową</b> — mózgiem koordynacji. Działa sam albo siedzi spokojnie na wierzchu narzędzi, których być może już używasz.</p>
+  <div class="panel">
+    <div class="node" style="border-color:var(--faint)"><div class="t">Góra · launcher i ekran</div><div class="d">Narzędzia, które startują sesje i pokazują ci je: conductor.build (apka na Maca z dashboardem), paseo.sh (open source, prowadzi asystentów z telefonu/desktopu/weba), wbudowane w Claude Code Agent Teams. Zajmują się startowaniem i wyświetlaniem — nie decydowaniem, kto co robi.</div></div>
+    <div class="arrow">↑ opcjonalne — jeśli go używasz, Traktor pozwala mu zająć się startowaniem i widokiem na telefonie ↑</div>
+    <div class="node traktor"><div class="t"><span class="dot"></span> Środek · mózg koordynacji — <b>Traktor + hub</b></div><div class="d">Decyduje, czego właścicielem jest każdy robotnik, jak ze sobą rozmawiają, powstrzymuje dwóch przed zderzeniem o wspólny zasób, przynosi ci problemy. To część, której nikt inny nie robi dobrze — i którą budujemy.</div></div>
+    <div class="arrow">↓ mówi im, co robić ↓</div>
+    <div class="node peasant"><div class="t"><span class="dot"></span> Dół · asystent wykonujący pracę</div><div class="d">Claude Code, Codex, OpenCode — faktyczne AI piszące kod.</div></div>
+  </div>
+  <p class="note">Jeśli uruchamiasz launcher w rodzaju paseo czy conductor, on zajmuje się startowaniem i ekranem na telefonie; Traktor i tak koordynuje pod spodem. Wspólne pliki są te same bez względu na to, kto wcisnął „start" — więc nic cię nie zamyka w jednym narzędziu.</p>
+</section>
+
+<!-- ===================== SCENE: VS TABLE ===================== -->
+<section class="scene" data-scene="compare">
+  <h2>Po co to budować — żadne istniejące narzędzie nie robi tego wszystkiego</h2>
+  <p class="sub">Sprawdziliśmy rynek. Każde narzędzie trafia w kilka potrzebnych rzeczy; żadne nie łączy ich wszystkich. Zielona kolumna to to, co Traktor scala — biorąc najlepsze z każdego i wypełniając luki, których nikt inny nie pokrywa. <span style="color:var(--faint)">(Czytelnicy nietechniczni: przejrzyjcie lewą kolumnę, co znaczy każdy wiersz; zielony ✓ = Traktor to ma.)</span></p>
+  <div class="panel" style="overflow-x:auto">
+    <table>
+      <thead><tr>
+        <th>Możliwość</th><th>Agent Teams</th><th>Composio orch.</th><th>conductor.build</th><th>paseo.sh</th><th class="us">Traktor</th>
+      </tr></thead>
+      <tbody>
+        <tr><td>Worktree na agenta</td><td><span class="n">✗ wspólny ws</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td class="us"><span class="y">✓</span></td></tr>
+        <tr><td>Utrzymanie komputera w stanie czuwania</td><td><span class="n">✗</span></td><td><span class="y">✓</span></td><td><span class="n">✗</span></td><td><span class="m">?</span></td><td class="us"><span class="y">✓</span></td></tr>
+        <tr><td>Komunikacja agent ↔ agent</td><td><span class="y">✓ skrzynka</span></td><td><span class="n">✗</span></td><td><span class="n">✗</span></td><td><span class="n">✗</span></td><td class="us"><span class="y">✓ wątki</span></td></tr>
+        <tr><td>Nadzorca, który PLANUJE i dzieli</td><td><span class="y">✓</span></td><td><span class="n">✗ bierze listę</span></td><td><span class="n">✗</span></td><td><span class="n">✗</span></td><td class="us"><span class="y">✓</span></td></tr>
+        <tr><td>Świadomy zależności (DAG)</td><td><span class="y">✓</span></td><td><span class="n">✗</span></td><td><span class="n">✗</span></td><td><span class="n">✗</span></td><td class="us"><span class="y">✓</span></td></tr>
+        <tr><td>Blokada wspólnego zasobu / migracji</td><td><span class="n">✗</span></td><td><span class="n">✗</span></td><td><span class="n">✗</span></td><td><span class="n">✗</span></td><td class="us"><span class="y">✓ unikalne</span></td></tr>
+        <tr><td>Trwałość w gicie (przeżywa restart/dni)</td><td><span class="n">✗ ~/.claude</span></td><td><span class="m">~</span></td><td><span class="m">~</span></td><td><span class="m">~</span></td><td class="us"><span class="y">✓ w repo</span></td></tr>
+        <tr><td>Telefon do każdej niezależnej sesji</td><td><span class="m">panele</span></td><td><span class="m">dash</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td class="us"><span class="y">✓ Manual</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">Do krótkich zrywów w obrębie sesji wybierz Agent Teams. Do pracy ciągnącej się dniami, wymagającej śladu audytowego, prawdziwej izolacji worktree, wspólnej bazy danych albo nadzoru z telefonu w czasie — wybierz hub Traktora. Komponują się: Peasant może użyć Agent Teams wewnątrz własnego worktree.</p>
+</section>
+
+<!-- ===================== SCENE: THE BRAIN (company vision) ===================== -->
+<section class="scene" data-scene="brain">
+  <div class="hero">
+    <div class="eyebrow">Wizja</div>
+    <h2>The Brain — i dokąd to zmierza</h2>
+    <p class="lede">Wszystko do tej pory to maszynownia. <b>To</b> jest cel: <b>firma AI-first</b> zbudowana wokół jednego żywego centrum — <b>Brainu</b> — które zna cały projekt i zamienia tę wiedzę w gotowy produkt.</p>
+    <div class="rocket">
+      <div class="ic" aria-hidden="true">↗</div>
+      <div class="tx">Trzymamy w rękach coś bliskiego <b>nieograniczonej dźwigni</b> — a większość ludzi użyje tego, by urwać kilka minut z drobnych zadań. To rakieta wysłana do sklepu na rogu. My budujemy na dalekim końcu tego, co to umożliwia, i traktujemy to jako odpowiedzialność: zrobić dobrze, nie zmarnować chwili.</div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h3 style="margin-top:0">Brain jest centrum firmy</h3>
+    <p style="color:var(--dim);margin:0 0 16px;font-size:14px">Nie wiki gdzieś z boku — centrum tego, jak działamy. Karmimy go, w sposób <b>ustrukturyzowany</b>, każdym rodzajem wsadu, jaki mamy o projekcie. Dochodzi do tego, że zna wszystko, co się dzieje, więc każda decyzja w dół jest podejmowana z pełnego obrazu.</p>
+    <div class="brainmap">
+      <div class="center">
+        <div class="big"><span class="dot"></span> THE BRAIN</div>
+        <div class="role">Jedna ustrukturyzowana, żywa baza wiedzy — na GitHubie, w zwykłych notatkach Obsidiana. Jedyne miejsce, które trzyma prawdę o projekcie ze wszystkich stron.</div>
+      </div>
+      <div class="loop">↑ karmiony ustrukturyzowanymi wsadami ze wszystkich stron ↑</div>
+      <div class="feeds">
+        <div class="feed"><div class="fn">Technika</div><div class="fd">backend, frontend i aplikacje klienckie (iOS, Android) — jak to jest faktycznie zbudowane</div></div>
+        <div class="feed"><div class="fn">Biznes</div><div class="fd">cele, model i ograniczenia — po co to budujemy</div></div>
+        <div class="feed"><div class="fn">Produkt</div><div class="fd">funkcje i wymagania — co musi robić</div></div>
+        <div class="feed"><div class="fn">Design</div><div class="fd">UX i język wizualny — jak wygląda i jak się to czuje</div></div>
+        <div class="feed"><div class="fn">Perspektywa użytkownika</div><div class="fd">dla kogo to jest i jak naprawdę będą z tego korzystać</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h3 style="margin-top:0">Wiedza do środka → produkt na zewnątrz</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Gdy Brain już to trzyma, nie tylko przechowujemy — <b>używamy</b> tego. Każdy wsad staje się paliwem dla kolejnej rzeczy, którą wdrażamy.</p>
+    <div class="uses">
+      <div class="use"><b>1 · Specyfikuj nowe funkcje</b><span class="s">Czerp z tego, co już wiadomo — domena, decyzje, potrzeby użytkownika — by precyzyjnie zdefiniować następną funkcję, nie od czystej kartki.</span></div>
+      <div class="use"><b>2 · Buduj roadmapę</b><span class="s">Ułóż te funkcje w plan odzwierciedlający realny obraz biznesowy i techniczny, nie zgadywanie.</span></div>
+      <div class="use"><b>3 · Wdróż to</b><span class="s">Przekaż ustrukturyzowany plan Traktorowi; on rozdziela pracę między równoległych robotników i buduje. Potem wynik wpływa z powrotem do Brainu.</span></div>
+    </div>
+    <div class="loop" style="margin-top:14px">…a to, co wdrożone, staje się nową wiedzą — z każdym cyklem pętla się zacieśnia.</div>
+  </div>
+
+  <div class="panel">
+    <h3 style="margin-top:0">Jak rozmowa staje się wdrożonym oprogramowaniem</h3>
+    <div class="flow">
+      <div class="step"><div class="n" style="color:var(--brain)">1</div><div class="b"><b>Rozmawiamy — i jest to uchwycone</b><span>Rozmowy planistyczne i burze mózgów są <b>zawsze</b> automatycznie transkrybowane. Nic z tego, co powiedziane, nie ginie — <b>nigdy</b>.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--brain)">2</div><div class="b"><b>Asystent destyluje to do Brainu</b><span>Transkrypcja staje się czystym dokumentem decyzji / specyfikacji, odłożonym tam, gdzie jego miejsce. Rozmowa zamienia się w trwałą, przeszukiwalną wiedzę — automatycznie.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--brain)">3</div><div class="b"><b>Brain kształtuje plan</b><span>Ta wiedza zasila specyfikację funkcji i wpis w roadmapie, a potem czysty, dzielący się plan.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--brain)">4</div><div class="b"><b>Plan staje się widocznymi tiketami</b><span>Plan zamienia się w realne, śledzalne pozycje pracy — issue na GitHubie, po jednym na kawałek — żeby człowiek mógł obserwować całość na widoku: co zaplanowane, co w toku, co gotowe. Nic nie dzieje się w czarnej skrzynce.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--brain)">5</div><div class="b"><b>Traktor buduje to — na widoku</b><span>Równolegli robotnicy podejmują tikety, każdy ugruntowany w tym samym Brainie, i otwierają pull request na swój kawałek. Każda zmiana jest widoczna, do przejrzenia, przypisana — nie tajemniczy zrzut kodu.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--traktor)">6</div><div class="b"><b>Zautomatyzowane aż do staginga — potem człowiek mówi „na produkcję"</b><span>Wszystko aż do przedprodukcji może być w pełni zautomatyzowane: build przechodzi testy, zgadza się ze specyfikacją, nawet sam się merge'uje — w porządku. Ale ostatni skok, staging → <b>produkcja</b>, czeka, aż człowiek to przejrzy i wciśnie przycisk. Nie dlatego, że AI jest słabe — bo nie ufamy jeszcze żadnemu modelowi na tyle, by wdrażał na produkcję bez nadzoru. To zmierza ku coraz większej autonomii z czasem; na razie człowiek na bramce produkcyjnej jest po prostu bezpieczniejszy.</span></div></div>
+    </div>
+    <p class="note">Dwóch rzeczy nie pomijamy: praca jest zawsze <b>widoczna</b> (tikety + pull requesty, nigdy czarna skrzynka), a ostatnie wypchnięcie na <b>produkcję</b> to zawsze decyzja człowieka. Automatyzuj na maksa aż do staginga; trzymaj człowieka na ostatniej bramce.</p>
+  </div>
+
+  <div class="panel">
+    <h3 style="margin-top:0">Dlaczego to ma znaczenie</h3>
+    <div class="vrow">
+      <div class="vcard"><h4 style="color:var(--brain)">Firma AI-first, naprawdę</h4><p>Nie „czasem używamy AI". Brain jest centrum operacyjnym; AI z niego czyta, z niego planuje, na jego podstawie buduje i z powrotem do niego pisze. Firma kumuluje własną wiedzę.</p></div>
+      <div class="vcard"><h4 style="color:var(--peasant)">Dla budujących</h4><p>Każdy agent startuje w pełni poinformowany. Praca ciągnie się dniami bez utraty kontekstu. Specyfikacje, decyzje i kod zostają w jednej prawdzie — bez dryfu, bez przerabiania ustalonych spraw od nowa.</p></div>
+      <div class="vcard"><h4 style="color:var(--traktor)">Dla wszystkich pozostałych</h4><p>Twoje spotkania same zamieniają się w żywy podręcznik produktu. Pomysły nie wyparowują. Cały zespół — ludzie i maszyny — rusza z tego samego, aktualnego rozumienia tego, co budujemy i po co.</p></div>
+    </div>
+    <p class="closer">Tu zaczyna się prawdziwy biznes, bo Traktor zbuduje <em>cokolwiek</em>, czym nakarmimy Brain — więc cały ten system musi być zrobiony dobrze. Nie możemy tego spierdolić. A ja, osobiście, odmawiam. Traktor jest wykonawcą; Brain wie, jak go użyć. Większość ludzi użyje tej mocy, żeby iść trochę szybciej. My zmierzamy w zupełnie inne miejsce.</p>
+  </div>
+</section>
+
+</div>
+
+<script>
+const scenes = [
+  ["start","Start"],
+  ["layers","Trzy poziomy"],
+  ["classify","Klasyfikacja zlecenia"],
+  ["modes","Tryby odpalania"],
+  ["status","Kanały statusu"],
+  ["dead","Martwy peasant"],
+  ["planning","Przekazanie do planowania"],
+  ["compare","Mapa możliwości"],
+  ["ecosystem","Ekosystem"],
+  ["brain","The Brain"],
+];
+const tabs = document.getElementById('tabs');
+scenes.forEach(([id,label],i)=>{
+  const b=document.createElement('button');
+  b.className='tab'+(i===0?' on':''); b.textContent=label; b.dataset.t=id;
+  b.onclick=()=>show(id); tabs.appendChild(b);
+});
+function show(id){
+  document.querySelectorAll('.scene').forEach(s=>s.classList.toggle('on',s.dataset.scene===id));
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.t===id));
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+function setMode(m){
+  document.querySelectorAll('.toggle button').forEach(b=>b.classList.toggle('on',b.dataset.mode===m));
+  document.querySelectorAll('.modePanel').forEach(p=>p.classList.toggle('on',p.dataset.mode===m));
+}
+setMode('manual');
+show('start');
+
+// rail: clicking an agent selects it (visual only — illustrates manual navigation)
+document.addEventListener('click',e=>{
+  const a=e.target.closest('.rail .agent'); if(!a) return;
+  a.closest('.rail').querySelectorAll('.agent').forEach(x=>x.classList.remove('sel'));
+  a.classList.add('sel');
+});
+
+// intro overlay: lock scroll until dismissed, then reveal the presentation
+document.body.classList.add('locked');
+function enter(){
+  const i=document.getElementById('intro');
+  i.classList.add('gone');
+  document.body.classList.remove('locked');
+  setTimeout(()=>{ i.style.display='none'; },750);
+}
+document.getElementById('introBtn').addEventListener('click',enter);
+document.getElementById('intro').addEventListener('click',e=>{ if(e.target.id==='intro') enter(); });
+</script>
+</body>
+</html>
