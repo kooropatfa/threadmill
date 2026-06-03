@@ -137,60 +137,72 @@
   .mockbanner{background:rgba(240,197,74,.1);border:1px solid var(--warn);border-radius:10px;
     padding:10px 13px;font-size:12.5px;color:#e8d28a;margin:0 0 14px;line-height:1.5}
   .mockbanner b{color:var(--warn)}
+  .glossary{display:grid;grid-template-columns:1fr 1fr;gap:7px 22px;margin:8px 0 22px;
+    padding:14px 16px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+  @media(max-width:720px){.glossary{grid-template-columns:1fr}}
+  .glossary span{font-size:12.8px;color:var(--dim);line-height:1.5}
+  .glossary b{color:var(--ink)}
 </style>
 </head>
 <body>
 <div class="wrap">
 <header>
-  <h1><b>Traktor</b> — multi-agent orchestration</h1>
-  <p>A visual map of how a supervising session (the <b style="color:var(--traktor)">Traktor</b>) plans work and drives parallel worker sessions (<b style="color:var(--peasant)">Peasants</b>) that coordinate through a git-backed hub. Click the tabs to walk the system. Everything here is a protocol layer — it runs with or without external launchers.</p>
+  <h1><b>Traktor</b> — running many AI coding assistants at once, without chaos</h1>
+  <p>One assistant in charge (the <b style="color:var(--traktor)">Traktor</b>) plans the work and runs several worker assistants (<b style="color:var(--peasant)">Peasants</b>) at the same time. They each work in their own sealed-off copy of the project, and they coordinate through shared files so they never overwrite each other. Click the tabs to walk through it.</p>
+  <div class="glossary">
+    <span><b>Traktor</b> — the boss assistant you talk to. Plans &amp; supervises; writes no code itself.</span>
+    <span><b>Peasant</b> — a worker assistant doing one slice of the job, in isolation.</span>
+    <span><b>Hub</b> — the shared message board (a folder of files on GitHub) where the team coordinates: who's doing what, who's stuck, and where workers leave messages for each other. The single source of truth <em>and</em> the channel they talk through.</span>
+    <span><b>Worktree</b> — a git feature: a separate working copy of the same repo, so two workers edit in full isolation and never clash. (Worth learning — it's the whole trick.)</span>
+  </div>
 </header>
 
 <div class="tabs" id="tabs"></div>
 
 <!-- ===================== SCENE: LAYERS ===================== -->
 <section class="scene" data-scene="layers">
-  <h2>Three levels of parallelism</h2>
-  <p class="sub">Each level uses the right tool. The Traktor coordinates the long-lived orchestra; a Peasant can fan out short-lived sub-peasants inside its own worktree.</p>
+  <h2>Three levels — who runs whom</h2>
+  <p class="sub">Work happens on three levels. One boss coordinates the long-running team; each worker can, if its slice is big, spin up its own tiny short-lived helpers. The right size of helper for the right size of job.</p>
 
   <div class="panel">
     <div class="row">
-      <div class="node traktor" style="max-width:340px">
-        <div class="t"><span class="dot"></span> Traktor <span class="tag t">orchestrator</span></div>
-        <div class="d">The session you chat with. Plans, splits, launches, reads the hub, relays escalations, keeps the machine awake. Never writes feature code. Never owns a worktree.</div>
+      <div class="node traktor" style="max-width:360px">
+        <div class="t"><span class="dot"></span> Traktor <span class="tag t">the boss</span></div>
+        <div class="d">The assistant you chat with. Plans the work, splits it, starts the workers, watches the shared files, brings problems to you, and keeps the computer from sleeping. Writes no code itself — it conducts.</div>
       </div>
     </div>
-    <div class="arrow">↓ &nbsp; launches / instructs &nbsp; ↓</div>
+    <div class="arrow">↓ &nbsp; starts &amp; assigns &nbsp; ↓</div>
     <div class="row">
-      <div class="node peasant"><div class="t"><span class="dot"></span> Peasant m1 <span class="tag p">worker</span></div><div class="d">own worktree + branch + hub entry</div></div>
-      <div class="node peasant"><div class="t"><span class="dot"></span> Peasant m2</div><div class="d">talks to m1 only via hub threads</div></div>
-      <div class="node peasant"><div class="t"><span class="dot"></span> Peasant m3</div><div class="d">own isolated DB scope / migration lock</div></div>
+      <div class="node peasant"><div class="t"><span class="dot"></span> Peasant m1 <span class="tag p">worker</span></div><div class="d">its own git worktree (isolated working copy); its own to-do entry in the shared files</div></div>
+      <div class="node peasant"><div class="t"><span class="dot"></span> Peasant m2</div><div class="d">reaches m1 only by leaving a message in the shared files — never by barging in</div></div>
+      <div class="node peasant"><div class="t"><span class="dot"></span> Peasant m3</div><div class="d">when it must change the shared database, it takes a "lock" first so two workers can't clash</div></div>
     </div>
-    <div class="arrow">↓ &nbsp; one Peasant may fan out inside its own milestone &nbsp; ↓</div>
+    <div class="arrow">↓ &nbsp; a worker with a large slice can call in its own helpers &nbsp; ↓</div>
     <div class="row">
-      <div class="node subp"><div class="t"><span class="dot"></span> sub-peasant <span class="tag s">in-session</span></div><div class="d">superpowers:subagent-driven-development — implementer + spec review + code review</div></div>
-      <div class="node subp"><div class="t"><span class="dot"></span> sub-peasant</div><div class="d">short-lived, isolated, reports back; NOT a hub member</div></div>
+      <div class="node subp"><div class="t"><span class="dot"></span> helper <span class="tag s">short-lived</span></div><div class="d">does one focused piece, then a second pass checks it against the spec and the code quality</div></div>
+      <div class="node subp"><div class="t"><span class="dot"></span> helper</div><div class="d">lives only for that piece, reports back to its worker; not part of the shared team files</div></div>
     </div>
     <div class="legend">
-      <span><span class="dot" style="background:var(--traktor)"></span> Traktor ↔ Peasants = coordination (the hub)</span>
-      <span><span class="dot" style="background:var(--peasant)"></span> Peasant ↔ Peasant = async threads</span>
-      <span><span class="dot" style="background:var(--sub)"></span> Peasant ↔ sub-peasants = in-session fan-out</span>
+      <span><span class="dot" style="background:var(--traktor)"></span> Boss ↔ workers — coordination via shared files</span>
+      <span><span class="dot" style="background:var(--peasant)"></span> Worker ↔ worker — leave-a-message, no interrupting</span>
+      <span><span class="dot" style="background:var(--sub)"></span> Worker ↔ its helpers — quick burst inside one worker</span>
     </div>
+    <p class="note">Technical: level 1 = the orchestrator; level 2 = Peasant sessions each in their own git worktree + branch, coordinating through the <span class="pill">.agents-hub/</span> files; level 3 = in-session sub-agents (superpowers:subagent-driven-development) with spec + code-quality review gates.</p>
   </div>
 </section>
 
 <!-- ===================== SCENE: CLASSIFY ===================== -->
 <section class="scene" data-scene="classify">
-  <h2>What the Traktor does with your request</h2>
-  <p class="sub">The Traktor classifies the input itself (acts on a clear read, asks only on real doubt) and picks one of three regimes. Splitting only happens when a plan is actually splittable.</p>
+  <h2>First, the Traktor sizes up your request</h2>
+  <p class="sub">Not everything needs a team. The Traktor judges what you asked for and picks one of three responses — and only splits the work across many workers when the job can actually be cleanly divided.</p>
   <div class="panel decision">
-    <div class="opt"><b>1 · Small, one cohesive chunk</b> — a short enigmatic bug, one endpoint, a contained change.<br>
-      → <b style="color:var(--ok)">Do it inline.</b> No hub, no Peasants (coordination would cost more than the work). May fan out a couple of sub-peasants if there are genuinely independent pieces.</div>
-    <div class="opt"><b>2 · Large, but UNSTRUCTURED</b> — "build the whole payments milestone", no decomposition.<br>
-      → <b style="color:var(--warn)">STOP. Do not blind-plan-then-split.</b> Print the plan contract (<span class="pill">"emit the plan contract"</span>), hand it to a separate planning session, come back with a structured plan.</div>
-    <div class="opt"><b>3 · Large, WITH structure</b> — a plan already shaped as milestones (<code>id / owns / depends_on / done_when / out_of_scope</code>).<br>
-      → <b style="color:var(--peasant)">This is what the hub is for.</b> Verify disjointness, create the hub, launch Peasants by wave.</div>
-    <p class="note">Optimal Traktor input = a Regime-3 plan. Regimes 1 &amp; 2 are the off-ramps: "too small to coordinate" and "not ready to coordinate yet."</p>
+    <div class="opt"><b>1 · Small and self-contained</b> — one bug, one small feature, a contained change.<br>
+      → <b style="color:var(--ok)">Just do it, alone.</b> Spinning up a team would cost more than the work. (It might still call in one or two quick helpers if parts are clearly separate.)</div>
+    <div class="opt"><b>2 · Big, but vague</b> — e.g. "build the whole payments feature," with no breakdown yet.<br>
+      → <b style="color:var(--warn)">Stop — don't guess a split.</b> Dividing work well takes real thought. The Traktor hands you a fill-in template, you plan it properly in a separate sitting, then bring back a clear breakdown. (See the "Planning handoff" tab.)</div>
+    <div class="opt"><b>3 · Big, and already broken down</b> — a plan where each piece says who owns which files, what it depends on, and when it's "done."<br>
+      → <b style="color:var(--peasant)">This is the moment for the team.</b> The Traktor checks the pieces don't overlap, sets up the shared files, and starts the workers in waves (whoever's unblocked goes first).</div>
+    <p class="note">Plain version: tiny job → do it solo; huge fuzzy job → plan it first; huge clear job → run the orchestra. The best input is a job already cut into non-overlapping pieces.</p>
   </div>
 </section>
 
@@ -295,14 +307,14 @@
 
 <!-- ===================== SCENE: STATUS ===================== -->
 <section class="scene" data-scene="status">
-  <h2>Three status channels — and why heartbeat ≠ attention</h2>
-  <p class="sub">Same label format everywhere: <span class="pill">[m3][chat-api] working</span>. Liveness is a slow pulse; "I need you" is instant.</p>
+  <h2>How you keep track of everyone</h2>
+  <p class="sub">Every worker reports the same way: a label like <span class="pill">[m3][chat-api] working</span>. Two different signals matter — a slow "I'm still alive" pulse, and an instant "I need you right now." Don't confuse them.</p>
   <div class="grid2">
     <div class="panel">
       <h3 style="margin-top:0">Channels</h3>
       <div class="ch"><div class="ico">▦</div><div><b>Tab title</b> <span style="color:var(--faint)">(Manual Mode, continuous)</span><br><span style="color:var(--dim);font-size:13px">OSC escape. Prefixes <span class="kbd">⏸</span> needs-input <span class="kbd">❌</span> failed <span class="kbd">✓</span> done.</span></div></div>
-      <div class="ch"><div class="ico">▤</div><div><b>Hub <code>agents/&lt;id&gt;.json</code></b> <span style="color:var(--faint)">(both modes)</span><br><span style="color:var(--dim);font-size:13px">Authoritative orchestra state the Traktor reads.</span></div></div>
-      <div class="ch"><div class="ico">▲</div><div><b>PushNotification</b> <span style="color:var(--faint)">(both modes)</span><br><span style="color:var(--dim);font-size:13px">Phone. ONLY needs-input / blocked / done. Never routine progress.</span></div></div>
+      <div class="ch"><div class="ico">▤</div><div><b>The shared status file</b> <span style="color:var(--faint)">(both modes)</span><br><span style="color:var(--dim);font-size:13px">Each worker keeps a small file with its current state. This is the truth the boss reads. <span class="pill">agents/&lt;id&gt;.json</span></span></div></div>
+      <div class="ch"><div class="ico">▲</div><div><b>A push to your phone</b> <span style="color:var(--faint)">(both modes)</span><br><span style="color:var(--dim);font-size:13px">Only when it actually needs you — needs-input, stuck, or done. Never routine chatter.</span></div></div>
     </div>
     <div class="panel">
       <h3 style="margin-top:0">Timeline of one Peasant</h3>
@@ -318,7 +330,7 @@
         <span><span class="dot" style="background:var(--faint)"></span> liveness heartbeat — 3 min pulse</span>
         <span><span class="dot" style="background:var(--bad)"></span> attention — event-driven, instant</span>
       </div>
-      <p class="note">3-min heartbeat is fine: we never restart after 30s silence. Attention fires the moment something needs you — so you learn in seconds, not minutes.</p>
+      <p class="note">The 3-minute pulse is deliberately slow — we'd never kill a worker after 30 seconds of quiet. But the "I need you" alert is instant, so you hear about a blocker in seconds, not minutes. <span class="pill">quiet_until</span> lets a worker say "I'll be busy installing for 12 min, don't worry about me," so it isn't mistaken for dead.</p>
     </div>
   </div>
 </section>
@@ -338,34 +350,35 @@
 
 <!-- ===================== SCENE: PLANNING HANDOFF ===================== -->
 <section class="scene" data-scene="planning">
-  <h2>Planning handoff — the separate-session flow</h2>
-  <p class="sub">Regime 2 in action. Good splitting deserves its own session; the Traktor just defines the shape and later consumes the result.</p>
+  <h2>Turning a big goal into a clean plan</h2>
+  <p class="sub">This is what happens with a "big but vague" request. Dividing work well is its own job — so the Traktor doesn't guess. It gives you the shape to fill in, you plan it properly, and it takes the result.</p>
   <div class="panel flow">
-    <div class="step"><div class="n">A</div><div class="b"><b>You have a big vague goal</b><span>"Build the payments milestone." Too big to split blind.</span></div></div>
-    <div class="step"><div class="n">B</div><div class="b"><b>Ask the Traktor to emit the plan contract</b><span><span class="pill">"print the Traktor plan contract"</span> → it outputs the required milestone shape (<code>id / owns / depends_on / done_when / out_of_scope</code>), the planner do's-and-don'ts, the template, and the hub-ready sanity checklist.</span></div></div>
-    <div class="step"><div class="n">C</div><div class="b"><b>Hand it to a separate planning session</b><span>That session (with you, or via superpowers:writing-plans) produces one document per milestone, disjoint <code>owns</code>, acyclic <code>depends_on</code>.</span></div></div>
-    <div class="step"><div class="n">D</div><div class="b"><b>Bring the structured plan back to the Traktor</b><span>Now it's a Regime-3 input. The Traktor verifies disjointness, creates the hub, splits across the orchestra cleanly.</span></div></div>
+    <div class="step"><div class="n">A</div><div class="b"><b>You start with a big, fuzzy goal</b><span>"Build the payments feature." Too big to chop up on a hunch.</span></div></div>
+    <div class="step"><div class="n">B</div><div class="b"><b>Ask the Traktor for the planning template</b><span>Say <span class="pill">"print the plan contract"</span> and it hands you a fill-in form: for each piece of work — what files it owns, what it waits on, when it counts as "done," and what's out of scope — plus a checklist for "is this plan ready to run."</span></div></div>
+    <div class="step"><div class="n">C</div><div class="b"><b>Plan it in a separate sitting</b><span>You (with an assistant) fill in one entry per piece, making sure no two pieces touch the same files and the order makes sense. Calm, deliberate — not squeezed in mid-build.</span></div></div>
+    <div class="step"><div class="n">D</div><div class="b"><b>Bring the finished plan back</b><span>Now it's the "big and already broken down" case. The Traktor double-checks the pieces don't overlap, sets up the shared message board, and starts the workers.</span></div></div>
   </div>
+  <p class="note">Why bother: a plan where pieces don't overlap is exactly what lets many workers run at once without clashing. The whole speed-up depends on this step being done well.</p>
 </section>
 
 <!-- ===================== SCENE: ECOSYSTEM ===================== -->
 <section class="scene" data-scene="ecosystem">
-  <h2>Where Traktor sits — complementary, not competing</h2>
-  <p class="sub">Three layers. Traktor is the coordination layer. It runs standalone, or defers launching + mobile to an external control plane when one is present.</p>
+  <h2>How Traktor fits with other tools — it adds to them, doesn't fight them</h2>
+  <p class="sub">There are three layers to running AI coding assistants. Traktor is the <b>middle</b> one — the coordination brain. It works on its own, or it sits happily on top of tools you might already use.</p>
   <div class="panel">
-    <div class="node" style="border-color:var(--faint)"><div class="t">L1 · transport / UI</div><div class="d">conductor.build (Mac app, dashboard, merge-UI) · paseo.sh (open-source, launches &amp; supervises CLIs, mobile/desktop/web) · Claude Code Agent Teams (split panes). They launch and show sessions.</div></div>
-    <div class="arrow">↑ optional — Traktor delegates launching + mobile here when present ↑</div>
-    <div class="node traktor"><div class="t"><span class="dot"></span> L2 · coordination — <b>Traktor + hub</b></div><div class="d">WHAT each agent works on (scope/owns/depends_on) · HOW they talk (threads) · shared-resource locks · escalations · autonomy contract. The brain + protocol.</div></div>
-    <div class="arrow">↓ drives ↓</div>
-    <div class="node peasant"><div class="t"><span class="dot"></span> L3 · agent engine</div><div class="d">Claude Code / Codex / OpenCode — the model + tools doing the work.</div></div>
+    <div class="node" style="border-color:var(--faint)"><div class="t">Top · the launcher &amp; screen</div><div class="d">Tools that start sessions and show them to you: conductor.build (a Mac app with a dashboard), paseo.sh (open-source, runs assistants from phone/desktop/web), Claude Code's built-in Agent Teams. They handle starting and displaying — not deciding who does what.</div></div>
+    <div class="arrow">↑ optional — if you use one, Traktor lets it handle starting &amp; the phone view ↑</div>
+    <div class="node traktor"><div class="t"><span class="dot"></span> Middle · the coordination brain — <b>Traktor + hub</b></div><div class="d">Decides what each worker owns, how they talk to each other, stops two from clashing on a shared resource, brings problems to you. This is the part nobody else does well — and what we're building.</div></div>
+    <div class="arrow">↓ tells them what to do ↓</div>
+    <div class="node peasant"><div class="t"><span class="dot"></span> Bottom · the assistant doing the work</div><div class="d">Claude Code, Codex, OpenCode — the actual AI writing the code.</div></div>
   </div>
-  <p class="note">When paseo/conductor is present: it owns spawning + the mobile/dashboard UI; the Traktor keeps only coordination. Hub files are identical regardless of who pressed start.</p>
+  <p class="note">If you run a launcher like paseo or conductor, it does the starting and the phone screen; Traktor still does the coordinating underneath. The shared files are the same no matter who pressed "go" — so nothing locks you in.</p>
 </section>
 
 <!-- ===================== SCENE: VS TABLE ===================== -->
 <section class="scene" data-scene="compare">
-  <h2>Capability map — nobody does all of it</h2>
-  <p class="sub">The thesis: no single tool combines independent worktrees + non-sleeping machine + a supervisor that <em>plans and splits non-colliding work</em> + inter-agent comms + shared-resource locking + git-persistence + mobile. Traktor takes the best of each and owns the gaps.</p>
+  <h2>Why build this — no existing tool does all of it</h2>
+  <p class="sub">We checked the field. Each tool nails a few of the things you need; none combines all of them. The green column is what Traktor pulls together — taking the best of each and filling the gaps nobody else covers. <span style="color:var(--faint)">(Non-technical readers: skim the left column for what each row means; green ✓ = Traktor has it.)</span></p>
   <div class="panel" style="overflow-x:auto">
     <table>
       <thead><tr>
@@ -386,18 +399,81 @@
   <p class="note">Prefer Agent Teams for short in-session bursts. Prefer the Traktor hub for work spanning days, needing an audit trail, true worktree isolation, a shared database, or phone-driven supervision over time. They compose: a Peasant can use Agent Teams inside its own worktree.</p>
 </section>
 
+<!-- ===================== SCENE: BRAIN & FUTURE ===================== -->
+<section class="scene" data-scene="brain">
+  <h2>The Brain — and where this is heading</h2>
+  <p class="sub">Traktor organizes <em>who does what</em>. The <b>Brain</b> is a separate thing: it holds <em>what the project knows</em>. Two systems side by side — one runs the workers, one remembers everything. This is the full picture, plus the next step.</p>
+
+  <div class="panel">
+    <h3 style="margin-top:0">Two systems, side by side</h3>
+    <div class="grid2">
+      <div class="node traktor" style="background:var(--panel2)">
+        <div class="t"><span class="dot"></span> Traktor + workers <span class="tag t">does the work</span></div>
+        <div class="d">The orchestrator and its worker sessions (from the "Three levels" tab). They write code, in parallel, each in its own sandbox.</div>
+      </div>
+      <div class="node" style="border-color:var(--human);background:var(--panel2)">
+        <div class="t"><span class="dot" style="background:var(--human)"></span> The Brain <span class="tag" style="background:rgba(232,121,196,.16);color:var(--human)">remembers the work</span></div>
+        <div class="d">A separate library of plain-text notes (Obsidian / <span class="pill">.md</span> files, kept on GitHub): the project's domain knowledge, feature specs, decisions, requirements. One trusted place for "what we agreed and why."</div>
+      </div>
+    </div>
+    <p class="note">Plain words: the Brain is the project's long-term memory. People and agents both read from it and add to it, so nobody re-decides things that were already settled.</p>
+  </div>
+
+  <div class="panel">
+    <h3 style="margin-top:0">How they connect — three links</h3>
+    <div class="flow">
+      <div class="step"><div class="n" style="color:var(--human)">1</div><div class="b"><b>Every agent reads &amp; writes the Brain</b><span>Before working, a Traktor or worker pulls the relevant notes (domain rules, the feature spec, past decisions) so it builds the right thing. As it learns or decides something, it writes that back. The Brain is the shared memory behind the whole orchestra — not a per-session scratchpad that vanishes when the session ends.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--human)">2</div><div class="b"><b>We feed the Brain from our meetings</b><span>Planning calls and brainstorms are auto-transcribed by the meeting note-taker. We then ask an agent to turn each transcript into a clean decisions / how-to document and file it in the Brain. So a conversation becomes durable, searchable project knowledge — automatically, not by hand.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--human)">3</div><div class="b"><b>The Brain feeds the Traktor's plan</b><span>The Brain holds our goals and guidelines. The Traktor hands back a fill-in template (the "plan contract") that turns those goals into clearly separated tasks the workers can pick up in parallel. Goals in → splittable plan out → workers go. A loop, not a one-way street.</span></div></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h3 style="margin-top:0">The whole picture</h3>
+    <div class="row">
+      <div class="node" style="border-color:var(--human);max-width:300px"><div class="t"><span class="dot" style="background:var(--human)"></span> The Brain (knowledge)</div><div class="d">specs · decisions · domain · requirements — on GitHub</div></div>
+    </div>
+    <div class="arrow">↑ feed from meeting transcripts &nbsp;·&nbsp; read/write by every agent &nbsp;·&nbsp; goals → plan template ↓</div>
+    <div class="row">
+      <div class="node traktor" style="max-width:300px"><div class="t"><span class="dot"></span> Traktor (orchestrator)</div><div class="d">plans · splits · launches · keeps it all in sync</div></div>
+    </div>
+    <div class="arrow">↓ launches &amp; coordinates ↓</div>
+    <div class="row">
+      <div class="node peasant"><div class="t"><span class="dot"></span> worker m1</div><div class="d">↕ Brain</div></div>
+      <div class="node peasant"><div class="t"><span class="dot"></span> worker m2</div><div class="d">↕ Brain</div></div>
+      <div class="node peasant"><div class="t"><span class="dot"></span> worker m3</div><div class="d">↕ Brain</div></div>
+    </div>
+    <p class="note">Each worker line "↕ Brain" means: that worker reads from and writes to the shared knowledge as it goes. The Brain sits above all of it as the common memory.</p>
+  </div>
+
+  <div class="panel">
+    <h3 style="margin-top:0">Why this matters — the value</h3>
+    <div class="grid2">
+      <div>
+        <p style="margin:0 0 6px"><b style="color:var(--peasant)">For builders</b></p>
+        <p style="color:var(--dim);font-size:13.5px;margin:0">Parallel agents that don't collide, never lose context across days or restarts, and stay grounded in one spec instead of drifting. The knowledge layer means a fresh worker is instantly as informed as the last one.</p>
+      </div>
+      <div>
+        <p style="margin:0 0 6px"><b style="color:var(--human)">For everyone else</b></p>
+        <p style="color:var(--dim);font-size:13.5px;margin:0">Your meetings turn themselves into a living handbook of the product. Decisions stop getting lost. The team — human and AI — always works from the same, current understanding of what we're building and why.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
 </div>
 
 <script>
 const scenes = [
   ["layers","Three levels"],
   ["classify","Classify request"],
-  ["modes","Launch modes A/B"],
+  ["modes","Launch modes"],
   ["status","Status channels"],
   ["dead","Dead peasant"],
   ["planning","Planning handoff"],
-  ["ecosystem","Ecosystem"],
   ["compare","Capability map"],
+  ["ecosystem","Ecosystem"],
+  ["brain","The Brain & what's next"],
 ];
 const tabs = document.getElementById('tabs');
 scenes.forEach(([id,label],i)=>{
