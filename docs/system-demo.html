@@ -9,7 +9,7 @@
     --bg:#0e1116; --panel:#161b22; --panel2:#1c2230; --line:#2b3444;
     --ink:#e6edf3; --dim:#9aa7b8; --faint:#6b7888;
     --traktor:#f4a259; --peasant:#5fb0e6; --sub:#8b7fd6;
-    --ok:#5ad19a; --warn:#f0c54a; --bad:#f06d6d; --human:#e879c4;
+    --ok:#5ad19a; --warn:#f0c54a; --bad:#f06d6d; --human:#e879c4; --brain:#2bb6a6;
     --r:14px;
   }
   *{box-sizing:border-box}
@@ -148,7 +148,7 @@
     background:radial-gradient(120% 140% at 80% -10%,rgba(232,121,196,.20),transparent 55%),
                radial-gradient(120% 140% at 0% 120%,rgba(244,162,89,.16),transparent 55%),
                linear-gradient(180deg,#171c27,#11151d);border:1px solid #2c3550}
-  .hero .eyebrow{font-size:12px;letter-spacing:1.4px;text-transform:uppercase;color:var(--human);font-weight:700;margin:0 0 8px}
+  .hero .eyebrow{font-size:12px;letter-spacing:1.4px;text-transform:uppercase;color:var(--brain);font-weight:700;margin:0 0 8px}
   .hero h2{font-size:27px;margin:0 0 10px;letter-spacing:-.4px}
   .hero p{color:#c4cfdd;max-width:760px;margin:0;font-size:15px;line-height:1.65}
   .hero .lede{font-size:16.5px;color:var(--ink)}
@@ -159,14 +159,14 @@
   .rocket .tx b{color:var(--traktor)}
   .brainmap{display:grid;grid-template-columns:1fr;gap:14px;margin:0 0 16px}
   .center{display:flex;flex-direction:column;align-items:center;text-align:center;
-    border:1px solid var(--human);border-radius:16px;padding:20px;
+    border:1px solid var(--brain);border-radius:16px;padding:20px;
     background:radial-gradient(90% 120% at 50% 0%,rgba(232,121,196,.14),transparent 60%),var(--panel2)}
   .center .big{font-size:19px;font-weight:700;display:flex;align-items:center;gap:9px}
-  .center .big .dot{width:11px;height:11px;background:var(--human)}
+  .center .big .dot{width:11px;height:11px;background:var(--brain)}
   .center .role{color:var(--dim);font-size:13.5px;margin-top:5px;max-width:520px}
   .feeds{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
   @media(max-width:820px){.feeds{grid-template-columns:repeat(2,1fr)}}
-  .feed{background:var(--panel2);border:1px solid var(--line);border-top:2px solid var(--human);
+  .feed{background:var(--panel2);border:1px solid var(--line);border-top:2px solid var(--brain);
     border-radius:11px;padding:13px 12px;text-align:center}
   .feed .fn{font-size:13px;font-weight:700;color:var(--ink)}
   .feed .fd{font-size:11px;color:var(--faint);margin-top:5px;line-height:1.45}
@@ -179,6 +179,9 @@
   .vrow .vcard{flex:1;min-width:220px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:15px}
   .vrow .vcard h4{margin:0 0 6px;font-size:14px}
   .vrow .vcard p{margin:0;color:var(--dim);font-size:13px;line-height:1.55}
+  .closer{margin:18px 0 0;padding:16px 18px;border-left:3px solid var(--brain);
+    background:rgba(232,121,196,.07);border-radius:0 10px 10px 0;
+    font-size:15px;line-height:1.6;color:var(--ink);font-weight:500}
 </style>
 </head>
 <body>
@@ -481,21 +484,24 @@
   <div class="panel">
     <h3 style="margin-top:0">How a conversation becomes shipped software</h3>
     <div class="flow">
-      <div class="step"><div class="n" style="color:var(--human)">1</div><div class="b"><b>We talk — and it's captured</b><span>Planning calls and brainstorms are auto-transcribed. Nothing said is lost.</span></div></div>
-      <div class="step"><div class="n" style="color:var(--human)">2</div><div class="b"><b>An assistant distils it into the Brain</b><span>The transcript becomes a clean decisions / spec document, filed where it belongs. The conversation turns into durable, searchable knowledge — automatically.</span></div></div>
-      <div class="step"><div class="n" style="color:var(--human)">3</div><div class="b"><b>The Brain shapes the plan</b><span>That knowledge feeds a feature spec and a roadmap entry, then a clean, splittable plan.</span></div></div>
-      <div class="step"><div class="n" style="color:var(--human)">4</div><div class="b"><b>The Traktor builds it</b><span>Parallel workers execute the plan, grounded in the same Brain — so what gets built is what we actually meant.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--brain)">1</div><div class="b"><b>We talk — and it's captured</b><span>Planning calls and brainstorms are <b>always</b> auto-transcribed. Nothing said is lost — <b>ever</b>.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--brain)">2</div><div class="b"><b>An assistant distils it into the Brain</b><span>The transcript becomes a clean decisions / spec document, filed where it belongs. The conversation turns into durable, searchable knowledge — automatically.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--brain)">3</div><div class="b"><b>The Brain shapes the plan</b><span>That knowledge feeds a feature spec and a roadmap entry, then a clean, splittable plan.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--brain)">4</div><div class="b"><b>The plan becomes tickets you can see</b><span>The plan is turned into real, trackable work items — GitHub issues, one per piece — so a human can watch the whole thing in the open: what's planned, what's in progress, what's done. Nothing happens in a black box.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--brain)">5</div><div class="b"><b>The Traktor builds it — in the open</b><span>Parallel workers pick up the tickets, each grounded in the same Brain, and open a pull request for their piece. Every change is visible, reviewable, attributable — not a mystery dump of code.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--traktor)">6</div><div class="b"><b>Automated all the way to staging — then a human says "go live"</b><span>Everything up to pre-production can be fully automated: build passes its tests, matches the spec, even merges itself — fine. But the last hop, staging → <b>production</b>, waits for a person to review it and press the button. Not because the AI is weak — because we don't yet trust any model enough to deploy to production unattended. That's heading toward more autonomy over time; for now, keeping a human on the production gate is simply safer.</span></div></div>
     </div>
+    <p class="note">Two things we won't skip: the work is always <b>visible</b> (tickets + pull requests, never a black box), and the final push to <b>production</b> is always a human's call. Automate hard up to staging; keep a human on the last gate.</p>
   </div>
 
   <div class="panel">
     <h3 style="margin-top:0">Why it matters</h3>
     <div class="vrow">
-      <div class="vcard"><h4 style="color:var(--human)">An AI-first company, for real</h4><p>Not "we use AI sometimes." The Brain is the operating center; AI reads it, plans from it, builds against it, and writes back to it. The company compounds its own knowledge.</p></div>
+      <div class="vcard"><h4 style="color:var(--brain)">An AI-first company, for real</h4><p>Not "we use AI sometimes." The Brain is the operating center; AI reads it, plans from it, builds against it, and writes back to it. The company compounds its own knowledge.</p></div>
       <div class="vcard"><h4 style="color:var(--peasant)">For builders</h4><p>Every agent starts fully informed. Work spans days without losing context. Specs, decisions and code stay in one truth — no drift, no re-litigating settled calls.</p></div>
       <div class="vcard"><h4 style="color:var(--traktor)">For everyone else</h4><p>Your meetings turn themselves into the product's living handbook. Ideas don't evaporate. The whole team — human and machine — moves from the same, current understanding of what we're building and why.</p></div>
     </div>
-    <p class="note">This is the part we don't take lightly. The orchestration is the rocket; the Brain is knowing where to point it. Together: we can go a lot further than the shop.</p>
+    <p class="closer">This is where the real business starts, because the Traktor will build <em>whatever</em> we feed the Brain — so this whole system has to be built right. We cannot screw it up. And I, personally, refuse to. The Traktor is an executor; the Brain knows how to use it. Most people will use this power to go a little faster. We're going somewhere else entirely.</p>
   </div>
 </section>
 
