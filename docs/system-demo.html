@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Traktor — multi-agent orchestration, visual system map</title>
+<style>
+  :root{
+    --bg:#0e1116; --panel:#161b22; --panel2:#1c2230; --line:#2b3444;
+    --ink:#e6edf3; --dim:#9aa7b8; --faint:#6b7888;
+    --traktor:#f4a259; --peasant:#5fb0e6; --sub:#8b7fd6;
+    --ok:#5ad19a; --warn:#f0c54a; --bad:#f06d6d; --human:#e879c4;
+    --r:14px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);
+    font:15px/1.55 ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial}
+  a{color:var(--peasant)}
+  .wrap{max-width:1180px;margin:0 auto;padding:32px 22px 80px}
+  header h1{font-size:30px;margin:0 0 4px;letter-spacing:-.3px}
+  header h1 b{color:var(--traktor)}
+  header p{color:var(--dim);margin:0 0 24px;max-width:760px}
+  .tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 22px;border-bottom:1px solid var(--line);padding-bottom:14px}
+  .tab{background:var(--panel);border:1px solid var(--line);color:var(--dim);
+    padding:8px 14px;border-radius:999px;cursor:pointer;font-size:13.5px;transition:.18s ease}
+  .tab:hover{color:var(--ink);border-color:#3a4658}
+  .tab.on{background:var(--traktor);color:#1a1205;border-color:var(--traktor);font-weight:600}
+  .scene{display:none;animation:fade .25s ease}
+  .scene.on{display:block}
+  @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  h2{font-size:20px;margin:4px 0 2px}
+  .sub{color:var(--dim);margin:0 0 20px;max-width:820px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px;margin:0 0 16px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:820px){.grid2{grid-template-columns:1fr}}
+  .node{border-radius:12px;padding:12px 14px;border:1px solid var(--line);background:var(--panel2)}
+  .node .t{font-weight:600;font-size:14px;display:flex;align-items:center;gap:8px}
+  .node .d{color:var(--dim);font-size:12.5px;margin-top:4px}
+  .dot{width:9px;height:9px;border-radius:50%;display:inline-block;flex:0 0 auto}
+  .traktor{border-color:var(--traktor)} .traktor .dot{background:var(--traktor)}
+  .peasant{border-color:var(--peasant)} .peasant .dot{background:var(--peasant)}
+  .subp{border-color:var(--sub)} .subp .dot{background:var(--sub)}
+  .arrow{text-align:center;color:var(--faint);font-size:20px;margin:6px 0}
+  .row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+  .row .node{flex:1;min-width:150px}
+  .tag{font-size:10.5px;text-transform:uppercase;letter-spacing:.6px;padding:2px 7px;border-radius:6px;font-weight:600}
+  .tag.t{background:rgba(244,162,89,.16);color:var(--traktor)}
+  .tag.p{background:rgba(95,176,230,.16);color:var(--peasant)}
+  .tag.s{background:rgba(139,127,214,.16);color:var(--sub)}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--dim);font-weight:600;font-size:11.5px;text-transform:uppercase;letter-spacing:.5px}
+  td .y{color:var(--ok);font-weight:600} td .n{color:var(--bad);font-weight:600} td .m{color:var(--warn)}
+  .us{background:rgba(244,162,89,.07)}
+  code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px}
+  .pill{display:inline-block;font-family:ui-monospace,monospace;font-size:11.5px;background:#0b0e13;
+    border:1px solid var(--line);border-radius:6px;padding:2px 7px;color:var(--dim)}
+  .flow{display:flex;flex-direction:column;gap:0}
+  .step{display:flex;gap:14px;align-items:flex-start;padding:12px 0;border-bottom:1px dashed var(--line)}
+  .step:last-child{border-bottom:0}
+  .step .n{flex:0 0 28px;height:28px;border-radius:50%;background:var(--panel2);border:1px solid var(--line);
+    display:flex;align-items:center;justify-content:center;font-size:13px;color:var(--traktor);font-weight:700}
+  .step .b{flex:1}
+  .step .b b{display:block;margin-bottom:2px}
+  .step .b span{color:var(--dim);font-size:13px}
+  .toggle{display:inline-flex;background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:3px;margin:0 0 16px;gap:3px}
+  .toggle button{background:transparent;border:0;color:var(--dim);padding:7px 16px;border-radius:999px;cursor:pointer;font-size:13.5px;font-weight:600}
+  .toggle button.on{background:var(--peasant);color:#04121d}
+  .modePanel{display:none} .modePanel.on{display:block}
+  .ch{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
+  .ch:last-child{border-bottom:0}
+  .ch .ico{flex:0 0 34px;height:34px;border-radius:9px;background:var(--panel2);display:flex;align-items:center;justify-content:center;font-size:17px}
+  .timeline{position:relative;margin:8px 0 0;padding-left:16px;border-left:2px solid var(--line)}
+  .ev{position:relative;padding:7px 0 7px 16px}
+  .ev::before{content:"";position:absolute;left:-9px;top:12px;width:12px;height:12px;border-radius:50%;border:2px solid var(--bg)}
+  .ev.beat::before{background:var(--faint)} .ev.att::before{background:var(--bad)}
+  .ev small{color:var(--faint)}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:var(--dim);margin-top:10px}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+  .note{font-size:12.5px;color:var(--faint);margin-top:10px;font-style:italic}
+  .decision .opt{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:8px 0;background:var(--panel2)}
+  .decision .opt b{color:var(--traktor)}
+  .kbd{font-family:ui-monospace,monospace;background:#0b0e13;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 6px;font-size:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1><b>Traktor</b> — multi-agent orchestration</h1>
+  <p>A visual map of how a supervising session (the <b style="color:var(--traktor)">Traktor</b>) plans work and drives parallel worker sessions (<b style="color:var(--peasant)">Peasants</b>) that coordinate through a git-backed hub. Click the tabs to walk the system. Everything here is a protocol layer — it runs with or without external launchers.</p>
+</header>
+
+<div class="tabs" id="tabs"></div>
+
+<!-- ===================== SCENE: LAYERS ===================== -->
+<section class="scene" data-scene="layers">
+  <h2>Three levels of parallelism</h2>
+  <p class="sub">Each level uses the right tool. The Traktor coordinates the long-lived orchestra; a Peasant can fan out short-lived sub-peasants inside its own worktree.</p>
+
+  <div class="panel">
+    <div class="row">
+      <div class="node traktor" style="max-width:340px">
+        <div class="t"><span class="dot"></span> Traktor <span class="tag t">orchestrator</span></div>
+        <div class="d">The session you chat with. Plans, splits, launches, reads the hub, relays escalations, keeps the machine awake. Never writes feature code. Never owns a worktree.</div>
+      </div>
+    </div>
+    <div class="arrow">↓ &nbsp; launches / instructs &nbsp; ↓</div>
+    <div class="row">
+      <div class="node peasant"><div class="t"><span class="dot"></span> Peasant m1 <span class="tag p">worker</span></div><div class="d">own worktree + branch + hub entry</div></div>
+      <div class="node peasant"><div class="t"><span class="dot"></span> Peasant m2</div><div class="d">talks to m1 only via hub threads</div></div>
+      <div class="node peasant"><div class="t"><span class="dot"></span> Peasant m3</div><div class="d">own isolated DB scope / migration lock</div></div>
+    </div>
+    <div class="arrow">↓ &nbsp; one Peasant may fan out inside its own milestone &nbsp; ↓</div>
+    <div class="row">
+      <div class="node subp"><div class="t"><span class="dot"></span> sub-peasant <span class="tag s">in-session</span></div><div class="d">superpowers:subagent-driven-development — implementer + spec review + code review</div></div>
+      <div class="node subp"><div class="t"><span class="dot"></span> sub-peasant</div><div class="d">short-lived, isolated, reports back; NOT a hub member</div></div>
+    </div>
+    <div class="legend">
+      <span><span class="dot" style="background:var(--traktor)"></span> Traktor ↔ Peasants = coordination (the hub)</span>
+      <span><span class="dot" style="background:var(--peasant)"></span> Peasant ↔ Peasant = async threads</span>
+      <span><span class="dot" style="background:var(--sub)"></span> Peasant ↔ sub-peasants = in-session fan-out</span>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== SCENE: CLASSIFY ===================== -->
+<section class="scene" data-scene="classify">
+  <h2>What the Traktor does with your request</h2>
+  <p class="sub">The Traktor classifies the input itself (acts on a clear read, asks only on real doubt) and picks one of three regimes. Splitting only happens when a plan is actually splittable.</p>
+  <div class="panel decision">
+    <div class="opt"><b>1 · Small, one cohesive chunk</b> — a short enigmatic bug, one endpoint, a contained change.<br>
+      → <b style="color:var(--ok)">Do it inline.</b> No hub, no Peasants (coordination would cost more than the work). May fan out a couple of sub-peasants if there are genuinely independent pieces.</div>
+    <div class="opt"><b>2 · Large, but UNSTRUCTURED</b> — "build the whole payments milestone", no decomposition.<br>
+      → <b style="color:var(--warn)">STOP. Do not blind-plan-then-split.</b> Print the plan contract (<span class="pill">"emit the plan contract"</span>), hand it to a separate planning session, come back with a structured plan.</div>
+    <div class="opt"><b>3 · Large, WITH structure</b> — a plan already shaped as milestones (<code>id / owns / depends_on / done_when / out_of_scope</code>).<br>
+      → <b style="color:var(--peasant)">This is what the hub is for.</b> Verify disjointness, create the hub, launch Peasants by wave.</div>
+    <p class="note">Optimal Traktor input = a Regime-3 plan. Regimes 1 &amp; 2 are the off-ramps: "too small to coordinate" and "not ready to coordinate yet."</p>
+  </div>
+</section>
+
+<!-- ===================== SCENE: MODES ===================== -->
+<section class="scene" data-scene="modes">
+  <h2>Two launch modes — chosen per run, no default</h2>
+  <p class="sub">The Traktor asks which mode at the start of a wave. It's a choice about <em>this</em> session, not a project setting.</p>
+  <div class="toggle">
+    <button data-mode="A" class="on" onclick="setMode('A')">Mode A · manual</button>
+    <button data-mode="B" onclick="setMode('B')">Mode B · autonomous</button>
+  </div>
+
+  <div class="modePanel on" data-mode="A">
+    <div class="grid2">
+      <div class="panel">
+        <h3 style="margin-top:0">You open the terminals</h3>
+        <p style="color:var(--dim);font-size:13.5px">The Traktor prints exact paste-commands; you launch each Peasant yourself.</p>
+        <div class="mono pill" style="display:block;white-space:pre-wrap;padding:10px;line-height:1.7">cd ../proj-worktrees/m3-rozmowa-z-ai &amp;&amp; claude
+# then: "load multi-agent-hub, run Phase 0, you are m3"</div>
+      </div>
+      <div class="panel">
+        <h3 style="margin-top:0">What you get / give up</h3>
+        <table>
+          <tr><td>Each Peasant is a full session</td><td><span class="y">✓</span></td></tr>
+          <tr><td>Own mobile remote-control per Peasant</td><td><span class="y">✓ talk to each from phone</span></td></tr>
+          <tr><td>Traktor can restart a dead Peasant</td><td><span class="n">✗ it's your process → escalates</span></td></tr>
+          <tr><td>Your effort</td><td><span class="m">open N windows</span></td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="modePanel" data-mode="B">
+    <div class="grid2">
+      <div class="panel">
+        <h3 style="margin-top:0">The Traktor launches them</h3>
+        <p style="color:var(--dim);font-size:13.5px">Background sessions via the Agent tool (<code>run_in_background</code>, <code>isolation: worktree</code>). The Traktor owns them.</p>
+        <div class="mono pill" style="display:block;white-space:pre-wrap;padding:10px;line-height:1.7">Agent(run_in_background, isolation:"worktree")
+→ TaskList / TaskOutput to watch
+→ TaskStop + re-dispatch if hung</div>
+      </div>
+      <div class="panel">
+        <h3 style="margin-top:0">What you get / give up</h3>
+        <table>
+          <tr><td>Each Peasant is a background task</td><td><span class="m">owned by Traktor</span></td></tr>
+          <tr><td>Own mobile remote-control per Peasant</td><td><span class="n">✗ you see only the Traktor on phone</span></td></tr>
+          <tr><td>Talk to a Peasant directly</td><td><span class="n">✗ hub threads only</span></td></tr>
+          <tr><td>Traktor can restart a dead Peasant</td><td><span class="y">✓ TaskStop + re-dispatch</span></td></tr>
+          <tr><td>Your effort</td><td><span class="y">zero — fire and forget</span></td></tr>
+        </table>
+      </div>
+    </div>
+    <p class="note">Verified harness limit: a background session does not get its own mobile remote-control endpoint — direct phone-to-Peasant chat requires Mode A.</p>
+  </div>
+</section>
+
+<!-- ===================== SCENE: STATUS ===================== -->
+<section class="scene" data-scene="status">
+  <h2>Three status channels — and why heartbeat ≠ attention</h2>
+  <p class="sub">Same label format everywhere: <span class="pill">[m3][chat-api] working</span>. Liveness is a slow pulse; "I need you" is instant.</p>
+  <div class="grid2">
+    <div class="panel">
+      <h3 style="margin-top:0">Channels</h3>
+      <div class="ch"><div class="ico">▦</div><div><b>Tab title</b> <span style="color:var(--faint)">(Mode A, continuous)</span><br><span style="color:var(--dim);font-size:13px">OSC escape. Prefixes <span class="kbd">⏸</span> needs-input <span class="kbd">❌</span> failed <span class="kbd">✓</span> done.</span></div></div>
+      <div class="ch"><div class="ico">▤</div><div><b>Hub <code>agents/&lt;id&gt;.json</code></b> <span style="color:var(--faint)">(both modes)</span><br><span style="color:var(--dim);font-size:13px">Authoritative orchestra state the Traktor reads.</span></div></div>
+      <div class="ch"><div class="ico">▲</div><div><b>PushNotification</b> <span style="color:var(--faint)">(both modes)</span><br><span style="color:var(--dim);font-size:13px">Phone. ONLY needs-input / blocked / done. Never routine progress.</span></div></div>
+    </div>
+    <div class="panel">
+      <h3 style="margin-top:0">Timeline of one Peasant</h3>
+      <div class="timeline">
+        <div class="ev beat">heartbeat <small>· t+0 · "alive"</small></div>
+        <div class="ev beat">heartbeat <small>· t+3m</small></div>
+        <div class="ev att">⚡ needs input <small>· instant push, does NOT wait for next beat</small></div>
+        <div class="ev beat">heartbeat <small>· t+6m</small></div>
+        <div class="ev beat"><code>quiet_until</code> set <small>· "installing deps, quiet to t+12m"</small></div>
+        <div class="ev att">⚡ done <small>· instant push</small></div>
+      </div>
+      <div class="legend">
+        <span><span class="dot" style="background:var(--faint)"></span> liveness heartbeat — 3 min pulse</span>
+        <span><span class="dot" style="background:var(--bad)"></span> attention — event-driven, instant</span>
+      </div>
+      <p class="note">3-min heartbeat is fine: we never restart after 30s silence. Attention fires the moment something needs you — so you learn in seconds, not minutes.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== SCENE: DEAD PEASANT ===================== -->
+<section class="scene" data-scene="dead">
+  <h2>When a Peasant hangs or dies</h2>
+  <p class="sub">Detection: 3 missed heartbeats (~10 min) not covered by <code>quiet_until</code> → presumed dead. The response depends on the mode.</p>
+  <div class="panel flow">
+    <div class="step"><div class="n">1</div><div class="b"><b>Detect</b><span>Heartbeat mtime stale &gt;10 min, no <code>quiet_until</code>, hub status unchanged. (Or: a thread the Peasant should answer is past its window.)</span></div></div>
+    <div class="step"><div class="n">2</div><div class="b"><b>Mode B → auto-restart once</b><span><code>TaskStop</code> + re-dispatch the same brief, same worktree/branch. Logged to <code>human-escalations/</code>. The restarted Peasant re-runs Phase 0 and resumes from its branch + hub state — nothing lost, because work lives in commits, not session memory.</span></div></div>
+    <div class="step"><div class="n">2′</div><div class="b"><b>Mode A → escalate immediately</b><span>The Traktor can't resurrect your process. Push: "restart window m3" + a <code>human-escalations/</code> entry + surfaced in the next state report.</span></div></div>
+    <div class="step"><div class="n">3</div><div class="b"><b>Dies again (Mode B) → escalate to human</b><span>PushNotification + <code>human-escalations/</code> entry. The Traktor does not loop-restart forever.</span></div></div>
+  </div>
+  <p class="note">Same path covers "Traktor messaged a Peasant, no reply": the thread stays <code>open</code>, broadcasts after its window, and if the Peasant looks dead it becomes a dead-Peasant escalation rather than hanging forever.</p>
+</section>
+
+<!-- ===================== SCENE: PLANNING HANDOFF ===================== -->
+<section class="scene" data-scene="planning">
+  <h2>Planning handoff — the separate-session flow</h2>
+  <p class="sub">Regime 2 in action. Good splitting deserves its own session; the Traktor just defines the shape and later consumes the result.</p>
+  <div class="panel flow">
+    <div class="step"><div class="n">A</div><div class="b"><b>You have a big vague goal</b><span>"Build the payments milestone." Too big to split blind.</span></div></div>
+    <div class="step"><div class="n">B</div><div class="b"><b>Ask the Traktor to emit the plan contract</b><span><span class="pill">"print the Traktor plan contract"</span> → it outputs the required milestone shape (<code>id / owns / depends_on / done_when / out_of_scope</code>), the planner do's-and-don'ts, the template, and the hub-ready sanity checklist.</span></div></div>
+    <div class="step"><div class="n">C</div><div class="b"><b>Hand it to a separate planning session</b><span>That session (with you, or via superpowers:writing-plans) produces one document per milestone, disjoint <code>owns</code>, acyclic <code>depends_on</code>.</span></div></div>
+    <div class="step"><div class="n">D</div><div class="b"><b>Bring the structured plan back to the Traktor</b><span>Now it's a Regime-3 input. The Traktor verifies disjointness, creates the hub, splits across the orchestra cleanly.</span></div></div>
+  </div>
+</section>
+
+<!-- ===================== SCENE: ECOSYSTEM ===================== -->
+<section class="scene" data-scene="ecosystem">
+  <h2>Where Traktor sits — complementary, not competing</h2>
+  <p class="sub">Three layers. Traktor is the coordination layer. It runs standalone, or defers launching + mobile to an external control plane when one is present.</p>
+  <div class="panel">
+    <div class="node" style="border-color:var(--faint)"><div class="t">L1 · transport / UI</div><div class="d">conductor.build (Mac app, dashboard, merge-UI) · paseo.sh (open-source, launches &amp; supervises CLIs, mobile/desktop/web) · Claude Code Agent Teams (split panes). They launch and show sessions.</div></div>
+    <div class="arrow">↑ optional — Traktor delegates launching + mobile here when present ↑</div>
+    <div class="node traktor"><div class="t"><span class="dot"></span> L2 · coordination — <b>Traktor + hub</b></div><div class="d">WHAT each agent works on (scope/owns/depends_on) · HOW they talk (threads) · shared-resource locks · escalations · autonomy contract. The brain + protocol.</div></div>
+    <div class="arrow">↓ drives ↓</div>
+    <div class="node peasant"><div class="t"><span class="dot"></span> L3 · agent engine</div><div class="d">Claude Code / Codex / OpenCode — the model + tools doing the work.</div></div>
+  </div>
+  <p class="note">When paseo/conductor is present: it owns spawning + the mobile/dashboard UI; the Traktor keeps only coordination. Hub files are identical regardless of who pressed start.</p>
+</section>
+
+<!-- ===================== SCENE: VS TABLE ===================== -->
+<section class="scene" data-scene="compare">
+  <h2>Capability map — nobody does all of it</h2>
+  <p class="sub">The thesis: no single tool combines independent worktrees + non-sleeping machine + a supervisor that <em>plans and splits non-colliding work</em> + inter-agent comms + shared-resource locking + git-persistence + mobile. Traktor takes the best of each and owns the gaps.</p>
+  <div class="panel" style="overflow-x:auto">
+    <table>
+      <thead><tr>
+        <th>Capability</th><th>Agent Teams</th><th>Composio orch.</th><th>conductor.build</th><th>paseo.sh</th><th class="us">Traktor</th>
+      </tr></thead>
+      <tbody>
+        <tr><td>Worktree per agent</td><td><span class="n">✗ shared ws</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td class="us"><span class="y">✓</span></td></tr>
+        <tr><td>Keep machine awake</td><td><span class="n">✗</span></td><td><span class="y">✓</span></td><td><span class="n">✗</span></td><td><span class="m">?</span></td><td class="us"><span class="y">✓</span></td></tr>
+        <tr><td>Agent ↔ agent comms</td><td><span class="y">✓ mailbox</span></td><td><span class="n">✗</span></td><td><span class="n">✗</span></td><td><span class="n">✗</span></td><td class="us"><span class="y">✓ threads</span></td></tr>
+        <tr><td>Supervisor that PLANS + splits</td><td><span class="y">✓</span></td><td><span class="n">✗ takes list</span></td><td><span class="n">✗</span></td><td><span class="n">✗</span></td><td class="us"><span class="y">✓</span></td></tr>
+        <tr><td>Dependency-aware (DAG)</td><td><span class="y">✓</span></td><td><span class="n">✗</span></td><td><span class="n">✗</span></td><td><span class="n">✗</span></td><td class="us"><span class="y">✓</span></td></tr>
+        <tr><td>Shared-resource / migration lock</td><td><span class="n">✗</span></td><td><span class="n">✗</span></td><td><span class="n">✗</span></td><td><span class="n">✗</span></td><td class="us"><span class="y">✓ unique</span></td></tr>
+        <tr><td>Git-persisted (survives restart/days)</td><td><span class="n">✗ ~/.claude</span></td><td><span class="m">~</span></td><td><span class="m">~</span></td><td><span class="m">~</span></td><td class="us"><span class="y">✓ in repo</span></td></tr>
+        <tr><td>Mobile per independent session</td><td><span class="m">panes</span></td><td><span class="m">dash</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td class="us"><span class="y">✓ Mode A</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">Prefer Agent Teams for short in-session bursts. Prefer the Traktor hub for work spanning days, needing an audit trail, true worktree isolation, a shared database, or phone-driven supervision over time. They compose: a Peasant can use Agent Teams inside its own worktree.</p>
+</section>
+
+</div>
+
+<script>
+const scenes = [
+  ["layers","Three levels"],
+  ["classify","Classify request"],
+  ["modes","Launch modes A/B"],
+  ["status","Status channels"],
+  ["dead","Dead peasant"],
+  ["planning","Planning handoff"],
+  ["ecosystem","Ecosystem"],
+  ["compare","Capability map"],
+];
+const tabs = document.getElementById('tabs');
+scenes.forEach(([id,label],i)=>{
+  const b=document.createElement('button');
+  b.className='tab'+(i===0?' on':''); b.textContent=label; b.dataset.t=id;
+  b.onclick=()=>show(id); tabs.appendChild(b);
+});
+function show(id){
+  document.querySelectorAll('.scene').forEach(s=>s.classList.toggle('on',s.dataset.scene===id));
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.t===id));
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+function setMode(m){
+  document.querySelectorAll('.toggle button').forEach(b=>b.classList.toggle('on',b.dataset.mode===m));
+  document.querySelectorAll('.modePanel').forEach(p=>p.classList.toggle('on',p.dataset.mode===m));
+}
+document.querySelector('.scene[data-scene="layers"]').classList.add('on');
+</script>
+</body>
+</html>
