@@ -37,7 +37,7 @@ There is **no default launch mode** — it is a per-run choice about *this orche
 **Manual Mode — the user queues the agents.** The user opens `claude` in each worktree terminal themselves. The Traktor prints the exact commands to paste (one per peasant), e.g.:
 ```
 # paste into a new terminal, one per peasant:
-cd ../<project>-worktrees/m3-rozmowa-z-ai && claude
+cd ../<project>-worktrees/m3-<slug> && claude
 # then tell it: "load multi-agent-hub, run Phase 0 boot ritual, you are m3"
 ```
 Each peasant is a FULL independent session with its **own remote-control endpoint** → the user can talk to it directly from phone. The Traktor coordinates through the hub but **cannot resurrect** a dead peasant (it's the user's process) — it escalates "restart window m3".
@@ -85,8 +85,8 @@ A peasant that comes back from a restart re-runs Phase 0 boot ritual and resumes
     README.md                              # protocol summary, links to this skill
     checklist.md                           # roadmap progress (owned by all, edits via hub-write)
     agents/
-      m1-fundament.json                    # one file per agent, sole writer = that agent
-      m2-silnik-gry.json
+      m1-<slug>.json                       # one file per agent, sole writer = that agent
+      m2-<slug>.json
       ...
     threads/
       <ts>-<from>-asks-<to>-<topic>.md     # one file per conversation, sole writer = opener (replies = exception)
@@ -130,19 +130,19 @@ You are the sole writer of this file. Keep it small (<2KB). Schema:
 ```json
 {
   "id": "m3",
-  "name": "m3-rozmowa-z-ai",
-  "milestone": "3-rozmowa-z-ai",
-  "worktree": "../ejajowanie-worktrees/m3-rozmowa-z-ai",
-  "branch": "m3/rozmowa-z-ai",
+  "name": "m3-<slug>",
+  "milestone": "3-<slug>",
+  "worktree": "../<project>-worktrees/m3-<slug>",
+  "branch": "m3/<slug>",
   "scope": "Short paragraph: what this agent is responsible for, in human terms.",
   "owns": [
-    "app/api/ai/**",
-    "lib/ai/**",
-    "supabase/migrations/*_ai_*.sql"
+    "<dir>/<feature>/**",
+    "<dir>/<shared-lib>/**",
+    "<migrations-dir>/*_<feature>_*"
   ],
   "depends_on": ["m1", "m2"],
   "status": "working",
-  "current_task": "Implementing /api/ai/chat with streaming",
+  "current_task": "Implementing the <feature> module",
   "blocked_on": null,
   "open_threads": [
     "2026-05-28-1430-m3-asks-m2-event-bus"
@@ -189,8 +189,8 @@ tags: [event-bus, integration]
 
 ## m3 @ 2026-05-28T14:30Z
 
-Potrzebuję wiedzieć jak emitować zdarzenie `task_completed` z silnika gry,
-żebym mógł je odebrać w czacie AI. Czy masz już event bus, czy zbudować
+Potrzebuję wiedzieć jak emitować zdarzenie `task_completed` z Twojego modułu,
+żebym mógł je odebrać u siebie. Czy masz już event bus, czy zbudować
 własny? Jeśli masz — gdzie shape eventu?
 ```
 
@@ -298,7 +298,7 @@ Usage (illustrative — the actual helper is in the repo):
 cd ../<project>-worktrees/_hub
 # (the helper itself does this cd, so from your worktree you call it via path)
 bin/hub-write.sh --message "hub(m3): open thread with m2 re event-bus" \
-                 --paths ".agents-hub/agents/m3-rozmowa-z-ai.json,.agents-hub/threads/2026-05-28-1430-m3-asks-m2-event-bus.md" \
+                 --paths ".agents-hub/agents/m3-<slug>.json,.agents-hub/threads/2026-05-28-1430-m3-asks-m2-event-bus.md" \
                  --edit-script "/tmp/m3-edit.sh"
 ```
 
@@ -306,26 +306,26 @@ The edit-script is a small bash file the helper sources after `reset --hard`. It
 
 You **may** call git directly in `_hub` only if you are reading. Any writing must go through the helper. Writing manually from inside `_hub` will (a) skip the flock and risk corruption, (b) skip the rebase-retry and lose your commit on a race.
 
-## Migration lock (shared Supabase)
+## Migration lock (shared database)
 
-We have ONE shared Supabase project. Schema migrations are not parallelizable. Therefore:
+When the project uses ONE shared database, schema migrations are not parallelizable. Whenever such a serialized resource exists, guard it with the lock:
 
-1. Before you run `supabase migration new` or any DDL, **grab the migration lock**:
+1. Before you create a migration or run any DDL, **grab the migration lock**:
    ```bash
-   bin/hub-write.sh --acquire-lock migration --reason "m3 adds input_audit table"
+   bin/hub-write.sh --acquire-lock migration --reason "m3 adds <table> table"
    ```
    This writes `.agents-hub/locks/migration.lock.json`:
    ```json
    {
      "holder": "m3",
-     "reason": "m3 adds input_audit table",
+     "reason": "m3 adds <table> table",
      "acquired": "2026-05-28T14:00:00Z",
      "expires": "2026-05-28T15:00:00Z"
    }
    ```
    If the lock is already held, the helper returns non-zero with the current holder. You: open a thread to the holder asking ETA, or work on something that doesn't touch migrations.
 
-2. Write your migration. Apply it locally against the shared Supabase. Commit the migration file on YOUR branch (not in the hub). Push your branch.
+2. Write your migration. Apply it locally against the shared database. Commit the migration file on YOUR branch (not in the hub). Push your branch.
 
 3. Open a thread `threads/<ts>-<you>-asks-broadcast-migration-applied.md`:
    ```markdown
@@ -334,8 +334,8 @@ We have ONE shared Supabase project. Schema migrations are not parallelizable. T
    status: open
    ---
    ## m3 @ ...
-   Migration `20260528_input_audit.sql` applied to shared Supabase. If your local
-   schema is out of sync, run `supabase db pull` before next session.
+   Migration `<migration-id>` applied to the shared database. If your local
+   schema is out of sync, pull the latest schema before your next session.
    ```
    This is the "hey everyone, schema moved" notice.
 
@@ -345,7 +345,7 @@ We have ONE shared Supabase project. Schema migrations are not parallelizable. T
    ```
    The lock has a 1-hour TTL safety net — if you die holding it, the next agent can claim it after expiry (with a warning logged to `human-escalations/`).
 
-**Rule of thumb:** hold the migration lock for minutes, not hours. If you need to think through a schema change, do that thinking BEFORE grabbing the lock. The lock covers `migration new` → `db reset` → `db push` only.
+**Rule of thumb:** hold the migration lock for minutes, not hours. If you need to think through a schema change, do that thinking BEFORE grabbing the lock. The lock covers create-migration → apply → push only.
 
 ## Roadmap checklist (`.agents-hub/checklist.md`)
 
@@ -354,26 +354,26 @@ Lightweight tracking of overall progress. Format:
 ```markdown
 # Roadmap checklist
 
-## M1 — Fundament konta role
-- [x] auth + 4 roles
-- [x] parent → child profiles
-- [ ] basic app shell
-- [ ] preview deploy
+## M1 — <milestone title>
+- [x] <done item>
+- [x] <done item>
+- [ ] <pending item>
+- [ ] <pending item>
 
-## M2 — Silnik gry
-- [ ] grid + objects + commands
-- [ ] PixiJS renderer
-- [ ] one playable game type
+## M2 — <milestone title>
+- [ ] <pending item>
+- [ ] <pending item>
+- [ ] <pending item>
 ...
 ```
 
-Each agent owns their own milestone's section. Edits go through `bin/hub-write.sh` like any other hub write. The checklist is the file the human (you, Marek) checks to know "where are we." Keep entries terse — one line each.
+Each agent owns their own milestone's section. Edits go through `bin/hub-write.sh` like any other hub write. The checklist is the file the human checks to know "where are we." Keep entries terse — one line each.
 
 ## Running the show (Traktor's runbook)
 
 The Traktor (or the human, in Manual Mode) drives waves off the `depends_on` DAG:
 
-1. **Wave 1:** launch agents whose `depends_on` is empty. For ejajowanie that's `m1`.
+1. **Wave 1:** launch agents whose `depends_on` is empty (typically the foundational milestone, e.g. `m1`).
 2. When `m1` flips `status: done`, **launch Wave 2:** agents whose `depends_on` ⊆ {done agents}. Usually `m2`, sometimes `m5`/`m8` alongside.
 3. Continue until all done.
 
@@ -413,18 +413,17 @@ This hub is a coordination **protocol**, agnostic to how sessions are launched a
 
 Concretely, when such a launcher is present the Traktor **delegates Manual-Mode launching and mobile to it** instead of printing paste-commands: the user spawns the worktree sessions from the launcher's UI, each session loads this skill and runs Phase 0, and the launcher's mobile view replaces (or augments) the Traktor's `PushNotification` channel. The Traktor stops trying to own launching and keeps only coordination. Detect this from the environment or just ask once: *"Are you launching these through paseo/conductor, or should I print paste-commands (Manual Mode) / spawn them myself (Auto Mode)?"* Nothing else in the protocol changes — the hub files are the same regardless of who pressed start.
 
-## PR opening — special rule for ejajowanie
+## PR opening — optional pre-PR gate
 
-The user wants every milestone agent to run `/simplify` and `/code-review` on their own branch BEFORE opening the PR. So in `parallel-work` Phase 5, between "local tests green" and "push + open PR", insert:
+Some projects want every milestone agent to run pre-PR checks (e.g. `/simplify` and `/code-review`) on their own branch BEFORE opening the PR. If the project's profile defines such a gate (`pr_gate` in `parallel-work`'s profile), then in `parallel-work` Phase 5, between "local tests green" and "push + open PR", insert:
 
 ```
 local green
-  → run /simplify in this session, address findings, commit
-  → run /code-review in this session, address findings, commit
+  → run each pr_gate command in this session, address findings, commit
   → only THEN: push + open PR
 ```
 
-If `/simplify` or `/code-review` produce no findings, that's fine — just note it in the PR body ("ran /simplify and /code-review clean").
+If a gate command produces no findings, that's fine — just note it in the PR body (e.g. "ran the pre-PR gate clean").
 
 ## Things this skill explicitly does NOT do
 
@@ -443,7 +442,7 @@ If you are an agent (or human) **authoring a roadmap** that will later be execut
 
 ## Per-milestone document must contain (and only contain)
 
-1. **`id` and `slug`** at the top, matching the directory name. E.g. `id: m3`, `slug: rozmowa-z-ai`. The agent will use these verbatim for `agents/m3-rozmowa-z-ai.json` and `branch: m3/rozmowa-z-ai`.
+1. **`id` and `slug`** at the top, matching the directory name. E.g. `id: m3`, `slug: <kebab-slug>`. The agent will use these verbatim for `agents/m3-<kebab-slug>.json` and `branch: m3/<kebab-slug>`.
 
 2. **One-paragraph scope** (≤80 words). Plain prose. This becomes `scope:` in the agent file. Read by other agents to decide "is this the agent I should ask?" — so write it from the perspective of *what they own*, not *what they will do*.
 

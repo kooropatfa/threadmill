@@ -29,22 +29,22 @@
 
   "database": {
     "//": "Only present if the project needs a DB to run locally.",
-    "kind": "shared",
+    "kind": "none",
     "//kind_values": "local-per-worktree | shared | none",
-    "engine": "supabase",
+    "engine": null,
     "//engine_values": "postgres | mysql | supabase | other",
     "dev_db_name_pattern": null,
     "//dev_db_name_pattern_note": "for local-per-worktree only, e.g. '<repo>_dev_<slug>'",
-    "migrations_serialized": true,
+    "migrations_serialized": false,
     "//migrations_serialized_note": "true when DB is shared; multi-agent-hub's migration lock guards DDL"
   },
 
   "secrets": {
     "//": "How this project sources secrets when a fresh worktree needs them to boot.",
     "method": "env_example",
-    "//method_values": "env_example | gitignored_file | direnv | 1password_cli | vercel_env_pull | shell_export | script | none",
+    "//method_values": "env_example | gitignored_file | env_loader | secrets_manager_cli | platform_env_pull | shell_export | script | none",
     "detail": ".env.example -> .env.local",
-    "//detail_examples": "'config/application.yml copied from main repo' | 'vercel env pull' | 'op run -- ...'"
+    "//detail_examples": "'<config-file> copied from main repo' | '<platform> env pull' | '<secrets-cli> run -- ...'"
   },
 
   "policies": {
@@ -54,7 +54,7 @@
     "promote": "ask-each-time",
     "//promote_values": "merge-pr-to-base | merge-to-deploy-branch | platform-promote | none | ask-each-time",
     "promote_command": null,
-    "//promote_command_note": "exact command for platform-promote, e.g. 'vercel promote <url>'",
+    "//promote_command_note": "exact command for platform-promote, e.g. '<deploy-cli> promote <target>'",
     "profile_committed": false,
     "//profile_committed_note": "true = this file is committed (team convention); false = gitignored (personal)"
   },
@@ -62,7 +62,7 @@
   "pr_gate": {
     "//": "Optional pre-PR checks the project requires before opening a PR. Empty array = none.",
     "commands": [],
-    "//commands_example": "['/simplify', '/code-review']  (ejajowanie requires both, findings addressed, before gh pr create)"
+    "//commands_example": "['/simplify', '/code-review']  (a project may require both, findings addressed, before opening the PR)"
   },
 
   "notifications": {
@@ -73,10 +73,10 @@
 
   "quirks": {
     "//": "Non-obvious gotchas discovered during a session, recorded so the next session handles them without rediscovery. Free-form keyed notes.",
-    "//example_pre_push_runtime": "pre-push hook resolves wrong ruby; wrap pushes in 'mise exec -- git push'",
-    "//example_post_write_hook": "PostToolUse rubocop hook can eat newly-created .rb files before deps installed; run install first, verify with ls"
+    "//example_pre_push_runtime": "pre-push hook resolves the wrong runtime; wrap pushes in the project's version manager, e.g. '<version-manager> exec -- git push'",
+    "//example_post_write_hook": "a post-write lint hook can eat newly-created source files before deps are installed; run install first, verify with ls"
   },
 
-  "//tonsser_example": "A real tonsser-api profile would set: git.remote=gh, git.base_branch=master, git.deploy_branch=staging, git.branch_naming='<initials>/<kebab-desc>', stack.language=ruby, stack.version_manager=mise, stack.install_cmd='bundle install', database.kind=local-per-worktree, database.engine=postgres, database.dev_db_name_pattern='tonsser_dev_<slug>', secrets.method=gitignored_file secrets.detail='config/application.yml from main repo', policies.promote=merge-to-deploy-branch (staging), quirks.pre_push_runtime + quirks.post_write_hook. All the old hardcoded behavior, now expressed as data.",
-  "//ejajowanie_example": "ejajowanie: git.remote=gh, git.base_branch=main, stack.language=node (Next.js), database.kind=shared engine=supabase migrations_serialized=true, secrets.method=vercel_env_pull, policies.push=auto-after-local-green, policies.promote=merge-pr-to-base, pr_gate.commands=['/simplify','/code-review']."
+  "//example_a": "A project with a per-worktree DB and a deploy branch would set: git.base_branch=<base>, git.deploy_branch=<deploy>, git.branch_naming detected from history, database.kind=local-per-worktree, database.dev_db_name_pattern='<repo>_dev_<slug>', secrets.method=gitignored_file, policies.promote=merge-to-deploy-branch, plus any quirks discovered during a session. Every project-specific detail lives here as data, not in the skill text.",
+  "//example_b": "A project with a single shared DB would set: git.base_branch=<base>, database.kind=shared, database.migrations_serialized=true, secrets.method=platform_env_pull, policies.push=auto-after-local-green, policies.promote=merge-pr-to-base, optionally pr_gate.commands=['/simplify','/code-review']."
 }
