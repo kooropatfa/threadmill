@@ -38,3 +38,5 @@ First consumer: the `ejajowanie` project (9-milestone parallel build).
 ## Status
 
 Work in progress. See `docs/` for the system design and the interactive demo.
+
+Co dalej / backlog: see [`docs/TODO.md`](docs/TODO.md).
