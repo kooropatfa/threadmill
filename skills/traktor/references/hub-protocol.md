@@ -306,9 +306,12 @@ resets `_hub` to fresh `<remote>/<base>`:
 1. **Re-probe on the freshest state.** Holder revived (heartbeat moved / branch committed / beacon
    advanced) or already released → ABORT, restore `state: held` (or leave released), commit a
    "false alarm, holder alive" note.
-2. Still dead → rewrite the lock: `state: taken_over`, then either **release** (delete the file — the
-   clean outcome) or **reassign** to the waiting claimant; **bump `fence` +1**; fill
-   `taken_over_from/by`, `takeover_reason`, `takeover_observer: traktor`, `takeover_at`.
+2. Still dead → rewrite the lock to a **`released` tombstone that preserves a bumped `fence`** (do NOT
+   delete the file — deleting would reset the fence and let a revived stale holder match a future
+   acquire's fence; monotonicity of the token must hold across the resource's whole life): set
+   `holder: null`, `state: released`, **`fence` +1**, and fill `taken_over_from/by`, `takeover_reason`,
+   `takeover_observer: traktor`, `takeover_at`. A waiting claimant then `--acquire-lock`s fresh (which
+   reads the tombstone's fence and bumps it again).
 3. **Write `human-escalations/<ts>-lock-takeover.md`** (audit): `type: lock-takeover`, `dead_holder`,
    `holder_branch`, the three-clock `proof` (`last_heartbeat`, `last_branch_commit`,
    `beacon_frozen_since`, `expected_done_by`), `fence_old`/`fence_new`, `outcome`.

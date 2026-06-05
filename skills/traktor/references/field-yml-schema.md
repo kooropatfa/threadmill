@@ -211,7 +211,11 @@ corruption-safe takeover (`hub-protocol.md` → Lock recovery):
 }
 ```
 
-- **`state`** — `held | suspect | taken_over | released` (the single source of truth for "may DDL proceed").
+- **`state`** — `held | suspect | taken_over | released` (the single source of truth for "may DDL
+  proceed"). Release and reclaim write a **`released` tombstone that preserves the (bumped) `fence`** —
+  the file is never deleted, so the fencing token stays monotonic across the resource's whole life and
+  a revived stale holder can never match a future acquire's fence. A fresh `--acquire-lock` reads the
+  tombstone's fence and bumps it again.
 - **`holder_branch` / `holder_last_commit`** — let an observer cross-check liveness via `git log -1 holder_branch` (the most-trusted liveness signal).
 - **`holder_last_heartbeat`** — copy of the holder's liveness clock, refreshed while it holds the lock, so a claimant doesn't have to open the holder's whole agent file.
 - **`holder_beacon`** — snapshot of the holder's beacon (`phase`/`step`/`expected_done_by`); what distinguishes "a migration legitimately taking a while" from "hung."
