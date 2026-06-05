@@ -1,0 +1,345 @@
+# Hub protocol — `.agents-hub/`, threads, locks, escalations, deadlock + lock recovery
+
+The multi-agent coordination layer. Loaded on demand when a run has more than one agent (a
+`.agents-hub/` directory exists on the default branch). The per-agent isolation/autonomy layer
+(Phases 0–6) and the three status clocks are in `SKILL.md` and `peasant-comms.md`; this file is the
+**social** layer: how agents present state, talk, share serialized resources, and how the Traktor
+detects + recovers from deadlocks and dead-held locks.
+
+**Invariant (the foundation of section 4):** only the **Traktor** does cross-agent reasoning and the
+irreversible acts (breaking a cycle, taking over a lock). Peasants only (a) write their own
+`blocked_on`/`beacon` truthfully and (b) **flag** suspicions. One writer per irreversible act, plus
+re-validation against fresh `<remote>/main` inside the `hub-write.sh` flock right before committing →
+deterministic and corruption-safe even though every reader may see slightly-stale committed state.
+
+---
+
+## What the hub is
+
+```
+<repo>/
+  .agents-hub/                            # lives on the default branch
+    README.md                             # protocol summary, links to this skill
+    checklist.md                          # roadmap progress (edits via hub-write)
+    field-defaults.yml                    # optional: push/promote/notif defaults for all peasants
+    agents/
+      m1-<slug>.json                      # one file per agent, sole writer = that agent
+      m2-<slug>.json
+    threads/
+      <ts>-<from>-asks-<to>-<topic>.md    # one file per conversation, sole writer = opener (replies = exception)
+    backlog/
+      <ts>-<slug>.md                      # discovered-but-out-of-scope tickets (see remediation.md)
+    locks/
+      migration.lock.json                 # held by one agent at a time
+      <other-resource>.lock.json
+    human-escalations/
+      <ts>-<from>-<topic>.md              # user-visible; created when no agent can help
+```
+
+The hub lives on the default branch (check `git symbolic-ref refs/remotes/<remote>/HEAD`). Every
+agent has read-only awareness of the whole hub and write access only to its own files plus shared
+locks (acquired/released through the helper). A `_hub` worktree (always on the default branch) lets
+agents read the latest hub state without disturbing their own branch.
+
+---
+
+## Phase 0 — Boot ritual (every session, every wakeup)
+
+Before any feature work or any response to the user:
+
+1. **Confirm identity.** Read `.agent-session.md` in your worktree. Note `agent-id` — it must match
+   `.agents-hub/agents/<id>-*.json`. Missing/no `agent-id` → you weren't started under this protocol;
+   stop and ask.
+2. **Refresh hub view.** Read the files directly from the `_hub` worktree (always on the default branch):
+   `ls ../<project>-worktrees/_hub/.agents-hub/agents/`. You do NOT switch your own branch.
+3. **Triage incoming** in one pass: threads where `addressed_to: <your-id>` AND `status: open` →
+   respond; `addressed_to: broadcast` AND open AND not yours → decide if in scope (your `owns`/`scope`);
+   threads you opened with no reply >10 min → consider re-broadcasting (escalation ladder).
+4. **Update your status** if anything material changed (via `bin/hub-write.sh`).
+5. **Proceed with feature work.** When you need help, jump to "Asking another agent."
+
+---
+
+## Thread file format (`threads/<ts>-<from>-asks-<to>-<topic>.md`)
+
+`<ts>` = `YYYY-MM-DD-HHMM` UTC (stable across rebases — don't rename); `<from>` = your id; `<to>` =
+target id or `broadcast`; `<topic>` = 1–4 kebab words.
+
+```markdown
+---
+id: 2026-06-05-1430-m3-asks-m2-event-bus
+opened_by: m3
+addressed_to: m2
+status: open                # open | resolved | abandoned | escalated
+created: 2026-06-05T14:30:00Z
+updated: 2026-06-05T14:30:00Z
+tags: [event-bus, integration]
+---
+
+## m3 @ 2026-06-05T14:30Z
+
+<question — Polish for user-facing context; English for pure code/architecture talk>
+```
+
+**Replying (the one exception to "write only files you own"):** you may **append** to a thread you're
+addressed in (or self-claim a broadcast). Append `## <your-id> @ <utc-iso>` + message. As a replier
+you may bump `updated`, set `status: resolved` if your answer is definitive (the opener can re-open),
+or — if not your scope — keep `status: open`, add `redirected_to: <other-id>`, and start with "Not my
+scope — try @<other-id> because …". Don't edit prior messages or rewrite frontmatter beyond that.
+
+**Statuses:** `open` (needs action) · `resolved` (answered, skip when scanning) · `abandoned`
+(opener gave up) · `escalated` (moved to `human-escalations/`).
+
+---
+
+## Asking another agent
+
+**You know who:** read their `agents/<id>.json` (alive, topic in scope), then via `bin/hub-write.sh`
+in one atomic commit: create `threads/<ts>-<you>-asks-<them>-<topic>.md` (`addressed_to: <them>`,
+`status: open`); update your agent file (append the thread to `open_threads`, set
+`status: waiting_for_agent`, `blocked_on: {type:"agent", ref:"<thread-id>"}`, **and `blocked_since:
+<utc-now>`**). Commit `hub(<you>): open thread with <them> re <topic>`. Continue other unrelated work;
+don't busy-wait — the next triage picks up the reply.
+
+**You don't know who → broadcast:** same, but `addressed_to: broadcast`, `status: broadcasting_help`.
+If nobody self-claims within ~10 min, escalate.
+
+**Closing a thread:** the opener sets `status: resolved` (or `abandoned`), removes it from
+`open_threads`, clears `blocked_on`/`blocked_since` if they referred to it, sets `status` back to
+`working`. One commit, helper-driven.
+
+**Escalation ladder:** targeted ask → ~10 min → re-broadcast (the opener may amend their own thread's
+`addressed_to`) → ~10 min or all "Not my scope" → create `human-escalations/<ts>-<you>-<topic>.md`
+(`agent`, `thread_ref`, `attempted_helpers`, `# Problem` / `# What I tried` / `# What I need`), set
+the thread `escalated`, set your status `waiting_for_human` + `blocked_on:{type:"human",...}`. Don't
+poll the user; record the resolution in the file even if the answer comes via chat.
+
+---
+
+## Writing to the hub — `bin/hub-write.sh`
+
+All hub writes go through this helper. The only race in the design is two agents pushing to the
+default branch at the same millisecond; the helper closes it. It: acquires `flock` on
+`.agents-hub/.write-lock`; `git fetch <remote> <base> && git reset --hard <remote>/<base>` in `_hub`
+(so `_hub` is always exactly the default branch); runs your edits (callback / `--stage`); `git add`
+only the paths you touched (never `-A`); commits with the Claude co-author trailer; pushes, and on a
+non-fast-forward `fetch && rebase && push` with up to 5 backoff retries; releases the flock. Reading
+in `_hub` directly is fine; **all writing must go through the helper.** Modes the helper exposes:
+`--stage <paths> --edit-script <file>` (general), `--beacon` (fold the local `.agent-beacon.local.json`
+into your `agents/<id>.json`), `--acquire-lock <name> --reason <text>`, `--release-lock <name>`,
+`--reclaim-lock <name> --dead-holder <id>` (Traktor-only takeover, see Lock recovery below). The
+helper's reference implementation is in `bin/` (this skill ships a real one — see SKILL.md Part B).
+
+---
+
+## Migration lock (shared serialized resource)
+
+When the project uses ONE shared database (or any globally-serialized resource), guard it:
+
+1. **Acquire** before any DDL: `bin/hub-write.sh --acquire-lock migration --reason "m3 adds <table>"`.
+   This writes `locks/migration.lock.json` (schema in `field-yml-schema.md`) with you as `holder`,
+   `state: held`, a fresh `fence` (returned to you — **record it locally in `.agent-session.md`**),
+   `expires = acquired + lock_ttl`, and your `holder_branch`/`holder_last_commit`/`holder_last_heartbeat`/
+   `holder_beacon`. Already held → the helper returns the current holder; you open a thread asking ETA
+   or work on something that doesn't touch migrations. While you hold it, refresh
+   `holder_last_heartbeat`/`holder_beacon` at your normal beacon cadence.
+2. **Write + apply** the migration locally; commit the migration file on YOUR branch (not in the hub).
+3. **Before the irreversible step (DDL / `--release-lock`): re-check the fence.** Re-read the live lock;
+   if `fence != <your recorded fence>` OR `holder != you` OR `state != held` → **you lost the lock**
+   (it was taken over while you were unresponsive). Do NOT run DDL; roll back any local-only DDL;
+   open a `human-escalations/` "I lost the migration lock (fence X→Y); migration <id> may be
+   half-applied — needs reconciliation." Otherwise proceed.
+4. **Broadcast** "schema moved" (`threads/<ts>-<you>-asks-broadcast-migration-applied.md`) so others
+   pull the latest schema before their next session.
+5. **Release immediately** after apply + broadcast: `bin/hub-write.sh --release-lock migration`.
+
+**Rule of thumb:** hold the lock for minutes, not hours — it covers create→apply→push only. Do schema
+*thinking* before grabbing it.
+
+---
+
+## Deadlock detection + auto-break (4a)
+
+### Build the wait-for graph
+
+Nodes = live agents (`status != done/idle`). Edge **A → B** = "A waits for something B must provide."
+Resolve each blocked agent's `blocked_on`:
+
+- **`type: "agent"`** (`ref` = thread id): read the thread's `addressed_to`. A live target id → edge
+  **A → target**. `broadcast` → an edge to each plausible owner (by `owns`/`scope`); no plausible
+  owner → no edge (it's an escalation candidate, not a deadlock). Thread already
+  `resolved`/`abandoned`/`escalated` → A's `blocked_on` is stale; ping A to refresh, no edge.
+- **`type: "lock"`** (`ref` = lock name): edge **A → holder** (read live from the lock file). Holder
+  dead → that's the Lock-recovery path below, not a cycle.
+- **`type: "human"`** → sink (the user); never part of an agent-agent cycle; ignore for detection.
+- A self-edge (A blocked on its own thread / a lock it already holds) = a degenerate 1-cycle; tell A
+  to clear its own `blocked_on`.
+
+### Detect
+
+Iterative DFS with WHITE/GRAY/BLACK marks; a back-edge to a GRAY node = a cycle; walk the GRAY stack
+to print the exact path. Advisory + idempotent (read-only) — run it on every Traktor wake and
+on-demand whenever any peasant transitions to `waiting_for_agent`/`blocked_on_lock`. Catches both
+shapes: mutual-thread (2-cycle A→B, B→A) and mixed thread+lock.
+
+```bash
+# Run read-only from the _hub worktree. Prints "CYCLE: a -> b -> ... -> a" or "NO_CYCLE".
+detect_cycle() {
+  local hub=".agents-hub"
+  # 1. For each agents/*.json with blocked_on != null, resolve ref -> target id (rules above),
+  #    emit "<from> <to>" edges (jq over agent files; thread/lock lookups to resolve the ref).
+  # 2. Iterative DFS over the edge set with WHITE/GRAY/BLACK colouring; a GRAY target is a
+  #    back-edge => cycle. On a back-edge, walk the GRAY stack to print the cycle path.
+  : # reference implementation; the Traktor may also reason over the JSON directly.
+}
+```
+
+### Deterministic victim (two observers → same victim)
+
+The choice must be a pure function of committed data so observers never fight (the Traktor is normally
+the sole observer, but a peasant may independently *flag* a cycle):
+
+1. **Primary — newest block wins (becomes victim):** the agent in the cycle with the **maximum
+   `blocked_since`**. It "closed the loop," so unwinding it disturbs the least prior work. Note
+   `blocked_since` is committed state, not an observation-time clock.
+2. **Tie-break — highest `id` lexicographically.**
+
+Both keys are functions of the cycle membership only → identical for any observer. The irreversible
+act is still gated through the single Traktor writer inside the flock, which re-reads fresh
+`<remote>/<base>` before acting — so a stale flag can never cause a wrong break.
+
+### Break (Traktor-only, `deadlock_policy: auto-break`)
+
+1. **Re-validate inside the flock.** `hub-write.sh` resets `_hub` to fresh `<remote>/<base>`; re-run
+   `detect_cycle`. Cycle gone (someone replied) → abort, commit nothing.
+2. **Don't delete the victim's `blocked_on`** (you never edit another agent's file). Instead append a
+   Traktor message to the victim's **blocking thread** (an orchestration write, the same allowance the
+   escalation ladder uses): *"Deadlock `m9 → m3 → m9`. You (m9) are the deterministically-chosen
+   victim (newest block; tie-break by id). Stop waiting on this thread. Either (a) proceed with a
+   reasonable default and note the assumption, (b) re-scope so you no longer need m3, or (c) re-block
+   as a fresh `human` escalation — NOT on m3. Clearing your own `blocked_on` is your action."* Set the
+   thread frontmatter `cycle_break: <break-id>`; `status` stays `open`.
+3. The **victim**, next wake, clears its own `blocked_on`/`blocked_since`, sets `status: working`,
+   proceeds. The others are untouched; the cycle unwinds once the victim answers.
+4. **Always log** `human-escalations/<ts>-cycle.md` (audit) regardless of policy:
+
+```markdown
+---
+type: deadlock
+break_id: 2026-06-05-1500-cycle-m3-m9
+observer: traktor
+created: 2026-06-05T15:00:00Z
+cycle: [m9, m3]
+victim: m9
+victim_rule: "max blocked_since; tie-break highest id"
+edges:
+  - "m9 -> m3 via thread 2026-06-05-1440-m9-asks-m3-schema (blocked_since 2026-06-05T14:45Z)"
+  - "m3 -> m9 via thread 2026-06-05-1442-m3-asks-m9-events (blocked_since 2026-06-05T14:42Z)"
+action: auto-break        # or: escalated-to-user
+---
+# Deadlock
+Mutual wait between m9 and m3.
+# Resolution
+Victim m9 told to stop waiting and proceed/re-scope. m3 left intact; cycle unwinds once m9 answers.
+```
+
+Under `deadlock_policy: escalate` (the alternative knob): steps 1 and 4 are identical, but instead of
+step 2 the Traktor fires `PushNotification` + writes the same entry with `action: escalated-to-user`
+and the **proposed** (same-rule) victim, then waits. The determinism still matters — the proposal is
+reproducible across Traktor restarts.
+
+### Prevention (peasant-facing rules)
+
+- **Lock ordering.** Need more than one lock? Acquire in a fixed global order: **lexicographic by lock
+  name.** Never hold lock B while requesting lock A < B. (Eliminates lock-only cycles.)
+- **Never block on a thread while holding a lock.** If mid-migration you discover you need another
+  agent's input, **release the lock first**, ask, then re-acquire. The lock covers create→apply→push only.
+- **Prefer broadcast-with-default over a hard block.** If you can proceed on a reasonable assumption,
+  set `blocked_on` only if you genuinely cannot continue — a soft FYI thread (`status: working`)
+  creates no wait-for edge and can't deadlock.
+- **Don't cross-block the same pair.** About to open a blocking thread to B while B has an open blocking
+  thread to you? Answer B's first (or ask non-blockingly).
+- **Write `blocked_since` honestly** — victim selection depends on it; write it in the same commit as
+  `blocked_on`.
+
+---
+
+## Lock recovery after a holder dies (4b)
+
+Today's weak rule ("1h TTL, next agent claims after expiry") is replaced by liveness-based takeover
+with a fencing token. TTL becomes only a backstop for "even the Traktor is gone."
+
+### Detect — who, and what proves death (not slowness)
+
+A would-be claimant that finds the lock held runs a **read-only liveness probe** before doing anything:
+
+```bash
+# probe_lock_holder <name> -> ALIVE | SUSPECT | DEAD   (read-only, from _hub)
+probe_lock_holder() {
+  local lock=".agents-hub/locks/$1.lock.json"
+  # ALIVE   if holder_branch committed within ~T_liveness, OR holder_beacon.expected_done_by is
+  #         in the future, OR holder_beacon.quiet_until in the future (announced long migration).
+  # SUSPECT if no heartbeat >= ~T_liveness AND no branch commit in that window AND beacon frozen
+  #         AND expected_done_by absent-or-passed, BUT lock TTL not yet expired.
+  # DEAD    if SUSPECT conditions hold AND the takeover grace deadline has passed.
+}
+```
+
+Death is **never** declared on a single clock. It requires **all three to agree**: (1) liveness — 3
+missed (~10 min) not covered by `quiet_until`; (2) commit-clock — `git log -1 holder_branch` shows no
+movement in the window; (3) beacon — `phase`/`step` frozen AND `expected_done_by` absent-or-passed. A
+holder doing a legitimately long migration that **announced** its ETA (`expected_done_by`/`quiet_until`)
+is NOT declared dead until that time — the "a migration can take a while" guard. All three agree →
+`state: suspect`; takeover additionally requires the **grace deadline** (`lock_takeover_grace`,
+default 5m) to pass since `suspect` was first recorded.
+
+Both detect; **only the Traktor acts.** A claimant that probes SUSPECT/DEAD: marks `state: suspect`
+(idempotent — re-validates the holder still looks dead inside the flock), notifies the Traktor
+(thread `addressed_to: traktor` or a `human-escalations`-style note), and goes to work on something
+else. It does NOT seize the lock (the one exception is the TTL backstop below).
+
+### Safe takeover (Traktor-only, one atomic hub-write)
+
+`bin/hub-write.sh --reclaim-lock <name> --dead-holder <id>` runs an edit-script that, after the helper
+resets `_hub` to fresh `<remote>/<base>`:
+
+1. **Re-probe on the freshest state.** Holder revived (heartbeat moved / branch committed / beacon
+   advanced) or already released → ABORT, restore `state: held` (or leave released), commit a
+   "false alarm, holder alive" note.
+2. Still dead → rewrite the lock: `state: taken_over`, then either **release** (delete the file — the
+   clean outcome) or **reassign** to the waiting claimant; **bump `fence` +1**; fill
+   `taken_over_from/by`, `takeover_reason`, `takeover_observer: traktor`, `takeover_at`.
+3. **Write `human-escalations/<ts>-lock-takeover.md`** (audit): `type: lock-takeover`, `dead_holder`,
+   `holder_branch`, the three-clock `proof` (`last_heartbeat`, `last_branch_commit`,
+   `beacon_frozen_since`, `expected_done_by`), `fence_old`/`fence_new`, `outcome`.
+4. `PushNotification` to the user — a holder dying mid-migration may have left a half-applied schema.
+
+Doing the re-probe-and-rewrite inside the one flock prevents the revive-mid-reclaim race. Two
+observers can't both take over: the second's edit-script re-reads fresh state, sees a higher `fence` /
+`state: taken_over`, and aborts.
+
+### TTL × liveness × revival
+
+- **Liveness is the real signal** (~10–15 min); **TTL (30m) is the backstop** for when even the
+  Traktor is gone — after `expires`, a claimant MAY take over itself using the **same** re-validate +
+  fence-bump procedure (the only case a peasant acts irreversibly on a lock; safe because fence +
+  re-validation protect it).
+- **Revival safety = fencing (keystone).** Step 3 of "Migration lock" above is mandatory: immediately
+  before any DDL or `--release-lock`, the holder compares the live `fence` against the value it
+  recorded at acquire time. Mismatch (or `holder != me` / `state != held`) → it lost the lock → no
+  DDL, roll back, escalate. The fence makes a stale holder's writes impossible to mistake for valid.
+
+---
+
+## Roadmap checklist (`checklist.md`)
+
+Lightweight progress tracking: one `## M<n> — <title>` section per milestone, `- [x]`/`- [ ]` items,
+each agent owns its own section, edits via `bin/hub-write.sh`. This is the file the human checks for
+"where are we." Keep entries terse.
+
+## Bootstrap (`bin/bootstrap-agents.sh`)
+
+Reads hub-ready milestone documents (the "For planners" shape in `SKILL.md`) from the build-plan
+location and prefills `agents/*.json` (`id`, `scope`, `owns`, `depends_on`, `done_when`) so a peasant
+started against the roadmap has everything from the moment it loads. Optional convenience; the Traktor
+can also write the agent files directly via `hub-write.sh`.
