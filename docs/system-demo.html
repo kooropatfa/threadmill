@@ -225,7 +225,7 @@
     padding:3px 9px;border-radius:999px;border:1px solid var(--line);
     background:var(--panel2);color:var(--dim)}
   .tagpill.later{border-style:dashed;color:var(--faint)}
-  /* the one orchestrated reveal: "what it's actually built from" */
+  /* the one staged reveal: "what it's actually built from" */
   .revealLead{color:var(--dim);font-size:14px;margin:0 0 16px}
   .revealBtn{background:var(--brain);color:#04201d;border:0;font-weight:700;font-size:14.5px;
     padding:11px 22px;border-radius:999px;cursor:pointer;transition:.18s ease;
@@ -337,7 +337,7 @@
       <span><span class="dot" style="background:var(--peasant)"></span> Worker ↔ worker — leave-a-message, no interrupting</span>
       <span><span class="dot" style="background:var(--sub)"></span> Worker ↔ its helpers — quick burst inside one worker</span>
     </div>
-    <p class="note">Technical: level 1 = the orchestrator; level 2 = Peasant sessions each in their own git worktree + branch, coordinating through the <span class="pill">.agents-hub/</span> files; level 3 = in-session sub-agents (superpowers:subagent-driven-development) with spec + code-quality review gates.</p>
+    <p class="note">Technical: level 1 = the Traktor (the lead); level 2 = Peasant sessions each in their own git worktree + branch, coordinating through the <span class="pill">.agents-hub/</span> files; level 3 = in-session sub-agents (superpowers:subagent-driven-development) with spec + code-quality review gates.</p>
   </div>
 </section>
 
@@ -1061,6 +1061,7 @@ const scenes = [
   ["modes","Launch modes"],
   ["status","Status channels"],
   ["dead","Dead peasant"],
+  ["health","Field health"],
   ["planning","Planning handoff"],
   ["compare","Capability map"],
   ["ecosystem","Ecosystem"],
@@ -1070,9 +1071,9 @@ const tabs = document.getElementById('tabs');
 // journey nav: three rows, one per act. Each group = a caption + its slice of scenes[].
 // boundaries follow the Start tab's own framing — machinery (start..planning), where-it-sits (compare,ecosystem), the point (brain)
 const groups = [
-  {cls:"machinery", cap:"The machinery", range:[0,7]},
-  {cls:"where",     cap:"Where it sits", range:[7,9]},
-  {cls:"point",     cap:"The point",     range:[9,10]},
+  {cls:"machinery", cap:"The machinery", range:[0,8]},
+  {cls:"where",     cap:"Where it sits", range:[8,10]},
+  {cls:"point",     cap:"The point",     range:[10,11]},
 ];
 groups.forEach(g=>{
   const row=document.createElement('div'); row.className='tabrow';

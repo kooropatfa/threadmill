@@ -225,7 +225,7 @@
     padding:3px 9px;border-radius:999px;border:1px solid var(--line);
     background:var(--panel2);color:var(--dim)}
   .tagpill.later{border-style:dashed;color:var(--faint)}
-  /* the one orchestrated reveal: "what it's actually built from" */
+  /* the one staged reveal: "what it's actually built from" */
   .revealLead{color:var(--dim);font-size:14px;margin:0 0 16px}
   .revealBtn{background:var(--brain);color:#04201d;border:0;font-weight:700;font-size:14.5px;
     padding:11px 22px;border-radius:999px;cursor:pointer;transition:.18s ease;
@@ -337,7 +337,7 @@
       <span><span class="dot" style="background:var(--peasant)"></span> Robotnik ↔ robotnik — zostaw wiadomość, bez przerywania</span>
       <span><span class="dot" style="background:var(--sub)"></span> Robotnik ↔ jego pomocnicy — szybki zryw wewnątrz jednego robotnika</span>
     </div>
-    <p class="note">Technicznie: poziom 1 = orkiestrator; poziom 2 = sesje Peasantów, każda we własnym worktree + gałęzi gita, koordynowane przez pliki <span class="pill">.agents-hub/</span>; poziom 3 = sub-agenci w obrębie sesji (superpowers:subagent-driven-development) z bramkami przeglądu specyfikacji i jakości kodu.</p>
+    <p class="note">Technicznie: poziom 1 = Traktor (prowadzący); poziom 2 = sesje Peasantów, każda we własnym worktree + gałęzi gita, koordynowane przez pliki <span class="pill">.agents-hub/</span>; poziom 3 = sub-agenci w obrębie sesji (superpowers:subagent-driven-development) z bramkami przeglądu specyfikacji i jakości kodu.</p>
   </div>
 </section>
 
@@ -1061,6 +1061,7 @@ const scenes = [
   ["modes","Tryby odpalania"],
   ["status","Kanały statusu"],
   ["dead","Martwy peasant"],
+  ["health","Zdrowie pola"],
   ["planning","Przekazanie do planowania"],
   ["compare","Mapa możliwości"],
   ["ecosystem","Ekosystem"],
@@ -1070,9 +1071,9 @@ const tabs = document.getElementById('tabs');
 // journey nav: three rows, one per act. Each group = a caption + its slice of scenes[].
 // boundaries follow the Start tab's own framing — machinery (start..planning), where-it-sits (compare,ecosystem), the point (brain)
 const groups = [
-  {cls:"machinery", cap:"Maszyneria",    range:[0,7]},
-  {cls:"where",     cap:"Gdzie to siada", range:[7,9]},
-  {cls:"point",     cap:"Sedno",          range:[9,10]},
+  {cls:"machinery", cap:"Maszyneria",    range:[0,8]},
+  {cls:"where",     cap:"Gdzie to siada", range:[8,10]},
+  {cls:"point",     cap:"Sedno",          range:[10,11]},
 ];
 groups.forEach(g=>{
   const row=document.createElement('div'); row.className='tabrow';
