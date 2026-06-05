@@ -20,17 +20,18 @@
   header h1{font-size:30px;margin:0 0 4px;letter-spacing:-.3px}
   header h1 b{color:var(--traktor)}
   header p{color:var(--dim);margin:0 0 24px;max-width:760px}
-  .tabs{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:0 0 22px;border-bottom:1px solid var(--line);padding-bottom:14px}
+  /* journey nav: three rows, one per act — caption inline-left, that group's tabs to its right */
+  .tabs{margin:0 0 22px;border-bottom:1px solid var(--line);padding-bottom:14px}
+  .tabrow{display:flex;flex-wrap:wrap;align-items:center;gap:5px 7px;padding:5px 0}
+  .tabrow + .tabrow{border-top:1px dashed var(--line)}
   .tab{background:var(--panel);border:1px solid var(--line);color:var(--dim);white-space:nowrap;
     padding:7px 12px;border-radius:999px;cursor:pointer;font-size:12.5px;transition:.18s ease}
   .tab:hover{color:var(--ink);border-color:#3a4658}
   .tab.on{background:var(--traktor);color:#1a1205;border-color:var(--traktor);font-weight:600}
-  /* journey-bar grouping: tiny captions + thin separators express the 3-act structure in the nav */
-  .journey-cap{font-size:9.5px;text-transform:uppercase;letter-spacing:.7px;font-weight:700;
-    color:var(--faint);padding:0 4px 0 2px;user-select:none}
+  .journey-cap{flex:0 0 116px;font-size:9.5px;text-transform:uppercase;letter-spacing:.7px;
+    font-weight:700;color:var(--faint);user-select:none}
   .journey-cap.machinery{color:var(--traktor)} .journey-cap.where{color:var(--peasant)} .journey-cap.point{color:var(--brain)}
-  .journey-sep{width:1px;align-self:center;height:15px;background:var(--line);margin:0 3px}
-  @media(max-width:720px){ .journey-cap{display:none} .journey-sep{display:none} }
+  @media(max-width:620px){ .journey-cap{flex-basis:100%;padding-bottom:2px} }
   .scene{display:none;animation:fade .25s ease}
   .scene.on{display:block}
   @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
@@ -990,18 +991,23 @@ const scenes = [
   ["brain","The Brain"],
 ];
 const tabs = document.getElementById('tabs');
-// journey groups: caption shown before each group's first tab; separator between groups.
+// journey nav: three rows, one per act. Each group = a caption + its slice of scenes[].
 // boundaries follow the Start tab's own framing — machinery (start..planning), where-it-sits (compare,ecosystem), the point (brain)
-const groupCaps = {0:["machinery","Maszyneria"], 7:["where","Gdzie to siada"], 9:["point","Sedno"]};
-scenes.forEach(([id,label],i)=>{
-  const cap=groupCaps[i];
-  if(cap){
-    if(i>0){const sep=document.createElement('span');sep.className='journey-sep';sep.setAttribute('aria-hidden','true');tabs.appendChild(sep);}
-    const c=document.createElement('span');c.className='journey-cap '+cap[0];c.textContent=cap[1];tabs.appendChild(c);
-  }
-  const b=document.createElement('button');
-  b.className='tab'+(i===0?' on':''); b.textContent=label; b.dataset.t=id;
-  b.onclick=()=>show(id); tabs.appendChild(b);
+const groups = [
+  {cls:"machinery", cap:"Maszyneria",    range:[0,7]},
+  {cls:"where",     cap:"Gdzie to siada", range:[7,9]},
+  {cls:"point",     cap:"Sedno",          range:[9,10]},
+];
+groups.forEach(g=>{
+  const row=document.createElement('div'); row.className='tabrow';
+  const c=document.createElement('span'); c.className='journey-cap '+g.cls; c.textContent=g.cap; row.appendChild(c);
+  scenes.slice(g.range[0],g.range[1]).forEach(([id,label],j)=>{
+    const i=g.range[0]+j;
+    const b=document.createElement('button');
+    b.className='tab'+(i===0?' on':''); b.textContent=label; b.dataset.t=id;
+    b.onclick=()=>show(id); row.appendChild(b);
+  });
+  tabs.appendChild(row);
 });
 function show(id,scroll){
   document.querySelectorAll('.scene').forEach(s=>s.classList.toggle('on',s.dataset.scene===id));
