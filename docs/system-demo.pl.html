@@ -20,17 +20,18 @@
   header h1{font-size:30px;margin:0 0 4px;letter-spacing:-.3px}
   header h1 b{color:var(--traktor)}
   header p{color:var(--dim);margin:0 0 24px;max-width:760px}
-  .tabs{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:0 0 22px;border-bottom:1px solid var(--line);padding-bottom:14px}
+  /* journey nav: three rows, one per act — caption inline-left, that group's tabs to its right */
+  .tabs{margin:0 0 22px;border-bottom:1px solid var(--line);padding-bottom:14px}
+  .tabrow{display:flex;flex-wrap:wrap;align-items:center;gap:5px 7px;padding:5px 0}
+  .tabrow + .tabrow{border-top:1px dashed var(--line)}
   .tab{background:var(--panel);border:1px solid var(--line);color:var(--dim);white-space:nowrap;
     padding:7px 12px;border-radius:999px;cursor:pointer;font-size:12.5px;transition:.18s ease}
   .tab:hover{color:var(--ink);border-color:#3a4658}
   .tab.on{background:var(--traktor);color:#1a1205;border-color:var(--traktor);font-weight:600}
-  /* journey-bar grouping: tiny captions + thin separators express the 3-act structure in the nav */
-  .journey-cap{font-size:9.5px;text-transform:uppercase;letter-spacing:.7px;font-weight:700;
-    color:var(--faint);padding:0 4px 0 2px;user-select:none}
+  .journey-cap{flex:0 0 116px;font-size:9.5px;text-transform:uppercase;letter-spacing:.7px;
+    font-weight:700;color:var(--faint);user-select:none}
   .journey-cap.machinery{color:var(--traktor)} .journey-cap.where{color:var(--peasant)} .journey-cap.point{color:var(--brain)}
-  .journey-sep{width:1px;align-self:center;height:15px;background:var(--line);margin:0 3px}
-  @media(max-width:720px){ .journey-cap{display:none} .journey-sep{display:none} }
+  @media(max-width:620px){ .journey-cap{flex-basis:100%;padding-bottom:2px} }
   .scene{display:none;animation:fade .25s ease}
   .scene.on{display:block}
   @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
@@ -170,9 +171,6 @@
   @media(max-width:720px){.glossary{grid-template-columns:1fr}}
   .glossary span{font-size:12.8px;color:var(--dim);line-height:1.5}
   .glossary b{color:var(--ink)}
-  .langlink{position:absolute;top:32px;right:22px;font-size:12.5px;font-family:ui-monospace,monospace;
-    border:1px solid var(--line);border-radius:999px;padding:4px 12px;color:var(--dim);text-decoration:none;transition:.18s ease}
-  .langlink:hover{color:var(--ink);border-color:#3a4658}
   .wrap{position:relative}
 
   /* ---- The Brain (company vision) ---- */
@@ -279,7 +277,6 @@
 </div>
 
 <div class="wrap">
-<a class="langlink" href="system-demo.html" hreflang="en" lang="en">EN</a>
 <header>
   <h1><b>Traktor</b> — wielu asystentów kodujących AI naraz, bez chaosu</h1>
   <p>Jeden asystent dowodzi (<b style="color:var(--traktor)">Traktor</b>): planuje pracę i prowadzi kilku asystentów-robotników (<b style="color:var(--peasant)">Peasantów</b>) jednocześnie. Każdy pracuje we własnej, odizolowanej kopii projektu, a koordynują się przez wspólne pliki, żeby nigdy nawzajem się nie nadpisać. Klikaj zakładki, żeby przejść przez to krok po kroku.</p>
@@ -645,7 +642,333 @@
   <div class="panel">
     <p class="closer">Tu zaczyna się prawdziwy biznes, bo Traktor zbuduje <em>cokolwiek</em>, czym nakarmimy Brain — więc cały ten system musi być zrobiony dobrze. Nie możemy tego spierdolić. Przynajmniej ja odmawiam. Traktor jest wykonawcą; Brain wie, jak go użyć. Większość ludzi użyje tej mocy, żeby iść trochę szybciej. My celujemy znacznie dalej.</p>
   </div>
-  <p class="deepdive">Chcesz głębiej? Przeczytaj pełne przemyślenia — <a href="the-brain-concept.md">koncepcja i projekt Brainu</a> oraz <a href="brain-org-roles-and-rhythm.md">role i rytm operacyjny</a>. Oba to propozycje do dyskusji, nie zamknięte specyfikacje.</p>
+  <p class="deepdive">Chcesz głębiej? Przeczytaj pełne przemyślenia — <a href="#" onclick="show('brain-concept',true);return false">koncepcja i projekt Brainu</a> oraz <a href="#" onclick="show('brain-roles',true);return false">role i rytm operacyjny</a>. Oba to propozycje do dyskusji, nie zamknięte specyfikacje.</p>
+</section>
+
+<section class="scene" data-scene="brain-concept">
+  <p class="deepdive" style="text-align:left;margin:0 0 6px"><a href="#" onclick="show('brain',true);return false">&larr; powrót do Brain</a></p>
+  <div class="hero">
+    <div class="eyebrow">Brain — koncepcja i projekt</div>
+    <h2>Brain w całości: czym jest, gdzie mieszka, z czego jest zbudowany</h2>
+    <p class="lede">Brain to <b>repozytorium Git z czystym Markdownem</b>, które przechowuje wszystko, co firma wie — decyzje, specyfikacje, kontekst, rozumienie rynku — w jednym ustrukturyzowanym, żywym, wersjonowanym miejscu. Ludzie czytają i edytują go przez <span class="gloss" tabindex="0" data-tip="Darmowa aplikacja desktopowa/mobilna, która otwiera folder Markdownu jako przyjazny, połączony, przeszukiwalny 'sejf'. To tylko soczewka — wyciągnij wtyczkę, a nadal jest to czysty .md w Git.">Obsidian</span>; AI czyta go, by planować i budować, a pisze z powrotem przez pull requesty. Żadnej bazy danych, żadnego zamkniętego formatu, żadnej magii: prawda to pliki <code>.md</code> w Git, czytelne przez cokolwiek.</p>
+    <div class="rocket">
+      <div class="ic" aria-hidden="true">&#9998;</div>
+      <div class="tx"><b>Propozycja do podyskutowania, nie zamknięta specyfikacja.</b> Każda sekcja tutaj jest otwarta na podważenie; otwarte pytania na końcu są prawdziwe. Nic nie wskazuje żadnej realnej firmy, produktu ani osoby — napisane tak, by pasowało do każdego zespołu, który chce działać w ten sposób.</div>
+    </div>
+  </div>
+
+  <!-- ===== 1 · WHAT IT IS ===== -->
+  <div class="panel">
+    <h3 style="margin-top:0">1 &middot; Czym jest Brain</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Folder plików Markdown, wersjonowany w Git/GitHub — <b>jedyne źródło prawdy</b> o tym, co firma wie i co postanowiła. Model myślowy: <b>Brain jest dla firmy tym, czym <code>AGENTS.md</code> jest dla repo</b> — ale żywy, zorganizowany według wymiarów i nieustannie zasilany.</p>
+    <div class="uses">
+      <div class="use"><b>Podłożem jest czysty <code>.md</code> w Git</b><span class="s">Nie serwer wiki, nie baza danych SaaS, nie magazyn wektorów. Plik. Czytaj go w GitHub, w VS Code, w <code>cat</code>, na telefonie. Przetrwa każde narzędzie, które możemy przyjąć lub porzucić.</span></div>
+      <div class="use"><b>Obsidian to tylko soczewka</b><span class="s">Aplikacja, która otwiera ten folder (nazywa go „sejfem") i dodaje <code>[[wiki-linki]]</code>, linki zwrotne, graf, błyskawiczne wyszukiwanie. Wyciągnij wtyczkę, a wiedza nadal jest po prostu <code>.md</code> w Git — nigdy nie zamknięta.</span></div>
+      <div class="use"><b>AI go czyta</b><span class="s">Ładując odpowiednie <code>.md</code> do kontekstu — wielki, ustrukturyzowany, zawsze aktualny <code>AGENTS.md</code> dla całej firmy. Agent podejmuje zadanie i jest natychmiast osadzony w kontekście jak doświadczony członek zespołu.</span></div>
+      <div class="use"><b>AI go pisze</b><span class="s">Edytuje <code>.md</code> i otwiera <span class="gloss" tabindex="0" data-tip="Proponowana zmiana, którą każdy może przejrzeć, zanim zostanie przyjęta — z diffem, omówiona, przypisana do autora, odwracalna, dokładnie jak zmiana w kodzie.">pull request</span> wobec repo Brain. Zmiany wiedzy są przeglądane jak kod — <code>git blame</code>, <code>git revert</code>. Właściwość, której nie da Ci żadne wiki SaaS.</span></div>
+    </div>
+  </div>
+
+  <!-- ===== 2 · WHERE IT LIVES ===== -->
+  <div class="panel">
+    <h3 style="margin-top:0">2 &middot; Gdzie mieszka (v1) — dedykowane repo, które <em>jest</em> sejfem Obsidian</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">W v1 Brain jest <b>własnym dedykowanym repozytorium</b>, a to repozytorium <em>jest</em> sejfem Obsidian — nie folderem <code>brain/</code> zakopanym w repo produktu.</p>
+    <div class="feeds" style="grid-template-columns:repeat(3,1fr)">
+      <div class="feed"><div class="fn">Nietechniczni współtwórcy</div><div class="fd">Biznes, design i produkt piszą notatki w Obsidian; wtyczka Git robi za nich commit i push. Żadnego kodu, żadnych artefaktów buildu, żadnego diffa na tysiąc plików — po prostu czysty sejf.</div></div>
+      <div class="feed"><div class="fn">Bez szumu kodu</div><div class="fd"><code>git log</code> Brain to dziennik decyzji, a nie refaktoryzacji i podbijania zależności. Historia wiedzy pozostaje czytelna.</div></div>
+      <div class="feed"><div class="fn">Jeden Brain, wiele produktów</div><div class="fd">Kilka repo produktowych/kodowych może odwoływać się do tego samego Brain bez jego duplikowania.</div></div>
+    </div>
+    <div class="flow" style="margin-top:14px">
+      <div class="step"><div class="n" style="color:var(--brain)">&rarr;</div><div class="b"><b>Repo z kodem montują go tylko do odczytu</b><span>Jako <span class="gloss" tabindex="0" data-tip="Zagnieżdżone repo Git przypięte do konkretnego commita — produkt buduje się wobec znanego, stabilnego zrzutu wiedzy firmowej.">submoduł Git</span> przypięty do konkretnego commita. Przypięcie oznacza, że produkt buduje się wobec znanego, stabilnego zrzutu — Brain może iść naprzód, nie zmieniając po cichu tego, co dany build „wiedział".</span></div></div>
+      <div class="step"><div class="n" style="color:var(--brain)">&rarr;</div><div class="b"><b>Zapisy wiedzy wracają jako PR-y wobec Brain</b><span>Odsprzęgnięte od PR-ów z kodem. Główny kompromis: zmiana dotykająca i kodu, i wiedzy to dwa PR-y, nie jeden. Akceptujemy ten koszt, bo magazyn wiedzy, którym nietechniczne osoby mogą zarządzać i który mogą edytować, bije wygodę jednego PR-a.</span></div></div>
+    </div>
+    <p class="note"><b>Kompromis, postawiony wprost:</b> docs-as-code w repo (folder <code>brain/</code>, jeden PR) to to, co robią narzędzia jak Backstage TechDocs, i jest świetne dla dokumentacji w rękach inżynierów. Wybieramy dedykowane repo w v1, bo nasi współtwórcy <em>nie wszyscy są inżynierami</em>, a właściwość przyjaznego sejfu dominuje. Jeśli to założenie się zmieni, wróćmy do tego.</p>
+  </div>
+
+  <!-- ===== 3 · HOW IT'S ORGANIZED ===== -->
+  <div class="panel">
+    <h3 style="margin-top:0">3 &middot; Jak jest zorganizowany</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Foldery najwyższego poziomu to <b>wymiary</b> — główne soczewki, przez które firma rozumie samą siebie. Użyteczny <em>startowy</em> zestaw, rozłożony jako korzeń sejfu:</p>
+    <pre class="mono" style="background:#0b0e13;border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:0 0 16px;overflow-x:auto;font-size:12px;line-height:1.6;color:var(--dim)"><span style="color:var(--brain)">brain/</span>                      <span style="color:var(--faint)">&larr; korzeń sejfu</span>
+&#9500;&#9472; <span style="color:var(--ink)">technical/</span>               <span style="color:var(--faint)">&larr; architektura, backend, klienci, infra</span>
+&#9474;  &#9500;&#9472; backend.md            <span style="color:var(--faint)">&larr; każdy produkt ma własny backend (YAGNI; domyślnie żadnego wspólnego monolitu)</span>
+&#9474;  &#9492;&#9472; clients/
+&#9474;     &#9492;&#9472; shared-contract.md <span style="color:var(--faint)">&larr; jeden dokument, na który zgadzają się iOS + Android + backend</span>
+&#9500;&#9472; <span style="color:var(--ink)">business/</span>                <span style="color:var(--faint)">&larr; model, rynek, ceny, partnerzy</span>
+&#9500;&#9472; <span style="color:var(--ink)">product/</span>                 <span style="color:var(--faint)">&larr; co budujemy i dlaczego; specyfikacje; roadmapa</span>
+&#9500;&#9472; <span style="color:var(--ink)">design/</span>                  <span style="color:var(--faint)">&larr; zasady UX, przepływy, język projektowy</span>
+&#9500;&#9472; <span style="color:var(--ink)">user/</span>                    <span style="color:var(--faint)">&larr; kim są, czego potrzebują, badania, feedback</span>
+&#9500;&#9472; <span style="color:var(--ink)">decisions/</span>               <span style="color:var(--faint)">&larr; ADR-0001-*.md … jeden plik na każdą trudną do odwrócenia decyzję</span>
+&#9500;&#9472; <span style="color:var(--ink)">_inbox/</span>                  <span style="color:var(--faint)">&larr; surowe wsady lądują tu najpierw, zanim zostaną poukładane</span>
+&#9492;&#9472; <span style="color:var(--ink)">.obsidian/</span>               <span style="color:var(--faint)">&larr; konfiguracja Obsidian — commitowana, by sejf był przenośny</span></pre>
+    <p style="color:var(--dim);margin:0 0 10px;font-size:14px">Pięć wymiarów to rozsądny <em>start</em>, nie konstytucja — te karty zasilające to dzisiejszy zestaw roboczy:</p>
+    <div class="feeds">
+      <div class="feed"><div class="fn">technical/</div><div class="fd">architektura, backend, klienci, infra — jak to jest faktycznie zbudowane</div></div>
+      <div class="feed"><div class="fn">business/</div><div class="fd">model, rynek, ceny, partnerzy — dlaczego to budujemy</div></div>
+      <div class="feed"><div class="fn">product/</div><div class="fd">funkcje, wymagania, roadmapa — co to musi robić</div></div>
+      <div class="feed"><div class="fn">design/</div><div class="fd">zasady UX, przepływy, język projektowy — jak to wygląda i działa na zmysły</div></div>
+      <div class="feed"><div class="fn">user/</div><div class="fd">kim są, czego potrzebują, badania, feedback</div></div>
+    </div>
+    <div class="uses" style="margin-top:14px">
+      <div class="use"><b>Wymiary są elastyczne</b><span class="s">Nowe (<span class="pill">legal/</span> <span class="pill">ops/</span> <span class="pill">growth/</span> <span class="pill">data/</span>) pojawiają się, gdy pojawia się realna potrzeba. Dodanie wymiaru = utworzenie folderu + notatki indeksowej. To cały ceremoniał. Nigdy „pięć sztywnych filarów".</span></div>
+      <div class="use"><b>Każdy wymiar ma indeks (MOC)</b><span class="s">Notatka typu <span class="gloss" tabindex="0" data-tip="Map of Content — notatka linkująca do ważnych notatek w danym wymiarze, dająca czytelnikowi, człowiekowi czy AI, jedne oczywiste drzwi do wejścia.">map-of-content</span> linkująca do ważnych notatek, by każdy czytelnik miał jedne oczywiste drzwi do wejścia.</span></div>
+      <div class="use"><b>Linki krzyżowe są pierwszej klasy</b><span class="s">Wgląd rynkowy w <code>business/</code> linkuje do dotkniętej funkcji w <code>product/</code> przez <code>[[…]]</code>; przepływ projektowy linkuje do potrzeby użytkownika, którą obsługuje. Graf <em>jest</em> spójnością. Agenci emitują te same <code>[[wiki-linki]]</code>.</span></div>
+      <div class="use"><b><span class="pill">decisions/</span> trzyma ADR-y</b><span class="s">Krótkie, datowane, niezmienne <span class="gloss" tabindex="0" data-tip="Architecture / Any Decision Record — notatka rejestrująca, co postanowiono, dlaczego i co odrzucono. Odwrócenie zostaje zastąpione nowym ADR, nigdy nie wymazane.">Decision Records</span>: co postanowiono, dlaczego i co odrzucono. Odwrócenie zastępuje stary wpis — nigdy nie tracisz śladu.</span></div>
+      <div class="use"><b><span class="pill">_inbox/</span> to rampa załadunkowa</b><span class="s">Surowy, nieposortowany materiał ląduje tu najpierw (zobacz ingest poniżej), a potem jest destylowany i przenoszony do właściwego wymiaru.</span></div>
+      <div class="use"><b><code>.obsidian/</code> jest commitowany</b><span class="s">Motywy i włączone wtyczki podróżują z sejfem, więc jest przenośny — sklonuj go gdziekolwiek i otworzy się tak samo.</span></div>
+    </div>
+  </div>
+
+  <!-- ===== 4 · WHAT IT'S BUILT FROM (three layers) ===== -->
+  <div class="panel">
+    <h3 style="margin-top:0">4 &middot; Z czego jest zbudowany — trzy wymienne warstwy nad czystym tekstem</h3>
+    <p style="color:var(--dim);margin:0 0 16px;font-size:14px">Podłożem jest czysty Markdown w Git/GitHub. Na tym trzy warstwy — każda mała, dobrze rozumiana, wymienna narzędzie.</p>
+    <div class="pipe">
+      <div class="stage" style="--stcol:var(--human)"><div class="sk">Warstwa 1 · Sync</div><div class="sh">Człowiek &rarr; GitHub</div><div class="sd"><a href="https://github.com/Vinzent03/obsidian-git" target="_blank" rel="noopener" style="color:var(--dim)">Wtyczka Obsidian Git</a> działa wewnątrz Obsidian i automatycznie commituje + pushuje sejf w interwałach oraz po zakończeniu edycji. Handlowiec wpisuje notatkę; minuty później jest to commit. Współtwórcy nigdy nie dotykają terminala.</div></div>
+      <div class="chev" aria-hidden="true">&rarr;</div>
+      <div class="stage" style="--stcol:var(--peasant)"><div class="sk">Warstwa 2 · AI czyta i pisze</div><div class="sh">Dwa tryby</div><div class="sd"><b>Główny — jako pliki, w <span class="gloss" tabindex="0" data-tip="Continuous Integration: automatyzacja uruchamiana na GitHub, gdy zmieniają się pliki — bez nadzoru człowieka.">CI</span>:</b> GitHub Action uruchamia Claude <span class="gloss" tabindex="0" data-tip="Bez okna, bez czatu — Claude działa jako skrypt (claude -p), edytuje pliki, sam otwiera PR.">headless</span> (<code>claude -p</code>), by edytować <code>.md</code> i otworzyć PR — bez Obsidian po stronie serwera. <b>Opcjonalny — jako żywy sejf:</b> serwer <span class="gloss" tabindex="0" data-tip="Model Context Protocol — standard pozwalający Claude czytać, przeszukiwać i pisać do działającego sejfu w trakcie rozmowy.">Obsidian MCP</span> dla sesji interaktywnych.</div></div>
+      <div class="chev" aria-hidden="true">&rarr;</div>
+      <div class="stage" style="--stcol:var(--brain)"><div class="sk">Warstwa 3 · Narzędzia mocy</div><div class="sh">Miłe-do-posiadania, nie rdzeń</div><div class="sd">Nałożone na wierzch, żadne nie jest źródłem prawdy — wyszukiwanie semantyczne, zapytania, schemat i czat w aplikacji. Wszystko, co robią, da się też zrobić jako pliki w CI.</div></div>
+    </div>
+    <p class="note" style="margin-top:4px">Warstwa 2 w szczegółach: tryb CI to koń roboczy — ingest, destylacja, linkowanie krzyżowe i aktualizacje roadmapy dzieją się tam wszystkie. Tryb żywego sejfu (najlepiej utrzymywany: <a href="https://github.com/aaronsb/obsidian-mcp-plugin" target="_blank" rel="noopener" style="color:var(--dim)">aaronsb/obsidian-mcp-plugin</a> do przechodzenia grafu + Dataview + Bases, albo oparty na REST <a href="https://github.com/MarkusPfundstein/mcp-obsidian" target="_blank" rel="noopener" style="color:var(--dim)">mcp-obsidian</a>) to wygoda, nie zależność.</p>
+    <p class="note" style="margin-top:8px">Narzędzia mocy warstwy 3:
+      <span class="tagpill"><a href="https://github.com/brianpetro/obsidian-smart-connections" target="_blank" rel="noopener" style="color:inherit;text-decoration:none">Smart Connections</a></span>
+      osadza sejf <em>lokalnie</em> (bez klucza API, notatki nigdy nie opuszczają maszyny) do wyszukiwania semantycznego — klucz do ładowania <em>tylko istotnych</em> notatek (warstwowe ładowanie ~2K tokenów bije zrzut całości).
+      <span class="tagpill">Dataview</span> odpytuje notatki jak bazę danych („wszystkie otwarte decyzje", „każda funkcja dotykająca <code>[[checkout]]</code>").
+      <span class="tagpill">Templater / Bases</span> wymuszają spójny kształt notatki, więc ingest zawsze ma jednoznaczną strukturę.
+      <span class="tagpill">Copilot / Text Generator</span> czat w aplikacji dla ludzi, którzy zostają wewnątrz Obsidian.</p>
+  </div>
+
+  <!-- ===== closest existing system ===== -->
+  <div class="panel">
+    <h3 style="margin-top:0">Najbliższy istniejący system — i co z niego bierzemy</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px"><a href="https://github.com/breferrari/obsidian-mind" target="_blank" rel="noopener" style="color:var(--dim)">breferrari/obsidian-mind</a> to najbliższa działająca rzecz: szablon sejfu Obsidian dający agentowi kodującemu AI <b>trwałą pamięć między sesjami</b>. Jego mechanika jest dokładnie nasza, tylko zawężona do pamięci pracy jednej osoby zamiast całej firmy. <b>Przekierowujemy</b> go — jego wymiary są osobiste (ocena okresowa); nasze to firmowe wymiary z &sect;3, z piszącym podłączonym do Traktora + CI. Mocny kandydat do forka (zobacz otwarte pytania).</p>
+    <div class="panel" style="margin:0;background:var(--panel2);overflow-x:auto">
+      <table>
+        <thead><tr><th>mechanizm obsidian-mind</th><th>Do czego go używamy ponownie w Brain</th></tr></thead>
+        <tbody>
+          <tr><td><code>SessionStart</code> wstrzykuje cele/kontekst</td><td>Jak agent ładuje właściwy wycinek Brain, gdy zaczyna pracę</td></tr>
+          <tr><td><code>UserPromptSubmit</code> klasyfikuje wejście</td><td>Klasyfikator ingestu, który układa wsady według wymiaru</td></tr>
+          <tr><td><code>PostToolUse</code> waliduje wiki-linki</td><td>Higiena linków — żadnych zepsutych <code>[[…]]</code> w notatkach pisanych przez maszynę</td></tr>
+          <tr><td>Warstwowe ładowanie ~2K tokenów przez wyszukiwanie</td><td>Ładowanie tylko istotnych notatek (współgra ze Smart Connections)</td></tr>
+          <tr><td>Pulpity Dataview / Bases</td><td>Automatycznie generowane indeksy wymiarów i widoki roadmapy</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ===== why Obsidian, not the alternatives ===== -->
+  <div class="panel">
+    <h3 style="margin-top:0">Dlaczego Obsidian, a nie alternatywy</h3>
+    <div class="uses">
+      <div class="use"><b>vs. Notion / Confluence / Tana</b><span class="s">Treść mieszka w zamkniętej bazie danych za API — nie czyste pliki, nie naturalnie wersjonowane w Git, żadnego <code>git blame</code> ani przeglądu PR <em>samej wiedzy</em>, a agent potrzebuje dedykowanej kleju do API. Chcemy, by źródłem prawdy były pliki.</span></div>
+      <div class="use"><b>vs. Logseq / Dendron / Foam</b><span class="s">Też Markdown-na-Git i zadziałałyby. Obsidian wygrywa dojrzałością ekosystemu (wtyczka Git, wiele serwerów MCP, Smart Connections), UX grafu/linków zwrotnych i przystępnością dla osób nietechnicznych.</span></div>
+      <div class="use"><b>vs. magazyn wektorów <span class="gloss" tabindex="0" data-tip="Retrieval-Augmented Generation — przeszukiwanie osadzonego indeksu wektorowego, by podać LLM istotne fragmenty. Świetne jako warstwa wyszukiwania; nie jako źródło prawdy.">RAG</span></b><span class="s">Indeks wektorowy to artefakt <em>pochodny</em>, nie źródło prawdy. Świetny jako warstwa wyszukiwania na wierzchu (to dokładnie Smart Connections) — ale kanoniczny magazyn pozostaje Markdownem-w-Git.</span></div>
+      <div class="use"><b>vs. surowy Markdown, bez Obsidian</b><span class="s">W porządku dla inżynierów, ale traci GUI, linki zwrotne i graf, które czynią Brain użytecznym dla biznesu i designu — co jest całym sednem v1.</span></div>
+    </div>
+  </div>
+
+  <!-- ===== 6 · INGESTION ===== -->
+  <div class="panel">
+    <h3 style="margin-top:0">6 &middot; Ingest — jak wiedza wchodzi, automatycznie</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Obietnica: <b>nic, co powiedziane, nie przepada, i żaden człowiek nie musi pamiętać, by to zapisać.</b> Domyślne jest automatyczne przechwytywanie i automatyczne układanie.</p>
+    <div class="flow">
+      <div class="step"><div class="n" style="color:var(--brain)">1</div><div class="b"><b>Wsad ląduje w <span class="pill">_inbox/</span></b><span>Narzędzie do spotkań (Google Meet / notatnik Gemini, Otter, Granola, AssemblyAI…) zrzuca auto-transkrypcję do skrzynki przez sync z Drive, webhook lub przepływ n8n.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--brain)">2</div><div class="b"><b>GitHub Action odpala się na nowym pliku</b><span>Action wyzwala się na pliku lądującym w <span class="pill">_inbox/</span> — nikt nie pilnuje folderu, żadnego rytuału do zapamiętania.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--brain)">3</div><div class="b"><b>Claude headless go destyluje</b><span>Klasyfikuje wsad według wymiaru, destyluje go do czystej notatki decyzji / specyfikacji, układa w odpowiednim folderze, dodaje <code>[[linki krzyżowe]]</code>, otwiera PR i tworzy issues dla wszelkich punktów do działania.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--brain)">4</div><div class="b"><b>Opiekun wymiaru przegląda i merguje</b><span>PR i przypisane mu issues <em>są</em> powiadomieniem — praca pojawia się w normalnej kolejce przeglądów. „Ktoś zawsze wie, że jest nowa transkrypcja" nie wymaga żadnej dyscypliny.</span></div></div>
+    </div>
+    <p class="note">Ten sam wzorzec co klasyfikator <code>UserPromptSubmit</code> z obsidian-mind i ten sam przepływ transkrypcja&rarr;notatki, który już implementują istniejące skille do notatek ze spotkań — składamy sprawdzone części, nie wymyślamy pipeline'u. Dokładny wyzwalacz (sync z Drive vs. webhook vs. n8n) to otwarte pytanie; <em>kształt</em> — skrzynka &rarr; Action &rarr; klasyfikacja &rarr; PR + issues &rarr; przegląd — to zobowiązanie.</p>
+  </div>
+
+  <!-- ===== 7 · DEPLOY & GATE ===== -->
+  <div class="panel">
+    <h3 style="margin-top:0">7 &middot; Model wdrażania i bramki</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Wiedza zasila plany; plany są budowane (przez Traktora) i wysyłane. Wysyłka idzie jednym łańcuchem — <b>nie</b> „zmerguj staging do produkcji". Każda zmiana jedzie własną gałęzią na staging, jest tam zweryfikowana, a potem <em>promowana</em> na produkcję jako celowy, zatwierdzony przez człowieka krok.</p>
+    <div class="flow">
+      <div class="step"><div class="n" style="color:var(--peasant)">1</div><div class="b"><b>Gałąź funkcji &rarr; PR</b><span>Każda zmiana jedzie własną gałęzią.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--peasant)">2</div><div class="b"><b>Wdróż tę gałąź na STAGING</b><span>Wszystko aż do tego miejsca może być w pełni zautomatyzowane — build, testy, nawet self-merge na staging.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--peasant)">3</div><div class="b"><b>Testuj na stagingu</b><span>Zweryfikowane w realnym środowisku, zanim może pójść dalej.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--traktor)">4</div><div class="b"><b>Promuj na PRODUKCJĘ &mdash; ten krok zatwierdza człowiek</b><span>Ostatni skok to <span class="gloss" tabindex="0" data-tip="Dwie osoby muszą zatwierdzić: właściciel techniczny (czy to poprawne i bezpieczne?) i właściciel biznesowy (czy chcemy to teraz na żywo?). Żadne z nich samo nie może tego wysłać.">bramka na dwa klucze</span>, per projekt.</span></div></div>
+    </div>
+    <div class="vrow" style="margin-top:14px">
+      <div class="vcard" style="border-top:2px solid var(--peasant)"><h4 style="color:var(--peasant)">Właściciel techniczny przekręca jeden klucz</h4><p>Czy to poprawne i bezpieczne do wysyłki?</p></div>
+      <div class="vcard" style="border-top:2px solid var(--traktor)"><h4 style="color:var(--traktor)">Właściciel biznesowy przekręca drugi</h4><p>Czy chcemy to teraz na żywo?</p></div>
+    </div>
+    <p class="note">Ostatni skok trzyma człowiek nie dlatego, że AI jest słabe, ale dlatego, że żaden model nie jest jeszcze na tyle zaufany, by wdrażać na produkcję bez nadzoru. Dwie rzeczy nigdy nie są pomijane: <b>praca pozostaje widoczna</b> (tickety + PR-y, nigdy czarna skrzynka) i <b>ostatni push na produkcję to zawsze decyzja człowieka.</b> Z czasem to będzie zmierzać ku większej autonomii; na razie człowiek na ostatniej bramce jest po prostu bezpieczniejszy.</p>
+  </div>
+
+  <!-- ===== 5 · THE SPINE (deferred) ===== -->
+  <div class="panel">
+    <h3 style="margin-top:0">5 &middot; Spine <span class="tagpill later">Odroczone · v2+</span></h3>
+    <p style="color:var(--dim);margin:0 0 12px;font-size:14px;opacity:.92">Gdy jest już kilka produktów, uczciwe pytanie brzmi „jak ich Brainy rozmawiają ze sobą?". Nie rozmawiają — <b>Brainy nigdy nie wysyłają sobie wiadomości na żywo;</b> nie ma szyny między magazynami wiedzy. <b>Spine</b> to po prostu wspólne repo Markdown, które wiele produktów dołącza <span class="gloss" tabindex="0" data-tip="Submoduł git przypięty do commita — to samo montowanie tylko do odczytu, którego repo z kodem używa dla swojego Brain.">tylko do odczytu</span>. „Komunikacja" to tylko <em>wspólne odwołanie do tych samych notatek</em>, nie wywołanie sieciowe. Spine trzyma fakty prawdziwe w wielu produktach (zasady firmy, wspólny kontrakt klienta, polityka międzyproduktowa); Brain każdego produktu trzyma to, co jest dla niego specyficzne.</p>
+    <p style="color:var(--dim);margin:0 0 12px;font-size:14px;opacity:.92"><b>Reguła podziału:</b> fakt należy do Spine tylko wtedy, gdy jego zmiana dotknęłaby więcej niż jeden produkt. Przy jednym produkcie ta reguła nigdy się nie odpala — więc <b>v1 ma dokładnie jeden Brain i zero Spine.</b> Rozróżnienie zaczyna mieć znaczenie dopiero przy produkcie nr 2, a wtedy wyodrębnienie jest tanie:</p>
+    <div class="flow">
+      <div class="step"><div class="n" style="color:var(--faint)">1</div><div class="b"><b><code>git mv</code> wspólnych notatek do nowego repo</b><span>To nowe repo to Spine.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--faint)">2</div><div class="b"><b>Dodaj je jako submoduł tylko do odczytu w Brain każdego produktu</b><span>Przypięte do commita, jak każde inne montowanie.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--faint)">3</div><div class="b"><b>Napraw <code>[[linki]]</code>, które przekroczyły granicę</b><span>Żadnej migracji, żadnego przepisywania.</span></div></div>
+    </div>
+    <p class="note">Zbuduj teraz jeden Brain; wyodrębnij Spine w dniu, w którym drugi produkt uczyni wspólny fakt niejednoznacznym, i ani dnia wcześniej. Używaj terminu <em>Spine</em> dla tego pojęcia konsekwentnie.</p>
+  </div>
+
+  <!-- ===== 8 · PRIOR ART ===== -->
+  <div class="panel">
+    <h3 style="margin-top:0">8 &middot; Wcześniejsze rozwiązania i alternatywy</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Nie wymyślamy z niczego. Uczciwe ujęcie: <b>nie istnieje jeszcze kompletny „system operacyjny firmy AI-first" — ale każdy klocek jest dojrzały.</b></p>
+    <div class="feeds" style="grid-template-columns:repeat(2,1fr)">
+      <div class="feed" style="text-align:left"><div class="fn"><code>AGENTS.md</code></div><div class="fd">Minimalny koniec: pojedynczy plik kontekstu agenta, dziś szeroko przyjęty standard. Brain to <code>AGENTS.md</code> rozrośnięty w żywą, wielowymiarową, nieustannie zasilaną bazę wiedzy.</div></div>
+      <div class="feed" style="text-align:left"><div class="fn">Backstage TechDocs (docs-as-code)</div><div class="fd">Korporacyjny koniec: Markdown obok kodu, aktualizowany w tym samym PR co zmiana. Dowód w skali firmy, że „wiedza jako wersjonowany Markdown przeglądany w PR-ach" działa. Różnimy się tym, że stawiamy Brain we własnym repo-sejfie dla przyjazności wobec nietechnicznych.</div></div>
+      <div class="feed" style="text-align:left"><div class="fn"><a href="https://github.com/breferrari/obsidian-mind" target="_blank" rel="noopener" style="color:var(--ink)">breferrari/obsidian-mind</a></div><div class="fd">Najbliższa AI-natywna implementacja — zobacz &sect;4, co bierzemy i przekierowujemy.</div></div>
+      <div class="feed" style="text-align:left"><div class="fn">Wzorce AI-natywnych wiki</div><div class="fd">Eksperymenty „LLM Wiki" / obsidian-wiki / vault-for-founders pokazują ten sam instynkt (sejf jako baza wiedzy agenta); żaden nie jest pełnym OS firmy.</div></div>
+    </div>
+    <p class="note">Narzędzia Obsidian — Obsidian Git, serwery MCP, Smart Connections, Dataview, Templater, Bases — są wyselekcjonowane w <a href="https://github.com/danielrosehill/awesome-obsidian-ai-tools" target="_blank" rel="noopener" style="color:var(--dim)">awesome-obsidian-ai-tools</a>. Zakład nie dotyczy nowatorskiej technologii; dotyczy <b>złożenia tych dojrzałych części w jedną zdyscyplinowaną pętlę operacyjną.</b></p>
+  </div>
+
+  <!-- ===== 9 · OPEN QUESTIONS ===== -->
+  <div class="panel">
+    <h3 style="margin-top:0">9 &middot; Otwarte pytania <span class="tagpill">Odpowiedzi mile widziane</span></h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Te są naprawdę otwarte — propozycja istnieje, by ją podważać.</p>
+    <div class="uses">
+      <div class="use"><b>Forkować czy budować od zera?</b><span class="s">Przyjąć <code>obsidian-mind</code> jako szablon startowy (działające hooki, rozsądna struktura) — czy zbudować sejf od zera (unika przekierowywania cudzego projektu skrojonego pod ocenę okresową)?</span></div>
+      <div class="use"><b>Kiedy wyodrębnić Spine?</b><span class="s">„Przy produkcie nr 2" to zasada; konkretny wyzwalacz i polityka przypinania submodułów wymagają doprecyzowania.</span></div>
+      <div class="use"><b>Ile wymiarów w praktyce?</b><span class="s">Pięć to wstępny strzał. Jaki jest realny zestaw roboczy i kto decyduje, kiedy dodać kolejny?</span></div>
+      <div class="use"><b>Dokładny wyzwalacz ingestu</b><span class="s">Sync z Drive, webhook czy przepływ n8n do <span class="pill">_inbox/</span>?</span></div>
+      <div class="use"><b>SLA przeglądu dla PR-ów z <span class="pill">_inbox/</span></b><span class="s">Jak szybko opiekun musi posortować świeżo zdestylowany wsad, zanim się zestarzeje?</span></div>
+      <div class="use"><b>Niezawodność synchronizacji mobilnej</b><span class="s">Wtyczka Obsidian Git na mobile ma znane ograniczenia. Akceptowalne dla nietechnicznych współtwórców, czy potrzebujemy zapasowej ścieżki przechwytywania?</span></div>
+    </div>
+  </div>
+
+  <p class="deepdive">Dalsza lektura: źródłowa propozycja — <a href="#" onclick="show('brain-concept',true);return false">koncepcja i projekt Brain</a> — oraz <a href="#" onclick="show('brain-roles',true);return false">role i rytm operacyjny</a>. Obie to propozycje do podyskutowania, nie zamknięte specyfikacje.</p>
+</section>
+
+<section class="scene" data-scene="brain-roles">
+  <p class="deepdive" style="text-align:left;margin:0 0 6px"><a href="#" onclick="show('brain',true);return false">&larr; powrót do Brain</a></p>
+  <div class="hero">
+    <div class="eyebrow">Propozycja do dyskusji, a nie zamknięta specyfikacja</div>
+    <h2>Organizacja wokół Brain — Role i rytm</h2>
+    <p class="lede">Jeśli Brain jest centrum operacyjnym, to <b>oto</b> jak firma organizuje się wokół niego: kto za co odpowiada, jak zapadają decyzje i jaki jest rytm pracy. Anonimowo i uniwersalnie — ogólne role, bez nazwisk, bez liczby etatów. Wszystko, co jeszcze nieustalone, ląduje w otwartych pytaniach na końcu.</p>
+    <div class="rocket">
+      <div class="ic" aria-hidden="true">⛓</div>
+      <div class="tx">Teza o synergii w jednym zdaniu: kiedy czyjekolwiek agenty podejmują kawałek pracy, niosą ze sobą <b>cały spójny łańcuch</b> — design &larr; produkt &larr; biznes &larr; backend &larr; klienci &larr; rynek — bo wszystko to żyje w jednym, połączonym wzajemnie Brain. <b>Nic nie powstaje w silosie.</b></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h3 style="margin-top:0">1 · Założenie i teza o synergii</h3>
+    <p style="color:var(--dim);margin:0 0 12px;font-size:14px">Jedna firma, <b>jeden żywy Brain</b>. Teza jest całym powodem, by to robić — dlatego dostaje własny cytat, a nie punktor:</p>
+    <p class="closer">Firma <b>kumuluje własną wiedzę</b>. Każda wdrożona funkcja i każde spotkanie zasilają Brain, a kolejny kawałek pracy startuje lepiej ugruntowany niż poprzedni. Ludzie go kuratorują; AI go czyta, żeby planować, buduje względem niego przez Traktor i zapisuje wyniki z powrotem.</p>
+    <p class="note">Właśnie to oznacza tu „AI-first" — nie „czasem używamy AI", lecz „wiedza firmy jest podłożem, na którym wszystko działa".</p>
+  </div>
+
+  <div class="panel">
+    <h3 style="margin-top:0">2 · Architektura repo &harr; Brain (przypomnienie)</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Cztery fakty przeniesione z koncepcji Brain — tyle, by ugruntować poniższe role.</p>
+    <div class="uses">
+      <div class="use"><b>Dedykowane repo vaulta</b><span class="s">Osoby nietechniczne współtworzą przez <span class="gloss" tabindex="0" data-tip="Darmowa aplikacja desktopowa/mobilna, która otwiera folder plików Markdown jako przyjazny, połączony, przeszukiwalny „vault". To tylko soczewka nad zwykłymi plikami .md w Git.">Obsidian</span>; wtyczka Git synchronizuje ich edycje.</span></div>
+      <div class="use"><b>Kod montuje go tylko do odczytu</b><span class="s">Repozytoria produktów przypinają Brain jako <span class="gloss" tabindex="0" data-tip="Submoduł git przypięty do commita: produkt buduje się względem znanego, stabilnego snapshotu wiedzy firmy.">submodule</span> na danym commicie. Edycje wiedzy otwierają <span class="gloss" tabindex="0" data-tip="Pull requesty otwierane względem samego repo Brain, oddzielnie od PR-ów z kodem — wiedza jest recenzowana jak kod.">PR-y względem Brain</span>, odsprzężone od PR-ów z kodem.</span></div>
+      <div class="use"><b>Wymiary są otwarte</b><span class="s">Na start techniczny / biznesowy / produktowy / design / użytkownik, rosnące w miarę potrzeb. Opieka przypisuje się do tych wymiarów, które są <em>aktywne</em> — a nie do sztywnej piątki.</span></div>
+      <div class="use"><b>Spine jest odroczony</b><span class="s">Jeden Brain teraz, zero <span class="gloss" tabindex="0" data-tip="Wspólne repo Markdown, które wiele produktów montowałoby tylko do odczytu — wyodrębniane dopiero, gdy drugi produkt sprawia, że wspólny fakt staje się dwuznaczny.">Spine</span>. Wyodrębnij wspólne repo Spine dopiero, gdy drugi produkt sprawi, że wspólny fakt stanie się dwuznaczny.</span></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h3 style="margin-top:0">3 · Opieka — kto jest właścicielem wiedzy</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Każdy <em>aktywny</em> wymiar ma <b>opiekuna</b> — <b>kuratora, nie jedynego autora</b>. Każdy może współtworzyć; opiekun utrzymuje wymiar <b>aktualnym, uporządkowanym i prawdziwym</b>.</p>
+    <div class="uses" style="margin-bottom:14px">
+      <div class="use"><b>Recenzuje to, co destylowane</b><span class="s">Zwłaszcza destylowane przez AI pull requesty z <span class="gloss" tabindex="0" data-tip="Folder typu inbox, do którego trafiają surowe zapisy; pipeline ingestii rozdziela je do właściwego wymiaru jako PR.">_inbox/</span> lądujące w jego wymiarze.</span></div>
+      <div class="use"><b>Dba o uczciwość powiązań</b><span class="s">Pilnuje, by linki <code>[[…]]</code> wiążące jego wymiar z innymi faktycznie nadal się trzymały.</span></div>
+      <div class="use"><b>Przycina i zapisuje zmiany kursu</b><span class="s">Wycina to, co przestarzałe lub zastąpione, i zapisuje każdą zmianę kursu jako nowy <span class="gloss" tabindex="0" data-tip="Architecture Decision Record — datowana notatka opisująca decyzję i to, co odrzucono, by uzasadnienie przetrwało i nie było rozpatrywane od nowa.">ADR</span>.</span></div>
+    </div>
+    <div class="vrow">
+      <div class="vcard"><h4 style="color:var(--brain)">Opieka techniczna jest płaska</h4><p>Backend, iOS i Android są <b>równorzędne</b> — żaden ogólny „lead techniczny" nie stoi nad nimi. Spójność płynie ze wspólnego artefaktu, a nie z szefa: <span class="pill">technical/clients/shared-contract.md</span> to jeden dokument, na który zgadzają się iOS, Android i backend (kształt API, payloady, semantyka błędów). Każdy produkt ma domyślnie <b>własny backend</b> — żadnego wspólnego monolitu, dopóki realna potrzeba nie dowiedzie inaczej.</p></div>
+      <div class="vcard"><h4 style="color:var(--human)">Wymiar użytkownika jest współdzielony</h4><p>Trzymany wspólnie przez produkt + design + biznes, bo żadna pojedyncza funkcja nie jest właścicielem użytkownika. By współwłasność nie stała się <em>brakiem</em> własności, <b>jedna osoba jest wyznaczona jako odpowiedzialna</b> za wymiar użytkownika — rozstrzyga remisy i odpowiada na pytanie „czy to aktualne?".</p></div>
+    </div>
+    <p class="note">Ponieważ zestaw wymiarów jest otwarty, opieka przypisywana jest <b>do każdego aktywnego wymiaru w miarę jego pojawiania się</b> — nigdy z góry do sztywnej listy.</p>
+  </div>
+
+  <div class="panel">
+    <h3 style="margin-top:0">4 · Bramki i prawa decyzyjne</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Łańcuch wdrożenia to <span class="pill">feature branch → PR → staging → test → produkcja</span>. Automatyzuj mocno aż do stagingu; trzymaj ostatnią bramkę. Ta ostatnia bramka jest <b>na dwa klucze, per projekt</b>:</p>
+    <div class="flow">
+      <div class="step"><div class="n" style="color:var(--peasant)">🔑</div><div class="b"><b>Właściciel techniczny przekręca klucz pierwszy</b><span>Czy to poprawne i bezpieczne, by wdrażać?</span></div></div>
+      <div class="step"><div class="n" style="color:var(--traktor)">🔑</div><div class="b"><b>Właściciel biznesowy przekręca klucz drugi</b><span>Czy chcemy mieć to na żywo teraz?</span></div></div>
+      <div class="step"><div class="n" style="color:var(--brain)">✓</div><div class="b"><b>Oba klucze przekręcone, albo nie wdraża się</b><span>Żaden właściciel sam nie może wypchnąć na produkcję. Wszystko przed tym skokiem może być w pełni zautomatyzowane.</span></div></div>
+    </div>
+    <p class="note" style="margin-bottom:18px">Konflikt między wymiarami (design chce A, biznes potrzebuje B) rozstrzyga <b>jeden odpowiedzialny właściciel per projekt</b>, który może przeważyć szalę i za to odpowiedzieć — a decyzja, wraz z tym, co odrzucono, jest zapisana jako <span class="gloss" tabindex="0" data-tip="Architecture Decision Record w decisions/ — by uzasadnienie przetrwało, a wybór nie był rozpatrywany od nowa.">ADR</span> w <span class="pill">decisions/</span>.</p>
+    <div class="vrow">
+      <div class="vcard"><h4 style="color:var(--traktor)">Brak roli „operator Traktora"</h4><p>Traktor obsługuje <b>ten, kto jest właścicielem kamienia milowego</b>. Osoba odpowiedzialna za kamień milowy prowadzi dla niego orkiestrację (tryb Manual lub Auto) i odpowiada za jego wynik.</p></div>
+      <div class="vcard"><h4 style="color:var(--peasant)">Jak działa ten kamień milowy</h4><p>Sesja Traktora planuje i rozdziela; <span class="gloss" tabindex="0" data-tip="Asystenci-robotnicy, każdy w swoim odizolowanym worktree git, koordynujący się przez wspólne pliki huba.">peasants</span> wykonują pracę w odizolowanych worktree; koordynacja płynie przez hub. (Mechanikę zobacz w skillu multi-agent-hub.)</p></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h3 style="margin-top:0">5 · Ingestia i działania następcze — domyślny tryb operacyjny</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Automatyczny pipeline ingestii to nie dodatek; to <b>sposób, w jaki firma działa na co dzień</b>:</p>
+    <div class="flow">
+      <div class="step"><div class="n" style="color:var(--brain)">1</div><div class="b"><b>Rozmowa &rarr; auto-transkrypcja</b><span>Rozmowy i zapisy są transkrybowane automatycznie.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--brain)">2</div><div class="b"><b>Ląduje w <span class="pill">_inbox/</span></b><span>Surowy zapis sam trafia do inboxa Brain.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--brain)">3</div><div class="b"><b>Odpala <span class="gloss" tabindex="0" data-tip="GitHub Action / CI — automatyzacja, która uruchamia się na nowym zapisie i działa bez wciskania jakiegokolwiek przycisku.">GitHub Action</span></b><span>Uruchamia Claude <span class="gloss" tabindex="0" data-tip="Headless — bez okna, bez czatu; Claude działa jako skrypt w CI, edytuje pliki i sam otwiera PR.">headless</span>: destyluje + porządkuje + otwiera PR + tworzy zgłoszenia z działaniami następczymi.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--brain)">4</div><div class="b"><b>Opiekun recenzuje / merge'uje</b><span>Opiekun właściwego wymiaru sprawdza to i merge'uje. PR + zgłoszenia <em>są</em> powiadomieniem.</span></div></div>
+    </div>
+    <div class="vrow" style="margin-top:16px">
+      <div class="vcard"><h4 style="color:var(--brain)">To kształtuje strukturę</h4><p>Wymiary i szablony notatek (Templater) muszą być na tyle jasne, by automatyczna klasyfikacja zawsze miała <b>jednoznaczne miejsce do złożenia</b>. Jeśli klasyfikator zgaduje, struktura jest zbyt mglista — napraw strukturę, nie klasyfikator.</p></div>
+      <div class="vcard"><h4 style="color:var(--peasant)">Działania następcze nie mogą umrzeć</h4><p>Pipeline <b>tworzy</b> zgłoszenia z działaniami następczymi automatycznie; właściwy <b>opiekun odpowiada za ich zamknięcie</b>. Tworzenie jest zautomatyzowane, by nic nie zostało zapomniane; zamykanie ma właściciela, by nic nie zalegało. Nikt nie musi pamiętać, że istnieje transkrypcja.</p></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h3 style="margin-top:0">6 · Rytm operacyjny — zdalny, async-first</h3>
+    <div class="uses">
+      <div class="use"><b>Mało spotkań synchronicznych</b><span class="s">Spotkania są od prawdziwego myślenia w czasie rzeczywistym. Cokolwiek na nich ustalone, jest przechwytywane przez ingestię i staje się trwałą wiedzą — więc <em>spotkanie</em> nigdy nie jest zapisem.</span></div>
+      <div class="use"><b>Jeden lekki rytm planowania</b><span class="s">Regularna kadencja o niskiej ceremonii, by ustalić, co dalej, i podjąć działania następcze. Bez teatru statusów — status żyje w narzędziach.</span></div>
+      <div class="use"><b>Narzędzia są źródłem prawdy</b><span class="s">Postęp = checklista roadmapy z Brain plus otwarte / zmerge'owane PR-y i zgłoszenia w GitHubie. Każdy widzi, co zaplanowane, w toku i zrobione, bez pytania.</span></div>
+      <div class="use"><b>Domyślnie async</b><span class="s">Ponieważ Brain niesie spójny kontekst, ludzie i agenty podejmują pracę bez synchronicznego przekazania — ugruntowanie podróżuje wraz z wiedzą.</span></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h3 style="margin-top:0">7 · Dwa widoki strukturalne</h3>
+    <div class="grid2">
+      <div>
+        <p style="color:var(--dim);margin:0 0 10px;font-size:14px"><b>(a) Repo / vault Brain</b> — kuratorowany przez ludzi, zapisywany przez AI przez PR-y.</p>
+        <div class="pill" style="display:block;white-space:pre;overflow-x:auto;padding:14px 16px;line-height:1.7;color:var(--dim);font-size:11.5px">brain/                        <span style="color:var(--faint)">← dedykowane repo = vault Obsidian</span>
+├─ technical/
+│  ├─ backend.md               <span style="color:var(--faint)">← każdy produkt ma własny backend (YAGNI)</span>
+│  └─ clients/shared-contract.md  <span style="color:var(--faint)">← jeden dok, na który zgadzają się iOS+Android+backend</span>
+├─ business/  product/  design/  user/  <span style="color:var(--faint)">← elastyczne wymiary</span>
+├─ decisions/  ADR-0001-*.md   <span style="color:var(--faint)">← decyzje + to, co odrzucono</span>
+├─ _inbox/                     <span style="color:var(--faint)">← lądują surowe zapisy; ingestia je rozdziela</span>
+└─ .obsidian/                  <span style="color:var(--faint)">← zacommitowana konfiguracja, by vault był przenośny</span></div>
+      </div>
+      <div>
+        <p style="color:var(--dim);margin:0 0 10px;font-size:14px"><b>(b) Repo produktu / kodu</b> — Brain zamontowany tylko do odczytu; Traktor koordynuje budowę.</p>
+        <div class="pill" style="display:block;white-space:pre;overflow-x:auto;padding:14px 16px;line-height:1.7;color:var(--dim);font-size:11.5px">product-repo/
+├─ brain/                      <span style="color:var(--faint)">← Brain, submodule TYLKO DO ODCZYTU, przypięty SHA</span>
+├─ .agents-hub/                <span style="color:var(--faint)">← koordynacja Traktora, na domyślnym branchu</span>
+│  ├─ agents/&lt;id&gt;.json         <span style="color:var(--faint)">← obecność/status per agent</span>
+│  ├─ threads/                 <span style="color:var(--faint)">← asynchroniczna koordynacja między agentami</span>
+│  └─ roadmap.md               <span style="color:var(--faint)">← checklista kamieni milowych (prawda o postępie)</span>
+├─ _build_plan/
+│  └─ milestones/&lt;id&gt;-&lt;slug&gt;/prompt.md  <span style="color:var(--faint)">← kontrakt per kamień milowy</span>
+└─ bin/hub-write.sh            <span style="color:var(--faint)">← jedna ścieżka zapisu do huba chroniona blokadą</span></div>
+      </div>
+    </div>
+    <p class="note">Edycje wiedzy otwierają PR <b>względem repo Brain</b>, odsprzężony od PR-ów z kodem. To odsprzężenie jest akceptowanym kompromisem za vault, którego osoby nietechniczne mogą wygodnie być właścicielami.</p>
+  </div>
+
+  <div class="panel">
+    <h3 style="margin-top:0">8 · Otwarte pytania <span class="tagpill later">Nieustalone</span></h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Szczere krawędzie — dokładnie te części, z którymi warto się spierać.</p>
+    <div class="uses">
+      <div class="use"><b>Jeden opiekun czy grupa?</b><span class="s">Pojedyncza własność jest najklarowniejsza, ale to wąskie gardło; grupa rozmywa odpowiedzialność. Gdzie jest granica?</span></div>
+      <div class="use"><b>Kto trzyma klucz każdej bramki?</b><span class="s">Jak wyznacza się właścicieli technicznego i biznesowego per projekt i jak to się skaluje, gdy projektów przybywa?</span></div>
+      <div class="use"><b>Szczegóły kadencji</b><span class="s">Jak często odbywa się lekki rytm planowania — i co, jeśli cokolwiek, jest kiedykolwiek faktycznie synchroniczne?</span></div>
+      <div class="use"><b>Odpowiedzialność za działania następcze</b><span class="s">Czy „opiekun wymiaru zamyka zgłoszenie" wystarczy, czy zgłoszenia z zadaniami potrzebują jawnego przypisania w momencie tworzenia?</span></div>
+      <div class="use"><b>Wyodrębnienie Spine</b><span class="s">Gdy pojawi się produkt nr 2, kto decyduje, co przenosi się do Spine — i jaka jest polityka aktualizacji przypiętego SHA między produktami?</span></div>
+    </div>
+  </div>
+
+  <p class="deepdive">Bazuje bezpośrednio na <a href="#" onclick="show('brain-concept',true);return false">koncepcji i projekcie Brain</a> — przeczytaj to najpierw. Oba są propozycjami do dyskusji, a nie zamkniętymi specyfikacjami.</p>
 </section>
 
 </div>
@@ -664,23 +987,29 @@ const scenes = [
   ["brain","The Brain"],
 ];
 const tabs = document.getElementById('tabs');
-// journey groups: caption shown before each group's first tab; separator between groups.
+// journey nav: three rows, one per act. Each group = a caption + its slice of scenes[].
 // boundaries follow the Start tab's own framing — machinery (start..planning), where-it-sits (compare,ecosystem), the point (brain)
-const groupCaps = {0:["machinery","Maszyneria"], 7:["where","Gdzie to siada"], 9:["point","Sedno"]};
-scenes.forEach(([id,label],i)=>{
-  const cap=groupCaps[i];
-  if(cap){
-    if(i>0){const sep=document.createElement('span');sep.className='journey-sep';sep.setAttribute('aria-hidden','true');tabs.appendChild(sep);}
-    const c=document.createElement('span');c.className='journey-cap '+cap[0];c.textContent=cap[1];tabs.appendChild(c);
-  }
-  const b=document.createElement('button');
-  b.className='tab'+(i===0?' on':''); b.textContent=label; b.dataset.t=id;
-  b.onclick=()=>show(id); tabs.appendChild(b);
+const groups = [
+  {cls:"machinery", cap:"Maszyneria",    range:[0,7]},
+  {cls:"where",     cap:"Gdzie to siada", range:[7,9]},
+  {cls:"point",     cap:"Sedno",          range:[9,10]},
+];
+groups.forEach(g=>{
+  const row=document.createElement('div'); row.className='tabrow';
+  const c=document.createElement('span'); c.className='journey-cap '+g.cls; c.textContent=g.cap; row.appendChild(c);
+  scenes.slice(g.range[0],g.range[1]).forEach(([id,label],j)=>{
+    const i=g.range[0]+j;
+    const b=document.createElement('button');
+    b.className='tab'+(i===0?' on':''); b.textContent=label; b.dataset.t=id;
+    b.onclick=()=>show(id); row.appendChild(b);
+  });
+  tabs.appendChild(row);
 });
-function show(id){
+function show(id,scroll){
   document.querySelectorAll('.scene').forEach(s=>s.classList.toggle('on',s.dataset.scene===id));
   document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.t===id));
-  window.scrollTo({top:0,behavior:'smooth'});
+  // only scroll when explicitly asked (e.g. a deep-dive jump); plain tab clicks stay in place
+  if(scroll) window.scrollTo({top:0,behavior:'smooth'});
 }
 function setMode(m){
   document.querySelectorAll('.toggle button').forEach(b=>b.classList.toggle('on',b.dataset.mode===m));
