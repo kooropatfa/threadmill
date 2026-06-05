@@ -485,22 +485,9 @@
   </div>
 </section>
 
-<!-- ===================== SCENE: DEAD PEASANT ===================== -->
-<section class="scene" data-scene="dead">
-  <h2>Gdy Peasant zawiśnie albo padnie</h2>
-  <p class="sub">Wykrycie: 3 pominięte heartbeaty (~10 min) nieobjęte przez <code>quiet_until</code> → uznany za martwego. Reakcja zależy od trybu.</p>
-  <div class="panel flow">
-    <div class="step"><div class="n">1</div><div class="b"><b>Wykryj</b><span>mtime heartbeatu stary &gt;10 min, brak <code>quiet_until</code>, status w hubie bez zmian. (Albo: wątek, na który Peasant powinien odpowiedzieć, jest po terminie.)</span></div></div>
-    <div class="step"><div class="n">2</div><div class="b"><b>Tryb Auto → automatyczny restart, raz</b><span><code>TaskStop</code> + ponowne wysłanie tego samego briefu, ten sam worktree/gałąź. Zapisane do <code>human-escalations/</code>. Zrestartowany Peasant ponawia Fazę 0 i wznawia z własnej gałęzi + stanu huba — nic nie ginie, bo praca żyje w commitach, nie w pamięci sesji.</span></div></div>
-    <div class="step"><div class="n">2′</div><div class="b"><b>Tryb Manual → eskalacja natychmiast</b><span>Traktor nie wskrzesi twojego procesu. Push: „zrestartuj okno m3" + wpis w <code>human-escalations/</code> + wypłynie w następnym raporcie stanu.</span></div></div>
-    <div class="step"><div class="n">3</div><div class="b"><b>Pada ponownie (tryb Auto) → eskalacja do człowieka</b><span>PushNotification + wpis w <code>human-escalations/</code>. Traktor nie restartuje w pętli w nieskończoność.</span></div></div>
-  </div>
-  <p class="note">Ta sama ścieżka obejmuje „Traktor napisał do Peasanta, brak odpowiedzi": wątek zostaje <code>open</code>, rozgłasza się po upływie okna, a jeśli Peasant wygląda na martwego, staje się to eskalacją martwego Peasanta, a nie wiecznym zawieszeniem.</p>
-</section>
-
 <!-- ===================== SCENA: ZDROWIE POLA ===================== -->
 <section class="scene" data-scene="health">
-  <h2>Jak pole utrzymuje się w zdrowiu</h2>
+  <h2>Jak utrzymać Peasantów w zdrowiu</h2>
   <p class="sub">Wielu Peasantów w wielu odizolowanych kopiach projektu — i nikt nie pilnuje każdego ręcznie. Dlatego pole dba o siebie samo: każdy Peasant raportuje własny puls, Traktor rozplątuje rzadkie zatory, a gdy coś się zepsuje, ten, kto to znajdzie, naprawia to <em>i</em> zapisuje naukę. Pięć części, od najmniejszego sygnału w górę.</p>
 
   <!-- 1 · TRZY ZEGARY -->
@@ -577,6 +564,21 @@
     <p class="closer" style="margin-top:16px">I szef też się uczy. Gdy Traktor widzi <b>ten sam</b> błąd u kilku Peasantów, przestaje traktować je jak trzy wypadki — uznaje to za wadę w <b>instrukcji, którą rozdaje</b>, i poprawia tę instrukcję na następną falę. Poszczególni Peasanci leczą się sami; Traktor ulepsza samą instrukcję, która ich wytworzyła. <b>Flota się uczy.</b></p>
   </div>
 </section>
+
+<!-- ===================== SCENE: DEAD PEASANT ===================== -->
+<section class="scene" data-scene="dead">
+  <h2>Gdy Peasant zawiśnie albo padnie</h2>
+  <p class="sub">Wykrycie: 3 pominięte heartbeaty (~10 min) nieobjęte przez <code>quiet_until</code> → uznany za martwego. Reakcja zależy od trybu.</p>
+  <div class="panel flow">
+    <div class="step"><div class="n">1</div><div class="b"><b>Wykryj</b><span>mtime heartbeatu stary &gt;10 min, brak <code>quiet_until</code>, status w hubie bez zmian. (Albo: wątek, na który Peasant powinien odpowiedzieć, jest po terminie.)</span></div></div>
+    <div class="step"><div class="n">2</div><div class="b"><b>Tryb Auto → automatyczny restart, raz</b><span><code>TaskStop</code> + ponowne wysłanie tego samego briefu, ten sam worktree/gałąź. Zapisane do <code>human-escalations/</code>. Zrestartowany Peasant ponawia Fazę 0 i wznawia z własnej gałęzi + stanu huba — nic nie ginie, bo praca żyje w commitach, nie w pamięci sesji.</span></div></div>
+    <div class="step"><div class="n">2′</div><div class="b"><b>Tryb Manual → eskalacja natychmiast</b><span>Traktor nie wskrzesi twojego procesu. Push: „zrestartuj okno m3" + wpis w <code>human-escalations/</code> + wypłynie w następnym raporcie stanu.</span></div></div>
+    <div class="step"><div class="n">3</div><div class="b"><b>Pada ponownie (tryb Auto) → eskalacja do człowieka</b><span>PushNotification + wpis w <code>human-escalations/</code>. Traktor nie restartuje w pętli w nieskończoność.</span></div></div>
+  </div>
+  <p class="note">Ta sama ścieżka obejmuje „Traktor napisał do Peasanta, brak odpowiedzi": wątek zostaje <code>open</code>, rozgłasza się po upływie okna, a jeśli Peasant wygląda na martwego, staje się to eskalacją martwego Peasanta, a nie wiecznym zawieszeniem.</p>
+</section>
+
+
 
 <!-- ===================== SCENE: PLANNING HANDOFF ===================== -->
 <section class="scene" data-scene="planning">
@@ -1060,8 +1062,8 @@ const scenes = [
   ["classify","Klasyfikacja zlecenia"],
   ["modes","Tryby odpalania"],
   ["status","Kanały statusu"],
+  ["health","Zdrowie Peasantów"],
   ["dead","Martwy peasant"],
-  ["health","Zdrowie pola"],
   ["planning","Przekazanie do planowania"],
   ["compare","Mapa możliwości"],
   ["ecosystem","Ekosystem"],

@@ -485,22 +485,9 @@
   </div>
 </section>
 
-<!-- ===================== SCENE: DEAD PEASANT ===================== -->
-<section class="scene" data-scene="dead">
-  <h2>When a Peasant hangs or dies</h2>
-  <p class="sub">Detection: 3 missed heartbeats (~10 min) not covered by <code>quiet_until</code> → presumed dead. The response depends on the mode.</p>
-  <div class="panel flow">
-    <div class="step"><div class="n">1</div><div class="b"><b>Detect</b><span>Heartbeat mtime stale &gt;10 min, no <code>quiet_until</code>, hub status unchanged. (Or: a thread the Peasant should answer is past its window.)</span></div></div>
-    <div class="step"><div class="n">2</div><div class="b"><b>Auto Mode → auto-restart once</b><span><code>TaskStop</code> + re-dispatch the same brief, same worktree/branch. Logged to <code>human-escalations/</code>. The restarted Peasant re-runs Phase 0 and resumes from its branch + hub state — nothing lost, because work lives in commits, not session memory.</span></div></div>
-    <div class="step"><div class="n">2′</div><div class="b"><b>Manual Mode → escalate immediately</b><span>The Traktor can't resurrect your process. Push: "restart window m3" + a <code>human-escalations/</code> entry + surfaced in the next state report.</span></div></div>
-    <div class="step"><div class="n">3</div><div class="b"><b>Dies again (Auto Mode) → escalate to human</b><span>PushNotification + <code>human-escalations/</code> entry. The Traktor does not loop-restart forever.</span></div></div>
-  </div>
-  <p class="note">Same path covers "Traktor messaged a Peasant, no reply": the thread stays <code>open</code>, broadcasts after its window, and if the Peasant looks dead it becomes a dead-Peasant escalation rather than hanging forever.</p>
-</section>
-
 <!-- ===================== SCENE: FIELD HEALTH ===================== -->
 <section class="scene" data-scene="health">
-  <h2>How the field stays healthy</h2>
+  <h2>Keeping the Peasants healthy</h2>
   <p class="sub">Many workers in many isolated copies of the project — and nobody watching every one by hand. So the field looks after itself: each worker reports its own pulse, the Traktor untangles the rare jams, and when something breaks, whoever finds it fixes it <em>and</em> writes down the lesson. Five parts, from the smallest signal up.</p>
 
   <!-- 1 · THE THREE CLOCKS -->
@@ -577,6 +564,21 @@
     <p class="closer" style="margin-top:16px">And the boss learns too. When the Traktor sees the <b>same</b> mistake across several workers, it stops treating them as three accidents — it treats it as a flaw in the <b>brief it hands out</b>, and fixes that brief for the next wave. Individual workers heal themselves; the Traktor improves the very brief that produced them. <b>The fleet learns.</b></p>
   </div>
 </section>
+
+<!-- ===================== SCENE: DEAD PEASANT ===================== -->
+<section class="scene" data-scene="dead">
+  <h2>When a Peasant hangs or dies</h2>
+  <p class="sub">Detection: 3 missed heartbeats (~10 min) not covered by <code>quiet_until</code> → presumed dead. The response depends on the mode.</p>
+  <div class="panel flow">
+    <div class="step"><div class="n">1</div><div class="b"><b>Detect</b><span>Heartbeat mtime stale &gt;10 min, no <code>quiet_until</code>, hub status unchanged. (Or: a thread the Peasant should answer is past its window.)</span></div></div>
+    <div class="step"><div class="n">2</div><div class="b"><b>Auto Mode → auto-restart once</b><span><code>TaskStop</code> + re-dispatch the same brief, same worktree/branch. Logged to <code>human-escalations/</code>. The restarted Peasant re-runs Phase 0 and resumes from its branch + hub state — nothing lost, because work lives in commits, not session memory.</span></div></div>
+    <div class="step"><div class="n">2′</div><div class="b"><b>Manual Mode → escalate immediately</b><span>The Traktor can't resurrect your process. Push: "restart window m3" + a <code>human-escalations/</code> entry + surfaced in the next state report.</span></div></div>
+    <div class="step"><div class="n">3</div><div class="b"><b>Dies again (Auto Mode) → escalate to human</b><span>PushNotification + <code>human-escalations/</code> entry. The Traktor does not loop-restart forever.</span></div></div>
+  </div>
+  <p class="note">Same path covers "Traktor messaged a Peasant, no reply": the thread stays <code>open</code>, broadcasts after its window, and if the Peasant looks dead it becomes a dead-Peasant escalation rather than hanging forever.</p>
+</section>
+
+
 
 <!-- ===================== SCENE: PLANNING HANDOFF ===================== -->
 <section class="scene" data-scene="planning">
@@ -1060,8 +1062,8 @@ const scenes = [
   ["classify","Classify request"],
   ["modes","Launch modes"],
   ["status","Status channels"],
+  ["health","Peasants health"],
   ["dead","Dead peasant"],
-  ["health","Field health"],
   ["planning","Planning handoff"],
   ["compare","Capability map"],
   ["ecosystem","Ecosystem"],
