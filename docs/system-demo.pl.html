@@ -622,6 +622,17 @@
       <div class="vcard"><h4 style="color:var(--peasant)">Dla budujących</h4><p>Każdy agent startuje w pełni poinformowany. Praca ciągnie się dniami bez utraty kontekstu. Specyfikacje, decyzje i kod zostają w jednej prawdzie — bez dryfu, bez przerabiania ustalonych spraw od nowa.</p></div>
       <div class="vcard"><h4 style="color:var(--traktor)">Dla wszystkich pozostałych</h4><p>Twoje spotkania same zamieniają się w żywy podręcznik produktu. Pomysły nie wyparowują. Cały zespół — ludzie i maszyny — rusza z tego samego, aktualnego rozumienia tego, co budujemy i po co.</p></div>
     </div>
+    <p class="note">Nie istnieje jeszcze kompletny „system operacyjny firmy AI-first" — ale każdy klocek jest dojrzały: <code>AGENTS.md</code>, docs-as-code przeglądane w PR-ach, Obsidian z wtyczką Git i serwerami MCP. Zakład nie dotyczy nowej technologii; chodzi o złożenie sprawdzonych części w jedną zdyscyplinowaną pętlę.</p>
+  </div>
+
+  <div class="panel">
+    <h3 style="margin-top:0">Spine — odroczony, celowo <span class="tagpill later">Później / v2+</span></h3>
+    <p style="color:var(--dim);margin:0 0 12px;font-size:14px;opacity:.92">Gdy produktów jest kilka, pojawia się pytanie: „jak ich Brainy ze sobą rozmawiają?" Nie rozmawiają — Brainy nigdy nie wymieniają się wiadomościami na żywo. <b>Spine</b> to po prostu wspólne repo Markdownu, które wiele produktów dołącza <span class="gloss" tabindex="0" data-tip="Submoduł gita przypięty do commita — ten sam montaż tylko-do-odczytu, którego repo z kodem używa dla swojego Brainu.">tylko do odczytu</span>; „rozmowa" to po prostu wspólne odniesienie do tych samych notatek.</p>
+    <p style="color:var(--dim);margin:0 0 12px;font-size:14px;opacity:.92"><b>Reguła podziału:</b> fakt należy do Spine tylko wtedy, gdy jego zmiana dotknęłaby więcej niż jednego produktu. Przy jednym produkcie to nigdy się nie odpala — więc <b>v1 ma dokładnie jeden Brain i zero Spine.</b> Rozróżnienie zaczyna mieć znaczenie dopiero przy produkcie #2, a wtedy łatwo go wyodrębnić: <code>git mv</code> wspólnych notatek do nowego repo, montaż tylko-do-odczytu w każdym Brainie, naprawa linków, które przeszły przez granicę. Bez migracji, bez przepisywania.</p>
+    <p class="note">Zbuduj jeden Brain teraz; wyodrębnij Spine w dniu, w którym drugi produkt uczyni wspólny fakt niejednoznacznym — i ani dnia wcześniej.</p>
+  </div>
+
+  <div class="panel">
     <p class="closer">Tu zaczyna się prawdziwy biznes, bo Traktor zbuduje <em>cokolwiek</em>, czym nakarmimy Brain — więc cały ten system musi być zrobiony dobrze. Nie możemy tego spierdolić. Przynajmniej ja odmawiam. Traktor jest wykonawcą; Brain wie, jak go użyć. Większość ludzi użyje tej mocy, żeby iść trochę szybciej. My celujemy znacznie dalej.</p>
   </div>
 </section>
