@@ -498,6 +498,86 @@
   <p class="note">Same path covers "Traktor messaged a Peasant, no reply": the thread stays <code>open</code>, broadcasts after its window, and if the Peasant looks dead it becomes a dead-Peasant escalation rather than hanging forever.</p>
 </section>
 
+<!-- ===================== SCENE: FIELD HEALTH ===================== -->
+<section class="scene" data-scene="health">
+  <h2>How the field stays healthy</h2>
+  <p class="sub">Many workers in many isolated copies of the project — and nobody watching every one by hand. So the field looks after itself: each worker reports its own pulse, the Traktor untangles the rare jams, and when something breaks, whoever finds it fixes it <em>and</em> writes down the lesson. Five parts, from the smallest signal up.</p>
+
+  <!-- 1 · THE THREE CLOCKS -->
+  <div class="panel">
+    <h3 style="margin-top:0">1 · The three clocks every worker keeps</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">A stuck worker and a busy worker can look identical from outside. So each Peasant runs three separate clocks, ticking at different speeds. Read together they tell you exactly what's going on — never guesswork.</p>
+    <div class="row">
+      <div class="node" style="border-color:var(--faint)">
+        <div class="t"><span class="dot" style="background:var(--faint)"></span> Liveness — <em>"am I alive?"</em></div>
+        <div class="d"><b>Slow on purpose.</b> The worker's own work loop touches a small <span class="gloss" tabindex="0" data-tip="A tiny file the worker rewrites every ~3 minutes. Because the work loop itself writes it, a frozen file reliably means a frozen worker — it can't keep ticking while the worker is wedged.">heartbeat file</span> about every 3 minutes, as a side effect of taking a step. Three missed beats (~10 min) that the worker didn't pre-announce ⇒ presumed not-alive. Deliberately patient — we never kill a worker over 30 seconds of quiet.</div>
+      </div>
+      <div class="node" style="border-color:var(--ok)">
+        <div class="t"><span class="dot" style="background:var(--ok)"></span> Progress beacon — <em>"what am I doing right now?"</em></div>
+        <div class="d"><b>The deciding clock.</b> A small status record — current phase &amp; step, the last command it ran, <b>the exit code of that command</b>, an honest ETA, and a <span class="gloss" tabindex="0" data-tip="A number that only ever goes up, bumped on every real step forward. If it stops climbing while everything else looks busy, the worker is spinning in place — running the same thing over and over.">forward-progress counter</span>. This is what the Traktor actually reads to judge a worker.</div>
+      </div>
+      <div class="node" style="border-color:var(--bad)">
+        <div class="t"><span class="dot" style="background:var(--bad)"></span> Attention — <em>"I need a human"</em></div>
+        <div class="d"><b>Instant, never on a clock.</b> The moment a worker truly needs a person — a question, a blocker, a decision — it fires a push to your phone and flips its status, immediately. It never waits for the next heartbeat. You hear about a blocker in seconds, not minutes.</div>
+      </div>
+    </div>
+    <p class="note">The crux is the exit code. A wrapper (<span class="pill">beacon-run.mjs</span>) runs every shell command for the worker: it blocks the keyboard so an interactive prompt fails fast instead of hanging, puts a hard time limit on runaways, and stamps the <b>real</b> exit code into the beacon — even if the worker misread the output. That single honest number is what makes the next part possible.</p>
+  </div>
+
+  <!-- 2 · THE SILENT WORKER -->
+  <div class="panel decision">
+    <h3 style="margin-top:0">2 · A worker has gone quiet — which kind of quiet?</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Silence isn't one thing. Before doing anything, the Traktor reads the three clocks and sorts the worker into one of four buckets — and only acts on the dangerous ones.</p>
+    <div class="opt"><b style="color:var(--ok)">A · Working fine</b> — a long build or test it warned about up front; its ETA is in the future and its progress counter is still climbing. → <b style="color:var(--ok)">Leave it alone.</b> Nudging here just wastes everyone's time.</div>
+    <div class="opt"><b style="color:var(--warn)">B · Blocked, but not stuck</b> — waiting on a teammate's answer, on a shared <span class="gloss" tabindex="0" data-tip="A 'do not touch at the same time' claim a worker takes before changing a shared resource — like the project's database structure — so two workers can't collide on it.">lock</span>, or on you. It's waiting <em>on purpose</em>, on something real and alive. → <b style="color:var(--warn)">Escalate only if the wait runs long.</b> Never restart it — that would throw away good work.</div>
+    <div class="opt"><b style="color:var(--bad)">C · Truly hung</b> — no future ETA, nothing moving forward, no new saved work. The classic case: <b>it's waiting for the result of a command that already failed</b>, and never noticed, so it waits forever. → <b style="color:var(--bad)">This is the target.</b> Because the wrapper stamped the real failure code into the beacon, the Traktor sees the truth, nudges once, and if nothing changes, restarts it.</div>
+    <div class="opt"><b style="color:var(--faint)">D · Dead</b> — heartbeat cold, no recent saved work, status unchanged. The process is gone. → <b style="color:var(--faint)">Recover it</b> (restart in Auto mode, or ping you in Manual mode — see the "Dead peasant" tab).</div>
+    <p class="note">The rule behind the buckets: <b>if you can't tell two situations apart from the outside, the worker's report is missing a field.</b> The honest exit code is what cleanly separates "still thinking" from "quietly failed and froze" — the single case that used to hang a run forever.</p>
+  </div>
+
+  <!-- 3 · DEADLOCK AUTO-BREAK -->
+  <div class="panel">
+    <h3 style="margin-top:0">3 · When two workers wait on each other — break the knot</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Each worker above looks like an innocent "B · blocked." Only the Traktor, looking at <em>everyone</em> at once, can see they've formed a ring — A waits on B, B waits on A — and nobody will ever move. So it draws the <span class="gloss" tabindex="0" data-tip="A simple map of who-waits-on-whom, redrawn whenever a worker starts waiting. A loop in that map is a deadlock — a ring of waiting that can never resolve itself.">who-waits-on-whom map</span> and looks for a loop.</p>
+    <div class="flow">
+      <div class="step"><div class="n">1</div><div class="b"><b>Spot the ring</b><span>The map closes into a cycle — e.g. <span class="pill">m9 → m3 → m9</span>. Two of them are politely waiting on each other, forever.</span></div></div>
+      <div class="step"><div class="n">2</div><div class="b"><b>Pick the worker to free — by a fixed rule, not a coin toss</b><span>The one who joined the jam <b>most recently</b> is chosen (it "closed the loop," so unwinding it disturbs the least finished work; ties broken by name). The rule depends only on the ring itself, so any observer picks the exact same worker — no two parts of the system can disagree.</span></div></div>
+      <div class="step"><div class="n">3</div><div class="b"><b>Tell that one to stop waiting</b><span>The Traktor messages it through the very thread it's blocked on: <em>"You're the chosen one — stop waiting. Either proceed with a sensible default and note the assumption, re-scope so you no longer need the other worker, or hand this to a human."</em></span></div></div>
+      <div class="step"><div class="n">4</div><div class="b"><b>Always write it down</b><span>Every break is recorded in the <span class="pill">human-escalations/</span> log — what the ring was, who was freed, why. Auto-breaking a jam is a big move; it's never silent.</span></div></div>
+    </div>
+    <p class="note">Better still, prevent the ring: workers take shared locks in a fixed order, never block on a teammate while still holding a lock, and prefer "I'll proceed with a default unless you object" over a hard wait. Breaking the knot is the safety net, not the plan.</p>
+  </div>
+
+  <!-- 4 · LOCK RECOVERY -->
+  <div class="panel">
+    <h3 style="margin-top:0">4 · The worker holding the lock died — reclaiming it safely</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Only one worker at a time may change the shared <span class="gloss" tabindex="0" data-tip="A change to the structure of the shared database — adding a table or column. Two workers doing this at once would corrupt it, so they take turns behind a single lock.">database structure</span>; it takes the lock first. But what if that worker dies mid-job, still holding it? The lock can't just sit there forever — yet freeing it carelessly could let a half-finished change corrupt the data. Two safeguards make it safe.</p>
+    <div class="vrow">
+      <div class="vcard"><h4 style="color:var(--bad)">Death needs all three clocks to agree — plus a grace period</h4><p>The lock is never reclaimed on one signal. The holder must be silent on <b>liveness</b>, have <b>saved no new work</b>, and have an <b>expired ETA</b> — all three — and then a short grace window must pass on top. The time-out alone is only a last-ditch backstop for "even the Traktor is gone." We do not yank a lock from a worker that's merely slow.</p></div>
+      <div class="vcard"><h4 style="color:var(--ok)">A fencing token makes a zombie harmless</h4><p>The lock carries a <span class="gloss" tabindex="0" data-tip="A number stamped on the lock that only ever goes up. The holder records its number; reclaiming the lock bumps the number. So a revived dead worker is holding an old number and is locked out by arithmetic — no clocks or trust required.">fencing token</span> — a number that only counts up. The holder records it. If the lock is reclaimed, the number bumps. So even if the "dead" worker suddenly wakes up, it re-checks the number <b>before</b> touching the database, sees it no longer matches, and aborts. <em>A stale holder's writes become impossible to mistake for valid.</em></p></div>
+    </div>
+    <p class="note">When the Traktor does reclaim it: it re-checks on the freshest data (holder really still dead? abort if it stirred), releases it with a bumped token so the next waiter acquires cleanly, and logs a <span class="pill">human-escalations/</span> takeover entry. The token's count survives even after the lock is freed — so a long-gone worker can never sneak back in with an old number.</p>
+  </div>
+
+  <!-- 5 · SELF-REPAIR / THE FLEET LEARNS -->
+  <div class="panel">
+    <h3 style="margin-top:0">5 · It doesn't just survive — it heals and learns</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Health isn't only catching hangs. By default, when a worker spots a problem — any bug or error, not just its own — it <b>fixes what it finds</b>, then makes sure the lesson can't bite again. Detection feeds repair; repair feeds memory.</p>
+    <div class="flow">
+      <div class="step"><div class="n" style="color:var(--ok)">A</div><div class="b"><b>Find a problem → handle it in place</b><span>One clear test decides everything: <em>"can my job still be called done without fixing this?"</em> <b>No</b> → it's in the way, fix it now. <b>Yes but it's unrelated</b> → file a tidy ticket for later instead of dragging it into this change. Only true product calls, irreversible acts, or touching another worker's files stop to ask a human.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--ok)">B</div><div class="b"><b>Was it a flaw in how I work? Make it un-repeatable</b><span>If the slip was the worker's own, it doesn't just patch it — it stores the lesson where the <em>next</em> worker will see it, matched to how durable the lesson is:</span></div></div>
+    </div>
+    <div class="uses" style="margin-top:4px">
+      <div class="use"><b>Repo quirk</b><span class="s">A trap specific to this project → a note in the project's settings file, so the next session reads it before stepping on it.</span></div>
+      <div class="use"><b>A rule gap</b><span class="s">A hole in the shared playbook → it <em>proposes</em> the fix for review — it never quietly rewrites the shared rules everyone depends on.</span></div>
+      <div class="use"><b>A recurring pattern</b><span class="s">Something worth remembering across sessions → project memory.</span></div>
+      <div class="use"><b>Durable knowledge</b><span class="s">A real "why" worth keeping for good → a proposed change to <span style="color:var(--brain)">the Brain</span> (the company's shared knowledge — see the last tab).</span></div>
+    </div>
+    <div class="loop" style="margin-top:14px">↑ every fix leaves a trail, sized to how lasting the lesson is — nothing is fixed in silence ↑</div>
+    <p class="closer" style="margin-top:16px">And the boss learns too. When the Traktor sees the <b>same</b> mistake across several workers, it stops treating them as three accidents — it treats it as a flaw in the <b>brief it hands out</b>, and fixes that brief for the next wave. Individual workers heal themselves; the Traktor improves the very brief that produced them. <b>The fleet learns.</b></p>
+  </div>
+</section>
+
 <!-- ===================== SCENE: PLANNING HANDOFF ===================== -->
 <section class="scene" data-scene="planning">
   <h2>Turning a big goal into a clean plan</h2>

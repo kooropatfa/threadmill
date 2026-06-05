@@ -498,6 +498,86 @@
   <p class="note">Ta sama ścieżka obejmuje „Traktor napisał do Peasanta, brak odpowiedzi": wątek zostaje <code>open</code>, rozgłasza się po upływie okna, a jeśli Peasant wygląda na martwego, staje się to eskalacją martwego Peasanta, a nie wiecznym zawieszeniem.</p>
 </section>
 
+<!-- ===================== SCENA: ZDROWIE POLA ===================== -->
+<section class="scene" data-scene="health">
+  <h2>Jak pole utrzymuje się w zdrowiu</h2>
+  <p class="sub">Wielu Peasantów w wielu odizolowanych kopiach projektu — i nikt nie pilnuje każdego ręcznie. Dlatego pole dba o siebie samo: każdy Peasant raportuje własny puls, Traktor rozplątuje rzadkie zatory, a gdy coś się zepsuje, ten, kto to znajdzie, naprawia to <em>i</em> zapisuje naukę. Pięć części, od najmniejszego sygnału w górę.</p>
+
+  <!-- 1 · TRZY ZEGARY -->
+  <div class="panel">
+    <h3 style="margin-top:0">1 · Trzy zegary, które prowadzi każdy Peasant</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Zacięty Peasant i zajęty Peasant mogą z zewnątrz wyglądać identycznie. Dlatego każdy Peasant prowadzi trzy osobne zegary, tykające w różnym tempie. Czytane razem mówią dokładnie, co się dzieje — bez zgadywania.</p>
+    <div class="row">
+      <div class="node" style="border-color:var(--faint)">
+        <div class="t"><span class="dot" style="background:var(--faint)"></span> Żywotność — <em>„czy żyję?”</em></div>
+        <div class="d"><b>Celowo wolny.</b> Własna pętla pracy dotyka małego <span class="gloss" tabindex="0" data-tip="Mały plik, który Peasant nadpisuje co ~3 minuty. Ponieważ zapisuje go sama pętla pracy, zamrożony plik niezawodnie oznacza zamrożonego Peasanta — nie może tykać dalej, gdy Peasant jest zacięty.">pliku tętna</span> mniej więcej co 3 minuty, jako efekt uboczny wykonania kroku. Trzy nieobecne uderzenia (~10 min), których Peasant wcześniej nie zapowiedział ⇒ uznany za nieżywego. Świadomie cierpliwy — nigdy nie ubijamy Peasanta za 30 sekund ciszy.</div>
+      </div>
+      <div class="node" style="border-color:var(--ok)">
+        <div class="t"><span class="dot" style="background:var(--ok)"></span> Sygnał postępu — <em>„co teraz robię?”</em></div>
+        <div class="d"><b>Zegar rozstrzygający.</b> Mały zapis stanu — bieżąca faza i krok, ostatnia uruchomiona komenda, <b>kod wyjścia tej komendy</b>, uczciwy szacowany czas oraz <span class="gloss" tabindex="0" data-tip="Liczba, która tylko rośnie, zwiększana przy każdym realnym kroku naprzód. Jeśli przestaje rosnąć, choć wszystko wygląda na zajęte, Peasant kręci się w miejscu — uruchamia w kółko to samo.">licznik postępu naprzód</span>. To właśnie czyta Traktor, by ocenić Peasanta.</div>
+      </div>
+      <div class="node" style="border-color:var(--bad)">
+        <div class="t"><span class="dot" style="background:var(--bad)"></span> Uwaga — <em>„potrzebuję człowieka”</em></div>
+        <div class="d"><b>Natychmiast, nigdy z zegara.</b> W chwili, gdy Peasant naprawdę potrzebuje człowieka — pytanie, blokada, decyzja — natychmiast wysyła powiadomienie na telefon i zmienia swój status. Nie czeka na kolejne tętno. O blokadzie dowiadujesz się w sekundy, nie w minuty.</div>
+      </div>
+    </div>
+    <p class="note">Sednem jest kod wyjścia. Nakładka (<span class="pill">beacon-run.mjs</span>) uruchamia za Peasanta każdą komendę powłoki: blokuje klawiaturę, by interaktywne pytanie szybko padło zamiast zawisnąć, nakłada twardy limit czasu na rozbiegane procesy i wbija <b>prawdziwy</b> kod wyjścia do sygnału — nawet jeśli Peasant źle odczytał wynik. Ta jedna uczciwa liczba umożliwia następną część.</p>
+  </div>
+
+  <!-- 2 · CICHY PEASANT -->
+  <div class="panel decision">
+    <h3 style="margin-top:0">2 · Peasant ucichł — jaki to rodzaj ciszy?</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Cisza to nie jedna rzecz. Zanim cokolwiek zrobi, Traktor czyta trzy zegary i przydziela Peasanta do jednego z czterech koszyków — a działa tylko przy tych groźnych.</p>
+    <div class="opt"><b style="color:var(--ok)">A · Pracuje prawidłowo</b> — długi build albo testy, które zapowiedział z góry; szacowany czas jeszcze przed nim, a licznik postępu wciąż rośnie. → <b style="color:var(--ok)">Zostaw go.</b> Szturchanie tu tylko marnuje czas wszystkich.</div>
+    <div class="opt"><b style="color:var(--warn)">B · Zablokowany, ale nie zacięty</b> — czeka na odpowiedź kolegi, na wspólną <span class="gloss" tabindex="0" data-tip="Zastrzeżenie „nie dotykać równocześnie”, które Peasant bierze przed zmianą wspólnego zasobu — np. struktury bazy danych projektu — żeby dwóch Peasantów się nie zderzyło.">blokadę</span> albo na ciebie. Czeka <em>celowo</em>, na coś realnego i żywego. → <b style="color:var(--warn)">Eskaluj tylko, gdy czekanie się przeciąga.</b> Nigdy go nie restartuj — to wyrzuciłoby dobrą pracę.</div>
+    <div class="opt"><b style="color:var(--bad)">C · Naprawdę zawieszony</b> — brak przyszłego szacowanego czasu, nic nie idzie naprzód, brak nowo zapisanej pracy. Klasyczny przypadek: <b>czeka na wynik komendy, która już padła</b>, i nigdy tego nie zauważył, więc czeka w nieskończoność. → <b style="color:var(--bad)">To jest cel.</b> Ponieważ nakładka wbiła prawdziwy kod błędu do sygnału, Traktor widzi prawdę, szturcha raz, a jeśli nic się nie zmienia — restartuje.</div>
+    <div class="opt"><b style="color:var(--faint)">D · Martwy</b> — tętno zimne, brak świeżej zapisanej pracy, status bez zmian. Proces zniknął. → <b style="color:var(--faint)">Odzyskaj go</b> (restart w trybie Auto albo powiadomienie do ciebie w trybie Manual — patrz zakładka „Martwy peasant”).</div>
+    <p class="note">Reguła stojąca za koszykami: <b>jeśli z zewnątrz nie odróżnisz dwóch sytuacji, w raporcie Peasanta brakuje pola.</b> Uczciwy kod wyjścia czysto oddziela „wciąż myśli” od „po cichu padł i zamarł” — ten jeden przypadek, który dawniej wieszał przebieg na zawsze.</p>
+  </div>
+
+  <!-- 3 · AUTO-ROZPLĄTANIE ZAKLESZCZENIA -->
+  <div class="panel">
+    <h3 style="margin-top:0">3 · Gdy dwóch Peasantów czeka na siebie nawzajem — rozetnij węzeł</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Każdy z tych Peasantów wygląda na niewinne „B · zablokowany”. Tylko Traktor, patrząc na <em>wszystkich</em> naraz, widzi, że utworzyli pierścień — A czeka na B, B czeka na A — i nikt nigdy nie ruszy. Więc rysuje <span class="gloss" tabindex="0" data-tip="Prosta mapa kto-na-kogo-czeka, rysowana od nowa, gdy tylko Peasant zaczyna czekać. Pętla na tej mapie to zakleszczenie — pierścień czekania, który nie rozwiąże się sam.">mapę kto-na-kogo-czeka</span> i szuka pętli.</p>
+    <div class="flow">
+      <div class="step"><div class="n">1</div><div class="b"><b>Wypatrz pierścień</b><span>Mapa zamyka się w cykl — np. <span class="pill">m9 → m3 → m9</span>. Dwaj grzecznie czekają na siebie nawzajem, w nieskończoność.</span></div></div>
+      <div class="step"><div class="n">2</div><div class="b"><b>Wybierz, kogo uwolnić — według stałej reguły, nie rzutu monetą</b><span>Wybierany jest ten, kto dołączył do zatoru <b>najpóźniej</b> (to on „zamknął pętlę”, więc jego wycofanie burzy najmniej skończonej pracy; remisy rozstrzyga nazwa). Reguła zależy tylko od samego pierścienia, więc każdy obserwator wskaże dokładnie tego samego Peasanta — żadne dwie części systemu nie mogą się nie zgodzić.</span></div></div>
+      <div class="step"><div class="n">3</div><div class="b"><b>Powiedz mu, żeby przestał czekać</b><span>Traktor pisze do niego przez ten sam wątek, na którym tkwi zablokowany: <em>„Jesteś wybrańcem — przestań czekać. Albo działaj z rozsądnym domyślnym założeniem i je odnotuj, albo przeplanuj tak, by przestać potrzebować tamtego Peasanta, albo przekaż to człowiekowi.”</em></span></div></div>
+      <div class="step"><div class="n">4</div><div class="b"><b>Zawsze to zapisz</b><span>Każde rozcięcie trafia do dziennika <span class="pill">human-escalations/</span> — jaki był pierścień, kogo uwolniono, dlaczego. Automatyczne rozcięcie zatoru to poważny ruch; nigdy nie dzieje się po cichu.</span></div></div>
+    </div>
+    <p class="note">Lepiej jednak pierścieniowi zapobiec: Peasanci biorą wspólne blokady w ustalonej kolejności, nigdy nie blokują się na koledze, wciąż trzymając blokadę, i wolą „działam domyślnie, chyba że zgłosisz sprzeciw” od twardego czekania. Rozcięcie węzła to siatka bezpieczeństwa, nie plan.</p>
+  </div>
+
+  <!-- 4 · ODZYSKIWANIE BLOKADY -->
+  <div class="panel">
+    <h3 style="margin-top:0">4 · Peasant trzymający blokadę zginął — bezpieczne odzyskanie</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Tylko jeden Peasant naraz może zmieniać wspólną <span class="gloss" tabindex="0" data-tip="Zmiana struktury wspólnej bazy danych — dodanie tabeli lub kolumny. Dwóch Peasantów robiących to równocześnie uszkodziłoby ją, więc działają na zmianę, za jedną blokadą.">strukturę bazy danych</span>; najpierw bierze blokadę. Ale co, jeśli ten Peasant zginie w środku pracy, wciąż ją trzymając? Blokada nie może tkwić tak na zawsze — a nieostrożne jej zwolnienie pozwoliłoby, by niedokończona zmiana uszkodziła dane. Bezpieczeństwo dają dwa zabezpieczenia.</p>
+    <div class="vrow">
+      <div class="vcard"><h4 style="color:var(--bad)">Śmierć wymaga zgody wszystkich trzech zegarów — plus okresu karencji</h4><p>Blokady nigdy nie odzyskuje się na jeden sygnał. Trzymający musi milczeć na <b>żywotności</b>, nie mieć <b>żadnej nowo zapisanej pracy</b> i mieć <b>przekroczony szacowany czas</b> — wszystkie trzy — a potem musi jeszcze upłynąć krótkie okno karencji. Sam limit czasu to tylko ostateczny bezpiecznik na wypadek „nawet Traktor zniknął”. Nie wyrywamy blokady Peasantowi, który jest jedynie powolny.</p></div>
+      <div class="vcard"><h4 style="color:var(--ok)">Żeton ogradzający czyni zombie nieszkodliwym</h4><p>Blokada nosi <span class="gloss" tabindex="0" data-tip="Liczba wbita w blokadę, która tylko rośnie. Trzymający zapisuje swoją liczbę; odzyskanie blokady ją zwiększa. Więc ożywiony martwy Peasant trzyma starą liczbę i jest odcięty przez samą arytmetykę — bez zegarów i zaufania.">żeton ogradzający</span> — liczbę, która tylko rośnie. Trzymający ją zapisuje. Jeśli blokada zostanie odzyskana, liczba rośnie. Więc nawet jeśli „martwy” Peasant nagle się obudzi, sprawdza tę liczbę <b>przed</b> tknięciem bazy, widzi, że już nie pasuje, i przerywa. <em>Zapisy nieaktualnego trzymającego stają się nie do pomylenia z prawidłowymi.</em></p></div>
+    </div>
+    <p class="note">Gdy Traktor już ją odzyskuje: sprawdza ponownie na najświeższych danych (trzymający faktycznie wciąż martwy? jeśli drgnął — przerwij), zwalnia ją ze zwiększonym żetonem, by następny czekający przejął ją czysto, i zapisuje wpis przejęcia w <span class="pill">human-escalations/</span>. Liczba żetonu przetrwa nawet po zwolnieniu blokady — więc dawno zniknięty Peasant nigdy nie wśliźnie się z powrotem ze starą liczbą.</p>
+  </div>
+
+  <!-- 5 · SAMONAPRAWA / FLOTA SIĘ UCZY -->
+  <div class="panel">
+    <h3 style="margin-top:0">5 · Nie tylko przetrwa — leczy się i uczy</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Zdrowie to nie tylko łapanie zawieszeń. Domyślnie, gdy Peasant dostrzeże problem — dowolny błąd, nie tylko własny — <b>naprawia to, co znajdzie</b>, a potem pilnuje, by nauka nie ugryzła ponownie. Wykrywanie zasila naprawę; naprawa zasila pamięć.</p>
+    <div class="flow">
+      <div class="step"><div class="n" style="color:var(--ok)">A</div><div class="b"><b>Znajdź problem → załatw go na miejscu</b><span>Wszystko rozstrzyga jeden jasny test: <em>„czy moje zadanie wciąż można uznać za skończone bez naprawienia tego?”</em> <b>Nie</b> → to przeszkadza, naprawiam teraz. <b>Tak, ale to niezwiązane</b> → zakładam schludny bilet na później, zamiast wciągać to do tej zmiany. Tylko prawdziwe decyzje produktowe, akty nieodwracalne lub dotykanie plików innego Peasanta wymagają zapytania człowieka.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--ok)">B</div><div class="b"><b>Czy to była wada w sposobie mojej pracy? Spraw, by się nie powtórzyła</b><span>Jeśli potknięcie było własne, Peasant nie tylko je łata — zapisuje naukę tam, gdzie zobaczy ją <em>następny</em> Peasant, dobierając miejsce do trwałości nauki:</span></div></div>
+    </div>
+    <div class="uses" style="margin-top:4px">
+      <div class="use"><b>Osobliwość repo</b><span class="s">Pułapka swoista dla tego projektu → notatka w pliku ustawień projektu, by następna sesja przeczytała ją, zanim na nią nadepnie.</span></div>
+      <div class="use"><b>Luka w regule</b><span class="s">Dziura we wspólnym podręczniku → <em>proponuje</em> poprawkę do przeglądu — nigdy po cichu nie przepisuje wspólnych reguł, na których wszyscy polegają.</span></div>
+      <div class="use"><b>Powtarzający się wzorzec</b><span class="s">Coś wartego zapamiętania między sesjami → pamięć projektu.</span></div>
+      <div class="use"><b>Trwała wiedza</b><span class="s">Prawdziwe „dlaczego” warte zachowania na stałe → proponowana zmiana w <span style="color:var(--brain)">Mózgu</span> (wspólna wiedza firmy — patrz ostatnia zakładka).</span></div>
+    </div>
+    <div class="loop" style="margin-top:14px">↑ każda naprawa zostawia ślad, dobrany do tego, jak trwała jest nauka — nic nie jest naprawiane po cichu ↑</div>
+    <p class="closer" style="margin-top:16px">I szef też się uczy. Gdy Traktor widzi <b>ten sam</b> błąd u kilku Peasantów, przestaje traktować je jak trzy wypadki — uznaje to za wadę w <b>instrukcji, którą rozdaje</b>, i poprawia tę instrukcję na następną falę. Poszczególni Peasanci leczą się sami; Traktor ulepsza samą instrukcję, która ich wytworzyła. <b>Flota się uczy.</b></p>
+  </div>
+</section>
+
 <!-- ===================== SCENE: PLANNING HANDOFF ===================== -->
 <section class="scene" data-scene="planning">
   <h2>Zamiana wielkiego celu w czysty plan</h2>
