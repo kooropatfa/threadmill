@@ -645,7 +645,333 @@
   <div class="panel">
     <p class="closer">This is where the real business starts, because the Traktor will build <em>whatever</em> we feed the Brain — so this whole system has to be built right. We cannot screw it up. At least I refuse to. The Traktor is an executor; the Brain knows how to use it. Most people will use this power to go a little faster. We're aiming far past that.</p>
   </div>
-  <p class="deepdive">Want to go deeper? Read the full thinking — <a href="the-brain-concept.md">the Brain concept &amp; design</a> and <a href="brain-org-roles-and-rhythm.md">roles &amp; operating rhythm</a>. Both are proposals to argue with, not locked specs.</p>
+  <p class="deepdive">Want to go deeper? Read the full thinking — <a href="#" onclick="show('brain-concept',true);return false">the Brain concept &amp; design</a> and <a href="#" onclick="show('brain-roles',true);return false">roles &amp; operating rhythm</a>. Both are proposals to argue with, not locked specs.</p>
+</section>
+
+<section class="scene" data-scene="brain-concept">
+  <p class="deepdive" style="text-align:left;margin:0 0 6px"><a href="#" onclick="show('brain',true);return false">&larr; back to The Brain</a></p>
+  <div class="hero">
+    <div class="eyebrow">The Brain — concept &amp; design</div>
+    <h2>The Brain, in full: what it is, where it lives, what it's built from</h2>
+    <p class="lede">The Brain is <b>a Git repository of plain Markdown</b> that holds everything a company knows — decisions, specs, context, market understanding — in one structured, living, version-controlled place. Humans read and edit it through <span class="gloss" tabindex="0" data-tip="A free desktop/mobile app that opens a folder of Markdown as a friendly, linked, searchable 'vault'. Just a lens — pull the plug and it's still plain .md in Git.">Obsidian</span>; AI reads it to plan and build, and writes back through pull requests. No database, no proprietary format, no magic: the truth is <code>.md</code> files in Git, readable by anything.</p>
+    <div class="rocket">
+      <div class="ic" aria-hidden="true">&#9998;</div>
+      <div class="tx">A <b>proposal to argue with, not a locked spec.</b> Every section here is open to challenge; the open questions at the end are real. Nothing names a real company, product, or person — it's written to apply to any team that wants to run this way.</div>
+    </div>
+  </div>
+
+  <!-- ===== 1 · WHAT IT IS ===== -->
+  <div class="panel">
+    <h3 style="margin-top:0">1 &middot; What the Brain is</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">A folder of Markdown files, versioned in Git/GitHub — the <b>single source of truth</b> for what the company knows and has decided. The mental model: <b>the Brain is to a company what an <code>AGENTS.md</code> is to a repo</b> — but living, organized by dimension, and continuously fed.</p>
+    <div class="uses">
+      <div class="use"><b>The substrate is plain <code>.md</code> in Git</b><span class="s">Not a wiki server, not a SaaS database, not a vector store. A file. Read it in GitHub, in VS Code, in <code>cat</code>, on your phone. It survives every tool we might adopt or drop.</span></div>
+      <div class="use"><b>Obsidian is only a lens</b><span class="s">An app that opens that folder (it calls it a "vault") and adds <code>[[wiki-links]]</code>, backlinks, a graph, instant search. Pull the plug and the knowledge is still just <code>.md</code> in Git — never locked in.</span></div>
+      <div class="use"><b>AI reads it</b><span class="s">By loading the relevant <code>.md</code> into context — a large, structured, always-current <code>AGENTS.md</code> for the whole company. An agent picks up a task and is instantly grounded like a senior teammate.</span></div>
+      <div class="use"><b>AI writes it</b><span class="s">It edits <code>.md</code> and opens a <span class="gloss" tabindex="0" data-tip="A proposed change anyone can review before it's accepted — diffed, discussed, attributed, reversible, exactly like a code change.">pull request</span> against the Brain repo. Knowledge changes are reviewed like code — <code>git blame</code>, <code>git revert</code>. The property no SaaS wiki gives you.</span></div>
+    </div>
+  </div>
+
+  <!-- ===== 2 · WHERE IT LIVES ===== -->
+  <div class="panel">
+    <h3 style="margin-top:0">2 &middot; Where it lives (v1) — a dedicated repo that <em>is</em> an Obsidian vault</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">For v1 the Brain is its <b>own dedicated repository</b>, and that repository <em>is</em> an Obsidian vault — not a <code>brain/</code> folder buried inside a product repo.</p>
+    <div class="feeds" style="grid-template-columns:repeat(3,1fr)">
+      <div class="feed"><div class="fn">Non-technical contributors</div><div class="fd">Business, design &amp; product write notes in Obsidian; the Git plugin commits &amp; pushes for them. No code, no build output, no thousand-file diff — just a clean vault.</div></div>
+      <div class="feed"><div class="fn">No code noise</div><div class="fd">The Brain's <code>git log</code> is a log of decisions, not of refactors and dependency bumps. Knowledge history stays readable.</div></div>
+      <div class="feed"><div class="fn">One Brain, many products</div><div class="fd">Several product/code repos can reference the same Brain without duplicating it.</div></div>
+    </div>
+    <div class="flow" style="margin-top:14px">
+      <div class="step"><div class="n" style="color:var(--brain)">&rarr;</div><div class="b"><b>Code repos mount it read-only</b><span>As a <span class="gloss" tabindex="0" data-tip="A nested Git repo pinned to a specific commit — the product builds against a known, stable snapshot of company knowledge.">Git submodule</span> pinned to a specific commit. Pinning means a product builds against a known, stable snapshot — the Brain can move forward without silently changing what a given build "knew."</span></div></div>
+      <div class="step"><div class="n" style="color:var(--brain)">&rarr;</div><div class="b"><b>Knowledge writes go back as PRs against the Brain</b><span>Decoupled from code PRs. The main tradeoff: a change touching both code and knowledge is two PRs, not one. We accept that cost because a knowledge store non-technical people can own and edit beats same-PR convenience.</span></div></div>
+    </div>
+    <p class="note"><b>Tradeoff, stated plainly:</b> in-repo docs-as-code (a <code>brain/</code> folder, single PR) is what tools like Backstage TechDocs do, and it's excellent for engineer-owned docs. We choose the dedicated repo for v1 because our contributors are <em>not all engineers</em> and the friendly-vault property dominates. If that assumption changes, revisit this.</p>
+  </div>
+
+  <!-- ===== 3 · HOW IT'S ORGANIZED ===== -->
+  <div class="panel">
+    <h3 style="margin-top:0">3 &middot; How it's organized</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Top-level folders are <b>dimensions</b> — the major lenses through which the company understands itself. A useful <em>starting</em> set, laid out as the vault root:</p>
+    <pre class="mono" style="background:#0b0e13;border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:0 0 16px;overflow-x:auto;font-size:12px;line-height:1.6;color:var(--dim)"><span style="color:var(--brain)">brain/</span>                      <span style="color:var(--faint)">&larr; the vault root</span>
+&#9500;&#9472; <span style="color:var(--ink)">technical/</span>               <span style="color:var(--faint)">&larr; architecture, backend, clients, infra</span>
+&#9474;  &#9500;&#9472; backend.md            <span style="color:var(--faint)">&larr; each product owns its backend (YAGNI; no shared monolith by default)</span>
+&#9474;  &#9492;&#9472; clients/
+&#9474;     &#9492;&#9472; shared-contract.md <span style="color:var(--faint)">&larr; the one doc iOS + Android + backend agree on</span>
+&#9500;&#9472; <span style="color:var(--ink)">business/</span>                <span style="color:var(--faint)">&larr; model, market, pricing, partners</span>
+&#9500;&#9472; <span style="color:var(--ink)">product/</span>                 <span style="color:var(--faint)">&larr; what we're building and why; specs; roadmap</span>
+&#9500;&#9472; <span style="color:var(--ink)">design/</span>                  <span style="color:var(--faint)">&larr; UX principles, flows, design language</span>
+&#9500;&#9472; <span style="color:var(--ink)">user/</span>                    <span style="color:var(--faint)">&larr; who they are, what they need, research, feedback</span>
+&#9500;&#9472; <span style="color:var(--ink)">decisions/</span>               <span style="color:var(--faint)">&larr; ADR-0001-*.md … one file per hard-to-reverse decision</span>
+&#9500;&#9472; <span style="color:var(--ink)">_inbox/</span>                  <span style="color:var(--faint)">&larr; raw captures land here first, before they're filed</span>
+&#9492;&#9472; <span style="color:var(--ink)">.obsidian/</span>               <span style="color:var(--faint)">&larr; Obsidian config — committed so the vault is portable</span></pre>
+    <p style="color:var(--dim);margin:0 0 10px;font-size:14px">The five dimensions are a sensible <em>start</em>, not a constitution — these feed-cards are the working set today:</p>
+    <div class="feeds">
+      <div class="feed"><div class="fn">technical/</div><div class="fd">architecture, backend, clients, infra — how it's actually built</div></div>
+      <div class="feed"><div class="fn">business/</div><div class="fd">model, market, pricing, partners — why we're building it</div></div>
+      <div class="feed"><div class="fn">product/</div><div class="fd">features, requirements, roadmap — what it must do</div></div>
+      <div class="feed"><div class="fn">design/</div><div class="fd">UX principles, flows, design language — how it looks &amp; feels</div></div>
+      <div class="feed"><div class="fn">user/</div><div class="fd">who they are, what they need, research, feedback</div></div>
+    </div>
+    <div class="uses" style="margin-top:14px">
+      <div class="use"><b>Dimensions are flexible</b><span class="s">New ones (<span class="pill">legal/</span> <span class="pill">ops/</span> <span class="pill">growth/</span> <span class="pill">data/</span>) appear when a real need appears. Adding a dimension = create the folder + an index note. That's the whole ceremony. Never "five rigid pillars."</span></div>
+      <div class="use"><b>Each dimension has an index (MOC)</b><span class="s">A <span class="gloss" tabindex="0" data-tip="Map of Content — a note that links out to the important notes in a dimension, giving one obvious door in for a reader, human or AI.">map-of-content</span> note linking out to the important notes, so any reader has one obvious door in.</span></div>
+      <div class="use"><b>Cross-links are first-class</b><span class="s">A market insight in <code>business/</code> links to the affected feature in <code>product/</code> via <code>[[…]]</code>; a design flow links to the user need it serves. The graph <em>is</em> the alignment. Agents emit the same <code>[[wiki-links]]</code>.</span></div>
+      <div class="use"><b><span class="pill">decisions/</span> holds ADRs</b><span class="s">Short, dated, immutable <span class="gloss" tabindex="0" data-tip="Architecture / Any Decision Record — a note capturing what was decided, why, and what was rejected. Reversals are superseded by a new ADR, never erased.">Decision Records</span>: what was decided, why, and what was rejected. A reversal supersedes the old one — you never lose the trail.</span></div>
+      <div class="use"><b><span class="pill">_inbox/</span> is the loading dock</b><span class="s">Raw, unfiled material lands here first (see ingestion below), then is distilled and moved into the right dimension.</span></div>
+      <div class="use"><b><code>.obsidian/</code> is committed</b><span class="s">Themes and enabled plugins travel with the vault, so it's portable — clone it anywhere and it opens the same.</span></div>
+    </div>
+  </div>
+
+  <!-- ===== 4 · WHAT IT'S BUILT FROM (three layers) ===== -->
+  <div class="panel">
+    <h3 style="margin-top:0">4 &middot; What it's built from — three swappable layers over plain text</h3>
+    <p style="color:var(--dim);margin:0 0 16px;font-size:14px">The substrate is plain Markdown in Git/GitHub. On top of that, three layers — each a small, well-understood, swappable tool.</p>
+    <div class="pipe">
+      <div class="stage" style="--stcol:var(--human)"><div class="sk">Layer 1 · Sync</div><div class="sh">Human &rarr; GitHub</div><div class="sd">The <a href="https://github.com/Vinzent03/obsidian-git" target="_blank" rel="noopener" style="color:var(--dim)">Obsidian Git plugin</a> runs inside Obsidian and auto-commits + pushes the vault on an interval and after edits stop. A salesperson types a note; minutes later it's a commit. Contributors never touch a terminal.</div></div>
+      <div class="chev" aria-hidden="true">&rarr;</div>
+      <div class="stage" style="--stcol:var(--peasant)"><div class="sk">Layer 2 · AI reads &amp; writes</div><div class="sh">Two modes</div><div class="sd"><b>Primary — as files, in <span class="gloss" tabindex="0" data-tip="Continuous Integration: an automation that runs on GitHub when files change — no human watching.">CI</span>:</b> a GitHub Action runs Claude <span class="gloss" tabindex="0" data-tip="No window, no chat — Claude runs as a script (claude -p), edits the files, opens a PR by itself.">headless</span> (<code>claude -p</code>) to edit <code>.md</code> and open a PR — no server-side Obsidian. <b>Optional — as a live vault:</b> an <span class="gloss" tabindex="0" data-tip="Model Context Protocol — a standard that lets Claude read, search and write the running vault mid-conversation.">Obsidian MCP</span> server for interactive sessions.</div></div>
+      <div class="chev" aria-hidden="true">&rarr;</div>
+      <div class="stage" style="--stcol:var(--brain)"><div class="sk">Layer 3 · Power tools</div><div class="sh">Nice-to-have, not core</div><div class="sd">Layered on top, none the source of truth — semantic search, queries, schema and in-app chat. Everything they do can also be done as files in CI.</div></div>
+    </div>
+    <p class="note" style="margin-top:4px">Layer 2 in detail: the CI mode is the workhorse — ingestion, distillation, cross-linking and roadmap updates all happen there. The live-vault mode (best-maintained: <a href="https://github.com/aaronsb/obsidian-mcp-plugin" target="_blank" rel="noopener" style="color:var(--dim)">aaronsb/obsidian-mcp-plugin</a> for graph traversal + Dataview + Bases, or REST-based <a href="https://github.com/MarkusPfundstein/mcp-obsidian" target="_blank" rel="noopener" style="color:var(--dim)">mcp-obsidian</a>) is a convenience, not a dependency.</p>
+    <p class="note" style="margin-top:8px">Layer 3 power tools:
+      <span class="tagpill"><a href="https://github.com/brianpetro/obsidian-smart-connections" target="_blank" rel="noopener" style="color:inherit;text-decoration:none">Smart Connections</a></span>
+      embeds the vault <em>locally</em> (no API key, notes never leave the machine) for semantic search — the key to loading <em>only relevant</em> notes (tiered ~2K-token loading beats a full dump).
+      <span class="tagpill">Dataview</span> queries notes like a database ("all open decisions", "every feature touching <code>[[checkout]]</code>").
+      <span class="tagpill">Templater / Bases</span> enforce a consistent note shape so ingestion always has unambiguous structure.
+      <span class="tagpill">Copilot / Text Generator</span> in-app chat for humans who stay inside Obsidian.</p>
+  </div>
+
+  <!-- ===== closest existing system ===== -->
+  <div class="panel">
+    <h3 style="margin-top:0">Closest existing system — and what we borrow</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px"><a href="https://github.com/breferrari/obsidian-mind" target="_blank" rel="noopener" style="color:var(--dim)">breferrari/obsidian-mind</a> is the nearest shipping thing: an Obsidian vault template giving an AI coding agent <b>persistent memory across sessions</b>. Its mechanics are exactly ours, just scoped to one person's work-memory rather than a whole company. We <b>re-target</b> it — its dimensions are personal (perf review); ours are the company dimensions of &sect;3, with the writer wired to Traktor + CI. A strong candidate to fork (see open questions).</p>
+    <div class="panel" style="margin:0;background:var(--panel2);overflow-x:auto">
+      <table>
+        <thead><tr><th>obsidian-mind mechanism</th><th>What we reuse it for in the Brain</th></tr></thead>
+        <tbody>
+          <tr><td><code>SessionStart</code> injects goals/context</td><td>How an agent loads the right Brain slice when work begins</td></tr>
+          <tr><td><code>UserPromptSubmit</code> classifies input</td><td>The ingestion classifier that files captures by dimension</td></tr>
+          <tr><td><code>PostToolUse</code> validates wiki-links</td><td>Link hygiene — no broken <code>[[…]]</code> in machine-written notes</td></tr>
+          <tr><td>Tiered ~2K-token loading via search</td><td>Loading only relevant notes (pairs with Smart Connections)</td></tr>
+          <tr><td>Dataview / Bases dashboards</td><td>Auto-generated dimension indexes and roadmap views</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ===== why Obsidian, not the alternatives ===== -->
+  <div class="panel">
+    <h3 style="margin-top:0">Why Obsidian, not the alternatives</h3>
+    <div class="uses">
+      <div class="use"><b>vs. Notion / Confluence / Tana</b><span class="s">Content lives in a proprietary database behind an API — not plain files, not naturally Git-versioned, no <code>git blame</code> or PR review <em>of the knowledge itself</em>, and an agent needs bespoke API glue. We want the source of truth to be files.</span></div>
+      <div class="use"><b>vs. Logseq / Dendron / Foam</b><span class="s">Also Markdown-on-Git and would work. Obsidian wins on ecosystem maturity (Git plugin, multiple MCP servers, Smart Connections), graph/backlink UX, and approachability for non-technical people.</span></div>
+      <div class="use"><b>vs. a <span class="gloss" tabindex="0" data-tip="Retrieval-Augmented Generation — searching an embedded vector index to feed an LLM relevant chunks. Great as a search layer; not a source of truth.">RAG</span> vector store</b><span class="s">A vector index is a <em>derived</em> artifact, not a source of truth. Great as a search layer on top (that's exactly Smart Connections) — but the canonical store stays Markdown-in-Git.</span></div>
+      <div class="use"><b>vs. raw Markdown, no Obsidian</b><span class="s">Fine for engineers, but it loses the GUI, backlinks and graph that make the Brain usable by business and design — which is the entire point of v1.</span></div>
+    </div>
+  </div>
+
+  <!-- ===== 6 · INGESTION ===== -->
+  <div class="panel">
+    <h3 style="margin-top:0">6 &middot; Ingestion — how knowledge gets in, automatically</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">The promise: <b>nothing said is ever lost, and no human has to remember to write it down.</b> The default is automatic capture and automatic filing.</p>
+    <div class="flow">
+      <div class="step"><div class="n" style="color:var(--brain)">1</div><div class="b"><b>A capture lands in <span class="pill">_inbox/</span></b><span>A meeting tool (Google Meet / Gemini notetaker, Otter, Granola, AssemblyAI…) drops an auto-transcript into the inbox via Drive sync, a webhook, or an n8n flow.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--brain)">2</div><div class="b"><b>A GitHub Action fires on the new file</b><span>The Action triggers on a file landing in <span class="pill">_inbox/</span> — no human watching the folder, no ritual to remember.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--brain)">3</div><div class="b"><b>Claude headless distils it</b><span>It classifies the capture by dimension, distils it into a clean decision / spec note, files it into the right folder, adds <code>[[cross-links]]</code>, opens a PR, and creates follow-up issues for any action items.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--brain)">4</div><div class="b"><b>The dimension's steward reviews &amp; merges</b><span>The PR and its assigned issues <em>are</em> the notification — the work shows up in the normal review queue. "Someone always knows there's a new transcript" requires no discipline.</span></div></div>
+    </div>
+    <p class="note">Same pattern as obsidian-mind's <code>UserPromptSubmit</code> classifier, and the same transcript&rarr;notes flow existing meeting-notes skills already implement — assembling proven parts, not inventing a pipeline. The exact trigger (Drive sync vs. webhook vs. n8n) is an open question; the <em>shape</em> — inbox &rarr; Action &rarr; classify &rarr; PR + issues &rarr; review — is the commitment.</p>
+  </div>
+
+  <!-- ===== 7 · DEPLOY & GATE ===== -->
+  <div class="panel">
+    <h3 style="margin-top:0">7 &middot; Deploy &amp; gate model</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Knowledge feeds plans; plans get built (by the Traktor) and shipped. Shipping follows one chain — <b>not</b> "merge staging into production." Each change rides its own branch to staging, is verified there, and is then <em>promoted</em> to production as a deliberate, human-approved step.</p>
+    <div class="flow">
+      <div class="step"><div class="n" style="color:var(--peasant)">1</div><div class="b"><b>Feature branch &rarr; PR</b><span>Each change rides its own branch.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--peasant)">2</div><div class="b"><b>Deploy that branch to STAGING</b><span>Everything up to here can be fully automated — build, tests, even self-merge to staging.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--peasant)">3</div><div class="b"><b>Test on staging</b><span>Verified in a real environment before it can go further.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--traktor)">4</div><div class="b"><b>Promote to PRODUCTION &mdash; a human approves this step</b><span>The last hop is a <span class="gloss" tabindex="0" data-tip="Two people must both approve: the technical owner (is it correct and safe?) and the business owner (do we want this live now?). Neither alone can ship it.">two-key gate</span>, per project.</span></div></div>
+    </div>
+    <div class="vrow" style="margin-top:14px">
+      <div class="vcard" style="border-top:2px solid var(--peasant)"><h4 style="color:var(--peasant)">Technical owner turns one key</h4><p>Is it correct and safe to ship?</p></div>
+      <div class="vcard" style="border-top:2px solid var(--traktor)"><h4 style="color:var(--traktor)">Business owner turns the other</h4><p>Do we want this live now?</p></div>
+    </div>
+    <p class="note">The last hop is held by a person not because the AI is weak, but because no model is yet trusted to deploy to production unattended. Two things are never skipped: <b>work stays visible</b> (tickets + PRs, never a black box) and <b>the final push to production is always a human's call.</b> This will move toward more autonomy over time; for now a human on the last gate is simply safer.</p>
+  </div>
+
+  <!-- ===== 5 · THE SPINE (deferred) ===== -->
+  <div class="panel">
+    <h3 style="margin-top:0">5 &middot; The Spine <span class="tagpill later">Deferred · v2+</span></h3>
+    <p style="color:var(--dim);margin:0 0 12px;font-size:14px;opacity:.92">Once there are several products, a fair question is "how do their Brains talk to each other?" They don't — <b>Brains never message each other live;</b> there is no bus between knowledge stores. A <b>Spine</b> is simply a shared Markdown repo that multiple products include <span class="gloss" tabindex="0" data-tip="A git submodule pinned to a commit — the same read-only mount a code repo uses for its Brain.">read-only</span>. "Communication" is just <em>shared reference to the same notes</em>, not a network call. The Spine holds facts true across products (company principles, the shared client contract, cross-product policy); each product's Brain holds what's specific to it.</p>
+    <p style="color:var(--dim);margin:0 0 12px;font-size:14px;opacity:.92"><b>The dividing rule:</b> a fact belongs in the Spine only if changing it would affect more than one product. With a single product that rule never fires — so <b>v1 has exactly one Brain and zero Spine.</b> The distinction only starts to matter at product #2, and it's cheap to extract then:</p>
+    <div class="flow">
+      <div class="step"><div class="n" style="color:var(--faint)">1</div><div class="b"><b><code>git mv</code> the shared notes into a new repo</b><span>That new repo is the Spine.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--faint)">2</div><div class="b"><b>Add it as a read-only submodule in each product's Brain</b><span>Pinned to a commit, like any other mount.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--faint)">3</div><div class="b"><b>Fix the <code>[[links]]</code> that crossed the boundary</b><span>No migration, no rewrite.</span></div></div>
+    </div>
+    <p class="note">Build one Brain now; extract a Spine the day a second product makes a shared fact ambiguous, and not a day sooner. Use the term <em>Spine</em> for this concept consistently.</p>
+  </div>
+
+  <!-- ===== 8 · PRIOR ART ===== -->
+  <div class="panel">
+    <h3 style="margin-top:0">8 &middot; Prior art &amp; alternatives</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">We are not inventing from nothing. The honest framing: <b>no complete "AI-first company operating system" exists yet — but every building block is mature.</b></p>
+    <div class="feeds" style="grid-template-columns:repeat(2,1fr)">
+      <div class="feed" style="text-align:left"><div class="fn"><code>AGENTS.md</code></div><div class="fd">The minimal end: a single agent-context file, now a broadly adopted standard. The Brain is an <code>AGENTS.md</code> grown into a living, multi-dimensional, continuously-fed knowledge base.</div></div>
+      <div class="feed" style="text-align:left"><div class="fn">Backstage TechDocs (docs-as-code)</div><div class="fd">The enterprise end: Markdown next to code, updated in the same PR as the change. The company-scale proof that "knowledge as versioned Markdown reviewed in PRs" works. We differ by putting the Brain in its own vault repo for non-technical friendliness.</div></div>
+      <div class="feed" style="text-align:left"><div class="fn"><a href="https://github.com/breferrari/obsidian-mind" target="_blank" rel="noopener" style="color:var(--ink)">breferrari/obsidian-mind</a></div><div class="fd">The closest AI-native implementation — see &sect;4 for what we borrow and re-target.</div></div>
+      <div class="feed" style="text-align:left"><div class="fn">AI-native wiki patterns</div><div class="fd">"LLM Wiki" / obsidian-wiki / vault-for-founders experiments show the same instinct (a vault as an agent's knowledge base); none is a full company OS.</div></div>
+    </div>
+    <p class="note">Obsidian tooling — Obsidian Git, the MCP servers, Smart Connections, Dataview, Templater, Bases — is curated at <a href="https://github.com/danielrosehill/awesome-obsidian-ai-tools" target="_blank" rel="noopener" style="color:var(--dim)">awesome-obsidian-ai-tools</a>. The bet is not on a novel technology; it's on <b>assembling these mature parts into one disciplined operating loop.</b></p>
+  </div>
+
+  <!-- ===== 9 · OPEN QUESTIONS ===== -->
+  <div class="panel">
+    <h3 style="margin-top:0">9 &middot; Open questions <span class="tagpill">Answers welcome</span></h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">These are genuinely open — the proposal exists to be argued with.</p>
+    <div class="uses">
+      <div class="use"><b>Fork or build clean?</b><span class="s">Adopt <code>obsidian-mind</code> as the starting template (working hooks, sensible structure) — or build the vault from scratch (avoids re-targeting someone else's perf-review-shaped design)?</span></div>
+      <div class="use"><b>When to extract the Spine?</b><span class="s">"At product #2" is the principle; the concrete trigger and the submodule-pinning policy need pinning down.</span></div>
+      <div class="use"><b>How many dimensions in practice?</b><span class="s">Five is a starting guess. What's the real working set, and who decides when to add one?</span></div>
+      <div class="use"><b>The exact ingestion trigger</b><span class="s">Drive sync, a webhook, or an n8n flow into <span class="pill">_inbox/</span>?</span></div>
+      <div class="use"><b>Review SLA for <span class="pill">_inbox/</span> PRs</b><span class="s">How fast must a steward triage a freshly-distilled capture before it goes stale?</span></div>
+      <div class="use"><b>Mobile sync reliability</b><span class="s">The Obsidian Git plugin on mobile has known limits. Acceptable for non-technical contributors, or do we need a fallback capture path?</span></div>
+    </div>
+  </div>
+
+  <p class="deepdive">Further reading: the source proposal — <a href="#" onclick="show('brain-concept',true);return false">the Brain concept &amp; design</a> — and <a href="#" onclick="show('brain-roles',true);return false">roles &amp; operating rhythm</a>. Both are proposals to argue with, not locked specs.</p>
+</section>
+
+<section class="scene" data-scene="brain-roles">
+  <p class="deepdive" style="text-align:left;margin:0 0 6px"><a href="#" onclick="show('brain',true);return false">&larr; back to The Brain</a></p>
+  <div class="hero">
+    <div class="eyebrow">A proposal to argue with, not a locked spec</div>
+    <h2>Brain Org — Roles &amp; Rhythm</h2>
+    <p class="lede">If the Brain is the operating center, <b>this</b> is how a company organizes itself around it: who owns what, how decisions get made, and the rhythm of the work. Anonymous and universal — generic roles, no names, no headcount. Anything not yet settled lands in the open questions at the end.</p>
+    <div class="rocket">
+      <div class="ic" aria-hidden="true">⛓</div>
+      <div class="tx">The synergy thesis, in one line: when anyone's agents pick up a piece of work, they carry the <b>full aligned chain</b> with them — design &larr; product &larr; business &larr; backend &larr; clients &larr; market — because it all lives in one cross-linked Brain. <b>Nothing is built in a silo.</b></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h3 style="margin-top:0">1 · Premise &amp; the synergy thesis</h3>
+    <p style="color:var(--dim);margin:0 0 12px;font-size:14px">One company, <b>one living Brain</b>. The thesis is the whole reason to do this — so it gets its own pull-quote rather than a bullet:</p>
+    <p class="closer">The company <b>compounds its own knowledge</b>. Every shipped feature and every meeting feeds the Brain, and the next piece of work starts better-grounded than the last. Humans curate it; AI reads it to plan, builds against it via the Traktor, and writes the results back into it.</p>
+    <p class="note">That is what "AI-first" means here — not "we use AI sometimes," but "the company's knowledge is the substrate everything runs on."</p>
+  </div>
+
+  <div class="panel">
+    <h3 style="margin-top:0">2 · Repo &harr; Brain architecture (recap)</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Four facts carried over from the Brain concept, just enough to ground the roles below.</p>
+    <div class="uses">
+      <div class="use"><b>Dedicated vault repo</b><span class="s">Non-technical people contribute through <span class="gloss" tabindex="0" data-tip="A free desktop/mobile app that opens a folder of Markdown as a friendly, linked, searchable 'vault'. Just a lens over plain .md in Git.">Obsidian</span>; the Git plugin syncs their edits.</span></div>
+      <div class="use"><b>Code mounts it read-only</b><span class="s">Product repos pin the Brain as a <span class="gloss" tabindex="0" data-tip="A git submodule pinned to a commit: the product builds against a known, stable snapshot of company knowledge.">submodule</span> at a commit. Knowledge edits open <span class="gloss" tabindex="0" data-tip="Pull requests opened against the Brain repo itself, separate from code PRs — knowledge is reviewed like code.">PRs against the Brain</span>, decoupled from code PRs.</span></div>
+      <div class="use"><b>Dimensions are open-ended</b><span class="s">Technical / Business / Product / Design / User to start, growing as needs appear. Stewardship attaches to whatever dimensions are <em>active</em> — not to a fixed five.</span></div>
+      <div class="use"><b>The Spine is deferred</b><span class="s">One Brain now, zero <span class="gloss" tabindex="0" data-tip="A shared Markdown repo multiple products would mount read-only — extracted only when a second product makes a shared fact ambiguous.">Spine</span>. Extract a shared Spine repo only when a second product makes a shared fact ambiguous.</span></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h3 style="margin-top:0">3 · Stewardship — who owns the knowledge</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Every <em>active</em> dimension has a <b>steward</b> — a <b>curator, not the sole author</b>. Anyone can contribute; the steward keeps the dimension <b>current, structured, and true</b>.</p>
+    <div class="uses" style="margin-bottom:14px">
+      <div class="use"><b>Review what's distilled in</b><span class="s">Especially the AI-distilled <span class="gloss" tabindex="0" data-tip="An inbox folder where raw captures land; the ingestion pipeline files them out into the right dimension as a PR.">_inbox/</span> pull requests landing in their dimension.</span></div>
+      <div class="use"><b>Keep cross-links honest</b><span class="s">Make sure the <code>[[…]]</code> links tying their dimension to others actually still hold.</span></div>
+      <div class="use"><b>Prune &amp; record reversals</b><span class="s">Cut what's stale or superseded, and record every reversal as a new <span class="gloss" tabindex="0" data-tip="Architecture Decision Record — a dated note capturing a decision and what was rejected, so reasoning survives and isn't re-litigated.">ADR</span>.</span></div>
+    </div>
+    <div class="vrow">
+      <div class="vcard"><h4 style="color:var(--brain)">Technical stewardship is flat</h4><p>Backend, iOS and Android are <b>co-equal</b> — no overall "Technical lead" sitting above them. Coherence comes from a shared artifact, not a boss: <span class="pill">technical/clients/shared-contract.md</span> is the one document iOS, Android and backend all agree on (API shape, payloads, error semantics). Each product has its <b>own backend</b> by default — no shared monolith until a real need proves otherwise.</p></div>
+      <div class="vcard"><h4 style="color:var(--human)">The User dimension is co-held</h4><p>Held jointly by product + design + business, because no single function owns the user. To stop co-ownership becoming <em>no</em>-ownership, <b>one person is named accountable</b> for the User dimension — the tie-breaker, and the one who answers "is this current?"</p></div>
+    </div>
+    <p class="note">Because the dimension set is open, stewardship is assigned <b>per active dimension as it appears</b> — never pre-allocated to a fixed roster.</p>
+  </div>
+
+  <div class="panel">
+    <h3 style="margin-top:0">4 · Gates &amp; decision rights</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">The deploy chain is <span class="pill">feature branch → PR → staging → test → production</span>. Automate hard up to staging; hold the last gate. That final gate is <b>two-key, per project</b>:</p>
+    <div class="flow">
+      <div class="step"><div class="n" style="color:var(--peasant)">🔑</div><div class="b"><b>Technical owner turns key one</b><span>Is it correct and safe to ship?</span></div></div>
+      <div class="step"><div class="n" style="color:var(--traktor)">🔑</div><div class="b"><b>Business owner turns key two</b><span>Do we want this live now?</span></div></div>
+      <div class="step"><div class="n" style="color:var(--brain)">✓</div><div class="b"><b>Both keys turn, or it doesn't ship</b><span>Neither owner alone can push to production. Everything before that hop can be fully automated.</span></div></div>
+    </div>
+    <p class="note" style="margin-bottom:18px">Cross-dimension conflict (design wants A, business needs B) resolves to <b>one accountable owner per project</b> who can break the tie and answer for it — and the decision, with what was rejected, is recorded as an <span class="gloss" tabindex="0" data-tip="Architecture Decision Record in decisions/ — so the reasoning survives and the call isn't re-litigated.">ADR</span> in <span class="pill">decisions/</span>.</p>
+    <div class="vrow">
+      <div class="vcard"><h4 style="color:var(--traktor)">No "Traktor operator" role</h4><p>The Traktor is operated by <b>whoever owns the milestone</b>. The person accountable for a milestone runs the orchestration for it (Manual or Auto mode) and owns its outcome.</p></div>
+      <div class="vcard"><h4 style="color:var(--peasant)">How that milestone runs</h4><p>The Traktor session plans and dispatches; <span class="gloss" tabindex="0" data-tip="Worker assistants, each in its own isolated git worktree, coordinating through the shared hub files.">peasants</span> do the work in isolated worktrees; coordination flows through the hub. (See the multi-agent-hub skill for the mechanics.)</p></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h3 style="margin-top:0">5 · Ingestion &amp; follow-up — the default operating mode</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">The automatic ingestion pipeline isn't an add-on; it's <b>how the company operates day to day</b>:</p>
+    <div class="flow">
+      <div class="step"><div class="n" style="color:var(--brain)">1</div><div class="b"><b>Talk &rarr; auto-transcript</b><span>Conversations and captures are transcribed automatically.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--brain)">2</div><div class="b"><b>Lands in <span class="pill">_inbox/</span></b><span>The raw capture drops into the Brain's inbox by itself.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--brain)">3</div><div class="b"><b>A <span class="gloss" tabindex="0" data-tip="GitHub Action / CI — an automation that fires on the new capture and runs without anyone pressing a button.">GitHub Action</span> fires</b><span>Runs Claude <span class="gloss" tabindex="0" data-tip="Headless — no window, no chat; Claude runs as a script in CI, edits files, and opens the PR by itself.">headless</span>: it distils + files + opens a PR + creates follow-up issues.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--brain)">4</div><div class="b"><b>Steward reviews / merges</b><span>The relevant dimension steward checks it and merges. The PR + issues <em>are</em> the notification.</span></div></div>
+    </div>
+    <div class="vrow" style="margin-top:16px">
+      <div class="vcard"><h4 style="color:var(--brain)">It shapes the structure</h4><p>Dimensions and note templates (Templater) must be clear enough that automated classification always has an <b>unambiguous place to file into</b>. If the classifier is guessing, the structure is too vague — fix the structure, not the classifier.</p></div>
+      <div class="vcard"><h4 style="color:var(--peasant)">Follow-ups can't die</h4><p>The pipeline <b>creates</b> follow-up issues automatically; the relevant <b>steward owns closing them</b>. Creation is automated so nothing is forgotten; closure is owned so nothing lingers. No one has to remember a transcript exists.</p></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h3 style="margin-top:0">6 · Operating rhythm — remote, async-first</h3>
+    <div class="uses">
+      <div class="use"><b>Few synchronous meetings</b><span class="s">Meetings are for genuine real-time thinking. Whatever's decided in one is captured by ingestion and becomes durable knowledge — so the <em>meeting</em> is never the record.</span></div>
+      <div class="use"><b>One lightweight planning rhythm</b><span class="s">A regular, low-ceremony cadence to set what's next and pick up follow-ups. Not status theater — the status lives in the tools.</span></div>
+      <div class="use"><b>Tooling is the source of truth</b><span class="s">Progress = the Brain's roadmap checklist plus open / merged GitHub PRs and issues. Anyone can see what's planned, in progress and done without asking.</span></div>
+      <div class="use"><b>Async by default</b><span class="s">Because the Brain carries the aligned context, people and agents pick up work without a sync handoff — the grounding travels with the knowledge.</span></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h3 style="margin-top:0">7 · Two structural views</h3>
+    <div class="grid2">
+      <div>
+        <p style="color:var(--dim);margin:0 0 10px;font-size:14px"><b>(a) The Brain repo / vault</b> — curated by humans, written to by AI via PRs.</p>
+        <div class="pill" style="display:block;white-space:pre;overflow-x:auto;padding:14px 16px;line-height:1.7;color:var(--dim);font-size:11.5px">brain/                        <span style="color:var(--faint)">← dedicated repo = Obsidian vault</span>
+├─ technical/
+│  ├─ backend.md               <span style="color:var(--faint)">← each product its own backend (YAGNI)</span>
+│  └─ clients/shared-contract.md  <span style="color:var(--faint)">← the one doc iOS+Android+backend agree on</span>
+├─ business/  product/  design/  user/  <span style="color:var(--faint)">← flexible dimensions</span>
+├─ decisions/  ADR-0001-*.md   <span style="color:var(--faint)">← decisions + what was rejected</span>
+├─ _inbox/                     <span style="color:var(--faint)">← raw captures land; ingestion files them out</span>
+└─ .obsidian/                  <span style="color:var(--faint)">← committed config so the vault is portable</span></div>
+      </div>
+      <div>
+        <p style="color:var(--dim);margin:0 0 10px;font-size:14px"><b>(b) A product / code repo</b> — Brain mounted read-only; Traktor coordinates the build.</p>
+        <div class="pill" style="display:block;white-space:pre;overflow-x:auto;padding:14px 16px;line-height:1.7;color:var(--dim);font-size:11.5px">product-repo/
+├─ brain/                      <span style="color:var(--faint)">← the Brain, READ-ONLY submodule, pinned SHA</span>
+├─ .agents-hub/                <span style="color:var(--faint)">← Traktor coordination, on the default branch</span>
+│  ├─ agents/&lt;id&gt;.json         <span style="color:var(--faint)">← per-agent presence/status</span>
+│  ├─ threads/                 <span style="color:var(--faint)">← async cross-agent coordination</span>
+│  └─ roadmap.md               <span style="color:var(--faint)">← milestone checklist (progress truth)</span>
+├─ _build_plan/
+│  └─ milestones/&lt;id&gt;-&lt;slug&gt;/prompt.md  <span style="color:var(--faint)">← per-milestone contract</span>
+└─ bin/hub-write.sh            <span style="color:var(--faint)">← single lock-guarded path for hub writes</span></div>
+      </div>
+    </div>
+    <p class="note">Knowledge edits open a PR <b>against the Brain repo</b>, decoupled from code PRs. That decoupling is the accepted tradeoff for a vault non-technical people can comfortably own.</p>
+  </div>
+
+  <div class="panel">
+    <h3 style="margin-top:0">8 · Open questions <span class="tagpill later">Unsettled</span></h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">The honest edges — exactly the parts to argue with.</p>
+    <div class="uses">
+      <div class="use"><b>One steward, or a group?</b><span class="s">Single ownership is clearest but a bottleneck; a group dilutes accountability. Where's the line?</span></div>
+      <div class="use"><b>Who holds each gate key?</b><span class="s">How are the technical and business owners named per project, and how does that scale as projects multiply?</span></div>
+      <div class="use"><b>Cadence specifics</b><span class="s">How often is the lightweight planning rhythm — and what, if anything, is ever actually synchronous?</span></div>
+      <div class="use"><b>Follow-up accountability</b><span class="s">Is "the dimension steward closes the issue" enough, or do action-item issues need an explicit assignee at creation time?</span></div>
+      <div class="use"><b>Spine extraction</b><span class="s">When product #2 arrives, who decides what moves to the Spine — and what's the pinned-SHA update policy across products?</span></div>
+    </div>
+  </div>
+
+  <p class="deepdive">Builds directly on <a href="#" onclick="show('brain-concept',true);return false">the Brain concept &amp; design</a> — read that first. Both are proposals to argue with, not locked specs.</p>
 </section>
 
 </div>
@@ -677,10 +1003,11 @@ scenes.forEach(([id,label],i)=>{
   b.className='tab'+(i===0?' on':''); b.textContent=label; b.dataset.t=id;
   b.onclick=()=>show(id); tabs.appendChild(b);
 });
-function show(id){
+function show(id,scroll){
   document.querySelectorAll('.scene').forEach(s=>s.classList.toggle('on',s.dataset.scene===id));
   document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.t===id));
-  window.scrollTo({top:0,behavior:'smooth'});
+  // only scroll when explicitly asked (e.g. a deep-dive jump); plain tab clicks stay in place
+  if(scroll) window.scrollTo({top:0,behavior:'smooth'});
 }
 function setMode(m){
   document.querySelectorAll('.toggle button').forEach(b=>b.classList.toggle('on',b.dataset.mode===m));
