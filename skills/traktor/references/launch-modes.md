@@ -1,0 +1,146 @@
+# Launch modes — Manual vs Auto, the wave runbook, nudge semantics, external launchers
+
+How peasants get started, how the Traktor drives the waves, what a "nudge" concretely is in each
+mode, and how Traktor coexists with external launchers and the built-in Agent Teams. The coordination
+protocol (hub files, threads, locks, recovery) is the same regardless of who pressed start — only
+*launching* and *reaching* a peasant differ by mode.
+
+There is **no default launch mode** — it's a per-run choice about *this orchestra session*, not a
+project setting. The Traktor asks once at the start of a wave.
+
+---
+
+## Manual mode — the user queues the agents
+
+The user opens `claude` in each worktree terminal themselves. The Traktor prints the exact
+paste-commands, one per peasant:
+
+```
+# paste into a new terminal, one per peasant:
+cd ../<project>-worktrees/m3-<slug> && claude
+# then tell it: "load traktor, run the Phase 0 boot ritual, you are m3"
+```
+
+Each peasant is a FULL independent session with its **own remote-control endpoint** → the user can
+talk to it directly from a phone, and its own `PushNotification` reaches the phone directly. The
+Traktor coordinates through the hub but **cannot resurrect** a dead peasant (it's the user's process) —
+it escalates "restart window m3".
+
+## Auto mode — the Traktor queues the agents
+
+The Traktor launches peasants itself as background sessions (`Agent` tool, `run_in_background: true`,
+`isolation: "worktree"`). **Verified limit:** a background session does NOT get its own mobile
+remote-control — it's a task owned by the Traktor; the user sees only the Traktor on the phone and
+reaches peasants only through the hub. So a peasant's `PushNotification` surfaces under the Traktor,
+which re-emits to the user. Upside: the Traktor can `TaskStop` + re-dispatch a hung peasant. Trade-off:
+lazier, less interactive (no direct phone-to-peasant chat).
+
+Whichever mode: the Traktor never becomes a peasant, and **no peasant ever launches another peasant**
+(in-session sub-peasants via `superpowers:subagent-driven-development` don't count — not hub members).
+A launched agent comes up through Phases 0–2.5 (worktree, branch, DB scope, env), then runs the Phase-0
+boot ritual (`hub-protocol.md`).
+
+---
+
+## The wave runbook (Traktor)
+
+Drive waves off the `depends_on` DAG:
+
+1. **Wave 1:** launch agents whose `depends_on` is empty (typically the foundational milestone, `m1`).
+2. When a milestone flips `status: done`, **launch the next wave:** agents whose `depends_on` ⊆ {done}.
+3. Continue until all done.
+
+How "launch" happens:
+- **Manual:** the Traktor does NOT spawn anyone — it prints paste-commands; the human opens terminals.
+  Wave timing is the human's call, informed by the Traktor's state reports.
+- **Auto:** the Traktor spawns the wave itself, watches `agents/*.json` for `done`, spawns the next wave
+  automatically, and surfaces each transition via `PushNotification` so the user is never surprised.
+
+The Traktor runs the silent-peasant decision tree (`peasant-comms.md`) over the orchestra on every wake
+and on Monitor events, and the deadlock / lock-recovery procedures (`hub-protocol.md`) as needed.
+
+---
+
+## What a "nudge" concretely is (per mode)
+
+A nudge is a message into the peasant's input asking it to re-evaluate, **with the specific evidence
+attached** (the failed `last_cmd` + code, or the frozen `step` + age). It is escalation-shaped: nudge
+first, restart only if the nudge doesn't move the needle (decision-tree R8→R9). The mechanism differs
+by who owns the process.
+
+**Manual mode (user owns the process).** The Traktor can't inject input into a peasant it didn't spawn
+and can't restart it. A nudge therefore is:
+- Write a structured note into a hub thread `addressed_to: <id>` ("nudge: your last command exited 1,
+  are you still waiting on it?"). The live peasant's next triage pass (≤3 min) picks it up — this *is*
+  the in-band channel for a Manual peasant.
+- Simultaneously raise an attention signal to the **user** (who owns the terminal): the Traktor (the
+  user's session in Manual mode) fires `PushNotification` + a light `human-escalations/` note "m3 looks
+  stuck on a failed `<cmd>`; nudged via thread; if it doesn't move, restart window m3."
+- Past R9 (confirmed hung/dead): the Traktor cannot resurrect → escalate "restart window m3". The user
+  re-opens `claude` in that worktree; the peasant re-runs Phase 0 and resumes from branch + hub.
+
+**Auto mode (Traktor owns the task).** The Traktor has the task handle and acts directly:
+- **Soft nudge (R3, R8):** deliver the nudge text into the running task via the same channel used to
+  brief it, evidence included verbatim. **If the harness does not support steering a live background
+  task** (the open technical question in the plan, A8), fall back to the hub-thread nudge like Manual
+  and wait one grace window.
+- **Hard nudge / restart (R9, R4 dead, R0):** `TaskStop` the task, then re-dispatch the *same* brief in
+  the *same* worktree/branch. The restarted peasant re-runs Phase 0 and resumes from branch + hub.
+  Restart-once: dies/hangs again → `PushNotification` + `human-escalations/`, no loop-restart.
+- Arm a **Monitor** over the hub (`agents/*.json` staleness + `last_exit_code` flips) so the Traktor
+  reacts to a peasant going non-zero-and-frozen in seconds, not only on its 3-min wake. Because an Auto
+  peasant's own push only reaches the Traktor, this Monitor + re-emit is what gets its distress to the
+  phone.
+
+**Mitigation for the steering unknown:** if steering a live Auto task isn't available, instruct Auto
+peasants (in their brief) to **commit before any long/suspect step**, so a `TaskStop` + restart loses
+nothing. This makes the whole design robust to the open question either way.
+
+---
+
+## External launchers (paseo.sh, conductor.build, etc.)
+
+The hub is a coordination **protocol**, agnostic to how sessions are launched and surfaced. With an
+external launcher present:
+- **Launcher owns:** spawning sessions, worktree-per-session plumbing, cross-device/mobile UI, the
+  visual dashboard.
+- **Traktor + hub own:** what each agent works on (`scope`/`owns`/`depends_on`), how they talk
+  (threads), shared-resource locks, escalations, recovery, the autonomy contract.
+
+When such a launcher is present the Traktor **delegates Manual-mode launching and mobile to it** instead
+of printing paste-commands: the user spawns worktree sessions from the launcher's UI, each loads this
+skill and runs Phase 0, and the launcher's mobile view replaces/augments the Traktor's `PushNotification`
+channel. Detect from the environment or just ask once: *"Launching through paseo/conductor, or should I
+print paste-commands (Manual) / spawn them myself (Auto)?"* Nothing else in the protocol changes.
+
+---
+
+## Relationship to Claude Code Agent Teams
+
+Claude Code ships a native **Agent Teams** feature (experimental). It overlaps this hub: a team lead,
+teammates as independent sessions, a shared task list with dependency tracking + file-lock claiming, a
+mailbox for direct messaging. Where each fits:
+
+- **Prefer Agent Teams** for short, in-session parallel work that finishes in one sitting — research,
+  multi-angle review, competing-hypothesis debugging, a feature split across a few files for an hour.
+  Lighter to start, messaging built in.
+- **Prefer this git-backed hub** when the work spans **days/weeks** (peasants restart, sessions die,
+  context compacts — the hub survives because state is in commits); needs an **audit trail** (every
+  status change is a commit); needs **true worktree isolation** (Agent Teams teammates share one
+  workspace and can overwrite each other); touches a **shared DB / serialized resource** (Agent Teams
+  has no migration lock — this hub does, with liveness-based recovery); or must be **driven from a
+  phone over time**.
+
+Not mutually exclusive: a Traktor running this hub can let an individual peasant use Agent Teams (or
+in-session sub-peasants) *inside* its own worktree for a short burst of parallel exploration. The hub
+coordinates across the long-lived orchestra; Agent Teams / sub-peasants handle short bursts within one
+peasant.
+
+---
+
+## Optional pre-PR gate
+
+If `field.yml` defines `workflow.pr_gate` (e.g. `["/simplify", "/code-review"]`), then in Phase 5,
+between "local tests green" and "push + open PR", run each gate command in this session, address
+findings, commit, and only then push + open the PR. A gate that produces no findings is fine — note it
+in the PR body ("ran the pre-PR gate clean").
