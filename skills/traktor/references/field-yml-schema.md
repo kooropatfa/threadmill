@@ -1,0 +1,222 @@
+# `field.yml` schema + the hub data shapes
+
+The single project profile. Lives at **`field.yml` in the repo root**, committable, replaces the
+old `.claude/parallel-work.json`. Written on first run, read on every later run so the skill stays
+generic and the user isn't re-asked. Delete a field to force a re-ask. This file documents every
+field; a real `field.yml` copies only what applies. It also documents the two hub data shapes that
+gained fields for section 4 — `agents/<id>.json` (the `beacon` + `blocked_since`) and the lock file
+(the `fence` + liveness fields).
+
+---
+
+## `field.yml` — the project profile
+
+```yaml
+schema_version: 1
+
+# ── workflow: policies captured in Phase 1; in a multi-agent run usually inherited
+#    from .agents-hub/field-defaults.yml instead of re-asked per peasant ──
+workflow:
+  push:    auto-after-local-green        # auto-after-local-green | explicit-command | never
+  promote: ask-each-time                 # merge-pr-to-base | merge-to-deploy-branch |
+                                         #   platform-promote | none | ask-each-time
+  promote_command: null                  # exact command for platform-promote, e.g. "<deploy-cli> promote <target>"
+  worktree: always
+  ci_monitoring: true
+  pr_gate: []                            # optional pre-PR checks, e.g. ["/simplify", "/code-review"]
+  profile_committed: true                # true = field.yml committed (team); false = gitignored (personal)
+
+# ── project: auto-detected on first run; recorded so later runs skip detection ──
+project:
+  remote: gh                             # 1 remote → use it; many → ask
+  base_branch: main                      # git symbolic-ref of remote HEAD
+  deploy_branch: null                    # e.g. staging — only if a deploy branch exists
+  branch_naming: "<type>/<kebab-desc>"   # inferred from history; ask if unclear; NEVER guess silently
+                                         #   seen in the wild: "<initials>/<kebab>", "<type>/<kebab>", "<ticket>-<kebab>"
+  stack:
+    language: node                       # node | ruby | python | rust | go | other
+    package_manager: npm                 # npm | pnpm | yarn | bundler | uv | poetry | pip | cargo | go
+    version_manager: null                # mise | nvm | rbenv | asdf | null
+    install: npm ci
+    smoke_test: npm run build            # smallest thing that proves the app boots with deps (+DB)
+    lint: npm run lint
+    test: npm test
+  database:
+    kind: none                           # local-per-worktree | shared | none
+    engine: null                         # postgres | mysql | other
+    dev_db_name_pattern: null            # local-per-worktree only, e.g. "<repo>_dev_<slug>"
+    migrations_serialized: false         # true when shared; the migration lock guards DDL
+  secrets:
+    method: env_example                  # env_example | gitignored_file | env_loader |
+                                         #   secrets_manager_cli | platform_env_pull | shell_export | script | none
+    detail: ".env.example -> .env.local"
+
+# ── notifications: channels the user opted into (multi-select) ──
+notifications:
+  channels: [agent-session-file]         # slack | macos | push | agent-session-file | none
+
+# ── multi_agent: hub behavior. auto-on when .agents-hub/ exists on the default branch ──
+multi_agent:
+  enabled: auto                          # auto (true when .agents-hub/ exists) | true | false
+  deadlock_policy: auto-break            # auto-break | escalate   (see hub-protocol.md → Deadlock)
+  lock_ttl: 30m                          # backstop only; liveness does the real detection
+  lock_takeover_grace: 5m                # after a holder is judged dead, wait this long, re-probe, then take over
+  timeouts:                              # the silent-peasant decision tree thresholds (peasant-comms.md → A3)
+    T_step_suspect: 8m                   # step frozen this long → suspect
+    T_step_hung: 15m                     # step frozen this long → confirmed hung
+    T_liveness: 10m                      # 3 missed ~3-min beats → presumed not-alive
+    T_block_window: 10m                  # a legitimate block older than this → escalate the thread/lock (not the peasant)
+    T_nudge_grace: 5m                    # after a nudge, wait this long for movement before escalating
+  beacon_cmd_timeout: 900s               # default wall-clock cap on one foreground command (bin/beacon-run.sh)
+
+# ── quirks: non-obvious gotchas discovered during a session, recorded so the next
+#    session handles them without rediscovery. Free-form keyed notes. ──
+quirks: {}
+  # pre_push_runtime: "pre-push hook resolves the wrong runtime; wrap pushes in the version manager,
+  #                    e.g. '<version-manager> exec -- git push'"
+  # post_write_hook:  "a post-write lint hook can eat newly-created source files before deps install;
+  #                    run install first, verify with ls"
+```
+
+### Example profiles
+
+- **Per-worktree DB + a deploy branch:** `project.base_branch=<base>`, `project.deploy_branch=<deploy>`,
+  `database.kind=local-per-worktree`, `database.dev_db_name_pattern="<repo>_dev_<slug>"`,
+  `secrets.method=gitignored_file`, `workflow.promote=merge-to-deploy-branch`, plus discovered `quirks`.
+- **Single shared DB:** `database.kind=shared`, `database.migrations_serialized=true`,
+  `secrets.method=platform_env_pull`, `workflow.push=auto-after-local-green`,
+  `workflow.promote=merge-pr-to-base`, optionally `workflow.pr_gate=["/simplify","/code-review"]`.
+
+---
+
+## No `field.yml` yet → the Traktor asks the user (3 paths)
+
+On first run with no `field.yml`, auto-detect everything the repo already knows (remote, base branch,
+stack markers, branch-naming history — see SKILL.md Phase 1), then ask which path:
+
+1. **Make a default** — auto-detect the maximum; ask ONLY the policies invisible from the repo
+   (push? promote? shared DB?). Write `field.yml`.
+2. **Modify the default** — show the detected default; the user changes selected fields, the rest stays.
+3. **Custom workflow** — the Traktor prints EXACTLY the schema slots and asks about each in turn,
+   nothing unrelated ("doesn't pester about things that don't matter"); assembles `field.yml` from the answers.
+
+Ask once whether to commit `field.yml` (team convention → `profile_committed: true`) or gitignore it
+(personal → `false`). Default for a shared repo: commit.
+
+### Stack detection table (Phase 2.5)
+
+| Marker | Stack | Install | Smoke test (examples) |
+|---|---|---|---|
+| `package.json` | Node/TS | `npm ci` / `pnpm i` / `yarn` (match lockfile) | `npm run build` / dev server boots / `npm test` |
+| `Gemfile` | Ruby | `bundle install` | a tiny spec / `rails runner` that loads the app |
+| `pyproject.toml` / `requirements.txt` | Python | `uv sync` / `poetry install` / `pip install -r` | smallest `pytest` / import-the-app |
+| `Cargo.toml` | Rust | `cargo build` | `cargo check` / smallest `cargo test` |
+| `go.mod` | Go | `go mod download` | `go build ./...` |
+
+Honor a version manager if present (`.tool-versions`/`.mise.toml` → `mise exec --`; `.nvmrc` → `nvm use`;
+`.ruby-version` → matching ruby). Install pinned-but-missing toolchains first. On a network timeout,
+retry once, then surface verbatim and stop — never silently switch versions; lockfiles are pinned.
+
+### Secrets sourcing
+
+If the app needs secrets to boot and there's an env example, copy it. If secrets come from somewhere
+non-obvious (a gitignored config, an env-loader, a secrets-manager CLI, a platform pull command, a
+script), ask once how the user normally does it and record it as `secrets.method`/`secrets.detail`.
+Confirm any secret file is gitignored before committing anything.
+
+---
+
+## `agents/<id>.json` — per-agent presence file (one writer = that agent)
+
+Keep it small (<2KB). Existing fields plus the section-4 additions (`beacon`, `blocked_since`):
+
+```json
+{
+  "id": "m3",
+  "name": "m3-chat-api",
+  "milestone": "3-chat-api",
+  "worktree": "../<project>-worktrees/m3-chat-api",
+  "branch": "m3/chat-api",
+  "scope": "Short paragraph: what this agent owns, in human terms.",
+  "owns": ["<dir>/<feature>/**", "<dir>/<shared-lib>/**", "<migrations-dir>/*_<feature>_*"],
+  "depends_on": ["m1", "m2"],
+  "status": "working",
+  "current_task": "Implementing the <feature> module",
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": ["2026-06-05-1430-m3-asks-m2-event-bus"],
+  "last_heartbeat": "2026-06-05T14:32:11Z",
+  "last_commit_on_branch": "abc1234",
+  "notes_for_other_agents": null,
+
+  "beacon": {
+    "phase": "implementing",
+    "step": "writing failing test for event subscription",
+    "last_tool": "Bash",
+    "last_cmd": "npm test -- event-bus.spec",
+    "last_exit_code": 0,
+    "last_step_started": "2026-06-05T14:31:50Z",
+    "expected_done_by": "2026-06-05T14:40:00Z",
+    "quiet_until": null,
+    "progress_counter": 47,
+    "subagents": null
+  }
+}
+```
+
+Field meanings (the ones that matter for coordination):
+
+- **`status`** — `idle | working | waiting_for_agent | waiting_for_human | broadcasting_help | blocked_on_lock | done`.
+- **`owns`** — glob patterns; other agents read this to figure out who to ask, and the Traktor reads it for `owns`-collision checks in self-remediation. Be generous but honest.
+- **`depends_on`** — agent ids whose `done` is required before this one starts; used to compute waves.
+- **`blocked_on`** — `null` or `{ "type": "agent"|"lock"|"human", "ref": "<thread-id>|<lock-name>|<escalation-id>" }`.
+- **`blocked_since`** — UTC ISO of the moment `blocked_on` was set. Written in the **same** `hub-write.sh` commit as `blocked_on`, cleared to `null` together with it. This is the deterministic key for deadlock victim selection (`hub-protocol.md` → Deadlock) — never an observation-time clock.
+- **`last_heartbeat`** — updated locally (the `.agent-heartbeat` file) every ~3 min; the JSON field is committed only when something else changes too, so on `main` it may lag 5–15 min. Other agents trust `last_commit_on_branch` (via `git log -1 <branch>`) more than this for liveness.
+- **`beacon`** — the structured progress clock. Full semantics in `peasant-comms.md`; the deciding facts: it lives **inside this file** (one writer, one atomic write), is updated locally every step and committed only on a **material** phase/step transition (entering/leaving a build, finishing a sub-task, a non-zero exit, opening/closing a thread), and its `last_exit_code` is stamped by `bin/beacon-run.sh` as a shell side-effect so it stays honest even if the model misreads a command's output.
+
+`beacon` enum and ranges: `phase ∈ {booting, planning, implementing, testing, building, installing,
+ci-wait, reviewing, subagents, committing, blocked, done}`; `step` free-text ≤120 chars;
+`last_exit_code` integer or `null` (null while a command is in-flight); `progress_counter` monotonic
+int bumped on every genuinely forward step; `quiet_until` suppresses dead-peasant alarms until its
+UTC time; `expected_done_by` only informs (overshoot → suspect, not dead); `subagents` is `null`
+unless `phase == subagents` (rollup shape in `peasant-comms.md` → A4).
+
+---
+
+## Lock file — `locks/<resource>.lock.json` (e.g. `migration`)
+
+Held by one agent at a time, acquired/released through `bin/hub-write.sh`. Existing fields
+(`holder/reason/acquired/expires`) plus the section-4 additions for liveness-based recovery and
+corruption-safe takeover (`hub-protocol.md` → Lock recovery):
+
+```json
+{
+  "holder": "m3",
+  "reason": "m3 adds <table> table",
+  "acquired": "2026-06-05T14:00:00Z",
+  "expires": "2026-06-05T14:30:00Z",
+
+  "state": "held",
+  "holder_branch": "m3/chat-api",
+  "holder_last_commit": "abc1234",
+  "holder_last_heartbeat": "2026-06-05T14:32:11Z",
+  "holder_beacon": { "phase": "apply-migration", "step": "running DDL", "expected_done_by": "2026-06-05T14:10:00Z" },
+  "fence": 7,
+
+  "taken_over_from": null,
+  "taken_over_by": null,
+  "takeover_reason": null,
+  "takeover_observer": null,
+  "takeover_at": null
+}
+```
+
+- **`state`** — `held | suspect | taken_over | released` (the single source of truth for "may DDL proceed").
+- **`holder_branch` / `holder_last_commit`** — let an observer cross-check liveness via `git log -1 holder_branch` (the most-trusted liveness signal).
+- **`holder_last_heartbeat`** — copy of the holder's liveness clock, refreshed while it holds the lock, so a claimant doesn't have to open the holder's whole agent file.
+- **`holder_beacon`** — snapshot of the holder's beacon (`phase`/`step`/`expected_done_by`); what distinguishes "a migration legitimately taking a while" from "hung."
+- **`fence`** — monotonically increasing **fencing token**, bumped on every acquire AND every takeover. The corruption-safety keystone: a revived holder re-reads the lock and compares the live `fence` against the value it recorded locally (in `.agent-session.md`) at acquire time before any DDL; a mismatch means it lost the lock and must abort.
+- **`taken_over_*`** — audit fields written only on a takeover, mirroring the `human-escalations/` entry.
+
+`expires` defaults to `acquired + multi_agent.lock_ttl` (30m), used only as the orchestrator-down
+backstop. `lock_takeover_grace` (5m) gates the liveness-based takeover. Both are tunable in `field.yml`.

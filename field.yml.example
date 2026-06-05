@@ -1,0 +1,57 @@
+# field.yml — Traktor project profile (EXAMPLE — copy to `field.yml` and fill in).
+#
+# One committable file per repo, at the repo root. The traktor skill reads it on every run so it
+# stays generic and you aren't re-asked. On first run with no field.yml, the Traktor auto-detects
+# what it can and asks only the rest (see skills/traktor/references/field-yml-schema.md → "3 paths").
+# Every field below is documented in that schema file. Placeholders are <angle-bracketed>.
+
+schema_version: 1
+
+workflow:
+  push:    auto-after-local-green        # auto-after-local-green | explicit-command | never
+  promote: ask-each-time                 # merge-pr-to-base | merge-to-deploy-branch | platform-promote | none | ask-each-time
+  promote_command: null
+  worktree: always
+  ci_monitoring: true
+  pr_gate: []                            # e.g. ["/simplify", "/code-review"]
+  profile_committed: true
+
+project:
+  remote: <remote-name>                  # e.g. origin
+  base_branch: <base-branch>             # e.g. main
+  deploy_branch: null
+  branch_naming: "<type>/<kebab-desc>"   # inferred from history; ask if unclear
+  stack:
+    language: <node|ruby|python|rust|go|other>
+    package_manager: <npm|pnpm|yarn|bundler|uv|poetry|pip|cargo|go>
+    version_manager: null                # mise | nvm | rbenv | asdf | null
+    install: "<install command>"
+    smoke_test: "<smallest command proving the app boots>"
+    lint: "<lint command>"
+    test: "<test command>"
+  database:
+    kind: none                           # local-per-worktree | shared | none
+    engine: null                         # postgres | mysql | other
+    dev_db_name_pattern: null            # local-per-worktree only, e.g. "<repo>_dev_<slug>"
+    migrations_serialized: false         # true when shared
+  secrets:
+    method: env_example                  # env_example | gitignored_file | env_loader | secrets_manager_cli | platform_env_pull | shell_export | script | none
+    detail: "<how secrets reach a fresh worktree>"
+
+notifications:
+  channels: [agent-session-file]         # slack | macos | push | agent-session-file | none
+
+multi_agent:
+  enabled: auto                          # auto (true when .agents-hub/ exists) | true | false
+  deadlock_policy: auto-break            # auto-break | escalate
+  lock_ttl: 30m
+  lock_takeover_grace: 5m
+  timeouts:
+    T_step_suspect: 8m
+    T_step_hung: 15m
+    T_liveness: 10m
+    T_block_window: 10m
+    T_nudge_grace: 5m
+  beacon_cmd_timeout: 900s
+
+quirks: {}
