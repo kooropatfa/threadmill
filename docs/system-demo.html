@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Traktor — multi-agent orchestration, visual system map</title>
+<title>Traktor — coordinating many AI agents on one repo, visual system map</title>
 <style>
   :root{
     --bg:#0e1116; --panel:#161b22; --panel2:#1c2230; --line:#2b3444;
@@ -318,7 +318,7 @@
     <div class="row">
       <div class="node traktor" style="max-width:360px">
         <div class="t"><span class="dot"></span> Traktor <span class="tag t">the boss</span></div>
-        <div class="d">The assistant you chat with. Plans the work, splits it, starts the workers, watches the shared files, brings problems to you, and keeps the computer from sleeping. Writes no code itself — it conducts.</div>
+        <div class="d">The assistant you chat with. Plans the work, splits it, starts the workers, watches the shared files, brings problems to you, and keeps the computer from sleeping. Writes no code itself — it drives the team, like a Traktor working the field.</div>
       </div>
     </div>
     <div class="arrow">↓ &nbsp; starts &amp; assigns &nbsp; ↓</div>
@@ -352,7 +352,7 @@
       → <b style="color:var(--warn)">Stop — don't guess a split.</b> Dividing work well takes real thought. The Traktor hands you a fill-in template, you plan it properly in a separate sitting, then bring back a clear breakdown. (See the "Planning handoff" tab.)</div>
     <div class="opt"><b>3 · Big, and already broken down</b> — a plan where each piece says who owns which files, what it depends on, and when it's "done."<br>
       → <b style="color:var(--peasant)">This is the moment for the team.</b> The Traktor checks the pieces don't overlap, sets up the shared files, and starts the workers in waves (whoever's unblocked goes first).</div>
-    <p class="note">Plain version: tiny job → do it solo; huge fuzzy job → plan it first; huge clear job → run the orchestra. The best input is a job already cut into non-overlapping pieces.</p>
+    <p class="note">Plain version: tiny job → do it solo; huge fuzzy job → plan it first; huge clear job → send in the field crew (Traktor + Peasants). The best input is a job already cut into non-overlapping pieces.</p>
   </div>
 </section>
 
@@ -896,7 +896,7 @@
     </div>
     <p class="note" style="margin-bottom:18px">Cross-dimension conflict (design wants A, business needs B) resolves to <b>one accountable owner per project</b> who can break the tie and answer for it — and the decision, with what was rejected, is recorded as an <span class="gloss" tabindex="0" data-tip="Architecture Decision Record in decisions/ — so the reasoning survives and the call isn't re-litigated.">ADR</span> in <span class="pill">decisions/</span>.</p>
     <div class="vrow">
-      <div class="vcard"><h4 style="color:var(--traktor)">No "Traktor operator" role</h4><p>The Traktor is operated by <b>whoever owns the milestone</b>. The person accountable for a milestone runs the orchestration for it (Manual or Auto mode) and owns its outcome.</p></div>
+      <div class="vcard"><h4 style="color:var(--traktor)">No "Traktor operator" role</h4><p>The Traktor is operated by <b>whoever owns the milestone</b>. The person accountable for a milestone runs the coordination for it (Manual or Auto mode) and owns its outcome.</p></div>
       <div class="vcard"><h4 style="color:var(--peasant)">How that milestone runs</h4><p>The Traktor session plans and dispatches; <span class="gloss" tabindex="0" data-tip="Worker assistants, each in its own isolated git worktree, coordinating through the shared hub files.">peasants</span> do the work in isolated worktrees; coordination flows through the hub. (See the multi-agent-hub skill for the mechanics.)</p></div>
     </div>
   </div>

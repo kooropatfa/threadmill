@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Traktor — orkiestracja wielu agentów, wizualna mapa systemu</title>
+<title>Traktor — koordynacja wielu agentów AI na jednym repo, wizualna mapa systemu</title>
 <style>
   :root{
     --bg:#0e1116; --panel:#161b22; --panel2:#1c2230; --line:#2b3444;
@@ -318,7 +318,7 @@
     <div class="row">
       <div class="node traktor" style="max-width:360px">
         <div class="t"><span class="dot"></span> Traktor <span class="tag t">szef</span></div>
-        <div class="d">Asystent, z którym rozmawiasz. Planuje pracę, dzieli ją, odpala robotników, pilnuje wspólnych plików, przynosi ci problemy i nie pozwala komputerowi zasnąć. Sam nie pisze kodu — dyryguje.</div>
+        <div class="d">Asystent, z którym rozmawiasz. Planuje pracę, dzieli ją, odpala robotników, pilnuje wspólnych plików, przynosi ci problemy i nie pozwala komputerowi zasnąć. Sam nie pisze kodu — prowadzi zespół, jak Traktor na polu.</div>
       </div>
     </div>
     <div class="arrow">↓ &nbsp; odpala i przydziela &nbsp; ↓</div>
@@ -352,7 +352,7 @@
       → <b style="color:var(--warn)">Stop — nie zgaduj podziału.</b> Dobry podział pracy wymaga realnego namysłu. Traktor wręcza ci szablon do wypełnienia, planujesz to porządnie na osobnym posiedzeniu, a potem wracasz z jasnym rozpisaniem. (Patrz zakładka „Przekazanie do planowania".)</div>
     <div class="opt"><b>3 · Duże i już rozpisane</b> — plan, w którym każdy kawałek mówi, kto jest właścicielem których plików, od czego zależy i kiedy jest „gotowy".<br>
       → <b style="color:var(--peasant)">To jest moment na zespół.</b> Traktor sprawdza, że kawałki się nie nakładają, stawia wspólne pliki i odpala robotników falami (najpierw idą ci, którzy nie są zablokowani).</div>
-    <p class="note">Wersja prosta: małe zadanie → zrób solo; ogromne mgliste → najpierw zaplanuj; ogromne jasne → uruchom orkiestrę. Najlepszy wsad to zadanie już pocięte na nienakładające się kawałki.</p>
+    <p class="note">Wersja prosta: małe zadanie → zrób solo; ogromne mgliste → najpierw zaplanuj; ogromne jasne → wyślij ekipę w pole (Traktor + Peasanci). Najlepszy wsad to zadanie już pocięte na nienakładające się kawałki.</p>
   </div>
 </section>
 
@@ -896,7 +896,7 @@
     </div>
     <p class="note" style="margin-bottom:18px">Konflikt między wymiarami (design chce A, biznes potrzebuje B) rozstrzyga <b>jeden odpowiedzialny właściciel per projekt</b>, który może przeważyć szalę i za to odpowiedzieć — a decyzja, wraz z tym, co odrzucono, jest zapisana jako <span class="gloss" tabindex="0" data-tip="Architecture Decision Record w decisions/ — by uzasadnienie przetrwało, a wybór nie był rozpatrywany od nowa.">ADR</span> w <span class="pill">decisions/</span>.</p>
     <div class="vrow">
-      <div class="vcard"><h4 style="color:var(--traktor)">Brak roli „operator Traktora"</h4><p>Traktor obsługuje <b>ten, kto jest właścicielem kamienia milowego</b>. Osoba odpowiedzialna za kamień milowy prowadzi dla niego orkiestrację (tryb Manual lub Auto) i odpowiada za jego wynik.</p></div>
+      <div class="vcard"><h4 style="color:var(--traktor)">Brak roli „operator Traktora"</h4><p>Traktor obsługuje <b>ten, kto jest właścicielem kamienia milowego</b>. Osoba odpowiedzialna za kamień milowy prowadzi dla niego koordynację (tryb Manual lub Auto) i odpowiada za jego wynik.</p></div>
       <div class="vcard"><h4 style="color:var(--peasant)">Jak działa ten kamień milowy</h4><p>Sesja Traktora planuje i rozdziela; <span class="gloss" tabindex="0" data-tip="Asystenci-robotnicy, każdy w swoim odizolowanym worktree git, koordynujący się przez wspólne pliki huba.">peasants</span> wykonują pracę w odizolowanych worktree; koordynacja płynie przez hub. (Mechanikę zobacz w skillu multi-agent-hub.)</p></div>
     </div>
   </div>
