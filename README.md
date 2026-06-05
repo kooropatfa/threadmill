@@ -33,8 +33,6 @@ ln -s "$PWD/skills/multi-agent-hub" ~/.claude/skills/multi-agent-hub
 
 (`.claude/` is in many users' global gitignore, which is exactly why Traktor lives in its own repo rather than inside a consumer project.)
 
-First consumer: the `ejajowanie` project (9-milestone parallel build).
-
 ## Status
 
 Work in progress. See `docs/` for the system design and the interactive demo.

@@ -20,11 +20,17 @@
   header h1{font-size:30px;margin:0 0 4px;letter-spacing:-.3px}
   header h1 b{color:var(--traktor)}
   header p{color:var(--dim);margin:0 0 24px;max-width:760px}
-  .tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 22px;border-bottom:1px solid var(--line);padding-bottom:14px}
-  .tab{background:var(--panel);border:1px solid var(--line);color:var(--dim);
-    padding:8px 14px;border-radius:999px;cursor:pointer;font-size:13.5px;transition:.18s ease}
+  .tabs{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:0 0 22px;border-bottom:1px solid var(--line);padding-bottom:14px}
+  .tab{background:var(--panel);border:1px solid var(--line);color:var(--dim);white-space:nowrap;
+    padding:7px 12px;border-radius:999px;cursor:pointer;font-size:12.5px;transition:.18s ease}
   .tab:hover{color:var(--ink);border-color:#3a4658}
   .tab.on{background:var(--traktor);color:#1a1205;border-color:var(--traktor);font-weight:600}
+  /* journey-bar grouping: tiny captions + thin separators express the 3-act structure in the nav */
+  .journey-cap{font-size:9.5px;text-transform:uppercase;letter-spacing:.7px;font-weight:700;
+    color:var(--faint);padding:0 4px 0 2px;user-select:none}
+  .journey-cap.machinery{color:var(--traktor)} .journey-cap.where{color:var(--peasant)} .journey-cap.point{color:var(--brain)}
+  .journey-sep{width:1px;align-self:center;height:15px;background:var(--line);margin:0 3px}
+  @media(max-width:720px){ .journey-cap{display:none} .journey-sep{display:none} }
   .scene{display:none;animation:fade .25s ease}
   .scene.on{display:block}
   @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
@@ -164,6 +170,10 @@
   @media(max-width:720px){.glossary{grid-template-columns:1fr}}
   .glossary span{font-size:12.8px;color:var(--dim);line-height:1.5}
   .glossary b{color:var(--ink)}
+  .langlink{position:absolute;top:32px;right:22px;font-size:12.5px;font-family:ui-monospace,monospace;
+    border:1px solid var(--line);border-radius:999px;padding:4px 12px;color:var(--dim);text-decoration:none;transition:.18s ease}
+  .langlink:hover{color:var(--ink);border-color:#3a4658}
+  .wrap{position:relative}
 
   /* ---- The Brain (company vision) ---- */
   .hero{position:relative;border-radius:18px;padding:30px 26px;margin:0 0 18px;overflow:hidden;
@@ -204,6 +214,52 @@
   .closer{margin:18px 0 0;padding:16px 18px;border-left:3px solid var(--brain);
     background:rgba(232,121,196,.07);border-radius:0 10px 10px 0;
     font-size:15px;line-height:1.6;color:var(--ink);font-weight:500}
+  /* dual-audience gloss: plain word stays visible, the precise detail is a hover/focus tooltip */
+  .gloss{border-bottom:1px dotted var(--faint);cursor:help;position:relative;outline:none}
+  .gloss::after{content:attr(data-tip);position:absolute;left:0;bottom:140%;
+    width:max-content;max-width:min(260px,72vw);background:#0b0e13;border:1px solid var(--brain);
+    border-radius:8px;padding:8px 10px;font-size:12px;font-weight:400;font-style:normal;
+    line-height:1.45;color:var(--dim);box-shadow:0 6px 22px rgba(0,0,0,.45);
+    opacity:0;pointer-events:none;transform:translateY(4px);transition:.16s ease;z-index:30}
+  .gloss:hover::after,.gloss:focus-visible::after,.gloss:focus-within::after{opacity:1;transform:none}
+  /* muted label chip for optional/deferred items — distinct from the mono .pill code-chip */
+  .tagpill{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.4px;
+    padding:3px 9px;border-radius:999px;border:1px solid var(--line);
+    background:var(--panel2);color:var(--dim)}
+  .tagpill.later{border-style:dashed;color:var(--faint)}
+  /* the one orchestrated reveal: "what it's actually built from" */
+  .revealLead{color:var(--dim);font-size:14px;margin:0 0 16px}
+  .revealBtn{background:var(--brain);color:#04201d;border:0;font-weight:700;font-size:14.5px;
+    padding:11px 22px;border-radius:999px;cursor:pointer;transition:.18s ease;
+    box-shadow:0 6px 24px rgba(43,182,166,.25)}
+  .revealBtn:hover{transform:translateY(-1px);box-shadow:0 9px 30px rgba(43,182,166,.34)}
+  .built{display:none;margin-top:20px}
+  .built.on{display:block}
+  .pipe{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;align-items:stretch;gap:10px;margin:0 0 14px}
+  .built.on .stage,.built.on .chev{animation:rise .5s ease both}
+  .built.on .stage:nth-child(1){animation-delay:0ms}
+  .built.on .chev:nth-child(2){animation-delay:90ms}
+  .built.on .stage:nth-child(3){animation-delay:130ms}
+  .built.on .chev:nth-child(4){animation-delay:220ms}
+  .built.on .stage:nth-child(5){animation-delay:260ms}
+  .stage{border:1px solid var(--line);border-top:2px solid var(--stcol,var(--brain));
+    border-radius:12px;padding:14px 15px;background:var(--panel2)}
+  .stage .sk{font-size:10.5px;text-transform:uppercase;letter-spacing:.6px;color:var(--faint);margin-bottom:5px}
+  .stage .sh{font-weight:700;font-size:14px;margin-bottom:5px}
+  .stage .sd{color:var(--dim);font-size:12.5px;line-height:1.45}
+  .chev{display:flex;align-items:center;justify-content:center;color:var(--faint);font-size:22px}
+  @media(max-width:720px){
+    .pipe{grid-template-columns:1fr;gap:6px}
+    .chev{transform:rotate(90deg);padding:2px 0}
+  }
+  @media(prefers-reduced-motion:reduce){
+    .built.on .stage,.built.on .chev{animation:none!important;opacity:1!important;transform:none!important}
+    .scene{animation:none}
+  }
+  /* quiet "for the curious" deep-dive link at the very bottom of the Brain tab — not in the nav */
+  .deepdive{margin:22px 2px 0;font-size:12.5px;color:var(--faint);text-align:center}
+  .deepdive a{color:var(--dim);text-decoration:underline;text-underline-offset:2px;text-decoration-color:var(--line)}
+  .deepdive a:hover{color:var(--brain);text-decoration-color:var(--brain)}
 </style>
 </head>
 <body>
@@ -216,13 +272,14 @@
       <p>Once, people worked the fields by hand. Then the machines came — same work, a fraction of the time — and hand labour didn't lose on principle, it just got left behind. Slower, costlier, outmatched.</p>
       <p>Now it's <b>intellectual work's</b> turn.</p>
       <p class="introPunch">The Traktor is coming.</p>
-      <p class="introCta">So jump on — let's ride it.</p>
+      <p class="introCta">So jump on.</p>
     </div>
-    <button class="introBtn" id="introBtn">Let's go — it's moving &rarr;</button>
+    <button class="introBtn" id="introBtn">Let's ride &rarr;</button>
   </div>
 </div>
 
 <div class="wrap">
+<a class="langlink" href="system-demo.pl.html" hreflang="pl" lang="pl">PL</a>
 <header>
   <h1><b>Traktor</b> — running many AI coding assistants at once, without chaos</h1>
   <p>One assistant in charge (the <b style="color:var(--traktor)">Traktor</b>) plans the work and runs several worker assistants (<b style="color:var(--peasant)">Peasants</b>) at the same time. They each work in their own sealed-off copy of the project, and they coordinate through shared files so they never overwrite each other. Click the tabs to walk through it.</p>
@@ -317,7 +374,7 @@
     <div class="mock">
       <div class="bar">
         <div class="dots"><i></i><i></i><i></i></div>
-        <div class="title">direct connection → <b>m3-rozmowa-z-ai</b> · its own session, its own remote-control</div>
+        <div class="title">direct connection → <b>m3-feature</b> · its own session, its own remote-control</div>
       </div>
       <div class="screen">
         <div class="main">
@@ -503,7 +560,7 @@
     <p class="lede">Everything so far is the engine room. <b>This</b> is what it's for: an <b>AI-first company</b> built around one living center — the <b>Brain</b> — that knows the whole project, and turns that knowledge into shipped product.</p>
     <div class="rocket">
       <div class="ic" aria-hidden="true">↗</div>
-      <div class="tx">We're holding something close to <b>unlimited leverage</b> — and most people will use it to shave a few minutes off small tasks. That's the rocket flown to the corner shop. We're building for the far end of what this makes possible, and treating that as a responsibility: get it right, don't waste the moment.</div>
+      <div class="tx">We're holding something close to <b>generational leverage</b> — and most people will use it to shave a few minutes off small tasks. That's the rocket flown to the corner shop. We're building for the far end of what this makes possible, and treating that as a responsibility: get it right, don't waste the moment.</div>
     </div>
   </div>
 
@@ -513,16 +570,34 @@
     <div class="brainmap">
       <div class="center">
         <div class="big"><span class="dot"></span> THE BRAIN</div>
-        <div class="role">One structured, living knowledge base — on GitHub, in plain Obsidian notes. The single place that holds the truth of the project across every angle.</div>
+        <div class="role">One dedicated repository of plain Markdown — its own <span class="gloss" tabindex="0" data-tip="A free desktop/mobile app that opens a folder of Markdown as a friendly, linked, searchable 'vault'. Just a lens — pull the plug and it's still plain .md in Git.">Obsidian vault</span> on GitHub. The single place that holds the truth of the project across every angle. Code repos mount it <span class="gloss" tabindex="0" data-tip="A git submodule pinned to a commit: the product builds against a known, stable snapshot of company knowledge.">read-only</span>; knowledge changes arrive as <span class="gloss" tabindex="0" data-tip="A proposed change anyone can review before it's accepted — so the knowledge is diffed, discussed, and reversible, like code.">pull requests</span> against the Brain itself.</div>
       </div>
-      <div class="loop">↑ fed by structured inputs from every angle ↑</div>
+      <div class="loop">↑ organized by dimension — these five are a starting set, not a fixed list (add legal, ops, growth… when a real need appears) ↑</div>
       <div class="feeds">
         <div class="feed"><div class="fn">Technical</div><div class="fd">backend, frontend &amp; client apps (iOS, Android) — how it's actually built</div></div>
         <div class="feed"><div class="fn">Business</div><div class="fd">goals, model &amp; constraints — why we're building it</div></div>
         <div class="feed"><div class="fn">Product</div><div class="fd">features &amp; requirements — what it must do</div></div>
         <div class="feed"><div class="fn">Design</div><div class="fd">UX &amp; visual language — how it looks and feels</div></div>
-        <div class="feed"><div class="fn">User view</div><div class="fd">who it's for and how they'll really use it</div></div>
+        <div class="feed"><div class="fn">User view</div><div class="fd">who it's for and how they'll really use it — co-held by product, design &amp; business, with one named owner accountable</div></div>
       </div>
+    </div>
+  </div>
+
+  <div class="panel" id="built">
+    <h3 style="margin-top:0">What it's actually built from</h3>
+    <p class="revealLead">No magic, no database. Three swappable parts over plain text in Git.</p>
+    <button class="revealBtn" id="buildBtn" onclick="buildBrain()">Let's build the Brain &rarr;</button>
+    <div class="built" id="builtBody">
+      <div class="pipe">
+        <div class="stage" style="--stcol:var(--brain)"><div class="sk">The truth</div><div class="sh">.md in Git</div><div class="sd">Plain Markdown files, versioned in Git. Readable by anything; diffed and reviewed like code. No proprietary store.</div></div>
+        <div class="chev" aria-hidden="true">→</div>
+        <div class="stage" style="--stcol:var(--brain)"><div class="sk">The lens</div><div class="sh">Obsidian — a lens, never a lock-in</div><div class="sd">A friendly app over that folder: links, backlinks, graph, search. Pull the plug and it's still just <code>.md</code> in Git.</div></div>
+        <div class="chev" aria-hidden="true">→</div>
+        <div class="stage" style="--stcol:var(--peasant)"><div class="sk">The hands</div><div class="sh">AI reads in CI, writes as PRs</div><div class="sd">Agents load the relevant notes to ground their work, and write back by opening a pull request — knowledge changes reviewed like code.</div></div>
+      </div>
+      <p class="note" style="margin-top:4px">Optional power tools layer on top — none of them the source of truth:
+        <span class="tagpill">Smart Connections</span> <span class="tagpill">Dataview</span> <span class="tagpill">Templater / Bases</span> <span class="tagpill">Obsidian MCP (live sessions)</span>.
+        Every layer is a small, well-understood, swappable tool — assembling proven parts, not inventing a substrate.</p>
     </div>
   </div>
 
@@ -540,14 +615,14 @@
   <div class="panel">
     <h3 style="margin-top:0">How a conversation becomes shipped software</h3>
     <div class="flow">
-      <div class="step"><div class="n" style="color:var(--brain)">1</div><div class="b"><b>We talk — and it's captured</b><span>Planning calls and brainstorms are <b>always</b> auto-transcribed. Nothing said is lost — <b>ever</b>.</span></div></div>
-      <div class="step"><div class="n" style="color:var(--brain)">2</div><div class="b"><b>An assistant distils it into the Brain</b><span>The transcript becomes a clean decisions / spec document, filed where it belongs. The conversation turns into durable, searchable knowledge — automatically.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--brain)">1</div><div class="b"><b>It lands in the inbox — from wherever it came</b><span>Calls and brainstorms are auto-transcribed; but the Brain is fed just as much by Slack, email, documents, issues and customer chats. Each capture drops into the Brain's inbox by itself, so nothing said has to be remembered by hand.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--brain)">2</div><div class="b"><b>An assistant distils it into the Brain</b><span>An automation fires on the new capture and runs Claude <span class="gloss" tabindex="0" data-tip="No window, no chat — Claude runs as a script in CI, edits the files, and opens the PR by itself.">headless</span>: it classifies the capture by dimension, distils it into a clean decision / spec note, files it, adds cross-links, opens a pull request and creates follow-up issues. A dimension steward reviews and merges. The PR and its issues are the notification — nobody has to watch a folder.</span></div></div>
       <div class="step"><div class="n" style="color:var(--brain)">3</div><div class="b"><b>The Brain shapes the plan</b><span>That knowledge feeds a feature spec and a roadmap entry, then a clean, splittable plan.</span></div></div>
       <div class="step"><div class="n" style="color:var(--brain)">4</div><div class="b"><b>The plan becomes tickets you can see</b><span>The plan is turned into real, trackable work items — GitHub issues, one per piece — so a human can watch the whole thing in the open: what's planned, what's in progress, what's done. Nothing happens in a black box.</span></div></div>
       <div class="step"><div class="n" style="color:var(--brain)">5</div><div class="b"><b>The Traktor builds it — in the open</b><span>Parallel workers pick up the tickets, each grounded in the same Brain, and open a pull request for their piece. Every change is visible, reviewable, attributable — not a mystery dump of code.</span></div></div>
-      <div class="step"><div class="n" style="color:var(--traktor)">6</div><div class="b"><b>Automated all the way to staging — then a human says "go live"</b><span>Everything up to pre-production can be fully automated: build passes its tests, matches the spec, even merges itself — fine. But the last hop, staging → <b>production</b>, waits for a person to review it and press the button. Not because the AI is weak — because we don't yet trust any model enough to deploy to production unattended. That's heading toward more autonomy over time; for now, keeping a human on the production gate is simply safer.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--traktor)">6</div><div class="b"><b>Automated all the way to staging — then a human says "go live"</b><span>Everything up to pre-production can be fully automated: build passes its tests, matches the spec, even merges itself — fine. But the last hop, staging → <b>production</b>, is a <span class="gloss" tabindex="0" data-tip="Two people must both approve: the technical owner (is it correct and safe?) and the business owner (do we want this live now?). Neither alone can ship it.">two-key</span> gate: a technical owner turns one key (is it correct and safe?), a business owner turns the other (do we want this live now?). Not because the AI is weak — because we don't yet trust any model enough to deploy to production unattended. That's heading toward more autonomy over time; for now, keeping a human on the production gate is simply safer.</span></div></div>
     </div>
-    <p class="note">Two things we won't skip: the work is always <b>visible</b> (tickets + pull requests, never a black box), and the final push to <b>production</b> is always a human's call. Automate hard up to staging; keep a human on the last gate.</p>
+    <p class="note">Two things we won't skip: the work is always <b>visible</b> (tickets + pull requests, never a black box), and the final push to <b>production</b> stays a human call — two keys, technical and business. Automate hard up to staging; keep a human on the last gate.</p>
   </div>
 
   <div class="panel">
@@ -557,8 +632,20 @@
       <div class="vcard"><h4 style="color:var(--peasant)">For builders</h4><p>Every agent starts fully informed. Work spans days without losing context. Specs, decisions and code stay in one truth — no drift, no re-litigating settled calls.</p></div>
       <div class="vcard"><h4 style="color:var(--traktor)">For everyone else</h4><p>Your meetings turn themselves into the product's living handbook. Ideas don't evaporate. The whole team — human and machine — moves from the same, current understanding of what we're building and why.</p></div>
     </div>
-    <p class="closer">This is where the real business starts, because the Traktor will build <em>whatever</em> we feed the Brain — so this whole system has to be built right. We cannot screw it up. And I, personally, refuse to. The Traktor is an executor; the Brain knows how to use it. Most people will use this power to go a little faster. We're going somewhere else entirely.</p>
+    <p class="note">No complete "AI-first company operating system" exists yet — but every building block is mature: <code>AGENTS.md</code>, docs-as-code reviewed in PRs, Obsidian with its Git plugin and MCP servers. The bet isn't a new technology; it's assembling proven parts into one disciplined loop.</p>
   </div>
+
+  <div class="panel">
+    <h3 style="margin-top:0">The Spine — deferred, on purpose <span class="tagpill later">Later / v2+</span></h3>
+    <p style="color:var(--dim);margin:0 0 12px;font-size:14px;opacity:.92">Once there are several products, a fair question is "how do their Brains talk to each other?" They don't — Brains never message each other live. A <b>Spine</b> is simply a shared Markdown repo that multiple products include <span class="gloss" tabindex="0" data-tip="A git submodule pinned to a commit — the same read-only mount a code repo uses for its Brain.">read-only</span>; "talking" is just shared reference to the same notes.</p>
+    <p style="color:var(--dim);margin:0 0 12px;font-size:14px;opacity:.92"><b>The dividing rule:</b> a fact belongs in the Spine only if changing it would affect more than one product. With a single product that never fires — so <b>v1 has exactly one Brain and zero Spine.</b> The distinction only starts to matter at product #2, and it's cheap to extract then: <code>git mv</code> the shared notes into a new repo, mount it read-only in each Brain, fix the links that crossed over. No migration, no rewrite.</p>
+    <p class="note">Build one Brain now; extract a Spine the day a second product makes a shared fact ambiguous — and not a day sooner.</p>
+  </div>
+
+  <div class="panel">
+    <p class="closer">This is where the real business starts, because the Traktor will build <em>whatever</em> we feed the Brain — so this whole system has to be built right. We cannot screw it up. At least I refuse to. The Traktor is an executor; the Brain knows how to use it. Most people will use this power to go a little faster. We're aiming far past that.</p>
+  </div>
+  <p class="deepdive">Want to go deeper? Read the full thinking — <a href="the-brain-concept.md">the Brain concept &amp; design</a> and <a href="brain-org-roles-and-rhythm.md">roles &amp; operating rhythm</a>. Both are proposals to argue with, not locked specs.</p>
 </section>
 
 </div>
@@ -577,7 +664,15 @@ const scenes = [
   ["brain","The Brain"],
 ];
 const tabs = document.getElementById('tabs');
+// journey groups: caption shown before each group's first tab; separator between groups.
+// boundaries follow the Start tab's own framing — machinery (start..planning), where-it-sits (compare,ecosystem), the point (brain)
+const groupCaps = {0:["machinery","The machinery"], 7:["where","Where it sits"], 9:["point","The point"]};
 scenes.forEach(([id,label],i)=>{
+  const cap=groupCaps[i];
+  if(cap){
+    if(i>0){const sep=document.createElement('span');sep.className='journey-sep';sep.setAttribute('aria-hidden','true');tabs.appendChild(sep);}
+    const c=document.createElement('span');c.className='journey-cap '+cap[0];c.textContent=cap[1];tabs.appendChild(c);
+  }
   const b=document.createElement('button');
   b.className='tab'+(i===0?' on':''); b.textContent=label; b.dataset.t=id;
   b.onclick=()=>show(id); tabs.appendChild(b);
@@ -590,6 +685,12 @@ function show(id){
 function setMode(m){
   document.querySelectorAll('.toggle button').forEach(b=>b.classList.toggle('on',b.dataset.mode===m));
   document.querySelectorAll('.modePanel').forEach(p=>p.classList.toggle('on',p.dataset.mode===m));
+}
+function buildBrain(){
+  const body=document.getElementById('builtBody');
+  const btn=document.getElementById('buildBtn');
+  const open=body.classList.toggle('on');
+  btn.innerHTML=open?'Hide how it’s built ↑':'Let’s build the Brain →';
 }
 setMode('manual');
 show('start');

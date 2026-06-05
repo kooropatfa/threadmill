@@ -154,13 +154,13 @@ ls .env.example .env.development .env.sample 2>/dev/null
 3. **Promote-to-next-environment policy** — "After the PR is green, how does this reach the next environment?" (generalizes 'staging merge'; mechanism is project-specific)
    - Merge the PR into the base branch (`gh pr merge`)
    - Merge into a dedicated deploy branch (e.g. `staging`) — user names it
-   - Platform promote (e.g. `vercel promote`, push to a deploy remote) — user names the command
+   - Platform promote (a deploy CLI command, or push to a deploy remote) — user names the command
    - No next-env step — stop at green PR
    - Ask me each time (recommended for anything that deploys)
 
 4. **Dedicated database?** — only if a DB marker was detected. "Does each worktree need its own database?"
    - Yes, local per-worktree (postgres/mysql) — name pattern `<repo>_dev_<slug>`
-   - Yes, but shared (e.g. one Supabase project) — **then migrations must be serialized; if `multi-agent-hub` is loaded, use its migration lock**
+   - Yes, but shared (a single shared database for all worktrees) — **then migrations must be serialized; if `multi-agent-hub` is loaded, use its migration lock**
    - No — the app runs locally without a DB
 
 5. **Notifications** (multi-select) — "Which notifications do you want?"
@@ -174,7 +174,7 @@ ls .env.example .env.development .env.sample 2>/dev/null
 
 ### Branch naming convention
 
-Infer from history (Step 3). Common: `<initials>/<kebab>`, `<type>/<kebab>`, `<ticket>-<kebab>`. Consistent history → follow it, record the pattern. Unclear → propose 2–3 candidates, let the user pick. Multi-agent run → branch is predetermined by the hub (e.g. `m3/rozmowa-z-ai`); use it verbatim.
+Infer from history (Step 3). Common: `<initials>/<kebab>`, `<type>/<kebab>`, `<ticket>-<kebab>`. Consistent history → follow it, record the pattern. Unclear → propose 2–3 candidates, let the user pick. Multi-agent run → branch is predetermined by the hub (e.g. `m3/<slug>`); use it verbatim.
 
 ### PR title convention
 
@@ -225,7 +225,7 @@ A fresh worktree does not inherit a runnable environment. Get it runnable before
 
 **Step 2 — Honor a version manager if present.** `.tool-versions`/`.mise.toml` → run through `mise exec --`. `.nvmrc` → `nvm use`. `.ruby-version` → matching ruby. Install pinned-but-missing toolchains first (`mise install`, etc.). On a network timeout, retry once, then surface verbatim and stop — don't silently switch versions; lockfiles are pinned to them.
 
-**Step 3 — Secrets / env.** If the app needs secrets to boot and there's an env example, copy it. If secrets come from somewhere non-obvious (a gitignored `application.yml`, direnv, 1Password CLI, `vercel env pull`, a script), **ask once how the user normally does it and record it in the profile**. Confirm any secret file is gitignored before committing anything.
+**Step 3 — Secrets / env.** If the app needs secrets to boot and there's an env example, copy it. If secrets come from somewhere non-obvious (a gitignored config file, an env-loader, a secrets manager / CLI, a platform pull command, a script), **ask once how the user normally does it and record it in the profile**. Confirm any secret file is gitignored before committing anything.
 
 **Step 4 — Smoke-test.** Run the smallest thing that proves the app boots with deps + (if any) DB. **Do not start real work until the smoke-test is green** — the failure message points straight at whichever setup step isn't done.
 
@@ -389,7 +389,7 @@ On approval, execute the **promote mechanism chosen in Phase 1**:
      git -C "$WORKTREE" branch -D "promote-<slug>"
      ```
      Rejected (non-fast-forward)? Someone moved the deploy branch. **Don't force-push.** Re-fetch, redo the merge, re-push.
-   - *Platform promote* (e.g. `vercel promote`, push to a deploy remote): run exactly the command recorded in the profile. Don't invent deploy commands.
+   - *Platform promote* (a deploy CLI command, or push to a deploy remote): run exactly the command recorded in the profile. Don't invent deploy commands.
 
 3. **Notify** of success with the resulting commit SHA / deployment URL and a link.
 
