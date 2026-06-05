@@ -897,7 +897,7 @@
     <p class="note" style="margin-bottom:18px">Konflikt między wymiarami (design chce A, biznes potrzebuje B) rozstrzyga <b>jeden odpowiedzialny właściciel per projekt</b>, który może przeważyć szalę i za to odpowiedzieć — a decyzja, wraz z tym, co odrzucono, jest zapisana jako <span class="gloss" tabindex="0" data-tip="Architecture Decision Record w decisions/ — by uzasadnienie przetrwało, a wybór nie był rozpatrywany od nowa.">ADR</span> w <span class="pill">decisions/</span>.</p>
     <div class="vrow">
       <div class="vcard"><h4 style="color:var(--traktor)">Brak roli „operator Traktora"</h4><p>Traktor obsługuje <b>ten, kto jest właścicielem kamienia milowego</b>. Osoba odpowiedzialna za kamień milowy prowadzi dla niego koordynację (tryb Manual lub Auto) i odpowiada za jego wynik.</p></div>
-      <div class="vcard"><h4 style="color:var(--peasant)">Jak działa ten kamień milowy</h4><p>Sesja Traktora planuje i rozdziela; <span class="gloss" tabindex="0" data-tip="Asystenci-robotnicy, każdy w swoim odizolowanym worktree git, koordynujący się przez wspólne pliki huba.">peasants</span> wykonują pracę w odizolowanych worktree; koordynacja płynie przez hub. (Mechanikę zobacz w skillu multi-agent-hub.)</p></div>
+      <div class="vcard"><h4 style="color:var(--peasant)">Jak działa ten kamień milowy</h4><p>Sesja Traktora planuje i rozdziela; <span class="gloss" tabindex="0" data-tip="Asystenci-robotnicy, każdy w swoim odizolowanym worktree git, koordynujący się przez wspólne pliki huba.">peasants</span> wykonują pracę w odizolowanych worktree; koordynacja płynie przez hub. (Mechanikę zobacz w skillu traktor.)</p></div>
     </div>
   </div>
 
@@ -950,7 +950,7 @@
 │  └─ roadmap.md               <span style="color:var(--faint)">← checklista kamieni milowych (prawda o postępie)</span>
 ├─ _build_plan/
 │  └─ milestones/&lt;id&gt;-&lt;slug&gt;/prompt.md  <span style="color:var(--faint)">← kontrakt per kamień milowy</span>
-└─ bin/hub-write.sh            <span style="color:var(--faint)">← jedna ścieżka zapisu do huba chroniona blokadą</span></div>
+└─ bin/hub-write.mjs           <span style="color:var(--faint)">← jedyna ścieżka zapisu do huba (wieloplatformowa blokada zapisu + ponawianie z rebase, czysty Node, bez jq/flock/bash)</span></div>
       </div>
     </div>
     <p class="note">Edycje wiedzy otwierają PR <b>względem repo Brain</b>, odsprzężony od PR-ów z kodem. To odsprzężenie jest akceptowanym kompromisem za vault, którego osoby nietechniczne mogą wygodnie być właścicielami.</p>

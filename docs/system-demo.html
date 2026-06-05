@@ -897,7 +897,7 @@
     <p class="note" style="margin-bottom:18px">Cross-dimension conflict (design wants A, business needs B) resolves to <b>one accountable owner per project</b> who can break the tie and answer for it — and the decision, with what was rejected, is recorded as an <span class="gloss" tabindex="0" data-tip="Architecture Decision Record in decisions/ — so the reasoning survives and the call isn't re-litigated.">ADR</span> in <span class="pill">decisions/</span>.</p>
     <div class="vrow">
       <div class="vcard"><h4 style="color:var(--traktor)">No "Traktor operator" role</h4><p>The Traktor is operated by <b>whoever owns the milestone</b>. The person accountable for a milestone runs the coordination for it (Manual or Auto mode) and owns its outcome.</p></div>
-      <div class="vcard"><h4 style="color:var(--peasant)">How that milestone runs</h4><p>The Traktor session plans and dispatches; <span class="gloss" tabindex="0" data-tip="Worker assistants, each in its own isolated git worktree, coordinating through the shared hub files.">peasants</span> do the work in isolated worktrees; coordination flows through the hub. (See the multi-agent-hub skill for the mechanics.)</p></div>
+      <div class="vcard"><h4 style="color:var(--peasant)">How that milestone runs</h4><p>The Traktor session plans and dispatches; <span class="gloss" tabindex="0" data-tip="Worker assistants, each in its own isolated git worktree, coordinating through the shared hub files.">peasants</span> do the work in isolated worktrees; coordination flows through the hub. (See the traktor skill for the mechanics.)</p></div>
     </div>
   </div>
 
@@ -950,7 +950,7 @@
 │  └─ roadmap.md               <span style="color:var(--faint)">← milestone checklist (progress truth)</span>
 ├─ _build_plan/
 │  └─ milestones/&lt;id&gt;-&lt;slug&gt;/prompt.md  <span style="color:var(--faint)">← per-milestone contract</span>
-└─ bin/hub-write.sh            <span style="color:var(--faint)">← single lock-guarded path for hub writes</span></div>
+└─ bin/hub-write.mjs           <span style="color:var(--faint)">← the single path for all hub writes (cross-OS write-lock + rebase-retry, pure Node, no jq/flock/bash)</span></div>
       </div>
     </div>
     <p class="note">Knowledge edits open a PR <b>against the Brain repo</b>, decoupled from code PRs. That decoupling is the accepted tradeoff for a vault non-technical people can comfortably own.</p>
