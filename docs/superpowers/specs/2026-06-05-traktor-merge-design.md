@@ -1,8 +1,8 @@
 # Design — Traktor: scalenie w jeden samodzielny skill
 
 **Data:** 2026-06-05
-**Status:** zatwierdzony kierunek (brainstorming); sekcja „Komunikacja Traktor↔Peasant"
-do domknięcia w następnej sesji przez `/plan`.
+**Status:** ZAIMPLEMENTOWANE w `skills/traktor/` (sekcja 4 domknięta: deadlocki, lock recovery,
+komunikacja stanów, pętla naprawcza). Szczegóły mechaniki → `skills/traktor/references/`.
 
 > Towarzyszący plik: `2026-06-05-traktor-merge-HANDOFF.md` (pełny kontekst do kontynuacji
 > przez innego agenta). Ten spec opisuje PROJEKT; handoff opisuje STAN PRACY.
@@ -64,30 +64,39 @@ multi_agent: <auto: true gdy .agents-hub/ istnieje na default branch>
 - **Duży, USTRUKTURYZOWANY** (milestones: id / owns / depends_on / done_when / out_of_scope)
   → to jest to, do czego służy hub: sprawdź rozłączność `owns`, DAG `depends_on`, odpal falami.
 
-## Komunikacja Traktor↔Peasant + klasyfikacja stanów  (DO DOMKNIĘCIA w następnej sesji)
+## Komunikacja Traktor↔Peasant + klasyfikacja stanów  (DOMKNIĘTE — sekcja 4)
 
-To priorytet usera na następną sesję (`/plan`). Wymagania:
+Zaimplementowane w skillu `traktor`. Mapa do plików:
 
-- **Deadlocki:** wykryć i przerwać wzajemne/cykliczne czekanie peasantów (threads, locks).
-- **Odlockowywanie po śmierci:** bezpiecznie zwolnić lock trzymany przez martwego/zawieszonego
-  agenta (dziś tylko 1h TTL); wykrycie martwego holdera, przejęcie, log do human-escalations.
-- **„Zamulony czy pracuje?":** Traktor odróżnia legalnie długą pracę od realnego zwisu.
-  Pełny katalog przyczyn nieodpowiadania peasanta LUB subagenta — patrz handoff sekcja 4c.
+- **Deadlocki (4a):** wait-for graph z `blocked_on`, DFS na cykl, deterministyczny wybór ofiary
+  (`max blocked_since`, tie-break `id`), AUTO-BREAK + audit do `human-escalations/`, prewencja
+  (lock ordering, nie blokuj na threadzie trzymając lock). → `references/hub-protocol.md`.
+- **Odlockowywanie po śmierci (4b):** śmierć holdera wymaga zgody **trzech zegarów** + grace; takeover
+  tylko Traktor; **fencing token** (revived holder re-czyta fence przed DDL i aborta jeśli stracił
+  lock); release/reclaim piszą `released`-tombstone zachowujący fence (TTL tylko backstop).
+  → `references/hub-protocol.md`.
+- **„Zamulony czy pracuje?" (4c):** trzy zegary (liveness / progress beacon / attention),
+  wyczerpujący katalog przyczyn A/B/C/D (C1 = czeka na padniętą komendę), drzewo decyzji
+  „peasant milczy" (z guardem R3), agregacja subpeasantów (C8). Beacon żyje w `agents/<id>.json`;
+  `last_exit_code` stempluje wrapper `bin/beacon-run.mjs` (side-effect, nie interpretacja modelu).
+  → `references/peasant-comms.md`.
+- **Pętla naprawcza + samodoskonalenie (4d):** domyślnie agent naprawia wszystko co wykryje →
+  in-scope-fix / blocking-fix we wspólnym tasku / nowy ticket gdy out-of-scope-non-blocking; granice
+  stop-and-ask; dokumentacja do Braina (PR przeciw repo Braina, read-only mount). → `references/remediation.md`.
 
-Kierunek (zatwierdzony, szczegóły do domknięcia) — **trzy zegary**:
-- **Liveness** — co 3 min, lokalny `.agent-heartbeat` mtime, wolny celowo (tylko „czy żyję").
-- **Progress beacon** — ustrukturyzowany wpis w `agents/<id>.json`: `phase`, `step`, `last_tool`,
-  `last_exit_code`, `expected_done_by`, `quiet_until` („co właśnie robię").
-- **Attention** — natychmiastowy: PushNotification + hub status + tab title („potrzebuję usera").
+Trzy zegary: **Liveness** (co ~3 min `.agent-heartbeat` mtime, emituje pętla agenta — nigdy odpięty
+toucher); **Progress beacon** (`phase`/`step`/`last_tool`/`last_cmd`/`last_exit_code`/`last_step_started`/
+`expected_done_by`/`quiet_until`/`progress_counter`/`subagents` w `agents/<id>.json`); **Attention**
+(PushNotification + hub status + tab title). Subagent raportuje rodzicowi-peasantowi (in-session);
+peasant agreguje i wystawia jeden spójny stan do huba; subagent nie jest członkiem huba.
 
-Drzewo decyzji „peasant milczy" i katalog przyczyn: w `2026-06-05-traktor-merge-HANDOFF.md`
-sekcja 4. Subagent raportuje rodzicowi-peasantowi (in-session); peasant agreguje i wystawia
-jeden spójny stan do huba; subagent nie jest członkiem huba.
+## Wygaszenie starych skilli  (WYKONANE)
 
-## Wygaszenie starych skilli
-
-Po scaleniu i weryfikacji: usunąć `skills/parallel-work/` i `skills/multi-agent-hub/`
-(katalogi + symlinki w `~/.claude/skills/`), zaktualizować README + demo na jeden skill `traktor`.
+Usunięte `skills/parallel-work/` i `skills/multi-agent-hub/` (scalone w `skills/traktor/`).
+README przepisany na jeden skill. Symlink w `~/.claude/skills/` → jeden (`traktor`); przełączenie
+symlinków następuje po merdżu do default brancha (gdy `skills/traktor/` istnieje w głównym katalogu).
+Demo (`docs/system-demo*.html`) — bez zmian (0 wzmianek nazw skilli; aktualizacja treści demo to
+osobne zadanie dla agenta od demo).
 
 ## Co zachowujemy bez zmian (twarde wymagania kontraktu)
 
