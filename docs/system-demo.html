@@ -220,6 +220,36 @@
   .tagpill{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.4px;
     padding:3px 9px;border-radius:999px;border:1px solid var(--line);
     background:var(--panel2);color:var(--dim)}
+  .tagpill.later{border-style:dashed;color:var(--faint)}
+  /* the one orchestrated reveal: "what it's actually built from" */
+  .revealLead{color:var(--dim);font-size:14px;margin:0 0 16px}
+  .revealBtn{background:var(--brain);color:#04201d;border:0;font-weight:700;font-size:14.5px;
+    padding:11px 22px;border-radius:999px;cursor:pointer;transition:.18s ease;
+    box-shadow:0 6px 24px rgba(43,182,166,.25)}
+  .revealBtn:hover{transform:translateY(-1px);box-shadow:0 9px 30px rgba(43,182,166,.34)}
+  .built{display:none;margin-top:20px}
+  .built.on{display:block}
+  .pipe{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;align-items:stretch;gap:10px;margin:0 0 14px}
+  .built.on .stage,.built.on .chev{animation:rise .5s ease both}
+  .built.on .stage:nth-child(1){animation-delay:0ms}
+  .built.on .chev:nth-child(2){animation-delay:90ms}
+  .built.on .stage:nth-child(3){animation-delay:130ms}
+  .built.on .chev:nth-child(4){animation-delay:220ms}
+  .built.on .stage:nth-child(5){animation-delay:260ms}
+  .stage{border:1px solid var(--line);border-top:2px solid var(--stcol,var(--brain));
+    border-radius:12px;padding:14px 15px;background:var(--panel2)}
+  .stage .sk{font-size:10.5px;text-transform:uppercase;letter-spacing:.6px;color:var(--faint);margin-bottom:5px}
+  .stage .sh{font-weight:700;font-size:14px;margin-bottom:5px}
+  .stage .sd{color:var(--dim);font-size:12.5px;line-height:1.45}
+  .chev{display:flex;align-items:center;justify-content:center;color:var(--faint);font-size:22px}
+  @media(max-width:720px){
+    .pipe{grid-template-columns:1fr;gap:6px}
+    .chev{transform:rotate(90deg);padding:2px 0}
+  }
+  @media(prefers-reduced-motion:reduce){
+    .built.on .stage,.built.on .chev{animation:none!important;opacity:1!important;transform:none!important}
+    .scene{animation:none}
+  }
 </style>
 </head>
 <body>
@@ -543,6 +573,24 @@
     </div>
   </div>
 
+  <div class="panel" id="built">
+    <h3 style="margin-top:0">What it's actually built from</h3>
+    <p class="revealLead">No magic, no database. Three swappable parts over plain text in Git.</p>
+    <button class="revealBtn" id="buildBtn" onclick="buildBrain()">Let's build the Brain &rarr;</button>
+    <div class="built" id="builtBody">
+      <div class="pipe">
+        <div class="stage" style="--stcol:var(--brain)"><div class="sk">The truth</div><div class="sh">.md in Git</div><div class="sd">Plain Markdown files, versioned in Git. Readable by anything; diffed and reviewed like code. No proprietary store.</div></div>
+        <div class="chev" aria-hidden="true">→</div>
+        <div class="stage" style="--stcol:var(--brain)"><div class="sk">The lens</div><div class="sh">Obsidian — a lens, never a lock-in</div><div class="sd">A friendly app over that folder: links, backlinks, graph, search. Pull the plug and it's still just <code>.md</code> in Git.</div></div>
+        <div class="chev" aria-hidden="true">→</div>
+        <div class="stage" style="--stcol:var(--peasant)"><div class="sk">The hands</div><div class="sh">AI reads in CI, writes as PRs</div><div class="sd">Agents load the relevant notes to ground their work, and write back by opening a pull request — knowledge changes reviewed like code.</div></div>
+      </div>
+      <p class="note" style="margin-top:4px">Optional power tools layer on top — none of them the source of truth:
+        <span class="tagpill">Smart Connections</span> <span class="tagpill">Dataview</span> <span class="tagpill">Templater / Bases</span> <span class="tagpill">Obsidian MCP (live sessions)</span>.
+        Every layer is a small, well-understood, swappable tool — assembling proven parts, not inventing a substrate.</p>
+    </div>
+  </div>
+
   <div class="panel">
     <h3 style="margin-top:0">Knowledge in → product out</h3>
     <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Once the Brain holds it, we don't just store it — we <b>use</b> it. Every input becomes fuel for the next thing we ship.</p>
@@ -607,6 +655,12 @@ function show(id){
 function setMode(m){
   document.querySelectorAll('.toggle button').forEach(b=>b.classList.toggle('on',b.dataset.mode===m));
   document.querySelectorAll('.modePanel').forEach(p=>p.classList.toggle('on',p.dataset.mode===m));
+}
+function buildBrain(){
+  const body=document.getElementById('builtBody');
+  const btn=document.getElementById('buildBtn');
+  const open=body.classList.toggle('on');
+  btn.innerHTML=open?'Hide how it’s built ↑':'Let’s build the Brain →';
 }
 setMode('manual');
 show('start');
