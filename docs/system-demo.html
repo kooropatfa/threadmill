@@ -208,6 +208,18 @@
   .closer{margin:18px 0 0;padding:16px 18px;border-left:3px solid var(--brain);
     background:rgba(232,121,196,.07);border-radius:0 10px 10px 0;
     font-size:15px;line-height:1.6;color:var(--ink);font-weight:500}
+  /* dual-audience gloss: plain word stays visible, the precise detail is a hover/focus tooltip */
+  .gloss{border-bottom:1px dotted var(--faint);cursor:help;position:relative;outline:none}
+  .gloss::after{content:attr(data-tip);position:absolute;left:0;bottom:140%;
+    width:max-content;max-width:min(260px,72vw);background:#0b0e13;border:1px solid var(--brain);
+    border-radius:8px;padding:8px 10px;font-size:12px;font-weight:400;font-style:normal;
+    line-height:1.45;color:var(--dim);box-shadow:0 6px 22px rgba(0,0,0,.45);
+    opacity:0;pointer-events:none;transform:translateY(4px);transition:.16s ease;z-index:30}
+  .gloss:hover::after,.gloss:focus-visible::after,.gloss:focus-within::after{opacity:1;transform:none}
+  /* muted label chip for optional/deferred items — distinct from the mono .pill code-chip */
+  .tagpill{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.4px;
+    padding:3px 9px;border-radius:999px;border:1px solid var(--line);
+    background:var(--panel2);color:var(--dim)}
 </style>
 </head>
 <body>
@@ -518,7 +530,7 @@
     <div class="brainmap">
       <div class="center">
         <div class="big"><span class="dot"></span> THE BRAIN</div>
-        <div class="role">One dedicated repository of plain Markdown — its own Obsidian vault on GitHub. The single place that holds the truth of the project across every angle. Code repos mount it read-only; knowledge changes arrive as pull requests against the Brain itself.</div>
+        <div class="role">One dedicated repository of plain Markdown — its own <span class="gloss" tabindex="0" data-tip="A free desktop/mobile app that opens a folder of Markdown as a friendly, linked, searchable 'vault'. Just a lens — pull the plug and it's still plain .md in Git.">Obsidian vault</span> on GitHub. The single place that holds the truth of the project across every angle. Code repos mount it <span class="gloss" tabindex="0" data-tip="A git submodule pinned to a commit: the product builds against a known, stable snapshot of company knowledge.">read-only</span>; knowledge changes arrive as <span class="gloss" tabindex="0" data-tip="A proposed change anyone can review before it's accepted — so the knowledge is diffed, discussed, and reversible, like code.">pull requests</span> against the Brain itself.</div>
       </div>
       <div class="loop">↑ organized by dimension — these five are a starting set, not a fixed list (add legal, ops, growth… when a real need appears) ↑</div>
       <div class="feeds">
@@ -546,11 +558,11 @@
     <h3 style="margin-top:0">How a conversation becomes shipped software</h3>
     <div class="flow">
       <div class="step"><div class="n" style="color:var(--brain)">1</div><div class="b"><b>It lands in the inbox — from wherever it came</b><span>Calls and brainstorms are auto-transcribed; but the Brain is fed just as much by Slack, email, documents, issues and customer chats. Each capture drops into the Brain's inbox by itself, so nothing said has to be remembered by hand.</span></div></div>
-      <div class="step"><div class="n" style="color:var(--brain)">2</div><div class="b"><b>An assistant distils it into the Brain</b><span>An automation fires on the new capture and runs Claude headless: it classifies the capture by dimension, distils it into a clean decision / spec note, files it, adds cross-links, opens a pull request and creates follow-up issues. A dimension steward reviews and merges. The PR and its issues are the notification — nobody has to watch a folder.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--brain)">2</div><div class="b"><b>An assistant distils it into the Brain</b><span>An automation fires on the new capture and runs Claude <span class="gloss" tabindex="0" data-tip="No window, no chat — Claude runs as a script in CI, edits the files, and opens the PR by itself.">headless</span>: it classifies the capture by dimension, distils it into a clean decision / spec note, files it, adds cross-links, opens a pull request and creates follow-up issues. A dimension steward reviews and merges. The PR and its issues are the notification — nobody has to watch a folder.</span></div></div>
       <div class="step"><div class="n" style="color:var(--brain)">3</div><div class="b"><b>The Brain shapes the plan</b><span>That knowledge feeds a feature spec and a roadmap entry, then a clean, splittable plan.</span></div></div>
       <div class="step"><div class="n" style="color:var(--brain)">4</div><div class="b"><b>The plan becomes tickets you can see</b><span>The plan is turned into real, trackable work items — GitHub issues, one per piece — so a human can watch the whole thing in the open: what's planned, what's in progress, what's done. Nothing happens in a black box.</span></div></div>
       <div class="step"><div class="n" style="color:var(--brain)">5</div><div class="b"><b>The Traktor builds it — in the open</b><span>Parallel workers pick up the tickets, each grounded in the same Brain, and open a pull request for their piece. Every change is visible, reviewable, attributable — not a mystery dump of code.</span></div></div>
-      <div class="step"><div class="n" style="color:var(--traktor)">6</div><div class="b"><b>Automated all the way to staging — then a human says "go live"</b><span>Everything up to pre-production can be fully automated: build passes its tests, matches the spec, even merges itself — fine. But the last hop, staging → <b>production</b>, is a two-key gate: a technical owner turns one key (is it correct and safe?), a business owner turns the other (do we want this live now?). Not because the AI is weak — because we don't yet trust any model enough to deploy to production unattended. That's heading toward more autonomy over time; for now, keeping a human on the production gate is simply safer.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--traktor)">6</div><div class="b"><b>Automated all the way to staging — then a human says "go live"</b><span>Everything up to pre-production can be fully automated: build passes its tests, matches the spec, even merges itself — fine. But the last hop, staging → <b>production</b>, is a <span class="gloss" tabindex="0" data-tip="Two people must both approve: the technical owner (is it correct and safe?) and the business owner (do we want this live now?). Neither alone can ship it.">two-key</span> gate: a technical owner turns one key (is it correct and safe?), a business owner turns the other (do we want this live now?). Not because the AI is weak — because we don't yet trust any model enough to deploy to production unattended. That's heading toward more autonomy over time; for now, keeping a human on the production gate is simply safer.</span></div></div>
     </div>
     <p class="note">Two things we won't skip: the work is always <b>visible</b> (tickets + pull requests, never a black box), and the final push to <b>production</b> stays a human call — two keys, technical and business. Automate hard up to staging; keep a human on the last gate.</p>
   </div>

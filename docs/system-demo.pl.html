@@ -208,6 +208,18 @@
   .closer{margin:18px 0 0;padding:16px 18px;border-left:3px solid var(--brain);
     background:rgba(232,121,196,.07);border-radius:0 10px 10px 0;
     font-size:15px;line-height:1.6;color:var(--ink);font-weight:500}
+  /* dual-audience gloss: plain word stays visible, the precise detail is a hover/focus tooltip */
+  .gloss{border-bottom:1px dotted var(--faint);cursor:help;position:relative;outline:none}
+  .gloss::after{content:attr(data-tip);position:absolute;left:0;bottom:140%;
+    width:max-content;max-width:min(260px,72vw);background:#0b0e13;border:1px solid var(--brain);
+    border-radius:8px;padding:8px 10px;font-size:12px;font-weight:400;font-style:normal;
+    line-height:1.45;color:var(--dim);box-shadow:0 6px 22px rgba(0,0,0,.45);
+    opacity:0;pointer-events:none;transform:translateY(4px);transition:.16s ease;z-index:30}
+  .gloss:hover::after,.gloss:focus-visible::after,.gloss:focus-within::after{opacity:1;transform:none}
+  /* muted label chip for optional/deferred items — distinct from the mono .pill code-chip */
+  .tagpill{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.4px;
+    padding:3px 9px;border-radius:999px;border:1px solid var(--line);
+    background:var(--panel2);color:var(--dim)}
 </style>
 </head>
 <body>
@@ -518,7 +530,7 @@
     <div class="brainmap">
       <div class="center">
         <div class="big"><span class="dot"></span> THE BRAIN</div>
-        <div class="role">Jedno dedykowane repozytorium zwykłego Markdownu — własny vault Obsidiana na GitHubie. Jedyne miejsce, które trzyma prawdę o projekcie ze wszystkich stron. Repozytoria z kodem montują go tylko do odczytu; zmiany wiedzy przychodzą jako pull requesty przeciwko samemu Brainowi.</div>
+        <div class="role">Jedno dedykowane repozytorium zwykłego Markdownu — własny <span class="gloss" tabindex="0" data-tip="Darmowa aplikacja (desktop/mobile), która otwiera folder Markdownu jako przyjazny, połączony, przeszukiwalny 'vault'. To tylko soczewka — wyłącz ją i nadal jest to zwykły .md w Git.">vault Obsidiana</span> na GitHubie. Jedyne miejsce, które trzyma prawdę o projekcie ze wszystkich stron. Repozytoria z kodem montują go <span class="gloss" tabindex="0" data-tip="Submoduł gita przypięty do commita: produkt buduje się względem znanego, stabilnego zrzutu wiedzy firmy.">tylko do odczytu</span>; zmiany wiedzy przychodzą jako <span class="gloss" tabindex="0" data-tip="Proponowana zmiana, którą każdy może przejrzeć, zanim zostanie przyjęta — wiedza jest diffowana, omawiana i odwracalna, jak kod.">pull requesty</span> przeciwko samemu Brainowi.</div>
       </div>
       <div class="loop">↑ uporządkowany według wymiarów — te pięć to zestaw startowy, nie sztywna lista (dodaj legal, ops, growth… gdy pojawi się realna potrzeba) ↑</div>
       <div class="feeds">
@@ -546,11 +558,11 @@
     <h3 style="margin-top:0">Jak rozmowa staje się wdrożonym oprogramowaniem</h3>
     <div class="flow">
       <div class="step"><div class="n" style="color:var(--brain)">1</div><div class="b"><b>Ląduje w skrzynce — skądkolwiek przyszło</b><span>Rozmowy i burze mózgów są automatycznie transkrybowane; ale Brain jest karmiony tak samo przez Slacka, e-maile, dokumenty, issue i czaty z klientami. Każdy wsad sam wpada do skrzynki Brainu, więc nic z tego, co powiedziane, nie musi być pamiętane ręcznie.</span></div></div>
-      <div class="step"><div class="n" style="color:var(--brain)">2</div><div class="b"><b>Asystent destyluje to do Brainu</b><span>Automatyzacja odpala się na nowym wsadzie i uruchamia Claude'a w trybie headless: klasyfikuje wsad według wymiaru, destyluje go w czystą notatkę decyzji / specyfikacji, odkłada ją, dodaje powiązania, otwiera pull request i tworzy zadania follow-up. Steward wymiaru przegląda i merge'uje. PR i jego zadania są powiadomieniem — nikt nie musi pilnować folderu.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--brain)">2</div><div class="b"><b>Asystent destyluje to do Brainu</b><span>Automatyzacja odpala się na nowym wsadzie i uruchamia Claude'a w trybie <span class="gloss" tabindex="0" data-tip="Bez okna, bez czatu — Claude działa jak skrypt w CI, edytuje pliki i sam otwiera PR.">headless</span>: klasyfikuje wsad według wymiaru, destyluje go w czystą notatkę decyzji / specyfikacji, odkłada ją, dodaje powiązania, otwiera pull request i tworzy zadania follow-up. Steward wymiaru przegląda i merge'uje. PR i jego zadania są powiadomieniem — nikt nie musi pilnować folderu.</span></div></div>
       <div class="step"><div class="n" style="color:var(--brain)">3</div><div class="b"><b>Brain kształtuje plan</b><span>Ta wiedza zasila specyfikację funkcji i wpis w roadmapie, a potem czysty, dzielący się plan.</span></div></div>
       <div class="step"><div class="n" style="color:var(--brain)">4</div><div class="b"><b>Plan staje się widocznymi tiketami</b><span>Plan zamienia się w realne, śledzalne pozycje pracy — issue na GitHubie, po jednym na kawałek — żeby człowiek mógł obserwować całość na widoku: co zaplanowane, co w toku, co gotowe. Nic nie dzieje się w czarnej skrzynce.</span></div></div>
       <div class="step"><div class="n" style="color:var(--brain)">5</div><div class="b"><b>Traktor buduje to — na widoku</b><span>Równolegli robotnicy podejmują tikety, każdy ugruntowany w tym samym Brainie, i otwierają pull request na swój kawałek. Każda zmiana jest widoczna, do przejrzenia, przypisana — nie tajemniczy zrzut kodu.</span></div></div>
-      <div class="step"><div class="n" style="color:var(--traktor)">6</div><div class="b"><b>Zautomatyzowane aż do staginga — potem człowiek mówi „na produkcję"</b><span>Wszystko aż do przedprodukcji może być w pełni zautomatyzowane: build przechodzi testy, zgadza się ze specyfikacją, nawet sam się merge'uje — w porządku. Ale ostatni skok, staging → <b>produkcja</b>, to bramka na dwa klucze: techniczny właściciel przekręca jeden (czy jest poprawne i bezpieczne?), biznesowy właściciel drugi (czy chcemy to teraz na żywo?). Nie dlatego, że AI jest słabe — bo nie ufamy jeszcze żadnemu modelowi na tyle, by wdrażał na produkcję bez nadzoru. To zmierza ku coraz większej autonomii z czasem; na razie człowiek na bramce produkcyjnej jest po prostu bezpieczniejszy.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--traktor)">6</div><div class="b"><b>Zautomatyzowane aż do staginga — potem człowiek mówi „na produkcję"</b><span>Wszystko aż do przedprodukcji może być w pełni zautomatyzowane: build przechodzi testy, zgadza się ze specyfikacją, nawet sam się merge'uje — w porządku. Ale ostatni skok, staging → <b>produkcja</b>, to bramka na <span class="gloss" tabindex="0" data-tip="Dwie osoby muszą zatwierdzić: techniczny właściciel (czy poprawne i bezpieczne?) i biznesowy właściciel (czy chcemy to teraz na żywo?). Żadna z nich sama tego nie wypuści.">dwa klucze</span>: techniczny właściciel przekręca jeden (czy jest poprawne i bezpieczne?), biznesowy właściciel drugi (czy chcemy to teraz na żywo?). Nie dlatego, że AI jest słabe — bo nie ufamy jeszcze żadnemu modelowi na tyle, by wdrażał na produkcję bez nadzoru. To zmierza ku coraz większej autonomii z czasem; na razie człowiek na bramce produkcyjnej jest po prostu bezpieczniejszy.</span></div></div>
     </div>
     <p class="note">Dwóch rzeczy nie pomijamy: praca jest zawsze <b>widoczna</b> (tikety + pull requesty, nigdy czarna skrzynka), a ostatnie wypchnięcie na <b>produkcję</b> pozostaje decyzją człowieka — dwa klucze, techniczny i biznesowy. Automatyzuj na maksa aż do staginga; trzymaj człowieka na ostatniej bramce.</p>
   </div>
