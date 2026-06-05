@@ -9,7 +9,7 @@ detects + recovers from deadlocks and dead-held locks.
 **Invariant (the foundation of section 4):** only the **Traktor** does cross-agent reasoning and the
 irreversible acts (breaking a cycle, taking over a lock). Peasants only (a) write their own
 `blocked_on`/`beacon` truthfully and (b) **flag** suspicions. One writer per irreversible act, plus
-re-validation against fresh `<remote>/main` inside the `hub-write.sh` flock right before committing →
+re-validation against fresh `<remote>/main` inside the hub-write.mjs write-lock right before committing →
 deterministic and corruption-safe even though every reader may see slightly-stale committed state.
 
 ---
@@ -55,7 +55,7 @@ Before any feature work or any response to the user:
 3. **Triage incoming** in one pass: threads where `addressed_to: <your-id>` AND `status: open` →
    respond; `addressed_to: broadcast` AND open AND not yours → decide if in scope (your `owns`/`scope`);
    threads you opened with no reply >10 min → consider re-broadcasting (escalation ladder).
-4. **Update your status** if anything material changed (via `bin/hub-write.sh`).
+4. **Update your status** if anything material changed (via `bin/hub-write.mjs`).
 5. **Proceed with feature work.** When you need help, jump to "Asking another agent."
 
 ---
@@ -94,7 +94,7 @@ scope — try @<other-id> because …". Don't edit prior messages or rewrite fro
 
 ## Asking another agent
 
-**You know who:** read their `agents/<id>.json` (alive, topic in scope), then via `bin/hub-write.sh`
+**You know who:** read their `agents/<id>.json` (alive, topic in scope), then via `bin/hub-write.mjs`
 in one atomic commit: create `threads/<ts>-<you>-asks-<them>-<topic>.md` (`addressed_to: <them>`,
 `status: open`); update your agent file (append the thread to `open_threads`, set
 `status: waiting_for_agent`, `blocked_on: {type:"agent", ref:"<thread-id>"}`, **and `blocked_since:
@@ -116,19 +116,22 @@ poll the user; record the resolution in the file even if the answer comes via ch
 
 ---
 
-## Writing to the hub — `bin/hub-write.sh`
+## Writing to the hub — `bin/hub-write.mjs`
 
-All hub writes go through this helper. The only race in the design is two agents pushing to the
-default branch at the same millisecond; the helper closes it. It: acquires `flock` on
-`.agents-hub/.write-lock`; `git fetch <remote> <base> && git reset --hard <remote>/<base>` in `_hub`
-(so `_hub` is always exactly the default branch); runs your edits (callback / `--stage`); `git add`
-only the paths you touched (never `-A`); commits with the Claude co-author trailer; pushes, and on a
-non-fast-forward `fetch && rebase && push` with up to 5 backoff retries; releases the flock. Reading
-in `_hub` directly is fine; **all writing must go through the helper.** Modes the helper exposes:
-`--stage <paths> --edit-script <file>` (general), `--beacon` (fold the local `.agent-beacon.local.json`
-into your `agents/<id>.json`), `--acquire-lock <name> --reason <text>`, `--release-lock <name>`,
+All hub writes go through this helper (run it with `node bin/hub-write.mjs …`; it ships as a portable
+Node script so it works on macOS, Linux, and Windows). The only race in the design is two agents
+pushing to the default branch at the same millisecond; the helper closes it. It: acquires a **cross-OS
+write-lock** (an atomic `mkdir` of `.agents-hub/.write-lock`, with a stale-lock TTL and exit/signal
+cleanup so a failure mid-section can't orphan it — no `flock` dependency); `git fetch <remote> <base>
+&& git reset --hard <remote>/<base>` in `_hub` (so `_hub` is always exactly the default branch); runs
+your edits; `git add` only the paths you touched (never `-A`); commits with the Claude co-author
+trailer; pushes, and on a non-fast-forward `fetch && rebase && push` with up to 5 backoff retries;
+releases the lock. Reading in `_hub` directly is fine; **all writing must go through the helper.** Modes:
+`--stage "<p1,p2>" --edit-cmd "<shell>" --message "<msg>"` (general — `<shell>` runs in `_hub` and
+mutates the named paths), `--beacon` (fold the local `.agent-beacon.local.json` into your
+`agents/<id>.json`), `--acquire-lock <name> --reason <text>`, `--release-lock <name>`,
 `--reclaim-lock <name> --dead-holder <id>` (Traktor-only takeover, see Lock recovery below). The
-helper's reference implementation is in `bin/` (this skill ships a real one — see SKILL.md Part B).
+real implementation is in `bin/hub-write.mjs`.
 
 ---
 
@@ -136,7 +139,7 @@ helper's reference implementation is in `bin/` (this skill ships a real one — 
 
 When the project uses ONE shared database (or any globally-serialized resource), guard it:
 
-1. **Acquire** before any DDL: `bin/hub-write.sh --acquire-lock migration --reason "m3 adds <table>"`.
+1. **Acquire** before any DDL: `node bin/hub-write.mjs --acquire-lock migration --reason "m3 adds <table>"`.
    This writes `locks/migration.lock.json` (schema in `field-yml-schema.md`) with you as `holder`,
    `state: held`, a fresh `fence` (returned to you — **record it locally in `.agent-session.md`**),
    `expires = acquired + lock_ttl`, and your `holder_branch`/`holder_last_commit`/`holder_last_heartbeat`/
@@ -151,7 +154,7 @@ When the project uses ONE shared database (or any globally-serialized resource),
    half-applied — needs reconciliation." Otherwise proceed.
 4. **Broadcast** "schema moved" (`threads/<ts>-<you>-asks-broadcast-migration-applied.md`) so others
    pull the latest schema before their next session.
-5. **Release immediately** after apply + broadcast: `bin/hub-write.sh --release-lock migration`.
+5. **Release immediately** after apply + broadcast: `node bin/hub-write.mjs --release-lock migration`.
 
 **Rule of thumb:** hold the lock for minutes, not hours — it covers create→apply→push only. Do schema
 *thinking* before grabbing it.
@@ -205,12 +208,12 @@ the sole observer, but a peasant may independently *flag* a cycle):
 2. **Tie-break — highest `id` lexicographically.**
 
 Both keys are functions of the cycle membership only → identical for any observer. The irreversible
-act is still gated through the single Traktor writer inside the flock, which re-reads fresh
+act is still gated through the single Traktor writer inside the write-lock, which re-reads fresh
 `<remote>/<base>` before acting — so a stale flag can never cause a wrong break.
 
 ### Break (Traktor-only, `deadlock_policy: auto-break`)
 
-1. **Re-validate inside the flock.** `hub-write.sh` resets `_hub` to fresh `<remote>/<base>`; re-run
+1. **Re-validate inside the write-lock.** `hub-write.mjs` resets `_hub` to fresh `<remote>/<base>`; re-run
    `detect_cycle`. Cycle gone (someone replied) → abort, commit nothing.
 2. **Don't delete the victim's `blocked_on`** (you never edit another agent's file). Instead append a
    Traktor message to the victim's **blocking thread** (an orchestration write, the same allowance the
@@ -294,14 +297,14 @@ is NOT declared dead until that time — the "a migration can take a while" guar
 default 5m) to pass since `suspect` was first recorded.
 
 Both detect; **only the Traktor acts.** A claimant that probes SUSPECT/DEAD: marks `state: suspect`
-(idempotent — re-validates the holder still looks dead inside the flock), notifies the Traktor
+(idempotent — re-validates the holder still looks dead inside the write-lock), notifies the Traktor
 (thread `addressed_to: traktor` or a `human-escalations`-style note), and goes to work on something
 else. It does NOT seize the lock (the one exception is the TTL backstop below).
 
 ### Safe takeover (Traktor-only, one atomic hub-write)
 
-`bin/hub-write.sh --reclaim-lock <name> --dead-holder <id>` runs an edit-script that, after the helper
-resets `_hub` to fresh `<remote>/<base>`:
+`node bin/hub-write.mjs --reclaim-lock <name> --dead-holder <id>` does the following, after the helper
+acquires the write-lock and resets `_hub` to fresh `<remote>/<base>`:
 
 1. **Re-probe on the freshest state.** Holder revived (heartbeat moved / branch committed / beacon
    advanced) or already released → ABORT, restore `state: held` (or leave released), commit a
@@ -317,7 +320,7 @@ resets `_hub` to fresh `<remote>/<base>`:
    `beacon_frozen_since`, `expected_done_by`), `fence_old`/`fence_new`, `outcome`.
 4. `PushNotification` to the user — a holder dying mid-migration may have left a half-applied schema.
 
-Doing the re-probe-and-rewrite inside the one flock prevents the revive-mid-reclaim race. Two
+Doing the re-probe-and-rewrite inside the one write-lock prevents the revive-mid-reclaim race. Two
 observers can't both take over: the second's edit-script re-reads fresh state, sees a higher `fence` /
 `state: taken_over`, and aborts.
 
@@ -337,12 +340,12 @@ observers can't both take over: the second's edit-script re-reads fresh state, s
 ## Roadmap checklist (`checklist.md`)
 
 Lightweight progress tracking: one `## M<n> — <title>` section per milestone, `- [x]`/`- [ ]` items,
-each agent owns its own section, edits via `bin/hub-write.sh`. This is the file the human checks for
+each agent owns its own section, edits via `bin/hub-write.mjs`. This is the file the human checks for
 "where are we." Keep entries terse.
 
-## Bootstrap (`bin/bootstrap-agents.sh`)
+## Bootstrap (`bin/bootstrap-agents.mjs`)
 
 Reads hub-ready milestone documents (the "For planners" shape in `SKILL.md`) from the build-plan
 location and prefills `agents/*.json` (`id`, `scope`, `owns`, `depends_on`, `done_when`) so a peasant
 started against the roadmap has everything from the moment it loads. Optional convenience; the Traktor
-can also write the agent files directly via `hub-write.sh`.
+can also write the agent files directly via `hub-write.mjs`.

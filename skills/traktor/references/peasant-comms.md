@@ -56,47 +56,36 @@ The fields and what each is *for*:
   is happening" signal and the clean way to catch livelock (C5): heartbeat fresh + counter not advancing.
 - **`subagents`** — sub-peasant rollup (section below).
 
-#### `bin/beacon-run.sh` — keeping `last_exit_code` honest (defeats the canonical case)
+#### `bin/beacon-run.mjs` — keeping `last_exit_code` honest (defeats the canonical case)
 
 The peasant must never run a bare foreground command and then "reason about whether it worked." It
 runs every shell command through a wrapper that records the exit code and completion **as a side
 effect of the shell**, so the beacon reflects reality even if the model misreads the output.
 
-```bash
-#!/usr/bin/env bash
-# beacon-run.sh "<step label>" -- <command...>
-# Stamps the REAL exit code into the local beacon, refreshes the heartbeat, never blocks on a TTY.
-set -u
-HB=".agent-heartbeat"; BEACON=".agent-beacon.local.json"
-command -v jq >/dev/null 2>&1 || { echo "beacon-run: jq not found in PATH" >&2; exit 127; }  # fail loud, not silent
-label="$1"; shift; [ "${1:-}" = "--" ] && shift
-jq --arg s "$label" --arg t "$(date -u +%FT%TZ)" --arg cmd "$*" \
-   '.step=$s | .last_step_started=$t | .last_exit_code=null | .last_cmd=$cmd' \
-   "$BEACON" > "$BEACON.tmp" && mv "$BEACON.tmp" "$BEACON"
-date -u +%FT%TZ > "$HB"
-timeout "${BEACON_CMD_TIMEOUT:-900}" "$@" </dev/null     # </dev/null: a hidden prompt fails fast, no hang
-code=$?
-jq --argjson c "$code" --arg t "$(date -u +%FT%TZ)" \
-   '.last_exit_code=$c | .progress_counter=((.progress_counter//0)+1) | .last_heartbeat=$t' \
-   "$BEACON" > "$BEACON.tmp" && mv "$BEACON.tmp" "$BEACON"
-date -u +%FT%TZ > "$HB"
-exit $code
-```
+The real wrapper is **`bin/beacon-run.mjs`** — a portable Node script (macOS + Linux + Windows; no
+`jq`, no `timeout`, no bash). Run it as `node bin/beacon-run.mjs "<step label>" -- <command...>`. What
+it does on each call: (1) writes the local beacon mirror with `step`/`last_step_started`/`last_cmd` and
+clears `last_exit_code`; refreshes the heartbeat; (2) spawns the command with **stdin set to `ignore`**
+and a **wall-clock timer** (`BEACON_CMD_TIMEOUT`, default 900s) that `kill`s it (SIGTERM→SIGKILL); (3)
+on close, stamps the **real exit code** (124 on timeout), bumps `progress_counter`, refreshes the
+heartbeat — atomic temp-file + rename so a concurrent reader never sees a half-written beacon.
 
 What this buys, mapped to the catalogue:
-1. **`</dev/null`** turns C3 (waiting on an interactive prompt forever) into an immediate non-zero exit.
-2. **`timeout`** bounds C4 (`tail -f`/dev-server/REPL in foreground) and self-inflicted C11 — the command
-   dies at the cap (exit 124) instead of wedging the session. Legitimate long ops (A1–A4) raise
-   `BEACON_CMD_TIMEOUT` and set `quiet_until` first.
-3. **The exit code is stamped by the shell, not the model.** Even if the model concludes "still running,"
-   the beacon already says `last_exit_code: 1`. The Traktor reads truth → the canonical C1 is defeated.
-4. **Missing `jq` fails loud** (exit 127) instead of silently leaving a stale beacon.
+1. **stdin `ignore`** turns C3 (waiting on an interactive prompt forever) into an immediate EOF/failure
+   instead of a forever-wait.
+2. **the wall-clock timer** bounds C4 (`tail -f`/dev-server/REPL in foreground) and self-inflicted C11 —
+   the command is killed at the cap (exit 124) instead of wedging the session. Legitimate long ops
+   (A1–A4) raise `BEACON_CMD_TIMEOUT` and set `quiet_until` first.
+3. **The exit code is stamped by the wrapper, not the model.** Even if the model concludes "still
+   running," the beacon already says `last_exit_code: 1`. The Traktor reads truth → the canonical C1
+   is defeated.
+4. **Pure Node** — no external tool to be missing; it runs wherever Claude Code runs.
 
 SKILL.md rule the peasant follows: *"Run every shell command through
-`bin/beacon-run.sh "<what this step is>" -- <cmd>`. Never run a long-running or interactive command in
+`node bin/beacon-run.mjs "<what this step is>" -- <cmd>`. Never run a long-running or interactive command in
 the foreground; for a server/watcher use a background task, never a bare foreground call. Before any
 op you expect to exceed ~3 min, set `quiet_until` + `expected_done_by` and raise `BEACON_CMD_TIMEOUT`."*
-On a material transition, fold the local mirror into the hub: `bin/hub-write.sh --beacon`.
+On a material transition, fold the local mirror into the hub: `node bin/hub-write.mjs --beacon`.
 
 ### 3. Attention ("I need the user") — instant, event-driven
 
@@ -132,9 +121,9 @@ outside, the beacon is missing a field.** Four categories. Each maps to a decisi
 - **C2** command succeeded but the model "thinks" forever about unexpected/empty output (`last_exit_code
   == 0`, `step` frozen, no commit).
 - **C3** waiting on interactive input that will never come (pager, `y/n`, password, `rebase -i`, ssh
-  host-key) — `beacon-run.sh </dev/null` turns this into an immediate fail.
+  host-key) — `beacon-run.mjs`'s stdin-`ignore` turns this into an immediate fail.
 - **C4** a command that never terminates by design (`tail -f`, dev server, `watch`, REPL in foreground)
-  — bounded by `beacon-run.sh timeout`.
+  — bounded by `beacon-run.mjs timeout`.
 - **C5** retry-loop / livelock (re-running a failing command expecting a different result) — heartbeat
   fresh, `last_tool` cycling, **`progress_counter` not advancing**, no `quiet_until`.
 - **C6** context exhaustion / compaction stall.
@@ -185,10 +174,10 @@ R3  beacon.last_exit_code != 0 (and != null)  AND  last_commit_age > T_step_susp
     -> C1. NUDGE NOW with evidence: "Your last command `<last_cmd>` exited <code> at
        <last_step_started>. Did you handle that failure? If you're waiting on its result, it already
        returned non-zero." STOP.
-    GUARD (adversarial review): R3 fires only when the non-zero is the LATEST stamp. beacon-run.sh sets
+    GUARD (adversarial review): R3 fires only when the non-zero is the LATEST stamp. beacon-run.mjs sets
     last_exit_code=null at the start of every new step, so a non-zero persists ONLY if the agent has not
     started a next command — exactly the C1 condition. A stale non-zero from an already-handled earlier
-    step cannot trip R3 because the next beacon-run.sh call nulled it.
+    step cannot trip R3 because the next beacon-run.mjs call nulled it.
 
 R4  hb > T_liveness  AND  quiet_until not in future
     - many peasants stale at the same timestamp -> D2 (machine slept). Escalate machine-level, do NOT
@@ -242,7 +231,7 @@ A sub-peasant is a `Task`/subagent **inside** a peasant's session: not a hub mem
 `agents/<id>.json`. The parent peasant is the **sole** representative of everything under it.
 
 **Sub-peasant → parent (in-session, structured):** each gets a slot id (`s1`, `s2`…); the parent
-instructs it (in its brief) to run commands through the same `beacon-run.sh` pattern writing to
+instructs it (in its brief) to run commands through the same `beacon-run.mjs` pattern writing to
 `.agent-beacon.s<n>.json`, and to return a terminal line `result: ok|failed|blocked|need-parent`.
 Because subagents return their result to the parent's context anyway, the parent always learns the
 outcome; the per-slot beacon file is what gives the parent (and via rollup, the Traktor) liveness

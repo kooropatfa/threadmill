@@ -67,7 +67,7 @@ multi_agent:
     T_liveness: 10m                      # 3 missed ~3-min beats → presumed not-alive
     T_block_window: 10m                  # a legitimate block older than this → escalate the thread/lock (not the peasant)
     T_nudge_grace: 5m                    # after a nudge, wait this long for movement before escalating
-  beacon_cmd_timeout: 900s               # default wall-clock cap on one foreground command (bin/beacon-run.sh)
+  beacon_cmd_timeout: 900s               # default wall-clock cap on one foreground command (bin/beacon-run.mjs)
 
 # ── quirks: non-obvious gotchas discovered during a session, recorded so the next
 #    session handles them without rediscovery. Free-form keyed notes. ──
@@ -170,9 +170,9 @@ Field meanings (the ones that matter for coordination):
 - **`owns`** — glob patterns; other agents read this to figure out who to ask, and the Traktor reads it for `owns`-collision checks in self-remediation. Be generous but honest.
 - **`depends_on`** — agent ids whose `done` is required before this one starts; used to compute waves.
 - **`blocked_on`** — `null` or `{ "type": "agent"|"lock"|"human", "ref": "<thread-id>|<lock-name>|<escalation-id>" }`.
-- **`blocked_since`** — UTC ISO of the moment `blocked_on` was set. Written in the **same** `hub-write.sh` commit as `blocked_on`, cleared to `null` together with it. This is the deterministic key for deadlock victim selection (`hub-protocol.md` → Deadlock) — never an observation-time clock.
+- **`blocked_since`** — UTC ISO of the moment `blocked_on` was set. Written in the **same** `hub-write.mjs` commit as `blocked_on`, cleared to `null` together with it. This is the deterministic key for deadlock victim selection (`hub-protocol.md` → Deadlock) — never an observation-time clock.
 - **`last_heartbeat`** — updated locally (the `.agent-heartbeat` file) every ~3 min; the JSON field is committed only when something else changes too, so on `main` it may lag 5–15 min. Other agents trust `last_commit_on_branch` (via `git log -1 <branch>`) more than this for liveness.
-- **`beacon`** — the structured progress clock. Full semantics in `peasant-comms.md`; the deciding facts: it lives **inside this file** (one writer, one atomic write), is updated locally every step and committed only on a **material** phase/step transition (entering/leaving a build, finishing a sub-task, a non-zero exit, opening/closing a thread), and its `last_exit_code` is stamped by `bin/beacon-run.sh` as a shell side-effect so it stays honest even if the model misreads a command's output.
+- **`beacon`** — the structured progress clock. Full semantics in `peasant-comms.md`; the deciding facts: it lives **inside this file** (one writer, one atomic write), is updated locally every step and committed only on a **material** phase/step transition (entering/leaving a build, finishing a sub-task, a non-zero exit, opening/closing a thread), and its `last_exit_code` is stamped by `bin/beacon-run.mjs` as a shell side-effect so it stays honest even if the model misreads a command's output.
 
 `beacon` enum and ranges: `phase ∈ {booting, planning, implementing, testing, building, installing,
 ci-wait, reviewing, subagents, committing, blocked, done}`; `step` free-text ≤120 chars;
@@ -185,7 +185,7 @@ unless `phase == subagents` (rollup shape in `peasant-comms.md` → A4).
 
 ## Lock file — `locks/<resource>.lock.json` (e.g. `migration`)
 
-Held by one agent at a time, acquired/released through `bin/hub-write.sh`. Existing fields
+Held by one agent at a time, acquired/released through `bin/hub-write.mjs`. Existing fields
 (`holder/reason/acquired/expires`) plus the section-4 additions for liveness-based recovery and
 corruption-safe takeover (`hub-protocol.md` → Lock recovery):
 

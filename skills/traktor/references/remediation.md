@@ -15,7 +15,7 @@ a flaky check. On any of these, walk the decision below in order.
 
 A workflow flaw is the agent's own *way of working* failing, not the product. Examples:
 - ran an interactive command in the foreground (hung on a prompt — catalogue C3);
-- skipped `bin/beacon-run.sh` and so didn't notice a command failed (C1);
+- skipped `bin/beacon-run.mjs` and so didn't notice a command failed (C1);
 - blocked on a thread while holding a lock (a deadlock contributor — `hub-protocol.md` 4a prevention);
 - forgot `quiet_until` before a long build (caused a false dead-peasant alarm);
 - skipped the fence re-check before DDL (4b);
@@ -161,7 +161,7 @@ When the Traktor sees a **repeated** pattern across peasants (e.g. three differe
 the same cause — say all three ran an interactive command in the foreground, catalogue C3), it treats
 that as a flaw in the **brief it issues to peasants**, not three isolated incidents. It:
 1. fixes the brief for the next wave (e.g. adds "never run interactive commands in the foreground; use
-   `beacon-run.sh`" to the launch instructions);
+   `beacon-run.mjs`" to the launch instructions);
 2. logs a `self-improvement` escalation;
 3. if the lesson is durable, opens a Brain PR so the knowledge outlives this run.
 
