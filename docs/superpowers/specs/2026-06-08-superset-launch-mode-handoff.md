@@ -81,7 +81,7 @@ List/verify: `"$SUP" projects list --json`.
 Ships with presets `claude` (`command: "claude", args: ["--dangerously-skip-permissions"],
 promptTransport: argv`), `amp`, `codex`, `gemini`. Use `--agent claude`.
 
-### 4. Launch one peasant per milestone = one worktree pane
+### 4. Launch one peasant per milestone (one worktree + agent)
 ```bash
 "$SUP" workspaces create --local --project <projectId> \
   --name "<id>-<slug>" --branch "<id>/<slug>" --base-branch main \
@@ -89,10 +89,26 @@ promptTransport: argv`), `amp`, `codex`, `gemini`. Use `--agent claude`.
 #   → { workspace:{id,branch,type:"worktree"}, agents:[{ok:true,sessionId,label:"Claude"}] }
 ```
 Each workspace **is a git worktree** on its own branch (verified on disk at
-`~/.superset/worktrees/<projectId>/<id>/<slug>/`), with a `claude` pane the user watches live. Loop over
-the wave's milestones. `--prompt` is REQUIRED when `--agent` is set; it's the agent's first message — pass
-the Traktor peasant boot brief (load `/traktor`, run Phase 0, read milestone brief + config + specs, work
-with atomic commits, hub writes via `hub-write.mjs`, never merge to main).
+`~/.superset/worktrees/<projectId>/<id>/<slug>/`). Loop over the wave's milestones. `--prompt` is
+REQUIRED when `--agent` is set; it's the agent's first message — pass the Traktor peasant boot brief
+(load `/traktor`, run Phase 0, read milestone brief + config + specs, work with atomic commits, hub
+writes via `hub-write.mjs`, never merge to main).
+
+### 5. SURFACE each pane in the GUI — `workspaces open` (DON'T SKIP — verified-necessary) ⭐
+```bash
+"$SUP" workspaces open <workspaceId>     # fires a superset://v2-workspace/<id> deep link into the desktop app
+```
+**Critical lesson, verified this session:** `workspaces create` spawns the `claude` process on the
+Superset **host daemon** (a background service) — the agent starts running immediately (confirmed via
+`pgrep -fl claude`), **but it does NOT auto-appear as a tab in an already-open Superset window.** The
+user saw zero new panes despite three live agents. You MUST call `workspaces open <id>` for each
+workspace to surface it as a watchable pane in the GUI. So the full launch is **create → open**, once per
+peasant. (Re-attaching after a restart is also `open`.) `--print` returns the deep-link URL instead of
+opening, if you want to hand the user a clickable link.
+
+### Remote control note
+There is **no `--remote-control` flag** on Superset — remote control is a *Claude Code* session feature.
+Put `enable remote control (/remote-control)` as a step in the peasant boot brief instead.
 
 ### Remote control note
 There is **no `--remote-control` flag** on Superset — remote control is a *Claude Code* session feature.
@@ -126,9 +142,11 @@ Where Superset sits **between** Manual and Auto on the control axis:
 
 1. **`references/launch-modes.md`** — new `## Superset mode` section after Auto, before "The wave
    runbook" (or right after it), containing: the detect → API-key-auth → project-create → workspaces-
-   create recipe above (trimmed), the "API key not OAuth, and why" caveat as a short note, and the
-   nudge/restart mapping. Update the existing "External launchers" paragraph to name Superset as the
-   concrete supported macOS launcher (it currently says "paseo.sh, conductor.build, etc.").
+   **create → open** recipe above (trimmed; the create→open two-step is non-negotiable — `create` runs
+   the agent on the host daemon, `open` is what makes it a visible pane), the "API key not OAuth, and
+   why" caveat as a short note, and the nudge/restart mapping. Update the existing "External launchers"
+   paragraph to name Superset as the concrete supported macOS launcher (it currently says "paseo.sh,
+   conductor.build, etc.").
 2. **`SKILL.md`** — in the one-line launch-mode ask, list Superset first: *"Launching through Superset
    (recommended, macOS — I spawn each peasant as its own watchable worktree pane), Manual paste-commands,
    or Auto background sessions?"* Keep it a question, not a default.
@@ -151,6 +169,8 @@ Where Superset sits **between** Manual and Auto on the control axis:
 ~/.superset/bin/superset workspaces create --local --project <prj> --name m1-brain-skeleton \
    --branch m1/brain-skeleton --base-branch main --agent claude --prompt "<brief>" --json   # ✅ x3 (m1,m2,m4)
 git -C ~/projects/hooper-brain worktree list                      # ✅ 3 worktrees materialized
+pgrep -fl claude                                                  # ✅ 3 claude peasant processes running on the host daemon
+~/.superset/bin/superset workspaces open <workspaceId>            # ✅ REQUIRED to surface each pane in the GUI (create alone doesn't)
 ```
 Superset CLI version at time of writing: **0.2.19**. Re-verify flag spellings with `--help` on the
 installed version, as the product is in active 2.x beta.
