@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Traktor — multi-agent orchestration, visual system map</title>
+<title>Traktor — coordinating many AI agents on one repo, visual system map</title>
 <style>
   :root{
     --bg:#0e1116; --panel:#161b22; --panel2:#1c2230; --line:#2b3444;
@@ -225,7 +225,7 @@
     padding:3px 9px;border-radius:999px;border:1px solid var(--line);
     background:var(--panel2);color:var(--dim)}
   .tagpill.later{border-style:dashed;color:var(--faint)}
-  /* the one orchestrated reveal: "what it's actually built from" */
+  /* the one staged reveal: "what it's actually built from" */
   .revealLead{color:var(--dim);font-size:14px;margin:0 0 16px}
   .revealBtn{background:var(--brain);color:#04201d;border:0;font-weight:700;font-size:14.5px;
     padding:11px 22px;border-radius:999px;cursor:pointer;transition:.18s ease;
@@ -279,12 +279,12 @@
 <div class="wrap">
 <header>
   <h1><b>Traktor</b> — running many AI coding assistants at once, without chaos</h1>
-  <p>One assistant in charge (the <b style="color:var(--traktor)">Traktor</b>) plans the work and runs several worker assistants (<b style="color:var(--peasant)">Peasants</b>) at the same time. They each work in their own sealed-off copy of the project, and they coordinate through shared files so they never overwrite each other. Click the tabs to walk through it.</p>
+  <p>One assistant in charge (the <b style="color:var(--traktor)">Traktor</b>) plans the work and runs several agents (<b style="color:var(--peasant)">Peasants</b>) at the same time. They each work in their own sealed-off copy of the project, and they coordinate through shared files so they never overwrite each other. Click the tabs to walk through it.</p>
   <div class="glossary">
     <span><b>Traktor</b> — the boss assistant you talk to. Plans &amp; supervises; writes no code itself.</span>
-    <span><b>Peasant</b> — a worker assistant doing one slice of the job, in isolation.</span>
-    <span><b>Hub</b> — the shared message board (a folder of files on GitHub) where the team coordinates: who's doing what, who's stuck, and where workers leave messages for each other. The single source of truth <em>and</em> the channel they talk through.</span>
-    <span><b>Worktree</b> — a git feature: a separate working copy of the same repo, so two workers edit in full isolation and never clash. (Worth learning — it's the whole trick.)</span>
+    <span><b>Peasant</b> — a agent doing one slice of the job, in isolation.</span>
+    <span><b>Hub</b> — the shared message board (a folder of files on GitHub) where the team coordinates: who's doing what, who's stuck, and where Peasants leave messages for each other. The single source of truth <em>and</em> the channel they talk through.</span>
+    <span><b>Worktree</b> — a git feature: a separate working copy of the same repo, so two Peasants edit in full isolation and never clash. (Worth learning — it's the whole trick.)</span>
   </div>
 </header>
 
@@ -295,13 +295,13 @@
   <div class="hero">
     <div class="eyebrow">What you're looking at</div>
     <h2>Traktor — many AI coding assistants, working as one team</h2>
-    <p class="lede">The fields got mechanized. Now it's our turn. <b>Traktor</b> is how we put that to work: one assistant in charge plans the job and runs a whole team of worker assistants at the same time — each in its own sealed-off copy of the project, all coordinating through shared files so nothing collides and nothing is lost.</p>
+    <p class="lede">The fields got mechanized. Now it's our turn. <b>Traktor</b> is how we put that to work: one assistant in charge plans the job and runs a whole team of Peasants at the same time — each in its own sealed-off copy of the project, all coordinating through shared files so nothing collides and nothing is lost.</p>
   </div>
   <div class="panel">
     <h3 style="margin-top:0">How to read this</h3>
     <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Nine tabs, left to right, build the picture from the ground up. You can click around freely, but in order they tell the whole story:</p>
     <div class="uses">
-      <div class="use"><b>The machinery</b><span class="s">Tabs 1–6: who runs whom, how the boss sizes up a job, how workers are launched, tracked, and recovered if one dies.</span></div>
+      <div class="use"><b>The machinery</b><span class="s">Tabs 1–6: who runs whom, how the boss sizes up a job, how Peasants are launched, tracked, and recovered if one dies.</span></div>
       <div class="use"><b>Where it sits</b><span class="s">Tabs 7–8: how this compares to other tools, and how it fits with what you might already use — it adds to them, doesn't fight them.</span></div>
       <div class="use"><b>The point of it all</b><span class="s">The final tab, <span style="color:var(--brain)">The Brain</span>: the company this is really for, and where we're taking it.</span></div>
     </div>
@@ -312,47 +312,47 @@
 <!-- ===================== SCENE: LAYERS ===================== -->
 <section class="scene" data-scene="layers">
   <h2>Three levels — who runs whom</h2>
-  <p class="sub">Work happens on three levels. One boss coordinates the long-running team; each worker can, if its slice is big, spin up its own tiny short-lived helpers. The right size of helper for the right size of job.</p>
+  <p class="sub">Work happens on three levels. One boss coordinates the long-running team; each Peasant can, if its slice is big, spin up its own tiny short-lived helpers. The right size of helper for the right size of job.</p>
 
   <div class="panel">
     <div class="row">
       <div class="node traktor" style="max-width:360px">
         <div class="t"><span class="dot"></span> Traktor <span class="tag t">the boss</span></div>
-        <div class="d">The assistant you chat with. Plans the work, splits it, starts the workers, watches the shared files, brings problems to you, and keeps the computer from sleeping. Writes no code itself — it conducts.</div>
+        <div class="d">The assistant you chat with. Plans the work, splits it, starts the Peasants, watches the shared files, brings problems to you, and keeps the computer from sleeping. Writes no code itself — it drives the team, like a Traktor working the field.</div>
       </div>
     </div>
     <div class="arrow">↓ &nbsp; starts &amp; assigns &nbsp; ↓</div>
     <div class="row">
-      <div class="node peasant"><div class="t"><span class="dot"></span> Peasant m1 <span class="tag p">worker</span></div><div class="d">its own git worktree (isolated working copy); its own to-do entry in the shared files</div></div>
+      <div class="node peasant"><div class="t"><span class="dot"></span> Peasant m1 <span class="tag p">agent</span></div><div class="d">its own git worktree (isolated working copy); its own to-do entry in the shared files</div></div>
       <div class="node peasant"><div class="t"><span class="dot"></span> Peasant m2</div><div class="d">reaches m1 only by leaving a message in the shared files — never by barging in</div></div>
-      <div class="node peasant"><div class="t"><span class="dot"></span> Peasant m3</div><div class="d">when it must change the shared database, it takes a "lock" first so two workers can't clash</div></div>
+      <div class="node peasant"><div class="t"><span class="dot"></span> Peasant m3</div><div class="d">when it must change the shared database, it takes a "lock" first so two Peasants can't clash</div></div>
     </div>
-    <div class="arrow">↓ &nbsp; a worker with a large slice can call in its own helpers &nbsp; ↓</div>
+    <div class="arrow">↓ &nbsp; a Peasant with a large slice can call in its own helpers &nbsp; ↓</div>
     <div class="row">
       <div class="node subp"><div class="t"><span class="dot"></span> helper <span class="tag s">short-lived</span></div><div class="d">does one focused piece, then a second pass checks it against the spec and the code quality</div></div>
-      <div class="node subp"><div class="t"><span class="dot"></span> helper</div><div class="d">lives only for that piece, reports back to its worker; not part of the shared team files</div></div>
+      <div class="node subp"><div class="t"><span class="dot"></span> helper</div><div class="d">lives only for that piece, reports back to its Peasant; not part of the shared team files</div></div>
     </div>
     <div class="legend">
-      <span><span class="dot" style="background:var(--traktor)"></span> Boss ↔ workers — coordination via shared files</span>
-      <span><span class="dot" style="background:var(--peasant)"></span> Worker ↔ worker — leave-a-message, no interrupting</span>
-      <span><span class="dot" style="background:var(--sub)"></span> Worker ↔ its helpers — quick burst inside one worker</span>
+      <span><span class="dot" style="background:var(--traktor)"></span> Boss ↔ Peasants — coordination via shared files</span>
+      <span><span class="dot" style="background:var(--peasant)"></span> Peasant ↔ Peasant — leave-a-message, no interrupting</span>
+      <span><span class="dot" style="background:var(--sub)"></span> Peasant ↔ its helpers — quick burst inside one Peasant</span>
     </div>
-    <p class="note">Technical: level 1 = the orchestrator; level 2 = Peasant sessions each in their own git worktree + branch, coordinating through the <span class="pill">.agents-hub/</span> files; level 3 = in-session sub-agents (superpowers:subagent-driven-development) with spec + code-quality review gates.</p>
+    <p class="note">Technical: level 1 = the Traktor (the lead); level 2 = Peasant sessions each in their own git worktree + branch, coordinating through the <span class="pill">.agents-hub/</span> files; level 3 = in-session sub-agents (superpowers:subagent-driven-development) with spec + code-quality review gates.</p>
   </div>
 </section>
 
 <!-- ===================== SCENE: CLASSIFY ===================== -->
 <section class="scene" data-scene="classify">
   <h2>First, the Traktor sizes up your request</h2>
-  <p class="sub">Not everything needs a team. The Traktor judges what you asked for and picks one of three responses — and only splits the work across many workers when the job can actually be cleanly divided.</p>
+  <p class="sub">Not everything needs a team. The Traktor judges what you asked for and picks one of three responses — and only splits the work across many Peasants when the job can actually be cleanly divided.</p>
   <div class="panel decision">
     <div class="opt"><b>1 · Small and self-contained</b> — one bug, one small feature, a contained change.<br>
       → <b style="color:var(--ok)">Just do it, alone.</b> Spinning up a team would cost more than the work. (It might still call in one or two quick helpers if parts are clearly separate.)</div>
     <div class="opt"><b>2 · Big, but vague</b> — e.g. "build the whole payments feature," with no breakdown yet.<br>
       → <b style="color:var(--warn)">Stop — don't guess a split.</b> Dividing work well takes real thought. The Traktor hands you a fill-in template, you plan it properly in a separate sitting, then bring back a clear breakdown. (See the "Planning handoff" tab.)</div>
     <div class="opt"><b>3 · Big, and already broken down</b> — a plan where each piece says who owns which files, what it depends on, and when it's "done."<br>
-      → <b style="color:var(--peasant)">This is the moment for the team.</b> The Traktor checks the pieces don't overlap, sets up the shared files, and starts the workers in waves (whoever's unblocked goes first).</div>
-    <p class="note">Plain version: tiny job → do it solo; huge fuzzy job → plan it first; huge clear job → run the orchestra. The best input is a job already cut into non-overlapping pieces.</p>
+      → <b style="color:var(--peasant)">This is the moment for the team.</b> The Traktor checks the pieces don't overlap, sets up the shared files, and starts the Peasants in waves (whoever's unblocked goes first).</div>
+    <p class="note">Plain version: tiny job → do it solo; huge fuzzy job → plan it first; huge clear job → send in the field crew (Traktor + Peasants). The best input is a job already cut into non-overlapping pieces.</p>
   </div>
 </section>
 
@@ -458,12 +458,12 @@
 <!-- ===================== SCENE: STATUS ===================== -->
 <section class="scene" data-scene="status">
   <h2>How you keep track of everyone</h2>
-  <p class="sub">Every worker reports the same way: a label like <span class="pill">[m3][chat-api] working</span>. Two different signals matter — a slow "I'm still alive" pulse, and an instant "I need you right now." Don't confuse them.</p>
+  <p class="sub">Every Peasant reports the same way: a label like <span class="pill">[m3][chat-api] working</span>. Two different signals matter — a slow "I'm still alive" pulse, and an instant "I need you right now." Don't confuse them.</p>
   <div class="grid2">
     <div class="panel">
       <h3 style="margin-top:0">Channels</h3>
       <div class="ch"><div class="ico">▦</div><div><b>Tab title</b> <span style="color:var(--faint)">(Manual Mode, continuous)</span><br><span style="color:var(--dim);font-size:13px">OSC escape. Prefixes <span class="kbd">⏸</span> needs-input <span class="kbd">❌</span> failed <span class="kbd">✓</span> done.</span></div></div>
-      <div class="ch"><div class="ico">▤</div><div><b>The shared status file</b> <span style="color:var(--faint)">(both modes)</span><br><span style="color:var(--dim);font-size:13px">Each worker keeps a small file with its current state. This is the truth the boss reads. <span class="pill">agents/&lt;id&gt;.json</span></span></div></div>
+      <div class="ch"><div class="ico">▤</div><div><b>The shared status file</b> <span style="color:var(--faint)">(both modes)</span><br><span style="color:var(--dim);font-size:13px">Each Peasant keeps a small file with its current state. This is the truth the boss reads. <span class="pill">agents/&lt;id&gt;.json</span></span></div></div>
       <div class="ch"><div class="ico">▲</div><div><b>A push to your phone</b> <span style="color:var(--faint)">(both modes)</span><br><span style="color:var(--dim);font-size:13px">Only when it actually needs you — needs-input, stuck, or done. Never routine chatter.</span></div></div>
     </div>
     <div class="panel">
@@ -480,8 +480,88 @@
         <span><span class="dot" style="background:var(--faint)"></span> liveness heartbeat — 3 min pulse</span>
         <span><span class="dot" style="background:var(--bad)"></span> attention — event-driven, instant</span>
       </div>
-      <p class="note">The 3-minute pulse is deliberately slow — we'd never kill a worker after 30 seconds of quiet. But the "I need you" alert is instant, so you hear about a blocker in seconds, not minutes. <span class="pill">quiet_until</span> lets a worker say "I'll be busy installing for 12 min, don't worry about me," so it isn't mistaken for dead.</p>
+      <p class="note">The 3-minute pulse is deliberately slow — we'd never kill a Peasant after 30 seconds of quiet. But the "I need you" alert is instant, so you hear about a blocker in seconds, not minutes. <span class="pill">quiet_until</span> lets a Peasant say "I'll be busy installing for 12 min, don't worry about me," so it isn't mistaken for dead.</p>
     </div>
+  </div>
+</section>
+
+<!-- ===================== SCENE: FIELD HEALTH ===================== -->
+<section class="scene" data-scene="health">
+  <h2>Keeping the Peasants healthy</h2>
+  <p class="sub">Many Peasants in many isolated copies of the project — and nobody watching every one by hand. So the field looks after itself: each Peasant reports its own pulse, the Traktor untangles the rare jams, and when something breaks, whoever finds it fixes it <em>and</em> writes down the lesson. Five parts, from the smallest signal up.</p>
+
+  <!-- 1 · THE THREE CLOCKS -->
+  <div class="panel">
+    <h3 style="margin-top:0">1 · The three clocks every Peasant keeps</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">A stuck Peasant and a busy Peasant can look identical from outside. So each Peasant runs three separate clocks, ticking at different speeds. Read together they tell you exactly what's going on — never guesswork.</p>
+    <div class="row">
+      <div class="node" style="border-color:var(--faint)">
+        <div class="t"><span class="dot" style="background:var(--faint)"></span> Liveness — <em>"am I alive?"</em></div>
+        <div class="d"><b>Slow on purpose.</b> The Peasant's own work loop touches a small <span class="gloss" tabindex="0" data-tip="A tiny file the Peasant rewrites every ~3 minutes. Because the work loop itself writes it, a frozen file reliably means a frozen Peasant — it can't keep ticking while the Peasant is wedged.">heartbeat file</span> about every 3 minutes, as a side effect of taking a step. Three missed beats (~10 min) that the Peasant didn't pre-announce ⇒ presumed not-alive. Deliberately patient — we never kill a Peasant over 30 seconds of quiet.</div>
+      </div>
+      <div class="node" style="border-color:var(--ok)">
+        <div class="t"><span class="dot" style="background:var(--ok)"></span> Progress beacon — <em>"what am I doing right now?"</em></div>
+        <div class="d"><b>The deciding clock.</b> A small status record — current phase &amp; step, the last command it ran, <b>the exit code of that command</b>, an honest ETA, and a <span class="gloss" tabindex="0" data-tip="A number that only ever goes up, bumped on every real step forward. If it stops climbing while everything else looks busy, the Peasant is spinning in place — running the same thing over and over.">forward-progress counter</span>. This is what the Traktor actually reads to judge a Peasant.</div>
+      </div>
+      <div class="node" style="border-color:var(--bad)">
+        <div class="t"><span class="dot" style="background:var(--bad)"></span> Attention — <em>"I need a human"</em></div>
+        <div class="d"><b>Instant, never on a clock.</b> The moment a Peasant truly needs a person — a question, a blocker, a decision — it fires a push to your phone and flips its status, immediately. It never waits for the next heartbeat. You hear about a blocker in seconds, not minutes.</div>
+      </div>
+    </div>
+    <p class="note">The crux is the exit code. A wrapper (<span class="pill">beacon-run.mjs</span>) runs every shell command for the Peasant: it blocks the keyboard so an interactive prompt fails fast instead of hanging, puts a hard time limit on runaways, and stamps the <b>real</b> exit code into the beacon — even if the Peasant misread the output. That single honest number is what makes the next part possible.</p>
+  </div>
+
+  <!-- 2 · THE SILENT PEASANT -->
+  <div class="panel decision">
+    <h3 style="margin-top:0">2 · A Peasant has gone quiet — which kind of quiet?</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Silence isn't one thing. Before doing anything, the Traktor reads the three clocks and sorts the Peasant into one of four buckets — and only acts on the dangerous ones.</p>
+    <div class="opt"><b style="color:var(--ok)">A · Working fine</b> — a long build or test it warned about up front; its ETA is in the future and its progress counter is still climbing. → <b style="color:var(--ok)">Leave it alone.</b> Nudging here just wastes everyone's time.</div>
+    <div class="opt"><b style="color:var(--warn)">B · Blocked, but not stuck</b> — waiting on a teammate's answer, on a shared <span class="gloss" tabindex="0" data-tip="A 'do not touch at the same time' claim a Peasant takes before changing a shared resource — like the project's database structure — so two Peasants can't collide on it.">lock</span>, or on you. It's waiting <em>on purpose</em>, on something real and alive. → <b style="color:var(--warn)">Escalate only if the wait runs long.</b> Never restart it — that would throw away good work.</div>
+    <div class="opt"><b style="color:var(--bad)">C · Truly hung</b> — no future ETA, nothing moving forward, no new saved work. The classic case: <b>it's waiting for the result of a command that already failed</b>, and never noticed, so it waits forever. → <b style="color:var(--bad)">This is the target.</b> Because the wrapper stamped the real failure code into the beacon, the Traktor sees the truth, nudges once, and if nothing changes, restarts it.</div>
+    <div class="opt"><b style="color:var(--faint)">D · Dead</b> — heartbeat cold, no recent saved work, status unchanged. The process is gone. → <b style="color:var(--faint)">Recover it</b> (restart in Auto mode, or ping you in Manual mode — see the "Dead peasant" tab).</div>
+    <p class="note">The rule behind the buckets: <b>if you can't tell two situations apart from the outside, the Peasant's report is missing a field.</b> The honest exit code is what cleanly separates "still thinking" from "quietly failed and froze" — the single case that used to hang a run forever.</p>
+  </div>
+
+  <!-- 3 · DEADLOCK AUTO-BREAK -->
+  <div class="panel">
+    <h3 style="margin-top:0">3 · When two Peasants wait on each other — break the knot</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Each Peasant above looks like an innocent "B · blocked." Only the Traktor, looking at <em>everyone</em> at once, can see they've formed a ring — A waits on B, B waits on A — and nobody will ever move. So it draws the <span class="gloss" tabindex="0" data-tip="A simple map of who-waits-on-whom, redrawn whenever a Peasant starts waiting. A loop in that map is a deadlock — a ring of waiting that can never resolve itself.">who-waits-on-whom map</span> and looks for a loop.</p>
+    <div class="flow">
+      <div class="step"><div class="n">1</div><div class="b"><b>Spot the ring</b><span>The map closes into a cycle — e.g. <span class="pill">m9 → m3 → m9</span>. Two of them are politely waiting on each other, forever.</span></div></div>
+      <div class="step"><div class="n">2</div><div class="b"><b>Pick the Peasant to free — by a fixed rule, not a coin toss</b><span>The one who joined the jam <b>most recently</b> is chosen (it "closed the loop," so unwinding it disturbs the least finished work; ties broken by name). The rule depends only on the ring itself, so any observer picks the exact same Peasant — no two parts of the system can disagree.</span></div></div>
+      <div class="step"><div class="n">3</div><div class="b"><b>Tell that one to stop waiting</b><span>The Traktor messages it through the very thread it's blocked on: <em>"You're the chosen one — stop waiting. Either proceed with a sensible default and note the assumption, re-scope so you no longer need the other Peasant, or hand this to a human."</em></span></div></div>
+      <div class="step"><div class="n">4</div><div class="b"><b>Always write it down</b><span>Every break is recorded in the <span class="pill">human-escalations/</span> log — what the ring was, who was freed, why. Auto-breaking a jam is a big move; it's never silent.</span></div></div>
+    </div>
+    <p class="note">Better still, prevent the ring: Peasants take shared locks in a fixed order, never block on a teammate while still holding a lock, and prefer "I'll proceed with a default unless you object" over a hard wait. Breaking the knot is the safety net, not the plan.</p>
+  </div>
+
+  <!-- 4 · LOCK RECOVERY -->
+  <div class="panel">
+    <h3 style="margin-top:0">4 · The Peasant holding the lock died — reclaiming it safely</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Only one Peasant at a time may change the shared <span class="gloss" tabindex="0" data-tip="A change to the structure of the shared database — adding a table or column. Two Peasants doing this at once would corrupt it, so they take turns behind a single lock.">database structure</span>; it takes the lock first. But what if that Peasant dies mid-job, still holding it? The lock can't just sit there forever — yet freeing it carelessly could let a half-finished change corrupt the data. Two safeguards make it safe.</p>
+    <div class="vrow">
+      <div class="vcard"><h4 style="color:var(--bad)">Death needs all three clocks to agree — plus a grace period</h4><p>The lock is never reclaimed on one signal. The holder must be silent on <b>liveness</b>, have <b>saved no new work</b>, and have an <b>expired ETA</b> — all three — and then a short grace window must pass on top. The time-out alone is only a last-ditch backstop for "even the Traktor is gone." We do not yank a lock from a Peasant that's merely slow.</p></div>
+      <div class="vcard"><h4 style="color:var(--ok)">A fencing token makes a zombie harmless</h4><p>The lock carries a <span class="gloss" tabindex="0" data-tip="A number stamped on the lock that only ever goes up. The holder records its number; reclaiming the lock bumps the number. So a revived dead Peasant is holding an old number and is locked out by arithmetic — no clocks or trust required.">fencing token</span> — a number that only counts up. The holder records it. If the lock is reclaimed, the number bumps. So even if the "dead" Peasant suddenly wakes up, it re-checks the number <b>before</b> touching the database, sees it no longer matches, and aborts. <em>A stale holder's writes become impossible to mistake for valid.</em></p></div>
+    </div>
+    <p class="note">When the Traktor does reclaim it: it re-checks on the freshest data (holder really still dead? abort if it stirred), releases it with a bumped token so the next waiter acquires cleanly, and logs a <span class="pill">human-escalations/</span> takeover entry. The token's count survives even after the lock is freed — so a long-gone Peasant can never sneak back in with an old number.</p>
+  </div>
+
+  <!-- 5 · SELF-REPAIR / THE FLEET LEARNS -->
+  <div class="panel">
+    <h3 style="margin-top:0">5 · It doesn't just survive — it heals and learns</h3>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Health isn't only catching hangs. By default, when a Peasant spots a problem — any bug or error, not just its own — it <b>fixes what it finds</b>, then makes sure the lesson can't bite again. Detection feeds repair; repair feeds memory.</p>
+    <div class="flow">
+      <div class="step"><div class="n" style="color:var(--ok)">A</div><div class="b"><b>Find a problem → handle it in place</b><span>One clear test decides everything: <em>"can my job still be called done without fixing this?"</em> <b>No</b> → it's in the way, fix it now. <b>Yes but it's unrelated</b> → file a tidy ticket for later instead of dragging it into this change. Only true product calls, irreversible acts, or touching another Peasant's files stop to ask a human.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--ok)">B</div><div class="b"><b>Was it a flaw in how I work? Make it un-repeatable</b><span>If the slip was the Peasant's own, it doesn't just patch it — it stores the lesson where the <em>next</em> Peasant will see it, matched to how durable the lesson is:</span></div></div>
+    </div>
+    <div class="uses" style="margin-top:4px">
+      <div class="use"><b>Repo quirk</b><span class="s">A trap specific to this project → a note in the project's settings file, so the next session reads it before stepping on it.</span></div>
+      <div class="use"><b>A rule gap</b><span class="s">A hole in the shared playbook → it <em>proposes</em> the fix for review — it never quietly rewrites the shared rules everyone depends on.</span></div>
+      <div class="use"><b>A recurring pattern</b><span class="s">Something worth remembering across sessions → project memory.</span></div>
+      <div class="use"><b>Durable knowledge</b><span class="s">A real "why" worth keeping for good → a proposed change to <span style="color:var(--brain)">the Brain</span> (the company's shared knowledge — see the last tab).</span></div>
+    </div>
+    <div class="loop" style="margin-top:14px">↑ every fix leaves a trail, sized to how lasting the lesson is — nothing is fixed in silence ↑</div>
+    <p class="closer" style="margin-top:16px">And the boss learns too. When the Traktor sees the <b>same</b> mistake across several Peasants, it stops treating them as three accidents — it treats it as a flaw in the <b>brief it hands out</b>, and fixes that brief for the next wave. Individual Peasants heal themselves; the Traktor improves the very brief that produced them. <b>The fleet learns.</b></p>
   </div>
 </section>
 
@@ -498,6 +578,8 @@
   <p class="note">Same path covers "Traktor messaged a Peasant, no reply": the thread stays <code>open</code>, broadcasts after its window, and if the Peasant looks dead it becomes a dead-Peasant escalation rather than hanging forever.</p>
 </section>
 
+
+
 <!-- ===================== SCENE: PLANNING HANDOFF ===================== -->
 <section class="scene" data-scene="planning">
   <h2>Turning a big goal into a clean plan</h2>
@@ -506,9 +588,9 @@
     <div class="step"><div class="n">A</div><div class="b"><b>You start with a big, fuzzy goal</b><span>"Build the payments feature." Too big to chop up on a hunch.</span></div></div>
     <div class="step"><div class="n">B</div><div class="b"><b>Ask the Traktor for the planning template</b><span>Say <span class="pill">"print the plan contract"</span> and it hands you a fill-in form: for each piece of work — what files it owns, what it waits on, when it counts as "done," and what's out of scope — plus a checklist for "is this plan ready to run."</span></div></div>
     <div class="step"><div class="n">C</div><div class="b"><b>Plan it in a separate sitting</b><span>You (with an assistant) fill in one entry per piece, making sure no two pieces touch the same files and the order makes sense. Calm, deliberate — not squeezed in mid-build.</span></div></div>
-    <div class="step"><div class="n">D</div><div class="b"><b>Bring the finished plan back</b><span>Now it's the "big and already broken down" case. The Traktor double-checks the pieces don't overlap, sets up the shared message board, and starts the workers.</span></div></div>
+    <div class="step"><div class="n">D</div><div class="b"><b>Bring the finished plan back</b><span>Now it's the "big and already broken down" case. The Traktor double-checks the pieces don't overlap, sets up the shared message board, and starts the Peasants.</span></div></div>
   </div>
-  <p class="note">Why bother: a plan where pieces don't overlap is exactly what lets many workers run at once without clashing. The whole speed-up depends on this step being done well.</p>
+  <p class="note">Why bother: a plan where pieces don't overlap is exactly what lets many Peasants run at once without clashing. The whole speed-up depends on this step being done well.</p>
 </section>
 
 <!-- ===================== SCENE: ECOSYSTEM ===================== -->
@@ -518,7 +600,7 @@
   <div class="panel">
     <div class="node" style="border-color:var(--faint)"><div class="t">Top · the launcher &amp; screen</div><div class="d">Tools that start sessions and show them to you: conductor.build (a Mac app with a dashboard), paseo.sh (open-source, runs assistants from phone/desktop/web), Claude Code's built-in Agent Teams. They handle starting and displaying — not deciding who does what.</div></div>
     <div class="arrow">↑ optional — if you use one, Traktor lets it handle starting &amp; the phone view ↑</div>
-    <div class="node traktor"><div class="t"><span class="dot"></span> Middle · the coordination brain — <b>Traktor + hub</b></div><div class="d">Decides what each worker owns, how they talk to each other, stops two from clashing on a shared resource, brings problems to you. This is the part nobody else does well — and what we're building.</div></div>
+    <div class="node traktor"><div class="t"><span class="dot"></span> Middle · the coordination brain — <b>Traktor + hub</b></div><div class="d">Decides what each Peasant owns, how they talk to each other, stops two from clashing on a shared resource, brings problems to you. This is the part nobody else does well — and what we're building.</div></div>
     <div class="arrow">↓ tells them what to do ↓</div>
     <div class="node peasant"><div class="t"><span class="dot"></span> Bottom · the assistant doing the work</div><div class="d">Claude Code, Codex, OpenCode — the actual AI writing the code.</div></div>
   </div>
@@ -604,7 +686,7 @@
     <div class="uses">
       <div class="use"><b>1 · Spec new features</b><span class="s">Draw on what's already known — domain, decisions, user needs — to define the next feature precisely, not from a blank page.</span></div>
       <div class="use"><b>2 · Build the roadmap</b><span class="s">Sequence those features into a plan that reflects the real business and technical picture, not guesswork.</span></div>
-      <div class="use"><b>3 · Ship it</b><span class="s">Hand the structured plan to the Traktor; it splits the work across parallel workers and builds it. Then the result flows back into the Brain.</span></div>
+      <div class="use"><b>3 · Ship it</b><span class="s">Hand the structured plan to the Traktor; it splits the work across parallel Peasants and builds it. Then the result flows back into the Brain.</span></div>
     </div>
     <div class="loop" style="margin-top:14px">…and what ships becomes new knowledge — the loop tightens with every cycle.</div>
   </div>
@@ -616,7 +698,7 @@
       <div class="step"><div class="n" style="color:var(--brain)">2</div><div class="b"><b>An assistant distils it into the Brain</b><span>An automation fires on the new capture and runs Claude <span class="gloss" tabindex="0" data-tip="No window, no chat — Claude runs as a script in CI, edits the files, and opens the PR by itself.">headless</span>: it classifies the capture by dimension, distils it into a clean decision / spec note, files it, adds cross-links, opens a pull request and creates follow-up issues. A dimension steward reviews and merges. The PR and its issues are the notification — nobody has to watch a folder.</span></div></div>
       <div class="step"><div class="n" style="color:var(--brain)">3</div><div class="b"><b>The Brain shapes the plan</b><span>That knowledge feeds a feature spec and a roadmap entry, then a clean, splittable plan.</span></div></div>
       <div class="step"><div class="n" style="color:var(--brain)">4</div><div class="b"><b>The plan becomes tickets you can see</b><span>The plan is turned into real, trackable work items — GitHub issues, one per piece — so a human can watch the whole thing in the open: what's planned, what's in progress, what's done. Nothing happens in a black box.</span></div></div>
-      <div class="step"><div class="n" style="color:var(--brain)">5</div><div class="b"><b>The Traktor builds it — in the open</b><span>Parallel workers pick up the tickets, each grounded in the same Brain, and open a pull request for their piece. Every change is visible, reviewable, attributable — not a mystery dump of code.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--brain)">5</div><div class="b"><b>The Traktor builds it — in the open</b><span>Parallel Peasants pick up the tickets, each grounded in the same Brain, and open a pull request for their piece. Every change is visible, reviewable, attributable — not a mystery dump of code.</span></div></div>
       <div class="step"><div class="n" style="color:var(--traktor)">6</div><div class="b"><b>Automated all the way to staging — then a human says "go live"</b><span>Everything up to pre-production can be fully automated: build passes its tests, matches the spec, even merges itself — fine. But the last hop, staging → <b>production</b>, is a <span class="gloss" tabindex="0" data-tip="Two people must both approve: the technical owner (is it correct and safe?) and the business owner (do we want this live now?). Neither alone can ship it.">two-key</span> gate: a technical owner turns one key (is it correct and safe?), a business owner turns the other (do we want this live now?). Not because the AI is weak — because we don't yet trust any model enough to deploy to production unattended. That's heading toward more autonomy over time; for now, keeping a human on the production gate is simply safer.</span></div></div>
     </div>
     <p class="note">Two things we won't skip: the work is always <b>visible</b> (tickets + pull requests, never a black box), and the final push to <b>production</b> stays a human call — two keys, technical and business. Automate hard up to staging; keep a human on the last gate.</p>
@@ -896,8 +978,8 @@
     </div>
     <p class="note" style="margin-bottom:18px">Cross-dimension conflict (design wants A, business needs B) resolves to <b>one accountable owner per project</b> who can break the tie and answer for it — and the decision, with what was rejected, is recorded as an <span class="gloss" tabindex="0" data-tip="Architecture Decision Record in decisions/ — so the reasoning survives and the call isn't re-litigated.">ADR</span> in <span class="pill">decisions/</span>.</p>
     <div class="vrow">
-      <div class="vcard"><h4 style="color:var(--traktor)">No "Traktor operator" role</h4><p>The Traktor is operated by <b>whoever owns the milestone</b>. The person accountable for a milestone runs the orchestration for it (Manual or Auto mode) and owns its outcome.</p></div>
-      <div class="vcard"><h4 style="color:var(--peasant)">How that milestone runs</h4><p>The Traktor session plans and dispatches; <span class="gloss" tabindex="0" data-tip="Worker assistants, each in its own isolated git worktree, coordinating through the shared hub files.">peasants</span> do the work in isolated worktrees; coordination flows through the hub. (See the multi-agent-hub skill for the mechanics.)</p></div>
+      <div class="vcard"><h4 style="color:var(--traktor)">No "Traktor operator" role</h4><p>The Traktor is operated by <b>whoever owns the milestone</b>. The person accountable for a milestone runs the coordination for it (Manual or Auto mode) and owns its outcome.</p></div>
+      <div class="vcard"><h4 style="color:var(--peasant)">How that milestone runs</h4><p>The Traktor session plans and dispatches; <span class="gloss" tabindex="0" data-tip="Agents, each in its own isolated git worktree, coordinating through the shared hub files.">peasants</span> do the work in isolated worktrees; coordination flows through the hub. (See the traktor skill for the mechanics.)</p></div>
     </div>
   </div>
 
@@ -950,7 +1032,7 @@
 │  └─ roadmap.md               <span style="color:var(--faint)">← milestone checklist (progress truth)</span>
 ├─ _build_plan/
 │  └─ milestones/&lt;id&gt;-&lt;slug&gt;/prompt.md  <span style="color:var(--faint)">← per-milestone contract</span>
-└─ bin/hub-write.sh            <span style="color:var(--faint)">← single lock-guarded path for hub writes</span></div>
+└─ bin/hub-write.mjs           <span style="color:var(--faint)">← the single path for all hub writes (cross-OS write-lock + rebase-retry, pure Node, no jq/flock/bash)</span></div>
       </div>
     </div>
     <p class="note">Knowledge edits open a PR <b>against the Brain repo</b>, decoupled from code PRs. That decoupling is the accepted tradeoff for a vault non-technical people can comfortably own.</p>
@@ -980,6 +1062,7 @@ const scenes = [
   ["classify","Classify request"],
   ["modes","Launch modes"],
   ["status","Status channels"],
+  ["health","Peasants health"],
   ["dead","Dead peasant"],
   ["planning","Planning handoff"],
   ["compare","Capability map"],
@@ -990,9 +1073,9 @@ const tabs = document.getElementById('tabs');
 // journey nav: three rows, one per act. Each group = a caption + its slice of scenes[].
 // boundaries follow the Start tab's own framing — machinery (start..planning), where-it-sits (compare,ecosystem), the point (brain)
 const groups = [
-  {cls:"machinery", cap:"The machinery", range:[0,7]},
-  {cls:"where",     cap:"Where it sits", range:[7,9]},
-  {cls:"point",     cap:"The point",     range:[9,10]},
+  {cls:"machinery", cap:"The machinery", range:[0,8]},
+  {cls:"where",     cap:"Where it sits", range:[8,10]},
+  {cls:"point",     cap:"The point",     range:[10,11]},
 ];
 groups.forEach(g=>{
   const row=document.createElement('div'); row.className='tabrow';
