@@ -1,16 +1,16 @@
-# SOOPER — Brain stand-up, repo structure, and the discussion→ship workflow
+# Hooper — Brain stand-up, repo structure, and the discussion→ship workflow
 
 > **Status: a design to argue with, not a locked spec.** This document captures the decisions made
-> while founding an AI-first company (codename **SOOPER**) and defines how its knowledge base
+> while founding an AI-first company (codename **Hooper**) and defines how its knowledge base
 > ("the Brain") is stood up, how its repositories are organized, and how a discussion turns into
 > shipped product through a small number of human gates. It builds directly on
 > [`the-brain-concept.md`](../../the-brain-concept.md) and
-> [`brain-org-roles-and-rhythm.md`](../../brain-org-roles-and-rhythm.md); SOOPER is the first real
+> [`brain-org-roles-and-rhythm.md`](../../brain-org-roles-and-rhythm.md); Hooper is the first real
 > consumer of that model, not a reinvention of it.
 
 ## TL;DR
 
-SOOPER is an **AI-first** company building a basketball product. Everything the company knows lives
+Hooper is an **AI-first** company building a basketball product. Everything the company knows lives
 in **one Brain** — a Git repo of plain Markdown the whole team reads, plans from, and writes back to.
 Product code lives in **one repository** that mounts the Brain read-only. The team works **together**
 when planning and designing, then implements in specialties; pull requests stay clean not by splitting
@@ -25,7 +25,7 @@ implementation*, **(2)** *the two-key ship gate*. Knowledge compounds every roun
 
 The bet is the one from [`the-brain-concept.md`](../../the-brain-concept.md): a company can run as an
 AI-first operation if its knowledge is a **single, living, version-controlled Markdown base** that both
-humans and AI agents read from and write to. SOOPER is where that model meets a real product. Nothing
+humans and AI agents read from and write to. Hooper is where that model meets a real product. Nothing
 here is novel technology — it is the disciplined assembly of proven parts (Markdown-in-Git, Obsidian,
 docs-as-code reviewed in PRs, headless Claude in CI, the Traktor multi-agent skill) into one operating
 loop, applied to one company from day one.
@@ -38,9 +38,9 @@ file scope**, not team size or a fixed tech choice.
 
 ## 2. The two repositories
 
-SOOPER uses exactly two kinds of repository.
+Hooper uses exactly two kinds of repository.
 
-### `sooper-brain` — the source of truth for knowledge
+### `hooper-brain` — the source of truth for knowledge
 
 A dedicated repository that *is* an Obsidian vault. It holds everything the company knows, organized by
 dimension. Non-technical contributors edit it through Obsidian (the Git plugin commits and pushes for
@@ -49,7 +49,7 @@ the product repo as a Git submodule pinned to a specific commit — a product bu
 snapshot of company knowledge, and adopts newer knowledge by bumping the submodule pointer in its own PR.
 (This is §2 of `the-brain-concept.md`, applied.)
 
-### `sooper` — one product repository
+### `hooper` — one product repository
 
 The whole team works in **one** product repo: backend and client in one tree, with the Brain mounted at
 `brain/`. The headline advantage, and the reason we keep it as one repo:
@@ -64,7 +64,7 @@ then implement in our specialties. The single repo serves the *together* part; D
 the *implement-in-specialties* part clean.
 
 ```
-sooper-brain/                          ← OWN repo · Obsidian vault · source of truth for knowledge
+hooper-brain/                          ← OWN repo · Obsidian vault · source of truth for knowledge
 ├─ technical/   (incl. ubiquitous-language.md = the domain glossary canon — see §4)
 ├─ business/  product/  design/  user/
 ├─ decisions/   (ADR-NNNN-*.md)
@@ -72,8 +72,8 @@ sooper-brain/                          ← OWN repo · Obsidian vault · source 
 └─ .obsidian/   (committed config, portable vault)
         │ mounted read-only (git submodule, pinned SHA)
         ▼
-sooper/                                ← ONE product repo · the whole team works here · one shared context
-├─ brain/        ← submodule → sooper-brain  (read-only; bump pointer in a PR to adopt newer knowledge)
+hooper/                                ← ONE product repo · the whole team works here · one shared context
+├─ brain/        ← submodule → hooper-brain  (read-only; bump pointer in a PR to adopt newer knowledge)
 ├─ api/          ← backend (each product = its own backend; YAGNI on a shared monolith)
 ├─ app/          ← client PLACEHOLDER (tech deferred — see §8; the boundary is owns:, not the contents)
 ├─ field.yml     ← Traktor project profile (stack, push/promote policy, db, multi_agent timeouts)
@@ -115,7 +115,7 @@ This maps directly onto Traktor's milestone contract (confirmed against `skills/
 
 ## 4. Shared domain language
 
-A cross-functional team needs one vocabulary. SOOPER keeps a versioned **ubiquitous-language / glossary**
+A cross-functional team needs one vocabulary. Hooper keeps a versioned **ubiquitous-language / glossary**
 in the Brain — the canon of domain terms (shot, assist, rebound, drill, …) — at
 `brain/technical/ubiquitous-language.md` (it can graduate to its own small dimension if it grows).
 
@@ -187,7 +187,7 @@ knowledge.
 The transcript of the founding call does **not yet exist as a file** (it lives in the meeting tool / in
 people's heads, not on disk). So the stand-up order is:
 
-1. **Create the empty skeleton** — the `sooper-brain` vault with the dimension folders of §2, each with an
+1. **Create the empty skeleton** — the `hooper-brain` vault with the dimension folders of §2, each with an
    index/MOC note, plus `_inbox/`, `decisions/`, `.obsidian/`, and the `ubiquitous-language.md` stub. The
    dimensions are a flexible starting set, **not a rigid five** — add `legal/`, `ops/`, `growth/`, `data/`
    when a real need appears.
@@ -214,7 +214,7 @@ people's heads, not on disk). So the stand-up order is:
 
 ---
 
-## 7. How SOOPER uses Traktor to build from the Brain
+## 7. How Hooper uses Traktor to build from the Brain
 
 Once tickets exist (Gate 1), Traktor carries the build:
 
@@ -229,7 +229,7 @@ Once tickets exist (Gate 1), Traktor carries the build:
   deadlocks, and recovers dead-held locks — it never writes feature code itself.
 - **Agents read `brain/` while they code.** The mounted Brain (and its glossary) is the agent's grounding:
   it builds against the same context a senior teammate would have, and emits knowledge changes back as PRs
-  against `sooper-brain` (decoupled from the code PR).
+  against `hooper-brain` (decoupled from the code PR).
 
 ---
 
@@ -260,7 +260,7 @@ client technology, since the client is not yet decided.
   speed while the client waits on its own review/release path. Only honest while everything genuinely ships
   together.
 
-**Option C — split into a repo per technology (later).** Separate repos, each mounting the same `sooper-brain`
+**Option C — split into a repo per technology (later).** Separate repos, each mounting the same `hooper-brain`
 read-only.
 - *Pros:* the most natural boundary for independent cadence and ownership — each repo has its own history,
   tags, CI, and release rhythm; PRs are trivially clean because the repo *is* the boundary.
@@ -294,9 +294,9 @@ Extract a Spine the day a second product makes a shared fact ambiguous (`the-bra
 
 To keep scope honest, the following are explicitly **out of scope** here and are follow-up tracks:
 
-- Creating the real `sooper-brain` vault and the `sooper` product repo.
+- Creating the real `hooper-brain` vault and the `hooper` product repo.
 - Wiring the Meet→`_inbox/` auto-export and the ingestion GitHub Action.
 - Ingesting the founding-call transcript (no transcript file exists yet).
 
-This session produces two artifacts only: **this spec** and the **`docs/sooper-workflow.html` visualization**.
+This session produces two artifacts only: **this spec** and the **`docs/hooper-workflow.html` visualization**.
 After approval, the next track creates the Brain skeleton and the ingestion pipeline.
