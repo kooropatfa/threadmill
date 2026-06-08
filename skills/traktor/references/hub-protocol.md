@@ -50,13 +50,37 @@ Before any feature work or any response to the user:
 1. **Confirm identity.** Read `.agent-session.md` in your worktree. Note `agent-id` — it must match
    `.agents-hub/agents/<id>-*.json`. Missing/no `agent-id` → you weren't started under this protocol;
    stop and ask.
-2. **Refresh hub view.** Read the files directly from the `_hub` worktree (always on the default branch):
-   `ls ../<project>-worktrees/_hub/.agents-hub/agents/`. You do NOT switch your own branch.
+2. **Refresh hub view — FETCH FIRST, then read the freshest committed state.** Other agents publish
+   their status by committing `agents/<id>.json` to the default branch and pushing. Your local view is
+   frozen until you pull their commits, so **always `git fetch <remote> <base>` before you read.** Then
+   read agent files from the `_hub` worktree *after* fast-forwarding it to the freshly-fetched base:
+   ```sh
+   git fetch <remote> <base>
+   git -C ../<project>-worktrees/_hub fetch <remote> <base> && \
+     git -C ../<project>-worktrees/_hub reset --hard <remote>/<base>   # _hub is detached; safe to reset
+   ls ../<project>-worktrees/_hub/.agents-hub/agents/
+   ```
+   You do NOT switch your own branch.
+   - **NEVER read another agent's status from your own working tree / feature branch.** Your branch
+     forked off an old `<base>` and carries the *seed* (`status: idle`, `phase: booting`) — reading it
+     reports everyone as un-started even when they're `done`. This is the #1 status-reporting bug.
+   - **If `fetch` fails (auth / offline):** do NOT silently fall back to stale local state and present it
+     as current. Read from the freshest ref you *do* have (`<remote>/<base>` via
+     `git show <remote>/<base>:.agents-hub/agents/<id>.json`, or the `_hub` worktree) and **state the
+     staleness explicitly** ("read from local `<remote>/<base>` @ <sha>, fetch failed — may be N min
+     behind"). Ask the human to run `! git fetch <remote> <base>` in-session if a fresh read matters.
 3. **Triage incoming** in one pass: threads where `addressed_to: <your-id>` AND `status: open` →
    respond; `addressed_to: broadcast` AND open AND not yours → decide if in scope (your `owns`/`scope`);
    threads you opened with no reply >10 min → consider re-broadcasting (escalation ladder).
-4. **Update your status** if anything material changed (via `bin/hub-write.mjs`).
-5. **Proceed with feature work.** When you need help, jump to "Asking another agent."
+4. **Check your `depends_on` gate.** Before any feature work, re-read (per step 2, post-fetch) the
+   `agents/<id>.json` of every id in your own `depends_on`. Start **only** when *all* of them are
+   `status: done`. If any is not done, do not start: set your own `status: waiting_for_agent`, and if
+   they haven't acknowledged you, open/keep a thread to them. **Then poll, don't block-and-forget** —
+   re-run step 2's fetch+read on a ~60-second cadence (`ScheduleWakeup` ≈ 60s) until every dependency
+   flips to `done`. Each poll reports the live gate (e.g. "m1 done ✅, m2 still working ⏳ — waiting").
+   Never report a dependency's status without a fresh fetch in the same turn.
+5. **Update your status** if anything material changed (via `bin/hub-write.mjs`).
+6. **Proceed with feature work** once the gate is clear. When you need help, jump to "Asking another agent."
 
 ---
 
