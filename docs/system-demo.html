@@ -496,15 +496,15 @@
     <p style="color:var(--dim);margin:0 0 14px;font-size:14px">A stuck Peasant and a busy Peasant can look identical from outside. So each Peasant runs three separate clocks, ticking at different speeds. Read together they tell you exactly what's going on — never guesswork.</p>
     <div class="row">
       <div class="node" style="border-color:var(--faint)">
-        <div class="t"><span class="dot" style="background:var(--faint)"></span> Liveness — <em>"am I alive?"</em></div>
+        <div class="t"><span class="dot" style="background:var(--faint)"></span> <span>Liveness — <em>"am I alive?"</em></span></div>
         <div class="d"><b>Slow on purpose.</b> The Peasant's own work loop touches a small <span class="gloss" tabindex="0" data-tip="A tiny file the Peasant rewrites every ~3 minutes. Because the work loop itself writes it, a frozen file reliably means a frozen Peasant — it can't keep ticking while the Peasant is wedged.">heartbeat file</span> about every 3 minutes, as a side effect of taking a step. Three missed beats (~10 min) that the Peasant didn't pre-announce ⇒ presumed not-alive. Deliberately patient — we never kill a Peasant over 30 seconds of quiet.</div>
       </div>
       <div class="node" style="border-color:var(--ok)">
-        <div class="t"><span class="dot" style="background:var(--ok)"></span> Progress beacon — <em>"what am I doing right now?"</em></div>
+        <div class="t"><span class="dot" style="background:var(--ok)"></span> <span>Progress beacon — <em>"what am I doing right now?"</em></span></div>
         <div class="d"><b>The deciding clock.</b> A small status record — current phase &amp; step, the last command it ran, <b>the exit code of that command</b>, an honest ETA, and a <span class="gloss" tabindex="0" data-tip="A number that only ever goes up, bumped on every real step forward. If it stops climbing while everything else looks busy, the Peasant is spinning in place — running the same thing over and over.">forward-progress counter</span>. This is what the Traktor actually reads to judge a Peasant.</div>
       </div>
       <div class="node" style="border-color:var(--bad)">
-        <div class="t"><span class="dot" style="background:var(--bad)"></span> Attention — <em>"I need a human"</em></div>
+        <div class="t"><span class="dot" style="background:var(--bad)"></span> <span>Attention — <em>"I need a human"</em></span></div>
         <div class="d"><b>Instant, never on a clock.</b> The moment a Peasant truly needs a person — a question, a blocker, a decision — it fires a push to your phone and flips its status, immediately. It never waits for the next heartbeat. You hear about a blocker in seconds, not minutes.</div>
       </div>
     </div>
