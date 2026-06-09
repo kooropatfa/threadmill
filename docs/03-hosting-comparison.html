@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Basketball App — Hosting Decision</title>
+<style>
+  :root{
+    --bg:#0e1116; --panel:#161b22; --panel2:#1c2230; --line:#2b3444;
+    --ink:#e6edf3; --dim:#9aa7b8; --faint:#6b7888;
+    --accent:#f4a259; --blue:#5fb0e6; --sub:#8b7fd6;
+    --ok:#5ad19a; --warn:#f0c54a; --bad:#f06d6d; --human:#e879c4; --brain:#2bb6a6;
+    --r:14px;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);
+    font:15px/1.55 ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial}
+  html{scroll-behavior:smooth}
+  a{color:var(--blue)}
+  .wrap{max-width:1180px;margin:0 auto;padding:32px 22px 80px;position:relative}
+  header h1{font-size:30px;margin:0 0 4px;letter-spacing:-.3px}
+  header h1 b{color:var(--accent)}
+  header p.intro{color:var(--dim);margin:0 0 22px;max-width:820px;font-size:15px}
+  .glossary{display:grid;grid-template-columns:1fr 1fr;gap:7px 22px;margin:8px 0 22px;
+    padding:14px 16px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+  @media(max-width:720px){.glossary{grid-template-columns:1fr}}
+  .glossary span{font-size:12.8px;color:var(--dim);line-height:1.5}
+  .glossary b{color:var(--ink)}
+
+  /* journey nav: three rows, one per act — caption inline-left, that group's tabs to its right */
+  .tabs{margin:0 0 22px;border-bottom:1px solid var(--line);padding-bottom:14px}
+  .tabrow{display:flex;flex-wrap:wrap;align-items:center;gap:5px 7px;padding:5px 0}
+  .tabrow + .tabrow{border-top:1px dashed var(--line)}
+  .tab{background:var(--panel);border:1px solid var(--line);color:var(--dim);white-space:nowrap;
+    padding:7px 12px;border-radius:999px;cursor:pointer;font-size:12.5px;transition:.18s ease}
+  .tab:hover{color:var(--ink);border-color:#3a4658}
+  .tab.on{background:var(--accent);color:#1a1205;border-color:var(--accent);font-weight:600}
+  .journey-cap{flex:0 0 116px;font-size:9.5px;text-transform:uppercase;letter-spacing:.7px;
+    font-weight:700;color:var(--faint);user-select:none}
+  .journey-cap.case{color:var(--accent)} .journey-cap.numbers{color:var(--blue)} .journey-cap.decision{color:var(--brain)}
+  @media(max-width:620px){ .journey-cap{flex-basis:100%;padding-bottom:2px} }
+
+  .scene{display:none;animation:fade .25s ease}
+  .scene.on{display:block}
+  @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+  h2{font-size:21px;margin:4px 0 4px;letter-spacing:-.2px}
+  h2 .num{color:var(--faint);font-weight:600;margin-right:8px}
+  h3{font-size:16px;margin:20px 0 8px;letter-spacing:-.01em}
+  h4{font-size:11.5px;margin:14px 0 6px;color:var(--accent);text-transform:uppercase;letter-spacing:.6px}
+  p{font-size:14.5px} p.lead{font-size:15.5px;color:#c4cfdd;margin:0 0 18px;max-width:880px}
+  p.small{font-size:12.5px;color:var(--faint);line-height:1.5}
+
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px;margin:0 0 16px}
+  .callout{border-radius:12px;padding:14px 18px;font-size:14px;margin:14px 0;border:1px solid var(--line);background:var(--panel2)}
+  .callout b{color:var(--ink)}
+  .callout.red{background:rgba(240,109,109,.08);border-color:rgba(240,109,109,.4);border-left:4px solid var(--bad)}
+  .callout.green{background:rgba(90,209,154,.08);border-color:rgba(90,209,154,.4);border-left:4px solid var(--ok)}
+  .callout.amber{background:rgba(240,197,74,.08);border-color:rgba(240,197,74,.4);border-left:4px solid var(--warn)}
+  .callout.blue{background:rgba(95,176,230,.08);border-color:rgba(95,176,230,.4);border-left:4px solid var(--blue)}
+
+  /* the Recommendation block — the company's reasoning, visually distinct */
+  .reco{position:relative;border-radius:16px;padding:20px 22px;margin:16px 0;overflow:hidden;
+    background:radial-gradient(120% 140% at 90% -20%,rgba(43,182,166,.16),transparent 55%),
+               linear-gradient(180deg,#141b24,#11151d);border:1px solid #2c3550;border-left:4px solid var(--brain)}
+  .reco .eyebrow{font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:var(--brain);font-weight:700;margin:0 0 8px}
+  .reco h3{margin:0 0 8px;font-size:19px;letter-spacing:-.3px}
+  .reco p{color:#c4cfdd;font-size:14.5px;line-height:1.62;margin:0 0 10px}
+  .reco p:last-child{margin-bottom:0}
+  .reco b{color:var(--ink)}
+
+  table{width:100%;border-collapse:collapse;font-size:13px;margin:12px 0}
+  th,td{text-align:left;padding:9px 11px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--dim);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.5px}
+  td.num,th.num{font-family:var(--mono);white-space:nowrap;text-align:right}
+  td.ltotal{font-family:var(--mono);white-space:nowrap;font-weight:700}
+  tr.total td{font-weight:800;border-top:2px solid var(--accent);background:rgba(244,162,89,.06)}
+  tr.subtotal td{font-weight:700;background:var(--panel2)}
+  .win{background:rgba(43,182,166,.10)}
+  .seprow td{background:rgba(95,176,230,.07);font-weight:700;font-size:11px;letter-spacing:.5px;color:var(--dim)}
+  .seprow.prod td{background:rgba(90,209,154,.08);color:var(--ok)}
+  .seprow.stag td{background:rgba(240,197,74,.08);color:var(--warn)}
+
+  .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:8px 0 18px}
+  .stat{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:15px;text-align:center}
+  .stat .n{font-size:23px;font-weight:800;letter-spacing:-.02em}
+  .stat .l{font-size:11px;color:var(--dim);margin-top:4px;line-height:1.35}
+  .stat.red .n{color:var(--bad)} .stat.green .n{color:var(--ok)} .stat.blue .n{color:var(--blue)} .stat.accent .n{color:var(--accent)}
+
+  .barwrap{display:grid;grid-template-columns:130px 1fr 110px;gap:12px;align-items:center;margin:10px 0;font-size:13px}
+  .barwrap .lbl{font-weight:600} .barwrap .val{font-family:var(--mono);color:var(--dim);text-align:right}
+  .bar{height:16px;border-radius:8px}
+  .bar.heroku{background:linear-gradient(90deg,#b8362a,#f06d6d)}
+  .bar.cheap{background:linear-gradient(90deg,#2bb6a6,#5ad19a)}
+  .bar.mid{background:linear-gradient(90deg,#b7791f,#f0c54a)}
+
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:820px){.grid2{grid-template-columns:1fr}}
+  .extras{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:820px){.extras{grid-template-columns:1fr}}
+  .ecard{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+  .ecard h3{margin:0 0 8px;font-size:15px;color:var(--ink)}
+  .ecard ul{margin:0;padding-left:18px} .ecard li{font-size:13px;margin:6px 0;color:var(--dim)}
+  .ecard li.con{color:var(--bad)} .ecard li.con::marker{color:var(--bad)}
+  .uniq{color:var(--sub);font-weight:600}
+
+  ul.tight{margin:8px 0;padding-left:18px} ul.tight li{font-size:14px;margin:6px 0;color:var(--dim)}
+  ul.tight li b{color:var(--ink)}
+  code{font-family:var(--mono);font-size:12.5px;background:#0b0e13;border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:var(--dim)}
+
+  .optgrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin:14px 0}
+  @media(max-width:820px){.optgrid{grid-template-columns:1fr}}
+  .opt{border:1px solid var(--line);border-radius:12px;padding:0 18px 16px;background:var(--panel2);overflow:hidden}
+  .opt.chosen{border-color:var(--brain);box-shadow:0 0 0 1px var(--brain)}
+  .opt .ohead{margin:0 -18px 10px;padding:12px 18px;font-weight:800;font-size:14.5px;color:#0e1116}
+  .opt.a .ohead{background:var(--blue)} .opt.b .ohead{background:var(--warn)} .opt.c .ohead{background:var(--brain);color:#04201d}
+  .opt h4{margin:12px 0 4px}
+  .opt p.small{margin:2px 0 4px;color:var(--dim)}
+  .opt ul{margin:4px 0;padding-left:18px} .opt li{font-size:12.5px;margin:4px 0;color:var(--dim)}
+  .opt li.pro::marker{content:"\2713  ";color:var(--ok)} .opt li.pro{color:#c6d3c9}
+  .opt li.con::marker{content:"\2717  ";color:var(--bad)} .opt li.con{color:#d8c2c2}
+
+  .src a{color:var(--blue);text-decoration:none} .src a:hover{text-decoration:underline}
+  footer{max-width:1180px;margin:0 auto;padding:20px 22px 40px;border-top:1px solid var(--line);color:var(--faint);font-size:12px}
+  .wink{color:var(--accent)}
+  @media print{ body{background:#fff;color:#111} .tabs{display:none} .scene{display:block!important} }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1><b>Hosting Decision</b> — the basketball backend</h1>
+    <p class="intro">Where the company hosts the new backend, what each option costs across both environments, how it
+      scales globally, and why the launch platform is <b style="color:var(--accent)">Fly.io</b>. Development can happen
+      anywhere; production launches in the US. Click the tabs to walk through it — the comparison first, the decision last.</p>
+    <div class="glossary">
+      <span><b>Staging</b> — the smallest environment; it only needs to run, not scale.</span>
+      <span><b>Production</b> — the live environment; launches in a US region, built to add more regions later.</span>
+      <span><b>Two-env total</b> — staging + production summed, the real monthly bill being compared.</span>
+      <span><b>No lock-in</b> — the stack (Rails + Postgres + Redis + S3) stays portable, so any host is a config change away.</span>
+    </div>
+  </header>
+
+  <div class="tabs" id="tabs"></div>
+
+  <!-- ============ THE CASE ============ -->
+
+  <!-- INTRODUCTION -->
+  <section class="scene" data-scene="intro">
+    <h2>Introduction</h2>
+    <p class="lead">The short version for anyone who reads nothing else — everything else is the supporting detail.</p>
+    <div class="grid4">
+      <div class="stat red"><div class="n">~$2.5k+</div><div class="l">Today's football backend, per month (Heroku + add-ons)</div></div>
+      <div class="stat green"><div class="n">$65–165</div><div class="l">New app at launch, both environments, per month</div></div>
+      <div class="stat blue"><div class="n">US</div><div class="l">Production launches in the United States; built to add regions later</div></div>
+      <div class="stat accent"><div class="n">Fly.io</div><div class="l">The platform chosen for launch — global-ready from day one</div></div>
+    </div>
+    <div class="callout green">
+      <b>What this document covers.</b> Where the company hosts the new basketball backend. Development can happen
+      anywhere; <b>production launches in the US</b> (closest to the first users), on a stack — Rails + Postgres +
+      Redis + S3 — built to scale globally from the start.
+    </div>
+    <div class="callout blue">
+      <b>The headline.</b> At launch the price difference between the modern platforms is only <b>tens of dollars a
+      month</b>, so cost is <b>not</b> what drives the choice. The launch platform is <b>Fly.io</b>: global-ready from
+      day one, production in the US, regions added as the company grows — with no platform migration along the way. The
+      full comparison (the Numbers tabs) shows why the other options were considered and set aside; the reasoning is in
+      <b>The Decision</b>.
+    </div>
+    <div class="callout amber">
+      <b>What is not being claimed.</b> The cost of AI usage or of the fully-scaled platform <b>cannot yet be
+      estimated</b> — those depend on real usage and the number of regions, none of which exist yet. The scaled
+      figures later are <b>order-of-magnitude planning bands, not quotes or commitments.</b>
+    </div>
+  </section>
+
+  <!-- 0 COST DISCIPLINE -->
+  <section class="scene" data-scene="discipline">
+    <h2><span class="num">0</span>Cost Discipline From Day One</h2>
+    <div class="callout amber">
+      <b>The company is deliberately keeping a close eye on hosting cost.</b> Today the football backend runs around
+      <b>~$2.5k/month for Heroku itself</b>, and the surrounding add-ons (managed Postgres tiers, RedisCloud,
+      CloudAMQP/RabbitMQ, Elasticsearch, monitoring) add a meaningful amount on top. That spend supports
+      football-scale infrastructure the new app does <b>not</b> carry into basketball. It is a chance to
+      start lean and stay lean — this document prices every line the company will actually pay, across <b>both environments</b>.
+    </div>
+  </section>
+
+  <!-- 1 TWO ENVIRONMENTS -->
+  <section class="scene" data-scene="envs">
+    <h2><span class="num">1</span>Two Environments — What's Being Priced</h2>
+    <p class="lead">The company runs <b>two environments</b>. Each platform is costed for both, separately, then summed.
+      Development can run anywhere; <b>production launches in a US region</b>, where the first users are.</p>
+    <div class="extras">
+      <div class="ecard">
+        <h3>🟡 Staging</h3>
+        <ul>
+          <li>Smallest viable instances (it only needs to run, not scale)</li>
+          <li>1 web + 1 worker, tiny Postgres, tiny Redis</li>
+          <li>Often can run on free/hobby tiers</li>
+          <li>No CDN traffic to speak of; minimal monitoring</li>
+        </ul>
+      </div>
+      <div class="ecard">
+        <h3>🟢 Production (US)</h3>
+        <ul>
+          <li>Right-sized but still small at launch (few users)</li>
+          <li>1 web + 1 worker, small managed Postgres + Redis</li>
+          <li>Primary region in the US; built to add regions later</li>
+          <li>Monitoring (Sentry) — mandatory</li>
+          <li>S3 + CloudFront for media (billed on AWS, shared)</li>
+        </ul>
+      </div>
+    </div>
+    <div class="callout blue">
+      <b>Shared across all platforms (billed on AWS, not the host):</b> S3 storage ≈ <b>$0.023/GB-mo</b>,
+      CloudFront ≈ <b>$0.085/GB</b> egress (first 1&nbsp;TB/mo free; S3→CloudFront same-region transfer is free).
+      At launch volumes this is typically <b>$5–20/mo total</b> and identical no matter which host is chosen.
+    </div>
+  </section>
+
+  <!-- ============ THE NUMBERS ============ -->
+
+  <!-- 2 PRICING -->
+  <section class="scene" data-scene="pricing">
+    <h2><span class="num">2</span>Complete Per-Service Pricing — Side by Side</h2>
+    <div class="callout blue">
+      <b>What this table is — and isn't.</b> These are the prices for a <b>fresh, small basketball launch</b> on each
+      platform: 1 web + 1 worker + small Postgres + Redis + Sentry, across both environments. It is <b>not</b> today's
+      ~$2.5k football bill — that backend runs football-scale infrastructure the new app doesn't carry (see Section&nbsp;0).
+      So the numbers here are small on purpose: the comparison is the <b>same small footprint priced on four hosts</b>,
+      to show how much the host alone costs. Heroku lands at $164–264/mo for that small footprint; the modern platforms
+      do the identical job for $65–165.
+    </div>
+    <p class="small">2026 list prices, verified against official sources (linked in Evidence). Production = small launch tier; Staging = smallest viable tier. All figures are monthly, in USD.</p>
+    <table>
+      <tr>
+        <th>Line item</th>
+        <th class="num">Heroku</th>
+        <th class="num">Railway</th>
+        <th class="num">Render</th>
+        <th class="num">Fly.io</th>
+      </tr>
+      <tr class="seprow prod"><td colspan="5">🟢 PRODUCTION</td></tr>
+      <tr><td>Web instance</td><td class="num">$25</td><td class="num">~$5–10</td><td class="num">$7–25</td><td class="num">~$2–5</td></tr>
+      <tr><td>Sidekiq worker</td><td class="num">$25</td><td class="num">~$5–10</td><td class="num">$7–25</td><td class="num">~$2–5</td></tr>
+      <tr><td>Managed Postgres</td><td class="num">$50</td><td class="num">$10–40</td><td class="num">$7–25</td><td class="num">$38</td></tr>
+      <tr><td>Managed Redis</td><td class="num">$15–60</td><td class="num">$5–15</td><td class="num">$10</td><td class="num">Upstash ~$10</td></tr>
+      <tr><td>Monitoring (Sentry Team)</td><td class="num">$26</td><td class="num">$26</td><td class="num">$26</td><td class="num">$26</td></tr>
+      <tr><td>S3 + CloudFront (AWS)</td><td class="num">$5–20</td><td class="num">$5–20</td><td class="num">$5–20</td><td class="num">$5–20</td></tr>
+      <tr class="subtotal"><td>Production subtotal</td><td class="num">$146–206</td><td class="num">$56–121</td><td class="num">$62–131</td><td class="num">$83–104</td></tr>
+
+      <tr class="seprow stag"><td colspan="5">🟡 STAGING</td></tr>
+      <tr><td>Web instance</td><td class="num">$25 (Eco $5)</td><td class="num">free–$5</td><td class="num">free–$7</td><td class="num">~$2</td></tr>
+      <tr><td>Sidekiq worker</td><td class="num">$25 (Eco $5)</td><td class="num">free–$5</td><td class="num">free–$7</td><td class="num">~$2</td></tr>
+      <tr><td>Postgres (tiny)</td><td class="num">$5</td><td class="num">~$5</td><td class="num">free–$7</td><td class="num">$38*</td></tr>
+      <tr><td>Redis (tiny)</td><td class="num">$3</td><td class="num">~$3</td><td class="num">$10</td><td class="num">~$10</td></tr>
+      <tr><td>Monitoring</td><td class="num">shared</td><td class="num">shared</td><td class="num">shared</td><td class="num">shared</td></tr>
+      <tr class="subtotal"><td>Staging subtotal</td><td class="num">~$18–58</td><td class="num">~$8–18</td><td class="num">~$10–31</td><td class="num">~$44–52</td></tr>
+
+      <tr class="total"><td>TOTAL (both envs / mo)</td><td class="num">$164–264</td><td class="num win">$64–139 🏆</td><td class="num">$72–162</td><td class="num">$127–156</td></tr>
+    </table>
+    <p class="small">🏆 Highlight marks only the <b>lowest two-env total</b> (Railway). Individual line items are deliberately <em>not</em> colour-coded: most are ranges (e.g. $7–25 vs $10–40), so "cheapest" flips depending on whether you read the bottom or the top of the range — a single highlight per cell would be misleading. Compare the numbers directly. <b>Note:</b> the cheapest total is Railway, but the launch platform is Fly.io — for the reasons in <b>The Decision</b>, not price.</p>
+    <p class="small">* Fly's managed Postgres has a $38/mo floor even for small DBs, which makes its <em>staging</em> pricier unless a tiny Postgres is self-run on a Fly machine (cheaper but more ops). Heroku Redis ranges widely by tier; the production figure assumes a small Premium plan.</p>
+    <div class="callout green">
+      <b>Every modern platform lands the two-env total in the ~$65–165/mo range</b> — versus Heroku's $165–265
+      for the same small footprint, and a tiny fraction of today's football-scale spend.
+    </div>
+    <div class="callout amber">
+      <b>Keep the differences in perspective.</b> The gap between the cheapest and most expensive <em>modern</em>
+      option here is roughly <b>$40–75/mo</b> — real, but small enough that fit, ops burden and global reach are the
+      factors that matter more than the dollar gap. See <b>The Decision</b>.
+    </div>
+  </section>
+
+  <!-- 3 AT A GLANCE -->
+  <section class="scene" data-scene="glance">
+    <h2><span class="num">3</span>Two-Env Total — At a Glance</h2>
+    <div class="panel">
+      <div class="barwrap"><span class="lbl">Heroku</span><div class="bar heroku" style="width:100%"></div><span class="val">$164–264</span></div>
+      <div class="barwrap"><span class="lbl">Render</span><div class="bar mid" style="width:61%"></div><span class="val">$72–162</span></div>
+      <div class="barwrap"><span class="lbl">Fly.io</span><div class="bar mid" style="width:59%"></div><span class="val">$127–156</span></div>
+      <div class="barwrap"><span class="lbl">Railway</span><div class="bar cheap" style="width:53%"></div><span class="val">$64–139</span></div>
+    </div>
+    <p class="small">Bars show the upper bound of each range, relative to Heroku. Lower is cheaper — though as the Decision explains, cheapest is not the deciding factor.</p>
+  </section>
+
+  <!-- 4 DEFERRED ADD-ONS -->
+  <section class="scene" data-scene="addons">
+    <h2><span class="num">4</span>Deferred Add-Ons — Priced for When They're Turned On</h2>
+    <p class="lead">Not required at launch, but likely as the product grows. Each is budgeted as a
+      <b>separate, deferrable line item</b> (per environment where relevant).</p>
+    <table>
+      <tr><th>Add-on</th><th>Added when</th><th class="num">Prod / mo</th><th class="num">Staging / mo</th><th>Notes</th></tr>
+      <tr><td><b>Search</b> (Searchkick)</td><td>when search is needed</td><td class="num">$10–60</td><td class="num">free–$10</td><td>Bonsai ES, or Meilisearch on the host; can start on Postgres full-text search at no cost</td></tr>
+      <tr><td><b>AI trainer</b> (OpenAI)</td><td>Phase 2</td><td class="num">usage-based</td><td class="num">usage-based</td><td>per-token; pennies in testing, scales with adoption — greenfield service objects</td></tr>
+      <tr><td><b>Push at scale</b> (AWS SNS)</td><td>as users grow</td><td class="num">~$1–10</td><td class="num">~$0</td><td>$0.50 per million publishes; negligible early</td></tr>
+      <tr><td><b>Higher monitoring tier</b></td><td>past 50k errors</td><td class="num">$26→$80+</td><td class="num">shared</td><td>Sentry Team scales with event volume</td></tr>
+      <tr><td><b>Bigger Postgres / Redis</b></td><td>on traffic</td><td class="num">scales</td><td class="num">—</td><td>vertical bump only when real load arrives</td></tr>
+    </table>
+    <div class="callout amber">
+      <b>Searchkick is opt-in and cheap to add.</b> Likely soon, but it adds <em>tens</em> per month, not hundreds — and only to production. It is never a launch blocker.
+    </div>
+  </section>
+
+  <!-- 5 PLATFORM EXTRAS -->
+  <section class="scene" data-scene="extras">
+    <h2><span class="num">5</span>Platform-Unique Extras — What One Has That Others Don't</h2>
+    <p class="lead">Beyond price, each platform has capabilities the others lack — and these can matter more than a few dollars.</p>
+    <div class="extras">
+      <div class="ecard">
+        <h3>🚆 Railway — unique</h3>
+        <ul>
+          <li><span class="uniq">Per-second usage billing</span> — pay near-zero while idle; a good fit for a low-traffic MVP</li>
+          <li><span class="uniq">1-click DB + Redis + worker</span> in one project canvas, no config files</li>
+          <li><span class="uniq">PR / ephemeral environments</span> — spin a temp env per pull request</li>
+          <li><span class="uniq">Usage-based, no per-seat</span> on Hobby — cheap for a tiny team</li>
+          <li class="con">No always-free tier; costs can creep if over-provisioned</li>
+        </ul>
+      </div>
+      <div class="ecard">
+        <h3>🎨 Render — unique</h3>
+        <ul>
+          <li><span class="uniq">Blueprint (render.yaml)</span> — entire infra (web+worker+DB+redis+env) as one versioned file</li>
+          <li><span class="uniq">Native Cron Jobs</span> as a first-class service type (good for Sidekiq-cron-style schedules)</li>
+          <li><span class="uniq">Predictable flat bills</span> — among the easiest to forecast for finance</li>
+          <li><span class="uniq">Free static sites + free tier</span> for staging web/DB</li>
+          <li class="con">Per-service flat fees stack up (web + worker + DB each priced)</li>
+        </ul>
+      </div>
+      <div class="ecard">
+        <h3>✈️ Fly.io — unique</h3>
+        <ul>
+          <li><span class="uniq">Multi-region / edge</span> — run app + DB close to users worldwide (directly supports US-first then global expansion)</li>
+          <li><span class="uniq">Low raw compute cost</span> (~$2/mo per machine), scale-to-zero machines</li>
+          <li><span class="uniq">Fly Machines API</span> — fine-grained control, fast cold starts</li>
+          <li><span class="uniq">Anycast networking</span> built in</li>
+          <li class="con">Docker-centric; $38 managed-Postgres floor; a bit more ops surface</li>
+        </ul>
+      </div>
+      <div class="ecard">
+        <h3>🟪 Heroku — unique <span class="small">(current)</span></h3>
+        <ul>
+          <li><span class="uniq">Largest mature add-on marketplace</span> (1-click everything)</li>
+          <li><span class="uniq">Heroku Connect, Review Apps, Pipelines</span> — polished release flow</li>
+          <li><span class="uniq">Already in use today</span> — zero migration, known quantity</li>
+          <li class="con">2–4× the price of alternatives at every size; the cost the company is moving away from</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6 FULL COMPARISON -->
+  <section class="scene" data-scene="compare">
+    <h2><span class="num">6</span>Full Comparison — Every Angle</h2>
+    <table>
+      <tr><th>Dimension</th><th>Heroku</th><th>Railway</th><th>Render</th><th>Fly.io</th></tr>
+      <tr><td><b>2-env total / mo</b></td><td class="ltotal">$164–264</td><td class="ltotal">$64–139</td><td class="ltotal">$72–162</td><td class="ltotal">$127–156</td></tr>
+      <tr><td><b>Pricing model</b></td><td>Fixed dynos + add-ons</td><td>Usage/sec</td><td>Flat plan + compute</td><td>Per VM-second</td></tr>
+      <tr><td><b>Deploy (no Docker)</b></td><td>git push</td><td class="win">git push (easiest)</td><td>git push / Blueprint</td><td>Docker-centric</td></tr>
+      <tr><td><b>Managed Postgres</b></td><td>$50 prod</td><td>$10–40</td><td>$7+</td><td>$38 floor</td></tr>
+      <tr><td><b>Managed Redis</b></td><td>add-on $3–200</td><td>1-click</td><td>Key Value $10</td><td>Upstash</td></tr>
+      <tr><td><b>Staging cheapness</b></td><td>limited free</td><td>free–$18</td><td>free tier</td><td>$38 PG floor hurts</td></tr>
+      <tr><td><b>DevOps burden</b></td><td>Low</td><td class="win">Low</td><td class="win">Low</td><td>Medium</td></tr>
+      <tr><td><b>US production fit</b></td><td>US region OK</td><td>US region OK</td><td>US region OK</td><td class="win">US region + global by design</td></tr>
+      <tr><td><b>At large size</b></td><td>expensive always</td><td>can spike</td><td>predictable</td><td class="win">low compute cost</td></tr>
+      <tr><td><b>Migration from Heroku</b></td><td>—</td><td class="win">Low</td><td class="win">Low</td><td>Medium</td></tr>
+      <tr><td><b>Standout extra</b></td><td>add-on marketplace</td><td>per-second billing, PR envs</td><td>render.yaml, cron jobs</td><td class="win">multi-region edge</td></tr>
+    </table>
+    <p class="small">Price and range rows are <b>not</b> colour-coded — compare those numbers directly (see Section&nbsp;2 for why). Green marks only the <b>qualitative</b> rows where one platform is clearly strongest. Railway leads on launch simplicity; Fly leads on the global dimension — which, as the Decision explains, is the one that settles it.</p>
+  </section>
+
+  <!-- ============ THE DECISION ============ -->
+
+  <!-- 7 GLOBAL SCALING -->
+  <section class="scene" data-scene="global">
+    <h2><span class="num">7</span>Scaling Up — From US Launch to Global, Multi-Region</h2>
+    <p class="lead">Launch cost is the easy part. The real question: <b>production starts in the US — what happens
+      as the company scales fast into EU + non-EU Europe, the rest of the US, Australia, and beyond?</b> Geography is the
+      dimension that separates these platforms.</p>
+    <table>
+      <tr><th>Global capability</th><th>Heroku</th><th>Railway</th><th>Render</th><th class="win">Fly.io</th></tr>
+      <tr><td><b>Regions available</b></td><td>~6 (US/EU only)</td><td>~4 regions</td><td>single-region auto-scale</td><td class="win">35+ data centers</td></tr>
+      <tr><td><b>Multi-region app</b></td><td>manual, painful</td><td>vertical scale to 32 vCPU</td><td>1 region + CDN edge</td><td class="win">by design — 1 machine/region</td></tr>
+      <tr><td><b>Regional DB read replicas</b></td><td>add-on</td><td>limited</td><td>limited</td><td class="win">native (primary + replicas/region)</td></tr>
+      <tr><td><b>Latency for AU / global users</b></td><td>high (no AU)</td><td>moderate</td><td>CDN helps reads only</td><td class="win">low — app runs near users</td></tr>
+      <tr><td><b>How scaling works</b></td><td>bigger dynos ($$$)</td><td>bigger instance</td><td>auto-scale in-region</td><td class="win">add regions + replicas</td></tr>
+    </table>
+    <div class="callout blue">
+      <b>On the global dimension, Fly.io is built for it</b> — the application and database run physically close to
+      users in every region (US primary, then EU, non-EU Europe, Australia). Railway and Render scale <em>vertically</em>
+      and rely on a CDN for static assets, which works well until international <em>write</em> latency starts to bite.
+    </div>
+    <div class="callout amber">
+      <b>One important consideration: multi-region multiplies cost.</b> Each region adds another copy of compute,
+      and from February 2026 Fly.io also bills inter-region private traffic. The sensible approach is to
+      <b>launch single-region in the US</b> and add regions only once the latency or failover benefit can be measured —
+      so global reach is a <b>capability the company grows into deliberately</b>, rather than enables at launch.
+    </div>
+  </section>
+
+  <!-- 8 NO LOCK-IN -->
+  <section class="scene" data-scene="lockin">
+    <h2><span class="num">8</span>No Vendor Lock-In — and an Easy Exit</h2>
+    <p class="lead">A core requirement: <b>never be trapped</b> — keep the option to move when another provider becomes
+      cheaper or more capable, and keep that move <b>straightforward</b>. The stack is built with this in mind,
+      as insurance — not as a planned step.</p>
+    <div class="extras">
+      <div class="ecard">
+        <h3>✅ Why the stack stays portable</h3>
+        <ul>
+          <li><span class="uniq">Bring-your-own-container</span> — a standard Docker / Git app. The same app runs anywhere.</li>
+          <li><span class="uniq">Standard Postgres</span> — migration is a plain <code>pg_dump</code> → restore (to another host, or AWS RDS).</li>
+          <li><span class="uniq">Procfile-like config</span> — <code>fly.toml</code> (and <code>railway.json</code> / <code>render.yaml</code>) are thin and swappable.</li>
+          <li><span class="uniq">No proprietary runtime</span> — it's just Rails + Postgres + Redis. Nothing platform-specific in the app.</li>
+        </ul>
+      </div>
+      <div class="ecard">
+        <h3>🛡️ How the exit stays easy</h3>
+        <ul>
+          <li><b>S3 + media stay on AWS</b> (already the case) — the heaviest, stickiest data never lives in the host.</li>
+          <li><b>Host-specific add-ons are avoided</b> where a portable equivalent exists (e.g. Bonsai search, not a host-locked search).</li>
+          <li><b>One Dockerfile</b> builds everywhere, so any platform is a config change away.</li>
+          <li><b>Proven in practice:</b> teams routinely move app + DB between these platforms; one reported moving from $4.5k AWS + $1k Heroku to $300 on Railway.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="callout green">
+      <b>Lock-in risk stays low.</b> Because the stack is plain Rails + Postgres + Redis + S3, switching hosts would be
+      a <b>contained migration, not a rewrite</b>. That portability is kept deliberately so the company can move to
+      whatever fits best at large scale — including AWS or Google Cloud — without re-architecting, should it choose to.
+    </div>
+  </section>
+
+  <!-- 9 FULLY SCALED COST -->
+  <section class="scene" data-scene="scaled">
+    <h2><span class="num">9</span>What a Fully-Scaled Company Costs</h2>
+    <p class="lead">The same trajectory priced on <b>all four platforms</b>, so the comparison stays fair as the app
+      grows. Today's football backend sits on top purely as a <b>reference point</b> — it is a different product at a
+      different scale, not one of the options.</p>
+
+    <div class="callout red" style="margin-bottom:6px">
+      <b>📍 Reference point — today's football Tonsser: ~$2.5k/mo + add-ons.</b> Heroku core + RabbitMQ, pgbouncer,
+      Elasticsearch, RedisCloud, materialized-view stats — legacy football-scale infrastructure for a single product.
+      Shown only to anchor the scale; <b>not</b> part of the basketball comparison below.
+    </div>
+
+    <table>
+      <tr>
+        <th>Basketball stage</th>
+        <th class="num">Heroku</th>
+        <th class="num">Railway</th>
+        <th class="num">Render</th>
+        <th class="num">Fly.io</th>
+      </tr>
+      <tr><td><b>Launch</b> (2 envs, 1 US region)</td><td class="num">$164–264</td><td class="num">$64–139</td><td class="num">$72–162</td><td class="num">$127–156</td></tr>
+      <tr><td><b>Early traction</b> (HA DB, more workers, search, 1–2 regions)</td><td class="num">~$700–1.5k</td><td class="num">~$300–700</td><td class="num">~$350–800</td><td class="num">~$300–700</td></tr>
+      <tr><td><b>Multi-region growth</b> (US+EU+AU replicas, 2nd/3rd service, AI-agent service)</td><td class="num">~$3k–7k</td><td class="num">~$1.5k–4k</td><td class="num">~$1.5k–4k</td><td class="num">~$1.3k–3.5k</td></tr>
+      <tr class="total"><td><b>Fully scaled, global</b> (many regions, HA clusters, worker fleet, AI at volume)</td><td class="num">~$10k–20k+</td><td class="num">~$5k–12k+</td><td class="num">~$5k–12k+</td><td class="num">~$4k–10k+</td></tr>
+    </table>
+    <div class="callout amber">
+      <b>Everything here is an order-of-magnitude planning band, not a quote.</b> Only the <b>launch</b> row rests on
+      real per-platform prices (Section&nbsp;2); the rows below are estimates that depend on active users, regions, media
+      volume and how much AI the company runs, and they do <b>not</b> include AI token spend on top. The honest pattern
+      across the four: <b>Heroku stays ~2× the modern platforms at every size; Railway and Render track each other
+      closely; Fly.io starts a touch higher (its Postgres floor) but tends to come out lowest at large scale thanks to
+      low raw compute.</b> No row is highlighted — the point is the shape, not picking a winner: cost grows in step with
+      real, global usage, unlike today's reference spend, which carries legacy complexity.
+    </div>
+  </section>
+
+  <!-- 10 THE DECISION -->
+  <section class="scene" data-scene="decision">
+    <h2><span class="num">10</span>The Decision — Launch on Fly.io</h2>
+    <p class="lead">The launch-cost gap between the modern platforms is only <b>tens of dollars a month</b>, so cost
+      is <b>not</b> the deciding factor. The real question is: <b>where does the company run the first production
+      release — and what happens after that?</b> Three paths were weighed.</p>
+
+    <div class="optgrid">
+      <div class="opt a">
+        <div class="ohead">A · Railway → Fly.io</div>
+        <p class="small">Start cheap on Railway, then migrate to Fly.io <em>if and when</em> international latency hurts users.</p>
+        <h4>Pros</h4>
+        <ul>
+          <li class="pro">Easiest possible launch: git push, 1-click PG + Redis + worker, near-zero idle cost</li>
+          <li class="pro">No Docker / ops overhead while the product is unproven</li>
+          <li class="pro">Cheapest staging</li>
+        </ul>
+        <h4>Cons</h4>
+        <ul>
+          <li class="con">A one-time migration later — config + a <b>production-database move</b> + re-test</li>
+          <li class="con">The dollar saving is roughly zero at launch scale — justified by latency, not cost</li>
+          <li class="con">Two platforms to learn over the product's life</li>
+        </ul>
+      </div>
+
+      <div class="opt b">
+        <div class="ohead">B · Railway (or Render) only</div>
+        <p class="small">Pick one platform and stay. Scale vertically + rely on the CDN for reads. Render is the steadier, more predictable-billing variant.</p>
+        <h4>Pros</h4>
+        <ul>
+          <li class="pro">Very simple — one platform, one mental model, never migrate</li>
+          <li class="pro">Low ongoing ops burden; good for a small team</li>
+          <li class="pro">Render gives a highly forecastable invoice for finance</li>
+        </ul>
+        <h4>Cons</h4>
+        <ul>
+          <li class="con">Single-region: international <b>write</b> latency is eventually a ceiling</li>
+          <li class="con">CDN only helps reads — limited once true multi-region is needed</li>
+          <li class="con">Railway bills can creep if over-provisioned</li>
+        </ul>
+      </div>
+
+      <div class="opt c chosen">
+        <div class="ohead">C · Fly.io from day one ✓ chosen</div>
+        <p class="small">Launch production directly on Fly.io in a US region; add regions later. One platform, built for the global end-state, <b>never migrate the app or the database.</b></p>
+        <h4>Pros</h4>
+        <ul>
+          <li class="pro">Global-ready from the start; US production now, EU/AU later by simply adding regions</li>
+          <li class="pro">No migration ever — the app and database stay put as the company grows</li>
+          <li class="pro">Native regional DB read replicas; low compute cost at scale</li>
+        </ul>
+        <h4>Cons</h4>
+        <ul>
+          <li class="con">A bit more setup up front — the app must be containerised cleanly from the start</li>
+          <li class="con">$38 managed-Postgres floor makes <b>staging</b> a little pricier</li>
+          <li class="con">Pays for global capability somewhat before it's strictly needed</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="reco">
+      <div class="eyebrow">Recommendation</div>
+      <h3>Launch on Fly.io — a future-proof setup from day one</h3>
+      <p>The recommendation is to start on <b>Fly.io</b> (Option C). The launch-cost difference against the cheaper
+        options is only a few tens of dollars a month, which does not matter. What matters is choosing a foundation that
+        is <b>good from the very beginning</b>, so the company never has to stop and re-platform later.</p>
+      <p>The reasoning is simple. At the point where the company is eventually <b>forced</b> to migrate — whether for the
+        efficiency of its infrastructure, or to expand into new regions and markets — it may well <b>not have the time or
+        the resources to spare</b> for that kind of move. Relocating a running service, and above all a <b>live production
+        database</b>, is exactly the work the company wants to avoid having to do under pressure. Building on the right
+        platform now removes that future obligation entirely: the road ahead becomes <b>development, not migration</b>.</p>
+      <p><b>What this asks of us up front:</b> doing the groundwork properly from day one — a clean, well-built
+        <b>containerisation</b> of the app (a single, tidy Dockerfile), a Fly-native Postgres set up for read replicas,
+        and the deploy config (<code>fly.toml</code>) kept simple and versioned. It is a little more effort at the start
+        than a git-push platform, and the document is upfront about that. In exchange, the company gets a setup it can
+        keep building on — production in the US now, regions added as it grows, no platform or database migration along the way.</p>
+    </div>
+
+    <ul class="tight">
+      <li><b>Future-proof from the start</b> — global reach is built in, so growth means adding regions, never re-platforming.</li>
+      <li><b>No production-database moves</b> — the database the company starts on is the database it keeps; migrations are designed out, not deferred.</li>
+      <li><b>The exit stays open anyway</b> — one Dockerfile, S3 on AWS, no host-locked add-ons; portability is kept as insurance, not as a planned step.</li>
+      <li><b>Production runs in the US</b> at launch; additional regions are an additive capability the company turns on as it grows.</li>
+    </ul>
+  </section>
+
+  <!-- EVIDENCE & ARCHITECTURE -->
+  <section class="scene" data-scene="evidence">
+    <h2>Evidence &amp; Architecture</h2>
+    <p class="lead">For the technical reader: the architecture the pricing assumes, the evidence the numbers rest on, and where raw cloud fits later.</p>
+
+    <h3>The runtime architecture being hosted</h3>
+    <div class="extras">
+      <div class="ecard">
+        <h3>🧱 The stack</h3>
+        <ul>
+          <li><b>Rails app</b> — one web service (HTTP API) + one Sidekiq worker (background jobs)</li>
+          <li><b>Postgres</b> — primary datastore; standard, portable, <code>pg_dump</code>-movable</li>
+          <li><b>Redis</b> — Sidekiq queue + cache</li>
+          <li><b>S3 + CloudFront</b> — media storage &amp; delivery, billed on AWS, host-independent</li>
+          <li><b>Sentry</b> — error monitoring (mandatory in production)</li>
+        </ul>
+      </div>
+      <div class="ecard">
+        <h3>🌍 How it grows</h3>
+        <ul>
+          <li><b>Launch:</b> Fly.io, single US region, smallest viable instances</li>
+          <li><b>Traction:</b> vertical bump — bigger web/worker, HA Postgres, more workers, search add-on</li>
+          <li><b>Global:</b> add regions (EU, non-EU Europe, AU) with DB read replicas near users — built into Fly.io, no migration</li>
+          <li><b>Extreme scale:</b> if and when the company outgrows managed hosting, move heavy workloads — or the whole platform — to AWS or Google Cloud</li>
+        </ul>
+      </div>
+    </div>
+
+    <h3>Why these four platforms (and where AWS / Google Cloud fit)</h3>
+    <ul class="tight">
+      <li><b>Heroku</b> — the incumbent and the baseline the company is moving <em>away</em> from; included so the saving is visible.</li>
+      <li><b>Railway</b> — the lowest-friction "Heroku but cheaper"; considered for the cheapest possible launch, set aside because it leads to a later migration.</li>
+      <li><b>Render</b> — the predictable-billing middle option; considered for forecastable invoices and a one-platform life, but single-region.</li>
+      <li><b>Fly.io — chosen.</b> The one of the four built for true multi-region, which is the company's global end-state.</li>
+    </ul>
+    <h3>The evidence the numbers rest on</h3>
+    <p class="small">Every figure in the pricing tables is a 2026 list price taken from the platform's own pricing
+      page, verified June 2026. Ranges reflect smallest-viable → comfortable-launch tiers. The "fully-scaled" bands
+      in Section&nbsp;9 are explicitly <b>not</b> sourced quotes — they are planning estimates and are labelled as such.</p>
+    <div class="src">
+      <ul class="tight small">
+        <li><a href="https://railway.com/pricing">Railway Pricing (official)</a> · <a href="https://render.com/pricing">Render Pricing (official)</a> · <a href="https://fly.io/docs/about/pricing/">Fly.io Resource Pricing (official)</a> · <a href="https://www.heroku.com/pricing/">Heroku Pricing (official)</a></li>
+        <li><a href="https://sentry.io/pricing/">Sentry Pricing</a> · <a href="https://bonsai.io/pricing">Bonsai (Elasticsearch) Pricing</a></li>
+        <li><a href="https://aws.amazon.com/s3/pricing/">AWS S3 Pricing</a> · <a href="https://aws.amazon.com/cloudfront/pricing/">AWS CloudFront Pricing</a></li>
+        <li><a href="https://northflank.com/blog/railway-vs-render">Railway vs Render 2026 — Northflank</a> · <a href="https://devtoolpicks.com/blog/railway-vs-render-vs-fly-io-solo-developers-2026">Solo-dev comparison 2026 — DevToolPicks</a></li>
+      </ul>
+    </div>
+  </section>
+
+</div>
+<footer>
+  Single self-contained document — introduction, pricing, global-scaling analysis, lock-in, fully-scaled estimates, the decision, and evidence &amp; architecture are all on this page.
+  All platform figures are 2026 list prices; actual spend depends on real usage. Scaled figures are planning bands, not quotes. Production launches on Fly.io in the US and is built to add regions without migrating.
+</footer>
+
+<script>
+const scenes = [
+  ["intro","Introduction"],
+  ["discipline","0 · Cost discipline"],
+  ["envs","1 · Two environments"],
+  ["pricing","2 · Pricing"],
+  ["glance","3 · At a glance"],
+  ["addons","4 · Add-ons"],
+  ["extras","5 · Platform extras"],
+  ["compare","6 · Full comparison"],
+  ["global","7 · Global scaling"],
+  ["lockin","8 · No lock-in"],
+  ["scaled","9 · Fully-scaled cost"],
+  ["decision","10 · The decision"],
+  ["evidence","Evidence & architecture"],
+];
+// three acts: the case (intro..envs), the numbers (pricing..compare), the decision (global..evidence)
+const groups = [
+  {cls:"case",     cap:"The case",     range:[0,3]},
+  {cls:"numbers",  cap:"The numbers",  range:[3,8]},
+  {cls:"decision", cap:"The decision", range:[8,13]},
+];
+const tabs = document.getElementById('tabs');
+groups.forEach(g=>{
+  const row=document.createElement('div'); row.className='tabrow';
+  const c=document.createElement('span'); c.className='journey-cap '+g.cls; c.textContent=g.cap; row.appendChild(c);
+  scenes.slice(g.range[0],g.range[1]).forEach(([id,label],j)=>{
+    const i=g.range[0]+j;
+    const b=document.createElement('button');
+    b.className='tab'+(i===0?' on':''); b.textContent=label; b.dataset.t=id;
+    b.onclick=()=>show(id); row.appendChild(b);
+  });
+  tabs.appendChild(row);
+});
+function show(id){
+  document.querySelectorAll('.scene').forEach(s=>s.classList.toggle('on',s.dataset.scene===id));
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.t===id));
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+show('intro');
+</script>
+</body>
+</html>
