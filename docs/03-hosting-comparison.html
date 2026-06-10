@@ -135,12 +135,6 @@
     <p class="intro">Where the company hosts the new backend, what each option costs across both environments, how it
       scales globally, and why the launch platform is <b style="color:var(--accent)">Fly.io</b>. Development can happen
       anywhere; production launches in the US. Click the tabs to walk through it — the comparison first, the decision last.</p>
-    <div class="glossary">
-      <span><b>Staging</b> — the smallest environment; it only needs to run, not scale.</span>
-      <span><b>Production</b> — the live environment; launches in a US region, built to add more regions later.</span>
-      <span><b>Two-env total</b> — staging + production summed, the real monthly bill being compared.</span>
-      <span><b>No lock-in</b> — the stack (Rails + Postgres + Redis + S3) stays portable, so any host is a config change away.</span>
-    </div>
   </header>
 
   <div class="tabs" id="tabs"></div>
@@ -295,7 +289,6 @@
     <table>
       <tr><th>Add-on</th><th>Added when</th><th class="num">Prod / mo</th><th class="num">Staging / mo</th><th>Notes</th></tr>
       <tr><td><b>Search</b> (Searchkick)</td><td>when search is needed</td><td class="num">$10–60</td><td class="num">free–$10</td><td>Bonsai ES, or Meilisearch on the host; can start on Postgres full-text search at no cost</td></tr>
-      <tr><td><b>AI trainer</b> (OpenAI)</td><td>Phase 2</td><td class="num">usage-based</td><td class="num">usage-based</td><td>per-token; pennies in testing, scales with adoption — greenfield service objects</td></tr>
       <tr><td><b>Push at scale</b> (AWS SNS)</td><td>as users grow</td><td class="num">~$1–10</td><td class="num">~$0</td><td>$0.50 per million publishes; negligible early</td></tr>
       <tr><td><b>Higher monitoring tier</b></td><td>past 50k errors</td><td class="num">$26→$80+</td><td class="num">shared</td><td>Sentry Team scales with event volume</td></tr>
       <tr><td><b>Bigger Postgres / Redis</b></td><td>on traffic</td><td class="num">scales</td><td class="num">—</td><td>vertical bump only when real load arrives</td></tr>
