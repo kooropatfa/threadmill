@@ -61,10 +61,12 @@ multi_agent:
   deadlock_policy: auto-break            # auto-break | escalate   (see hub-protocol.md → Deadlock)
   lock_ttl: 30m                          # backstop only; liveness does the real detection
   lock_takeover_grace: 5m                # after a holder is judged dead, wait this long, re-probe, then take over
+  status_cadence: 60s                    # target gap between status publishes: peasant beacon folds
+                                         #   (hub-write --beacon) AND Traktor monitor passes + table
   timeouts:                              # the silent-peasant decision tree thresholds (peasant-comms.md → A3)
     T_step_suspect: 8m                   # step frozen this long → suspect
     T_step_hung: 15m                     # step frozen this long → confirmed hung
-    T_liveness: 10m                      # 3 missed ~3-min beats → presumed not-alive
+    T_liveness: 10m                      # no heartbeat this long (beats are ~1 min) → presumed not-alive
     T_block_window: 10m                  # a legitimate block older than this → escalate the thread/lock (not the peasant)
     T_nudge_grace: 5m                    # after a nudge, wait this long for movement before escalating
   beacon_cmd_timeout: 900s               # default wall-clock cap on one foreground command (bin/beacon-run.mjs)
@@ -171,8 +173,8 @@ Field meanings (the ones that matter for coordination):
 - **`depends_on`** — agent ids whose `done` is required before this one starts; used to compute waves.
 - **`blocked_on`** — `null` or `{ "type": "agent"|"lock"|"human", "ref": "<thread-id>|<lock-name>|<escalation-id>" }`.
 - **`blocked_since`** — UTC ISO of the moment `blocked_on` was set. Written in the **same** `hub-write.mjs` commit as `blocked_on`, cleared to `null` together with it. This is the deterministic key for deadlock victim selection (`hub-protocol.md` → Deadlock) — never an observation-time clock.
-- **`last_heartbeat`** — updated locally (the `.agent-heartbeat` file) every ~3 min; the JSON field is committed only when something else changes too, so on `main` it may lag 5–15 min. Other agents trust `last_commit_on_branch` (via `git log -1 <branch>`) more than this for liveness.
-- **`beacon`** — the structured progress clock. Full semantics in `peasant-comms.md`; the deciding facts: it lives **inside this file** (one writer, one atomic write), is updated locally every step and committed only on a **material** phase/step transition (entering/leaving a build, finishing a sub-task, a non-zero exit, opening/closing a thread), and its `last_exit_code` is stamped by `bin/beacon-run.mjs` as a shell side-effect so it stays honest even if the model misreads a command's output.
+- **`last_heartbeat`** — updated locally (the `.agent-heartbeat` file) every ~1 min at step boundaries; stamped into the JSON on every beacon fold (~60s `status_cadence`), so on the default branch it is at most ~1–2 min stale. Other agents still trust `last_commit_on_branch` (via `git log -1 <branch>`) more than this for liveness.
+- **`beacon`** — the structured progress clock. Full semantics in `peasant-comms.md`; the deciding facts: it lives **inside this file** (one writer, one atomic write), is updated locally every step, published to the hub every ~60s (`hub-write.mjs --beacon`, `status_cadence`) plus immediately on a **material** phase/step transition (entering/leaving a build, finishing a sub-task, a non-zero exit, opening/closing a thread), and its `last_exit_code` is stamped by `bin/beacon-run.mjs` as a shell side-effect so it stays honest even if the model misreads a command's output.
 
 `beacon` enum and ranges: `phase ∈ {booting, planning, implementing, testing, building, installing,
 ci-wait, reviewing, subagents, committing, blocked, done}`; `step` free-text ≤120 chars;

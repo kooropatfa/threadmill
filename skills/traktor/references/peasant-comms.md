@@ -19,29 +19,39 @@ alert. This asymmetry shapes the nudge semantics (`launch-modes.md`).
 
 ## The three clocks
 
-### 1. Liveness ("am I alive") — slow on purpose
+### 1. Liveness ("am I alive") — every minute, at step boundaries
 
-Every ~3 min the agent's own work loop writes `echo "$(date -u +%FT%TZ)" > .agent-heartbeat` (gitignored)
-in its worktree. Touch it at every step boundary and after every wakeup; a single tool call that
-legitimately runs longer than 3 min is what `quiet_until` is for.
+Every **~1 min** the agent's own work loop writes `echo "$(date -u +%FT%TZ)" > .agent-heartbeat`
+(gitignored) in its worktree: touch it at **every step boundary** and after every wakeup, targeting
+≤60s between touches (`status_cadence` in `field.yml`). Never interrupt a running tool call just to
+touch — a single call that legitimately runs longer than a couple of minutes is what
+`quiet_until`/`expected_done_by` are for.
 
 **Hard rule (closes catalogue C10):** the heartbeat is emitted by the agent's loop at step boundaries,
 **never by a detached `while true; do touch; sleep 180; done`.** A detached toucher would keep the file
 fresh while the loop is wedged, hiding every C-class hang. The heartbeat must be a side effect of the
 agent making a step, so "heartbeat frozen" reliably means "loop not advancing."
 
-3 missed beats (~`T_liveness`, default 10 min) **not covered by `quiet_until`** ⇒ presumed not-alive.
-This catches D-class and the subset of C-class where the loop itself froze (C3, C6, C7, C10, C11). It
+No beat for `T_liveness` (default 10 min) **not covered by `quiet_until`** ⇒ presumed not-alive.
+The beat cadence (~1 min) is for **live legibility**; the death threshold stays at `T_liveness` so a
+single long tool call doesn't false-alarm — don't tighten one because you tightened the other. This
+catches D-class and the subset of C-class where the loop itself froze (C3, C6, C7, C10, C11). It
 does NOT catch C1/C2/C5 where the loop still ticks — that's clock 2's job.
 
 ### 2. Progress beacon ("what am I doing right now") — the deciding clock
 
 A structured `beacon` object inside `agents/<id>.json` (schema + enum in `field-yml-schema.md`).
-Updated **locally every step**, **committed on every material transition** (entering/leaving a build,
-finishing a sub-task, a non-zero exit, opening/closing a thread). Routine same-phase ticks are not
-committed (that would flood the default branch). The committed beacon may lag local reality by minutes;
-that's fine because the Traktor combines it with the heartbeat and `last_commit` rather than trusting
-any one signal.
+Updated **locally every step**, and published to the hub on a **~60-second cadence**: at the next
+step boundary once ≥`status_cadence` (default 60s) has passed since the last publish, fold it with
+`node bin/hub-write.mjs --beacon` — **plus immediately on every material transition** (entering/leaving
+a build, finishing a sub-task, a non-zero exit, opening/closing a thread). The fold stamps
+`last_heartbeat` + the whole beacon into `agents/<id>.json`, so the hub view of *what every peasant is
+doing right now* is at most ~1 min stale — the run is legible live, not in 10-minute archaeology.
+"Still on the same step, alive" is itself signal — publish it; skip a fold only inside an announced
+long op (`quiet_until` in the future) when literally nothing changed. Beacon commits are tiny and
+`hub-write.mjs` rebase-retries, so the cadence does not flood the default branch. The committed beacon
+may still lag local reality by up to a minute; the Traktor combines it with the heartbeat and
+`last_commit` rather than trusting any one signal.
 
 The fields and what each is *for*:
 - **`phase`** — coarse lifecycle; drives the Traktor's expectation of whether commits/quiet are normal now.
@@ -85,7 +95,8 @@ SKILL.md rule the peasant follows: *"Run every shell command through
 `node bin/beacon-run.mjs "<what this step is>" -- <cmd>`. Never run a long-running or interactive command in
 the foreground; for a server/watcher use a background task, never a bare foreground call. Before any
 op you expect to exceed ~3 min, set `quiet_until` + `expected_done_by` and raise `BEACON_CMD_TIMEOUT`."*
-On a material transition, fold the local mirror into the hub: `node bin/hub-write.mjs --beacon`.
+Fold the local mirror into the hub (`node bin/hub-write.mjs --beacon`) on the ~60s cadence and
+immediately on any material transition (clock-2 rule above).
 
 ### 3. Attention ("I need the user") — instant, event-driven
 

@@ -50,7 +50,10 @@
 - [x] Skill edit A: run-handoff protocol — new `references/handoffs.md` (location=working repo,
       single writer, shape, cadence, cleanup ritual, anti-patterns) + SKILL.md (Traktor role, Phase 3,
       new "run handoff" section) + hub-protocol.md (boot ritual step 1b) + launch-modes.md (wave 0)
-- [ ] Skill edit B: Peasant 1-minute status cadence (peasant-comms.md + SKILL.md three-clocks) — commit
+- [x] Skill edit B: Peasant 1-minute status cadence — peasant-comms.md (clock 1 → ~1 min beats at
+      step boundaries, death threshold stays T_liveness; clock 2 → beacon fold every ~60s + material
+      transitions) + SKILL.md three-clocks + field-yml-schema.md (new `status_cadence: 60s` knob,
+      last_heartbeat/beacon descriptions)
 - [ ] Skill edit C: Traktor 1-minute monitor + status table (peasant-comms.md tree intro + SKILL.md +
       launch-modes runbook) — commit
 - [ ] Push `hooper/workflow-viz` to remote (= release; skill is consumed via symlink
