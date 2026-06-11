@@ -6,9 +6,10 @@
 
 ## STATUS (update on every material transition)
 
-- **Last updated:** 2026-06-11 — skill edit A done (handoff protocol), committing
+- **Last updated:** 2026-06-11 — ALL skill edits done (A handoffs, B peasant cadence, C traktor
+  monitor + table, + successor-Traktor gap fix e5b6cdf). Pushing branch = release.
 - **Branch:** `hooper/workflow-viz` (traktor repo, `/Users/m/projects/traktor`)
-- **Phase:** skill edits — A done, B (peasant cadence) next, then C (traktor monitor)
+- **Phase:** done — release (push) in progress
 - **Blocked on:** nothing. Brain capture parked: committed locally in `~/.brain/hooper-brain` on
   branch `brain-sync/capture-environment-setup-agent-fleet-en-636170`, push failed (DNS) — user said
   skill fix is the priority; push the Brain branch later/on request.
