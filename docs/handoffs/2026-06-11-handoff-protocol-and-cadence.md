@@ -6,10 +6,12 @@
 
 ## STATUS (update on every material transition)
 
-- **Last updated:** 2026-06-11 (session start)
+- **Last updated:** 2026-06-11 — skill edit A done (handoff protocol), committing
 - **Branch:** `hooper/workflow-viz` (traktor repo, `/Users/m/projects/traktor`)
-- **Phase:** setup — handoff created, prior-session artifacts being committed
-- **Blocked on:** nothing
+- **Phase:** skill edits — A done, B (peasant cadence) next, then C (traktor monitor)
+- **Blocked on:** nothing. Brain capture parked: committed locally in `~/.brain/hooper-brain` on
+  branch `brain-sync/capture-environment-setup-agent-fleet-en-636170`, push failed (DNS) — user said
+  skill fix is the priority; push the Brain branch later/on request.
 
 ## The user's ask (verbatim intent, distilled)
 
@@ -37,12 +39,17 @@
 
 - [x] Read whole skill (SKILL.md + 5 references) — no handoff concept exists anywhere in the skill;
       heartbeat is ~3 min; beacon commits only on material transitions; Traktor triages on wakes.
-- [ ] Commit prior-session artifacts: `docs/agent-env-quirks.md`, `docs/handoffs/2026-06-09-*.md`
-- [ ] Commit this handoff
-- [ ] Brain: sync clone (needs sandbox bypass for `~/.brain` — user approved), write capture to
-      `_inbox/`, validate, `contribute`, report PR URL
-- [ ] Skill edit A: run-handoff protocol (new `references/handoffs.md` + SKILL.md wiring + cleanup
-      ritual) — commit
+- [x] Commit prior-session artifacts: `docs/agent-env-quirks.md`, `docs/handoffs/2026-06-09-*.md`
+      (e9d6931)
+- [x] Commit this handoff (a73ad50)
+- [~] Brain: capture written + validated (`schema_ok: true`), committed locally on
+      `brain-sync/capture-environment-setup-agent-fleet-en-636170` in `~/.brain/hooper-brain`;
+      PUSH PENDING (DNS failure + user deprioritized) — finish with:
+      `cd ~/.brain/hooper-brain && git push -u origin brain-sync/capture-environment-setup-agent-fleet-en-636170`
+      then report the PR link. NOTE: do this only after the skill work is shipped.
+- [x] Skill edit A: run-handoff protocol — new `references/handoffs.md` (location=working repo,
+      single writer, shape, cadence, cleanup ritual, anti-patterns) + SKILL.md (Traktor role, Phase 3,
+      new "run handoff" section) + hub-protocol.md (boot ritual step 1b) + launch-modes.md (wave 0)
 - [ ] Skill edit B: Peasant 1-minute status cadence (peasant-comms.md + SKILL.md three-clocks) — commit
 - [ ] Skill edit C: Traktor 1-minute monitor + status table (peasant-comms.md tree intro + SKILL.md +
       launch-modes runbook) — commit

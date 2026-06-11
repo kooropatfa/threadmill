@@ -50,6 +50,12 @@ Before any feature work or any response to the user:
 1. **Confirm identity.** Read `.agent-session.md` in your worktree. Note `agent-id` — it must match
    `.agents-hub/agents/<id>-*.json`. Missing/no `agent-id` → you weren't started under this protocol;
    stop and ask.
+   1b. **Read the run handoff** (`docs/handoffs/<date>-<slug>.md`, on the default branch — read via
+   `_hub` after step 2's fetch; full contract in `references/handoffs.md`). It is the resume
+   contract: STATUS, decisions already locked, next step. Read it before acting, *especially* if
+   this session is a restart/takeover. **Traktor only:** you are its single writer — update it via
+   `hub-write.mjs` on every material transition. While sweeping, flag any handoff describing
+   verifiably-finished work as a cleanup proposal to the user (never delete silently).
 2. **Refresh hub view — FETCH FIRST, then read the freshest committed state.** Other agents publish
    their status by committing `agents/<id>.json` to the default branch and pushing. Your local view is
    frozen until you pull their commits, so **always `git fetch <remote> <base>` before you read.** Then

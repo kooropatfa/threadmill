@@ -17,7 +17,7 @@ skill edits → `superpowers:writing-skills`. Reference them; don't duplicate th
 
 ## Two roles — know which one you are before doing anything
 
-- **Traktor** — the main supervising session the user chats with. Runs in the project's main repo, **never owns a worktree of its own, never writes feature code**. Its job: classify the request, decide the regime, plan or delegate planning, split work into non-colliding pieces, launch or instruct the launch of workers, read the hub to report "state of the orchestra," run the silent-peasant decision tree, break deadlocks, recover dead-held locks, relay escalations, and keep the machine awake. The conductor, not an instrument.
+- **Traktor** — the main supervising session the user chats with. Runs in the project's main repo, **never owns a worktree of its own, never writes feature code**. Its job: classify the request, decide the regime, plan or delegate planning, split work into non-colliding pieces, launch or instruct the launch of workers, read the hub to report "state of the orchestra," run the silent-peasant decision tree, break deadlocks, recover dead-held locks, relay escalations, **keep the run handoff current** (`docs/handoffs/` in the working repo — `references/handoffs.md`), and keep the machine awake. The conductor, not an instrument.
 - **Peasant** (parobek) — a worker session that does the actual milestone/ticket work, each in its own isolated worktree. A Peasant may spawn short-lived in-session **sub-peasants** (`superpowers:subagent-driven-development`) to parallelize inside its own milestone; sub-peasants are **not** hub members. Peasants talk to each other **only through the hub**; they never reach into each other's terminals or edit each other's files.
 
 **Single-agent work is just a Peasant with no hub.** If you're doing one isolated feature/ticket and no `.agents-hub/` exists, you are effectively a Peasant: follow Phases 0–6 below, skip the hub protocol. The moment a `.agents-hub/` exists on the default branch, the hub protocol (`references/hub-protocol.md`) applies on top.
@@ -138,9 +138,11 @@ Dedicated DB only if Phase 1 said local-per-worktree: copy env example to `.env.
 
 Detect the stack from markers, honor a version manager if present, copy env if the app needs secrets to boot, then run the smallest thing that proves the app boots. **Do not start real work until the smoke-test is green.** Record the detected stack + any non-obvious gotcha as a `quirks` entry in `field.yml` so the next session skips rediscovery. Detection table and the secrets-sourcing flow live in `references/field-yml-schema.md`.
 
-### Phase 3 — Configure notifications + write the session file
+### Phase 3 — Configure notifications + write the session file + open the run handoff
 
 Set up each chosen channel, then write `.agent-session.md` at the worktree root (branch, base@sha, DB, remote-session link, keep-awake pid, tab-title formula, preferences, bootstrap checklist, status, TODO, and — in a multi-agent run — `agent-id` + the locally-recorded lock `fence` if you hold one). Re-read it before any commit/push/merge decision. Channels: macOS `osascript` notification; `PushNotification` to phone (needs-input / blocked / done only — never routine progress); Slack DM honoring thread continuity (one thread per piece of work; reuse the matching open thread before starting a new one).
+
+**Open the run handoff** (`references/handoffs.md`): in a single-agent run create `docs/handoffs/<YYYY-MM-DD>-<slug>.md` in the worktree now and update it at every material transition — it is the resume contract for a successor agent. (Multi-agent run: the Traktor owns it; peasants don't write it.)
 
 ### Phase 4 — Work loop (commit safely while others work in parallel)
 
@@ -175,6 +177,12 @@ The optimal Traktor input is a Regime-3 plan. Regimes 1 and 2 are the off-ramps 
 ## The hub, in one breath (full protocol: `references/hub-protocol.md`)
 
 A multi-agent run coordinates through `.agents-hub/` on the default branch: `agents/<id>.json` (one writer = that agent; carries `status`, `owns`, `depends_on`, `blocked_on`, `blocked_since`, and the `beacon`), `threads/` (async conversations), `locks/` (migration + any serialized resource, with liveness-based recovery and a fencing token), `backlog/` (discovered-but-out-of-scope tickets — see Self-remediation), `human-escalations/` (user-visible), `checklist.md` (roadmap progress). Every write goes through `bin/hub-write.mjs`. Every session and wakeup starts with the **Phase 0 boot ritual** (confirm identity, refresh hub view, triage incoming threads, update status). **Other agents' statuses live on the default branch — `git fetch <remote> <base>` BEFORE reading them; never trust your own feature branch's working tree (it carries the stale seed `idle`/`booting`).** If your `depends_on` aren't all `done`, don't start: wait and **poll the gate on a ~60s `ScheduleWakeup` cadence** (fresh fetch each poll) until they flip. Two launch modes (Manual / Auto) and the wave runbook are in `references/launch-modes.md`.
+
+---
+
+## The run handoff — resume contract (full mechanics: `references/handoffs.md`)
+
+Every run keeps ONE live handoff at `docs/handoffs/<YYYY-MM-DD>-<slug>.md` **in the repo the run works on** — never in a user-home folder; Traktor keeps no local state outside the repo and its sibling worktrees. STATUS first, so a successor agent (restart, context reset, account switch) continues cold from this file + the Phase 0 boot ritual. **Single writer:** the Traktor in a multi-agent run (on the default branch via `bin/hub-write.mjs`, updated at every material transition — run start, wave launched, milestone done, deadlock broken, escalation, decision, run end); the agent itself in a single-agent run (feature branch, atomic commits). When the work a handoff describes is finished: **ask the user, then delete it** (git history keeps the record); boot-triage sweeps `docs/handoffs/` for stale handoffs and proposes cleanup.
 
 ---
 

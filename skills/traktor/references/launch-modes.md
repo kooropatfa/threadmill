@@ -46,6 +46,9 @@ boot ritual (`hub-protocol.md`).
 
 Drive waves off the `depends_on` DAG:
 
+0. **Wave 0 — open the run handoff** (`docs/handoffs/<date>-<slug>.md` in the working repo, via
+   `hub-write.mjs` — `references/handoffs.md`) *before launching anyone*, then update it at every
+   wave launch, milestone `done`, escalation, plan change, and at run end (then propose cleanup).
 1. **Wave 1:** launch agents whose `depends_on` is empty (typically the foundational milestone, `m1`).
 2. When a milestone flips `status: done`, **launch the next wave:** agents whose `depends_on` ⊆ {done}.
 3. Continue until all done.
