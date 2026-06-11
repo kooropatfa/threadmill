@@ -74,7 +74,7 @@ Phase 0.5: Set terminal tab title    → unambiguous label so parallel sessions 
 Phase 1:   Load field.yml / capture  → read field.yml; ask only what's missing; persist
 Phase 2:   Create isolated worktree  → via superpowers:using-git-worktrees; optional dedicated DB
 Phase 2.5: Bootstrap environment     → detect stack, install deps, copy env example, smoke-test
-Phase 3:   Configure notifications   → Slack / macOS / push / session file (tab title set in 0.5)
+Phase 3:   Notifications + handoff   → Slack / macOS / push / session file + open the run handoff
 Phase 4:   Work loop                 → commit only own files; run commands via node bin/beacon-run.mjs
 Phase 5:   PR + CI monitoring        → after local green: (per policy) push, open PR, watch CI
 Phase 6:   Promote gate              → only on explicit user approval, with checks
@@ -182,7 +182,7 @@ A multi-agent run coordinates through `.agents-hub/` on the default branch: `age
 
 ## The run handoff — resume contract (full mechanics: `references/handoffs.md`)
 
-Every run keeps ONE live handoff at `docs/handoffs/<YYYY-MM-DD>-<slug>.md` **in the repo the run works on** — never in a user-home folder; Traktor keeps no local state outside the repo and its sibling worktrees. STATUS first, so a successor agent (restart, context reset, account switch) continues cold from this file + the Phase 0 boot ritual. **Single writer:** the Traktor in a multi-agent run (on the default branch via `bin/hub-write.mjs`, updated at every material transition — run start, wave launched, milestone done, deadlock broken, escalation, decision, run end); the agent itself in a single-agent run (feature branch, atomic commits). When the work a handoff describes is finished: **ask the user, then delete it** (git history keeps the record); boot-triage sweeps `docs/handoffs/` for stale handoffs and proposes cleanup.
+Every run keeps ONE live handoff at `docs/handoffs/<YYYY-MM-DD>-<slug>.md` **in the repo the run works on** — never in a user-home folder; Traktor keeps no local state outside the repo and its sibling worktrees. STATUS first, so a successor agent (restart, context reset, account switch) continues cold from this file + the Phase 0 boot ritual. **A Traktor session starting where `.agents-hub/` already exists (a run in flight) reads the newest handoff FIRST**, then fetches the hub and resumes the monitor cadence — never re-plan a run that already has a handoff. **Single writer:** the Traktor in a multi-agent run (on the default branch via `bin/hub-write.mjs`, updated at every material transition — run start, wave launched, milestone done, deadlock broken, escalation, decision, run end); the agent itself in a single-agent run (feature branch, atomic commits). When the work a handoff describes is finished: **ask the user, then delete it** (git history keeps the record); boot-triage sweeps `docs/handoffs/` for stale handoffs and proposes cleanup.
 
 ---
 
