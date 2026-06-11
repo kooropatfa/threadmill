@@ -54,8 +54,10 @@
       step boundaries, death threshold stays T_liveness; clock 2 → beacon fold every ~60s + material
       transitions) + SKILL.md three-clocks + field-yml-schema.md (new `status_cadence: 60s` knob,
       last_heartbeat/beacon descriptions)
-- [ ] Skill edit C: Traktor 1-minute monitor + status table (peasant-comms.md tree intro + SKILL.md +
-      launch-modes runbook) — commit
+- [x] Skill edit C: Traktor 1-minute monitor + status table — peasant-comms.md (new "monitor cadence
+      ~60s + status table" section with the table format; tree runs on every pass; fold pass doubles
+      as peasant ~1-min thread triage) + SKILL.md (monitoring = default activity) + launch-modes.md
+      (runbook + nudge latency) + hub-protocol.md (deadlock scan on every pass)
 - [ ] Push `hooper/workflow-viz` to remote (= release; skill is consumed via symlink
       `~/.claude/skills/traktor` → this repo, so local is live immediately)
 

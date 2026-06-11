@@ -49,7 +49,9 @@ a build, finishing a sub-task, a non-zero exit, opening/closing a thread). The f
 doing right now* is at most ~1 min stale — the run is legible live, not in 10-minute archaeology.
 "Still on the same step, alive" is itself signal — publish it; skip a fold only inside an announced
 long op (`quiet_until` in the future) when literally nothing changed. Beacon commits are tiny and
-`hub-write.mjs` rebase-retries, so the cadence does not flood the default branch. The committed beacon
+`hub-write.mjs` rebase-retries, so the cadence does not flood the default branch. Each fold leaves
+`_hub` freshly reset — in the same pass, glance at threads `addressed_to` you and open broadcasts
+(fleet-fixes especially): the fold cadence IS your ~1-min triage cadence, at zero extra network cost. The committed beacon
 may still lag local reality by up to a minute; the Traktor combines it with the heartbeat and
 `last_commit` rather than trusting any one signal.
 
@@ -162,10 +164,41 @@ ticks; D = heartbeat dead (or task handle dead in Auto).
 
 ---
 
+## The Traktor's monitor cadence (~60s) + the status table
+
+While the run has live peasants, monitoring is the Traktor's **default activity, on a ~60-second
+cadence** (`ScheduleWakeup` ≈ 60s, matching `status_cadence`) — not something it does "when it wakes
+up anyway." Each pass: `git fetch <remote> <base>`, fast-forward `_hub`, read every `agents/*.json`,
+run the decision tree below, **then render the status table** to the user. Only a more urgent
+supervisory task in flight (an active deadlock break, a lock takeover, a wave launch, answering the
+user, relaying an escalation) defers a pass — finish it and resume the cadence; never let the gap
+stretch past a few minutes, and never sit idle without the cadence armed.
+
+### The status table (rendered every pass)
+
+One row per peasant, straight from the freshly-fetched hub — the user must see at a glance what
+everyone is doing *right now*:
+
+```
+| id | status     | phase        | step (≤60 chars)                      | beat | commit | exit | blocked_on   |
+|----|------------|--------------|---------------------------------------|------|--------|------|--------------|
+| m1 | done ✅    | done         | PR #42 merged                          | 0:40 | 12m    | 0    | —            |
+| m3 | working    | implementing | failing test for event subscription    | 0:25 | 1m     | 0    | —            |
+|    |            |              | └ subagents: 2/3 done, slowest s2      |      |        |      |              |
+| m4 | blocked ⏳ | blocked      | needs event shape from m3              | 0:55 | 14m    | 0    | thread → m3  |
+```
+
+`beat` = age of the last published heartbeat/fold; `commit` = age of `git log -1 <branch>`; `exit` =
+`last_exit_code`. A row that trips a decision-tree rule gets the verdict appended (e.g. `← R3 nudged:
+npm test exited 1`). A parent in `phase: subagents` shows its rollup as an indented one-liner. Print
+the table whenever anything changed since the last one, and at least every ~5 passes even when
+unchanged — the user should never wonder whether the picture is current. (The table is regenerated
+from the hub each time; it is NOT copied into the run handoff — `handoffs.md`.)
+
 ## The Traktor's "peasant is silent" decision tree
 
-Evaluated **in order, first match wins**, on every Traktor wake + any Monitor event. Inputs per peasant
-`p`: `hb` (now − committed `last_heartbeat`, plus in Auto the task handle); `beacon` fields;
+Evaluated **in order, first match wins**, on every ~60s monitor pass + any Monitor event. Inputs per
+peasant `p`: `hb` (now − committed `last_heartbeat`, plus in Auto the task handle); `beacon` fields;
 `last_commit_age` from `git log -1 <p.branch>`; `p.status`/`blocked_on`; and the global wait-for graph.
 Thresholds from `field.yml` `multi_agent.timeouts`.
 

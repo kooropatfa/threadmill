@@ -211,7 +211,7 @@ Resolve each blocked agent's `blocked_on`:
 ### Detect
 
 Iterative DFS with WHITE/GRAY/BLACK marks; a back-edge to a GRAY node = a cycle; walk the GRAY stack
-to print the exact path. Advisory + idempotent (read-only) — run it on every Traktor wake and
+to print the exact path. Advisory + idempotent (read-only) — run it on every ~60s Traktor monitor pass and
 on-demand whenever any peasant transitions to `waiting_for_agent`/`blocked_on_lock`. Catches both
 shapes: mutual-thread (2-cycle A→B, B→A) and mixed thread+lock.
 

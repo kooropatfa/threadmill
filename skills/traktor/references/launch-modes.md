@@ -59,8 +59,10 @@ How "launch" happens:
 - **Auto:** the Traktor spawns the wave itself, watches `agents/*.json` for `done`, spawns the next wave
   automatically, and surfaces each transition via `PushNotification` so the user is never surprised.
 
-The Traktor runs the silent-peasant decision tree (`peasant-comms.md`) over the orchestra on every wake
-and on Monitor events, and the deadlock / lock-recovery procedures (`hub-protocol.md`) as needed.
+Between wave events the Traktor runs its **~60s monitor cadence** (`peasant-comms.md`): fetch, read
+the hub, run the silent-peasant decision tree, render the status table — plus the deadlock /
+lock-recovery procedures (`hub-protocol.md`) as needed. Monitoring is the default activity, not a
+side effect of happening to wake up.
 
 ---
 
@@ -74,7 +76,7 @@ by who owns the process.
 **Manual mode (user owns the process).** The Traktor can't inject input into a peasant it didn't spawn
 and can't restart it. A nudge therefore is:
 - Write a structured note into a hub thread `addressed_to: <id>` ("nudge: your last command exited 1,
-  are you still waiting on it?"). The live peasant's next triage pass (≤3 min) picks it up — this *is*
+  are you still waiting on it?"). The live peasant's next triage pass (~1 min, the status cadence) picks it up — this *is*
   the in-band channel for a Manual peasant.
 - Simultaneously raise an attention signal to the **user** (who owns the terminal): the Traktor (the
   user's session in Manual mode) fires `PushNotification` + a light `human-escalations/` note "m3 looks
@@ -91,7 +93,7 @@ and can't restart it. A nudge therefore is:
   the *same* worktree/branch. The restarted peasant re-runs Phase 0 and resumes from branch + hub.
   Restart-once: dies/hangs again → `PushNotification` + `human-escalations/`, no loop-restart.
 - Arm a **Monitor** over the hub (`agents/*.json` staleness + `last_exit_code` flips) so the Traktor
-  reacts to a peasant going non-zero-and-frozen in seconds, not only on its 3-min wake. Because an Auto
+  reacts to a peasant going non-zero-and-frozen in seconds, not only on its ~60s monitor pass. Because an Auto
   peasant's own push only reaches the Traktor, this Monitor + re-emit is what gets its distress to the
   phone.
 
