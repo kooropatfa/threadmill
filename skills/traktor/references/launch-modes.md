@@ -46,11 +46,16 @@ boot ritual (`ledger-protocol.md`).
 
 Drive waves off the `depends_on` DAG:
 
-0. **Wave 0 — open the run handoff** (`docs/handoffs/<date>-<slug>.md` in the working repo, via
-   `ledger-write.mjs` — `references/handoffs.md`) *before launching anyone*, then update it at every
-   wave launch, milestone `done`, escalation, plan change, and at run end (then propose cleanup).
+0. **Wave 0 — open the run handoff + `run.json`** *before launching anyone*: create the handoff
+   (`docs/handoffs/<date>-<slug>.md` in the working repo, via `ledger-write.mjs` —
+   `references/handoffs.md`) AND `.ledger/run.json` (run metadata: run id, launch mode, base branch,
+   waves — single writer: the Traktor; shape in `ledger-protocol.md`) in the same wave-0 setup. Then
+   update the handoff at every wave launch, milestone `done`, escalation, plan change, and at run
+   end (then propose the combined handoff + Ledger cleanup).
 1. **Wave 1:** launch agents whose `depends_on` is empty (typically the foundational milestone, `m1`).
-2. When a milestone flips `status: done`, **launch the next wave:** agents whose `depends_on` ⊆ {done}.
+2. When a milestone flips `status: done`, **launch the next wave** (agents whose `depends_on` ⊆ {done})
+   and **update `run.json.waves`** (`current`, `members`, `launched`) on every wave launch — the
+   agents' `depends_on` DAG stays the truth; `waves` is a cache of it.
 3. Continue until all done.
 
 How "launch" happens:
@@ -59,10 +64,14 @@ How "launch" happens:
 - **Auto:** the Traktor spawns the wave itself, watches `agents/*.json` for `done`, spawns the next wave
   automatically, and surfaces each transition via `PushNotification` so the user is never surprised.
 
-Between wave events the Traktor runs its **~60s monitor cadence** (`peasant-comms.md`): fetch, read
-the Ledger, run the silent-peasant decision tree, render the status table — plus the deadlock /
-lock-recovery procedures (`ledger-protocol.md`) as needed. Monitoring is the default activity, not a
-side effect of happening to wake up.
+Between wave events, monitoring is **watcher-first**: arm a file watcher (the harness Monitor
+facility where available) over `local_beats_dir` — beat staleness and `attention` flags wake the
+Traktor ≤60s after a change. Time-based wakeup-polling is the FALLBACK, used only where the harness
+allows free wakeups (some reserve `ScheduleWakeup` for `/loop` — check before relying on it). On
+EVERY wakeup: render the table via `ledger-table.mjs`, append the Traktor's own beat to
+`traktor.jsonl`, run the silent-peasant decision tree (`peasant-comms.md`), plus the deadlock /
+lock-recovery procedures (`ledger-protocol.md`) as needed. Cross-machine view: `git fetch` at a
+≥60s floor. Monitoring is the default activity, not a side effect of happening to wake up.
 
 ---
 
