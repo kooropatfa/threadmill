@@ -550,6 +550,45 @@ on a `released` tombstone, and aborts.
 
 ---
 
+## End-of-run ritual — cleaning the Ledger
+
+Trigger: on the monitor pass where the LAST milestone flips `done`, the Traktor runs the green
+check, then asks. Never cleans automatically.
+
+**Green preconditions — ALL must hold, on freshly-fetched state:**
+
+1. `checklist.md` fully ticked.
+2. Every agent `status: done`.
+3. Every `resume.pr` merged or promoted — verify via `gh pr view` when `gh` is available; degrade
+   to `git merge-base --is-ancestor <branch> <remote>/<base>` when it is not.
+4. Zero open threads.
+5. Zero locks `held` or `suspect`.
+6. Zero unresolved escalations.
+
+Any precondition false → report what is outstanding and stop; do NOT ask. All green → ask the user,
+verbatim:
+
+> Run <run_id> is verifiably green. Clean the Ledger and remove the finished handoff?
+> Surviving: backlog/ (N tickets), field-defaults.yml, lock tombstones.
+
+On yes, five ordered steps:
+
+1. Fold `run.json.status: winding-down` (its own commit — an interrupted cleanup stays detectable
+   on the next boot).
+2. Branch/worktree teardown per agent via `superpowers:finishing-a-development-branch`.
+3. ONE commit deleting `agents/*`, `threads/*`, `checklist.md`, resolved `human-escalations/`
+   entries, and `run.json`.
+4. The existing handoff ritual — close out and remove the finished handoff, its own commit
+   (`references/handoffs.md`).
+5. `rm -rf` the run's `local_beats_dir` (the ephemeral tier needs no ceremony).
+
+**Lock tombstones survive, period.** Fence monotonicity belongs to the RESOURCE's life, not the
+run's: a remote machine may still hold a recorded fence, and a deleted tombstone would reset the
+token and let a revived stale holder match a future acquire. `backlog/` and `field-defaults.yml`
+survive too.
+
+---
+
 ## Roadmap checklist (`checklist.md`)
 
 Lightweight progress tracking: one `## M<n> — <title>` section per milestone, `- [x]`/`- [ ]` items,
