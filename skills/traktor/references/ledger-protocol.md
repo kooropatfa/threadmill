@@ -598,6 +598,7 @@ each agent owns its own section, edits via `bin/ledger-write.mjs`. This is the f
 ## Bootstrap (`bin/bootstrap-agents.mjs`)
 
 Reads Ledger-ready milestone documents (the "For planners" shape in `SKILL.md`) from the build-plan
-location and prefills `agents/*.json` (`id`, `scope`, `owns`, `depends_on`, `done_when`) so a peasant
-started against the roadmap has everything from the moment it loads. Optional convenience; the Traktor
+location and prefills `agents/*.json` (`id`, `scope`, `owns`, `depends_on`, `done_when`, seeding
+`"epoch": 0` and `"resume": null`) so a peasant started against the roadmap has everything from the
+moment it loads. Optional convenience; the Traktor
 can also write the agent files directly via `ledger-write.mjs`.

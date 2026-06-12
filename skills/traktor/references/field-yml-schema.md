@@ -3,9 +3,9 @@
 The single project profile. Lives at **`field.yml` in the repo root**, committable, replaces the
 old `.claude/parallel-work.json`. Written on first run, read on every later run so the skill stays
 generic and the user isn't re-asked. Delete a field to force a re-ask. This file documents every
-field; a real `field.yml` copies only what applies. It also documents the two Ledger data shapes that
-gained fields for section 4 — `agents/<id>.json` (the `beacon` + `blocked_since`) and the lock file
-(the `fence` + liveness fields).
+field; a real `field.yml` copies only what applies. It also documents the Ledger data shapes:
+`agents/<id>.json` (`beacon`, `blocked_since`, `epoch`, `resume`), `run.json`, the beat-tier files,
+and the lock file (the `fence` + liveness fields).
 
 ---
 
@@ -139,11 +139,13 @@ Confirm any secret file is gitignored before committing anything.
 
 ## `agents/<id>.json` — per-agent presence file (one writer = that agent)
 
-Keep it small (<2KB). Existing fields plus the section-4 additions (`beacon`, `blocked_since`):
+Keep it small (≤4KB). Existing fields plus the section-4 additions (`beacon`, `blocked_since`) and
+the resume contract (`epoch`, `resume`):
 
 ```json
 {
   "id": "m3",
+  "epoch": 3,
   "name": "m3-chat-api",
   "milestone": "3-chat-api",
   "worktree": "../<project>-worktrees/m3-chat-api",
@@ -171,19 +173,58 @@ Keep it small (<2KB). Existing fields plus the section-4 additions (`beacon`, `b
     "quiet_until": null,
     "progress_counter": 47,
     "subagents": null
+  },
+
+  "resume": {
+    "updated": "2026-06-05T14:31:50Z",
+    "pr": { "number": 42, "url": "<url>", "state": "open" },
+    "milestone_eta": "2026-06-05T16:00:00Z",
+    "next_step": "wire event-bus retries; then green the spec",
+    "locks_held": [ { "name": "migration", "fence": 7 } ],
+    "assumptions": [ "event ids are ULIDs — per thread 2026-06-05-1430-m3-asks-m2-event-bus" ]
   }
 }
 ```
 
 Field meanings (the ones that matter for coordination):
 
+- **`epoch`** — top-level int, the **incarnation fence**. Seeded `0` by bootstrap. A session claims
+  the identity by an in-lock CAS that bumps `epoch` (the helper refuses if it already moved past
+  the value in the session's brief) and rewrites `.agent-session.md` with the new value. Every git
+  fold compares its local epoch against the committed one; **mismatch → stop and escalate instead
+  of committing.** This is what makes a zombie predecessor's folds bounce (machine wakes, the old
+  session resumes next to its replacement) and closes the double-claim race.
 - **`status`** — `idle | working | waiting_for_agent | waiting_for_human | broadcasting_help | blocked_on_lock | done`.
 - **`owns`** — glob patterns; other agents read this to figure out who to ask, and the Traktor reads it for `owns`-collision checks in self-remediation. Be generous but honest.
 - **`depends_on`** — agent ids whose `done` is required before this one starts; used to compute waves.
 - **`blocked_on`** — `null` or `{ "type": "agent"|"lock"|"human", "ref": "<thread-id>|<lock-name>|<escalation-id>" }`.
 - **`blocked_since`** — UTC ISO of the moment `blocked_on` was set. Written in the **same** `ledger-write.mjs` commit as `blocked_on`, cleared to `null` together with it. This is the deterministic key for deadlock victim selection (`ledger-protocol.md` → Deadlock) — never an observation-time clock.
-- **`last_heartbeat`** — updated locally (the `.agent-heartbeat` file) every ~1 min at step boundaries; stamped into the JSON on every beacon fold (~60s `status_cadence`), so on the default branch it is at most ~1–2 min stale. Other agents still trust `last_commit_on_branch` (via `git log -1 <branch>`) more than this for liveness.
-- **`beacon`** — the structured progress clock. Full semantics in `peasant-comms.md`; the deciding facts: it lives **inside this file** (one writer, one atomic write), is updated locally every step, published to the Ledger every ~60s (`ledger-write.mjs --beacon`, `status_cadence`) plus immediately on a **material** phase/step transition (entering/leaving a build, finishing a sub-task, a non-zero exit, opening/closing a thread), and its `last_exit_code` is stamped by `bin/ledger-run.mjs` as a shell side-effect so it stays honest even if the model misreads a command's output.
+- **`last_heartbeat`** — stamped into the JSON on every git fold (material transitions + the
+  `safety_fold` cadence), so on the default branch it is at most ~`safety_fold` stale. The
+  minute-grade liveness clock is the agent's beat file in `local_beats_dir` (tail/mtime — see Beat
+  tier below); the old `.agent-heartbeat` file is superseded by it. Other agents still trust
+  `last_commit_on_branch` (via `git log -1 <branch>`) more than this for cross-machine liveness.
+- **`beacon`** — the structured progress clock. Full semantics in `peasant-comms.md`; the deciding
+  facts: it lives **inside this file** (one writer, one atomic write), is mirrored locally at every
+  step boundary (the beat tier carries the minute-grade copy), folded to the git tier on every
+  **material** phase/step transition (entering/leaving a build, finishing a sub-task, a non-zero
+  exit, opening/closing a thread) plus the `safety_fold` cadence — NOT every minute — and its
+  `last_exit_code` is stamped by `bin/ledger-run.mjs` as a shell side-effect so it stays honest
+  even if the model misreads a command's output.
+- **`resume`** — the **successor contract**: only what is NOT derivable elsewhere
+  (branch/worktree/owns/scope sit above; the last commit is in git; the live step is in the beat
+  tier; the milestone decomposition lives in the agent's `checklist.md` section — not duplicated
+  here). Seeded `null` by bootstrap. Subfields: `updated` (UTC of the last edit);
+  `pr {number, url, state: open|merged|closed}`; `milestone_eta` (UTC); `next_step` (≤120 chars,
+  imperative); `locks_held [{name, fence}]` — **the fence source whenever `.agent-session.md` is
+  absent**; `assumptions` (≤3 bullets, link threads). Maintained in the local gitignored mirror
+  `.agent-resume.local.json` (env `RESUME_FILE`), edited at every material transition (PR
+  opened/merged, lock acquired/released, ETA moved >30 min, `next_step` changed) and folded into
+  this file by `--beacon` in the same commit (which enforces the `epoch` fence).
+  - **The successor test:** a successor reading ONLY `agents/<id>.json`, its `checklist.md`
+    section, `.agent-session.md`, and `git log -5 <branch>` can produce its first correct commit.
+  - **Git is truth; `resume` is a hint:** commits on the branch newer than `resume.updated` mean
+    `next_step` is stale — re-derive it from the commits.
 
 `beacon` enum and ranges: `phase ∈ {booting, planning, implementing, testing, building, installing,
 ci-wait, reviewing, subagents, committing, blocked, done}`; `step` free-text ≤120 chars;
