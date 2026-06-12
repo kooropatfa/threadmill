@@ -59,16 +59,25 @@ notifications:
 multi_agent:
   enabled: auto                          # auto (true when .ledger/ exists) | true | false
   deadlock_policy: auto-break            # auto-break | escalate   (see ledger-protocol.md → Deadlock)
-  lock_ttl: 30m                          # backstop only; liveness does the real detection
-  lock_takeover_grace: 5m                # after a holder is judged dead, wait this long, re-probe, then take over
-  status_cadence: 60s                    # target gap between status publishes: peasant beacon folds
-                                         #   (ledger-write --beacon) AND Traktor monitor passes + table
+  lock_ttl: 30m                          # REQUIRED expiry on every lock (expires = acquired + lock_ttl);
+                                         #   backstop only — liveness does the real detection
+  lock_takeover_grace: 5m                # reclaim gate: state == suspect AND now − suspect_since ≥ this
+  local_beats_dir: /tmp/claude/ledger/<repo-slug>/
+                                         # beat tier (local, off-git, ephemeral): <id>.jsonl beats,
+                                         #   traktor.jsonl, inbox-<id>.md — never committed
+  status_cadence: 60s                    # BEAT cadence — local beat lines at step boundaries, ≤60s
+                                         #   target. Git folds are NOT on this clock: material
+                                         #   transitions only, plus the safety fold below
+  safety_fold: 10m                       # max gap between git folds while working — bounds the
+                                         #   cross-machine staleness of agents/<id>.json + run.json
   timeouts:                              # the silent-peasant decision tree thresholds (peasant-comms.md → A3)
     T_step_suspect: 8m                   # step frozen this long → suspect
     T_step_hung: 15m                     # step frozen this long → confirmed hung
     T_liveness: 10m                      # no heartbeat this long (beats are ~1 min) → presumed not-alive
     T_block_window: 10m                  # a legitimate block older than this → escalate the thread/lock (not the peasant)
     T_nudge_grace: 5m                    # after a nudge, wait this long for movement before escalating
+    T_traktor_dead: 15m                  # traktor.jsonl tail (same-machine) / run.json last_monitor_pass
+                                         #   (cross-machine) older than this → Traktor presumed dead
   beacon_cmd_timeout: 900s               # default wall-clock cap on one foreground command (bin/ledger-run.mjs)
 
 # ── quirks: non-obvious gotchas discovered during a session, recorded so the next
