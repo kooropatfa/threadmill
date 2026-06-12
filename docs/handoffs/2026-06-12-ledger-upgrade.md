@@ -4,12 +4,14 @@
 
 ## STATUS (update on every material transition)
 
-- **Last updated:** 2026-06-12 — run start; wave 1 (m1 ledger-rename) launching.
+- **Last updated:** 2026-06-12 — m1 done ✅ (commits 9cd7677…7bb646c, grep clean, node --check OK);
+  wave 2 launching (6 parallel worktree agents).
 - **Branch:** `hooper/workflow-viz` (traktor repo, `/Users/m/projects/traktor`)
-- **Phase:** wave 1 of 3
-- **Orchestra:** m1 launching · m2–m7 queued (wave 2, parallel worktrees) · m8 queued (wave 3)
+- **Phase:** wave 2 of 3
+- **Orchestra:** m1 done ✅ · m2–m7 launching (parallel worktrees) · m8 queued (wave 3)
 - **Blocked on:** nothing
-- **Next step:** verify m1 done_when grep, then launch wave 2 (6 parallel agents)
+- **Next step:** when wave 2 returns: merge the six branches into `hooper/workflow-viz`
+  (disjoint owns → clean), then m8 integration + selftest + push
 
 ## The ask (distilled intent)
 
