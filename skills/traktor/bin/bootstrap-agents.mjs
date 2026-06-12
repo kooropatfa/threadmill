@@ -86,6 +86,10 @@ for (const doc of docs) {
     id: fm.id, name: `${fm.id}-${fm.slug}`, milestone: fm.slug, worktree: null, branch: `${fm.id}/${fm.slug}`,
     scope, owns: Array.isArray(fm.owns) ? fm.owns : [], depends_on: Array.isArray(fm.depends_on) ? fm.depends_on : [],
     done_when: fm.done_when || null,
+    // epoch = the incarnation fence (I2): bumped by every `ledger-write.mjs --claim`; folds with a
+    // stale epoch are refused. resume = the successor's compact state, folded from the local
+    // resume mirror at material transitions (see references/ledger-protocol.md).
+    epoch: 0, resume: null,
     status: "idle", current_task: null, blocked_on: null, blocked_since: null,
     open_threads: [], last_heartbeat: null, last_commit_on_branch: null, notes_for_other_agents: null,
     beacon: { phase: "booting", step: null, last_tool: null, last_cmd: null, last_exit_code: null,
