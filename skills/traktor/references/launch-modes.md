@@ -84,14 +84,17 @@ by who owns the process.
 
 **Manual mode (user owns the process).** The Traktor can't inject input into a peasant it didn't spawn
 and can't restart it. A nudge therefore is:
-- Write a structured note into a Ledger thread `addressed_to: <id>` ("nudge: your last command exited 1,
-  are you still waiting on it?"). The live peasant's next triage pass (~1 min, the status cadence) picks it up — this *is*
-  the in-band channel for a Manual peasant.
+- A Ledger-thread one-liner — `ledger-write.mjs --send m3 --topic nudge --message "nudge: your last
+  command exited 1, are you still waiting on it?"` — durable and cross-machine; the live peasant's
+  thread scan picks it up within ~5 min.
+- Same machine, faster: append the same line to `inbox-m3.md` in `local_beats_dir` — the local fast
+  lane. Manual peasants poll their inbox at EVERY beat (≤60s) and ack in their beat file, so this is
+  the ≤1 min channel.
 - Simultaneously raise an attention signal to the **user** (who owns the terminal): the Traktor (the
   user's session in Manual mode) fires `PushNotification` + a light `human-escalations/` note "m3 looks
   stuck on a failed `<cmd>`; nudged via thread; if it doesn't move, restart window m3."
-- Past R9 (confirmed hung/dead): the Traktor cannot resurrect → escalate "restart window m3". The user
-  re-opens `claude` in that worktree; the peasant re-runs Phase 0 and resumes from branch + Ledger.
+- Past R9 (confirmed hung/dead): the Traktor cannot resurrect → escalate "restart window m3" with the
+  paste-block from "Reviving a fallen run" below.
 
 **Auto mode (Traktor owns the task).** The Traktor has the task handle and acts directly:
 - **Soft nudge (R3, R8):** deliver the nudge text into the running task via the same channel used to
