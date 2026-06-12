@@ -4,18 +4,23 @@ A portable, project-agnostic **multi-agent orchestration framework** for Claude 
 
 ## The metaphor
 
-- **Traktor** — the main supervising session you chat with. It analyzes requirements, plans (or delegates planning), splits work across parallel workers so they don't collide, and dyryguje the orchestra. It never becomes a worker itself.
-- **Peasants** (parobki) — the worker sessions/sub-agents that do the actual milestone/ticket work, each in its own isolated git worktree.
+- **Traktor** — the main supervising session you chat with. It analyzes requirements, plans (or delegates planning), splits work across parallel Peasants so they don't collide, and dyryguje the orchestra. It never becomes a Peasant itself.
+- **Peasants** (parobki) — the agent sessions that do the actual milestone/ticket work, each in its own isolated git worktree.
 
-## One skill
+## Three skills
 
-Everything lives in a single self-contained skill, **`skills/traktor/`** — a `SKILL.md` core (always loaded) plus `references/` loaded on demand and real `bin/` helper scripts. It merges what used to be two skills (per-agent isolation/autonomy and cross-agent coordination) into one:
+The core is one self-contained skill, **`skills/traktor/`** — a `SKILL.md` (always loaded) plus `references/` loaded on demand and real `bin/` helper scripts:
 
 - **Per-agent isolation + autonomy** — project-agnostic, self-configuring (caches a project profile to `field.yml` in the repo root). Keeps the machine awake, isolates a worktree, bootstraps the stack, enforces a safe atomic-commit / push / promote protocol. Delegates worktree/plan/exec/wrap-up/debugging mechanics to the `superpowers:*` skills where they already do it well.
-- **Cross-agent coordination — the Ledger** — a git-backed, per-project, committable, durable coordination record (`.ledger/` on the default branch): per-agent JSON presence files with a structured progress *beacon*, async threads, migration/serialized-resource locks, a discovered-ticket backlog, human escalations, a roadmap checklist. Defines the Traktor/Peasant protocol, two launch modes, and three status clocks.
-- **Coordination safety (section 4)** — a "stuck or working?" decision tree over an exhaustive hang catalogue; deadlock detection + deterministic auto-break; liveness-based recovery of a lock held by a dead agent, guarded by a fencing token; and a default self-remediation loop (fix what you detect → file a ticket → escalate, documenting durable knowledge to the Brain).
+- **Cross-agent coordination — the Ledger, two tiers.** The **beat tier** is local and off-git (`local_beats_dir`): one JSONL beat per agent per step (≤60s), inbox fast-lane files, the Traktor's own beats — minute-grade telemetry, watched by a file watcher, never committed. The **git tier** (`.ledger/` on the default branch) is the per-project, committable, durable record — per-agent JSON presence files (beacon, `epoch` incarnation fence, `resume` successor contract), `run.json` run metadata, async threads with one-liner messaging, fenced locks, backlog, human escalations, checklist — written at material transitions + a ≥10 min safety fold only.
+- **Coordination safety** — a "stuck or working?" decision tree over an exhaustive hang catalogue; deadlock detection + deterministic auto-break; liveness-based lock recovery guarded by a fencing token; epoch-fenced resume (no zombie sessions); CAS Traktor succession; and a default self-remediation loop.
 
-The `references/` map: `field-yml-schema.md`, `ledger-protocol.md`, `peasant-comms.md`, `launch-modes.md`, `remediation.md`. The `bin/` scripts are portable Node (`ledger-run.mjs`, `ledger-write.mjs`, `bootstrap-agents.mjs`) — they run on macOS, Linux, and Windows with no extra dependencies.
+Two sibling command skills complete it:
+
+- **`skills/traktor-resume/`** → `/traktor-resume` — one command that revives a fallen run after a machine restart, crash, or usage-limit re-login: classifies every agent live/suspect/dead from the beat tier + git, takes over as successor Traktor (CAS), and re-dispatches dead Peasants with compact resume briefs built from the Ledger alone (no dead-session context needed). Idempotent.
+- **`skills/traktor-report/`** → `/traktor-report` — read-only status table (alive-dot, task, PR, status, needs-help, ETA, beat age, worktree size, diff, attention) from any session, no live Traktor needed.
+
+The `references/` map: `field-yml-schema.md`, `ledger-protocol.md`, `peasant-comms.md`, `launch-modes.md`, `handoffs.md`, `remediation.md`. The `bin/` scripts are portable Node with no extra dependencies (`ledger-write.mjs`, `ledger-run.mjs`, `ledger-beat.mjs`, `ledger-table.mjs`, `bootstrap-agents.mjs`) — plus **`ledger-selftest.mjs`**: a 30-scenario PASS/FAIL drill (locks incl. fence monotonicity, messaging, epoch fence, CAS takeover, cross-machine races, legacy migration) you can run any time to verify the toolchain end-to-end.
 
 Legacy note: runs created before the rename used `.agents-hub/` for the same record. The tooling detects it, warns, and offers a one-time migration (`node bin/ledger-write.mjs --migrate-legacy`) — never silently.
 
@@ -31,11 +36,15 @@ Traktor runs **with or without** an L1 launcher. If paseo/conductor is present, 
 
 ## Install (current: symlink into Claude Code skills)
 
-This skill is the source of truth here. Symlink it into the user's global skills dir so Claude Code loads it everywhere:
+This repo is the source of truth. Symlink all three skills into the user's global skills dir so Claude Code loads them everywhere:
 
 ```bash
-ln -s "$PWD/skills/traktor" ~/.claude/skills/traktor
+ln -s "$PWD/skills/traktor"        ~/.claude/skills/traktor
+ln -s "$PWD/skills/traktor-resume" ~/.claude/skills/traktor-resume
+ln -s "$PWD/skills/traktor-report" ~/.claude/skills/traktor-report
 ```
+
+All three symlinks matter: the command skills shell out to the sibling's scripts through the `traktor` symlink (`~/.claude/skills/traktor/bin/…`). Still plain skills — not a plugin.
 
 (`.claude/` is in many users' global gitignore, which is exactly why Traktor lives in its own repo rather than inside a consumer project.)
 
