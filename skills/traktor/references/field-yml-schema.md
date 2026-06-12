@@ -235,6 +235,92 @@ unless `phase == subagents` (rollup shape in `peasant-comms.md` → A4).
 
 ---
 
+## `run.json` — run metadata (one writer = the Traktor)
+
+One Ledger = one run. Protocol rules — lifecycle, `--run` mode, CAS takeover, reconstruction — in
+`ledger-protocol.md` → Run metadata. The shape:
+
+```json
+{
+  "schema_version": 1,
+  "run_id": "2026-06-12-chat-platform",
+  "title": "Chat platform build-out",
+  "created": "2026-06-12T09:00:00Z",
+  "updated": "2026-06-12T14:32:00Z",
+  "status": "running",
+  "launch_mode": "auto",
+  "remote": "origin",
+  "base_branch": "main",
+  "worktrees_root": "../<project>-worktrees",
+  "handoff": "docs/handoffs/2026-06-12-chat-platform.md",
+  "plan_source": "docs/plans/chat-platform/",
+  "waves": {
+    "current": 2,
+    "total": 3,
+    "members": { "1": ["m1"], "2": ["m2", "m3", "m4"] },
+    "launched": { "m1": "2026-06-12T09:05:00Z", "m2": "2026-06-12T11:02:00Z" }
+  },
+  "traktor": {
+    "session_label": "traktor-2026-06-12-a",
+    "last_monitor_pass": "2026-06-12T14:32:00Z",
+    "takeover_at": null,
+    "predecessor": null
+  }
+}
+```
+
+- **`status`** — `running | winding-down | complete`. `winding-down` is written as cleanup step 1,
+  so an interrupted cleanup is detectable on the next boot.
+- **`launch_mode`** — `auto | manual` (`launch-modes.md`). The ONLY field asked of the user when
+  reconstructing a missing `run.json` from the handoff + agent files.
+- **`handoff` / `plan_source`** — bind the run to its handoff document and originating plan.
+- **`waves.members` is a CACHE** — the agents' `depends_on` DAG is the truth. On mismatch,
+  recompute from the DAG; never trust `members` over it. `waves.launched` stamps the dispatch UTC
+  per agent.
+- **`traktor.session_label`** — the current Traktor incarnation; `--run` refuses to fold when the
+  committed label isn't yours (unless the CAS takeover).
+- **`traktor.last_monitor_pass`** — folded on material transitions + the `safety_fold` cadence
+  (the minute-grade Traktor clock is `traktor.jsonl`, Beat tier below). This (with `takeover_at`)
+  older than `timeouts.T_traktor_dead` → Traktor presumed dead; cross-machine observers judge by
+  this file, same-machine by `traktor.jsonl`.
+- **`traktor.takeover_at` / `traktor.predecessor`** — audit of the last CAS takeover.
+
+Written only via `ledger-write.mjs --run` (folds the local mirror `.traktor-run.local.json`, env
+`RUN_FILE`; requires `AGENT_ID=traktor`). Created at wave 0 in the same ritual step as the handoff;
+deleted by the end-of-run ritual.
+
+---
+
+## Beat tier — local telemetry files (off-git)
+
+Live in `multi_agent.local_beats_dir` (default `/tmp/claude/ledger/<repo-slug>/`). Ephemeral by
+design — never committed, dies with the machine; durability lives in the git tier
+(`ledger-protocol.md` → Two tiers). Three files:
+
+- **`<id>.jsonl`** — append-only, one JSON line per beat, written by the agent's OWN loop at step
+  boundaries targeting ≤60s (via `bin/ledger-run.mjs` / `bin/ledger-beat.mjs`; detached
+  `while sleep` touchers are forbidden — they mask hangs). The beat line:
+
+  ```json
+  {"ts": "2026-06-05T14:31:50Z", "id": "m3", "phase": "implementing",
+   "step": "writing failing test for event subscription",
+   "last_cmd": "npm test -- event-bus.spec", "last_exit_code": 0,
+   "progress_counter": 47, "attention": null}
+  ```
+
+  Enums/ranges as in `beacon` above. `attention` is `null` or a short reason —
+  `"TRAKTOR-STALE"`, `"blocked: <why>"`, `"ack:<line-hash>"`, `"done"` — the Traktor's watcher
+  greps it and wakes immediately.
+- **`traktor.jsonl`** — the Traktor's own beats, appended on every wakeup/pass; its tail age is the
+  same-machine Traktor-liveness clock (`timeouts.T_traktor_dead`).
+- **`inbox-<id>.md`** — the Traktor→Peasant fast lane; polled by the Peasant at every beat, each
+  consumed line acked with `ack: <line-hash>` in its `<id>.jsonl`.
+
+The old `.agent-heartbeat` file is **superseded by the beat file's mtime** — one artifact fewer.
+Same-machine liveness = beat tail/mtime; cross-machine liveness = branch commits + git folds.
+
+---
+
 ## Lock file — `locks/<resource>.lock.json` (e.g. `migration`)
 
 Held by one agent at a time, acquired/released through `bin/ledger-write.mjs`. Existing fields
