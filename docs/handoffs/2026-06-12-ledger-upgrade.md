@@ -4,17 +4,18 @@
 
 ## STATUS (update on every material transition)
 
-- **Last updated:** 2026-06-12 — wave 2 first pass: m6 done ✅ (`edcc639` on
-  `worktree-wf_bbba2928-c2f-5`); m7 PARTIAL (handoffs.md done, `17a5ee8` on
-  `worktree-wf_bbba2928-c2f-6`); m2/m3/m4/m5 + rest of m7 died on a session limit. RESUMED via
-  workflow resume `wf_bbba2928-c2f` (m6 cached; m7 re-scoped to launch-modes.md + remediation.md).
+- **Last updated:** 2026-06-12 — **RUN COMPLETE.** All 8 milestones done; wave-2 branches
+  (`worktree-wf_bbba2928-c2f-1…-6`) merged into `hooper/workflow-viz`; m8 integration landed
+  (SKILL.md `761f6e9`, README `8dfaec1`); `ledger-selftest.mjs` verified **30/30 PASS, 0 FAIL,
+  0 SKIP**; rename grep clean; three skill symlinks installed
+  (`traktor`, `traktor-resume`, `traktor-report`). Released (branch pushed).
 - **Branch:** `hooper/workflow-viz` (traktor repo, `/Users/m/projects/traktor`)
-- **Phase:** wave 2 of 3 (resumed)
-- **Orchestra:** m1 ✅ · m6 ✅ (unmerged) · m7 ½ (unmerged) · m2/m3/m4/m5/m7-rest re-running
+- **Phase:** done
+- **Orchestra:** m1–m8 ✅ (m2: 10 commits · m3: 1 · m4: 4 · m5: 8 · m6: 1 · m7: 5 · m8: 2)
 - **Blocked on:** nothing
-- **Next step:** when the resumed wave 2 returns: merge branches `worktree-wf_bbba2928-c2f-5`,
-  `…-6`, + the new milestone branches into `hooper/workflow-viz` (disjoint owns → clean), then m8
-  integration + selftest + push. Empty leftover branches `…-1/-2/-3` → delete at cleanup.
+- **Next step (cleanup, needs user yes):** delete this handoff; delete merged
+  `worktree-wf_bbba2928-c2f-*` branches + their worktrees under `.claude/worktrees/`; remove the
+  run's beat dir `/tmp/claude/ledger/traktor-ledger-upgrade/`.
 
 ## The ask (distilled intent)
 
