@@ -1,7 +1,7 @@
-# Hub protocol — `.agents-hub/`, threads, locks, escalations, deadlock + lock recovery
+# Ledger protocol — `.ledger/`, threads, locks, escalations, deadlock + lock recovery
 
 The multi-agent coordination layer. Loaded on demand when a run has more than one agent (a
-`.agents-hub/` directory exists on the default branch). The per-agent isolation/autonomy layer
+`.ledger/` directory exists on the default branch). The per-agent isolation/autonomy layer
 (Phases 0–6) and the three status clocks are in `SKILL.md` and `peasant-comms.md`; this file is the
 **social** layer: how agents present state, talk, share serialized resources, and how the Traktor
 detects + recovers from deadlocks and dead-held locks.
@@ -9,18 +9,18 @@ detects + recovers from deadlocks and dead-held locks.
 **Invariant (the foundation of section 4):** only the **Traktor** does cross-agent reasoning and the
 irreversible acts (breaking a cycle, taking over a lock). Peasants only (a) write their own
 `blocked_on`/`beacon` truthfully and (b) **flag** suspicions. One writer per irreversible act, plus
-re-validation against fresh `<remote>/main` inside the hub-write.mjs write-lock right before committing →
+re-validation against fresh `<remote>/main` inside the ledger-write.mjs write-lock right before committing →
 deterministic and corruption-safe even though every reader may see slightly-stale committed state.
 
 ---
 
-## What the hub is
+## What the Ledger is
 
 ```
 <repo>/
-  .agents-hub/                            # lives on the default branch
+  .ledger/                                # lives on the default branch
     README.md                             # protocol summary, links to this skill
-    checklist.md                          # roadmap progress (edits via hub-write)
+    checklist.md                          # roadmap progress (edits via ledger-write)
     field-defaults.yml                    # optional: push/promote/notif defaults for all peasants
     agents/
       m1-<slug>.json                      # one file per agent, sole writer = that agent
@@ -36,10 +36,17 @@ deterministic and corruption-safe even though every reader may see slightly-stal
       <ts>-<from>-<topic>.md              # user-visible; created when no agent can help
 ```
 
-The hub lives on the default branch (check `git symbolic-ref refs/remotes/<remote>/HEAD`). Every
-agent has read-only awareness of the whole hub and write access only to its own files plus shared
-locks (acquired/released through the helper). A `_hub` worktree (always on the default branch) lets
-agents read the latest hub state without disturbing their own branch.
+The Ledger lives on the default branch (check `git symbolic-ref refs/remotes/<remote>/HEAD`). Every
+agent has read-only awareness of the whole Ledger and write access only to its own files plus shared
+locks (acquired/released through the helper). A `_ledger` worktree (always on the default branch) lets
+agents read the latest Ledger state without disturbing their own branch.
+
+**Legacy migration (`.agents-hub/` → `.ledger/`).** Older runs used `.agents-hub/` for this same
+directory. On detecting a `.agents-hub/` (and no `.ledger/`), the tooling warns and the Traktor
+**offers** the one-time rename — `node bin/ledger-write.mjs --migrate-legacy` (a `git mv` under the
+write-lock, so blobs and lock fences survive) — never migrates silently, and never mid-run unless the
+user explicitly confirms. Both directories present = a corrupted half-migration: stop and escalate to
+the user; never guess which one is live.
 
 ---
 
@@ -48,23 +55,23 @@ agents read the latest hub state without disturbing their own branch.
 Before any feature work or any response to the user:
 
 1. **Confirm identity.** Read `.agent-session.md` in your worktree. Note `agent-id` — it must match
-   `.agents-hub/agents/<id>-*.json`. Missing/no `agent-id` → you weren't started under this protocol;
+   `.ledger/agents/<id>-*.json`. Missing/no `agent-id` → you weren't started under this protocol;
    stop and ask.
    1b. **Read the run handoff** (`docs/handoffs/<date>-<slug>.md`, on the default branch — read via
-   `_hub` after step 2's fetch; full contract in `references/handoffs.md`). It is the resume
+   `_ledger` after step 2's fetch; full contract in `references/handoffs.md`). It is the resume
    contract: STATUS, decisions already locked, next step. Read it before acting, *especially* if
    this session is a restart/takeover. **Traktor only:** you are its single writer — update it via
-   `hub-write.mjs` on every material transition. While sweeping, flag any handoff describing
+   `ledger-write.mjs` on every material transition. While sweeping, flag any handoff describing
    verifiably-finished work as a cleanup proposal to the user (never delete silently).
-2. **Refresh hub view — FETCH FIRST, then read the freshest committed state.** Other agents publish
+2. **Refresh Ledger view — FETCH FIRST, then read the freshest committed state.** Other agents publish
    their status by committing `agents/<id>.json` to the default branch and pushing. Your local view is
    frozen until you pull their commits, so **always `git fetch <remote> <base>` before you read.** Then
-   read agent files from the `_hub` worktree *after* fast-forwarding it to the freshly-fetched base:
+   read agent files from the `_ledger` worktree *after* fast-forwarding it to the freshly-fetched base:
    ```sh
    git fetch <remote> <base>
-   git -C ../<project>-worktrees/_hub fetch <remote> <base> && \
-     git -C ../<project>-worktrees/_hub reset --hard <remote>/<base>   # _hub is detached; safe to reset
-   ls ../<project>-worktrees/_hub/.agents-hub/agents/
+   git -C ../<project>-worktrees/_ledger fetch <remote> <base> && \
+     git -C ../<project>-worktrees/_ledger reset --hard <remote>/<base>   # _ledger is detached; safe to reset
+   ls ../<project>-worktrees/_ledger/.ledger/agents/
    ```
    You do NOT switch your own branch.
    - **NEVER read another agent's status from your own working tree / feature branch.** Your branch
@@ -72,7 +79,7 @@ Before any feature work or any response to the user:
      reports everyone as un-started even when they're `done`. This is the #1 status-reporting bug.
    - **If `fetch` fails (auth / offline):** do NOT silently fall back to stale local state and present it
      as current. Read from the freshest ref you *do* have (`<remote>/<base>` via
-     `git show <remote>/<base>:.agents-hub/agents/<id>.json`, or the `_hub` worktree) and **state the
+     `git show <remote>/<base>:.ledger/agents/<id>.json`, or the `_ledger` worktree) and **state the
      staleness explicitly** ("read from local `<remote>/<base>` @ <sha>, fetch failed — may be N min
      behind"). Ask the human to run `! git fetch <remote> <base>` in-session if a fresh read matters.
 3. **Triage incoming** in one pass: threads where `addressed_to: <your-id>` AND `status: open` →
@@ -85,7 +92,7 @@ Before any feature work or any response to the user:
    re-run step 2's fetch+read on a ~60-second cadence (`ScheduleWakeup` ≈ 60s) until every dependency
    flips to `done`. Each poll reports the live gate (e.g. "m1 done ✅, m2 still working ⏳ — waiting").
    Never report a dependency's status without a fresh fetch in the same turn.
-5. **Update your status** if anything material changed (via `bin/hub-write.mjs`).
+5. **Update your status** if anything material changed (via `bin/ledger-write.mjs`).
 6. **Proceed with feature work** once the gate is clear. When you need help, jump to "Asking another agent."
 
 ---
@@ -124,11 +131,11 @@ scope — try @<other-id> because …". Don't edit prior messages or rewrite fro
 
 ## Asking another agent
 
-**You know who:** read their `agents/<id>.json` (alive, topic in scope), then via `bin/hub-write.mjs`
+**You know who:** read their `agents/<id>.json` (alive, topic in scope), then via `bin/ledger-write.mjs`
 in one atomic commit: create `threads/<ts>-<you>-asks-<them>-<topic>.md` (`addressed_to: <them>`,
 `status: open`); update your agent file (append the thread to `open_threads`, set
 `status: waiting_for_agent`, `blocked_on: {type:"agent", ref:"<thread-id>"}`, **and `blocked_since:
-<utc-now>`**). Commit `hub(<you>): open thread with <them> re <topic>`. Continue other unrelated work;
+<utc-now>`**). Commit `ledger(<you>): open thread with <them> re <topic>`. Continue other unrelated work;
 don't busy-wait — the next triage picks up the reply.
 
 **You don't know who → broadcast:** same, but `addressed_to: broadcast`, `status: broadcasting_help`.
@@ -146,22 +153,22 @@ poll the user; record the resolution in the file even if the answer comes via ch
 
 ---
 
-## Writing to the hub — `bin/hub-write.mjs`
+## Writing to the Ledger — `bin/ledger-write.mjs`
 
-All hub writes go through this helper (run it with `node bin/hub-write.mjs …`; it ships as a portable
+All Ledger writes go through this helper (run it with `node bin/ledger-write.mjs …`; it ships as a portable
 Node script so it works on macOS, Linux, and Windows). The only race in the design is two agents
 pushing to the default branch at the same millisecond; the helper closes it. It: acquires a **cross-OS
-write-lock** (an atomic `mkdir` of `.agents-hub/.write-lock`, with a stale-lock TTL and exit/signal
+write-lock** (an atomic `mkdir` of `.ledger/.write-lock`, with a stale-lock TTL and exit/signal
 cleanup so a failure mid-section can't orphan it — no `flock` dependency); `git fetch <remote> <base>
-&& git reset --hard <remote>/<base>` in `_hub` (so `_hub` is always exactly the default branch); runs
+&& git reset --hard <remote>/<base>` in `_ledger` (so `_ledger` is always exactly the default branch); runs
 your edits; `git add` only the paths you touched (never `-A`); commits with the Claude co-author
 trailer; pushes, and on a non-fast-forward `fetch && rebase && push` with up to 5 backoff retries;
-releases the lock. Reading in `_hub` directly is fine; **all writing must go through the helper.** Modes:
-`--stage "<p1,p2>" --edit-cmd "<shell>" --message "<msg>"` (general — `<shell>` runs in `_hub` and
+releases the lock. Reading in `_ledger` directly is fine; **all writing must go through the helper.** Modes:
+`--stage "<p1,p2>" --edit-cmd "<shell>" --message "<msg>"` (general — `<shell>` runs in `_ledger` and
 mutates the named paths), `--beacon` (fold the local `.agent-beacon.local.json` into your
 `agents/<id>.json`), `--acquire-lock <name> --reason <text>`, `--release-lock <name>`,
 `--reclaim-lock <name> --dead-holder <id>` (Traktor-only takeover, see Lock recovery below). The
-real implementation is in `bin/hub-write.mjs`.
+real implementation is in `bin/ledger-write.mjs`.
 
 ---
 
@@ -169,14 +176,14 @@ real implementation is in `bin/hub-write.mjs`.
 
 When the project uses ONE shared database (or any globally-serialized resource), guard it:
 
-1. **Acquire** before any DDL: `node bin/hub-write.mjs --acquire-lock migration --reason "m3 adds <table>"`.
+1. **Acquire** before any DDL: `node bin/ledger-write.mjs --acquire-lock migration --reason "m3 adds <table>"`.
    This writes `locks/migration.lock.json` (schema in `field-yml-schema.md`) with you as `holder`,
    `state: held`, a fresh `fence` (returned to you — **record it locally in `.agent-session.md`**),
    `expires = acquired + lock_ttl`, and your `holder_branch`/`holder_last_commit`/`holder_last_heartbeat`/
    `holder_beacon`. Already held → the helper returns the current holder; you open a thread asking ETA
    or work on something that doesn't touch migrations. While you hold it, refresh
    `holder_last_heartbeat`/`holder_beacon` at your normal beacon cadence.
-2. **Write + apply** the migration locally; commit the migration file on YOUR branch (not in the hub).
+2. **Write + apply** the migration locally; commit the migration file on YOUR branch (not in the Ledger).
 3. **Before the irreversible step (DDL / `--release-lock`): re-check the fence.** Re-read the live lock;
    if `fence != <your recorded fence>` OR `holder != you` OR `state != held` → **you lost the lock**
    (it was taken over while you were unresponsive). Do NOT run DDL; roll back any local-only DDL;
@@ -184,7 +191,7 @@ When the project uses ONE shared database (or any globally-serialized resource),
    half-applied — needs reconciliation." Otherwise proceed.
 4. **Broadcast** "schema moved" (`threads/<ts>-<you>-asks-broadcast-migration-applied.md`) so others
    pull the latest schema before their next session.
-5. **Release immediately** after apply + broadcast: `node bin/hub-write.mjs --release-lock migration`.
+5. **Release immediately** after apply + broadcast: `node bin/ledger-write.mjs --release-lock migration`.
 
 **Rule of thumb:** hold the lock for minutes, not hours — it covers create→apply→push only. Do schema
 *thinking* before grabbing it.
@@ -216,9 +223,9 @@ on-demand whenever any peasant transitions to `waiting_for_agent`/`blocked_on_lo
 shapes: mutual-thread (2-cycle A→B, B→A) and mixed thread+lock.
 
 ```bash
-# Run read-only from the _hub worktree. Prints "CYCLE: a -> b -> ... -> a" or "NO_CYCLE".
+# Run read-only from the _ledger worktree. Prints "CYCLE: a -> b -> ... -> a" or "NO_CYCLE".
 detect_cycle() {
-  local hub=".agents-hub"
+  local ledger=".ledger"
   # 1. For each agents/*.json with blocked_on != null, resolve ref -> target id (rules above),
   #    emit "<from> <to>" edges (jq over agent files; thread/lock lookups to resolve the ref).
   # 2. Iterative DFS over the edge set with WHITE/GRAY/BLACK colouring; a GRAY target is a
@@ -243,7 +250,7 @@ act is still gated through the single Traktor writer inside the write-lock, whic
 
 ### Break (Traktor-only, `deadlock_policy: auto-break`)
 
-1. **Re-validate inside the write-lock.** `hub-write.mjs` resets `_hub` to fresh `<remote>/<base>`; re-run
+1. **Re-validate inside the write-lock.** `ledger-write.mjs` resets `_ledger` to fresh `<remote>/<base>`; re-run
    `detect_cycle`. Cycle gone (someone replied) → abort, commit nothing.
 2. **Don't delete the victim's `blocked_on`** (you never edit another agent's file). Instead append a
    Traktor message to the victim's **blocking thread** (an orchestration write, the same allowance the
@@ -307,9 +314,9 @@ with a fencing token. TTL becomes only a backstop for "even the Traktor is gone.
 A would-be claimant that finds the lock held runs a **read-only liveness probe** before doing anything:
 
 ```bash
-# probe_lock_holder <name> -> ALIVE | SUSPECT | DEAD   (read-only, from _hub)
+# probe_lock_holder <name> -> ALIVE | SUSPECT | DEAD   (read-only, from _ledger)
 probe_lock_holder() {
-  local lock=".agents-hub/locks/$1.lock.json"
+  local lock=".ledger/locks/$1.lock.json"
   # ALIVE   if holder_branch committed within ~T_liveness, OR holder_beacon.expected_done_by is
   #         in the future, OR holder_beacon.quiet_until in the future (announced long migration).
   # SUSPECT if no heartbeat >= ~T_liveness AND no branch commit in that window AND beacon frozen
@@ -331,10 +338,10 @@ Both detect; **only the Traktor acts.** A claimant that probes SUSPECT/DEAD: mar
 (thread `addressed_to: traktor` or a `human-escalations`-style note), and goes to work on something
 else. It does NOT seize the lock (the one exception is the TTL backstop below).
 
-### Safe takeover (Traktor-only, one atomic hub-write)
+### Safe takeover (Traktor-only, one atomic ledger-write)
 
-`node bin/hub-write.mjs --reclaim-lock <name> --dead-holder <id>` does the following, after the helper
-acquires the write-lock and resets `_hub` to fresh `<remote>/<base>`:
+`node bin/ledger-write.mjs --reclaim-lock <name> --dead-holder <id>` does the following, after the helper
+acquires the write-lock and resets `_ledger` to fresh `<remote>/<base>`:
 
 1. **Re-probe on the freshest state.** Holder revived (heartbeat moved / branch committed / beacon
    advanced) or already released → ABORT, restore `state: held` (or leave released), commit a
@@ -370,12 +377,12 @@ observers can't both take over: the second's edit-script re-reads fresh state, s
 ## Roadmap checklist (`checklist.md`)
 
 Lightweight progress tracking: one `## M<n> — <title>` section per milestone, `- [x]`/`- [ ]` items,
-each agent owns its own section, edits via `bin/hub-write.mjs`. This is the file the human checks for
+each agent owns its own section, edits via `bin/ledger-write.mjs`. This is the file the human checks for
 "where are we." Keep entries terse.
 
 ## Bootstrap (`bin/bootstrap-agents.mjs`)
 
-Reads hub-ready milestone documents (the "For planners" shape in `SKILL.md`) from the build-plan
+Reads Ledger-ready milestone documents (the "For planners" shape in `SKILL.md`) from the build-plan
 location and prefills `agents/*.json` (`id`, `scope`, `owns`, `depends_on`, `done_when`) so a peasant
 started against the roadmap has everything from the moment it loads. Optional convenience; the Traktor
-can also write the agent files directly via `hub-write.mjs`.
+can also write the agent files directly via `ledger-write.mjs`.

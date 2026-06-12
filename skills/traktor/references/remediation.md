@@ -15,8 +15,8 @@ a flaky check. On any of these, walk the decision below in order.
 
 A workflow flaw is the agent's own *way of working* failing, not the product. Examples:
 - ran an interactive command in the foreground (hung on a prompt — catalogue C3);
-- skipped `bin/beacon-run.mjs` and so didn't notice a command failed (C1);
-- blocked on a thread while holding a lock (a deadlock contributor — `hub-protocol.md` 4a prevention);
+- skipped `bin/ledger-run.mjs` and so didn't notice a command failed (C1);
+- blocked on a thread while holding a lock (a deadlock contributor — `ledger-protocol.md` 4a prevention);
 - forgot `quiet_until` before a long build (caused a false dead-peasant alarm);
 - skipped the fence re-check before DDL (4b);
 - a branch-switch / stray-branch mishap mid-session (verify the branch before *every* commit, not after).
@@ -45,7 +45,7 @@ whether it **blocks finishing the current task**:
 - **Out of scope BUT it blocks finishing the current task** → the fix becomes part of the (shared)
   task: fix now, on the same branch / in the same commits, and note in the PR that it was necessary to
   finish. Do not spin a separate ticket for something you had to fix to ship the current one.
-- **Out of scope AND non-blocking** → **file a new hub-ready ticket** (template below) instead of
+- **Out of scope AND non-blocking** → **file a new Ledger-ready ticket** (template below) instead of
   quietly folding it into the current commit. This protects atomic commits and scope cleanliness.
 
 **The deterministic blocks-vs-not test** (so the boundary isn't fuzzy — and to prevent scope-creep):
@@ -99,7 +99,7 @@ Every remediation leaves a trail, sized by durability:
   type: bug-filed            # self-improvement | bug-fixed | blocking-fix | bug-filed
   agent: m3
   created: 2026-06-05T15:20:00Z
-  ref: .agents-hub/backlog/2026-06-05-1520-null-deref-in-parser.md   # ticket / commit / brain-PR
+  ref: .ledger/backlog/2026-06-05-1520-null-deref-in-parser.md   # ticket / commit / brain-PR
   ---
   # What
   <one line: what was detected>
@@ -115,9 +115,9 @@ Every remediation leaves a trail, sized by durability:
 
 ---
 
-## The discovered-ticket template (`.agents-hub/backlog/<ts>-<slug>.md`)
+## The discovered-ticket template (`.ledger/backlog/<ts>-<slug>.md`)
 
-Hub-ready so this or a future agent can pick it up cold (same shape as a planner's milestone document,
+Ledger-ready so this or a future agent can pick it up cold (same shape as a planner's milestone document,
 `SKILL.md` → "For planners", plus mandatory **Repro** and **Proposed fix**). **A ticket requires a real,
 reproducible bug — the `## Repro` section is mandatory.** Cosmetic nitpicks with no repro → a note in
 the PR or a `quirks` entry, **not** a backlog ticket (this is the threshold that prevents a flood of
@@ -161,7 +161,7 @@ When the Traktor sees a **repeated** pattern across peasants (e.g. three differe
 the same cause — say all three ran an interactive command in the foreground, catalogue C3), it treats
 that as a flaw in the **brief it issues to peasants**, not three isolated incidents. It:
 1. fixes the brief for the next wave (e.g. adds "never run interactive commands in the foreground; use
-   `beacon-run.mjs`" to the launch instructions);
+   `ledger-run.mjs`" to the launch instructions);
 2. logs a `self-improvement` escalation;
 3. if the lesson is durable, opens a Brain PR so the knowledge outlives this run.
 

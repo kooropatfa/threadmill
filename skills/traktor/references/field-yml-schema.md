@@ -1,9 +1,9 @@
-# `field.yml` schema + the hub data shapes
+# `field.yml` schema + the Ledger data shapes
 
 The single project profile. Lives at **`field.yml` in the repo root**, committable, replaces the
 old `.claude/parallel-work.json`. Written on first run, read on every later run so the skill stays
 generic and the user isn't re-asked. Delete a field to force a re-ask. This file documents every
-field; a real `field.yml` copies only what applies. It also documents the two hub data shapes that
+field; a real `field.yml` copies only what applies. It also documents the two Ledger data shapes that
 gained fields for section 4 — `agents/<id>.json` (the `beacon` + `blocked_since`) and the lock file
 (the `fence` + liveness fields).
 
@@ -15,7 +15,7 @@ gained fields for section 4 — `agents/<id>.json` (the `beacon` + `blocked_sinc
 schema_version: 1
 
 # ── workflow: policies captured in Phase 1; in a multi-agent run usually inherited
-#    from .agents-hub/field-defaults.yml instead of re-asked per peasant ──
+#    from .ledger/field-defaults.yml instead of re-asked per peasant ──
 workflow:
   push:    auto-after-local-green        # auto-after-local-green | explicit-command | never
   promote: ask-each-time                 # merge-pr-to-base | merge-to-deploy-branch |
@@ -55,21 +55,21 @@ project:
 notifications:
   channels: [agent-session-file]         # slack | macos | push | agent-session-file | none
 
-# ── multi_agent: hub behavior. auto-on when .agents-hub/ exists on the default branch ──
+# ── multi_agent: Ledger behavior. auto-on when .ledger/ exists on the default branch ──
 multi_agent:
-  enabled: auto                          # auto (true when .agents-hub/ exists) | true | false
-  deadlock_policy: auto-break            # auto-break | escalate   (see hub-protocol.md → Deadlock)
+  enabled: auto                          # auto (true when .ledger/ exists) | true | false
+  deadlock_policy: auto-break            # auto-break | escalate   (see ledger-protocol.md → Deadlock)
   lock_ttl: 30m                          # backstop only; liveness does the real detection
   lock_takeover_grace: 5m                # after a holder is judged dead, wait this long, re-probe, then take over
   status_cadence: 60s                    # target gap between status publishes: peasant beacon folds
-                                         #   (hub-write --beacon) AND Traktor monitor passes + table
+                                         #   (ledger-write --beacon) AND Traktor monitor passes + table
   timeouts:                              # the silent-peasant decision tree thresholds (peasant-comms.md → A3)
     T_step_suspect: 8m                   # step frozen this long → suspect
     T_step_hung: 15m                     # step frozen this long → confirmed hung
     T_liveness: 10m                      # no heartbeat this long (beats are ~1 min) → presumed not-alive
     T_block_window: 10m                  # a legitimate block older than this → escalate the thread/lock (not the peasant)
     T_nudge_grace: 5m                    # after a nudge, wait this long for movement before escalating
-  beacon_cmd_timeout: 900s               # default wall-clock cap on one foreground command (bin/beacon-run.mjs)
+  beacon_cmd_timeout: 900s               # default wall-clock cap on one foreground command (bin/ledger-run.mjs)
 
 # ── quirks: non-obvious gotchas discovered during a session, recorded so the next
 #    session handles them without rediscovery. Free-form keyed notes. ──
@@ -172,9 +172,9 @@ Field meanings (the ones that matter for coordination):
 - **`owns`** — glob patterns; other agents read this to figure out who to ask, and the Traktor reads it for `owns`-collision checks in self-remediation. Be generous but honest.
 - **`depends_on`** — agent ids whose `done` is required before this one starts; used to compute waves.
 - **`blocked_on`** — `null` or `{ "type": "agent"|"lock"|"human", "ref": "<thread-id>|<lock-name>|<escalation-id>" }`.
-- **`blocked_since`** — UTC ISO of the moment `blocked_on` was set. Written in the **same** `hub-write.mjs` commit as `blocked_on`, cleared to `null` together with it. This is the deterministic key for deadlock victim selection (`hub-protocol.md` → Deadlock) — never an observation-time clock.
+- **`blocked_since`** — UTC ISO of the moment `blocked_on` was set. Written in the **same** `ledger-write.mjs` commit as `blocked_on`, cleared to `null` together with it. This is the deterministic key for deadlock victim selection (`ledger-protocol.md` → Deadlock) — never an observation-time clock.
 - **`last_heartbeat`** — updated locally (the `.agent-heartbeat` file) every ~1 min at step boundaries; stamped into the JSON on every beacon fold (~60s `status_cadence`), so on the default branch it is at most ~1–2 min stale. Other agents still trust `last_commit_on_branch` (via `git log -1 <branch>`) more than this for liveness.
-- **`beacon`** — the structured progress clock. Full semantics in `peasant-comms.md`; the deciding facts: it lives **inside this file** (one writer, one atomic write), is updated locally every step, published to the hub every ~60s (`hub-write.mjs --beacon`, `status_cadence`) plus immediately on a **material** phase/step transition (entering/leaving a build, finishing a sub-task, a non-zero exit, opening/closing a thread), and its `last_exit_code` is stamped by `bin/beacon-run.mjs` as a shell side-effect so it stays honest even if the model misreads a command's output.
+- **`beacon`** — the structured progress clock. Full semantics in `peasant-comms.md`; the deciding facts: it lives **inside this file** (one writer, one atomic write), is updated locally every step, published to the Ledger every ~60s (`ledger-write.mjs --beacon`, `status_cadence`) plus immediately on a **material** phase/step transition (entering/leaving a build, finishing a sub-task, a non-zero exit, opening/closing a thread), and its `last_exit_code` is stamped by `bin/ledger-run.mjs` as a shell side-effect so it stays honest even if the model misreads a command's output.
 
 `beacon` enum and ranges: `phase ∈ {booting, planning, implementing, testing, building, installing,
 ci-wait, reviewing, subagents, committing, blocked, done}`; `step` free-text ≤120 chars;
@@ -187,9 +187,9 @@ unless `phase == subagents` (rollup shape in `peasant-comms.md` → A4).
 
 ## Lock file — `locks/<resource>.lock.json` (e.g. `migration`)
 
-Held by one agent at a time, acquired/released through `bin/hub-write.mjs`. Existing fields
+Held by one agent at a time, acquired/released through `bin/ledger-write.mjs`. Existing fields
 (`holder/reason/acquired/expires`) plus the section-4 additions for liveness-based recovery and
-corruption-safe takeover (`hub-protocol.md` → Lock recovery):
+corruption-safe takeover (`ledger-protocol.md` → Lock recovery):
 
 ```json
 {

@@ -2,7 +2,7 @@
 
 How peasants get started, how the Traktor drives the waves, what a "nudge" concretely is in each
 mode, and how Traktor coexists with external launchers and the built-in Agent Teams. The coordination
-protocol (hub files, threads, locks, recovery) is the same regardless of who pressed start — only
+protocol (Ledger files, threads, locks, recovery) is the same regardless of who pressed start — only
 *launching* and *reaching* a peasant differ by mode.
 
 There is **no default launch mode** — it's a per-run choice about *this orchestra session*, not a
@@ -23,7 +23,7 @@ cd ../<project>-worktrees/m3-<slug> && claude
 
 Each peasant is a FULL independent session with its **own remote-control endpoint** → the user can
 talk to it directly from a phone, and its own `PushNotification` reaches the phone directly. The
-Traktor coordinates through the hub but **cannot resurrect** a dead peasant (it's the user's process) —
+Traktor coordinates through the Ledger but **cannot resurrect** a dead peasant (it's the user's process) —
 it escalates "restart window m3".
 
 ## Auto mode — the Traktor queues the agents
@@ -31,14 +31,14 @@ it escalates "restart window m3".
 The Traktor launches peasants itself as background sessions (`Agent` tool, `run_in_background: true`,
 `isolation: "worktree"`). **Verified limit:** a background session does NOT get its own mobile
 remote-control — it's a task owned by the Traktor; the user sees only the Traktor on the phone and
-reaches peasants only through the hub. So a peasant's `PushNotification` surfaces under the Traktor,
+reaches peasants only through the Ledger. So a peasant's `PushNotification` surfaces under the Traktor,
 which re-emits to the user. Upside: the Traktor can `TaskStop` + re-dispatch a hung peasant. Trade-off:
 lazier, less interactive (no direct phone-to-peasant chat).
 
 Whichever mode: the Traktor never becomes a peasant, and **no peasant ever launches another peasant**
-(in-session sub-peasants via `superpowers:subagent-driven-development` don't count — not hub members).
+(in-session sub-peasants via `superpowers:subagent-driven-development` don't count — not Ledger members).
 A launched agent comes up through Phases 0–2.5 (worktree, branch, DB scope, env), then runs the Phase-0
-boot ritual (`hub-protocol.md`).
+boot ritual (`ledger-protocol.md`).
 
 ---
 
@@ -47,7 +47,7 @@ boot ritual (`hub-protocol.md`).
 Drive waves off the `depends_on` DAG:
 
 0. **Wave 0 — open the run handoff** (`docs/handoffs/<date>-<slug>.md` in the working repo, via
-   `hub-write.mjs` — `references/handoffs.md`) *before launching anyone*, then update it at every
+   `ledger-write.mjs` — `references/handoffs.md`) *before launching anyone*, then update it at every
    wave launch, milestone `done`, escalation, plan change, and at run end (then propose cleanup).
 1. **Wave 1:** launch agents whose `depends_on` is empty (typically the foundational milestone, `m1`).
 2. When a milestone flips `status: done`, **launch the next wave:** agents whose `depends_on` ⊆ {done}.
@@ -60,8 +60,8 @@ How "launch" happens:
   automatically, and surfaces each transition via `PushNotification` so the user is never surprised.
 
 Between wave events the Traktor runs its **~60s monitor cadence** (`peasant-comms.md`): fetch, read
-the hub, run the silent-peasant decision tree, render the status table — plus the deadlock /
-lock-recovery procedures (`hub-protocol.md`) as needed. Monitoring is the default activity, not a
+the Ledger, run the silent-peasant decision tree, render the status table — plus the deadlock /
+lock-recovery procedures (`ledger-protocol.md`) as needed. Monitoring is the default activity, not a
 side effect of happening to wake up.
 
 ---
@@ -75,24 +75,24 @@ by who owns the process.
 
 **Manual mode (user owns the process).** The Traktor can't inject input into a peasant it didn't spawn
 and can't restart it. A nudge therefore is:
-- Write a structured note into a hub thread `addressed_to: <id>` ("nudge: your last command exited 1,
+- Write a structured note into a Ledger thread `addressed_to: <id>` ("nudge: your last command exited 1,
   are you still waiting on it?"). The live peasant's next triage pass (~1 min, the status cadence) picks it up — this *is*
   the in-band channel for a Manual peasant.
 - Simultaneously raise an attention signal to the **user** (who owns the terminal): the Traktor (the
   user's session in Manual mode) fires `PushNotification` + a light `human-escalations/` note "m3 looks
   stuck on a failed `<cmd>`; nudged via thread; if it doesn't move, restart window m3."
 - Past R9 (confirmed hung/dead): the Traktor cannot resurrect → escalate "restart window m3". The user
-  re-opens `claude` in that worktree; the peasant re-runs Phase 0 and resumes from branch + hub.
+  re-opens `claude` in that worktree; the peasant re-runs Phase 0 and resumes from branch + Ledger.
 
 **Auto mode (Traktor owns the task).** The Traktor has the task handle and acts directly:
 - **Soft nudge (R3, R8):** deliver the nudge text into the running task via the same channel used to
   brief it, evidence included verbatim. **If the harness does not support steering a live background
-  task** (the open technical question in the plan, A8), fall back to the hub-thread nudge like Manual
+  task** (the open technical question in the plan, A8), fall back to the Ledger-thread nudge like Manual
   and wait one grace window.
 - **Hard nudge / restart (R9, R4 dead, R0):** `TaskStop` the task, then re-dispatch the *same* brief in
-  the *same* worktree/branch. The restarted peasant re-runs Phase 0 and resumes from branch + hub.
+  the *same* worktree/branch. The restarted peasant re-runs Phase 0 and resumes from branch + Ledger.
   Restart-once: dies/hangs again → `PushNotification` + `human-escalations/`, no loop-restart.
-- Arm a **Monitor** over the hub (`agents/*.json` staleness + `last_exit_code` flips) so the Traktor
+- Arm a **Monitor** over the Ledger (`agents/*.json` staleness + `last_exit_code` flips) so the Traktor
   reacts to a peasant going non-zero-and-frozen in seconds, not only on its ~60s monitor pass. Because an Auto
   peasant's own push only reaches the Traktor, this Monitor + re-emit is what gets its distress to the
   phone.
@@ -105,11 +105,11 @@ nothing. This makes the whole design robust to the open question either way.
 
 ## External launchers (paseo.sh, conductor.build, etc.)
 
-The hub is a coordination **protocol**, agnostic to how sessions are launched and surfaced. With an
+The Ledger is a coordination **protocol**, agnostic to how sessions are launched and surfaced. With an
 external launcher present:
 - **Launcher owns:** spawning sessions, worktree-per-session plumbing, cross-device/mobile UI, the
   visual dashboard.
-- **Traktor + hub own:** what each agent works on (`scope`/`owns`/`depends_on`), how they talk
+- **Traktor + Ledger own:** what each agent works on (`scope`/`owns`/`depends_on`), how they talk
   (threads), shared-resource locks, escalations, recovery, the autonomy contract.
 
 When such a launcher is present the Traktor **delegates Manual-mode launching and mobile to it** instead
@@ -122,22 +122,22 @@ print paste-commands (Manual) / spawn them myself (Auto)?"* Nothing else in the 
 
 ## Relationship to Claude Code Agent Teams
 
-Claude Code ships a native **Agent Teams** feature (experimental). It overlaps this hub: a team lead,
+Claude Code ships a native **Agent Teams** feature (experimental). It overlaps this Ledger: a team lead,
 teammates as independent sessions, a shared task list with dependency tracking + file-lock claiming, a
 mailbox for direct messaging. Where each fits:
 
 - **Prefer Agent Teams** for short, in-session parallel work that finishes in one sitting — research,
   multi-angle review, competing-hypothesis debugging, a feature split across a few files for an hour.
   Lighter to start, messaging built in.
-- **Prefer this git-backed hub** when the work spans **days/weeks** (peasants restart, sessions die,
-  context compacts — the hub survives because state is in commits); needs an **audit trail** (every
+- **Prefer this git-backed Ledger** when the work spans **days/weeks** (peasants restart, sessions die,
+  context compacts — the Ledger survives because state is in commits); needs an **audit trail** (every
   status change is a commit); needs **true worktree isolation** (Agent Teams teammates share one
   workspace and can overwrite each other); touches a **shared DB / serialized resource** (Agent Teams
-  has no migration lock — this hub does, with liveness-based recovery); or must be **driven from a
+  has no migration lock — this Ledger does, with liveness-based recovery); or must be **driven from a
   phone over time**.
 
-Not mutually exclusive: a Traktor running this hub can let an individual peasant use Agent Teams (or
-in-session sub-peasants) *inside* its own worktree for a short burst of parallel exploration. The hub
+Not mutually exclusive: a Traktor running this Ledger can let an individual peasant use Agent Teams (or
+in-session sub-peasants) *inside* its own worktree for a short burst of parallel exploration. The Ledger
 coordinates across the long-lived orchestra; Agent Teams / sub-peasants handle short bursts within one
 peasant.
 

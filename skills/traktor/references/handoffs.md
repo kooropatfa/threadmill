@@ -2,7 +2,7 @@
 
 A **run handoff** is the one document a successor agent needs to take over a run cold — after a
 restart, a context reset, an account switch, a machine change, or a human deciding to continue
-tomorrow. The hub answers "what is every agent doing *right now*"; the handoff answers "what is this
+tomorrow. The Ledger answers "what is every agent doing *right now*"; the handoff answers "what is this
 whole run *about*, where does it stand, and what happens next." Both must exist; neither substitutes
 for the other.
 
@@ -20,14 +20,14 @@ boot ritual can continue the run without asking the user a single re-discovery q
 - **Always in the repo the run works on** — the handoff must travel with the project, so any future
   agent opening that repo finds it. Never in a user-home folder, never in a scratch dir, never only
   in the chat. Traktor deliberately keeps **no local state outside the repo**: the profile is
-  `field.yml` (repo root), coordination is `.agents-hub/` (default branch), worktrees are siblings
+  `field.yml` (repo root), coordination is `.ledger/` (default branch), worktrees are siblings
   (`../<project>-worktrees/`), and the handoff is `docs/handoffs/` — all of it in or beside the repo,
   nothing in `~`. (When the traktor skill repo is itself the project being worked on, the same rule
   puts its handoffs in its own `docs/handoffs/` — that is the rule applying, not an exception.)
-- **Multi-agent run:** the handoff lives **on the default branch**, written via `bin/hub-write.mjs`
-  (`--stage docs/handoffs/<file> --edit-cmd … --message "hub(traktor): handoff — <what changed>"`),
-  same as every hub write — so a successor sees it regardless of any feature branch's state.
-- **Single-agent run (no hub):** the handoff lives in the agent's worktree on the feature branch,
+- **Multi-agent run:** the handoff lives **on the default branch**, written via `bin/ledger-write.mjs`
+  (`--stage docs/handoffs/<file> --edit-cmd … --message "ledger(traktor): handoff — <what changed>"`),
+  same as every Ledger write — so a successor sees it regardless of any feature branch's state.
+- **Single-agent run (no Ledger):** the handoff lives in the agent's worktree on the feature branch,
   committed with normal atomic commits (the agent created it, the agent owns it).
 
 ## Who writes it (single writer)
@@ -65,7 +65,7 @@ STATUS first — a successor must get the picture from the first screen:
 ```
 
 - The **Orchestra** line duplicates nothing: it is the Traktor's *distillation* (one line per
-  milestone), not the raw table — the live table comes from the hub on demand.
+  milestone), not the raw table — the live table comes from the Ledger on demand.
 - Link, don't restate: threads, escalations, backlog tickets, `checklist.md` carry their own detail.
 - Keep it under ~2 screens. A handoff that needs scrolling to find "next step" has failed its test.
 
@@ -74,7 +74,7 @@ STATUS first — a successor must get the picture from the first screen:
 Update + commit the handoff on **every material transition**: run start (create it — wave 0, before
 launching anyone), a wave launched, a milestone flipping `done`, a deadlock broken / lock taken over,
 a `human-escalations/` entry, a decision made with the user, a change of plan, run end. Between
-material transitions the ~60s monitor cadence does NOT rewrite the handoff (that's the hub's job) —
+material transitions the ~60s monitor cadence does NOT rewrite the handoff (that's the Ledger's job) —
 but if a monitor pass changes your *understanding* of the run ("m4 is hung, restarting it"), that is
 material: fold it in.
 
@@ -86,10 +86,10 @@ handoff as if the next reader knows nothing you haven't committed.
 | File | Question it answers | Writer | Lifetime |
 |---|---|---|---|
 | `docs/handoffs/<date>-<slug>.md` | what is this run, where does it stand, what's next | Traktor (or solo agent) | until work done → cleanup |
-| `.agents-hub/agents/<id>.json` | what is agent X doing right now | each agent | the run |
-| `.agents-hub/checklist.md` | which roadmap boxes are ticked | each agent, own section | the run |
+| `.ledger/agents/<id>.json` | what is agent X doing right now | each agent | the run |
+| `.ledger/checklist.md` | which roadmap boxes are ticked | each agent, own section | the run |
 | `.agent-session.md` | who am I, my worktree/branch/db facts | each agent, own worktree | the worktree |
-| `.agents-hub/threads/` | agent↔agent conversations | opener (+repliers) | the run |
+| `.ledger/threads/` | agent↔agent conversations | opener (+repliers) | the run |
 
 ## Cleanup ritual (handoffs must not accumulate)
 
@@ -116,5 +116,5 @@ reader. Rules:
   handoff (or a thread the handoff links).
 - **A handoff per agent.** One run = one handoff (the Traktor's). Per-agent facts live in
   `.agent-session.md` and `agents/<id>.json`.
-- **Putting the live status table in it.** The table is regenerated every monitor pass from the hub;
+- **Putting the live status table in it.** The table is regenerated every monitor pass from the Ledger;
   the handoff carries the distilled Orchestra line + next step, not a snapshot that's stale in a minute.
