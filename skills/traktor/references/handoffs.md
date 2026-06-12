@@ -4,7 +4,8 @@ A **run handoff** is the one document a successor agent needs to take over a run
 restart, a context reset, an account switch, a machine change, or a human deciding to continue
 tomorrow. The Ledger answers "what is every agent doing *right now*"; the handoff answers "what is this
 whole run *about*, where does it stand, and what happens next." Both must exist; neither substitutes
-for the other.
+for the other. A successor reads the handoff FIRST, then `.ledger/run.json` — the story before the
+state.
 
 **The test of a good handoff:** a fresh agent that reads ONLY the handoff and then runs the Phase 0
 boot ritual can continue the run without asking the user a single re-discovery question.
@@ -33,7 +34,7 @@ boot ritual can continue the run without asking the user a single re-discovery q
 ## Who writes it (single writer)
 
 - **Multi-agent run → the Traktor, only the Traktor.** Peasants never edit the run handoff; their
-  state flows through heartbeat + beacon + threads, and the Traktor distills it. (A peasant that
+  state flows through beats + Ledger folds + threads, and the Traktor distills it. (A peasant that
   wants something recorded for a successor says so in a thread; the Traktor folds it in.)
 - **Single-agent run → the agent itself.** You are your own orchestrator.
 
@@ -71,12 +72,12 @@ STATUS first — a successor must get the picture from the first screen:
 
 ## Update cadence (Traktor duty)
 
-Update + commit the handoff on **every material transition**: run start (create it — wave 0, before
-launching anyone), a wave launched, a milestone flipping `done`, a deadlock broken / lock taken over,
-a `human-escalations/` entry, a decision made with the user, a change of plan, run end. Between
-material transitions the ~60s monitor cadence does NOT rewrite the handoff (that's the Ledger's job) —
-but if a monitor pass changes your *understanding* of the run ("m4 is hung, restarting it"), that is
-material: fold it in.
+Update + commit the handoff on **every material transition**: run start (create it — wave 0, the
+same setup step that creates `.ledger/run.json`, before launching anyone), a wave launched, a
+milestone flipping `done`, a deadlock broken / lock taken over, a `human-escalations/` entry, a
+decision made with the user, a change of plan, run end. Between material transitions monitor
+wakeups do NOT rewrite the handoff (that's the Ledger's and the beat tier's job) — but if a wakeup
+changes your *understanding* of the run ("m4 is hung, restarting it"), that is material: fold it in.
 
 **This session-you also obeys it.** The Traktor's own context can reset like anyone's; write the
 handoff as if the next reader knows nothing you haven't committed.
@@ -86,10 +87,12 @@ handoff as if the next reader knows nothing you haven't committed.
 | File | Question it answers | Writer | Lifetime |
 |---|---|---|---|
 | `docs/handoffs/<date>-<slug>.md` | what is this run, where does it stand, what's next | Traktor (or solo agent) | until work done → cleanup |
+| `.ledger/run.json` | what run is this — mode, waves, Traktor liveness | Traktor (single writer) | the run |
 | `.ledger/agents/<id>.json` | what is agent X doing right now | each agent | the run |
 | `.ledger/checklist.md` | which roadmap boxes are ticked | each agent, own section | the run |
 | `.agent-session.md` | who am I, my worktree/branch/db facts | each agent, own worktree | the worktree |
 | `.ledger/threads/` | agent↔agent conversations | opener (+repliers) | the run |
+| `<local_beats_dir>/<id>.jsonl` | live telemetry — what is agent X doing this minute | each agent | the machine/session (ephemeral, off-git) |
 
 ## Cleanup ritual (handoffs must not accumulate)
 
@@ -106,6 +109,12 @@ reader. Rules:
 4. **Boot-time scan:** at run start (and at boot-triage), glance over `docs/handoffs/` — any handoff
    describing work that is verifiably done goes on the cleanup-proposal list in your first report to
    the user. This is how stale handoffs actually get removed: every boot is a sweep.
+
+**End-of-run: ONE combined ask.** When the run this handoff describes ends green, the handoff
+cleanup and the Ledger cleanup are the SAME question, asked once by the Traktor: *"Run <run_id> is
+verifiably green. Clean the Ledger and remove the finished handoff?"* (`ledger-protocol.md` →
+End-of-run ritual — the handoff removal is its own commit inside that ritual, per rule 3). Rules
+1–4 govern stale handoffs found *outside* a run end, e.g. at the boot-time scan.
 
 ## Anti-patterns
 
