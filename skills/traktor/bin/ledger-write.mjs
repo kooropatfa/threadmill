@@ -17,17 +17,29 @@
 //   --stage "p1,p2,..." --edit-cmd "<shell>" --message "<msg>"
 //                     general write: run <shell> in _ledger (it mutates the named paths), stage them, commit
 //   --beacon          fold the caller's local beacon mirror into agents/<id>.json and commit
-//   --acquire-lock <name> --reason "<text>"   create locks/<name>.lock.json (fails if held by a live holder)
-//   --release-lock <name>                     delete locks/<name>.lock.json (only if you are the holder)
-//   --reclaim-lock <name> --dead-holder <id>  Traktor-only takeover of a dead holder's lock (bumps fence)
+//   --acquire-lock <name> --reason "<text>" [--ttl <min>]
+//                     create locks/<name>.lock.json (refused while held/suspect; expires = acquired+TTL)
+//   --release-lock <name>                     released tombstone, fence preserved (only the holder)
+//   --suspect-lock <name>                     claimant marks a held lock suspect (starts the grace clock;
+//                     idempotent — a second call preserves the FIRST suspect_since)
+//   --reclaim-lock <name> --dead-holder <id> [--grace <s>] [--force]
+//                     takeover of a dead holder's lock: requires state=suspect + grace elapsed
+//                     (default 300s; LEDGER_TAKEOVER_GRACE) unless --force; a fresh holder heartbeat
+//                     triggers a false-alarm restore instead (state back to held, own commit)
+//   --check-lock <name> [--fence <n>]         read-only via `git show` (no write-lock, no worktree):
+//                     with --fence, exit 0 `HELD-BY-YOU` iff you hold it at that fence, else exit 3 `LOST`
 //   --migrate-legacy  one-time rename of a legacy .agents-hub/ to .ledger/ (idempotent; git mv, so
 //                     blobs — and with them lock fences — survive), plus a literal-substring sweep
 //                     of .agents-hub/ -> .ledger/ inside the Ledger's own text files
 //
+// TTL expired and no Traktor around? Run /traktor-resume — there is no self-service steal mode.
+//
 // Env: LEDGER_REMOTE, LEDGER_BASE, LEDGER_WORKTREE (each falls back to its legacy HUB_* name),
-// AGENT_ID, BEACON_FILE, LOCK_TIMEOUT (s, default 30).
-// The Traktor MUST re-probe holder liveness before --reclaim-lock; this tool does the structural
-// takeover + fence bump, the liveness verdict is the Traktor's (see references/ledger-protocol.md 4b).
+// AGENT_ID, BEACON_FILE, LOCK_TIMEOUT (s, default 30), LEDGER_LOCK_TTL_MIN (default 30),
+// LEDGER_TAKEOVER_GRACE (s, default 300).
+// The Traktor MUST re-probe holder liveness before --reclaim-lock; this tool adds the structural
+// backstops (suspect state + grace + heartbeat re-check), the liveness verdict is still the
+// Traktor's (see references/ledger-protocol.md 4b).
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -55,15 +67,21 @@ for (let i = 0; i < a.length; i++) {
   else if (k === "--stage") { opt.mode = "stage"; opt.stage = a[++i]; }
   else if (k === "--acquire-lock") { opt.mode = "acquire"; opt.lock = a[++i]; }
   else if (k === "--release-lock") { opt.mode = "release"; opt.lock = a[++i]; }
+  else if (k === "--suspect-lock") { opt.mode = "suspect"; opt.lock = a[++i]; }
   else if (k === "--reclaim-lock") { opt.mode = "reclaim"; opt.lock = a[++i]; }
+  else if (k === "--check-lock") { opt.mode = "check"; opt.lock = a[++i]; }
   else if (k === "--migrate-legacy") opt.mode = "migrate";
   else if (k === "--edit-cmd") opt.editCmd = a[++i];
   else if (k === "--message") opt.message = a[++i];
   else if (k === "--reason") opt.reason = a[++i];
   else if (k === "--dead-holder") opt.dead = a[++i];
+  else if (k === "--ttl") opt.ttl = a[++i];
+  else if (k === "--grace") opt.grace = a[++i];
+  else if (k === "--fence") opt.fence = a[++i];
+  else if (k === "--force") opt.force = true;
   else die("unknown arg: " + k);
 }
-if (!opt.mode) die("no mode (--stage/--beacon/--acquire-lock/--release-lock/--reclaim-lock/--migrate-legacy)");
+if (!opt.mode) die("no mode (--stage/--beacon/--acquire-lock/--release-lock/--suspect-lock/--reclaim-lock/--check-lock/--migrate-legacy)");
 
 // ---- resolve remote / base / _ledger worktree ----
 const callerCwd = process.cwd();
@@ -78,6 +96,43 @@ if (!base) {
   base = sref.code === 0 ? sref.out.replace(/.*\//, "") : "";
 }
 if (!base) die("cannot determine default branch (set LEDGER_BASE)");
+
+const agentId = process.env.AGENT_ID || "";
+
+// ---- read-only modes: served from `git show <remote>/<base>:…` in the CALLER's repo ----
+// No write-lock, no _ledger worktree needed — safe from any session, cannot clobber a writer.
+function refLedgerDirName(ref) {
+  const ls = git(["ls-tree", "--name-only", ref], callerCwd);
+  if (ls.code !== 0) return null;
+  const names = ls.out.split("\n");
+  if (names.includes(".ledger")) return ".ledger";
+  if (names.includes(".agents-hub")) return ".agents-hub";
+  return null;
+}
+
+if (opt.mode === "check") {
+  git(["fetch", remote, base], callerCwd);
+  const ref = `${remote}/${base}`;
+  const dirName = refLedgerDirName(ref);
+  if (!dirName) die(`no .ledger/ on ${ref}`);
+  const show = git(["show", `${ref}:${dirName}/locks/${opt.lock}.lock.json`], callerCwd);
+  if (show.code !== 0) die(`lock '${opt.lock}' not found on ${ref}`);
+  const cur = JSON.parse(show.out);
+  if (opt.fence === undefined) {
+    console.log(`${opt.lock}: state=${cur.state} holder=${cur.holder ?? "-"} fence=${cur.fence} expires=${cur.expires ?? "-"}` +
+      (cur.state === "suspect" ? ` suspect_since=${cur.suspect_since} by=${cur.suspect_by}` : ""));
+    process.exit(0);
+  }
+  // The revived-holder drill: run this with your recorded fence BEFORE any DDL or release.
+  const want = Number(opt.fence);
+  if (cur.holder === agentId && cur.state === "held" && Number(cur.fence) === want) {
+    console.log(`HELD-BY-YOU fence=${want}`);
+    process.exit(0);
+  }
+  console.log(`LOST (holder=${cur.holder ?? "-"} state=${cur.state} fence ${want}->${cur.fence})`);
+  process.exit(3);
+}
+
 // Default worktree: `_ledger`; a legacy `_hub` sibling is accepted with a warning.
 function defaultLedgerWorktree() {
   const wtRoot = path.join(path.dirname(topRes.out), `${repoName}-worktrees`);
@@ -112,7 +167,6 @@ function resolveLedgerDir(rootAbs) {
 const ledgerDirName = resolveLedgerDir(ledgerWt);
 if (!ledgerDirName) die(`_ledger worktree not found at ${ledgerWt} (no .ledger/ inside)`);
 
-const agentId = process.env.AGENT_ID || "";
 const lockTimeoutMs = Number(process.env.LOCK_TIMEOUT || 30) * 1000;
 let writeLockDir = path.join(ledgerWt, ledgerDirName, ".write-lock");   // a DIRECTORY (atomic mkdir)
 const STALE_LOCK_MS = 120000;                                          // a lock older than 2 min is presumed orphaned
@@ -198,6 +252,25 @@ function commitAndPush(paths, message) {
 // A mutation returns null (validated no-op, nothing to commit) or
 // { paths: [...], message: "...", success?: () => void }  — success runs only after the push landed.
 
+// Snapshot of the caller's local beacon mirror — embedded in lock files so a claimant can tell
+// "a migration legitimately taking a while" from "hung" without opening the holder's agent file.
+function localBeaconSnapshot() {
+  const name = process.env.BEACON_FILE || ".agent-beacon.local.json";
+  const src = path.isAbsolute(name) ? name : path.join(callerCwd, name);
+  if (!fs.existsSync(src)) return null;
+  try {
+    const b = readJSON(src);
+    return { phase: b.phase ?? null, step: b.step ?? null, expected_done_by: b.expected_done_by ?? null };
+  } catch { return null; }
+}
+
+const lockPath = (name) => path.join(ledgerDir, "locks", `${name}.lock.json`);
+function listLocks() {
+  const dir = path.join(ledgerDir, "locks");
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir).filter((f) => f.endsWith(".lock.json")).map((f) => path.join(dir, f));
+}
+
 function mutBeacon() {
   if (!agentId) die("--beacon needs AGENT_ID");
   const af = agentFile(agentId);
@@ -207,67 +280,145 @@ function mutBeacon() {
   if (!fs.existsSync(src)) die(`local beacon ${localBeaconName} not found at ${src}`);
   const beacon = readJSON(src);
   const agent = readJSON(af);
-  agent.beacon = beacon;
   if (beacon.last_heartbeat) agent.last_heartbeat = beacon.last_heartbeat;
+  // G10: `last_heartbeat` lives at the agent file's top level only — strip the embedded copy.
+  const embedded = { ...beacon };
+  delete embedded.last_heartbeat;
+  agent.beacon = embedded;
   writeJSON(af, agent);
-  return { paths: [af], message: opt.message || `ledger(${agentId}): beacon update` };
+  const paths = [af];
+  // G6: a fold refreshes the holder liveness fields of every lock THIS agent holds, same commit —
+  // claimants judge holder liveness from the lock file without opening the agent file.
+  for (const lf of listLocks()) {
+    let lock;
+    try { lock = readJSON(lf); } catch { continue; }
+    if (lock.holder !== agentId || lock.state !== "held") continue;
+    lock.holder_last_heartbeat = nowISO();
+    lock.holder_beacon = { phase: embedded.phase ?? null, step: embedded.step ?? null, expected_done_by: embedded.expected_done_by ?? null };
+    writeJSON(lf, lock);
+    paths.push(lf);
+  }
+  return { paths, message: opt.message || `ledger(${agentId}): beacon update` };
 }
 
 function mutAcquire() {
   if (!agentId) die("--acquire-lock needs AGENT_ID");
   const locksDir = path.join(ledgerDir, "locks");
   fs.mkdirSync(locksDir, { recursive: true });
-  const lf = path.join(locksDir, `${opt.lock}.lock.json`);
+  const lf = lockPath(opt.lock);
   let fence = 0;
   if (fs.existsSync(lf)) {
     const cur = readJSON(lf);
-    if (cur.state !== "released") die(`lock '${opt.lock}' already held by ${cur.holder} (state=${cur.state}) — probe liveness or wait`);
+    if (cur.state !== "released")
+      die(`lock '${opt.lock}' already held by ${cur.holder} (state=${cur.state}, fence ${cur.fence}) — probe liveness or negotiate:\n` +
+          `  node ~/.claude/skills/traktor/bin/ledger-write.mjs --send ${cur.holder} --topic lock-eta --message "ETA on lock '${opt.lock}'? I need it for <why>"`);
     fence = cur.fence || 0;
   }
   fence += 1;
   const t = nowISO();
+  // G1: expires = acquired + TTL — the orchestrator-down backstop (never the primary detector).
+  const ttlMin = Number(opt.ttl ?? process.env.LEDGER_LOCK_TTL_MIN ?? 30);
+  const expires = new Date(Date.now() + ttlMin * 60000).toISOString().replace(/\.\d{3}Z$/, "Z");
+  // G2: holder_branch / holder_last_commit from the caller's repo — the most-trusted liveness probe
+  // (`git log -1 <holder_branch>`) must have something to probe.
+  const hb = git(["rev-parse", "--abbrev-ref", "HEAD"], callerCwd);
+  const hc = git(["rev-parse", "--short", "HEAD"], callerCwd);
   writeJSON(lf, {
-    holder: agentId, reason: opt.reason || "", acquired: t, expires: null, state: "held",
-    holder_branch: null, holder_last_commit: null, holder_last_heartbeat: t, holder_beacon: null,
-    fence, taken_over_from: null, taken_over_by: null, taken_over_reason: null,
+    holder: agentId, reason: opt.reason || "", acquired: t, expires, state: "held",
+    holder_branch: hb.code === 0 ? hb.out : null, holder_last_commit: hc.code === 0 ? hc.out : null,
+    holder_last_heartbeat: t, holder_beacon: localBeaconSnapshot(),
+    fence, suspect_since: null, suspect_by: null,
+    taken_over_from: null, taken_over_by: null, takeover_reason: null,
     takeover_observer: null, takeover_at: null,
   });
   return {
     paths: [lf], message: `ledger(${agentId}): acquire lock ${opt.lock} (fence ${fence})`,
-    success: () => console.log(`ACQUIRED fence=${fence}`),   // caller records this in .agent-session.md
+    success: () => console.log(`ACQUIRED fence=${fence} expires=${expires}`),   // caller records the fence in .agent-session.md
   };
 }
 
 function mutRelease() {
   if (!agentId) die("--release-lock needs AGENT_ID");
-  const lf = path.join(ledgerDir, "locks", `${opt.lock}.lock.json`);
+  const lf = lockPath(opt.lock);
   if (!fs.existsSync(lf)) die(`lock '${opt.lock}' not held`);
   const cur = readJSON(lf);
   if (cur.holder !== agentId) die(`you (${agentId}) are not the holder (${cur.holder}) — refusing to release`);
   // Write a "released" tombstone that PRESERVES the fence — do NOT rm, or the fence history is lost
   // and a revived stale holder with an old fence could match a future acquire's fence. Monotonicity
   // of the fencing token must hold across the whole life of the resource.
-  writeJSON(lf, { ...cur, holder: null, state: "released", holder_beacon: null });
+  writeJSON(lf, { ...cur, holder: null, state: "released", holder_beacon: null, suspect_since: null, suspect_by: null });
   return { paths: [lf], message: `ledger(${agentId}): release lock ${opt.lock} (fence ${cur.fence})` };
+}
+
+// G3: the documented claimant action — mark a held lock suspect and start the grace clock. Any
+// agent may do it; takeover (--reclaim-lock) is gated on this state + the grace.
+function mutSuspect() {
+  if (!agentId) die("--suspect-lock needs AGENT_ID");
+  const lf = lockPath(opt.lock);
+  if (!fs.existsSync(lf)) die(`lock '${opt.lock}' not present`);
+  const cur = readJSON(lf);
+  if (cur.state === "released") die(`lock '${opt.lock}' is released — nothing to suspect`);
+  if (cur.holder === agentId) die(`you (${agentId}) are the holder — release it, don't suspect yourself`);
+  if (cur.state === "suspect") {
+    // Idempotent: the grace deadline counts from the FIRST recorded suspicion — never reset it.
+    console.log(`already suspect since ${cur.suspect_since} (by ${cur.suspect_by}) — grace clock unchanged`);
+    return null;
+  }
+  if (cur.state !== "held") die(`lock '${opt.lock}' in unexpected state '${cur.state}'`);
+  cur.state = "suspect";
+  cur.suspect_since = nowISO();
+  cur.suspect_by = agentId;
+  writeJSON(lf, cur);
+  return {
+    paths: [lf], message: `ledger(${agentId}): mark lock ${opt.lock} suspect (holder ${cur.holder})`,
+    success: () => console.log(`SUSPECT since=${cur.suspect_since} — reclaim allowed after the grace (default 300s)`),
+  };
 }
 
 function mutReclaim() {
   if (!opt.dead) die("--reclaim-lock needs --dead-holder");
-  const lf = path.join(ledgerDir, "locks", `${opt.lock}.lock.json`);
+  const lf = lockPath(opt.lock);
   if (!fs.existsSync(lf)) die(`lock '${opt.lock}' not present`);
   const cur = readJSON(lf);
   if (cur.holder !== opt.dead) die(`lock '${opt.lock}' holder is ${cur.holder}, not the claimed dead holder ${opt.dead} — aborting (race)`);
+  const graceS = Number(opt.grace ?? process.env.LEDGER_TAKEOVER_GRACE ?? 300);
+  const claimant = agentId || "traktor";
+  if (!opt.force) {
+    // G4: structural backstops, re-validated on the freshest committed state (and re-run on every
+    // push retry — a takeover that stopped validating must die, not land).
+    if (cur.state !== "suspect")
+      die(`reclaim requires state=suspect — run --suspect-lock ${opt.lock} first, then wait the grace (${graceS}s). ` +
+          `--force only with explicit user approval (e.g. TTL long expired).`);
+    const since = Date.parse(cur.suspect_since || "");
+    if (!Number.isFinite(since)) die(`lock '${opt.lock}' is suspect but suspect_since is unreadable — resolve manually`);
+    const elapsed = Math.floor((Date.now() - since) / 1000);
+    if (elapsed < graceS) die(`grace not elapsed — suspect for ${elapsed}s of ${graceS}s (since ${cur.suspect_since})`);
+    // False-alarm restore: the holder heartbeated within the grace window → it is alive. Restore
+    // state=held as our own commit and abort the takeover.
+    const hbAt = Date.parse(cur.holder_last_heartbeat || "");
+    if (Number.isFinite(hbAt) && Date.now() - hbAt < graceS * 1000) {
+      const restored = { ...cur, state: "held", suspect_since: null, suspect_by: null };
+      writeJSON(lf, restored);
+      return {
+        paths: [lf],
+        message: `ledger(${claimant}): false alarm — holder ${cur.holder} heartbeat fresh, lock ${opt.lock} restored to held`,
+        success: () => die(`holder ${cur.holder} shows a fresh heartbeat — false alarm; lock '${opt.lock}' restored to held`),
+      };
+    }
+  }
   const fence = (cur.fence || 0) + 1;
-  // Structural takeover (the Traktor has already re-probed liveness). Bump the fence and leave a
-  // "released" tombstone carrying the NEW fence (not rm) so the fencing token stays monotonic and a
-  // revived holder sees fence moved past its own. A claimant then acquires fresh (fence+1 again).
+  // Structural takeover. Bump the fence and leave a "released" tombstone carrying the NEW fence
+  // (not rm) so the fencing token stays monotonic and a revived holder sees fence moved past its
+  // own. A claimant then acquires fresh (fence+1 again).
   writeJSON(lf, {
     ...cur, holder: null, state: "released", fence, holder_beacon: null,
-    taken_over_from: opt.dead, taken_over_by: "traktor", taken_over_reason: opt.reason || "dead holder",
-    takeover_observer: "traktor", takeover_at: nowISO(),
+    suspect_since: null, suspect_by: null,
+    taken_over_from: opt.dead, taken_over_by: claimant,
+    takeover_reason: opt.reason || "dead holder",                 // G5: documented field name
+    takeover_observer: claimant, takeover_at: nowISO(),
   });
   return {
-    paths: [lf], message: `ledger(traktor): reclaim lock ${opt.lock} from dead ${opt.dead} (fence ${fence})`,
+    paths: [lf], message: `ledger(${claimant}): reclaim lock ${opt.lock} from dead ${opt.dead} (fence ${fence})`,
     success: () => console.log(`RECLAIMED fence=${fence}`),
   };
 }
@@ -276,6 +427,7 @@ function runMutation() {
   if (opt.mode === "beacon") return mutBeacon();
   if (opt.mode === "acquire") return mutAcquire();
   if (opt.mode === "release") return mutRelease();
+  if (opt.mode === "suspect") return mutSuspect();
   if (opt.mode === "reclaim") return mutReclaim();
   die("unhandled mode: " + opt.mode);
 }
