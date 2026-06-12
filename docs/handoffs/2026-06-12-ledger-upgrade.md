@@ -4,14 +4,17 @@
 
 ## STATUS (update on every material transition)
 
-- **Last updated:** 2026-06-12 — m1 done ✅ (commits 9cd7677…7bb646c, grep clean, node --check OK);
-  wave 2 launching (6 parallel worktree agents).
+- **Last updated:** 2026-06-12 — wave 2 first pass: m6 done ✅ (`edcc639` on
+  `worktree-wf_bbba2928-c2f-5`); m7 PARTIAL (handoffs.md done, `17a5ee8` on
+  `worktree-wf_bbba2928-c2f-6`); m2/m3/m4/m5 + rest of m7 died on a session limit. RESUMED via
+  workflow resume `wf_bbba2928-c2f` (m6 cached; m7 re-scoped to launch-modes.md + remediation.md).
 - **Branch:** `hooper/workflow-viz` (traktor repo, `/Users/m/projects/traktor`)
-- **Phase:** wave 2 of 3
-- **Orchestra:** m1 done ✅ · m2–m7 launching (parallel worktrees) · m8 queued (wave 3)
+- **Phase:** wave 2 of 3 (resumed)
+- **Orchestra:** m1 ✅ · m6 ✅ (unmerged) · m7 ½ (unmerged) · m2/m3/m4/m5/m7-rest re-running
 - **Blocked on:** nothing
-- **Next step:** when wave 2 returns: merge the six branches into `hooper/workflow-viz`
-  (disjoint owns → clean), then m8 integration + selftest + push
+- **Next step:** when the resumed wave 2 returns: merge branches `worktree-wf_bbba2928-c2f-5`,
+  `…-6`, + the new milestone branches into `hooper/workflow-viz` (disjoint owns → clean), then m8
+  integration + selftest + push. Empty leftover branches `…-1/-2/-3` → delete at cleanup.
 
 ## The ask (distilled intent)
 
