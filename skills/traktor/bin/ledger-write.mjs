@@ -16,6 +16,9 @@
 //   --acquire-lock <name> --reason "<text>"   create locks/<name>.lock.json (fails if held by a live holder)
 //   --release-lock <name>                     delete locks/<name>.lock.json (only if you are the holder)
 //   --reclaim-lock <name> --dead-holder <id>  Traktor-only takeover of a dead holder's lock (bumps fence)
+//   --migrate-legacy  one-time rename of a legacy .agents-hub/ to .ledger/ (idempotent; git mv, so
+//                     blobs — and with them lock fences — survive), plus a literal-substring sweep
+//                     of .agents-hub/ -> .ledger/ inside the Ledger's own text files
 //
 // Env: LEDGER_REMOTE, LEDGER_BASE, LEDGER_WORKTREE (each falls back to its legacy HUB_* name),
 // AGENT_ID, BEACON_FILE, LOCK_TIMEOUT (s, default 30).
@@ -49,13 +52,14 @@ for (let i = 0; i < a.length; i++) {
   else if (k === "--acquire-lock") { opt.mode = "acquire"; opt.lock = a[++i]; }
   else if (k === "--release-lock") { opt.mode = "release"; opt.lock = a[++i]; }
   else if (k === "--reclaim-lock") { opt.mode = "reclaim"; opt.lock = a[++i]; }
+  else if (k === "--migrate-legacy") opt.mode = "migrate";
   else if (k === "--edit-cmd") opt.editCmd = a[++i];
   else if (k === "--message") opt.message = a[++i];
   else if (k === "--reason") opt.reason = a[++i];
   else if (k === "--dead-holder") opt.dead = a[++i];
   else die("unknown arg: " + k);
 }
-if (!opt.mode) die("no mode (--stage/--beacon/--acquire-lock/--release-lock/--reclaim-lock)");
+if (!opt.mode) die("no mode (--stage/--beacon/--acquire-lock/--release-lock/--reclaim-lock/--migrate-legacy)");
 
 // ---- resolve remote / base / _ledger worktree ----
 const callerCwd = process.cwd();
@@ -83,11 +87,30 @@ function defaultLedgerWorktree() {
   return ledger;
 }
 const ledgerWt = process.env.LEDGER_WORKTREE || process.env.HUB_WORKTREE || defaultLedgerWorktree();
-if (!fs.existsSync(path.join(ledgerWt, ".agents-hub"))) die(`_ledger worktree not found at ${ledgerWt}`);
+
+// Prefer .ledger; accept a legacy .agents-hub with ONE warning; both present → manual resolution.
+// --migrate-legacy is the one mode allowed to see both (it re-checks fresh state under the write-lock).
+function resolveLedgerDir(rootAbs) {
+  const hasLedger = fs.existsSync(path.join(rootAbs, ".ledger"));
+  const hasLegacy = fs.existsSync(path.join(rootAbs, ".agents-hub"));
+  if (hasLedger && hasLegacy) {
+    if (opt.mode !== "migrate") die("both .ledger and .agents-hub exist — resolve manually");
+    return ".ledger";   // lock placement only; the migrate branch dies "half-migrated" on fresh state
+  }
+  if (hasLedger) return ".ledger";
+  if (hasLegacy) {
+    if (opt.mode !== "migrate")
+      console.error("ledger-write: legacy .agents-hub detected — run `node bin/ledger-write.mjs --migrate-legacy`");
+    return ".agents-hub";
+  }
+  return null;
+}
+const ledgerDirName = resolveLedgerDir(ledgerWt);
+if (!ledgerDirName) die(`_ledger worktree not found at ${ledgerWt} (no .ledger/ inside)`);
 
 const agentId = process.env.AGENT_ID || "";
 const lockTimeoutMs = Number(process.env.LOCK_TIMEOUT || 30) * 1000;
-const writeLockDir = path.join(ledgerWt, ".agents-hub", ".write-lock");   // a DIRECTORY (atomic mkdir)
+let writeLockDir = path.join(ledgerWt, ledgerDirName, ".write-lock");   // a DIRECTORY (atomic mkdir)
 const STALE_LOCK_MS = 120000;                                          // a lock older than 2 min is presumed orphaned
 
 // ---- cross-OS lock via atomic mkdir (no flock dependency) ----
@@ -122,20 +145,14 @@ async function withLock(fn) {
   finally { releaseLock(); }
 }
 
-const ledgerDir = path.join(ledgerWt, ".agents-hub");
+const ledgerDir = path.join(ledgerWt, ledgerDirName);
 const agentFile = (id) => {
   const dir = path.join(ledgerDir, "agents");
   const hit = fs.existsSync(dir) ? fs.readdirSync(dir).find((f) => f.startsWith(id + "-") && f.endsWith(".json")) : null;
   return hit ? path.join(dir, hit) : null;
 };
 
-function commitAndPush(paths, message) {
-  if (!paths.length) die("nothing to stage");
-  if (!message) die("no commit message");
-  const add = git(["add", ...paths], ledgerWt);
-  if (add.code !== 0) die("git add failed: " + add.err);
-  const ci = git(["commit", "-q", "-m", message, "-m", TRAILER], ledgerWt);
-  if (ci.code !== 0) { console.log("ledger-write: nothing to commit"); return; }
+function pushWithRetry() {
   let delay = 1000;
   for (let i = 0; i < 5; i++) {
     if (git(["push", remote, `HEAD:${base}`], ledgerWt).code === 0) return;
@@ -145,6 +162,16 @@ function commitAndPush(paths, message) {
     delay *= 2;
   }
   die("push failed after 5 retries — release the lock, escalate (human-escalations/)");
+}
+
+function commitAndPush(paths, message) {
+  if (!paths.length) die("nothing to stage");
+  if (!message) die("no commit message");
+  const add = git(["add", ...paths], ledgerWt);
+  if (add.code !== 0) die("git add failed: " + add.err);
+  const ci = git(["commit", "-q", "-m", message, "-m", TRAILER], ledgerWt);
+  if (ci.code !== 0) { console.log("ledger-write: nothing to commit"); return; }
+  pushWithRetry();
 }
 
 await withLock(async () => {
@@ -226,5 +253,54 @@ await withLock(async () => {
     });
     commitAndPush([lf], `ledger(traktor): reclaim lock ${opt.lock} from dead ${opt.dead} (fence ${fence})`);
     console.log(`RECLAIMED fence=${fence}`);
+
+  } else if (opt.mode === "migrate") {
+    // One-time .agents-hub -> .ledger rename, decided on FRESH state (post fetch/reset above) —
+    // another machine may have migrated already.
+    const legacyAbs = path.join(ledgerWt, ".agents-hub");
+    const newAbs = path.join(ledgerWt, ".ledger");
+    const hasLegacy = fs.existsSync(legacyAbs);
+    const hasNew = fs.existsSync(newAbs);
+    if (hasLegacy && hasNew) die("half-migrated — both .ledger and .agents-hub exist; resolve manually");
+    if (!hasLegacy && hasNew) { console.log("ledger-write: already migrated (.ledger/ present) — nothing to do"); return; }
+    if (!hasLegacy) die(`nothing to migrate — no .agents-hub in ${ledgerWt}`);
+
+    // git mv preserves blobs — lock fences and thread history survive the rename.
+    const mv = git(["mv", ".agents-hub", ".ledger"], ledgerWt);
+    if (mv.code !== 0) die("git mv .agents-hub .ledger failed: " + mv.err);
+    // Our held write-lock directory travelled with the rename; release the right path on exit.
+    writeLockDir = path.join(newAbs, ".write-lock");
+
+    // Literal-substring sweep `.agents-hub/` -> `.ledger/` over the Ledger's own text files.
+    const changed = [];
+    const sweepFile = (abs) => {
+      let text;
+      try { text = fs.readFileSync(abs, "utf8"); } catch { return; }
+      if (!text.includes(".agents-hub/")) return;
+      fs.writeFileSync(abs, text.split(".agents-hub/").join(".ledger/"));
+      changed.push(path.relative(ledgerWt, abs));
+    };
+    const sweepTree = (abs) => {
+      if (!fs.existsSync(abs)) return;
+      if (fs.statSync(abs).isFile()) return sweepFile(abs);
+      for (const e of fs.readdirSync(abs, { withFileTypes: true })) {
+        const p = path.join(abs, e.name);
+        if (e.isDirectory()) sweepTree(p);
+        else if (e.isFile()) sweepFile(p);
+      }
+    };
+    for (const t of ["threads", "human-escalations", "backlog", "checklist.md", "README.md"])
+      sweepTree(path.join(newAbs, t));
+    if (changed.length) {
+      const add = git(["add", ...changed], ledgerWt);   // stage by name — never -A
+      if (add.code !== 0) die("git add failed: " + add.err);
+    }
+
+    const msg = `ledger(${agentId || "traktor"}): migrate .agents-hub -> .ledger (one-time rename)`;
+    const ci = git(["commit", "-q", "-m", msg, "-m", TRAILER], ledgerWt);
+    if (ci.code !== 0) die("commit failed: " + ci.err);
+    pushWithRetry();
+    console.log(`MIGRATED .agents-hub -> .ledger${changed.length ? ` (swept ${changed.length} file(s))` : ""}`);
+    console.log("NOT done here: docs/handoffs and field.yml comments may still say .agents-hub — the Traktor sweeps those.");
   }
 });
