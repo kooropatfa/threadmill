@@ -1,14 +1,14 @@
 #!/usr/bin/env node
-// beacon-run.mjs — run a command, stamp its REAL exit code into the local beacon, refresh the
+// ledger-run.mjs — run a command, stamp its REAL exit code into the local beacon, refresh the
 // heartbeat, and exit with the same code. Never blocks on a TTY. Portable: macOS + Linux + Windows
 // (pure Node — no jq, no `timeout`, no bash).
 //
-//   Usage:  node beacon-run.mjs "<step label>" -- <command...>
+//   Usage:  node ledger-run.mjs "<step label>" -- <command...>
 //
 // Why this exists (section 4c, see references/peasant-comms.md):
-//   - The exit code is stamped by THIS WRAPPER, not the model — so the beacon reflects reality even
-//     if the model misreads a command's output (defeats the "waiting on a command that already failed"
-//     hang, catalogue C1).
+//   - The exit code is stamped by THIS WRAPPER, not the model — so the beacon (folded into the
+//     Ledger via `ledger-write.mjs --beacon`) reflects reality even if the model misreads a command's
+//     output (defeats the "waiting on a command that already failed" hang, catalogue C1).
 //   - stdin is set to 'ignore' — a hidden interactive prompt gets EOF and fails fast instead of
 //     waiting forever (catalogue C3).
 //   - a wall-clock timer kills a never-terminating foreground command like `tail -f` / a dev server
@@ -48,7 +48,7 @@ function touchHeartbeat() {
 const argv = process.argv.slice(2);
 const sep = argv.indexOf("--");
 if (sep === -1 || sep === 0 || sep === argv.length - 1) {
-  console.error('beacon-run: usage: beacon-run.mjs "<step label>" -- <command...>');
+  console.error('ledger-run: usage: ledger-run.mjs "<step label>" -- <command...>');
   process.exit(2);
 }
 const label = argv.slice(0, sep).join(" ");
@@ -92,7 +92,7 @@ function finish(code) {
 }
 
 child.on("error", (err) => {
-  console.error("beacon-run: failed to spawn:", err.message);
+  console.error("ledger-run: failed to spawn:", err.message);
   finish(127);
 });
 child.on("close", (code, signal) => {

@@ -1,32 +1,34 @@
 #!/usr/bin/env node
-// hub-write.mjs — the single, lock-guarded path for ALL writes to .agents-hub/ on the default branch.
+// ledger-write.mjs — the single, lock-guarded path for ALL writes to .ledger/ on the default branch.
 // Portable: macOS + Linux + Windows (pure Node — no jq, no flock, no bash). Closes the one race in the
-// design: two agents pushing to the default branch at the same instant. Reading the hub directly from
-// the _hub worktree is fine; every WRITE goes through here.
+// design: two agents pushing to the default branch at the same instant. Reading the Ledger directly
+// from the _ledger worktree is fine; every WRITE goes through here.
 //
-// Order: 1) acquire a cross-OS lock (atomic mkdir, with a stale-lock TTL); 2) in _hub:
-// `git fetch <remote> <base> && git reset --hard <remote>/<base>` so _hub == default branch;
+// Order: 1) acquire a cross-OS lock (atomic mkdir, with a stale-lock TTL); 2) in _ledger:
+// `git fetch <remote> <base> && git reset --hard <remote>/<base>` so _ledger == default branch;
 // 3) run the requested mutation; 4) `git add` ONLY the named paths (never -A); commit with the Claude
 // co-author trailer; 5) push, on non-fast-forward fetch+rebase+push up to 5 backoff retries; 6) release.
 //
 // Modes:
 //   --stage "p1,p2,..." --edit-cmd "<shell>" --message "<msg>"
-//                     general write: run <shell> in _hub (it mutates the named paths), stage them, commit
+//                     general write: run <shell> in _ledger (it mutates the named paths), stage them, commit
 //   --beacon          fold the caller's local beacon mirror into agents/<id>.json and commit
 //   --acquire-lock <name> --reason "<text>"   create locks/<name>.lock.json (fails if held by a live holder)
 //   --release-lock <name>                     delete locks/<name>.lock.json (only if you are the holder)
 //   --reclaim-lock <name> --dead-holder <id>  Traktor-only takeover of a dead holder's lock (bumps fence)
 //
-// Env: HUB_REMOTE, HUB_BASE, HUB_WORKTREE, AGENT_ID, BEACON_FILE, LOCK_TIMEOUT (s, default 30).
+// Env: LEDGER_REMOTE, LEDGER_BASE, LEDGER_WORKTREE (each falls back to its legacy HUB_* name),
+// AGENT_ID, BEACON_FILE, LOCK_TIMEOUT (s, default 30).
 // The Traktor MUST re-probe holder liveness before --reclaim-lock; this tool does the structural
-// takeover + fence bump, the liveness verdict is the Traktor's (see references/hub-protocol.md 4b).
+// takeover + fence bump, the liveness verdict is the Traktor's (see references/ledger-protocol.md 4b).
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
-const TRAILER = "Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>";
-const die = (m) => { console.error("hub-write: " + m); process.exit(1); };
+// Generic trailer on purpose — arbitrary models run this tool at runtime.
+const TRAILER = "Co-Authored-By: Claude <noreply@anthropic.com>";
+const die = (m) => { console.error("ledger-write: " + m); process.exit(1); };
 const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -55,25 +57,37 @@ for (let i = 0; i < a.length; i++) {
 }
 if (!opt.mode) die("no mode (--stage/--beacon/--acquire-lock/--release-lock/--reclaim-lock)");
 
-// ---- resolve remote / base / _hub worktree ----
+// ---- resolve remote / base / _ledger worktree ----
 const callerCwd = process.cwd();
 const topRes = git(["rev-parse", "--show-toplevel"], callerCwd);
 if (topRes.code !== 0) die("not in a git repo");
 const repoName = path.basename(topRes.out);
-const remote = process.env.HUB_REMOTE || git(["remote"], callerCwd).out.split("\n")[0];
-if (!remote) die("no git remote (set HUB_REMOTE)");
-let base = process.env.HUB_BASE;
+const remote = process.env.LEDGER_REMOTE || process.env.HUB_REMOTE || git(["remote"], callerCwd).out.split("\n")[0];
+if (!remote) die("no git remote (set LEDGER_REMOTE)");
+let base = process.env.LEDGER_BASE || process.env.HUB_BASE;
 if (!base) {
   const sref = git(["symbolic-ref", `refs/remotes/${remote}/HEAD`], callerCwd);
   base = sref.code === 0 ? sref.out.replace(/.*\//, "") : "";
 }
-if (!base) die("cannot determine default branch (set HUB_BASE)");
-const hubWt = process.env.HUB_WORKTREE || path.join(path.dirname(topRes.out), `${repoName}-worktrees`, "_hub");
-if (!fs.existsSync(path.join(hubWt, ".agents-hub"))) die(`_hub worktree not found at ${hubWt}`);
+if (!base) die("cannot determine default branch (set LEDGER_BASE)");
+// Default worktree: `_ledger`; a legacy `_hub` sibling is accepted with a warning.
+function defaultLedgerWorktree() {
+  const wtRoot = path.join(path.dirname(topRes.out), `${repoName}-worktrees`);
+  const ledger = path.join(wtRoot, "_ledger");
+  if (fs.existsSync(ledger)) return ledger;
+  const legacy = path.join(wtRoot, "_hub");
+  if (fs.existsSync(legacy)) {
+    console.error("ledger-write: legacy _hub worktree detected — rename it to _ledger when convenient");
+    return legacy;
+  }
+  return ledger;
+}
+const ledgerWt = process.env.LEDGER_WORKTREE || process.env.HUB_WORKTREE || defaultLedgerWorktree();
+if (!fs.existsSync(path.join(ledgerWt, ".agents-hub"))) die(`_ledger worktree not found at ${ledgerWt}`);
 
 const agentId = process.env.AGENT_ID || "";
 const lockTimeoutMs = Number(process.env.LOCK_TIMEOUT || 30) * 1000;
-const writeLockDir = path.join(hubWt, ".agents-hub", ".write-lock");   // a DIRECTORY (atomic mkdir)
+const writeLockDir = path.join(ledgerWt, ".agents-hub", ".write-lock");   // a DIRECTORY (atomic mkdir)
 const STALE_LOCK_MS = 120000;                                          // a lock older than 2 min is presumed orphaned
 
 // ---- cross-OS lock via atomic mkdir (no flock dependency) ----
@@ -108,9 +122,9 @@ async function withLock(fn) {
   finally { releaseLock(); }
 }
 
-const hubDir = path.join(hubWt, ".agents-hub");
+const ledgerDir = path.join(ledgerWt, ".agents-hub");
 const agentFile = (id) => {
-  const dir = path.join(hubDir, "agents");
+  const dir = path.join(ledgerDir, "agents");
   const hit = fs.existsSync(dir) ? fs.readdirSync(dir).find((f) => f.startsWith(id + "-") && f.endsWith(".json")) : null;
   return hit ? path.join(dir, hit) : null;
 };
@@ -118,15 +132,15 @@ const agentFile = (id) => {
 function commitAndPush(paths, message) {
   if (!paths.length) die("nothing to stage");
   if (!message) die("no commit message");
-  const add = git(["add", ...paths], hubWt);
+  const add = git(["add", ...paths], ledgerWt);
   if (add.code !== 0) die("git add failed: " + add.err);
-  const ci = git(["commit", "-q", "-m", message, "-m", TRAILER], hubWt);
-  if (ci.code !== 0) { console.log("hub-write: nothing to commit"); return; }
+  const ci = git(["commit", "-q", "-m", message, "-m", TRAILER], ledgerWt);
+  if (ci.code !== 0) { console.log("ledger-write: nothing to commit"); return; }
   let delay = 1000;
   for (let i = 0; i < 5; i++) {
-    if (git(["push", remote, `HEAD:${base}`], hubWt).code === 0) return;
-    git(["fetch", remote, base], hubWt);
-    if (git(["rebase", `${remote}/${base}`], hubWt).code !== 0) git(["rebase", "--abort"], hubWt);
+    if (git(["push", remote, `HEAD:${base}`], ledgerWt).code === 0) return;
+    git(["fetch", remote, base], ledgerWt);
+    if (git(["rebase", `${remote}/${base}`], ledgerWt).code !== 0) git(["rebase", "--abort"], ledgerWt);
     spawnSync("node", ["-e", `setTimeout(()=>{},${delay})`]);  // portable sleep
     delay *= 2;
   }
@@ -134,16 +148,16 @@ function commitAndPush(paths, message) {
 }
 
 await withLock(async () => {
-  // refresh _hub to the freshest default branch
-  git(["fetch", remote, base], hubWt);
-  if (git(["reset", "--hard", `${remote}/${base}`], hubWt).code !== 0) git(["reset", "--hard", base], hubWt);
+  // refresh _ledger to the freshest default branch
+  git(["fetch", remote, base], ledgerWt);
+  if (git(["reset", "--hard", `${remote}/${base}`], ledgerWt).code !== 0) git(["reset", "--hard", base], ledgerWt);
 
-  const locksDir = path.join(hubDir, "locks");
+  const locksDir = path.join(ledgerDir, "locks");
 
   if (opt.mode === "stage") {
     if (!opt.editCmd) die("--stage needs --edit-cmd");
     if (!opt.stage) die("--stage needs paths");
-    const r = spawnSync(opt.editCmd, { cwd: hubWt, shell: true, stdio: "inherit", env: { ...process.env, CALLER_CWD: callerCwd } });
+    const r = spawnSync(opt.editCmd, { cwd: ledgerWt, shell: true, stdio: "inherit", env: { ...process.env, CALLER_CWD: callerCwd } });
     if ((r.status ?? 1) !== 0) die("edit-cmd failed");
     const paths = opt.stage.split(",").map((s) => s.trim()).filter(Boolean);
     commitAndPush(paths, opt.message);
@@ -151,7 +165,7 @@ await withLock(async () => {
   } else if (opt.mode === "beacon") {
     if (!agentId) die("--beacon needs AGENT_ID");
     const af = agentFile(agentId);
-    if (!af) die(`agent file for ${agentId} not found in ${hubDir}/agents/`);
+    if (!af) die(`agent file for ${agentId} not found in ${ledgerDir}/agents/`);
     const localBeaconName = process.env.BEACON_FILE || ".agent-beacon.local.json";
     const src = path.isAbsolute(localBeaconName) ? localBeaconName : path.join(callerCwd, localBeaconName);
     if (!fs.existsSync(src)) die(`local beacon ${localBeaconName} not found at ${src}`);
@@ -160,7 +174,7 @@ await withLock(async () => {
     agent.beacon = beacon;
     if (beacon.last_heartbeat) agent.last_heartbeat = beacon.last_heartbeat;
     writeJSON(af, agent);
-    commitAndPush([af], opt.message || `hub(${agentId}): beacon update`);
+    commitAndPush([af], opt.message || `ledger(${agentId}): beacon update`);
 
   } else if (opt.mode === "acquire") {
     if (!agentId) die("--acquire-lock needs AGENT_ID");
@@ -180,7 +194,7 @@ await withLock(async () => {
       fence, taken_over_from: null, taken_over_by: null, taken_over_reason: null,
       takeover_observer: null, takeover_at: null,
     });
-    commitAndPush([lf], `hub(${agentId}): acquire lock ${opt.lock} (fence ${fence})`);
+    commitAndPush([lf], `ledger(${agentId}): acquire lock ${opt.lock} (fence ${fence})`);
     console.log(`ACQUIRED fence=${fence}`);   // caller records this in .agent-session.md
 
   } else if (opt.mode === "release") {
@@ -193,7 +207,7 @@ await withLock(async () => {
     // and a revived stale holder with an old fence could match a future acquire's fence. Monotonicity
     // of the fencing token must hold across the whole life of the resource.
     writeJSON(lf, { ...cur, holder: null, state: "released", holder_beacon: null });
-    commitAndPush([lf], `hub(${agentId}): release lock ${opt.lock} (fence ${cur.fence})`);
+    commitAndPush([lf], `ledger(${agentId}): release lock ${opt.lock} (fence ${cur.fence})`);
 
   } else if (opt.mode === "reclaim") {
     if (!opt.dead) die("--reclaim-lock needs --dead-holder");
@@ -210,7 +224,7 @@ await withLock(async () => {
       taken_over_from: opt.dead, taken_over_by: "traktor", taken_over_reason: opt.reason || "dead holder",
       takeover_observer: "traktor", takeover_at: nowISO(),
     });
-    commitAndPush([lf], `hub(traktor): reclaim lock ${opt.lock} from dead ${opt.dead} (fence ${fence})`);
+    commitAndPush([lf], `ledger(traktor): reclaim lock ${opt.lock} from dead ${opt.dead} (fence ${fence})`);
     console.log(`RECLAIMED fence=${fence}`);
   }
 });
