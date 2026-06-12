@@ -234,21 +234,70 @@ scope — try @<other-id> because …". Don't edit prior messages or rewrite fro
 
 ---
 
+## Messaging — one-liners + read cadence
+
+Two lanes, picked by durability need.
+
+**Lane 1 — git threads (durable, cross-machine, Peasant↔Peasant).** One-liners in `ledger-write.mjs`;
+each is one atomic commit:
+
+- **`--send <to> --topic <kebab 1–4 words> --message "<text>"`** (or `-` to read the body from
+  stdin). `<to>` ∈ agent ids ∪ {`broadcast`, `traktor`}. **`user` is a sender, not an addressee** —
+  the user's lane back is `human-escalations/` + the status table. Sender = `AGENT_ID` (fallback:
+  the `agent-id:` line of `.agent-session.md`). An existing OPEN thread on the same topic → the
+  message is appended there, no duplicate thread.
+  - **`--block`** — the same commit sets the sender's `status`/`blocked_on`/`blocked_since` (the
+    same-commit rule, now enforced structurally). It **dies when the sender holds any lock** —
+    "never block on a thread while holding a lock" is structural, not advice. Senders without an
+    agent file (`user`, `traktor`): the agent-file mutation is skipped, and `--block` dies.
+- **`--reply <thread-id> --message … [--resolve | --redirect <id> | --reopen]`** — append-only,
+  bumps `updated`. Permission set: the opener, the addressee, the `redirected_to` id, a broadcast
+  self-claim, or `traktor` (the deadlock-break allowance); anyone else → die. The opener replying
+  with `--resolve` clears its own `open_threads`/`blocked_on`/`blocked_since` in the same commit.
+- **`--inbox [<id>] [--json]`** — read-only, lock-free, worktree-free (reads via `git show`): open
+  threads addressed to me (+ redirected to me), open broadcasts, and my own threads awaiting a
+  reply >10 min.
+
+**Lane 2 — local fast lane (same machine, minute-grade, off-git).**
+
+- **Traktor→Peasant:** the Traktor writes lines into `local_beats_dir/inbox-<id>.md`; the Peasant
+  polls it at EVERY beat (≤60s) and acks each consumed line with `ack: <line-hash>` in its
+  `<id>.jsonl`.
+- **Peasant→Traktor:** the beat `attention` field — the Traktor's watcher greps it and wakes
+  immediately.
+- Human matters never ride the fast lane: anything for the user → `human-escalations/`.
+
+**User→Peasant is direct:** `AGENT_ID=user node ~/.claude/skills/traktor/bin/ledger-write.mjs
+--send m3 --topic … --message …` from any session; Peasants treat `from: user` threads as
+top-of-triage. `--on-behalf-of user` survives as optional provenance when the Traktor relays for
+the user. In Manual mode, typing in the Peasant's own terminal stays the zero-latency path.
+
+**Read cadence (the contract):** local inbox — every beat, ≤60s, ack required; git threads —
+scanned at every material fold AND at least every ~5 min (slow scan); SLA: same-machine ≤ ~1 min,
+cross-machine ≤ ~5 min (urgent cross-machine: the Traktor relays into local inboxes).
+
+---
+
 ## Asking another agent
 
-**You know who:** read their `agents/<id>.json` (alive, topic in scope), then via `bin/ledger-write.mjs`
-in one atomic commit: create `threads/<ts>-<you>-asks-<them>-<topic>.md` (`addressed_to: <them>`,
-`status: open`); update your agent file (append the thread to `open_threads`, set
-`status: waiting_for_agent`, `blocked_on: {type:"agent", ref:"<thread-id>"}`, **and `blocked_since:
-<utc-now>`**). Commit `ledger(<you>): open thread with <them> re <topic>`. Continue other unrelated work;
-don't busy-wait — the next triage picks up the reply.
+**You know who:** read their `agents/<id>.json` (alive, topic in scope), then one line:
+`node ~/.claude/skills/traktor/bin/ledger-write.mjs --send <them> --topic <topic> --message
+"<question>"`. Add `--block` ONLY if you genuinely cannot continue — it atomically appends the
+thread to your `open_threads` and sets `status: waiting_for_agent`,
+`blocked_on: {type:"agent", ref:"<thread-id>"}`, **and `blocked_since: <utc-now>`** in the same
+commit (and refuses while you hold any lock — release first, ask, re-acquire). Continue other
+unrelated work; don't busy-wait — your beat-cadence inbox poll picks up the reply.
 
-**You don't know who → broadcast:** same, but `addressed_to: broadcast`, `status: broadcasting_help`.
-If nobody self-claims within ~10 min, escalate.
+**You don't know who → broadcast:** `--send broadcast --topic …`; with `--block` your status
+becomes `broadcasting_help`. If nobody self-claims within ~10 min, escalate.
 
-**Closing a thread:** the opener sets `status: resolved` (or `abandoned`), removes it from
-`open_threads`, clears `blocked_on`/`blocked_since` if they referred to it, sets `status` back to
-`working`. One commit, helper-driven.
+**Answering:** `--reply <thread-id> --message … --resolve` when your answer is definitive (the
+opener can `--reopen`), or `--redirect <other-id>` starting with "Not my scope — try @<other-id>
+because …".
+
+**Closing your own thread:** `--reply <thread-id> --message "<wrap-up>" --resolve` — as the opener
+this also removes it from your `open_threads`, clears `blocked_on`/`blocked_since` if they referred
+to it, and sets your `status` back to `working`. One commit, helper-driven.
 
 **Escalation ladder:** targeted ask → ~10 min → re-broadcast (the opener may amend their own thread's
 `addressed_to`) → ~10 min or all "Not my scope" → create `human-escalations/<ts>-<you>-<topic>.md`
