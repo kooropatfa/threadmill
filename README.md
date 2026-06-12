@@ -12,10 +12,12 @@ A portable, project-agnostic **multi-agent orchestration framework** for Claude 
 Everything lives in a single self-contained skill, **`skills/traktor/`** — a `SKILL.md` core (always loaded) plus `references/` loaded on demand and real `bin/` helper scripts. It merges what used to be two skills (per-agent isolation/autonomy and cross-agent coordination) into one:
 
 - **Per-agent isolation + autonomy** — project-agnostic, self-configuring (caches a project profile to `field.yml` in the repo root). Keeps the machine awake, isolates a worktree, bootstraps the stack, enforces a safe atomic-commit / push / promote protocol. Delegates worktree/plan/exec/wrap-up/debugging mechanics to the `superpowers:*` skills where they already do it well.
-- **Cross-agent coordination** — a git-backed `.agents-hub/` directory (per-agent JSON presence files with a structured progress *beacon*, async threads, migration/serialized-resource locks, a discovered-ticket backlog, human escalations, a roadmap checklist). Defines the Traktor/Peasant protocol, two launch modes, and three status clocks.
+- **Cross-agent coordination — the Ledger** — a git-backed, per-project, committable, durable coordination record (`.ledger/` on the default branch): per-agent JSON presence files with a structured progress *beacon*, async threads, migration/serialized-resource locks, a discovered-ticket backlog, human escalations, a roadmap checklist. Defines the Traktor/Peasant protocol, two launch modes, and three status clocks.
 - **Coordination safety (section 4)** — a "stuck or working?" decision tree over an exhaustive hang catalogue; deadlock detection + deterministic auto-break; liveness-based recovery of a lock held by a dead agent, guarded by a fencing token; and a default self-remediation loop (fix what you detect → file a ticket → escalate, documenting durable knowledge to the Brain).
 
-The `references/` map: `field-yml-schema.md`, `hub-protocol.md`, `peasant-comms.md`, `launch-modes.md`, `remediation.md`. The `bin/` scripts are portable Node (`beacon-run.mjs`, `hub-write.mjs`, `bootstrap-agents.mjs`) — they run on macOS, Linux, and Windows with no extra dependencies.
+The `references/` map: `field-yml-schema.md`, `ledger-protocol.md`, `peasant-comms.md`, `launch-modes.md`, `remediation.md`. The `bin/` scripts are portable Node (`ledger-run.mjs`, `ledger-write.mjs`, `bootstrap-agents.mjs`) — they run on macOS, Linux, and Windows with no extra dependencies.
+
+Legacy note: runs created before the rename used `.agents-hub/` for the same record. The tooling detects it, warns, and offers a one-time migration (`node bin/ledger-write.mjs --migrate-legacy`) — never silently.
 
 ## Where it sits
 

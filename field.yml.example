@@ -42,7 +42,7 @@ notifications:
   channels: [agent-session-file]         # slack | macos | push | agent-session-file | none
 
 multi_agent:
-  enabled: auto                          # auto (true when .agents-hub/ exists) | true | false
+  enabled: auto                          # auto (true when .ledger/ exists) | true | false
   deadlock_policy: auto-break            # auto-break | escalate
   lock_ttl: 30m
   lock_takeover_grace: 5m
