@@ -1,15 +1,15 @@
 #!/usr/bin/env node
-// bootstrap-agents.mjs — prefill .agents-hub/agents/*.json from hub-ready milestone documents, so a
+// bootstrap-agents.mjs — prefill .ledger/agents/*.json from Ledger-ready milestone documents, so a
 // peasant started against the roadmap has its scope/owns/depends_on/done_when from the moment it loads.
 // Portable: macOS + Linux + Windows (pure Node). Optional convenience; the Traktor can also write the
-// agent files directly via hub-write.mjs.
+// agent files directly via ledger-write.mjs.
 //
 //   Usage:  node bootstrap-agents.mjs <milestones-dir>
 //
 // Reads each milestone document's YAML frontmatter (id, slug, depends_on, owns, done_when) and the
 // first paragraph under "## Scope" (see the "For planners" shape in SKILL.md). Writes
-// .agents-hub/agents/<id>-<slug>.json with planning fields filled, runtime fields blank
-// (status=idle, beacon seeded). Does NOT push — review, then commit via hub-write.mjs.
+// .ledger/agents/<id>-<slug>.json with planning fields filled, runtime fields blank
+// (status=idle, beacon seeded). Does NOT push — review, then commit via ledger-write.mjs.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -19,8 +19,22 @@ const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 
 const msDir = process.argv[2];
 if (!msDir || !fs.existsSync(msDir) || !fs.statSync(msDir).isDirectory()) die("usage: bootstrap-agents.mjs <milestones-dir>");
-if (!fs.existsSync(".agents-hub")) die("run from a repo with .agents-hub/ (or the _hub worktree)");
-const agentsDir = path.join(".agents-hub", "agents");
+
+// Prefer .ledger; accept a legacy .agents-hub with one warning; both present → manual resolution.
+function resolveLedgerDir(rootAbs) {
+  const hasLedger = fs.existsSync(path.join(rootAbs, ".ledger"));
+  const hasLegacy = fs.existsSync(path.join(rootAbs, ".agents-hub"));
+  if (hasLedger && hasLegacy) die("both .ledger and .agents-hub exist — resolve manually");
+  if (hasLedger) return ".ledger";
+  if (hasLegacy) {
+    console.error("bootstrap-agents: legacy .agents-hub detected — run `node bin/ledger-write.mjs --migrate-legacy`");
+    return ".agents-hub";
+  }
+  return null;
+}
+const ledgerDirName = resolveLedgerDir(process.cwd());
+if (!ledgerDirName) die("run from a repo with .ledger/ (or the _ledger worktree)");
+const agentsDir = path.join(ledgerDirName, "agents");
 fs.mkdirSync(agentsDir, { recursive: true });
 
 // minimal frontmatter parser: the YAML block between the first two '---' lines (scalars + simple lists)
@@ -83,4 +97,4 @@ for (const doc of docs) {
 }
 
 if (count === 0) die(`no milestone documents found in ${msDir} (expected */prompt.md or *.md with id/slug frontmatter)`);
-console.log(`bootstrap-agents: prefilled ${count} agent file(s). Review owns/depends_on, then commit via hub-write.mjs.`);
+console.log(`bootstrap-agents: prefilled ${count} agent file(s). Review owns/depends_on, then commit via ledger-write.mjs.`);
