@@ -1,21 +1,108 @@
-# Traktor
+# Traktor 🚜
 
-A portable, project-agnostic **multi-agent orchestration framework** for Claude Code, shipped as plain skills (not a plugin, not a launcher app). Traktor is the **coordination layer**: it tells parallel agents *what* to work on and *how to talk to each other* — the part that worktree-launchers (conductor.build, paseo.sh) and the built-in Agent Teams don't provide.
+A portable, project-agnostic **multi-agent orchestration framework** for Claude Code, shipped as
+plain skills (not a plugin, not a launcher app). You talk to one supervising agent — the
+**Traktor** — and it drives a fleet of parallel **Peasants**, each in its own isolated git
+worktree, all coordinating through a durable, committable record called **the Ledger**. Sessions
+can crash, machines can sleep, usage limits can log you out — the run survives, because every fact
+that matters lives in files and commits, not in any one session's context.
 
 ## The metaphor
 
-- **Traktor** — the main supervising session you chat with. It analyzes requirements, plans (or delegates planning), splits work across parallel workers so they don't collide, and dyryguje the orchestra. It never becomes a worker itself.
-- **Peasants** (parobki) — the worker sessions/sub-agents that do the actual milestone/ticket work, each in its own isolated git worktree.
+- **Traktor** — the main supervising session you chat with. It analyzes requirements, plans (or
+  delegates planning), splits work across parallel Peasants so they don't collide, monitors them,
+  breaks deadlocks, and dyryguje the orchestra. It never becomes a Peasant itself.
+- **Peasants** (parobki) — the agent sessions that do the actual milestone/ticket work, each in its
+  own isolated git worktree, each reporting its state every minute.
 
-## One skill
+## How it works, in 60 seconds
 
-Everything lives in a single self-contained skill, **`skills/traktor/`** — a `SKILL.md` core (always loaded) plus `references/` loaded on demand and real `bin/` helper scripts. It merges what used to be two skills (per-agent isolation/autonomy and cross-agent coordination) into one:
+1. You hand the Traktor a milestone-shaped plan (or ask it to print the **plan contract** so a
+   planning session can produce one). Milestones own disjoint file globs and form a dependency DAG.
+2. The Traktor creates the Ledger, launches wave 1 of Peasants (background agents, or
+   paste-commands for your own terminals), and starts monitoring.
+3. Every Peasant **beats** — one JSONL line per step (≤60s) into a local, off-git beat file — and
+   publishes durable state to the git Ledger at material transitions (milestone done, PR opened,
+   blocked, lock taken). A file watcher wakes the Traktor seconds after anything needs attention.
+4. You watch one thing: the **status table**, rendered on every Traktor wakeup:
 
-- **Per-agent isolation + autonomy** — project-agnostic, self-configuring (caches a project profile to `field.yml` in the repo root). Keeps the machine awake, isolates a worktree, bootstraps the stack, enforces a safe atomic-commit / push / promote protocol. Delegates worktree/plan/exec/wrap-up/debugging mechanics to the `superpowers:*` skills where they already do it well.
-- **Cross-agent coordination** — a git-backed `.agents-hub/` directory (per-agent JSON presence files with a structured progress *beacon*, async threads, migration/serialized-resource locks, a discovered-ticket backlog, human escalations, a roadmap checklist). Defines the Traktor/Peasant protocol, two launch modes, and three status clocks.
-- **Coordination safety (section 4)** — a "stuck or working?" decision tree over an exhaustive hang catalogue; deadlock detection + deterministic auto-break; liveness-based recovery of a lock held by a dead agent, guarded by a fencing token; and a default self-remediation loop (fix what you detect → file a ticket → escalate, documenting durable knowledge to the Brain).
+   ```
+   run 2026-06-12-chat-platform · wave 2/3 · mode auto · ledger @ abc1234
+   | dot | id | task          | pr/ms | status  | help | eta         | beat | commit | wt   | diff | exit | attn |
+   | 🟢  | m3 | chat-api      | #42   | working | —    | 15:00/14:40 | 0:25 | 1m     | 312M | +84  | 0    | —    |
+   | 🔴  | m5 | search-index  | —     | working?| ⚠    | —           | 18m  | 25m    | 290M | +12  | 1    | —    |
+   ```
 
-The `references/` map: `field-yml-schema.md`, `hub-protocol.md`, `peasant-comms.md`, `launch-modes.md`, `remediation.md`. The `bin/` scripts are portable Node (`beacon-run.mjs`, `hub-write.mjs`, `bootstrap-agents.mjs`) — they run on macOS, Linux, and Windows with no extra dependencies.
+5. Something died? **One command revives the whole run**: `/traktor-resume` reads the Ledger,
+   classifies every agent live/suspect/dead, takes over as successor Traktor, and re-dispatches the
+   dead with compact resume briefs — no dead session's context needed.
+6. When everything is verifiably green (milestones done, PRs merged, no open threads/locks), the
+   Traktor asks once: *"Clean the Ledger?"* — and on your yes removes the run state in atomic
+   commits. Git history keeps the full record.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| **`/traktor`** (or "be the traktor", "multi-agent run", "work on ticket X"…) | The core skill: single-agent isolated work or full orchestration — classify, plan, launch waves, monitor, recover. |
+| **`/traktor-report`** | Read-only status table from ANY session with repo access. No live Traktor needed, writes nothing. |
+| **`/traktor-resume`** | Revive a fallen run after a restart / crash / usage-limit re-login. Idempotent — when nothing is dead it just renders the table. Run inside a Peasant worktree to resume AS that Peasant. |
+
+Handy one-liners (all portable Node, zero dependencies, invoked from the skill install path):
+
+```bash
+# message an agent (works for you too — the user is a first-class sender):
+AGENT_ID=user node ~/.claude/skills/traktor/bin/ledger-write.mjs --send m3 --topic question --message "ship it today?"
+
+# read your inbox / reply / resolve:
+node ~/.claude/skills/traktor/bin/ledger-write.mjs --inbox
+node ~/.claude/skills/traktor/bin/ledger-write.mjs --reply <thread-id> --message "done" --resolve
+
+# serialized resources (migrations etc.) — fenced, liveness-recovered:
+node ~/.claude/skills/traktor/bin/ledger-write.mjs --acquire-lock migration --reason "add users table"
+node ~/.claude/skills/traktor/bin/ledger-write.mjs --check-lock migration --fence 7   # before ANY DDL
+node ~/.claude/skills/traktor/bin/ledger-write.mjs --release-lock migration
+
+# render the status table / list dead agents, from anywhere:
+node ~/.claude/skills/traktor/bin/ledger-table.mjs [--dead] [--json]
+
+# prove the whole toolchain works on this machine (30 PASS/FAIL scenarios):
+node ~/.claude/skills/traktor/bin/ledger-selftest.mjs
+
+# one-time migration of a pre-rename run (.agents-hub/ → .ledger/):
+node ~/.claude/skills/traktor/bin/ledger-write.mjs --migrate-legacy
+```
+
+## The Ledger — two tiers
+
+- **Beat tier (local, off-git, minute-grade):** `/tmp/claude/ledger/<repo>/` — one JSONL beat per
+  agent per step, `inbox-<id>.md` fast-lane messages (polled at every beat, ack'd), and the
+  Traktor's own `traktor.jsonl` (Peasants check its age — a stale Traktor gets flagged and pushed
+  to your phone, not silently tolerated). Watched by a file watcher; dies with the machine — which
+  is fine, because a dead machine means everything on it is dead anyway.
+- **Git tier (`.ledger/` on the default branch):** the per-project, committable, durable record
+  that travels with the repo — per-agent presence files (status, beacon, **`epoch`** incarnation
+  fence, **`resume`** successor contract), `run.json` run metadata, threads, fenced locks, backlog,
+  human escalations, roadmap checklist. Written **only at material transitions + a ≥10 min safety
+  fold** — never on a minute cadence (field-proven default-branch spam), and only through
+  `bin/ledger-write.mjs`.
+
+## Coordination safety
+
+A "stuck or working?" decision tree over an exhaustive hang catalogue; deadlock detection with
+deterministic auto-break; liveness-based lock recovery guarded by a monotonic fencing token;
+**epoch-fenced resume** (a zombie session that wakes up next to its replacement gets refused, not
+merged); **CAS Traktor succession** (two concurrent resumers can't both become the orchestrator);
+validation-preserving push retries (a stale mutation is re-run and re-validated, never blindly
+replayed); and a default self-remediation loop — agents fix what they detect, file Ledger-ready
+tickets for the rest, and escalate only product decisions.
+
+The skill delegates to `superpowers:*` for worktrees, plan authoring, debugging, and branch
+wrap-up; references: `field-yml-schema.md`, `ledger-protocol.md`, `peasant-comms.md`,
+`launch-modes.md`, `handoffs.md`, `remediation.md`.
+
+Legacy note: runs created before the rename used `.agents-hub/` for the same record. The tooling
+detects it, warns, and offers the one-time migration — never silently.
 
 ## Where it sits
 
@@ -25,18 +112,26 @@ L2  coordination          ← TRAKTOR (what + how-they-talk)        ← this rep
 L3  agent engine          Claude Code / Codex / OpenCode
 ```
 
-Traktor runs **with or without** an L1 launcher. If paseo/conductor is present, Traktor can delegate launching + mobile to it and keep only the coordination role.
+Traktor runs **with or without** an L1 launcher. If paseo/conductor is present, Traktor can
+delegate launching + mobile to it and keep only the coordination role.
 
-## Install (current: symlink into Claude Code skills)
+## Install (symlinks into Claude Code skills)
 
-This skill is the source of truth here. Symlink it into the user's global skills dir so Claude Code loads it everywhere:
+This repo is the source of truth. Symlink all three skills into the user's global skills dir:
 
 ```bash
-ln -s "$PWD/skills/traktor" ~/.claude/skills/traktor
+ln -s "$PWD/skills/traktor"        ~/.claude/skills/traktor
+ln -s "$PWD/skills/traktor-resume" ~/.claude/skills/traktor-resume
+ln -s "$PWD/skills/traktor-report" ~/.claude/skills/traktor-report
 ```
 
-(`.claude/` is in many users' global gitignore, which is exactly why Traktor lives in its own repo rather than inside a consumer project.)
+All three symlinks matter: the command skills shell out to the sibling's scripts through the
+`traktor` symlink (`~/.claude/skills/traktor/bin/…`). Still plain skills — not a plugin.
+
+Verify the toolchain end-to-end any time: `node ~/.claude/skills/traktor/bin/ledger-selftest.mjs`
+→ expect `30/30 PASS, 0 FAIL, 0 SKIP`.
 
 ## Status
 
-Work in progress. See `docs/` for the system design and the interactive demo.
+Working and self-tested; evolving in the field. See `docs/` for the system design and the
+interactive demo.

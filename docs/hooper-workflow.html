@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hooper — from discussion to shipped, through one Brain</title>
+<style>
+  :root{
+    /* inherited demo base */
+    --bg:#0e1116; --panel:#161b22; --panel2:#1c2230; --line:#2b3444;
+    --ink:#e6edf3; --dim:#9aa7b8; --faint:#6b7888;
+    --traktor:#f4a259; --peasant:#5fb0e6; --sub:#8b7fd6;
+    --ok:#5ad19a; --warn:#f0c54a; --bad:#f06d6d; --human:#e879c4; --brain:#2bb6a6;
+    --r:14px;
+    /* night-game additions: brighter, sportier */
+    --bg2:#11161f;            /* arena-night, a touch lifted from --bg */
+    --panel-lift:#19202b;     /* brighter panel for night-game feel */
+    --electric:#3f8cff;       /* electric blue accent */
+    --electric-soft:rgba(63,140,255,.16);
+    --court:#caa472;          /* faint hardwood / court line tint */
+    --glow-orange:rgba(244,162,89,.35);
+    --glow-teal:rgba(43,182,166,.32);
+    --glow-blue:rgba(63,140,255,.32);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;color:var(--ink);
+    font:15.5px/1.6 ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial;
+    background:
+      radial-gradient(130% 80% at 50% -5%, rgba(63,140,255,.10), transparent 55%),
+      radial-gradient(120% 70% at 50% 105%, rgba(43,182,166,.08), transparent 55%),
+      var(--bg);
+    background-attachment:fixed;
+  }
+  a{color:var(--electric)}
+  .wrap{max-width:1100px;margin:0 auto;padding:30px 22px 90px}
+
+  /* ---------- hero / scoreboard ---------- */
+  header.hero{position:relative;text-align:center;padding:38px 20px 30px;margin:0 0 14px;
+    border:1px solid var(--line);border-radius:18px;overflow:hidden;
+    background:
+      radial-gradient(80% 120% at 50% 0%, var(--electric-soft), transparent 60%),
+      linear-gradient(180deg, #131a24, #0f141c);
+    box-shadow:0 0 0 1px rgba(63,140,255,.06), 0 18px 50px rgba(0,0,0,.4);}
+  /* faint court arc behind the hero */
+  header.hero::after{content:"";position:absolute;left:50%;bottom:-120px;transform:translateX(-50%);
+    width:520px;height:520px;border-radius:50%;border:2px solid rgba(202,164,114,.10);
+    border-bottom-color:transparent;pointer-events:none}
+  .eyebrow{font-size:11.5px;letter-spacing:2.4px;text-transform:uppercase;color:var(--faint);margin:0 0 14px}
+  .wordmark{font-size:46px;font-weight:800;letter-spacing:1px;margin:0;line-height:1;
+    background:linear-gradient(90deg,var(--traktor),#ffd9a8 40%,var(--electric));
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    text-shadow:0 0 30px rgba(63,140,255,.25)}
+  .wordmark .ball{ -webkit-text-fill-color:initial;filter:drop-shadow(0 0 10px var(--glow-orange))}
+  .tagline{color:var(--dim);font-size:16px;margin:14px auto 0;max-width:620px}
+  .tagline b{color:var(--ink)}
+  .codenote{margin-top:16px;font-size:11.5px;color:var(--faint)}
+  .codenote .pill{border-color:rgba(63,140,255,.4)}
+
+  /* ---------- generic blocks ---------- */
+  h2{font-size:21px;margin:34px 0 4px;letter-spacing:-.2px;display:flex;align-items:center;gap:10px}
+  h2 .num{font-size:12px;font-weight:800;color:#0f141c;background:var(--electric);
+    width:24px;height:24px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;
+    box-shadow:0 0 14px var(--glow-blue)}
+  .sub{color:var(--dim);margin:0 0 18px;max-width:840px}
+  .panel{background:linear-gradient(180deg,var(--panel-lift),var(--panel));
+    border:1px solid var(--line);border-radius:var(--r);padding:18px 20px;margin:0 0 16px;
+    box-shadow:0 1px 0 rgba(255,255,255,.03) inset, 0 10px 26px rgba(0,0,0,.25)}
+  .note{font-size:13px;color:var(--faint);margin-top:12px;font-style:italic}
+  .pill{display:inline-block;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;
+    background:#0b0e13;border:1px solid var(--line);border-radius:6px;padding:2px 7px;color:var(--dim)}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+
+  /* ---------- contributor lanes (sec 1) ---------- */
+  .lanes{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+  @media(max-width:820px){.lanes{grid-template-columns:repeat(2,1fr)}}
+  .lane{border:1px solid var(--line);border-radius:12px;padding:12px 13px;background:var(--panel2);
+    position:relative}
+  .lane h4{margin:0 0 4px;font-size:13.5px}
+  .lane p{margin:0;font-size:12px;color:var(--dim)}
+  .lane .ico{font-size:18px;margin-bottom:6px;display:block}
+  .lane.product{border-top:2px solid var(--traktor)}
+  .lane.design{border-top:2px solid var(--human)}
+  .lane.business{border-top:2px solid var(--warn)}
+  .lane.eng{border-top:2px solid var(--peasant)}
+  .lane.user{border-top:2px solid var(--brain)}
+  .funnel{text-align:center;color:var(--faint);font-size:24px;margin:8px 0 4px}
+  .inbox{border:1px dashed var(--electric);border-radius:12px;padding:12px 16px;text-align:center;
+    background:var(--electric-soft);color:var(--ink);font-size:13.5px}
+  .inbox b{font-family:ui-monospace,monospace;color:var(--electric)}
+
+  /* ---------- brain map (sec 2) ---------- */
+  .brainmap{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:4px}
+  @media(max-width:820px){.brainmap{grid-template-columns:repeat(3,1fr)}}
+  .dim{border:1px solid var(--line);border-radius:10px;padding:10px;text-align:center;background:var(--panel2);
+    font-size:12.5px}
+  .dim.glossary{border-color:var(--brain);box-shadow:0 0 16px var(--glow-teal);background:rgba(43,182,166,.08)}
+  .dim small{display:block;color:var(--faint);font-size:10.5px;margin-top:2px}
+
+  /* ---------- the play / gates (sec 3) ---------- */
+  .play{display:flex;flex-direction:column;gap:0;position:relative}
+  .stage{display:flex;gap:14px;align-items:flex-start;padding:14px 0;border-bottom:1px dashed var(--line)}
+  .stage:last-child{border-bottom:0}
+  .stage .mark{flex:0 0 40px}
+  .stage .who{flex:1}
+  .stage .who b{display:block;margin-bottom:2px;font-size:14.5px}
+  .stage .who span{color:var(--dim);font-size:13px}
+  .dotnum{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+    font-weight:800;font-size:14px;border:2px solid var(--line);background:var(--panel2);color:var(--dim)}
+  .dotnum.agent{border-color:var(--peasant);color:var(--peasant)}
+  /* the three human gates: bright neon whistle markers */
+  .gate{border:1px solid var(--human);border-radius:12px;padding:13px 16px;margin:10px 0;
+    background:linear-gradient(180deg, rgba(232,121,196,.10), rgba(232,121,196,.04));
+    box-shadow:0 0 20px rgba(232,121,196,.22)}
+  .gate .glabel{font-size:10.5px;letter-spacing:1.4px;text-transform:uppercase;color:var(--human);font-weight:800}
+  .gate b{display:block;margin:3px 0 2px;font-size:14.5px}
+  .gate span{color:var(--dim);font-size:13px}
+  .gate .who2{margin-top:6px;font-size:12px;color:var(--human)}
+  .gate.two-key{border-color:var(--ok);box-shadow:0 0 20px rgba(90,209,154,.22);
+    background:linear-gradient(180deg, rgba(90,209,154,.10), rgba(90,209,154,.04))}
+  .gate.two-key .glabel,.gate.two-key .who2{color:var(--ok)}
+
+  /* ---------- traktor detail (sec 4) ---------- */
+  .owns{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:6px}
+  @media(max-width:820px){.owns{grid-template-columns:1fr}}
+  .ocard{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--panel2)}
+  .ocard h4{margin:0 0 4px;font-size:13px}
+  .ocard .glob{font-family:ui-monospace,monospace;font-size:11.5px;color:var(--peasant)}
+  .ocard p{margin:6px 0 0;font-size:12px;color:var(--dim)}
+
+  /* ---------- loop closer (sec 5) ---------- */
+  .loop{margin-top:14px;border:1px solid var(--brain);border-radius:12px;padding:16px 18px;text-align:center;
+    background:rgba(43,182,166,.06);box-shadow:0 0 22px var(--glow-teal)}
+  .loop b{color:var(--brain)}
+  .loopline{font-size:22px;color:var(--brain);margin:6px 0}
+
+  footer{margin-top:40px;text-align:center;color:var(--faint);font-size:12px}
+
+  @media(prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ===================== HERO ===================== -->
+  <header class="hero">
+    <p class="eyebrow">An AI-first company · operating system</p>
+    <h1 class="wordmark"><span class="ball">🏀</span> Hooper</h1>
+    <p class="tagline">From a <b>discussion</b> to <b>shipped</b> — through one shared <b>Brain</b>.
+      Everyone feeds it; agents build from it; every round, the team knows more.</p>
+    <p class="codenote"><span class="pill">codename</span> &nbsp;working title only — the model is what matters, not the name.</p>
+  </header>
+
+  <!-- ===================== 1 · WHO FEEDS THE BRAIN ===================== -->
+  <h2><span class="num">1</span> Who feeds the Brain — and how</h2>
+  <p class="sub">The whole team works together when we plan and design — end to end, every specialty in the room.
+    Nothing said is lost: any source of knowledge lands raw, gets auto-classified and distilled, and arrives
+    back as a reviewable pull request. Nobody has to remember to write it down.</p>
+
+  <div class="panel">
+    <div class="lanes">
+      <div class="lane product"><span class="ico">🗺️</span><h4>Product</h4><p>What we're building &amp; why — feature talks, roadmap calls.</p></div>
+      <div class="lane design"><span class="ico">✏️</span><h4>Design</h4><p>Wireframes, a sketch drawn live in a call, flows, design language.</p></div>
+      <div class="lane business"><span class="ico">📊</span><h4>Business</h4><p>Market, pricing, partners, the why-now.</p></div>
+      <div class="lane eng"><span class="ico">⚙️</span><h4>Engineering</h4><p>Architecture notes, decisions, technical constraints.</p></div>
+      <div class="lane user"><span class="ico">👥</span><h4>User</h4><p>Research, interviews, support chats, feedback.</p></div>
+    </div>
+    <div class="funnel">▼ &nbsp; any source: call transcript · Slack · email · doc · wireframe · sketch &nbsp; ▼</div>
+    <div class="inbox">lands raw in <b>_inbox/</b> → a GitHub Action runs Claude headless → it
+      <b>classifies + distils + files by dimension</b> → opens a <b>PR + issues</b> → a steward reviews &amp; merges.
+      <br><span style="color:var(--faint);font-size:12px">The PR and issues <em>are</em> the notification — no folder to watch, no ritual to remember.</span></div>
+  </div>
+
+  <!-- ===================== 2 · THE BRAIN ===================== -->
+  <h2><span class="num">2</span> The Brain — one living source of truth</h2>
+  <p class="sub">Plain Markdown in Git, organized by dimension (a flexible starting set, not a rigid five).
+    Humans read &amp; edit it through Obsidian; AI reads it to plan and build, and writes back as PRs.
+    One dimension is special: the shared <b>domain glossary</b>.</p>
+  <div class="panel">
+    <div class="brainmap">
+      <div class="dim">technical<small>architecture, backend, clients</small></div>
+      <div class="dim">business<small>model, market, pricing</small></div>
+      <div class="dim">product<small>features, roadmap</small></div>
+      <div class="dim">design<small>flows, design language</small></div>
+      <div class="dim">user<small>research, feedback</small></div>
+      <div class="dim glossary">📖 ubiquitous&#8209;language<small>the domain canon: shot, assist, rebound, drill…</small></div>
+    </div>
+    <p class="note">One canon of terms for humans and agents alike — cross-linked from every RFC and spec,
+      read by every code repo through the read-only submodule. Knowledge compounds every round.</p>
+  </div>
+
+  <!-- ===================== 3 · THE PLAY (gates) ===================== -->
+  <h2><span class="num">3</span> The play — from enough-context to shipped</h2>
+  <p class="sub">Once the Brain holds enough, the work runs as one play down the floor. Three moments
+    are a human's call — the rest the agents carry.</p>
+  <div class="panel play">
+
+    <div class="stage">
+      <div class="mark"><div class="dotnum">▶</div></div>
+      <div class="who"><b>Discussion → Brain grows</b><span>Every conversation about a feature feeds the Brain (section 1). Context accumulates.</span></div>
+    </div>
+
+    <div class="gate">
+      <div class="glabel">⏱ Gate 0 · human</div>
+      <b>"We have enough context — build the RFC."</b>
+      <span>A person decides the Brain holds enough to propose what we'd build and why.</span>
+      <div class="who2">Who turns the key: whoever owns the feature · Question: is the context sufficient?</div>
+    </div>
+
+    <div class="stage">
+      <div class="mark"><div class="dotnum agent">🤖</div></div>
+      <div class="who"><b>Agent builds the RFC</b><span>An agent reads the relevant Brain slice + glossary and drafts the RFC: the <em>what</em> and the <em>why</em>, grounded in shared context.</span></div>
+    </div>
+
+    <div class="gate">
+      <div class="glabel">⏱ Gate 1 · human</div>
+      <b>Verify the RFC &amp; co-plan the implementation</b>
+      <span>RFC is the <em>what</em>; the implementation plan is the <em>how</em>. A human verifies the RFC and co-decides the technical details, then the work is split into tickets — one technology, one DRI each.</span>
+      <div class="who2">Who turns the key: feature owner + technical DRIs · Question: is this right, and how do we build it?</div>
+    </div>
+
+    <div class="stage">
+      <div class="mark"><div class="dotnum agent">🚜</div></div>
+      <div class="who"><b>DRIs + agents implement (Traktor)</b><span>Each ticket's agent (a Peasant) works in its own isolated worktree, scoped to its <span class="mono">owns:</span> globs — a clean PR per technology by construction (section 4).</span></div>
+    </div>
+
+    <div class="gate two-key">
+      <div class="glabel">⏱ Gate 2 · two-key</div>
+      <b>Before merge &amp; ship</b>
+      <span>The technical DRI turns one key — <em>is it correct &amp; safe?</em> — the business owner turns the other — <em>do we want it live now?</em> Both must clear.</span>
+      <div class="who2">Who turns the keys: technical DRI + business owner · the last hop is always a human's call.</div>
+    </div>
+
+    <div class="stage">
+      <div class="mark"><div class="dotnum">🏁</div></div>
+      <div class="who"><b>Ship</b><span>Shipped — and what we learned loops back into the Brain (section 5).</span></div>
+    </div>
+
+  </div>
+
+  <!-- ===================== 4 · CLEAN PRs (traktor) ===================== -->
+  <h2><span class="num">4</span> One repo, clean PRs — how</h2>
+  <p class="sub">The whole team works in one product repo — one clone, one shared context, one shared
+    language. PRs stay clean not by splitting the repo, but by deciding ownership when the ticket is planned.</p>
+  <div class="panel">
+    <p style="margin:0 0 4px"><b>A ticket = one technology = one DRI.</b> The agent makes the PR on the DRI's behalf;
+      the human specialist in that technology reviews it. Anyone <em>may</em> contribute across specialties —
+      but the technology's DRI approves the merge.</p>
+    <div class="owns">
+      <div class="ocard"><h4>Backend agent</h4><div class="glob">owns: api/**</div><p>Cannot touch client files. Backend DRI reviews &amp; approves.</p></div>
+      <div class="ocard"><h4>Client agent</h4><div class="glob">owns: app/**</div><p>Cannot touch backend files. Client DRI reviews &amp; approves.</p></div>
+      <div class="ocard"><h4>Knowledge agent</h4><div class="glob">→ PR to the Brain repo</div><p>The product's <span class="mono">brain/</span> is read-only; knowledge lands as a PR against the separate Brain repo.</p></div>
+    </div>
+    <p class="note">Disjoint <span class="mono">owns:</span> globs are enforced mechanically — an agent literally
+      cannot edit outside its scope, so each PR is clean by construction. Independent release cadence is an
+      open decision (see the spec).</p>
+  </div>
+
+  <!-- ===================== 5 · THE LOOP CLOSES ===================== -->
+  <h2><span class="num">5</span> The loop closes</h2>
+  <div class="panel">
+    <div class="loop">
+      <div class="loopline">ship → learnings → decisions ⟲ back into the Brain</div>
+      <p style="margin:4px 0 0">Every shipped change leaves a trail — <b>ADRs, updated specs, new RFCs</b> — filed back
+        into the Brain. Next round starts with more shared context than the last. <b>The team compounds its own knowledge.</b></p>
+    </div>
+  </div>
+
+  <footer>Hooper · working visualization — discussion → Brain → RFC → 3 gates → ship → loop. Draft.</footer>
+
+</div>
+</body>
+</html>

@@ -5,9 +5,9 @@ outside, and how the Traktor tells a peasant that is **legitimately taking a lon
 is **actually stuck and needs a nudge**. The canonical case to defeat: *a peasant waiting for the
 result of a command that already failed, which it didn't notice, so it waits forever.*
 
-The data shapes (`beacon` inside `agents/<id>.json`, the lock fields) are in `field-yml-schema.md`.
-This file is the behavior: the clocks, the exhaustive catalogue, the decision tree, and sub-peasant
-aggregation.
+The data shapes (the beat line in `<local_beats_dir>/<id>.jsonl`, `beacon` inside `agents/<id>.json`,
+the lock fields) are in `field-yml-schema.md` — never duplicated here. This file is the behavior: the
+clocks, the exhaustive catalogue, the status table, the decision tree, and sub-peasant aggregation.
 
 A note that drives several decisions: **`PushNotification` has no addressee — it surfaces in the
 session that calls it.** Manual mode: a peasant is its own session with its own remote-control
@@ -19,31 +19,65 @@ alert. This asymmetry shapes the nudge semantics (`launch-modes.md`).
 
 ## The three clocks
 
-### 1. Liveness ("am I alive") — slow on purpose
+### 1. Liveness ("am I alive") — the beat tier, ≤60s at step boundaries
 
-Every ~3 min the agent's own work loop writes `echo "$(date -u +%FT%TZ)" > .agent-heartbeat` (gitignored)
-in its worktree. Touch it at every step boundary and after every wakeup; a single tool call that
-legitimately runs longer than 3 min is what `quiet_until` is for.
+At **every step boundary**, targeting ≤60s between beats (`status_cadence` in `field.yml`), the
+agent's **own work loop** appends one JSON line to `<local_beats_dir>/<id>.jsonl` (default
+`/tmp/claude/ledger/<repo-slug>/` — the `local_beats_dir` knob in `field.yml multi_agent`): as a
+side effect of `bin/ledger-run.mjs` for every wrapped command, or explicitly via
+`bin/ledger-beat.mjs <id> "<step>"` for a boundary that runs no command. Line schema in
+`field-yml-schema.md` — never duplicated here. The beat file's tail timestamp (and mtime)
+**supersedes the old `.agent-heartbeat` file** — one artifact fewer; "heartbeat" anywhere below
+means the beat tail. Never interrupt a running tool call just to beat — a single call that
+legitimately runs longer than a couple of minutes is what `quiet_until`/`expected_done_by` are for.
 
-**Hard rule (closes catalogue C10):** the heartbeat is emitted by the agent's loop at step boundaries,
-**never by a detached `while true; do touch; sleep 180; done`.** A detached toucher would keep the file
-fresh while the loop is wedged, hiding every C-class hang. The heartbeat must be a side effect of the
-agent making a step, so "heartbeat frozen" reliably means "loop not advancing."
+**Hard rule (closes catalogue C10):** the beat is emitted by the agent's loop at step boundaries,
+**never by a detached `while true; do …; sleep 60; done`.** A detached toucher would keep the file
+fresh while the loop is wedged, hiding every C-class hang. The beat must be a side effect of the
+agent making a step, so "beats frozen" reliably means "loop not advancing."
 
-3 missed beats (~`T_liveness`, default 10 min) **not covered by `quiet_until`** ⇒ presumed not-alive.
-This catches D-class and the subset of C-class where the loop itself froze (C3, C6, C7, C10, C11). It
-does NOT catch C1/C2/C5 where the loop still ticks — that's clock 2's job.
+No beat for `T_liveness` (default 10 min) **not covered by `quiet_until`** ⇒ presumed not-alive.
+The beat cadence (≤60s) is for **live legibility**; the death threshold stays at `T_liveness` so a
+single long tool call doesn't false-alarm — don't tighten one because you tightened the other. The
+beat tier is **same-machine and ephemeral by design**: it dies with the machine, and a dead machine
+means everything on it is dead anyway — durability lives in the git tier, and cross-machine
+liveness is judged from branch commits + folds (clock 2). This clock catches D-class and the subset
+of C-class where the loop itself froze (C3, C6, C7, C10, C11). It does NOT catch C1/C2/C5 where the
+loop still ticks — those are caught by the beat *content* (`last_exit_code`, `progress_counter`)
+and clock 2.
+
+Two side duties ride every beat, in the same cheap shell step: glance at your local inbox
+`inbox-<id>.md` in `local_beats_dir` and ack what you act on (messaging section of
+`ledger-protocol.md`), and check `traktor.jsonl` age for the Traktor-staleness protocol (below).
 
 ### 2. Progress beacon ("what am I doing right now") — the deciding clock
 
 A structured `beacon` object inside `agents/<id>.json` (schema + enum in `field-yml-schema.md`).
-Updated **locally every step**, **committed on every material transition** (entering/leaving a build,
-finishing a sub-task, a non-zero exit, opening/closing a thread). Routine same-phase ticks are not
-committed (that would flood the default branch). The committed beacon may lag local reality by minutes;
-that's fine because the Traktor combines it with the heartbeat and `last_commit` rather than trusting
-any one signal.
+Updated **locally every step** — the gitignored `.agent-beacon.local.json` mirror, refreshed by
+`ledger-run.mjs`/`ledger-beat.mjs` alongside each beat — but **folded to the git Ledger
+(`node bin/ledger-write.mjs --beacon`) only at material transitions plus a slow safety fold**:
 
-The fields and what each is *for*:
+- **Material transitions — fold immediately:** status change, milestone done, blocked/unblocked,
+  PR opened/merged, lock ops, a `resume`-block change (`resume.pr`, `resume.milestone_eta`,
+  `next_step`), entering/leaving a build, a non-zero exit, opening/closing a thread.
+- **Safety fold — every ≥10 min** (`safety_fold: 10m` in `field.yml`) while working, so the
+  cross-machine view is never more than ~10 min stale through a long quiet stretch.
+
+**There is NO minute-cadence git fold.** Field-proven: publishing the beacon every ~60s is
+default-branch spam — fatal where the Ledger rides an API that commits every write — and it buys
+nothing on the same machine, where the beat tier already carries `step`/`last_exit_code`/
+`progress_counter`/`attention` live. Minute-grade legibility = beat tier; durable, transferable
+state = git tier. Never emulate the minute cadence with default-branch commits (git or API).
+
+Each fold still leaves `_ledger` freshly reset — in the same pass, glance at threads `addressed_to`
+you and open broadcasts (fleet-fixes especially): **the fold cadence is your git-thread triage
+cadence** (plus the slow scan, at least every ~5 min). Your **every-beat (≤60s) triage is the local
+inbox** `inbox-<id>.md` — both lanes and the full read-cadence contract are in the messaging
+section of `ledger-protocol.md`. The committed beacon may lag local reality by up to `safety_fold`;
+the Traktor combines it with the beat tail and `last_commit` rather than trusting any one signal.
+
+The fields and what each is *for* (the beat line carries the live subset of the same names —
+schemas for both in `field-yml-schema.md`):
 - **`phase`** — coarse lifecycle; drives the Traktor's expectation of whether commits/quiet are normal now.
 - **`step`** — the human-legible "what I'm literally doing"; what the Traktor surfaces in a state report.
 - **`last_tool`** / **`last_cmd`** — the last tool and (for Bash) command string; makes a hang legible
@@ -53,22 +87,26 @@ The fields and what each is *for*:
 - **`expected_done_by`** — honest ETA for this step; overshoot makes the peasant *suspect*, not dead.
 - **`quiet_until`** — suppresses dead-peasant alarms until its time; set before any A-class long op.
 - **`progress_counter`** — monotonic, bumped on every forward step; the single most reliable "real work
-  is happening" signal and the clean way to catch livelock (C5): heartbeat fresh + counter not advancing.
+  is happening" signal and the clean way to catch livelock (C5): beats fresh + counter not advancing.
 - **`subagents`** — sub-peasant rollup (section below).
 
-#### `bin/beacon-run.mjs` — keeping `last_exit_code` honest (defeats the canonical case)
+#### `bin/ledger-run.mjs` — keeping `last_exit_code` honest (defeats the canonical case)
 
 The peasant must never run a bare foreground command and then "reason about whether it worked." It
 runs every shell command through a wrapper that records the exit code and completion **as a side
 effect of the shell**, so the beacon reflects reality even if the model misreads the output.
 
-The real wrapper is **`bin/beacon-run.mjs`** — a portable Node script (macOS + Linux + Windows; no
-`jq`, no `timeout`, no bash). Run it as `node bin/beacon-run.mjs "<step label>" -- <command...>`. What
-it does on each call: (1) writes the local beacon mirror with `step`/`last_step_started`/`last_cmd` and
-clears `last_exit_code`; refreshes the heartbeat; (2) spawns the command with **stdin set to `ignore`**
-and a **wall-clock timer** (`BEACON_CMD_TIMEOUT`, default 900s) that `kill`s it (SIGTERM→SIGKILL); (3)
-on close, stamps the **real exit code** (124 on timeout), bumps `progress_counter`, refreshes the
-heartbeat — atomic temp-file + rename so a concurrent reader never sees a half-written beacon.
+The real wrapper is **`bin/ledger-run.mjs`** — a portable Node script (macOS + Linux + Windows; no
+`jq`, no `timeout`, no bash), invoked from the **skill install path**
+(`~/.claude/skills/traktor/bin/…` — never assume it exists in the project repo; the Phase-0
+preflight verifies it). Run it as `node ~/.claude/skills/traktor/bin/ledger-run.mjs <id>
+"<step label>" -- <command...>`. What it does on each call: (1) appends a beat line
+(`step`/`last_cmd` set, `last_exit_code: null`) and refreshes the local beacon mirror with
+`step`/`last_step_started`/`last_cmd`; (2) spawns the command with **stdin set to `ignore`** and a
+**wall-clock timer** (`BEACON_CMD_TIMEOUT`, default 900s) that `kill`s it (SIGTERM→SIGKILL); (3) on
+close, appends the completion beat stamping the **real exit code** (124 on timeout) and bumps
+`progress_counter` — the beat file is append-only and the mirror is written atomic temp-file +
+rename, so a concurrent reader never sees a half-written state.
 
 What this buys, mapped to the catalogue:
 1. **stdin `ignore`** turns C3 (waiting on an interactive prompt forever) into an immediate EOF/failure
@@ -77,22 +115,26 @@ What this buys, mapped to the catalogue:
    the command is killed at the cap (exit 124) instead of wedging the session. Legitimate long ops
    (A1–A4) raise `BEACON_CMD_TIMEOUT` and set `quiet_until` first.
 3. **The exit code is stamped by the wrapper, not the model.** Even if the model concludes "still
-   running," the beacon already says `last_exit_code: 1`. The Traktor reads truth → the canonical C1
-   is defeated.
+   running," the beat line already says `last_exit_code: 1` — and the Traktor's watcher reads it
+   live. The Traktor reads truth → the canonical C1 is defeated.
 4. **Pure Node** — no external tool to be missing; it runs wherever Claude Code runs.
 
 SKILL.md rule the peasant follows: *"Run every shell command through
-`node bin/beacon-run.mjs "<what this step is>" -- <cmd>`. Never run a long-running or interactive command in
-the foreground; for a server/watcher use a background task, never a bare foreground call. Before any
-op you expect to exceed ~3 min, set `quiet_until` + `expected_done_by` and raise `BEACON_CMD_TIMEOUT`."*
-On a material transition, fold the local mirror into the hub: `node bin/hub-write.mjs --beacon`.
+`node ~/.claude/skills/traktor/bin/ledger-run.mjs <id> "<what this step is>" -- <cmd>`. Never run a
+long-running or interactive command in the foreground; for a server/watcher use a background task,
+never a bare foreground call. Before any op you expect to exceed ~3 min, set `quiet_until` +
+`expected_done_by` and raise `BEACON_CMD_TIMEOUT`."*
+Fold the local mirror into the Ledger (`node bin/ledger-write.mjs --beacon`) immediately on any
+material transition and at least every `safety_fold` — never on a minute cadence (clock-2 rule
+above).
 
 ### 3. Attention ("I need the user") — instant, event-driven
 
 The instant a peasant enters `waiting_for_human` (or self-diagnoses an unrecoverable error): in one
-motion `PushNotification` + set hub `status` + (Manual) set the `⏸` tab title + file a
+motion `PushNotification` + set Ledger `status` + (Manual) set the `⏸` tab title + file a
 `human-escalations/` entry if no agent can help. Never waits for a clock. Mode caveat above: in Auto
-mode the peasant's push reaches the Traktor, which re-emits to the user (its Monitor over the hub).
+mode the peasant's push reaches the Traktor, which re-emits to the user (its watcher over
+`local_beats_dir` also catches the same event via the beat `attention` field).
 
 ---
 
@@ -113,7 +155,7 @@ outside, the beacon is missing a field.** Four categories. Each maps to a decisi
   held by a live agent (`blocked_on_lock`) · **B3** waiting on a human (`waiting_for_human` — the clock
   is on the *user*) · **B4** waiting on an upstream milestone not yet `done` (wave dep; the Traktor's
   own scheduling, not a hang) · **B5** transitive blockage (the counterparty is itself blocked) — becomes
-  C-class only if the chain closes into a cycle (bridge to deadlock, `hub-protocol.md`).
+  C-class only if the chain closes into a cycle (bridge to deadlock, `ledger-protocol.md`).
 
 ### C — Truly hung (the model/loop is stuck; the user's core target)
 - **C1** waiting on the result of a command that **already failed** and wasn't noticed (the canonical
@@ -121,42 +163,136 @@ outside, the beacon is missing a field.** Four categories. Each maps to a decisi
 - **C2** command succeeded but the model "thinks" forever about unexpected/empty output (`last_exit_code
   == 0`, `step` frozen, no commit).
 - **C3** waiting on interactive input that will never come (pager, `y/n`, password, `rebase -i`, ssh
-  host-key) — `beacon-run.mjs`'s stdin-`ignore` turns this into an immediate fail.
+  host-key) — `ledger-run.mjs`'s stdin-`ignore` turns this into an immediate fail.
 - **C4** a command that never terminates by design (`tail -f`, dev server, `watch`, REPL in foreground)
-  — bounded by `beacon-run.mjs timeout`.
-- **C5** retry-loop / livelock (re-running a failing command expecting a different result) — heartbeat
+  — bounded by `ledger-run.mjs timeout`.
+- **C5** retry-loop / livelock (re-running a failing command expecting a different result) — beats
   fresh, `last_tool` cycling, **`progress_counter` not advancing**, no `quiet_until`.
 - **C6** context exhaustion / compaction stall.
 - **C7** analysis-paralysis (no tool calls, no commits, no step boundary reached).
 - **C8** a sub-peasant hung and silently hung the parent (user called this out) — the parent looks
   frozen; the cause is one level down, visible only via the subagent rollup.
-- **C9** deadlock between peasants (`hub-protocol.md` → 4a) — each looks like B1/B2 individually; only
+- **C9** deadlock between peasants (`ledger-protocol.md` → 4a) — each looks like B1/B2 individually; only
   the Traktor's global wait-for graph reveals the cycle.
-- **C10** heartbeat alive but loop dead — only possible if the heartbeat were detached; **forbidden by
-  the clock-1 rule**, which is why that rule is hard.
+- **C10** beats fresh but loop dead — only possible if the beats were emitted by a detached toucher;
+  **forbidden by the clock-1 rule**, which is why that rule is hard.
 - **C11** a tool call wedged at the harness level (MCP/LSP/`gh` with no deadline) — `last_tool` set,
   never clears, no exit code.
-- **C12** `flock` starvation on the hub itself (a dead agent never released `.write-lock`, or
+- **C12** `flock` starvation on the Ledger itself (a dead agent never released `.write-lock`, or
   rebase-retry exhausted) — looks frozen; cause is the plumbing.
 
 ### D — Dead (process or machine gone)
 - **D1** process killed (Ctrl-C / closed terminal) · **D2** machine slept / lid closed (tell-tale:
-  *every* peasant's heartbeat goes stale at the same timestamp) · **D3** OOM/crash · **D4** Auto-mode
-  background task ended (the Traktor sees it via `TaskOutput`/task list — no heartbeat needed) ·
-  **D5** dead while holding a lock (`hub-protocol.md` → 4b) · **D6** worktree/branch destroyed under it.
+  *every* peasant's beats go stale at the same timestamp) · **D3** OOM/crash · **D4** Auto-mode
+  background task ended (the Traktor sees it via `TaskOutput`/task list — no beat needed) ·
+  **D5** dead while holding a lock (`ledger-protocol.md` → 4b) · **D6** worktree/branch destroyed under it.
 
 **Compact view:** A = self-terminating + announced (`quiet_until`); B = blocked on a named live ref;
-C = no `quiet_until`, no advancing `phase/step`, no new commit — regardless of whether the heartbeat
-ticks; D = heartbeat dead (or task handle dead in Auto).
+C = no `quiet_until`, no advancing `phase/step`, no new commit — regardless of whether the beats
+tick; D = beats dead (or task handle dead in Auto).
 
 ---
 
+## The Traktor's monitor — event-driven first, the table on EVERY wakeup
+
+While the run has live peasants, monitoring is the Traktor's **default activity** — not something it
+does "when it wakes up anyway." Two wake sources, in this order of preference:
+
+**1. Event-driven (FIRST choice): a file watcher over `local_beats_dir`.** Arm the harness
+file-watch facility (e.g. `Monitor`) on the beats directory. Wake conditions: any appended beat
+with `attention != null` (a peasant raising its hand — including `TRAKTOR-STALE`), beat staleness
+(an agent past its expected cadence band), a new `human-escalations/` entry, an inbox change. The
+Traktor is awake **≤60s after the triggering change**, at zero polling cost.
+
+**2. Time-based (FALLBACK): periodic wakeups ≈ 60s** — only where the harness allows free timed
+wakeups. **Named caveat: some harnesses reserve `ScheduleWakeup` for `/loop`**, making a 60-second
+timer monitor impossible there — exactly why the watcher is first choice. The Phase-0 tooling
+preflight establishes which mode this run gets; never discover it mid-run.
+
+Every wakeup, whatever woke it:
+
+1. **Append one line to `traktor.jsonl`** in `local_beats_dir` — the Traktor's own beat. Peasants
+   judge Traktor liveness from its age (staleness protocol below).
+2. `git fetch <remote> <base>` + fast-forward `_ledger` — at a **≥60s floor**, never tighter
+   (cross-machine state only moves at fold cadence anyway).
+3. Read every `agents/*.json` + every beat tail; run the decision tree below.
+4. **Render the status table — every wakeup, no exceptions.** It is produced by
+   `bin/ledger-table.mjs`, not model work, so there is no cost argument for skipping it; the old
+   "print on change + at least every ~5 passes" rule is dead. The user must never wonder whether
+   the picture is current.
+
+Only a more urgent supervisory task in flight (an active deadlock break, a lock takeover, a wave
+launch, answering the user, relaying an escalation) defers a pass — finish it and resume; never sit
+idle with neither watcher nor fallback armed. `run.json`'s `traktor.last_monitor_pass` is folded at
+material transitions + the safety-fold cadence, NOT per wakeup — minute-grade Traktor liveness
+lives in `traktor.jsonl`.
+
+### Status table v2 (rendered by `bin/ledger-table.mjs`)
+
+Run header line first:
+
+```
+run <run_id> · wave 2/3 · mode auto · pass <utc> · ledger @ <sha>
+```
+
+Then one row per peasant + an indented step line under it:
+
+```
+| dot | id | task (≤32)       | pr/ms | status     | help | eta ms/step | beat | commit | wt   | diff | exit | attn | blocked_on             |
+|-----|----|------------------|-------|------------|------|-------------|------|--------|------|------|------|------|------------------------|
+| 🟢  | m3 | event-subscript… | #41/2 | working    |      | 16:00/15:10 | 0:25 | 1m     | 312M | 41   | 0    | —    | —                      |
+|     |    |   step: failing test for event subscription (since 14:02Z) · subagents: 2/3 done, slowest s2                                |
+| 🟢  | m4 | status-table-v2  | —/1   | blocked ⏳ | [!]  | 15:30/—     | 0:55 | 14m    | 298M | 0    | 0    | —    | thread → m3            |
+| 🔴  | m5 | ledger-tools     | #43/3 | working    |      | 16:30/—     | 12m  | 18m    | 301M | 116  | 1    | —    | dead → /traktor-resume |
+```
+
+Column sources — everything is derivable by `ledger-table.mjs` from the beat files + git + the git
+tier; no model work to render:
+
+| column | source |
+|---|---|
+| `dot` | decision-tree verdict class (derivation below) |
+| `id` | `agents/<id>.json` |
+| `task` | milestone title, truncated ≤32 chars |
+| `pr/ms` | `resume.pr.number` / current milestone. PR fallback: `gh pr list --head <branch>` → shown as `#42?` + nudge the peasant to publish `resume.pr`; the fallback runs at most every ~5 renders and is cached |
+| `status` | the git-tier `status` field |
+| `help` | `[!]` when `status ∈ {waiting_for_human, broadcasting_help}` OR `blocked_on != null` OR an open escalation names the agent |
+| `eta ms/step` | `resume.milestone_eta` / `beacon.expected_done_by` |
+| `beat` | beat-tail age (`<id>.jsonl` last line ts / mtime); cross-machine rows show `—` — judge by `commit` |
+| `commit` | age of `git log -1 <branch>` |
+| `wt` | worktree size (`du -s`) — runaway growth flags build artifacts / loops |
+| `diff` | uncommitted diff lines in the worktree — large `diff` + old `commit` = salvage risk |
+| `exit` | `last_exit_code` from the beat tail |
+| `attn` | the beat `attention` reason, or `—` |
+| `blocked_on` | git-tier `blocked_on`; dead rows show `dead → /traktor-resume` |
+
+Reach lives in the **legend**, not a column — the run's mode/remote is global, identical on every
+row. The step line carries `step: <step from the beat tail> (since <ts>)`; a parent in
+`phase: subagents` appends its rollup one-liner there (section below).
+
+**Alive-dot = decision-tree verdict class.** Display only — the R0–R10 tree below is the logic; the
+dot never changes it:
+
+- 🔴 RED — R0/R4/R9: presumed dead or confirmed hung.
+- 🟡 YELLOW — R3 or R8 tripped, ETA overshoot (`resume.milestone_eta`/`expected_done_by` in the
+  past), or beat age in `(2×status_cadence, T_liveness]` — a display-only suspicion band; it does
+  NOT move the death threshold.
+- 🟢 GREEN — everything else. **Blocked-but-alive = GREEN + `[!]`**, never yellow: a healthy block
+  is the system working, and `[!]` already routes the attention.
+- A row that trips a rule still gets the verdict appended (e.g. `← R3 nudged: npm test exited 1`).
+
+The table is regenerated each time; it is NOT copied into the run handoff (`handoffs.md`).
+`/traktor-report` renders the identical table on demand from any session.
+
 ## The Traktor's "peasant is silent" decision tree
 
-Evaluated **in order, first match wins**, on every Traktor wake + any Monitor event. Inputs per peasant
-`p`: `hb` (now − committed `last_heartbeat`, plus in Auto the task handle); `beacon` fields;
-`last_commit_age` from `git log -1 <p.branch>`; `p.status`/`blocked_on`; and the global wait-for graph.
-Thresholds from `field.yml` `multi_agent.timeouts`.
+Evaluated **in order, first match wins**, on every wakeup (watcher event or fallback pass). Inputs
+per peasant `p`: `beat_age` (now − the last line's `ts` in `<local_beats_dir>/<p>.jsonl`, falling
+back to the file's mtime; cross-machine substitute: branch-commit age + last fold), plus in Auto
+the task handle (`TaskList`/`TaskOutput`); `beacon`/beat fields (`step`, `last_cmd`,
+`last_exit_code`, `progress_counter`, `attention`); `last_commit_age` from `git log -1 <p.branch>`;
+`p.status`/`blocked_on`; and the global wait-for graph. Thresholds from `field.yml`
+`multi_agent.timeouts`.
 
 ```
 R0  (Auto) TaskOutput/task list shows p's task exited/errored
@@ -174,14 +310,15 @@ R3  beacon.last_exit_code != 0 (and != null)  AND  last_commit_age > T_step_susp
     -> C1. NUDGE NOW with evidence: "Your last command `<last_cmd>` exited <code> at
        <last_step_started>. Did you handle that failure? If you're waiting on its result, it already
        returned non-zero." STOP.
-    GUARD (adversarial review): R3 fires only when the non-zero is the LATEST stamp. beacon-run.mjs sets
-    last_exit_code=null at the start of every new step, so a non-zero persists ONLY if the agent has not
-    started a next command — exactly the C1 condition. A stale non-zero from an already-handled earlier
-    step cannot trip R3 because the next beacon-run.mjs call nulled it.
+    GUARD (adversarial review): R3 fires only when the non-zero is the LATEST stamp. ledger-run.mjs
+    nulls last_exit_code — it appends a fresh beat with last_exit_code=null at the start of every
+    step — so a non-zero persists ONLY if the agent has not started a next command — exactly the C1
+    condition. A stale non-zero from an already-handled earlier step cannot trip R3 because the next
+    ledger-run.mjs call nulled it.
 
-R4  hb > T_liveness  AND  quiet_until not in future
-    - many peasants stale at the same timestamp -> D2 (machine slept). Escalate machine-level, do NOT
-      restart individuals. STOP.
+R4  beat_age > T_liveness  AND  quiet_until not in future
+    - many peasants' beats stale at the same timestamp -> D2 (machine slept). Escalate machine-level,
+      do NOT restart individuals. STOP.
     - else -> PRESUMED DEAD (D1/D3/D6 + frozen-loop C3/C6/C7/C10/C11) -> dead-peasant handler. STOP.
 
 R5  last_commit_age < T_step_suspect  OR  progress_counter increased since last pass
@@ -192,10 +329,10 @@ R6  p.status in {waiting_for_agent, blocked_on_lock} AND the referenced agent/lo
     - no cycle -> B1/B2: block age < T_block_window -> WAIT; >= -> escalate the THREAD/LOCK (ping the
       counterparty / re-broadcast / file escalation), never restart p. STOP.
   R6a build the wait-for graph (edge p->q when p.blocked_on references a thread addressed_to q OPEN, or
-      a lock whose holder is q); DFS for a cycle. Cycle -> C9 -> auto-break (hub-protocol.md). STOP.
+      a lock whose holder is q); DFS for a cycle. Cycle -> C9 -> auto-break (ledger-protocol.md). STOP.
 
 R7  p blocked but the referenced agent/holder is PRESUMED DEAD:
-    - lock held by a dead holder -> lock-reclaim path (hub-protocol.md 4b); do NOT wait for the TTL.
+    - lock held by a dead holder -> lock-reclaim path (ledger-protocol.md 4b); do NOT wait for the TTL.
     - else re-target p's thread to a live agent or the user; file human-escalation. STOP.
 
 R8  last_exit_code 0/null  AND  step unchanged  AND  last_commit_age in (T_step_suspect, T_step_hung)
@@ -206,38 +343,63 @@ R8  last_exit_code 0/null  AND  step unchanged  AND  last_commit_age in (T_step_
 R9  p was nudged a pass ago AND nothing changed (same step/counter/commit) after T_nudge_grace,
     OR step frozen > T_step_hung with no quiet and no progress
     -> C-class CONFIRMED HUNG. Treat like presumed-dead for action: Auto -> TaskStop + restart once;
-       Manual -> escalate "restart window <id>". STOP.
+       Manual -> escalate with the /traktor-resume paste-block (dead-peasant handler, step 6). STOP.
 
 R10 none matched -> ordinary short-lived state. WAIT to next pass.
 ```
 
 **Coverage:** A1-A5,A8→R1; A3,A6→R5; A7→R5 via rollup. B1,B2→R6; B3→R2; B4→wave scheduling (not this
 tree); B5→R6/R6a. C1→R3; C2,C5,C7→R8→R9; C3,C6,C10,C11(frozen loop)→R4; C4→caught earlier as a
-beacon-run timeout (non-zero)→R3, backstop R4; C8→rollup + surfaces as R8/R9 on the parent; C9→R6a;
+ledger-run timeout (non-zero)→R3, backstop R4; C8→rollup + surfaces as R8/R9 on the parent; C9→R6a;
 C12→frozen loop→R4 (lock-reclaim in R7 clears the root). D1,D3,D6→R4; D2→R4 same-timestamp branch;
 D4→R0; D5→R7. Every catalogue entry has a leaf.
 
-**Dead-peasant handler:** Auto → `TaskStop` + re-dispatch the same brief in the same worktree/branch
-(it re-runs the Phase-0 boot ritual and resumes from branch + hub — nothing lost, work lives in commits
-and the hub); dies/hangs again → `PushNotification` + `human-escalations/`, no loop-restart. Manual →
-the Traktor can't resurrect (user's process) → escalate "restart window <id>". Nudge semantics per mode
-are in `launch-modes.md`.
+**Dead-peasant handler — diagnose first, never wipe:**
+
+1. **Diagnose FIRST** from the dead peasant's beat tail
+   (`tail -20 <local_beats_dir>/<id>.jsonl` — what was it doing, what was the last exit code, was
+   `attention` set?) plus, in Auto, `TaskOutput` of the dead handle. Know the probable cause before
+   acting; it goes into the successor's brief.
+2. Auto: **`TaskStop` the old handle BEFORE any re-dispatch** — even one that looks exited. A
+   half-dead session resuming next to its replacement is the zombie-peasant race; the epoch fence
+   refuses the zombie's folds, but don't rely on the fence to clean up after sloppy dispatch.
+3. Build the successor **exclusively from commit state**: the branch's `git log`, the agent file
+   (incl. its `resume` block), its `checklist.md` section. Never blind-relaunch the original brief
+   as if nothing happened.
+4. **Never wipe or recreate a worktree.** Work lives in commits AND the uncommitted diff; the
+   successor's Phase-0 dirty-worktree step salvages it (WIP-commit or stash — never discard).
+5. Re-dispatch once into the same worktree/branch (restart-once rule); it re-runs the merged
+   Phase-0 boot ritual and continues. Dies/hangs again → `PushNotification` +
+   `human-escalations/` — no restart loops.
+6. Manual: the Traktor can't resurrect a user-owned process → escalate with the paste-block:
+   `cd <worktree> && claude`, then "type: `/traktor-resume`". Symmetric on purpose — the same
+   command revives either side.
+
+Nudge semantics per mode are in `launch-modes.md`; the full revival runbook is `/traktor-resume`.
+
+**The other direction — Traktor staleness (both sides self-heal):** every peasant beat checks
+`traktor.jsonl` age. Older than `T_traktor_dead` (default 15m, a `field.yml multi_agent.timeouts`
+knob) → the peasant appends a beat with `attention: "TRAKTOR-STALE"`, fires `PushNotification`, and
+files a `human-escalations/` entry — a stale Traktor must be visible without anyone being asked.
+Cross-machine peasants judge by `run.json`'s `traktor.last_monitor_pass` instead. The returning (or
+successor — `/traktor-resume`, CAS takeover) Traktor clears the flag and logs the cause in its
+first wakeup beat.
 
 ---
 
 ## Sub-peasant aggregation (catalogue C8)
 
-A sub-peasant is a `Task`/subagent **inside** a peasant's session: not a hub member, no
+A sub-peasant is a `Task`/subagent **inside** a peasant's session: not a Ledger member, no
 `agents/<id>.json`. The parent peasant is the **sole** representative of everything under it.
 
 **Sub-peasant → parent (in-session, structured):** each gets a slot id (`s1`, `s2`…); the parent
-instructs it (in its brief) to run commands through the same `beacon-run.mjs` pattern writing to
+instructs it (in its brief) to run commands through the same `ledger-run.mjs` pattern writing to
 `.agent-beacon.s<n>.json`, and to return a terminal line `result: ok|failed|blocked|need-parent`.
 Because subagents return their result to the parent's context anyway, the parent always learns the
 outcome; the per-slot beacon file is what gives the parent (and via rollup, the Traktor) liveness
 **mid-flight**.
 
-**Parent aggregation → one hub state.** While `phase: subagents`, the parent populates
+**Parent aggregation → one Ledger state.** While `phase: subagents`, the parent populates
 `beacon.subagents` and folds the worst-case child into its own beacon:
 
 ```json
@@ -255,9 +417,9 @@ Rules (so the decision tree works unchanged on the parent): parent `progress_cou
 announced A-class long ops; parent `step` = `"subagents: <done>/<count> done, slowest s2 — <child step>"`.
 
 **C8 (a child hangs the parent) — two layers:** (1) the parent does NOT block unboundedly on a child —
-it sets a per-subagent deadline and keeps emitting its own heartbeat + refreshing the rollup between
+it sets a per-subagent deadline and keeps appending its own beats + refreshing the rollup between
 checks; a child showing a frozen non-zero exit or a frozen `progress_counter` past `T_step_hung` → the
 parent applies a mini decision tree to it (nudge in-context, or abandon with partial results, recording
 `worst.result: failed`). (2) Backstop: if the parent IS fully wedged by a child (its loop blocked in a
-subagent call that never returns), the parent's heartbeat freezes (clock-1 rule) → the Traktor catches
-it via R4, and the last committed `subagents.worst` tells the restart brief what to warn about.
+subagent call that never returns), the parent's beats freeze (clock-1 rule) → the Traktor catches
+it via R4, and the last committed `subagents.worst` tells the successor's brief what to warn about.

@@ -1,11 +1,11 @@
-# `field.yml` schema + the hub data shapes
+# `field.yml` schema + the Ledger data shapes
 
 The single project profile. Lives at **`field.yml` in the repo root**, committable, replaces the
 old `.claude/parallel-work.json`. Written on first run, read on every later run so the skill stays
 generic and the user isn't re-asked. Delete a field to force a re-ask. This file documents every
-field; a real `field.yml` copies only what applies. It also documents the two hub data shapes that
-gained fields for section 4 — `agents/<id>.json` (the `beacon` + `blocked_since`) and the lock file
-(the `fence` + liveness fields).
+field; a real `field.yml` copies only what applies. It also documents the Ledger data shapes:
+`agents/<id>.json` (`beacon`, `blocked_since`, `epoch`, `resume`), `run.json`, the beat-tier files,
+and the lock file (the `fence` + liveness fields).
 
 ---
 
@@ -15,7 +15,7 @@ gained fields for section 4 — `agents/<id>.json` (the `beacon` + `blocked_sinc
 schema_version: 1
 
 # ── workflow: policies captured in Phase 1; in a multi-agent run usually inherited
-#    from .agents-hub/field-defaults.yml instead of re-asked per peasant ──
+#    from .ledger/field-defaults.yml instead of re-asked per peasant ──
 workflow:
   push:    auto-after-local-green        # auto-after-local-green | explicit-command | never
   promote: ask-each-time                 # merge-pr-to-base | merge-to-deploy-branch |
@@ -55,19 +55,30 @@ project:
 notifications:
   channels: [agent-session-file]         # slack | macos | push | agent-session-file | none
 
-# ── multi_agent: hub behavior. auto-on when .agents-hub/ exists on the default branch ──
+# ── multi_agent: Ledger behavior. auto-on when .ledger/ exists on the default branch ──
 multi_agent:
-  enabled: auto                          # auto (true when .agents-hub/ exists) | true | false
-  deadlock_policy: auto-break            # auto-break | escalate   (see hub-protocol.md → Deadlock)
-  lock_ttl: 30m                          # backstop only; liveness does the real detection
-  lock_takeover_grace: 5m                # after a holder is judged dead, wait this long, re-probe, then take over
+  enabled: auto                          # auto (true when .ledger/ exists) | true | false
+  deadlock_policy: auto-break            # auto-break | escalate   (see ledger-protocol.md → Deadlock)
+  lock_ttl: 30m                          # REQUIRED expiry on every lock (expires = acquired + lock_ttl);
+                                         #   backstop only — liveness does the real detection
+  lock_takeover_grace: 5m                # reclaim gate: state == suspect AND now − suspect_since ≥ this
+  local_beats_dir: /tmp/claude/ledger/<repo-slug>/
+                                         # beat tier (local, off-git, ephemeral): <id>.jsonl beats,
+                                         #   traktor.jsonl, inbox-<id>.md — never committed
+  status_cadence: 60s                    # BEAT cadence — local beat lines at step boundaries, ≤60s
+                                         #   target. Git folds are NOT on this clock: material
+                                         #   transitions only, plus the safety fold below
+  safety_fold: 10m                       # max gap between git folds while working — bounds the
+                                         #   cross-machine staleness of agents/<id>.json + run.json
   timeouts:                              # the silent-peasant decision tree thresholds (peasant-comms.md → A3)
     T_step_suspect: 8m                   # step frozen this long → suspect
     T_step_hung: 15m                     # step frozen this long → confirmed hung
-    T_liveness: 10m                      # 3 missed ~3-min beats → presumed not-alive
+    T_liveness: 10m                      # no heartbeat this long (beats are ~1 min) → presumed not-alive
     T_block_window: 10m                  # a legitimate block older than this → escalate the thread/lock (not the peasant)
     T_nudge_grace: 5m                    # after a nudge, wait this long for movement before escalating
-  beacon_cmd_timeout: 900s               # default wall-clock cap on one foreground command (bin/beacon-run.mjs)
+    T_traktor_dead: 15m                  # traktor.jsonl tail (same-machine) / run.json last_monitor_pass
+                                         #   (cross-machine) older than this → Traktor presumed dead
+  beacon_cmd_timeout: 900s               # default wall-clock cap on one foreground command (bin/ledger-run.mjs)
 
 # ── quirks: non-obvious gotchas discovered during a session, recorded so the next
 #    session handles them without rediscovery. Free-form keyed notes. ──
@@ -128,11 +139,13 @@ Confirm any secret file is gitignored before committing anything.
 
 ## `agents/<id>.json` — per-agent presence file (one writer = that agent)
 
-Keep it small (<2KB). Existing fields plus the section-4 additions (`beacon`, `blocked_since`):
+Keep it small (≤4KB). Existing fields plus the section-4 additions (`beacon`, `blocked_since`) and
+the resume contract (`epoch`, `resume`):
 
 ```json
 {
   "id": "m3",
+  "epoch": 3,
   "name": "m3-chat-api",
   "milestone": "3-chat-api",
   "worktree": "../<project>-worktrees/m3-chat-api",
@@ -160,19 +173,58 @@ Keep it small (<2KB). Existing fields plus the section-4 additions (`beacon`, `b
     "quiet_until": null,
     "progress_counter": 47,
     "subagents": null
+  },
+
+  "resume": {
+    "updated": "2026-06-05T14:31:50Z",
+    "pr": { "number": 42, "url": "<url>", "state": "open" },
+    "milestone_eta": "2026-06-05T16:00:00Z",
+    "next_step": "wire event-bus retries; then green the spec",
+    "locks_held": [ { "name": "migration", "fence": 7 } ],
+    "assumptions": [ "event ids are ULIDs — per thread 2026-06-05-1430-m3-asks-m2-event-bus" ]
   }
 }
 ```
 
 Field meanings (the ones that matter for coordination):
 
+- **`epoch`** — top-level int, the **incarnation fence**. Seeded `0` by bootstrap. A session claims
+  the identity by an in-lock CAS that bumps `epoch` (the helper refuses if it already moved past
+  the value in the session's brief) and rewrites `.agent-session.md` with the new value. Every git
+  fold compares its local epoch against the committed one; **mismatch → stop and escalate instead
+  of committing.** This is what makes a zombie predecessor's folds bounce (machine wakes, the old
+  session resumes next to its replacement) and closes the double-claim race.
 - **`status`** — `idle | working | waiting_for_agent | waiting_for_human | broadcasting_help | blocked_on_lock | done`.
 - **`owns`** — glob patterns; other agents read this to figure out who to ask, and the Traktor reads it for `owns`-collision checks in self-remediation. Be generous but honest.
 - **`depends_on`** — agent ids whose `done` is required before this one starts; used to compute waves.
 - **`blocked_on`** — `null` or `{ "type": "agent"|"lock"|"human", "ref": "<thread-id>|<lock-name>|<escalation-id>" }`.
-- **`blocked_since`** — UTC ISO of the moment `blocked_on` was set. Written in the **same** `hub-write.mjs` commit as `blocked_on`, cleared to `null` together with it. This is the deterministic key for deadlock victim selection (`hub-protocol.md` → Deadlock) — never an observation-time clock.
-- **`last_heartbeat`** — updated locally (the `.agent-heartbeat` file) every ~3 min; the JSON field is committed only when something else changes too, so on `main` it may lag 5–15 min. Other agents trust `last_commit_on_branch` (via `git log -1 <branch>`) more than this for liveness.
-- **`beacon`** — the structured progress clock. Full semantics in `peasant-comms.md`; the deciding facts: it lives **inside this file** (one writer, one atomic write), is updated locally every step and committed only on a **material** phase/step transition (entering/leaving a build, finishing a sub-task, a non-zero exit, opening/closing a thread), and its `last_exit_code` is stamped by `bin/beacon-run.mjs` as a shell side-effect so it stays honest even if the model misreads a command's output.
+- **`blocked_since`** — UTC ISO of the moment `blocked_on` was set. Written in the **same** `ledger-write.mjs` commit as `blocked_on`, cleared to `null` together with it. This is the deterministic key for deadlock victim selection (`ledger-protocol.md` → Deadlock) — never an observation-time clock.
+- **`last_heartbeat`** — stamped into the JSON on every git fold (material transitions + the
+  `safety_fold` cadence), so on the default branch it is at most ~`safety_fold` stale. The
+  minute-grade liveness clock is the agent's beat file in `local_beats_dir` (tail/mtime — see Beat
+  tier below); the old `.agent-heartbeat` file is superseded by it. Other agents still trust
+  `last_commit_on_branch` (via `git log -1 <branch>`) more than this for cross-machine liveness.
+- **`beacon`** — the structured progress clock. Full semantics in `peasant-comms.md`; the deciding
+  facts: it lives **inside this file** (one writer, one atomic write), is mirrored locally at every
+  step boundary (the beat tier carries the minute-grade copy), folded to the git tier on every
+  **material** phase/step transition (entering/leaving a build, finishing a sub-task, a non-zero
+  exit, opening/closing a thread) plus the `safety_fold` cadence — NOT every minute — and its
+  `last_exit_code` is stamped by `bin/ledger-run.mjs` as a shell side-effect so it stays honest
+  even if the model misreads a command's output.
+- **`resume`** — the **successor contract**: only what is NOT derivable elsewhere
+  (branch/worktree/owns/scope sit above; the last commit is in git; the live step is in the beat
+  tier; the milestone decomposition lives in the agent's `checklist.md` section — not duplicated
+  here). Seeded `null` by bootstrap. Subfields: `updated` (UTC of the last edit);
+  `pr {number, url, state: open|merged|closed}`; `milestone_eta` (UTC); `next_step` (≤120 chars,
+  imperative); `locks_held [{name, fence}]` — **the fence source whenever `.agent-session.md` is
+  absent**; `assumptions` (≤3 bullets, link threads). Maintained in the local gitignored mirror
+  `.agent-resume.local.json` (env `RESUME_FILE`), edited at every material transition (PR
+  opened/merged, lock acquired/released, ETA moved >30 min, `next_step` changed) and folded into
+  this file by `--beacon` in the same commit (which enforces the `epoch` fence).
+  - **The successor test:** a successor reading ONLY `agents/<id>.json`, its `checklist.md`
+    section, `.agent-session.md`, and `git log -5 <branch>` can produce its first correct commit.
+  - **Git is truth; `resume` is a hint:** commits on the branch newer than `resume.updated` mean
+    `next_step` is stale — re-derive it from the commits.
 
 `beacon` enum and ranges: `phase ∈ {booting, planning, implementing, testing, building, installing,
 ci-wait, reviewing, subagents, committing, blocked, done}`; `step` free-text ≤120 chars;
@@ -183,11 +235,97 @@ unless `phase == subagents` (rollup shape in `peasant-comms.md` → A4).
 
 ---
 
+## `run.json` — run metadata (one writer = the Traktor)
+
+One Ledger = one run. Protocol rules — lifecycle, `--run` mode, CAS takeover, reconstruction — in
+`ledger-protocol.md` → Run metadata. The shape:
+
+```json
+{
+  "schema_version": 1,
+  "run_id": "2026-06-12-chat-platform",
+  "title": "Chat platform build-out",
+  "created": "2026-06-12T09:00:00Z",
+  "updated": "2026-06-12T14:32:00Z",
+  "status": "running",
+  "launch_mode": "auto",
+  "remote": "origin",
+  "base_branch": "main",
+  "worktrees_root": "../<project>-worktrees",
+  "handoff": "docs/handoffs/2026-06-12-chat-platform.md",
+  "plan_source": "docs/plans/chat-platform/",
+  "waves": {
+    "current": 2,
+    "total": 3,
+    "members": { "1": ["m1"], "2": ["m2", "m3", "m4"] },
+    "launched": { "m1": "2026-06-12T09:05:00Z", "m2": "2026-06-12T11:02:00Z" }
+  },
+  "traktor": {
+    "session_label": "traktor-2026-06-12-a",
+    "last_monitor_pass": "2026-06-12T14:32:00Z",
+    "takeover_at": null,
+    "predecessor": null
+  }
+}
+```
+
+- **`status`** — `running | winding-down | complete`. `winding-down` is written as cleanup step 1,
+  so an interrupted cleanup is detectable on the next boot.
+- **`launch_mode`** — `auto | manual` (`launch-modes.md`). The ONLY field asked of the user when
+  reconstructing a missing `run.json` from the handoff + agent files.
+- **`handoff` / `plan_source`** — bind the run to its handoff document and originating plan.
+- **`waves.members` is a CACHE** — the agents' `depends_on` DAG is the truth. On mismatch,
+  recompute from the DAG; never trust `members` over it. `waves.launched` stamps the dispatch UTC
+  per agent.
+- **`traktor.session_label`** — the current Traktor incarnation; `--run` refuses to fold when the
+  committed label isn't yours (unless the CAS takeover).
+- **`traktor.last_monitor_pass`** — folded on material transitions + the `safety_fold` cadence
+  (the minute-grade Traktor clock is `traktor.jsonl`, Beat tier below). This (with `takeover_at`)
+  older than `timeouts.T_traktor_dead` → Traktor presumed dead; cross-machine observers judge by
+  this file, same-machine by `traktor.jsonl`.
+- **`traktor.takeover_at` / `traktor.predecessor`** — audit of the last CAS takeover.
+
+Written only via `ledger-write.mjs --run` (folds the local mirror `.traktor-run.local.json`, env
+`RUN_FILE`; requires `AGENT_ID=traktor`). Created at wave 0 in the same ritual step as the handoff;
+deleted by the end-of-run ritual.
+
+---
+
+## Beat tier — local telemetry files (off-git)
+
+Live in `multi_agent.local_beats_dir` (default `/tmp/claude/ledger/<repo-slug>/`). Ephemeral by
+design — never committed, dies with the machine; durability lives in the git tier
+(`ledger-protocol.md` → Two tiers). Three files:
+
+- **`<id>.jsonl`** — append-only, one JSON line per beat, written by the agent's OWN loop at step
+  boundaries targeting ≤60s (via `bin/ledger-run.mjs` / `bin/ledger-beat.mjs`; detached
+  `while sleep` touchers are forbidden — they mask hangs). The beat line:
+
+  ```json
+  {"ts": "2026-06-05T14:31:50Z", "id": "m3", "phase": "implementing",
+   "step": "writing failing test for event subscription",
+   "last_cmd": "npm test -- event-bus.spec", "last_exit_code": 0,
+   "progress_counter": 47, "attention": null}
+  ```
+
+  Enums/ranges as in `beacon` above. `attention` is `null` or a short reason —
+  `"TRAKTOR-STALE"`, `"blocked: <why>"`, `"ack:<line-hash>"`, `"done"` — the Traktor's watcher
+  greps it and wakes immediately.
+- **`traktor.jsonl`** — the Traktor's own beats, appended on every wakeup/pass; its tail age is the
+  same-machine Traktor-liveness clock (`timeouts.T_traktor_dead`).
+- **`inbox-<id>.md`** — the Traktor→Peasant fast lane; polled by the Peasant at every beat, each
+  consumed line acked with `ack: <line-hash>` in its `<id>.jsonl`.
+
+The old `.agent-heartbeat` file is **superseded by the beat file's mtime** — one artifact fewer.
+Same-machine liveness = beat tail/mtime; cross-machine liveness = branch commits + git folds.
+
+---
+
 ## Lock file — `locks/<resource>.lock.json` (e.g. `migration`)
 
-Held by one agent at a time, acquired/released through `bin/hub-write.mjs`. Existing fields
+Held by one agent at a time, acquired/released through `bin/ledger-write.mjs`. Existing fields
 (`holder/reason/acquired/expires`) plus the section-4 additions for liveness-based recovery and
-corruption-safe takeover (`hub-protocol.md` → Lock recovery):
+corruption-safe takeover (`ledger-protocol.md` → Lock recovery):
 
 ```json
 {
@@ -197,6 +335,8 @@ corruption-safe takeover (`hub-protocol.md` → Lock recovery):
   "expires": "2026-06-05T14:30:00Z",
 
   "state": "held",
+  "suspect_since": null,
+  "suspect_by": null,
   "holder_branch": "m3/chat-api",
   "holder_last_commit": "abc1234",
   "holder_last_heartbeat": "2026-06-05T14:32:11Z",
@@ -211,16 +351,22 @@ corruption-safe takeover (`hub-protocol.md` → Lock recovery):
 }
 ```
 
-- **`state`** — `held | suspect | taken_over | released` (the single source of truth for "may DDL
-  proceed"). Release and reclaim write a **`released` tombstone that preserves the (bumped) `fence`** —
-  the file is never deleted, so the fencing token stays monotonic across the resource's whole life and
-  a revived stale holder can never match a future acquire's fence. A fresh `--acquire-lock` reads the
-  tombstone's fence and bumps it again.
+- **`state`** — `held | suspect | released` (the single source of truth for "may DDL proceed"; a
+  takeover ends in `released`, not a fourth state). Release and reclaim write a **`released`
+  tombstone that preserves the (bumped) `fence`** — the file is never deleted, so the fencing token
+  stays monotonic across the resource's whole life and a revived stale holder can never match a
+  future acquire's fence. A fresh `--acquire-lock` reads the tombstone's fence and bumps it again.
+- **`suspect_since` / `suspect_by`** — stamped by `--suspect-lock <name>` (allowed for ANY agent;
+  requires the lock `held` and the holder not yourself; idempotent). They gate the reclaim:
+  `--reclaim-lock` (Traktor-only) refuses unless `state == suspect` AND `now − suspect_since ≥
+  multi_agent.lock_takeover_grace`.
+- **`expires`** — **REQUIRED, never null**: `acquired + multi_agent.lock_ttl` (30m default;
+  `--ttl` / `LEDGER_LOCK_TTL_MIN` to tune). The backstop only — liveness does the real detection.
+  TTL expired AND no live Traktor → run `/traktor-resume`; a claimant never seizes the lock itself.
 - **`holder_branch` / `holder_last_commit`** — let an observer cross-check liveness via `git log -1 holder_branch` (the most-trusted liveness signal).
-- **`holder_last_heartbeat`** — copy of the holder's liveness clock, refreshed while it holds the lock, so a claimant doesn't have to open the holder's whole agent file.
+- **`holder_last_heartbeat`** — copy of the holder's liveness clock, refreshed on every git fold while held (`--beacon` updates held locks in the same commit), so a claimant doesn't have to open the holder's whole agent file.
 - **`holder_beacon`** — snapshot of the holder's beacon (`phase`/`step`/`expected_done_by`); what distinguishes "a migration legitimately taking a while" from "hung."
-- **`fence`** — monotonically increasing **fencing token**, bumped on every acquire AND every takeover. The corruption-safety keystone: a revived holder re-reads the lock and compares the live `fence` against the value it recorded locally (in `.agent-session.md`) at acquire time before any DDL; a mismatch means it lost the lock and must abort.
-- **`taken_over_*`** — audit fields written only on a takeover, mirroring the `human-escalations/` entry.
-
-`expires` defaults to `acquired + multi_agent.lock_ttl` (30m), used only as the orchestrator-down
-backstop. `lock_takeover_grace` (5m) gates the liveness-based takeover. Both are tunable in `field.yml`.
+- **`fence`** — monotonically increasing **fencing token**, bumped on every acquire AND every takeover. The corruption-safety keystone: a revived holder re-checks before any DDL — `--check-lock <name> --fence <n>` compares the live `fence` against the value it recorded (in `.agent-session.md`, or `resume.locks_held` when that file is gone) at acquire time; `LOST` (exit 3) means it lost the lock and must abort.
+- **`taken_over_*` / `takeover_*`** — audit fields written only on a takeover
+  (`taken_over_from/by`, `takeover_reason`, `takeover_observer`, `takeover_at`), mirroring the
+  `human-escalations/` entry.

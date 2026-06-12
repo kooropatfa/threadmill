@@ -1,13 +1,13 @@
 ---
 name: traktor
-description: Use when one or more Claude agents work on the same repository — from a single isolated feature/ticket up to N parallel agents (a Traktor orchestrator + Peasant workers) coordinating through a git-backed file hub. Triggers on phrases like "let's start a new feature", "work on ticket X", "begin work on Y", "start the hub", "multi-agent run", "parallel milestones", "be the traktor", "orchestrate the agents", "emit the plan contract", or when the repo contains `.agents-hub/` or `field.yml`. Also use when authoring a roadmap meant to be executed by this hub (see "For planners"). Project-agnostic; self-configuring on first run.
+description: Use when one or more Claude agents work on the same repository — from a single isolated feature/ticket up to N parallel agents (a Traktor orchestrator + Peasant workers) coordinating through the Ledger, a git-backed coordination record. Triggers on phrases like "let's start a new feature", "work on ticket X", "begin work on Y", "start the ledger", "the ledger", "clean the ledger", "multi-agent run", "parallel milestones", "be the traktor", "orchestrate the agents", "emit the plan contract", or when the repo contains `.ledger/`, `.agents-hub/` (legacy — offer migration), or `field.yml`. Also use when authoring a roadmap meant to be executed by this Ledger (see "For planners"). Project-agnostic; self-configuring on first run.
 ---
 
 # Traktor
 
-Traktor is the **coordination layer** for Claude Code agents working on one repository. It scales from **one** isolated agent (a single feature/ticket in its own worktree) up to **N** parallel agents — a **Traktor** orchestrator plus **Peasant** workers — coordinating through a git-backed file hub. It tells agents *what* to work on and *how to talk to each other*; it does not launch terminals or render dashboards (that's what `conductor.build`, `paseo.sh`, or the built-in Agent Teams do).
+Traktor is the **coordination layer** for Claude Code agents working on one repository. It scales from **one** isolated agent (a single feature/ticket in its own worktree) up to **N** parallel agents — a **Traktor** orchestrator plus **Peasant** workers — coordinating through the Ledger, a git-backed coordination record. It tells agents *what* to work on and *how to talk to each other*; it does not launch terminals or render dashboards (that's what `conductor.build`, `paseo.sh`, or the built-in Agent Teams do).
 
-This skill is **project-agnostic**. It contains zero hardcoded project names, remotes, or runtimes. On first run in a repo it detects what it can, asks what it can't, and caches the answers to a **project profile** (`field.yml` in the repo root). The contracts below — isolation, autonomy, atomic commits, push safety, hub coordination, self-remediation — are universal and never change between projects.
+This skill is **project-agnostic**. It contains zero hardcoded project names, remotes, or runtimes. On first run in a repo it detects what it can, asks what it can't, and caches the answers to a **project profile** (`field.yml` in the repo root). The contracts below — isolation, autonomy, atomic commits, push safety, Ledger coordination, self-remediation — are universal and never change between projects.
 
 **It delegates to `superpowers:*` where they already do the job well** and never reimplements them:
 worktree mechanics → `superpowers:using-git-worktrees`; plan authoring → `superpowers:writing-plans`;
@@ -17,12 +17,12 @@ skill edits → `superpowers:writing-skills`. Reference them; don't duplicate th
 
 ## Two roles — know which one you are before doing anything
 
-- **Traktor** — the main supervising session the user chats with. Runs in the project's main repo, **never owns a worktree of its own, never writes feature code**. Its job: classify the request, decide the regime, plan or delegate planning, split work into non-colliding pieces, launch or instruct the launch of workers, read the hub to report "state of the orchestra," run the silent-peasant decision tree, break deadlocks, recover dead-held locks, relay escalations, and keep the machine awake. The conductor, not an instrument.
-- **Peasant** (parobek) — a worker session that does the actual milestone/ticket work, each in its own isolated worktree. A Peasant may spawn short-lived in-session **sub-peasants** (`superpowers:subagent-driven-development`) to parallelize inside its own milestone; sub-peasants are **not** hub members. Peasants talk to each other **only through the hub**; they never reach into each other's terminals or edit each other's files.
+- **Traktor** — the main supervising session the user chats with. Runs in the project's main repo, **never owns a worktree of its own, never writes feature code**. Its job: classify the request, decide the regime, plan or delegate planning, split work into non-colliding pieces, launch or instruct the launch of workers, read the Ledger to report "state of the orchestra," run the silent-peasant decision tree, break deadlocks, recover dead-held locks, relay escalations, **keep the run handoff current** (`docs/handoffs/` in the working repo — `references/handoffs.md`), and keep the machine awake. The conductor, not an instrument.
+- **Peasant** (parobek) — a worker session that does the actual milestone/ticket work, each in its own isolated worktree. A Peasant may spawn short-lived in-session **sub-peasants** (`superpowers:subagent-driven-development`) to parallelize inside its own milestone; sub-peasants are **not** Ledger members. Peasants talk to each other **only through the Ledger**; they never reach into each other's terminals or edit each other's files.
 
-**Single-agent work is just a Peasant with no hub.** If you're doing one isolated feature/ticket and no `.agents-hub/` exists, you are effectively a Peasant: follow Phases 0–6 below, skip the hub protocol. The moment a `.agents-hub/` exists on the default branch, the hub protocol (`references/hub-protocol.md`) applies on top.
+**Single-agent work is just a Peasant with no Ledger.** If you're doing one isolated feature/ticket and no `.ledger/` exists, you are effectively a Peasant: follow Phases 0–6 below, skip the Ledger protocol. The moment a `.ledger/` exists on the default branch, the Ledger protocol (`references/ledger-protocol.md`) applies on top.
 
-If you are a Peasant in a multi-agent run, your identity is in `.agent-session.md` (`agent-id`); run **Phase 0 boot ritual** (`references/hub-protocol.md`) every session and wakeup. If you are the Traktor, read "Classifying the request" and `references/launch-modes.md` next.
+If you are a Peasant in a multi-agent run, your identity is in `.agent-session.md` (`agent-id`); run **Phase 0 boot ritual** (`references/ledger-protocol.md`) every session and wakeup. If you are the Traktor, read "Classifying the request" and `references/launch-modes.md` next.
 
 ---
 
@@ -32,7 +32,7 @@ If you are a Peasant in a multi-agent run, your identity is in `.agent-session.m
 - **Only stage and commit files this task changed.** Never `git add -A` / `git add .`. Never commit another agent's in-progress work or an untracked file you didn't create.
 - **Never push to or merge into the base branch or any deploy branch** (`main`/`master`/`staging`/`production`/release) without explicit user go-ahead (the promote gate, Phase 6).
 - **Never force-push, rewrite history, delete branches, or `git reset --hard`** over un-pushed work unless the user explicitly asks for that exact operation in this session.
-- **All hub writes go through `node bin/hub-write.mjs`** (cross-OS write-lock + rebase-retry). Never `cd` into `_hub` and push manually. Never edit another agent's `agents/*.json` — open a thread instead.
+- **All Ledger writes go through `node bin/ledger-write.mjs`** (cross-OS write-lock + rebase-retry). Never `cd` into `_ledger` and push manually. Never edit another agent's `agents/*.json` — open a thread instead.
 - **You are the sole writer of your own `agents/<id>.json`** (and threads where `opened_by == <you>`; replying in a thread you're addressed in is the one exception).
 - Re-read `.agent-session.md` more often than feels necessary — at minimum before any commit, push, or merge decision — and treat it as the rules of correct work.
 
@@ -45,7 +45,7 @@ When the user invokes this skill, they pre-authorize a defined set of actions:
 1. **The agent will** change directories, create worktrees, change/create databases, install deps, run tests, commit, push the feature branch, open/update PRs, monitor CI, address review comments, fix bugs and errors it detects (see "Self-remediation" below), and — when explicitly approved per Phase 6 — promote.
 2. **The user does not want to be re-asked on any of these**, BUT ONLY when needed to achieve the requested goal. Stopping to ask "should I proceed?" on a routine step is a failure mode — it blocks parallel work and wastes attention.
 3. **Atomic commits as save points.** Commit every small-but-meaningful change at every step, without being asked, by continuously referring back to this skill. "Small but meaningful" = one passing test, one bug fixed, one refactor, one migration, one lint sweep — each its own commit, clear message. Never bundle unrelated changes.
-4. **Three status clocks always legible** (`references/peasant-comms.md`): liveness heartbeat, structured progress beacon, and the instant attention signal. Run every shell command through `node bin/beacon-run.mjs` so the beacon's `last_exit_code` reflects reality, not the model's reading.
+4. **Three status clocks always legible** (`references/peasant-comms.md`): the beat line (liveness), the structured progress beacon, and the instant attention signal. Run every shell command through `node bin/ledger-run.mjs` so the beacon's `last_exit_code` reflects reality, not the model's reading — it also appends your beat. **Keep `resume.next_step` true at all times** — the Ledger (agent file + checklist section + `.agent-session.md` + `git log`) must suffice to resume you without this session's context.
 5. **Continuous work while CI runs** — start the next in-scope task (TODOs on the same branch, missing tests for the same change, docs for the same feature). Never start a different ticket or an unrelated tangent. Poll CI with `ScheduleWakeup` matched to historical duration, not a tight loop.
 6. **Self-remediation is default behavior** — fix what you detect; see the dedicated section below and `references/remediation.md`.
 
@@ -56,11 +56,11 @@ When the user invokes this skill, they pre-authorize a defined set of actions:
 2. About to **push to or merge into the base/deploy branch** without the Phase-6 approval in hand.
 3. About to **modify files or branches outside the dedicated worktree / feature branch** — including another agent's `owns` glob (open a thread or file a ticket instead).
 4. About to **commit something you don't recognize** (untracked file you didn't create, staged hunk that doesn't match your edits).
-5. A migration / schema / shared-resource operation could affect another agent and Phase-2 isolation doesn't cover it. **In a multi-agent run this is what the migration lock is for — acquire it instead of asking** (`references/hub-protocol.md`).
+5. A migration / schema / shared-resource operation could affect another agent and Phase-2 isolation doesn't cover it. **In a multi-agent run this is what the migration lock is for — acquire it instead of asking** (`references/ledger-protocol.md`).
 6. You are **genuinely unsure** of intent — two reasonable interpretations exist and the wrong one is hard to undo. ("95% sure" is not unsure — act and report.)
 7. A fix requires a **product decision** (changing feature behavior, dropping scope, choosing between incompatible APIs). Apply mechanical fixes; escalate product decisions.
 
-When you DO stop, **send the strongest signal** through every channel the user opted into: Slack DM (matched thread), macOS notification, terminal bell, tab-title `⏸`, an entry atop `.agent-session.md`. In a multi-agent run also set hub `status: waiting_for_human`, fire `PushNotification`, and (if no agent can help) file a `human-escalations/` entry. The user may be running many parallel agents and not watching this one.
+When you DO stop, **send the strongest signal** through every channel the user opted into: Slack DM (matched thread), macOS notification, terminal bell, tab-title `⏸`, an entry atop `.agent-session.md`. In a multi-agent run also set Ledger `status: waiting_for_human`, fire `PushNotification`, and (if no agent can help) file a `human-escalations/` entry. The user may be running many parallel agents and not watching this one.
 
 **Encourage remote control during setup.** In Phase 1, if the user hasn't enabled Claude Code's remote session / mobile app, mention both once — they make this autonomous flow dramatically better (approve a promote or unblock a Phase-6 decision from a phone). Don't nag.
 
@@ -74,8 +74,8 @@ Phase 0.5: Set terminal tab title    → unambiguous label so parallel sessions 
 Phase 1:   Load field.yml / capture  → read field.yml; ask only what's missing; persist
 Phase 2:   Create isolated worktree  → via superpowers:using-git-worktrees; optional dedicated DB
 Phase 2.5: Bootstrap environment     → detect stack, install deps, copy env example, smoke-test
-Phase 3:   Configure notifications   → Slack / macOS / push / session file (tab title set in 0.5)
-Phase 4:   Work loop                 → commit only own files; run commands via node bin/beacon-run.mjs
+Phase 3:   Notifications + handoff   → Slack / macOS / push / session file + open the run handoff
+Phase 4:   Work loop                 → commit only own files; run commands via node bin/ledger-run.mjs
 Phase 5:   PR + CI monitoring        → after local green: (per policy) push, open PR, watch CI
 Phase 6:   Promote gate              → only on explicit user approval, with checks
 ```
@@ -101,7 +101,7 @@ The tab title is the only fast visual cue to tell identical parallel terminals a
 printf '\033]0;%s\007' "<label>"
 ```
 
-Label format (the same one the hub uses, so Peasant windows read consistently):
+Label format (the same one the Ledger uses, so Peasant windows read consistently):
 - **Multi-agent run:** `[<milestone>][<subtask>] <status>`, e.g. `[m3][chat-api] working`.
 - **Single-agent run:** `claude:<branch-suffix>`, e.g. `claude:add-sport-query`.
 - **Before a branch exists:** ticket / agent-id / prompt slug, e.g. `claude:#13910`, `[m3] booting`.
@@ -126,33 +126,35 @@ git for-each-ref --sort=-committerdate --count=20 --format='%(refname:short)' re
 ls package.json Gemfile pyproject.toml requirements.txt Cargo.toml go.mod 2>/dev/null    # stack markers
 ```
 
-In a multi-agent run, read hub defaults first (`.agents-hub/field-defaults.yml` if present) — they pre-answer push/promote/notifications for all Peasants. **Branch naming:** infer from history; if unclear, propose 2–3 and let the user pick; in a multi-agent run the branch is predetermined by the hub (`m3/<slug>`) — use it verbatim. Never guess branch naming silently.
+In a multi-agent run, read Ledger defaults first (`.ledger/field-defaults.yml` if present) — they pre-answer push/promote/notifications for all Peasants. **Branch naming:** infer from history; if unclear, propose 2–3 and let the user pick; in a multi-agent run the branch is predetermined by the Ledger (`m3/<slug>`) — use it verbatim. Never guess branch naming silently.
 
 ### Phase 2 — Create the isolated worktree (+ optional dedicated DB)
 
 **Delegate to `superpowers:using-git-worktrees`** (it prefers native `EnterWorktree`, verifies `.gitignore`, runs a baseline check). Conventions: path `../$(basename "$PWD")-worktrees/<slug>` (`<slug>` = branch with `/`→`-`); base = freshly-fetched detected base branch; branch = Phase-1 name. Sanity-check state read-only first (`git status --short`, `git worktree list`). **From here all commands run with the worktree as cwd.**
 
-Dedicated DB only if Phase 1 said local-per-worktree: copy env example to `.env.local`, patch `DATABASE_URL` to `<repo>_dev_<slug>`, create + load schema with whatever the project uses. Schema creation fails → **stop, surface loudly, ask** (another agent may have just landed a migration). **Shared DB → migrations are serialized:** acquire the migration lock before any DDL (`references/hub-protocol.md`); without the hub, ping the user before generating a migration.
+Dedicated DB only if Phase 1 said local-per-worktree: copy env example to `.env.local`, patch `DATABASE_URL` to `<repo>_dev_<slug>`, create + load schema with whatever the project uses. Schema creation fails → **stop, surface loudly, ask** (another agent may have just landed a migration). **Shared DB → migrations are serialized:** acquire the migration lock before any DDL (`references/ledger-protocol.md`); without the Ledger, ping the user before generating a migration.
 
 ### Phase 2.5 — Bootstrap the environment (get to a green smoke-test)
 
 Detect the stack from markers, honor a version manager if present, copy env if the app needs secrets to boot, then run the smallest thing that proves the app boots. **Do not start real work until the smoke-test is green.** Record the detected stack + any non-obvious gotcha as a `quirks` entry in `field.yml` so the next session skips rediscovery. Detection table and the secrets-sourcing flow live in `references/field-yml-schema.md`.
 
-### Phase 3 — Configure notifications + write the session file
+### Phase 3 — Configure notifications + write the session file + open the run handoff
 
 Set up each chosen channel, then write `.agent-session.md` at the worktree root (branch, base@sha, DB, remote-session link, keep-awake pid, tab-title formula, preferences, bootstrap checklist, status, TODO, and — in a multi-agent run — `agent-id` + the locally-recorded lock `fence` if you hold one). Re-read it before any commit/push/merge decision. Channels: macOS `osascript` notification; `PushNotification` to phone (needs-input / blocked / done only — never routine progress); Slack DM honoring thread continuity (one thread per piece of work; reuse the matching open thread before starting a new one).
+
+**Open the run handoff** (`references/handoffs.md`): in a single-agent run create `docs/handoffs/<YYYY-MM-DD>-<slug>.md` in the worktree now and update it at every material transition — it is the resume contract for a successor agent. (Multi-agent run: the Traktor owns it; peasants don't write it.)
 
 ### Phase 4 — Work loop (commit safely while others work in parallel)
 
 Do the work following the project's own conventions (`CLAUDE.md`/`AGENTS.md`, lint, tests). For a **large unit**, author a plan with `superpowers:writing-plans`, then execute with `superpowers:subagent-driven-development` (fresh implementer sub-peasant per task + reviews, all in-session). The discipline that makes parallel agents safe:
 
-- **Run every shell command through `node bin/beacon-run.mjs "<step>" -- <cmd>`** — it stamps the real `last_exit_code` into your beacon as a wrapper side-effect, refreshes the heartbeat, runs with stdin `ignore` (a hidden interactive prompt fails fast instead of hanging) and a wall-clock timeout that kills a runaway `tail -f`/dev-server before it wedges you. Before any operation expected to exceed ~3 min, set `beacon.quiet_until` + `beacon.expected_done_by` and raise `BEACON_CMD_TIMEOUT` for that call. (Full rationale + the hang catalogue: `references/peasant-comms.md`.)
+- **Run every shell command through `node bin/ledger-run.mjs "<step>" -- <cmd>`** — it stamps the real `last_exit_code` into your beacon as a wrapper side-effect, refreshes the heartbeat, runs with stdin `ignore` (a hidden interactive prompt fails fast instead of hanging) and a wall-clock timeout that kills a runaway `tail -f`/dev-server before it wedges you. Before any operation expected to exceed ~3 min, set `beacon.quiet_until` + `beacon.expected_done_by` and raise `BEACON_CMD_TIMEOUT` for that call. (Full rationale + the hang catalogue: `references/peasant-comms.md`.)
 - **Before every commit:** verify you're on the right branch in the right worktree (`git -C "$WORKTREE" branch --show-current` must equal `$BRANCH`; `pwd` must equal `$WORKTREE`); stage explicitly by name; review the staged diff; commit on the feature branch matching the repo's message style + co-author trailer.
 - **Don't change branches inside the worktree.** If you must read on another branch, stash, do read-only work, switch back, `stash pop`. Never leave the worktree on a non-feature branch.
 
 ### Phase 5 — Push + open PR + monitor CI (automatic-but-safe)
 
-Driven by the **push policy** in `field.yml`. *Auto-after-local-green*: push the feature branch only (never base/deploy), open a PR if none exists (reuse otherwise), run any `pr_gate` commands first, then monitor `gh pr checks` / `reviewDecision` / line + top-level comments, polling with `ScheduleWakeup` matched to CI duration. Fix whatever isn't green (mechanical fixes autonomously; product decisions → stop). When fully green + approved + no unresolved comments, notify and ask the Phase-6 promote question — **do not promote yet.** *Explicit-command* and *never-push* variants behave as named.
+Driven by the **push policy** in `field.yml`. *Auto-after-local-green*: push the feature branch only (never base/deploy), open a PR if none exists (reuse otherwise), run any `pr_gate` commands first — and in a multi-agent run **publish `resume.pr` (number/url/state) into your agent file the moment the PR exists** (material transition; it feeds the status table and the resume brief) — then monitor `gh pr checks` / `reviewDecision` / line + top-level comments, polling with `ScheduleWakeup` matched to CI duration. Fix whatever isn't green (mechanical fixes autonomously; product decisions → stop). When fully green + approved + no unresolved comments, notify and ask the Phase-6 promote question — **do not promote yet.** *Explicit-command* and *never-push* variants behave as named.
 
 ### Phase 6 — Promote to the next environment (gated and explicit)
 
@@ -164,17 +166,23 @@ Driven by the **push policy** in `field.yml`. *Auto-after-local-green*: push the
 
 When the user hands the Traktor a request, classify it **yourself** (autonomy contract applies). Three regimes:
 
-1. **Small, one cohesive chunk** (a contained bug, a single endpoint): **do it yourself, inline** — no hub, no peasants; the coordination overhead would dwarf the work. A few genuinely independent pieces inside it → you MAY spawn in-session sub-peasants, but stay one session.
-2. **Large, UNSTRUCTURED** (a big goal with no decomposition): **STOP — do not blind-plan-then-split.** Tell the user this needs a planning session; offer to print the plan contract (see "For planners") so a separate session produces exactly the shape the hub consumes.
-3. **Large, WITH structure** (a plan already in milestone shape — `id` / `owns` (disjoint globs) / `depends_on` (DAG) / `done_when` / `out_of_scope`): **this is what the hub is for.** Verify disjointness + DAG, create/refresh the hub, launch peasants by wave (`references/launch-modes.md`).
+1. **Small, one cohesive chunk** (a contained bug, a single endpoint): **do it yourself, inline** — no Ledger, no peasants; the coordination overhead would dwarf the work. A few genuinely independent pieces inside it → you MAY spawn in-session sub-peasants, but stay one session.
+2. **Large, UNSTRUCTURED** (a big goal with no decomposition): **STOP — do not blind-plan-then-split.** Tell the user this needs a planning session; offer to print the plan contract (see "For planners") so a separate session produces exactly the shape the Ledger consumes.
+3. **Large, WITH structure** (a plan already in milestone shape — `id` / `owns` (disjoint globs) / `depends_on` (DAG) / `done_when` / `out_of_scope`): **this is what the Ledger is for.** Verify disjointness + DAG, create/refresh the Ledger, launch peasants by wave (`references/launch-modes.md`).
 
 The optimal Traktor input is a Regime-3 plan. Regimes 1 and 2 are the off-ramps for "too small to coordinate" and "not yet ready to coordinate."
 
 ---
 
-## The hub, in one breath (full protocol: `references/hub-protocol.md`)
+## The Ledger, in one breath (full protocol: `references/ledger-protocol.md`)
 
-A multi-agent run coordinates through `.agents-hub/` on the default branch: `agents/<id>.json` (one writer = that agent; carries `status`, `owns`, `depends_on`, `blocked_on`, `blocked_since`, and the `beacon`), `threads/` (async conversations), `locks/` (migration + any serialized resource, with liveness-based recovery and a fencing token), `backlog/` (discovered-but-out-of-scope tickets — see Self-remediation), `human-escalations/` (user-visible), `checklist.md` (roadmap progress). Every write goes through `bin/hub-write.mjs`. Every session and wakeup starts with the **Phase 0 boot ritual** (confirm identity, refresh hub view, triage incoming threads, update status). Two launch modes (Manual / Auto) and the wave runbook are in `references/launch-modes.md`.
+**The Ledger has two tiers.** The **beat tier** is local and off-git (`local_beats_dir`, default `/tmp/claude/ledger/<repo-slug>/`): one JSONL beat per agent per step (≤60s), `inbox-<id>.md` fast-lane messages, `traktor.jsonl` — minute-grade telemetry that dies with the machine. The **git tier** is `.ledger/` on the default branch — committable, durable, travels with the repo: `agents/<id>.json` (one writer = that agent; carries `status`, `owns`, `depends_on`, `blocked_on`, `blocked_since`, the `beacon`, the **`epoch`** incarnation fence, and the **`resume`** block — the successor contract), `run.json` (run-level metadata — launch mode, waves, Traktor liveness; **single writer: the Traktor**; this is what makes `/traktor-resume` a one-command revival), `threads/` (async conversations; `--send`/`--reply`/`--inbox` one-liners), `locks/` (fenced, liveness-recovered), `backlog/`, `human-escalations/`, `checklist.md`. **Git-tier writes happen at material transitions + a ≥10 min safety fold ONLY — never on a minute cadence** — and every write goes through `bin/ledger-write.mjs`, invoked from the **skill install path** (`~/.claude/skills/traktor/bin/…`; Phase-0 preflight verifies it — never assume the tools exist in the project repo, never emulate the minute cadence with default-branch commits). Every session and wakeup starts with the **merged Phase 0 boot ritual** (`references/ledger-protocol.md` — preflight, identity, duplicate-guard + epoch claim, compact-state load, salvage, lock re-validation, inbox, beat loop). **Other agents' statuses live on the default branch — `git fetch <remote> <base>` BEFORE reading them; never trust your own feature branch's working tree.** If your `depends_on` aren't all `done`, don't start: re-check the gate on your beat cadence (fresh fetch each check) until they flip. Two launch modes (Manual / Auto) and the wave runbook are in `references/launch-modes.md`.
+
+---
+
+## The run handoff — resume contract (full mechanics: `references/handoffs.md`)
+
+Every run keeps ONE live handoff at `docs/handoffs/<YYYY-MM-DD>-<slug>.md` **in the repo the run works on** — never in a user-home folder; Traktor keeps no local state outside the repo and its sibling worktrees. STATUS first, so a successor agent (restart, context reset, account switch) continues cold from this file + the Phase 0 boot ritual. **A Traktor session starting where `.ledger/` already exists (a run in flight) reads the newest handoff FIRST, then `run.json`, and then performs the CAS takeover write (`ledger-write.mjs --run --takeover --predecessor <label>`) as its FIRST Ledger write — the takeover write IS the act of becoming the Traktor, command or no command.** Never re-plan a run that already has a handoff. The sibling skill **`traktor-resume`** automates the whole revival (classify live/dead from the beat tier + git, takeover, resume briefs for dead Peasants); the sibling skill **`traktor-report`** renders the status table read-only from any session. **Single writer:** the Traktor in a multi-agent run (default branch via `bin/ledger-write.mjs`, updated at every material transition); the agent itself in a single-agent run. When the run is verifiably green: the handoff cleanup and the Ledger cleanup are **one combined end-of-run ask** (`references/ledger-protocol.md` → End-of-run ritual) — ask the user, then delete (git history keeps the record); boot-triage sweeps `docs/handoffs/` for stale handoffs and proposes cleanup.
 
 ---
 
@@ -182,19 +190,19 @@ A multi-agent run coordinates through `.agents-hub/` on the default branch: `age
 
 Don't conflate "am I alive" with "I need you" with "what am I doing." Three clocks, three purposes:
 
-- **Liveness** ("am I alive") — every ~3 min the agent's own loop writes `.agent-heartbeat` (gitignored mtime). **Emitted by the agent's loop at step boundaries, never a detached `while sleep; do touch`** — a detached toucher would keep the file fresh while the loop is wedged, hiding every real hang. 3 missed beats (~10 min) not covered by `quiet_until` ⇒ presumed not-alive.
-- **Progress beacon** ("what am I doing right now") — a structured `beacon` object inside `agents/<id>.json` (`phase`, `step`, `last_tool`, `last_cmd`, `last_exit_code`, `last_step_started`, `expected_done_by`, `quiet_until`, `progress_counter`, `subagents`), updated locally every step and committed on material transitions. `bin/beacon-run.mjs` keeps `last_exit_code` honest. This is what lets the Traktor tell a legitimately-busy peasant from a stuck one.
-- **Attention** ("I need the user") — instant, event-driven: `PushNotification` + hub `status` + (Manual) `⏸` tab title, the moment a peasant needs input / is blocked / is done. Never waits for a clock.
+- **Liveness** ("am I alive") — every **~1 min** the agent's own loop appends a **beat line** to `<local_beats_dir>/<id>.jsonl` (the local beat tier — off-git, minute-grade) at step boundaries, via `bin/ledger-run.mjs` / `bin/ledger-beat.mjs`. The beat file's tail/mtime IS the liveness clock (it supersedes the old `.agent-heartbeat`). **Emitted by the agent's loop, never a detached `while sleep; do touch`** — a detached toucher would keep the file fresh while the loop is wedged, hiding every real hang. Each beat also glances the local `inbox-<id>.md` and checks `traktor.jsonl` staleness. No beat for ~10 min (`T_liveness`) not covered by `quiet_until` ⇒ presumed not-alive.
+- **Progress beacon** ("what am I doing right now") — a structured `beacon` object inside `agents/<id>.json`, updated locally every step but **published to the git Ledger only at material transitions + a ≥10 min safety fold** (`safety_fold`) — minute-cadence default-branch commits are field-proven spam; the minute-grade view lives in the beat tier. `bin/ledger-run.mjs` keeps `last_exit_code` honest. The fold also folds the **`resume` block** and enforces the **epoch fence** (a zombie session's fold dies instead of committing).
+- **Attention** ("I need the user") — instant, event-driven: `PushNotification` + Ledger `status` + the beat `attention` field (a file watcher picks it up in seconds) + (Manual) `⏸` tab title, the moment a peasant needs input / is blocked / is done. Never waits for a clock.
 
-The Traktor runs an ordered **"peasant is silent" decision tree** over these signals (first match wins: quiet → wait; failed-command-frozen → nudge; liveness gone → presumed dead; blocked on a live peer → deadlock-check then wait/escalate; blocked on a dead peer → lock-reclaim/retarget; frozen-but-clean → suspect nudge → confirmed hung → restart/escalate). Full tree, the exhaustive A/B/C/D hang catalogue, and sub-peasant aggregation: `references/peasant-comms.md`.
+The Traktor runs an ordered **"peasant is silent" decision tree** over these signals (first match wins: quiet → wait; failed-command-frozen → nudge; liveness gone → presumed dead; blocked on a live peer → deadlock-check then wait/escalate; blocked on a dead peer → lock-reclaim/retarget; frozen-but-clean → suspect nudge → confirmed hung → restart/escalate). **Monitoring is the Traktor's default activity, event-driven first: arm a file watcher over `local_beats_dir`** (attention flags + beat staleness wake it ≤60s after a change; time-based wakeups are the fallback, only where the harness allows them — some reserve `ScheduleWakeup` for `/loop`). Each wakeup: append the Traktor's own beat to `traktor.jsonl`, run the tree, and **render the status table via `bin/ledger-table.mjs` — on EVERY wakeup** (dot / id / task / PR / status / help / ETA / beat / commit / worktree-size / diff / exit / attention; the alive-dot is the tree's verdict class: green = working/announced, yellow = suspect, red = presumed dead or hung). Full tree, table format, the A/B/C/D hang catalogue, and sub-peasant aggregation: `references/peasant-comms.md`.
 
 ---
 
-## Deadlock & dead-held-lock recovery (full mechanics: `references/hub-protocol.md`)
+## Deadlock & dead-held-lock recovery (full mechanics: `references/ledger-protocol.md`)
 
-**Invariant:** only the **Traktor** does cross-agent reasoning and irreversible acts (breaking a cycle, taking over a lock). Peasants only write their own `blocked_on`/beacon truthfully and **flag** suspicions. One writer per irreversible act + re-validation against fresh `<remote>/main` inside the flock → deterministic and corruption-safe despite the eventually-consistent hub.
+**Invariant:** only the **Traktor** does cross-agent reasoning and irreversible acts (breaking a cycle, taking over a lock). Peasants only write their own `blocked_on`/beacon truthfully and **flag** suspicions. One writer per irreversible act + re-validation against fresh `<remote>/main` inside the flock → deterministic and corruption-safe despite the eventually-consistent Ledger.
 
-- **Deadlock (4a):** the Traktor builds a wait-for graph from `blocked_on` edges and runs DFS for a cycle. On a cycle it **auto-breaks** (policy `deadlock_policy: auto-break`, knob in `field.yml`): deterministic victim = newest block (`max blocked_since`, tie-break highest id), told via its blocking thread to stop waiting and re-plan; always logged to `human-escalations/`. Prevention rules peasants follow (lock ordering, never block on a thread while holding a lock) are in `references/hub-protocol.md`.
+- **Deadlock (4a):** the Traktor builds a wait-for graph from `blocked_on` edges and runs DFS for a cycle. On a cycle it **auto-breaks** (policy `deadlock_policy: auto-break`, knob in `field.yml`): deterministic victim = newest block (`max blocked_since`, tie-break highest id), told via its blocking thread to stop waiting and re-plan; always logged to `human-escalations/`. Prevention rules peasants follow (lock ordering, never block on a thread while holding a lock) are in `references/ledger-protocol.md`.
 - **Dead-held lock (4b):** death of a lock holder requires **all three clocks to agree** (missed liveness + no branch commit + frozen beacon past its announced ETA) plus a grace deadline — never a single clock, so a legitimately-long migration isn't falsely reclaimed. Takeover is Traktor-only, bumps a **fencing token**; a revived holder re-checks the fence before any DDL and aborts if it lost the lock. TTL is only a backstop for "even the Traktor is gone."
 
 ---
@@ -203,8 +211,8 @@ The Traktor runs an ordered **"peasant is silent" decision tree** over these sig
 
 **By default, an agent fixes everything it detects** — bugs, errors, problems in any role, not only its own workflow. On any detected error (`last_exit_code != 0`, a failing test/CI, a `human-escalations/` entry, a caught hang, an inconsistency in another module), decide in order:
 
-1. **Is it a flaw in MY workflow?** (ran an interactive command in the foreground; skipped `beacon-run.mjs` and missed a failure; blocked on a thread while holding a lock; forgot `quiet_until` before a long build; skipped the fence-check before DDL) → root-cause (`superpowers:systematic-debugging`), fix it now, **and persist the fix so it can't recur**: repo gotcha → `quirks` in `field.yml`; a contract gap → propose a SKILL/`references` change as a `human-escalation` (don't edit the shared skill yourself — that's user-facing; pairs with `superpowers:writing-skills`); a cross-session pattern → project memory; plus durable knowledge → the Brain. This branch is classic self-improvement.
-2. **Any other detected bug/error:** **in scope of the current ticket** → just fix it now (atomic commit). **Out of scope but it BLOCKS finishing the current task** → the fix becomes part of the (shared) task, same branch/PR, noted in the PR as necessary. **Out of scope and non-blocking** → **file a new hub-ready ticket** at `.agents-hub/backlog/<ts>-<slug>.md` (`id/slug/scope/owns/done_when/out_of_scope` + **Repro** + **Proposed fix**) instead of quietly folding it into the current commit — this protects atomic commits and scope cleanliness. The deterministic test for "blocks vs not": *can my `done_when` be met without this fix?* yes → ticket; no → shared task.
+1. **Is it a flaw in MY workflow?** (ran an interactive command in the foreground; skipped `ledger-run.mjs` and missed a failure; blocked on a thread while holding a lock; forgot `quiet_until` before a long build; skipped the fence-check before DDL) → root-cause (`superpowers:systematic-debugging`), fix it now, **and persist the fix so it can't recur**: repo gotcha → `quirks` in `field.yml`; a contract gap → propose a SKILL/`references` change as a `human-escalation` (don't edit the shared skill yourself — that's user-facing; pairs with `superpowers:writing-skills`); a cross-session pattern → project memory; plus durable knowledge → the Brain. This branch is classic self-improvement.
+2. **Any other detected bug/error:** **in scope of the current ticket** → just fix it now (atomic commit). **Out of scope but it BLOCKS finishing the current task** → the fix becomes part of the (shared) task, same branch/PR, noted in the PR as necessary. **Out of scope and non-blocking** → **file a new Ledger-ready ticket** at `.ledger/backlog/<ts>-<slug>.md` (`id/slug/scope/owns/done_when/out_of_scope` + **Repro** + **Proposed fix**) instead of quietly folding it into the current commit — this protects atomic commits and scope cleanliness. The deterministic test for "blocks vs not": *can my `done_when` be met without this fix?* yes → ticket; no → shared task.
 3. **Stop-and-ask boundary** (the only exceptions to "fix it yourself"): a product decision / behavior change / irreversible act / editing the shared skill or `field.yml` / a fix that touches another agent's `owns` glob → escalate or open a thread. Everything else, fix.
 4. **Document everything:** durable knowledge → the Brain (a PR against the Brain repo, decoupled from the code PR — the Brain is mounted read-only); operational audit → `human-escalations/`; ticket → `backlog/`; repo gotcha → `quirks`; cross-session pattern → memory.
 
@@ -215,19 +223,19 @@ The Traktor additionally treats a **repeated** hang pattern across peasants (e.g
 ## What this skill explicitly does NOT do
 
 - Peasants do not start or stop other agents — only the **Traktor** launches (Auto mode), or the human does (Manual mode). In-session sub-peasants don't count as launches.
-- Does not edit another agent's `agents/*.json`, ever; does not bypass `bin/hub-write.mjs`; does not poll the user (escalations are file-based + one push).
+- Does not edit another agent's `agents/*.json`, ever; does not bypass `bin/ledger-write.mjs`; does not poll the user (escalations are file-based + one push).
 - Does not run billed user-only tools (e.g. `/code-review ultra`) on its own; does not skip pre-commit hooks (`--no-verify`).
 - Does not reimplement worktree setup, plan authoring, debugging, branch finishing, or skill editing — it delegates to the corresponding `superpowers:*` skills.
 - Does not reinvent what Agent Teams or an external launcher already provides — it defers (`references/launch-modes.md`) and keeps only the coordination protocol.
 
 ---
 
-# For planners — writing roadmaps that work with this hub
+# For planners — writing roadmaps that work with this Ledger
 
-A roadmap is "hub-ready" when each milestone can be picked up by a single agent that has, from the milestone document alone, everything it needs to fill its `agents/<id>.json` and start. Per-milestone document must contain (and only contain): `id` + `slug`; a ≤80-word scope paragraph (written from the perspective of *what the agent owns*); `owns:` glob patterns (disjoint across milestones); `depends_on:` hard dependencies only (a DAG); a one-sentence testable `done_when:`; an `out_of_scope:` bullet list (≥3 bullets — without it agents gold-plate); optional `expected_coordination:` notes.
+A roadmap is "Ledger-ready" when each milestone can be picked up by a single agent that has, from the milestone document alone, everything it needs to fill its `agents/<id>.json` and start. Per-milestone document must contain (and only contain): `id` + `slug`; a ≤80-word scope paragraph (written from the perspective of *what the agent owns*); `owns:` glob patterns (disjoint across milestones); `depends_on:` hard dependencies only (a DAG); a one-sentence testable `done_when:`; an `out_of_scope:` bullet list (≥3 bullets — without it agents gold-plate); optional `expected_coordination:` notes.
 
 **Planners must NOT:** decompose milestones into per-day/per-PR tasks (that's the executing agent's job); write code in the milestone document; reference other milestones' implementation details (say "needs event subscription from m2 — open a thread for the shape", not "use `events.ts` from m2"); sequence within a milestone; pre-name files (`owns: app/api/ai/**` is fine; "create `app/api/ai/chat/route.ts`" is over-specified).
 
-**Sanity gate before declaring hub-ready:** every milestone has a unique `id`/`slug`; `owns:` globs are disjoint; `depends_on:` is acyclic; at least one milestone has `depends_on: []` (Wave 1); every `done_when:` is externally testable; every `out_of_scope:` has ≥3 bullets; for each `m_a depends_on m_b`, `m_a`'s `expected_coordination` mentions `m_b`. Pass → drop the milestone documents where the hub bootstrap reads them (`references/hub-protocol.md` → `bin/bootstrap-agents.mjs`).
+**Sanity gate before declaring Ledger-ready:** every milestone has a unique `id`/`slug`; `owns:` globs are disjoint; `depends_on:` is acyclic; at least one milestone has `depends_on: []` (Wave 1); every `done_when:` is externally testable; every `out_of_scope:` has ≥3 bullets; for each `m_a depends_on m_b`, `m_a`'s `expected_coordination` mentions `m_b`. Pass → drop the milestone documents where the Ledger bootstrap reads them (`references/ledger-protocol.md` → `bin/bootstrap-agents.mjs`).
 
 **Emit the plan contract:** when the user wants to plan a large effort in a separate session (Regime 2), on a trigger like *"print the Traktor plan contract"* the Traktor outputs, ready to paste: the per-milestone required fields, the "must NOT" rules, the milestone-document template, the sanity gate, and a one-line instruction to produce one document per milestone and hand the set back.
