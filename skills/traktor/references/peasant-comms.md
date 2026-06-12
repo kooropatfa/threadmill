@@ -87,7 +87,7 @@ schemas for both in `field-yml-schema.md`):
 - **`expected_done_by`** — honest ETA for this step; overshoot makes the peasant *suspect*, not dead.
 - **`quiet_until`** — suppresses dead-peasant alarms until its time; set before any A-class long op.
 - **`progress_counter`** — monotonic, bumped on every forward step; the single most reliable "real work
-  is happening" signal and the clean way to catch livelock (C5): heartbeat fresh + counter not advancing.
+  is happening" signal and the clean way to catch livelock (C5): beats fresh + counter not advancing.
 - **`subagents`** — sub-peasant rollup (section below).
 
 #### `bin/ledger-run.mjs` — keeping `last_exit_code` honest (defeats the canonical case)
@@ -133,7 +133,8 @@ above).
 The instant a peasant enters `waiting_for_human` (or self-diagnoses an unrecoverable error): in one
 motion `PushNotification` + set Ledger `status` + (Manual) set the `⏸` tab title + file a
 `human-escalations/` entry if no agent can help. Never waits for a clock. Mode caveat above: in Auto
-mode the peasant's push reaches the Traktor, which re-emits to the user (its Monitor over the Ledger).
+mode the peasant's push reaches the Traktor, which re-emits to the user (its watcher over
+`local_beats_dir` also catches the same event via the beat `attention` field).
 
 ---
 
@@ -342,7 +343,7 @@ R8  last_exit_code 0/null  AND  step unchanged  AND  last_commit_age in (T_step_
 R9  p was nudged a pass ago AND nothing changed (same step/counter/commit) after T_nudge_grace,
     OR step frozen > T_step_hung with no quiet and no progress
     -> C-class CONFIRMED HUNG. Treat like presumed-dead for action: Auto -> TaskStop + restart once;
-       Manual -> escalate "restart window <id>". STOP.
+       Manual -> escalate with the /traktor-resume paste-block (dead-peasant handler, step 6). STOP.
 
 R10 none matched -> ordinary short-lived state. WAIT to next pass.
 ```
@@ -416,9 +417,9 @@ Rules (so the decision tree works unchanged on the parent): parent `progress_cou
 announced A-class long ops; parent `step` = `"subagents: <done>/<count> done, slowest s2 — <child step>"`.
 
 **C8 (a child hangs the parent) — two layers:** (1) the parent does NOT block unboundedly on a child —
-it sets a per-subagent deadline and keeps emitting its own heartbeat + refreshing the rollup between
+it sets a per-subagent deadline and keeps appending its own beats + refreshing the rollup between
 checks; a child showing a frozen non-zero exit or a frozen `progress_counter` past `T_step_hung` → the
 parent applies a mini decision tree to it (nudge in-context, or abandon with partial results, recording
 `worst.result: failed`). (2) Backstop: if the parent IS fully wedged by a child (its loop blocked in a
-subagent call that never returns), the parent's heartbeat freezes (clock-1 rule) → the Traktor catches
-it via R4, and the last committed `subagents.worst` tells the restart brief what to warn about.
+subagent call that never returns), the parent's beats freeze (clock-1 rule) → the Traktor catches
+it via R4, and the last committed `subagents.worst` tells the successor's brief what to warn about.
