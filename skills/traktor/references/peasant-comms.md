@@ -285,10 +285,13 @@ The table is regenerated each time; it is NOT copied into the run handoff (`hand
 
 ## The Traktor's "peasant is silent" decision tree
 
-Evaluated **in order, first match wins**, on every ~60s monitor pass + any Monitor event. Inputs per
-peasant `p`: `hb` (now − committed `last_heartbeat`, plus in Auto the task handle); `beacon` fields;
-`last_commit_age` from `git log -1 <p.branch>`; `p.status`/`blocked_on`; and the global wait-for graph.
-Thresholds from `field.yml` `multi_agent.timeouts`.
+Evaluated **in order, first match wins**, on every wakeup (watcher event or fallback pass). Inputs
+per peasant `p`: `beat_age` (now − the last line's `ts` in `<local_beats_dir>/<p>.jsonl`, falling
+back to the file's mtime; cross-machine substitute: branch-commit age + last fold), plus in Auto
+the task handle (`TaskList`/`TaskOutput`); `beacon`/beat fields (`step`, `last_cmd`,
+`last_exit_code`, `progress_counter`, `attention`); `last_commit_age` from `git log -1 <p.branch>`;
+`p.status`/`blocked_on`; and the global wait-for graph. Thresholds from `field.yml`
+`multi_agent.timeouts`.
 
 ```
 R0  (Auto) TaskOutput/task list shows p's task exited/errored
@@ -306,14 +309,15 @@ R3  beacon.last_exit_code != 0 (and != null)  AND  last_commit_age > T_step_susp
     -> C1. NUDGE NOW with evidence: "Your last command `<last_cmd>` exited <code> at
        <last_step_started>. Did you handle that failure? If you're waiting on its result, it already
        returned non-zero." STOP.
-    GUARD (adversarial review): R3 fires only when the non-zero is the LATEST stamp. ledger-run.mjs sets
-    last_exit_code=null at the start of every new step, so a non-zero persists ONLY if the agent has not
-    started a next command — exactly the C1 condition. A stale non-zero from an already-handled earlier
-    step cannot trip R3 because the next ledger-run.mjs call nulled it.
+    GUARD (adversarial review): R3 fires only when the non-zero is the LATEST stamp. ledger-run.mjs
+    nulls last_exit_code — it appends a fresh beat with last_exit_code=null at the start of every
+    step — so a non-zero persists ONLY if the agent has not started a next command — exactly the C1
+    condition. A stale non-zero from an already-handled earlier step cannot trip R3 because the next
+    ledger-run.mjs call nulled it.
 
-R4  hb > T_liveness  AND  quiet_until not in future
-    - many peasants stale at the same timestamp -> D2 (machine slept). Escalate machine-level, do NOT
-      restart individuals. STOP.
+R4  beat_age > T_liveness  AND  quiet_until not in future
+    - many peasants' beats stale at the same timestamp -> D2 (machine slept). Escalate machine-level,
+      do NOT restart individuals. STOP.
     - else -> PRESUMED DEAD (D1/D3/D6 + frozen-loop C3/C6/C7/C10/C11) -> dead-peasant handler. STOP.
 
 R5  last_commit_age < T_step_suspect  OR  progress_counter increased since last pass
@@ -349,11 +353,36 @@ ledger-run timeout (non-zero)→R3, backstop R4; C8→rollup + surfaces as R8/R9
 C12→frozen loop→R4 (lock-reclaim in R7 clears the root). D1,D3,D6→R4; D2→R4 same-timestamp branch;
 D4→R0; D5→R7. Every catalogue entry has a leaf.
 
-**Dead-peasant handler:** Auto → `TaskStop` + re-dispatch the same brief in the same worktree/branch
-(it re-runs the Phase-0 boot ritual and resumes from branch + Ledger — nothing lost, work lives in commits
-and the Ledger); dies/hangs again → `PushNotification` + `human-escalations/`, no loop-restart. Manual →
-the Traktor can't resurrect (user's process) → escalate "restart window <id>". Nudge semantics per mode
-are in `launch-modes.md`.
+**Dead-peasant handler — diagnose first, never wipe:**
+
+1. **Diagnose FIRST** from the dead peasant's beat tail
+   (`tail -20 <local_beats_dir>/<id>.jsonl` — what was it doing, what was the last exit code, was
+   `attention` set?) plus, in Auto, `TaskOutput` of the dead handle. Know the probable cause before
+   acting; it goes into the successor's brief.
+2. Auto: **`TaskStop` the old handle BEFORE any re-dispatch** — even one that looks exited. A
+   half-dead session resuming next to its replacement is the zombie-peasant race; the epoch fence
+   refuses the zombie's folds, but don't rely on the fence to clean up after sloppy dispatch.
+3. Build the successor **exclusively from commit state**: the branch's `git log`, the agent file
+   (incl. its `resume` block), its `checklist.md` section. Never blind-relaunch the original brief
+   as if nothing happened.
+4. **Never wipe or recreate a worktree.** Work lives in commits AND the uncommitted diff; the
+   successor's Phase-0 dirty-worktree step salvages it (WIP-commit or stash — never discard).
+5. Re-dispatch once into the same worktree/branch (restart-once rule); it re-runs the merged
+   Phase-0 boot ritual and continues. Dies/hangs again → `PushNotification` +
+   `human-escalations/` — no restart loops.
+6. Manual: the Traktor can't resurrect a user-owned process → escalate with the paste-block:
+   `cd <worktree> && claude`, then "type: `/traktor-resume`". Symmetric on purpose — the same
+   command revives either side.
+
+Nudge semantics per mode are in `launch-modes.md`; the full revival runbook is `/traktor-resume`.
+
+**The other direction — Traktor staleness (both sides self-heal):** every peasant beat checks
+`traktor.jsonl` age. Older than `T_traktor_dead` (default 15m, a `field.yml multi_agent.timeouts`
+knob) → the peasant appends a beat with `attention: "TRAKTOR-STALE"`, fires `PushNotification`, and
+files a `human-escalations/` entry — a stale Traktor must be visible without anyone being asked.
+Cross-machine peasants judge by `run.json`'s `traktor.last_monitor_pass` instead. The returning (or
+successor — `/traktor-resume`, CAS takeover) Traktor clears the flag and logs the cause in its
+first wakeup beat.
 
 ---
 
