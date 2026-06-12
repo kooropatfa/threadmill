@@ -46,11 +46,16 @@ boot ritual (`ledger-protocol.md`).
 
 Drive waves off the `depends_on` DAG:
 
-0. **Wave 0 — open the run handoff** (`docs/handoffs/<date>-<slug>.md` in the working repo, via
-   `ledger-write.mjs` — `references/handoffs.md`) *before launching anyone*, then update it at every
-   wave launch, milestone `done`, escalation, plan change, and at run end (then propose cleanup).
+0. **Wave 0 — open the run handoff + `run.json`** *before launching anyone*: create the handoff
+   (`docs/handoffs/<date>-<slug>.md` in the working repo, via `ledger-write.mjs` —
+   `references/handoffs.md`) AND `.ledger/run.json` (run metadata: run id, launch mode, base branch,
+   waves — single writer: the Traktor; shape in `ledger-protocol.md`) in the same wave-0 setup. Then
+   update the handoff at every wave launch, milestone `done`, escalation, plan change, and at run
+   end (then propose the combined handoff + Ledger cleanup).
 1. **Wave 1:** launch agents whose `depends_on` is empty (typically the foundational milestone, `m1`).
-2. When a milestone flips `status: done`, **launch the next wave:** agents whose `depends_on` ⊆ {done}.
+2. When a milestone flips `status: done`, **launch the next wave** (agents whose `depends_on` ⊆ {done})
+   and **update `run.json.waves`** (`current`, `members`, `launched`) on every wave launch — the
+   agents' `depends_on` DAG stays the truth; `waves` is a cache of it.
 3. Continue until all done.
 
 How "launch" happens:
@@ -59,10 +64,14 @@ How "launch" happens:
 - **Auto:** the Traktor spawns the wave itself, watches `agents/*.json` for `done`, spawns the next wave
   automatically, and surfaces each transition via `PushNotification` so the user is never surprised.
 
-Between wave events the Traktor runs its **~60s monitor cadence** (`peasant-comms.md`): fetch, read
-the Ledger, run the silent-peasant decision tree, render the status table — plus the deadlock /
-lock-recovery procedures (`ledger-protocol.md`) as needed. Monitoring is the default activity, not a
-side effect of happening to wake up.
+Between wave events, monitoring is **watcher-first**: arm a file watcher (the harness Monitor
+facility where available) over `local_beats_dir` — beat staleness and `attention` flags wake the
+Traktor ≤60s after a change. Time-based wakeup-polling is the FALLBACK, used only where the harness
+allows free wakeups (some reserve `ScheduleWakeup` for `/loop` — check before relying on it). On
+EVERY wakeup: render the table via `ledger-table.mjs`, append the Traktor's own beat to
+`traktor.jsonl`, run the silent-peasant decision tree (`peasant-comms.md`), plus the deadlock /
+lock-recovery procedures (`ledger-protocol.md`) as needed. Cross-machine view: `git fetch` at a
+≥60s floor. Monitoring is the default activity, not a side effect of happening to wake up.
 
 ---
 
@@ -75,14 +84,17 @@ by who owns the process.
 
 **Manual mode (user owns the process).** The Traktor can't inject input into a peasant it didn't spawn
 and can't restart it. A nudge therefore is:
-- Write a structured note into a Ledger thread `addressed_to: <id>` ("nudge: your last command exited 1,
-  are you still waiting on it?"). The live peasant's next triage pass (~1 min, the status cadence) picks it up — this *is*
-  the in-band channel for a Manual peasant.
+- A Ledger-thread one-liner — `ledger-write.mjs --send m3 --topic nudge --message "nudge: your last
+  command exited 1, are you still waiting on it?"` — durable and cross-machine; the live peasant's
+  thread scan picks it up within ~5 min.
+- Same machine, faster: append the same line to `inbox-m3.md` in `local_beats_dir` — the local fast
+  lane. Manual peasants poll their inbox at EVERY beat (≤60s) and ack in their beat file, so this is
+  the ≤1 min channel.
 - Simultaneously raise an attention signal to the **user** (who owns the terminal): the Traktor (the
   user's session in Manual mode) fires `PushNotification` + a light `human-escalations/` note "m3 looks
   stuck on a failed `<cmd>`; nudged via thread; if it doesn't move, restart window m3."
-- Past R9 (confirmed hung/dead): the Traktor cannot resurrect → escalate "restart window m3". The user
-  re-opens `claude` in that worktree; the peasant re-runs Phase 0 and resumes from branch + Ledger.
+- Past R9 (confirmed hung/dead): the Traktor cannot resurrect → escalate "restart window m3" with the
+  paste-block from "Reviving a fallen run" below.
 
 **Auto mode (Traktor owns the task).** The Traktor has the task handle and acts directly:
 - **Soft nudge (R3, R8):** deliver the nudge text into the running task via the same channel used to
@@ -100,6 +112,23 @@ and can't restart it. A nudge therefore is:
 **Mitigation for the steering unknown:** if steering a live Auto task isn't available, instruct Auto
 peasants (in their brief) to **commit before any long/suspect step**, so a `TaskStop` + restart loses
 nothing. This makes the whole design robust to the open question either way.
+
+---
+
+## Reviving a fallen run (per mode)
+
+Machine restart, usage-limit logout, a killed terminal — sessions die; the run state doesn't. In BOTH
+modes: **diagnose first from the dead peasant's beat tail** (`<id>.jsonl` in `local_beats_dir` —
+last step, last_cmd, exit code, `attention`), build the successor **from commit state only** (the
+resume brief comes from the Ledger — see the `traktor-resume` skill), and **never wipe a worktree**:
+uncommitted work in it is salvage, not garbage.
+
+- **Auto:** `TaskStop` the old task handle FIRST (no zombie next to its replacement), then
+  re-dispatch the resume brief built from the Ledger into the *same* worktree/branch.
+- **Manual:** print one paste-block per dead peasant — `cd <worktree> && claude`, then type
+  `/traktor-resume` — the command rebuilds identity, epoch claim, and next step from the Ledger.
+
+Full runbook (agent classification, Traktor takeover, edge cases): the `traktor-resume` skill.
 
 ---
 
