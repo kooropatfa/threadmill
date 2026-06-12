@@ -121,23 +121,40 @@ the user; never guess which one is live.
 
 ---
 
-## Phase 0 — Boot ritual (every session, every wakeup)
+## Phase 0 — Boot ritual (every session: fresh start, restart, or resume)
 
-Before any feature work or any response to the user:
+This is the ONE boot ritual — the resume steps are folded in; there is no separate resume ritual.
+Every step is cheap and idempotent. Before any feature work or any response to the user:
 
-1. **Confirm identity.** Read `.agent-session.md` in your worktree. Note `agent-id` — it must match
-   `.ledger/agents/<id>-*.json`. Missing/no `agent-id` → you weren't started under this protocol;
-   stop and ask.
-   1b. **Read the run handoff** (`docs/handoffs/<date>-<slug>.md`, on the default branch — read via
-   `_ledger` after step 2's fetch; full contract in `references/handoffs.md`). It is the resume
+1. **Tooling preflight.** Bin tools are invoked from the skill install path
+   (`~/.claude/skills/traktor/bin/…`) — **NEVER assume they exist in the project repo** (the
+   field-proven root cause of silent telemetry loss). Run a no-op `ledger-write.mjs` check and
+   append one test beat to `local_beats_dir/<id>.jsonl`. Tools unavailable → degrade to
+   material-only git cadence and escalate; **never emulate the minute cadence with default-branch
+   commits (git or API).**
+2. **Confirm identity.** From your launch brief or `.agent-session.md` in your worktree —
+   `agent-id` must match `.ledger/agents/<id>-*.json`. The two disagree → stop and ask. Neither
+   exists → you weren't started under this protocol; stop and ask.
+   2b. **Read the run handoff** (`docs/handoffs/<date>-<slug>.md`, on the default branch — read via
+   `_ledger` after step 4's fetch; full contract in `references/handoffs.md`). It is the resume
    contract: STATUS, decisions already locked, next step. Read it before acting, *especially* if
    this session is a restart/takeover. **Traktor only:** you are its single writer — update it via
    `ledger-write.mjs` on every material transition. While sweeping, flag any handoff describing
    verifiably-finished work as a cleanup proposal to the user (never delete silently).
-2. **Refresh Ledger view — FETCH FIRST, then read the freshest committed state.** Other agents publish
-   their status by committing `agents/<id>.json` to the default branch and pushing. Your local view is
-   frozen until you pull their commits, so **always `git fetch <remote> <base>` before you read.** Then
-   read agent files from the `_ledger` worktree *after* fast-forwarding it to the freshly-fetched base:
+3. **Duplicate guard + epoch claim.** Is another session already live as you? Your own beat tail
+   fresher than 2×`status_cadence`, OR `progress_counter` advanced past your brief's value →
+   **Manual:** ask the user ONE question ("another session looks live as <id> — is it still
+   running, or did you just restart it?"); **Auto:** hard stop — the Traktor must have `TaskStop`ped
+   the old handle before dispatching you. Clear → claim the identity with the **in-lock epoch CAS**:
+   bump the top-level `epoch` in `agents/<id>.json` (the helper refuses if it moved past your
+   brief's value) and rewrite `.agent-session.md` with the new epoch. From here, every git fold
+   compares your epoch against the committed one; mismatch → stop and escalate instead of
+   committing (the zombie fence — see `field-yml-schema.md`).
+4. **Refresh the Ledger view — FETCH FIRST — then load compact state.** Other agents publish their
+   status by committing `agents/<id>.json` to the default branch and pushing. Your local view is
+   frozen until you pull their commits, so **always `git fetch <remote> <base>` before you read.**
+   Then read agent files from the `_ledger` worktree *after* fast-forwarding it to the
+   freshly-fetched base:
    ```sh
    git fetch <remote> <base>
    git -C ../<project>-worktrees/_ledger fetch <remote> <base> && \
@@ -153,18 +170,35 @@ Before any feature work or any response to the user:
      `git show <remote>/<base>:.ledger/agents/<id>.json`, or the `_ledger` worktree) and **state the
      staleness explicitly** ("read from local `<remote>/<base>` @ <sha>, fetch failed — may be N min
      behind"). Ask the human to run `! git fetch <remote> <base>` in-session if a fresh read matters.
-3. **Triage incoming** in one pass: threads where `addressed_to: <your-id>` AND `status: open` →
-   respond; `addressed_to: broadcast` AND open AND not yours → decide if in scope (your `owns`/`scope`);
-   threads you opened with no reply >10 min → consider re-broadcasting (escalation ladder).
-4. **Check your `depends_on` gate.** Before any feature work, re-read (per step 2, post-fetch) the
-   `agents/<id>.json` of every id in your own `depends_on`. Start **only** when *all* of them are
-   `status: done`. If any is not done, do not start: set your own `status: waiting_for_agent`, and if
-   they haven't acknowledged you, open/keep a thread to them. **Then poll, don't block-and-forget** —
-   re-run step 2's fetch+read on a ~60-second cadence (`ScheduleWakeup` ≈ 60s) until every dependency
-   flips to `done`. Each poll reports the live gate (e.g. "m1 done ✅, m2 still working ⏳ — waiting").
-   Never report a dependency's status without a fresh fetch in the same turn.
-5. **Update your status** if anything material changed (via `bin/ledger-write.mjs`).
-6. **Proceed with feature work** once the gate is clear. When you need help, jump to "Asking another agent."
+
+   Then load YOUR compact state: your `resume` block (`agents/<id>.json`), your `checklist.md`
+   section, `.agent-session.md`, `git log -5 <branch>`, `git status`. **Git is truth; `resume` is a
+   hint** — commits on your branch newer than `resume.updated` mean `next_step` is stale; re-derive
+   it from the commits.
+5. **Dirty worktree → salvage, never discard.** `git status` dirty → review the diff, then either
+   WIP-commit (`wip: salvaged from dead session — <what>`) or stash with a note. NEVER discard a
+   predecessor's uncommitted work.
+6. **Re-validate held locks.** For every entry in `resume.locks_held` (**the fence source whenever
+   `.agent-session.md` is absent**), run `--check-lock <name> --fence <n>`. `LOST` → no DDL,
+   escalate (see Migration lock step 3). Held nothing → skip.
+7. **Triage incoming — local inbox first, then git threads.** Read `local_beats_dir/inbox-<id>.md`
+   and ack consumed lines (`ack: <line-hash>` in your beat file). Then the git pass: threads where
+   `addressed_to: <your-id>` AND `status: open` → respond; `addressed_to: broadcast` AND open AND
+   not yours → decide if in scope (your `owns`/`scope`); threads you opened with no reply >10 min →
+   escalation ladder. A takeover, deadlock break, or fleet-wide fix may have happened while you
+   were dead — the inbox knows before you do.
+8. **Start the beat loop, check the gate, go.** Beats via `ledger-run.mjs`/`ledger-beat.mjs` at
+   step boundaries, targeting ≤60s; every beat also (a) polls your local inbox and (b) checks
+   `traktor.jsonl` age — older than `T_traktor_dead` → append `attention: "TRAKTOR-STALE"`,
+   `PushNotification` the user, and write a `human-escalations/` entry (a stale Traktor must be
+   visible without being asked). Before feature work, check your **`depends_on` gate**: re-read
+   (per step 4, post-fetch) the `agents/<id>.json` of every id you depend on; start **only** when
+   *all* are `status: done`. Gate unmet → set `status: waiting_for_agent`, open/keep a thread to
+   the laggard, and **re-check the gate on your beat cadence** — don't block-and-forget. Each
+   re-check reports the live gate ("m1 done ✅, m2 still working ⏳ — waiting"); never report a
+   dependency's status without a fresh fetch in the same turn. Fold material changes via
+   `bin/ledger-write.mjs`, then continue from `resume.next_step` / your checklist section. When you
+   need help, jump to "Asking another agent."
 
 ---
 
