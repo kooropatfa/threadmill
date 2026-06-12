@@ -16,7 +16,26 @@
 // Modes:
 //   --stage "p1,p2,..." --edit-cmd "<shell>" --message "<msg>"
 //                     general write: run <shell> in _ledger (it mutates the named paths), stage them, commit
-//   --beacon          fold the caller's local beacon mirror into agents/<id>.json and commit
+//   --beacon [--epoch <mine>]
+//                     fold the caller's local beacon mirror into agents/<id>.json — plus, in the
+//                     SAME commit: the resume mirror (.agent-resume.local.json / RESUME_FILE) into
+//                     agent.resume, and the holder fields of every lock this agent holds. The fold
+//                     is epoch-guarded (I2): when a local epoch is known (--epoch, or `epoch` in the
+//                     beacon/resume mirror) and the committed one differs, it dies EPOCH-MISMATCH
+//                     (exit 4) WITHOUT committing — a zombie session must stop, not overwrite its
+//                     replacement. Prints the INBOX summary after every successful fold.
+//   --claim <id> --epoch <expected>
+//                     in-lock incarnation CAS (I2): committed epoch must equal <expected>; bumps it
+//                     +1, sets status/phase booting. Prints `CLAIMED epoch=<new>` (exit 0) or dies
+//                     EPOCH-MOVED (exit 4) — two resumers cannot both become <id>.
+//   --run [--takeover --predecessor <label>] [--force]
+//                     fold the Traktor's local run mirror (.traktor-run.local.json / RUN_FILE) into
+//                     .ledger/run.json. Requires AGENT_ID=traktor; run.json has ONE writer. A
+//                     committed session_label that isn't yours → die, unless the I1 CAS takeover:
+//                     committed label must equal --predecessor AND its last_monitor_pass/takeover_at
+//                     must be older than T_traktor_dead (LEDGER_TRAKTOR_DEAD_MIN, default 15m) —
+//                     --force (explicit user approval only) skips the deadness gate, never the
+//                     label CAS. Stamps takeover_at + predecessor.
 //   --acquire-lock <name> --reason "<text>" [--ttl <min>]
 //                     create locks/<name>.lock.json (refused while held/suspect; expires = acquired+TTL)
 //   --release-lock <name>                     released tombstone, fence preserved (only the holder)
@@ -48,8 +67,9 @@
 // TTL expired and no Traktor around? Run /traktor-resume — there is no self-service steal mode.
 //
 // Env: LEDGER_REMOTE, LEDGER_BASE, LEDGER_WORKTREE (each falls back to its legacy HUB_* name),
-// AGENT_ID, BEACON_FILE, LOCK_TIMEOUT (s, default 30), LEDGER_LOCK_TTL_MIN (default 30),
-// LEDGER_TAKEOVER_GRACE (s, default 300).
+// AGENT_ID, BEACON_FILE, RESUME_FILE, RUN_FILE, LOCK_TIMEOUT (s, default 30),
+// LEDGER_LOCK_TTL_MIN (default 30), LEDGER_TAKEOVER_GRACE (s, default 300),
+// LEDGER_TRAKTOR_DEAD_MIN (default 15).
 // The Traktor MUST re-probe holder liveness before --reclaim-lock; this tool adds the structural
 // backstops (suspect state + grace + heartbeat re-check), the liveness verdict is still the
 // Traktor's (see references/ledger-protocol.md 4b).
@@ -102,6 +122,11 @@ for (let i = 0; i < a.length; i++) {
   else if (k === "--redirect") opt.redirect = a[++i];
   else if (k === "--reopen") opt.reopen = true;
   else if (k === "--json") opt.json = true;
+  else if (k === "--run") opt.mode = "run";
+  else if (k === "--claim") { opt.mode = "claim"; opt.claim = a[++i]; }
+  else if (k === "--epoch") opt.epoch = a[++i];
+  else if (k === "--takeover") opt.takeover = true;
+  else if (k === "--predecessor") opt.predecessor = a[++i];
   else die("unknown arg: " + k);
 }
 if (!opt.mode) die("no mode (--stage/--beacon/--acquire-lock/--release-lock/--suspect-lock/--reclaim-lock/--check-lock/--send/--reply/--inbox/--migrate-legacy)");
@@ -386,6 +411,11 @@ function listLocks() {
   return fs.readdirSync(dir).filter((f) => f.endsWith(".lock.json")).map((f) => path.join(dir, f));
 }
 
+const resumeMirrorPath = () => {
+  const name = process.env.RESUME_FILE || ".agent-resume.local.json";
+  return path.isAbsolute(name) ? name : path.join(callerCwd, name);
+};
+
 function mutBeacon() {
   if (!agentId) die("--beacon needs AGENT_ID");
   const af = agentFile(agentId);
@@ -395,10 +425,28 @@ function mutBeacon() {
   if (!fs.existsSync(src)) die(`local beacon ${localBeaconName} not found at ${src}`);
   const beacon = readJSON(src);
   const agent = readJSON(af);
+  // D2: fold the resume mirror in the same commit (the successor's compact state).
+  let resume = null;
+  if (fs.existsSync(resumeMirrorPath())) {
+    try { resume = readJSON(resumeMirrorPath()); } catch { die(`resume mirror ${resumeMirrorPath()} is not valid JSON`); }
+  }
+  // I2 epoch guard: a fold whose local epoch lags the committed one is a zombie session writing
+  // over its replacement — stop WITHOUT committing. Local epoch: --epoch, else the beacon/resume
+  // mirror's `epoch`. Unknown locally or uncommitted remotely → guard is skipped (pre-epoch files).
+  const localEpoch = opt.epoch !== undefined ? Number(opt.epoch)
+    : (beacon.epoch ?? (resume && resume.epoch) ?? null);
+  if (localEpoch !== null && agent.epoch !== undefined && agent.epoch !== null && Number(agent.epoch) !== Number(localEpoch))
+    die(`EPOCH-MISMATCH — committed epoch ${agent.epoch} != local ${localEpoch}; another session claimed ${agentId}. Stop and escalate, do not fold.`, 4);
+  if (resume) {
+    const r = { ...resume };
+    delete r.epoch;                      // epoch lives top-level in the agent file
+    agent.resume = r;
+  }
   if (beacon.last_heartbeat) agent.last_heartbeat = beacon.last_heartbeat;
   // G10: `last_heartbeat` lives at the agent file's top level only — strip the embedded copy.
   const embedded = { ...beacon };
   delete embedded.last_heartbeat;
+  delete embedded.epoch;                 // same: top-level field, not beacon payload
   agent.beacon = embedded;
   writeJSON(af, agent);
   const paths = [af];
@@ -697,6 +745,69 @@ function mutReply() {
   return { paths, message: `ledger(${from}): reply in ${tid}` };
 }
 
+// I2: the incarnation fence. Claiming an identity is an in-lock CAS on the committed epoch — the
+// resume brief carries the epoch to claim; whoever CASes first IS the agent, the loser stops.
+function mutClaim() {
+  if (opt.epoch === undefined) die("--claim needs --epoch <expected>");
+  const af = agentFile(opt.claim);
+  if (!af) die(`agent file for ${opt.claim} not found in ${ledgerDir}/agents/`);
+  const agent = readJSON(af);
+  const committed = Number(agent.epoch ?? 0);
+  if (committed !== Number(opt.epoch))
+    die(`EPOCH-MOVED — committed epoch is ${committed}, you expected ${opt.epoch}; another session already claimed ${opt.claim}. Stop.`, 4);
+  agent.epoch = committed + 1;
+  agent.status = "booting";
+  if (agent.beacon && typeof agent.beacon === "object") agent.beacon.phase = "booting";
+  writeJSON(af, agent);
+  return {
+    paths: [af], message: `ledger(${opt.claim}): claim epoch ${agent.epoch}`,
+    success: () => console.log(`CLAIMED epoch=${agent.epoch}`),   // rewrite .agent-session.md with this
+  };
+}
+
+// D3: fold the Traktor's run mirror into .ledger/run.json — single writer, label-fenced, with the
+// I1 CAS takeover as the ONLY way to adopt someone else's run (I4: any successor's first write).
+function mutRun() {
+  if (agentId !== "traktor") die("--run requires AGENT_ID=traktor (run.json has one writer)");
+  const name = process.env.RUN_FILE || ".traktor-run.local.json";
+  const src = path.isAbsolute(name) ? name : path.join(callerCwd, name);
+  if (!fs.existsSync(src)) die(`run mirror ${name} not found at ${src}`);
+  const mirror = readJSON(src);
+  const myLabel = mirror.traktor && mirror.traktor.session_label;
+  if (!myLabel) die("run mirror has no traktor.session_label");
+  const rj = path.join(ledgerDir, "run.json");
+  const committed = fs.existsSync(rj) ? readJSON(rj) : null;
+  const committedLabel = committed && committed.traktor && committed.traktor.session_label;
+  const out = { ...mirror, updated: nowISO(), traktor: { ...mirror.traktor } };
+  let message = `ledger(traktor): run fold (${myLabel})`;
+  if (committedLabel && committedLabel !== myLabel) {
+    if (!opt.takeover)
+      die(`run.json belongs to session '${committedLabel}' (you are '${myLabel}') — a live Traktor may exist. ` +
+          `Takeover: --run --takeover --predecessor '${committedLabel}' (I1; verify deadness first)`);
+    // I1 CAS, re-validated on the freshest committed state on every push re-run: the label must
+    // still be the predecessor we observed, and the predecessor must still look dead.
+    if (committedLabel !== opt.predecessor)
+      die(`takeover CAS failed — committed session_label is '${committedLabel}', not your --predecessor '${opt.predecessor}' (another successor won the race?)`);
+    const deadMin = Number(process.env.LEDGER_TRAKTOR_DEAD_MIN || 15);
+    const freshest = Math.max(
+      Date.parse((committed.traktor && committed.traktor.last_monitor_pass) || "") || 0,
+      Date.parse((committed.traktor && committed.traktor.takeover_at) || "") || 0,
+    );
+    if (!opt.force && freshest && Date.now() - freshest < deadMin * 60000)
+      die(`takeover refused — '${committedLabel}' showed activity ${Math.round((Date.now() - freshest) / 60000)}m ago ` +
+          `(< T_traktor_dead ${deadMin}m). It may be alive. --force only with explicit user confirmation.`);
+    out.traktor.predecessor = opt.predecessor;
+    out.traktor.takeover_at = nowISO();
+    message = `ledger(traktor): takeover from '${opt.predecessor}' (${myLabel})`;
+  } else if (committed && committed.traktor) {
+    // Normal fold: preserve takeover audit fields the mirror may not carry.
+    if (out.traktor.predecessor === undefined) out.traktor.predecessor = committed.traktor.predecessor ?? null;
+    if (out.traktor.takeover_at === undefined) out.traktor.takeover_at = committed.traktor.takeover_at ?? null;
+  }
+  writeJSON(rj, out);
+  return { paths: [rj], message, success: () => console.log(opt.takeover && committedLabel && committedLabel !== myLabel ? `TOOK-OVER from ${opt.predecessor}` : `RUN-FOLDED ${myLabel}`) };
+}
+
 function runMutation() {
   if (opt.mode === "beacon") return mutBeacon();
   if (opt.mode === "acquire") return mutAcquire();
@@ -705,6 +816,8 @@ function runMutation() {
   if (opt.mode === "reclaim") return mutReclaim();
   if (opt.mode === "send") return mutSend();
   if (opt.mode === "reply") return mutReply();
+  if (opt.mode === "claim") return mutClaim();
+  if (opt.mode === "run") return mutRun();
   die("unhandled mode: " + opt.mode);
 }
 
