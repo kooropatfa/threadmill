@@ -14,6 +14,35 @@ deterministic and corruption-safe even though every reader may see slightly-stal
 
 ---
 
+## Two tiers — where state lives
+
+The Ledger is two tiers, split by the cost of a write:
+
+**Beat tier — local, off-git, minute-grade.** Lives in `local_beats_dir` (`field.yml
+multi_agent.local_beats_dir`, default `/tmp/claude/ledger/<repo-slug>/`):
+
+- `<id>.jsonl` — append-only, one line per beat, written by the agent's OWN loop at step
+  boundaries targeting ≤60s (detached `while sleep` touchers stay forbidden — they mask hangs).
+  Line schema in `field-yml-schema.md` → Beat tier.
+- `traktor.jsonl` — the Traktor's own beats, appended on every wakeup/pass.
+- `inbox-<id>.md` — the Traktor→Peasant fast lane (see Messaging below).
+
+Ephemeral by design: it dies with the machine — a dead machine means everything on it is dead
+anyway. Durability lives in the git tier. Beat-tier content is **never committed**.
+
+**Git tier — `.ledger/` on the default branch, committable, transferable.** **Material transitions
+ONLY** — status changes, milestone done, blocked/unblocked, PR opened/merged, lock ops,
+resume-block changes, threads, escalations, `run.json` — plus a slow **safety fold every ≥10 min**
+(`multi_agent.safety_fold`) while working, keeping the cross-machine view ≤10 min stale.
+
+**This replaces the old "publish a beacon every ~60s" rule.** Field-proven: minute-cadence folds
+are default-branch spam — fatal where the Ledger rides an API that commits every write — and they
+buy nothing the beat tier doesn't provide cheaper. The liveness clocks re-base accordingly:
+same-machine = beat-file tail/mtime; cross-machine = branch commits + safety folds + material
+transitions (full clock semantics: `peasant-comms.md`).
+
+---
+
 ## What the Ledger is
 
 ```
@@ -21,6 +50,7 @@ deterministic and corruption-safe even though every reader may see slightly-stal
   .ledger/                                # lives on the default branch
     README.md                             # protocol summary, links to this skill
     checklist.md                          # roadmap progress (edits via ledger-write)
+    run.json                              # run metadata, single writer = the Traktor (see Run metadata)
     field-defaults.yml                    # optional: push/promote/notif defaults for all peasants
     agents/
       m1-<slug>.json                      # one file per agent, sole writer = that agent
@@ -47,6 +77,47 @@ directory. On detecting a `.agents-hub/` (and no `.ledger/`), the tooling warns 
 write-lock, so blobs and lock fences survive) — never migrates silently, and never mid-run unless the
 user explicitly confirms. Both directories present = a corrupted half-migration: stop and escalate to
 the user; never guess which one is live.
+
+---
+
+## Run metadata (run.json)
+
+**One Ledger = one run.** `.ledger/run.json` is the run's identity card on the default branch —
+**single writer: the Traktor.** Shape (schema-level field docs in `field-yml-schema.md` → run.json):
+
+```json
+{ "schema_version": 1, "run_id": "<date-slug>", "title": "…", "created": "…", "updated": "…",
+  "status": "running|winding-down|complete", "launch_mode": "auto|manual",
+  "remote": "origin", "base_branch": "main", "worktrees_root": "../<project>-worktrees",
+  "handoff": "docs/handoffs/<date>-<slug>.md", "plan_source": "<dir>",
+  "waves": { "current": 2, "total": 3, "members": {"1": ["m1"]}, "launched": {"m1": "<utc>"} },
+  "traktor": { "session_label": "…", "last_monitor_pass": "<utc>", "takeover_at": null, "predecessor": null } }
+```
+
+- **Lifecycle.** Created at wave 0, in the same ritual step that creates the run handoff. `updated`
+  and `traktor.last_monitor_pass` are folded on material transitions plus the `safety_fold` cadence —
+  NOT every minute (the minute-grade Traktor liveness clock is `traktor.jsonl` in the beat tier).
+  Deleted by the end-of-run ritual (below). `waves.members` is a **cache** — the agents' `depends_on`
+  DAG is the truth.
+- **Traktor deadness.** The Traktor is presumed dead when the committed `last_monitor_pass` (and
+  `takeover_at`) are older than **`T_traktor_dead`** (default 15m,
+  `field.yml multi_agent.timeouts.T_traktor_dead`). Cross-machine observers judge by `run.json`;
+  same-machine observers judge by `traktor.jsonl` tail age.
+- **Writing (`--run` mode).** `ledger-write.mjs --run` folds the local mirror
+  `.traktor-run.local.json` (env `RUN_FILE`) into `run.json`. Requires `AGENT_ID=traktor`; refuses
+  when the committed `traktor.session_label` is not yours — unless you are performing the CAS
+  takeover below.
+- **CAS takeover (`--run --takeover --predecessor <label>`).** A compare-and-swap: after the
+  helper's in-lock fetch+reset it DIES if the committed `session_label != <predecessor>` OR if the
+  committed `last_monitor_pass`/`takeover_at` is fresher than `T_traktor_dead` (override: `--force`
+  plus explicit user confirmation). Deadness is re-validated inside the write-lock, so two
+  concurrent resumers cannot both become Traktor.
+- **Takeover is the act of becoming Traktor, not a command feature.** ANY Traktor session adopting
+  an in-flight run — via `/traktor-resume`, the cold-boot "continue" path, or any other route —
+  performs this CAS write as its **FIRST git-Ledger write**. Command or no command, no exceptions.
+- **Reconstruction.** `run.json` absent but `agents/*.json` exist (a pre-run.json Ledger) → the
+  Traktor reconstructs it once from the newest handoff + the agent files, asking the user only for
+  `launch_mode`.
 
 ---
 
