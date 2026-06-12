@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// ledger-run.mjs — run a command, stamp its REAL exit code into the local beacon, refresh the
-// heartbeat, and exit with the same code. Never blocks on a TTY. Portable: macOS + Linux + Windows
-// (pure Node — no jq, no `timeout`, no bash).
+// ledger-run.mjs — run a command, stamp its REAL exit code into the local beacon AND the local beat
+// file, refresh the heartbeat, and exit with the same code. Never blocks on a TTY. Portable:
+// macOS + Linux + Windows (pure Node — no jq, no `timeout`, no bash).
 //
 //   Usage:  node ledger-run.mjs "<step label>" -- <command...>
 //
@@ -14,22 +14,51 @@
 //   - a wall-clock timer kills a never-terminating foreground command like `tail -f` / a dev server
 //     (C4) and a self-inflicted wedged tool (C11); the cap is BEACON_CMD_TIMEOUT seconds (default 900).
 //     For a legitimate long op, raise BEACON_CMD_TIMEOUT and set beacon.quiet_until + expected_done_by first.
+//   - the BEAT TIER (two-tier Ledger): one JSON line appended to <local_beats_dir>/<AGENT_ID>.jsonl
+//     at command start (exit null) and at close (real exit) — local, off-git, minute-grade liveness.
+//     The Traktor's watcher reads beats; nothing here touches the default branch.
 //
 // Env:
 //   BEACON_FILE        local beacon mirror   (default .agent-beacon.local.json)
 //   HEARTBEAT_FILE     liveness file         (default .agent-heartbeat)
 //   BEACON_CMD_TIMEOUT per-command cap in seconds (default 900)
+//   LEDGER_BEATS_DIR   local beats dir       (default /tmp/claude/ledger/<repo-basename>/)
+//   AGENT_ID           beat `id` field       (default "agent")
 //
 // Exit codes: the wrapped command's code; 124 on timeout; 2 on usage error.
 
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 const HB = process.env.HEARTBEAT_FILE || ".agent-heartbeat";
 const BEACON = process.env.BEACON_FILE || ".agent-beacon.local.json";
 const TIMEOUT_S = Number(process.env.BEACON_CMD_TIMEOUT || 900);
+const AGENT_ID = process.env.AGENT_ID || "agent";
 
 const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+
+// Beat tier: ephemeral by design — dies with the machine; durability lives in the git tier.
+function beatsDir() {
+  if (process.env.LEDGER_BEATS_DIR) return process.env.LEDGER_BEATS_DIR;
+  const top = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" });
+  const repo = path.basename(((top.stdout || "").trim()) || process.cwd());
+  const root = process.platform === "win32" ? path.join(os.tmpdir(), "claude") : "/tmp/claude";
+  return path.join(root, "ledger", repo);
+}
+function appendBeat(beacon, exitCode) {
+  try {
+    const dir = beatsDir();
+    fs.mkdirSync(dir, { recursive: true });
+    const line = {
+      ts: nowISO(), id: AGENT_ID, phase: beacon.phase ?? null, step: beacon.step ?? null,
+      last_cmd: beacon.last_cmd ?? null, last_exit_code: exitCode,
+      progress_counter: beacon.progress_counter || 0, attention: null,
+    };
+    fs.appendFileSync(path.join(dir, AGENT_ID + ".jsonl"), JSON.stringify(line) + "\n");
+  } catch { /* telemetry must never break the command */ }
+}
 
 function readBeacon() {
   try { return JSON.parse(fs.readFileSync(BEACON, "utf8")); } catch { return {}; }
@@ -56,7 +85,7 @@ const cmd = argv[sep + 1];
 const cmdArgs = argv.slice(sep + 2);
 const cmdStr = [cmd, ...cmdArgs].join(" ");
 
-// ---- step start: record step, clear exit code, capture the command ----
+// ---- step start: record step, clear exit code, capture the command, open the beat ----
 {
   const b = readBeacon();
   b.step = label;
@@ -66,6 +95,7 @@ const cmdStr = [cmd, ...cmdArgs].join(" ");
   b.last_tool = "Bash";
   writeBeacon(b);
   touchHeartbeat();
+  appendBeat(b, null);                       // start beat: exit not known yet
 }
 
 // ---- run: stdin ignored (kills C3), wall-clock bounded (kills C4/C11) ----
@@ -88,6 +118,7 @@ function finish(code) {
   b.last_heartbeat = nowISO();
   writeBeacon(b);
   touchHeartbeat();
+  appendBeat(b, exitCode);                   // close beat: the REAL exit code, wrapper-stamped
   process.exit(exitCode);
 }
 
