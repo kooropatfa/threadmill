@@ -115,6 +115,23 @@ nothing. This makes the whole design robust to the open question either way.
 
 ---
 
+## Reviving a fallen run (per mode)
+
+Machine restart, usage-limit logout, a killed terminal — sessions die; the run state doesn't. In BOTH
+modes: **diagnose first from the dead peasant's beat tail** (`<id>.jsonl` in `local_beats_dir` —
+last step, last_cmd, exit code, `attention`), build the successor **from commit state only** (the
+resume brief comes from the Ledger — see the `traktor-resume` skill), and **never wipe a worktree**:
+uncommitted work in it is salvage, not garbage.
+
+- **Auto:** `TaskStop` the old task handle FIRST (no zombie next to its replacement), then
+  re-dispatch the resume brief built from the Ledger into the *same* worktree/branch.
+- **Manual:** print one paste-block per dead peasant — `cd <worktree> && claude`, then type
+  `/traktor-resume` — the command rebuilds identity, epoch claim, and next step from the Ledger.
+
+Full runbook (agent classification, Traktor takeover, edge cases): the `traktor-resume` skill.
+
+---
+
 ## External launchers (paseo.sh, conductor.build, etc.)
 
 The Ledger is a coordination **protocol**, agnostic to how sessions are launched and surfaced. With an
