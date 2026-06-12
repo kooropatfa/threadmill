@@ -335,6 +335,8 @@ corruption-safe takeover (`ledger-protocol.md` → Lock recovery):
   "expires": "2026-06-05T14:30:00Z",
 
   "state": "held",
+  "suspect_since": null,
+  "suspect_by": null,
   "holder_branch": "m3/chat-api",
   "holder_last_commit": "abc1234",
   "holder_last_heartbeat": "2026-06-05T14:32:11Z",
@@ -349,16 +351,22 @@ corruption-safe takeover (`ledger-protocol.md` → Lock recovery):
 }
 ```
 
-- **`state`** — `held | suspect | taken_over | released` (the single source of truth for "may DDL
-  proceed"). Release and reclaim write a **`released` tombstone that preserves the (bumped) `fence`** —
-  the file is never deleted, so the fencing token stays monotonic across the resource's whole life and
-  a revived stale holder can never match a future acquire's fence. A fresh `--acquire-lock` reads the
-  tombstone's fence and bumps it again.
+- **`state`** — `held | suspect | released` (the single source of truth for "may DDL proceed"; a
+  takeover ends in `released`, not a fourth state). Release and reclaim write a **`released`
+  tombstone that preserves the (bumped) `fence`** — the file is never deleted, so the fencing token
+  stays monotonic across the resource's whole life and a revived stale holder can never match a
+  future acquire's fence. A fresh `--acquire-lock` reads the tombstone's fence and bumps it again.
+- **`suspect_since` / `suspect_by`** — stamped by `--suspect-lock <name>` (allowed for ANY agent;
+  requires the lock `held` and the holder not yourself; idempotent). They gate the reclaim:
+  `--reclaim-lock` (Traktor-only) refuses unless `state == suspect` AND `now − suspect_since ≥
+  multi_agent.lock_takeover_grace`.
+- **`expires`** — **REQUIRED, never null**: `acquired + multi_agent.lock_ttl` (30m default;
+  `--ttl` / `LEDGER_LOCK_TTL_MIN` to tune). The backstop only — liveness does the real detection.
+  TTL expired AND no live Traktor → run `/traktor-resume`; a claimant never seizes the lock itself.
 - **`holder_branch` / `holder_last_commit`** — let an observer cross-check liveness via `git log -1 holder_branch` (the most-trusted liveness signal).
-- **`holder_last_heartbeat`** — copy of the holder's liveness clock, refreshed while it holds the lock, so a claimant doesn't have to open the holder's whole agent file.
+- **`holder_last_heartbeat`** — copy of the holder's liveness clock, refreshed on every git fold while held (`--beacon` updates held locks in the same commit), so a claimant doesn't have to open the holder's whole agent file.
 - **`holder_beacon`** — snapshot of the holder's beacon (`phase`/`step`/`expected_done_by`); what distinguishes "a migration legitimately taking a while" from "hung."
-- **`fence`** — monotonically increasing **fencing token**, bumped on every acquire AND every takeover. The corruption-safety keystone: a revived holder re-reads the lock and compares the live `fence` against the value it recorded locally (in `.agent-session.md`) at acquire time before any DDL; a mismatch means it lost the lock and must abort.
-- **`taken_over_*`** — audit fields written only on a takeover, mirroring the `human-escalations/` entry.
-
-`expires` defaults to `acquired + multi_agent.lock_ttl` (30m), used only as the orchestrator-down
-backstop. `lock_takeover_grace` (5m) gates the liveness-based takeover. Both are tunable in `field.yml`.
+- **`fence`** — monotonically increasing **fencing token**, bumped on every acquire AND every takeover. The corruption-safety keystone: a revived holder re-checks before any DDL — `--check-lock <name> --fence <n>` compares the live `fence` against the value it recorded (in `.agent-session.md`, or `resume.locks_held` when that file is gone) at acquire time; `LOST` (exit 3) means it lost the lock and must abort.
+- **`taken_over_*` / `takeover_*`** — audit fields written only on a takeover
+  (`taken_over_from/by`, `takeover_reason`, `takeover_observer`, `takeover_at`), mirroring the
+  `human-escalations/` entry.
