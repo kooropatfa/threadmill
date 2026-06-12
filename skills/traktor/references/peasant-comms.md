@@ -192,36 +192,96 @@ tick; D = beats dead (or task handle dead in Auto).
 
 ---
 
-## The Traktor's monitor cadence (~60s) + the status table
+## The Traktor's monitor — event-driven first, the table on EVERY wakeup
 
-While the run has live peasants, monitoring is the Traktor's **default activity, on a ~60-second
-cadence** (`ScheduleWakeup` ≈ 60s, matching `status_cadence`) — not something it does "when it wakes
-up anyway." Each pass: `git fetch <remote> <base>`, fast-forward `_ledger`, read every `agents/*.json`,
-run the decision tree below, **then render the status table** to the user. Only a more urgent
-supervisory task in flight (an active deadlock break, a lock takeover, a wave launch, answering the
-user, relaying an escalation) defers a pass — finish it and resume the cadence; never let the gap
-stretch past a few minutes, and never sit idle without the cadence armed.
+While the run has live peasants, monitoring is the Traktor's **default activity** — not something it
+does "when it wakes up anyway." Two wake sources, in this order of preference:
 
-### The status table (rendered every pass)
+**1. Event-driven (FIRST choice): a file watcher over `local_beats_dir`.** Arm the harness
+file-watch facility (e.g. `Monitor`) on the beats directory. Wake conditions: any appended beat
+with `attention != null` (a peasant raising its hand — including `TRAKTOR-STALE`), beat staleness
+(an agent past its expected cadence band), a new `human-escalations/` entry, an inbox change. The
+Traktor is awake **≤60s after the triggering change**, at zero polling cost.
 
-One row per peasant, straight from the freshly-fetched Ledger — the user must see at a glance what
-everyone is doing *right now*:
+**2. Time-based (FALLBACK): periodic wakeups ≈ 60s** — only where the harness allows free timed
+wakeups. **Named caveat: some harnesses reserve `ScheduleWakeup` for `/loop`**, making a 60-second
+timer monitor impossible there — exactly why the watcher is first choice. The Phase-0 tooling
+preflight establishes which mode this run gets; never discover it mid-run.
+
+Every wakeup, whatever woke it:
+
+1. **Append one line to `traktor.jsonl`** in `local_beats_dir` — the Traktor's own beat. Peasants
+   judge Traktor liveness from its age (staleness protocol below).
+2. `git fetch <remote> <base>` + fast-forward `_ledger` — at a **≥60s floor**, never tighter
+   (cross-machine state only moves at fold cadence anyway).
+3. Read every `agents/*.json` + every beat tail; run the decision tree below.
+4. **Render the status table — every wakeup, no exceptions.** It is produced by
+   `bin/ledger-table.mjs`, not model work, so there is no cost argument for skipping it; the old
+   "print on change + at least every ~5 passes" rule is dead. The user must never wonder whether
+   the picture is current.
+
+Only a more urgent supervisory task in flight (an active deadlock break, a lock takeover, a wave
+launch, answering the user, relaying an escalation) defers a pass — finish it and resume; never sit
+idle with neither watcher nor fallback armed. `run.json`'s `traktor.last_monitor_pass` is folded at
+material transitions + the safety-fold cadence, NOT per wakeup — minute-grade Traktor liveness
+lives in `traktor.jsonl`.
+
+### Status table v2 (rendered by `bin/ledger-table.mjs`)
+
+Run header line first:
 
 ```
-| id | status     | phase        | step (≤60 chars)                      | beat | commit | exit | blocked_on   |
-|----|------------|--------------|---------------------------------------|------|--------|------|--------------|
-| m1 | done ✅    | done         | PR #42 merged                          | 0:40 | 12m    | 0    | —            |
-| m3 | working    | implementing | failing test for event subscription    | 0:25 | 1m     | 0    | —            |
-|    |            |              | └ subagents: 2/3 done, slowest s2      |      |        |      |              |
-| m4 | blocked ⏳ | blocked      | needs event shape from m3              | 0:55 | 14m    | 0    | thread → m3  |
+run <run_id> · wave 2/3 · mode auto · pass <utc> · ledger @ <sha>
 ```
 
-`beat` = age of the last published heartbeat/fold; `commit` = age of `git log -1 <branch>`; `exit` =
-`last_exit_code`. A row that trips a decision-tree rule gets the verdict appended (e.g. `← R3 nudged:
-npm test exited 1`). A parent in `phase: subagents` shows its rollup as an indented one-liner. Print
-the table whenever anything changed since the last one, and at least every ~5 passes even when
-unchanged — the user should never wonder whether the picture is current. (The table is regenerated
-from the Ledger each time; it is NOT copied into the run handoff — `handoffs.md`.)
+Then one row per peasant + an indented step line under it:
+
+```
+| dot | id | task (≤32)       | pr/ms | status     | help | eta ms/step | beat | commit | wt   | diff | exit | attn | blocked_on             |
+|-----|----|------------------|-------|------------|------|-------------|------|--------|------|------|------|------|------------------------|
+| 🟢  | m3 | event-subscript… | #41/2 | working    |      | 16:00/15:10 | 0:25 | 1m     | 312M | 41   | 0    | —    | —                      |
+|     |    |   step: failing test for event subscription (since 14:02Z) · subagents: 2/3 done, slowest s2                                |
+| 🟢  | m4 | status-table-v2  | —/1   | blocked ⏳ | [!]  | 15:30/—     | 0:55 | 14m    | 298M | 0    | 0    | —    | thread → m3            |
+| 🔴  | m5 | ledger-tools     | #43/3 | working    |      | 16:30/—     | 12m  | 18m    | 301M | 116  | 1    | —    | dead → /traktor-resume |
+```
+
+Column sources — everything is derivable by `ledger-table.mjs` from the beat files + git + the git
+tier; no model work to render:
+
+| column | source |
+|---|---|
+| `dot` | decision-tree verdict class (derivation below) |
+| `id` | `agents/<id>.json` |
+| `task` | milestone title, truncated ≤32 chars |
+| `pr/ms` | `resume.pr.number` / current milestone. PR fallback: `gh pr list --head <branch>` → shown as `#42?` + nudge the peasant to publish `resume.pr`; the fallback runs at most every ~5 renders and is cached |
+| `status` | the git-tier `status` field |
+| `help` | `[!]` when `status ∈ {waiting_for_human, broadcasting_help}` OR `blocked_on != null` OR an open escalation names the agent |
+| `eta ms/step` | `resume.milestone_eta` / `beacon.expected_done_by` |
+| `beat` | beat-tail age (`<id>.jsonl` last line ts / mtime); cross-machine rows show `—` — judge by `commit` |
+| `commit` | age of `git log -1 <branch>` |
+| `wt` | worktree size (`du -s`) — runaway growth flags build artifacts / loops |
+| `diff` | uncommitted diff lines in the worktree — large `diff` + old `commit` = salvage risk |
+| `exit` | `last_exit_code` from the beat tail |
+| `attn` | the beat `attention` reason, or `—` |
+| `blocked_on` | git-tier `blocked_on`; dead rows show `dead → /traktor-resume` |
+
+Reach lives in the **legend**, not a column — the run's mode/remote is global, identical on every
+row. The step line carries `step: <step from the beat tail> (since <ts>)`; a parent in
+`phase: subagents` appends its rollup one-liner there (section below).
+
+**Alive-dot = decision-tree verdict class.** Display only — the R0–R10 tree below is the logic; the
+dot never changes it:
+
+- 🔴 RED — R0/R4/R9: presumed dead or confirmed hung.
+- 🟡 YELLOW — R3 or R8 tripped, ETA overshoot (`resume.milestone_eta`/`expected_done_by` in the
+  past), or beat age in `(2×status_cadence, T_liveness]` — a display-only suspicion band; it does
+  NOT move the death threshold.
+- 🟢 GREEN — everything else. **Blocked-but-alive = GREEN + `[!]`**, never yellow: a healthy block
+  is the system working, and `[!]` already routes the attention.
+- A row that trips a rule still gets the verdict appended (e.g. `← R3 nudged: npm test exited 1`).
+
+The table is regenerated each time; it is NOT copied into the run handoff (`handoffs.md`).
+`/traktor-report` renders the identical table on demand from any session.
 
 ## The Traktor's "peasant is silent" decision tree
 
