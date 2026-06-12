@@ -309,19 +309,29 @@ poll the user; record the resolution in the file even if the answer comes via ch
 
 ## Writing to the Ledger — `bin/ledger-write.mjs`
 
-All Ledger writes go through this helper (run it with `node bin/ledger-write.mjs …`; it ships as a portable
-Node script so it works on macOS, Linux, and Windows). The only race in the design is two agents
-pushing to the default branch at the same millisecond; the helper closes it. It: acquires a **cross-OS
+All Ledger writes go through this helper (run it with `node ~/.claude/skills/traktor/bin/ledger-write.mjs …`
+— the skill install path, never assumed in the project repo; it ships as a portable Node script so
+it works on macOS, Linux, and Windows). The only race in the design is two agents pushing to the
+default branch at the same millisecond; the helper closes it. It: acquires a **cross-OS
 write-lock** (an atomic `mkdir` of `.ledger/.write-lock`, with a stale-lock TTL and exit/signal
 cleanup so a failure mid-section can't orphan it — no `flock` dependency); `git fetch <remote> <base>
 && git reset --hard <remote>/<base>` in `_ledger` (so `_ledger` is always exactly the default branch); runs
 your edits; `git add` only the paths you touched (never `-A`); commits with the Claude co-author
-trailer; pushes, and on a non-fast-forward `fetch && rebase && push` with up to 5 backoff retries;
-releases the lock. Reading in `_ledger` directly is fine; **all writing must go through the helper.** Modes:
+trailer; pushes. **Push-retry preserves validation:** on a non-fast-forward push of a JSON mutation
+(`--run`, the lock modes, a `--send --block` agent-file edit) the helper resets `_ledger` to the
+fresh remote and **re-runs the mutation plus its validation** — never rebase-replays a stale
+mutation onto new state; plain content merges (`--stage`, `--beacon`) may `fetch && rebase && push`.
+Up to 5 backoff retries either way; then it releases the lock. Reading in `_ledger` directly is
+fine; **all writing must go through the helper.** Modes:
 `--stage "<p1,p2>" --edit-cmd "<shell>" --message "<msg>"` (general — `<shell>` runs in `_ledger` and
-mutates the named paths), `--beacon` (fold the local `.agent-beacon.local.json` into your
-`agents/<id>.json`), `--acquire-lock <name> --reason <text>`, `--release-lock <name>`,
-`--reclaim-lock <name> --dead-holder <id>` (Traktor-only takeover, see Lock recovery below). The
+mutates the named paths); `--beacon` (fold the local `.agent-beacon.local.json` +
+`.agent-resume.local.json` into your `agents/<id>.json`; enforces the epoch fence, refreshes holder
+fields of locks you hold in the same commit); `--run [--takeover --predecessor <label>] [--force]`
+(Traktor-only: fold `.traktor-run.local.json` into `run.json`, see Run metadata above);
+`--send`/`--reply`/`--inbox` (see Messaging above); `--acquire-lock <name> --reason <text>
+[--ttl <min>]`, `--release-lock <name>`, `--suspect-lock <name>`,
+`--check-lock <name> [--fence <n>]` (read-only), `--reclaim-lock <name> --dead-holder <id>
+[--grace <s>] [--force]` (Traktor-only takeover, see Lock recovery below); `--migrate-legacy`. The
 real implementation is in `bin/ledger-write.mjs`.
 
 ---
@@ -332,17 +342,22 @@ When the project uses ONE shared database (or any globally-serialized resource),
 
 1. **Acquire** before any DDL: `node bin/ledger-write.mjs --acquire-lock migration --reason "m3 adds <table>"`.
    This writes `locks/migration.lock.json` (schema in `field-yml-schema.md`) with you as `holder`,
-   `state: held`, a fresh `fence` (returned to you — **record it locally in `.agent-session.md`**),
-   `expires = acquired + lock_ttl`, and your `holder_branch`/`holder_last_commit`/`holder_last_heartbeat`/
-   `holder_beacon`. Already held → the helper returns the current holder; you open a thread asking ETA
-   or work on something that doesn't touch migrations. While you hold it, refresh
-   `holder_last_heartbeat`/`holder_beacon` at your normal beacon cadence.
+   `state: held`, a fresh `fence` (returned to you — **record it locally in `.agent-session.md`
+   AND in `resume.locks_held`**, the fence source when the session file is gone),
+   `expires = acquired + lock_ttl` (REQUIRED, never null; `--ttl`/`LEDGER_LOCK_TTL_MIN` to tune),
+   and your `holder_branch`/`holder_last_commit`/`holder_last_heartbeat`/`holder_beacon`. Already
+   held → the helper prints the current holder plus a ready-made `--send <holder> --topic lock-eta`
+   one-liner; ask for the ETA or work on something that doesn't touch migrations. While you hold
+   it, your git folds refresh `holder_last_heartbeat`/`holder_beacon` automatically (`--beacon`
+   updates held locks in the same commit).
 2. **Write + apply** the migration locally; commit the migration file on YOUR branch (not in the Ledger).
-3. **Before the irreversible step (DDL / `--release-lock`): re-check the fence.** Re-read the live lock;
-   if `fence != <your recorded fence>` OR `holder != you` OR `state != held` → **you lost the lock**
-   (it was taken over while you were unresponsive). Do NOT run DDL; roll back any local-only DDL;
-   open a `human-escalations/` "I lost the migration lock (fence X→Y); migration <id> may be
-   half-applied — needs reconciliation." Otherwise proceed.
+3. **Before the irreversible step (DDL / `--release-lock`): re-check the fence** with
+   `node ~/.claude/skills/traktor/bin/ledger-write.mjs --check-lock migration --fence <your recorded fence>`
+   (read-only, lock-free; exit 0 `HELD-BY-YOU` / exit 3 `LOST`). `LOST` — live `fence` moved,
+   `holder != you`, or `state != held` — means **you lost the lock** (it was taken over while you
+   were unresponsive). Do NOT run DDL; roll back any local-only DDL; open a `human-escalations/`
+   "I lost the migration lock (fence X→Y); migration <id> may be half-applied — needs
+   reconciliation." Exit 0 → proceed.
 4. **Broadcast** "schema moved" (`threads/<ts>-<you>-asks-broadcast-migration-applied.md`) so others
    pull the latest schema before their next session.
 5. **Release immediately** after apply + broadcast: `node bin/ledger-write.mjs --release-lock migration`.
@@ -460,8 +475,10 @@ reproducible across Traktor restarts.
 
 ## Lock recovery after a holder dies (4b)
 
-Today's weak rule ("1h TTL, next agent claims after expiry") is replaced by liveness-based takeover
-with a fencing token. TTL becomes only a backstop for "even the Traktor is gone."
+Liveness-based takeover with a fencing token. Lock state is a three-value enum —
+**`state ∈ {held, suspect, released}`** (a takeover ends in a `released` tombstone, not a fourth
+state). The TTL is only a backstop, and even then nobody seizes a lock directly: "TTL expired AND
+no live Traktor" routes through `/traktor-resume` (below).
 
 ### Detect — who, and what proves death (not slowness)
 
@@ -484,22 +501,26 @@ missed (~10 min) not covered by `quiet_until`; (2) commit-clock — `git log -1 
 movement in the window; (3) beacon — `phase`/`step` frozen AND `expected_done_by` absent-or-passed. A
 holder doing a legitimately long migration that **announced** its ETA (`expected_done_by`/`quiet_until`)
 is NOT declared dead until that time — the "a migration can take a while" guard. All three agree →
-`state: suspect`; takeover additionally requires the **grace deadline** (`lock_takeover_grace`,
-default 5m) to pass since `suspect` was first recorded.
+mark `state: suspect`; takeover additionally requires the **grace gate** — `now − suspect_since ≥
+lock_takeover_grace` (default 5m / 300s).
 
-Both detect; **only the Traktor acts.** A claimant that probes SUSPECT/DEAD: marks `state: suspect`
-(idempotent — re-validates the holder still looks dead inside the write-lock), notifies the Traktor
-(thread `addressed_to: traktor` or a `human-escalations`-style note), and goes to work on something
-else. It does NOT seize the lock (the one exception is the TTL backstop below).
+Both detect; **only the Traktor acts.** A claimant that probes SUSPECT/DEAD runs
+`--suspect-lock <name>` (allowed for ANY agent; requires the lock `held` and the holder not
+yourself; sets `state: suspect` + `suspect_since`/`suspect_by`; idempotent — re-validates the
+holder still looks dead inside the write-lock), notifies the Traktor (thread
+`addressed_to: traktor` or a `human-escalations`-style note), and goes to work on something else.
+It NEVER seizes the lock itself.
 
 ### Safe takeover (Traktor-only, one atomic ledger-write)
 
 `node bin/ledger-write.mjs --reclaim-lock <name> --dead-holder <id>` does the following, after the helper
 acquires the write-lock and resets `_ledger` to fresh `<remote>/<base>`:
 
-1. **Re-probe on the freshest state.** Holder revived (heartbeat moved / branch committed / beacon
-   advanced) or already released → ABORT, restore `state: held` (or leave released), commit a
-   "false alarm, holder alive" note.
+1. **Gate, then re-probe on the freshest state.** The reclaim REFUSES unless `state == suspect`
+   AND `now − suspect_since ≥ lock_takeover_grace` (`--grace <s>` to tune, `--force` to override
+   with explicit user confirmation). Holder revived (heartbeat moved / branch committed / beacon
+   advanced) or already released → ABORT, restore `state: held` (or leave released) in its own
+   commit — a "false alarm, holder alive" note.
 2. Still dead → rewrite the lock to a **`released` tombstone that preserves a bumped `fence`** (do NOT
    delete the file — deleting would reset the fence and let a revived stale holder match a future
    acquire's fence; monotonicity of the token must hold across the resource's whole life): set
@@ -512,15 +533,16 @@ acquires the write-lock and resets `_ledger` to fresh `<remote>/<base>`:
 4. `PushNotification` to the user — a holder dying mid-migration may have left a half-applied schema.
 
 Doing the re-probe-and-rewrite inside the one write-lock prevents the revive-mid-reclaim race. Two
-observers can't both take over: the second's edit-script re-reads fresh state, sees a higher `fence` /
-`state: taken_over`, and aborts.
+observers can't both take over: the second's edit-script re-reads fresh state, sees a higher `fence`
+on a `released` tombstone, and aborts.
 
 ### TTL × liveness × revival
 
-- **Liveness is the real signal** (~10–15 min); **TTL (30m) is the backstop** for when even the
-  Traktor is gone — after `expires`, a claimant MAY take over itself using the **same** re-validate +
-  fence-bump procedure (the only case a peasant acts irreversibly on a lock; safe because fence +
-  re-validation protect it).
+- **Liveness is the real signal** (~10–15 min); **TTL (30m) is the backstop.** `expires` is
+  REQUIRED on every lock (`acquired + lock_ttl`). **TTL expired AND no live Traktor → run
+  `/traktor-resume`** — it revives or replaces the Traktor, which then reclaims through the same
+  suspect → grace → fence-bump path. A claimant never takes a lock over itself: self-takeover was
+  the one un-audited irreversible write in the system, and it is gone.
 - **Revival safety = fencing (keystone).** Step 3 of "Migration lock" above is mandatory: immediately
   before any DDL or `--release-lock`, the holder compares the live `fence` against the value it
   recorded at acquire time. Mismatch (or `holder != me` / `state != held`) → it lost the lock → no
