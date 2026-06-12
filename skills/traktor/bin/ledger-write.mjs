@@ -28,6 +28,19 @@
 //                     triggers a false-alarm restore instead (state back to held, own commit)
 //   --check-lock <name> [--fence <n>]         read-only via `git show` (no write-lock, no worktree):
 //                     with --fence, exit 0 `HELD-BY-YOU` iff you hold it at that fence, else exit 3 `LOST`
+//   --send <to> --topic <kebab 1-4 words> --message "<text>"|- [--block] [--on-behalf-of user]
+//                     open a durable git thread (append when you already have an open one on the
+//                     topic). <to> = an agent id, `traktor`, or `broadcast` — `user` is a SENDER
+//                     (AGENT_ID=user), never an addressee; the user's lane back is escalations + the
+//                     table. --block additionally sets your status/blocked_on/blocked_since in the
+//                     SAME commit; it dies while you hold any lock (never block holding a lock) and
+//                     for senders without an agent file (user, traktor).
+//   --reply <thread-id> --message "<text>"|- [--resolve | --redirect <id> | --reopen]
+//                     append to a thread you may write to (opener, addressee, redirected_to,
+//                     broadcast self-claim, or traktor). Opener + --resolve also clears its own
+//                     open_threads/blocked_on/blocked_since in the same commit.
+//   --inbox [<id>] [--json]   read-only via `git show` (no write-lock, no worktree): open threads
+//                     addressed to <id> (+ redirected), open broadcasts, own threads waiting >10m
 //   --migrate-legacy  one-time rename of a legacy .agents-hub/ to .ledger/ (idempotent; git mv, so
 //                     blobs — and with them lock fences — survive), plus a literal-substring sweep
 //                     of .agents-hub/ -> .ledger/ inside the Ledger's own text files
@@ -79,9 +92,20 @@ for (let i = 0; i < a.length; i++) {
   else if (k === "--grace") opt.grace = a[++i];
   else if (k === "--fence") opt.fence = a[++i];
   else if (k === "--force") opt.force = true;
+  else if (k === "--send") { opt.mode = "send"; opt.to = a[++i]; }
+  else if (k === "--reply") { opt.mode = "reply"; opt.thread = a[++i]; }
+  else if (k === "--inbox") { opt.mode = "inbox"; if (a[i + 1] && !a[i + 1].startsWith("--")) opt.inboxId = a[++i]; }
+  else if (k === "--topic") opt.topic = a[++i];
+  else if (k === "--block") opt.block = true;
+  else if (k === "--on-behalf-of") opt.onBehalfOf = a[++i];
+  else if (k === "--resolve") opt.resolve = true;
+  else if (k === "--redirect") opt.redirect = a[++i];
+  else if (k === "--reopen") opt.reopen = true;
+  else if (k === "--json") opt.json = true;
   else die("unknown arg: " + k);
 }
-if (!opt.mode) die("no mode (--stage/--beacon/--acquire-lock/--release-lock/--suspect-lock/--reclaim-lock/--check-lock/--migrate-legacy)");
+if (!opt.mode) die("no mode (--stage/--beacon/--acquire-lock/--release-lock/--suspect-lock/--reclaim-lock/--check-lock/--send/--reply/--inbox/--migrate-legacy)");
+if (opt.message === "-") opt.message = fs.readFileSync(0, "utf8").replace(/\s+$/, "");  // stdin body, read once (re-runs can't re-read)
 
 // ---- resolve remote / base / _ledger worktree ----
 const callerCwd = process.cwd();
@@ -97,7 +121,72 @@ if (!base) {
 }
 if (!base) die("cannot determine default branch (set LEDGER_BASE)");
 
-const agentId = process.env.AGENT_ID || "";
+// Sender identity: AGENT_ID, falling back to the `agent-id:` line of ./.agent-session.md.
+function resolveSelfId() {
+  if (process.env.AGENT_ID) return process.env.AGENT_ID;
+  try {
+    const m = fs.readFileSync(path.join(callerCwd, ".agent-session.md"), "utf8").match(/^agent-id:\s*(\S+)/m);
+    if (m) return m[1];
+  } catch { /* no session file */ }
+  return "";
+}
+const agentId = resolveSelfId();
+
+// ---- thread helpers (shared by --send/--reply/--inbox and the post-fold INBOX summary) ----
+function parseThread(text) {
+  const fm = {};
+  const m = text.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  if (m) {
+    for (const line of m[1].split(/\r?\n/)) {
+      const kv = line.match(/^([A-Za-z_]\w*):\s*(.*)$/);
+      if (kv) fm[kv[1]] = kv[2].trim();
+    }
+  }
+  let lastAuthor = null, lastAt = null;
+  const heads = [...text.matchAll(/^## (\S+) @ (\S+)/gm)];
+  if (heads.length) { lastAuthor = heads[heads.length - 1][1]; lastAt = heads[heads.length - 1][2]; }
+  return { fm, lastAuthor, lastAt };
+}
+
+const relAge = (iso) => {
+  const t = Date.parse(iso || "");
+  if (!Number.isFinite(t)) return "?";
+  const s = Math.max(0, Math.floor((Date.now() - t) / 1000));
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h`;
+  return `${Math.floor(s / 86400)}d`;
+};
+
+// Scan the inbox of <id> from thread files provided by (listFiles, readFile) — works against the
+// local _ledger checkout and against `git show` alike. WAIT = my own open thread where the last
+// word is still mine and nothing moved for >10 min (the escalation-ladder reminder).
+function scanInbox(id, listFiles, readFile) {
+  const rows = [];
+  let nOpen = 0, nBcast = 0, nWait = 0;
+  for (const f of listFiles()) {
+    if (!f.endsWith(".md")) continue;
+    let text;
+    try { text = readFile(f); } catch { continue; }
+    const { fm, lastAuthor } = parseThread(text);
+    if (fm.status !== "open") continue;
+    const tid = fm.id || f.replace(/\.md$/, "");
+    if (fm.addressed_to === id || fm.redirected_to === id) {
+      nOpen++;
+      rows.push({ kind: "OPEN", id: tid, from: fm.opened_by, updated: fm.updated });
+    } else if (fm.addressed_to === "broadcast" && fm.opened_by !== id) {
+      nBcast++;
+      rows.push({ kind: "BCAST", id: tid, from: fm.opened_by, updated: fm.updated });
+    } else if (fm.opened_by === id && lastAuthor === id && Date.now() - Date.parse(fm.updated || "") > 600000) {
+      nWait++;
+      rows.push({ kind: "WAIT", id: tid, to: fm.addressed_to, updated: fm.updated });
+    }
+  }
+  rows.sort((x, y) => Date.parse(y.updated || 0) - Date.parse(x.updated || 0));
+  const summary = (nOpen + nBcast + nWait) === 0 ? "INBOX EMPTY"
+    : `INBOX: ${nOpen} open addressed to you, ${nBcast} broadcast, ${nWait} of yours awaiting reply >10m`;
+  return { rows, summary };
+}
 
 // ---- read-only modes: served from `git show <remote>/<base>:…` in the CALLER's repo ----
 // No write-lock, no _ledger worktree needed — safe from any session, cannot clobber a writer.
@@ -108,6 +197,32 @@ function refLedgerDirName(ref) {
   if (names.includes(".ledger")) return ".ledger";
   if (names.includes(".agents-hub")) return ".agents-hub";
   return null;
+}
+
+if (opt.mode === "inbox") {
+  const id = opt.inboxId || agentId;
+  if (!id) die("--inbox needs an id (argument, AGENT_ID, or .agent-session.md)");
+  git(["fetch", remote, base], callerCwd);
+  const ref = `${remote}/${base}`;
+  const dirName = refLedgerDirName(ref);
+  if (!dirName) die(`no .ledger/ on ${ref}`);
+  const ls = git(["ls-tree", "--name-only", `${ref}:${dirName}/threads`], callerCwd);
+  const files = ls.code === 0 ? ls.out.split("\n").filter(Boolean) : [];
+  const { rows, summary } = scanInbox(id, () => files, (f) => {
+    const r = git(["show", `${ref}:${dirName}/threads/${f}`], callerCwd);
+    if (r.code !== 0) throw new Error("unreadable");
+    return r.out;
+  });
+  if (opt.json) {
+    console.log(JSON.stringify(rows, null, 2));
+  } else {
+    for (const r of rows) {
+      if (r.kind === "WAIT") console.log(`WAIT  ${r.id}  to=${r.to}  updated=${relAge(r.updated)}  (yours, no reply >10m — re-broadcast or escalate?)`);
+      else console.log(`${r.kind.padEnd(5)} ${r.id}  from=${r.from}  updated=${relAge(r.updated)}`);
+    }
+    console.log(summary);
+  }
+  process.exit(0);
 }
 
 if (opt.mode === "check") {
@@ -298,7 +413,20 @@ function mutBeacon() {
     writeJSON(lf, lock);
     paths.push(lf);
   }
-  return { paths, message: opt.message || `ledger(${agentId}): beacon update` };
+  return {
+    paths, message: opt.message || `ledger(${agentId}): beacon update`,
+    // The fold IS the triage cadence: after every successful fold, print the machine-made INBOX
+    // summary so the agent cannot miss a waiting thread.
+    success: () => console.log(localInboxSummary(agentId)),
+  };
+}
+
+function localInboxSummary(id) {
+  const tdir = path.join(ledgerDir, "threads");
+  const { summary } = scanInbox(id,
+    () => (fs.existsSync(tdir) ? fs.readdirSync(tdir) : []),
+    (f) => fs.readFileSync(path.join(tdir, f), "utf8"));
+  return summary;
 }
 
 function mutAcquire() {
@@ -423,12 +551,160 @@ function mutReclaim() {
   };
 }
 
+// ---- messaging (durable git threads, D7) ----
+const threadsDir = () => path.join(ledgerDir, "threads");
+const fmtTs = (d) => {
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}-${p(d.getUTCHours())}${p(d.getUTCMinutes())}`;
+};
+
+function setFmField(text, key, value) {
+  const fmMatch = text.match(/^---\r?\n[\s\S]*?\r?\n---/);
+  if (!fmMatch) die("thread file has no frontmatter");
+  let fm = fmMatch[0];
+  const re = new RegExp(`^${key}:.*$`, "m");
+  fm = re.test(fm) ? fm.replace(re, `${key}: ${value}`) : fm.replace(/\r?\n---$/, `\n${key}: ${value}\n---`);
+  return text.slice(0, fmMatch.index) + fm + text.slice(fmMatch.index + fmMatch[0].length);
+}
+function appendSection(text, author, body) {
+  if (!text.endsWith("\n")) text += "\n";
+  return text + `\n## ${author} @ ${nowISO()}\n\n${body}\n`;
+}
+function holdsAnyLock(id) {
+  for (const lf of listLocks()) {
+    try {
+      const lock = readJSON(lf);
+      if (lock.holder === id && (lock.state === "held" || lock.state === "suspect"))
+        return path.basename(lf).replace(/\.lock\.json$/, "");
+    } catch { /* unreadable lock — ignore */ }
+  }
+  return null;
+}
+// Same-commit block bundle: status + blocked_on + blocked_since can never drift apart (and a
+// blocked sender holding a lock is refused — "never block on a thread while holding a lock").
+function applyBlockBundle(from, tid, to, paths) {
+  const af = agentFile(from);
+  if (!af) die(`--block needs your agent file — senders without one (user, traktor) cannot block`);
+  const held = holdsAnyLock(from);
+  if (held) die(`--block refused — you hold lock '${held}'; never block on a thread while holding a lock (release it first)`);
+  const agent = readJSON(af);
+  agent.status = to === "broadcast" ? "broadcasting_help" : "waiting_for_agent";
+  agent.blocked_on = { type: "agent", ref: tid };
+  agent.blocked_since = nowISO();
+  writeJSON(af, agent);
+  if (!paths.includes(af)) paths.push(af);
+}
+
+function mutSend() {
+  const from = agentId;
+  if (!from) die("--send needs a sender — set AGENT_ID or run from a worktree with .agent-session.md");
+  const to = opt.to;
+  if (!to) die("--send needs an addressee");
+  if (to === "user") die("'user' is a sender, not an addressee — reach the user via human-escalations/ and the status table");
+  if (to !== "broadcast" && to !== "traktor" && !agentFile(to)) die(`unknown addressee '${to}' — no agents/${to}-*.json (use an agent id, 'traktor', or 'broadcast')`);
+  if (!opt.topic) die("--send needs --topic");
+  if (!/^[a-z0-9]+(-[a-z0-9]+){0,3}$/.test(opt.topic)) die(`--topic must be 1-4 kebab words (got '${opt.topic}')`);
+  if (!opt.message) die("--send needs --message (use '-' for stdin)");
+  if (opt.onBehalfOf && (opt.onBehalfOf !== "user" || from !== "traktor"))
+    die("--on-behalf-of user is Traktor-relay provenance only (sender must be traktor)");
+  fs.mkdirSync(threadsDir(), { recursive: true });
+  const paths = [];
+  let tid, message;
+  // An open thread of yours on this topic to the same addressee → append, don't fork the discussion.
+  const existing = fs.readdirSync(threadsDir())
+    .filter((f) => f.endsWith(`-${from}-asks-${to}-${opt.topic}.md`))
+    .sort().reverse()
+    .find((f) => {
+      try { return parseThread(fs.readFileSync(path.join(threadsDir(), f), "utf8")).fm.status === "open"; }
+      catch { return false; }
+    });
+  if (existing) {
+    tid = existing.replace(/\.md$/, "");
+    const tf = path.join(threadsDir(), existing);
+    let text = fs.readFileSync(tf, "utf8");
+    text = appendSection(text, from, opt.message);
+    text = setFmField(text, "updated", nowISO());
+    fs.writeFileSync(tf, text);
+    paths.push(tf);
+    message = `ledger(${from}): follow-up in ${tid}`;
+  } else {
+    tid = `${fmtTs(new Date())}-${from}-asks-${to}-${opt.topic}`;
+    const tf = path.join(threadsDir(), `${tid}.md`);
+    if (fs.existsSync(tf)) die(`thread ${tid} already exists (and is not open) — use --reply ${tid}`);
+    const t = nowISO();
+    const fmLines = [
+      "---", `id: ${tid}`, `opened_by: ${from}`, `addressed_to: ${to}`, "status: open",
+      `created: ${t}`, `updated: ${t}`, `tags: [${opt.topic}]`,
+    ];
+    if (opt.onBehalfOf) fmLines.push(`on_behalf_of: ${opt.onBehalfOf}`);
+    fmLines.push("---");
+    fs.writeFileSync(tf, fmLines.join("\n") + `\n\n## ${from} @ ${t}\n\n${opt.message}\n`);
+    paths.push(tf);
+    message = `ledger(${from}): open thread with ${to} re ${opt.topic}`;
+    // Same commit: track the thread in the sender's own agent file. Senders without an agent file
+    // (user, traktor) simply skip this — the thread itself is the record.
+    const af = agentFile(from);
+    if (af) {
+      const agent = readJSON(af);
+      agent.open_threads = Array.isArray(agent.open_threads) ? agent.open_threads : [];
+      if (!agent.open_threads.includes(tid)) agent.open_threads.push(tid);
+      writeJSON(af, agent);
+      paths.push(af);
+    }
+  }
+  if (opt.block) applyBlockBundle(from, tid, to, paths);
+  return { paths, message, success: () => console.log(`SENT ${tid}`) };
+}
+
+function mutReply() {
+  const from = agentId;
+  if (!from) die("--reply needs a sender — set AGENT_ID or run from a worktree with .agent-session.md");
+  if (!opt.message) die("--reply needs --message (use '-' for stdin)");
+  if ([opt.resolve, opt.redirect, opt.reopen].filter(Boolean).length > 1) die("--resolve / --redirect / --reopen are mutually exclusive");
+  const tid = opt.thread.replace(/\.md$/, "");
+  const tf = path.join(threadsDir(), `${tid}.md`);
+  if (!fs.existsSync(tf)) die(`thread ${tid} not found in ${threadsDir()}`);
+  let text = fs.readFileSync(tf, "utf8");
+  const { fm } = parseThread(text);
+  // Permission set — the single-writer rule, enforced in code: opener, addressee, redirected_to,
+  // broadcast self-claim, or traktor (the documented deadlock-break allowance).
+  const permitted = from === fm.opened_by || fm.addressed_to === from || fm.addressed_to === "broadcast"
+    || fm.redirected_to === from || from === "traktor";
+  if (!permitted) die(`you (${from}) are neither opener nor addressee of ${tid} — open your own thread`);
+  if (opt.reopen && from !== fm.opened_by && from !== "traktor") die(`--reopen is the opener's call (opener: ${fm.opened_by})`);
+  text = appendSection(text, from, opt.message);
+  text = setFmField(text, "updated", nowISO());
+  if (opt.resolve) text = setFmField(text, "status", "resolved");
+  if (opt.reopen) text = setFmField(text, "status", "open");
+  if (opt.redirect) text = setFmField(text, "redirected_to", opt.redirect);
+  fs.writeFileSync(tf, text);
+  const paths = [tf];
+  // The opener resolving its own thread clears the whole block bundle in the same commit.
+  if (opt.resolve && from === fm.opened_by) {
+    const af = agentFile(from);
+    if (af) {
+      const agent = readJSON(af);
+      if (Array.isArray(agent.open_threads)) agent.open_threads = agent.open_threads.filter((t) => t !== tid);
+      if (agent.blocked_on && agent.blocked_on.ref === tid) {
+        agent.blocked_on = null;
+        agent.blocked_since = null;
+        agent.status = "working";
+      }
+      writeJSON(af, agent);
+      paths.push(af);
+    }
+  }
+  return { paths, message: `ledger(${from}): reply in ${tid}` };
+}
+
 function runMutation() {
   if (opt.mode === "beacon") return mutBeacon();
   if (opt.mode === "acquire") return mutAcquire();
   if (opt.mode === "release") return mutRelease();
   if (opt.mode === "suspect") return mutSuspect();
   if (opt.mode === "reclaim") return mutReclaim();
+  if (opt.mode === "send") return mutSend();
+  if (opt.mode === "reply") return mutReply();
   die("unhandled mode: " + opt.mode);
 }
 
