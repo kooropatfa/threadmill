@@ -47,6 +47,7 @@ that matters lives in files and commits, not in any one session's context.
 | **`/traktor`** (or "be the traktor", "multi-agent run", "work on ticket X"…) | The core skill: single-agent isolated work or full orchestration — classify, plan, launch waves, monitor, recover. |
 | **`/traktor-report`** | Read-only status table from ANY session with repo access. No live Traktor needed, writes nothing. |
 | **`/traktor-resume`** | Revive a fallen run after a restart / crash / usage-limit re-login. Idempotent — when nothing is dead it just renders the table. Run inside a Peasant worktree to resume AS that Peasant. |
+| **`/traktor-parallel-planning`** (or "zaplanuj równolegle", "rozpisz plan", "make this Ledger-ready"…) | Turn a large, unstructured goal into a Ledger-ready milestone set, with the *planning* itself run by parallel planner agents (one per area). Decisions are recorded async to a durable queue and reviewed in batch; every decision/sketch/milestone is a committed file under `.ledger/planning/`. Hands the finished plan to `/traktor` (Regime 3). |
 
 Handy one-liners (all portable Node, zero dependencies, invoked from the skill install path):
 
@@ -117,15 +118,16 @@ delegate launching + mobile to it and keep only the coordination role.
 
 ## Install (symlinks into Claude Code skills)
 
-This repo is the source of truth. Symlink all three skills into the user's global skills dir:
+This repo is the source of truth. Symlink all four skills into the user's global skills dir:
 
 ```bash
-ln -s "$PWD/skills/traktor"        ~/.claude/skills/traktor
-ln -s "$PWD/skills/traktor-resume" ~/.claude/skills/traktor-resume
-ln -s "$PWD/skills/traktor-report" ~/.claude/skills/traktor-report
+ln -s "$PWD/skills/traktor"                   ~/.claude/skills/traktor
+ln -s "$PWD/skills/traktor-resume"            ~/.claude/skills/traktor-resume
+ln -s "$PWD/skills/traktor-report"            ~/.claude/skills/traktor-report
+ln -s "$PWD/skills/traktor-parallel-planning" ~/.claude/skills/traktor-parallel-planning
 ```
 
-All three symlinks matter: the command skills shell out to the sibling's scripts through the
+All four symlinks matter: the command skills shell out to the sibling's scripts through the
 `traktor` symlink (`~/.claude/skills/traktor/bin/…`). Still plain skills — not a plugin.
 
 Verify the toolchain end-to-end any time: `node ~/.claude/skills/traktor/bin/ledger-selftest.mjs`
