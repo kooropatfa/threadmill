@@ -139,12 +139,46 @@ if (topRes.code !== 0) die("not in a git repo");
 const repoName = path.basename(topRes.out);
 const remote = process.env.LEDGER_REMOTE || process.env.HUB_REMOTE || git(["remote"], callerCwd).out.split("\n")[0];
 if (!remote) die("no git remote (set LEDGER_REMOTE)");
+// Base-branch resolution. Choosing the WRONG base here is catastrophic: a Ledger write lands on
+// the wrong branch (e.g. master instead of the run branch). So the base is NEVER guessed silently
+// in the critical case — an unresolved/ambiguous base STOPS the write with a clear error.
+//   1. LEDGER_BASE set            -> explicit operator intent; use it (and verify it doesn't
+//                                    contradict run.json — a mismatch is almost always a mistake).
+//   2. unset, run.json present    -> use run.json.base_branch, but ANNOUNCE it loudly on stderr
+//                                    (the operator must see which branch the write targets).
+//   3. unset, no run.json         -> DIE asking for LEDGER_BASE. Do NOT fall back to the remote
+//                                    default branch (gh/HEAD) — that silent fallback is exactly
+//                                    what made peasants clobber master on hooper-api §B.
 let base = process.env.LEDGER_BASE || process.env.HUB_BASE;
-if (!base) {
-  const sref = git(["symbolic-ref", `refs/remotes/${remote}/HEAD`], callerCwd);
-  base = sref.code === 0 ? sref.out.replace(/.*\//, "") : "";
+function runJsonBaseBranch() {
+  const wtRootGuess = path.join(path.dirname(topRes.out), `${repoName}-worktrees`);
+  const ledgerWtGuess = process.env.LEDGER_WORKTREE || process.env.HUB_WORKTREE
+    || path.join(wtRootGuess, "_ledger");
+  for (const rj of [path.join(ledgerWtGuess, ".ledger", "run.json"),
+                    path.join(ledgerWtGuess, ".agents-hub", "run.json")]) {
+    try {
+      const b = JSON.parse(fs.readFileSync(rj, "utf8")).base_branch;
+      if (b) return b;
+    } catch { /* no run.json here — try the next location */ }
+  }
+  return null;
 }
-if (!base) die("cannot determine default branch (set LEDGER_BASE)");
+const runBase = runJsonBaseBranch();
+if (base) {
+  // Explicit LEDGER_BASE, but if a run.json exists and DISAGREES, that is a critical ambiguity —
+  // do not silently honor the env over the recorded run. Stop and make the human resolve it.
+  if (runBase && runBase !== base)
+    die(`LEDGER_BASE='${base}' but run.json records base_branch='${runBase}' — refusing to write to a `
+      + `branch the run does not own. Unset LEDGER_BASE to use the run's branch, or fix run.json.`);
+} else if (runBase) {
+  base = runBase;
+  console.error(`ledger-write: LEDGER_BASE unset — using run.json base_branch '${base}'. `
+    + `(Set LEDGER_BASE='${base}' explicitly to silence this.)`);
+} else {
+  die("cannot determine base branch: LEDGER_BASE is unset and no run.json was found. "
+    + "Refusing to guess the repo default branch (that silently clobbers the wrong branch). "
+    + "Set LEDGER_BASE to the run branch explicitly.");
+}
 
 // Sender identity: AGENT_ID, falling back to the `agent-id:` line of ./.agent-session.md.
 function resolveSelfId() {
