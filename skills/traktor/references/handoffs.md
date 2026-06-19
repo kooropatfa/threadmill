@@ -28,8 +28,10 @@ boot ritual can continue the run without asking the user a single re-discovery q
 - **Multi-agent run:** the handoff lives **on the default branch**, written via `bin/ledger-write.mjs`
   (`--stage docs/handoffs/<file> --edit-cmd … --message "ledger(traktor): handoff — <what changed>"`),
   same as every Ledger write — so a successor sees it regardless of any feature branch's state.
-- **Single-agent run (no Ledger):** the handoff lives in the agent's worktree on the feature branch,
-  committed with normal atomic commits (the agent created it, the agent owns it).
+- **Single-agent run (single-member Ledger, no multi-agent protocol):** the handoff lives in the
+  agent's worktree on the feature branch, committed with normal atomic commits (the agent created it,
+  the agent owns it) — alongside the agent's own `agents/<id>.json`. The durable record is always
+  written; only the multi-agent coordination protocol (threads, locks, monitoring) stays off.
 
 ## Who writes it (single writer)
 
