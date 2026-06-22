@@ -19,7 +19,21 @@ invoked from the skill install path — `~/.claude/skills/traktor/bin/ledger-wri
 2. `.ledger/` on the default branch → continue. Legacy `.agents-hub/` only → offer the one-time
    migration (`node ~/.claude/skills/traktor/bin/ledger-write.mjs --migrate-legacy`), then continue.
 3. Neither → "no Ledger here — nothing to resume; to start a run, load the `traktor` skill." Stop.
-4. `.ledger/run.json` missing (run predates it) → reconstruct it once from the newest handoff +
+4. **Branch-ownership guard (run before any classification or takeover).** A Ledger is
+   coordination-only and belongs to ONE run branch; if it was committed on a shared branch it
+   leaks into every branch forked from there, so a `.ledger/` being *present* does NOT mean it is
+   *this* context's run. Read `run.json.base_branch` and compare to the current branch
+   (`git rev-parse --abbrev-ref HEAD`):
+   - **match** (or you are inside one of this run's Peasant worktrees — see "Detect who you are")
+     → this run owns this checkout; continue.
+   - **mismatch** → the Ledger was *inherited* via branch history, not authored here. Do NOT take
+     over, do NOT write. Report: "Found `.ledger/` for run `<run_id>` whose base_branch is
+     `<base>`, but you are on `<current>` — this Ledger was inherited, it is not this context's
+     run. To resume that run, switch to `<base>` (or its Peasant worktree) and re-run
+     `/traktor-resume`. To stop the leak, gitignore `.ledger/` on feature branches and commit it
+     only on the run branch." Then stop (report-only). Override only on explicit user confirmation
+     that they really mean to drive `<run_id>` from here.
+5. `.ledger/run.json` missing (run predates it) → reconstruct it once from the newest handoff +
    the agent files; ask the user only `launch_mode`.
 
 ## Detect who you are (first match wins)
