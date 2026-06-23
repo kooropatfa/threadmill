@@ -39,10 +39,11 @@
 //     --status <id> [--json]
 //         one-line state (turns, status, whose turn, unresolved count) for a human / the table.
 //
-//   Env: LEDGER_BEATS_DIR (default /tmp/claude/ledger/<repo-basename>/), AGENT_ID (fallback for
-//   --as), CONFER_LOOP_WINDOW (default 6), CONFER_LOOP_SIMILARITY (default 0.8),
-//   CONFER_LOOP_GRACE (default 2), CONFER_WAIT_TIMEOUT (s, default 1800),
-//   CONFER_FOREIGN_SILENT (s, default 600), CONFER_POLL (s, default 3).
+//   Env: LEDGER_BEATS_DIR (default /tmp/claude/ledger/<repo-basename>/), AGENT_ID (fallback for --as).
+//   Tunable knobs resolve env CONFER_* → field.yml multi_agent.confer.<key> → default:
+//   CONFER_LOOP_WINDOW/loop_window (6), CONFER_LOOP_SIMILARITY/loop_similarity (0.8),
+//   CONFER_LOOP_GRACE/loop_grace (2), CONFER_WAIT_TIMEOUT/wait_timeout (s, 1800),
+//   CONFER_FOREIGN_SILENT/foreign_timeout (s, 600), CONFER_POLL/poll (s, 3).
 //
 //   Exit codes: 0 ok / your-turn / verdict-printed; 2 usage; 3 not-found; 4 wait-timeout;
 //   5 foreign-silent.
@@ -197,9 +198,31 @@ for (let i = 0; i < a.length; i++) {
 if (!opt.mode) die("no mode (--open/--append/--wait/--sync/--judge/--render-record/--status)");
 if (!opt.id) die(`${opt.mode} needs a <confer-id>`);
 
-const LOOP_WINDOW = Number(process.env.CONFER_LOOP_WINDOW || 6);
-const LOOP_SIMILARITY = Number(process.env.CONFER_LOOP_SIMILARITY || 0.8);
-const LOOP_GRACE = Number(process.env.CONFER_LOOP_GRACE || 2);
+// Knob resolution: env CONFER_* (highest) → field.yml multi_agent.confer.<key> → literal default.
+// Reading field.yml directly matches the repo convention (ledger-table.mjs reads it the same way),
+// so the documented field.yml knobs are actually honored — not a silent no-op.
+const fieldYmlConfer = (() => {
+  try {
+    const top = (spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).stdout || "").trim() || process.cwd();
+    const fy = path.join(top, "field.yml");
+    if (!fs.existsSync(fy)) return {};
+    const text = fs.readFileSync(fy, "utf8");
+    const block = text.match(/^\s*confer:\s*$([\s\S]*?)(?=^\s{0,2}\S|\Z)/m);  // the multi_agent.confer: sub-block
+    const scope = block ? block[1] : text;
+    const get = (key) => { const m = scope.match(new RegExp(`^\\s*${key}:\\s*(\\S+)`, "m")); return m ? m[1] : null; };
+    return { get };
+  } catch { return {}; }
+})();
+function knobNum(envName, fyKey, def) {
+  const e = process.env[envName];
+  if (e !== undefined && e !== "" && Number.isFinite(Number(e))) return Number(e);
+  const f = fieldYmlConfer.get && fieldYmlConfer.get(fyKey);
+  if (f != null) { const n = Number(String(f).replace(/s$/, "")); if (Number.isFinite(n)) return n; }  // tolerate "300s"
+  return def;
+}
+const LOOP_WINDOW = knobNum("CONFER_LOOP_WINDOW", "loop_window", 6);
+const LOOP_SIMILARITY = knobNum("CONFER_LOOP_SIMILARITY", "loop_similarity", 0.8);
+const LOOP_GRACE = knobNum("CONFER_LOOP_GRACE", "loop_grace", 2);
 
 // ───────────────────────── open ─────────────────────────
 async function cmdOpen() {
@@ -272,7 +295,6 @@ async function cmdAppend() {
       (opt.pass ? "pass: true\n" : "") +
       `\n${body}\n` +
       `\n<!-- END-TURN turn=${turnNo} from=${role} next=${successor} token=${successor} hash=${hash} -->\n`;
-    fs.appendFileSync(doc.file, block);
 
     appendTurnLine(opt.id, {
       ts, confer_id: opt.id, turn: turnNo, from: role, next: successor,
@@ -290,9 +312,11 @@ async function cmdAppend() {
 async function cmdWait() {
   const role = opt.as || process.env.AGENT_ID;
   if (!role) die("--wait needs --as <role> (or AGENT_ID)");
-  const timeoutS = opt.timeout ?? Number(process.env.CONFER_WAIT_TIMEOUT || 1800);
-  const silentS = Number(process.env.CONFER_FOREIGN_SILENT || 600);
-  const pollMs = (opt.poll ?? Number(process.env.CONFER_POLL || 3)) * 1000;
+  // CLI flag wins if finite, else fall through to env/field.yml/default (Number.isFinite guards NaN
+  // from a non-numeric --timeout/--poll, which `??` alone would let through).
+  const timeoutS = Number.isFinite(opt.timeout) ? opt.timeout : knobNum("CONFER_WAIT_TIMEOUT", "wait_timeout", 1800);
+  const silentS = knobNum("CONFER_FOREIGN_SILENT", "foreign_timeout", 600);
+  const pollMs = (Number.isFinite(opt.poll) ? opt.poll : knobNum("CONFER_POLL", "poll", 3)) * 1000;
   parseDoc(opt.id); // existence check
   const deadline = Date.now() + timeoutS * 1000;
   let seen = readTurns(opt.id).length;
@@ -366,15 +390,24 @@ function readBodies(id) {
 }
 function judge(id) {
   const turns = readTurns(id);
-  if (turns.length < 2) return { verdict: "CONTINUE", reason: "too few turns" };
+  // Work over PARTICIPANT turns only — judge attention lines (from:"judge") carry no
+  // convergence/resolved/unresolved/body and would poison every window/consensus computation if
+  // counted. The .md bodies (readBodies) are participant-only too, so the two windows stay aligned.
+  const pturns = turns.filter((t) => t.from !== "judge");
+  if (pturns.length < 2) return { verdict: "CONTINUE", reason: "too few turns" };
 
-  // CONSENSUS: the latest turn from each of ≥2 distinct sides has resolved:true AND union(unresolved) empty
-  const { sides, open } = liveState(turns);
+  // CONSENSUS: every DECLARED participant has a latest turn that is resolved (or passed) AND the
+  // union of their unresolved sets is empty. Gating on declared participants (not just whoever has
+  // spoken) prevents an N-party confer from declaring consensus while a listed model never weighed in.
+  const declared = parseInlineList(fmGet(parseDoc(id).fmBlock, "participants"));
+  const { sides, open } = liveState(pturns);
+  const spoken = new Set(sides.map((t) => t.from));
+  const everyoneSpoke = declared.length >= 2 && declared.every((p) => spoken.has(p));
   const allResolved = sides.length >= 2 && sides.every((t) => t.resolved === true || t.pass === true);
-  if (allResolved && open.size === 0) return { verdict: "CONSENSUS", reason: "all sides resolved, no open items" };
+  if (everyoneSpoke && allResolved && open.size === 0) return { verdict: "CONSENSUS", reason: "all sides resolved, no open items" };
 
-  // LOOP heuristic — all three must hold over the last LOOP_WINDOW turns
-  const win = turns.slice(-LOOP_WINDOW);
+  // LOOP heuristic — all three must hold over the last LOOP_WINDOW participant turns
+  const win = pturns.slice(-LOOP_WINDOW);
   if (win.length >= LOOP_WINDOW) {
     const unresolvedShrank = (new Set(win[win.length - 1].unresolved || []).size) < (new Set(win[0].unresolved || []).size);
     const bodies = readBodies(id).slice(-LOOP_WINDOW).map((b) => shingles(b));
@@ -386,13 +419,16 @@ function judge(id) {
     for (const t of win) { if (t.convergence !== "converging") sawBad = true; else if (sawBad) improved = true; }
     const looping = !unresolvedShrank && meanSim >= LOOP_SIMILARITY && !improved;
     if (looping) {
-      // already nudged + LOOP_GRACE more looping turns, or two `diverging` in a row → escalate
+      // already nudged + LOOP_GRACE more participant turns still looping, or two `diverging` in a row → escalate.
+      // nudge bookkeeping reads the full turn stream (the LOOPING marker is a judge line); the grace
+      // window counts PARTICIPANT turns appended after that marker.
       const attns = turns.map((t) => t.attention).filter(Boolean);
-      const nudgedAt = turns.findIndex((t) => t.attention === "LOOPING");
-      const sinceNudge = nudgedAt >= 0 ? turns.length - 1 - nudgedAt : -1;
-      const tail2 = turns.slice(-2);
+      const nudgeLine = turns.find((t) => t.attention === "LOOPING");
+      const nudgeTurnNo = nudgeLine ? nudgeLine.turn : -1;  // judge line stamps turn = participant-turn count at nudge time
+      const sinceNudge = nudgeTurnNo >= 0 ? pturns.length - nudgeTurnNo : -1;
+      const tail2 = win.slice(-2);
       const twoDiverging = tail2.length === 2 && tail2.every((t) => t.convergence === "diverging");
-      if ((nudgedAt >= 0 && sinceNudge >= LOOP_GRACE) || twoDiverging || attns.includes("NEED-USER"))
+      if ((nudgeTurnNo >= 0 && sinceNudge >= LOOP_GRACE) || twoDiverging || attns.includes("NEED-USER"))
         return { verdict: "ESCALATE", reason: twoDiverging ? "two diverging turns in a row" : "still looping after nudge", meanSim: meanSim.toFixed(2) };
       return { verdict: "LOOPING", reason: `flat unresolved + repeating args (sim ${meanSim.toFixed(2)})`, meanSim: meanSim.toFixed(2) };
     }
@@ -410,8 +446,9 @@ async function cmdJudge() {
   if (["CONSENSUS", "LOOPING", "ESCALATE"].includes(v.verdict)) {
     const att = v.verdict === "CONSENSUS" ? "CONSENSUS" : v.verdict === "ESCALATE" ? "ESCALATE" : "LOOPING";
     const turns = readTurns(opt.id);
+    const participantCount = turns.filter((t) => t.from !== "judge").length;  // judge.turn = #participant turns at verdict time (the grace-window anchor)
     if (!turns.length || turns[turns.length - 1].attention !== att)
-      appendTurnLine(opt.id, { ts: nowISO(), confer_id: opt.id, turn: turns.length, from: "judge", next: null, attention: att, verdict: v.verdict });
+      appendTurnLine(opt.id, { ts: nowISO(), confer_id: opt.id, turn: participantCount, from: "judge", next: null, attention: att, verdict: v.verdict });
     if (v.verdict !== "CONTINUE") {
       await withLock(opt.id, async () => {
         const doc = parseDoc(opt.id);

@@ -236,14 +236,18 @@ round-robin code is present and tested).
 ## Foreign-model adapters (CLI-agnostic)
 
 The only CLI-specific knowledge is "invoke this model one-shot, transcript as context, read-only,
-output-to-file". `confer.mjs` / the skill hold a tiny adapter table keyed by model name:
+output-to-file". This lives in the **skill runbook** (the orchestrating agent), NOT in `confer.mjs`
+— the bin is model-agnostic (it only records turns; its sole model awareness is the opaque `--models`
+string written to frontmatter). The runbook's adapter table, keyed by model name:
 
 ```
-codex:   { cmd: "codex exec -",  args: [--sandbox read-only, --skip-git-repo-check, -C <repo>,
-           --output-schema <schema>, -o <out>],  stdin: <prompt-file> }   # the verified Auto path
-gemini:  { manual_only: true,  brief: "<paste-instructions>" }            # no verified headless path here
-copilot: { manual_only: true,  brief: "<paste-instructions>" }
-custom:  { … user-supplied via field.yml multi_agent.confer.adapters … }
+codex:   cmd: codex exec "$(cat <prompt-file>)"   # prompt as the POSITIONAL ARG (see the Auto loop —
+         args: --sandbox read-only, --skip-git-repo-check, -C <repo>, --output-schema <schema>, -o <out>
+         # NOT `codex exec - < prompt-file`: ledger-run.mjs forces stdin:ignore, so the redirect is
+         # swallowed. The arg form is the verified Auto path (codex-cli 0.142.0).
+gemini:  manual_only: true,  brief: "<paste-instructions>"   # no verified headless path here
+copilot: manual_only: true,  brief: "<paste-instructions>"
+custom:  { … user-supplied via field.yml multi_agent.confer.adapters, applied by the runbook … }
 ```
 
 Auto requires a non-`manual_only` adapter; otherwise the skill forces Manual and prints the
@@ -259,12 +263,16 @@ Exactly one git-tier write, the single material transition, via the existing hel
 ```bash
 AGENT_ID=confer node ~/.claude/skills/traktor/bin/ledger-write.mjs \
   --stage ".ledger/confer/<confer-id>.md" \
-  --edit-cmd "node ~/.claude/skills/traktor/bin/confer.mjs --render-record <confer-id> > .ledger/confer/<confer-id>.md" \
+  --edit-cmd "LEDGER_BEATS_DIR=<beats-dir> node ~/.claude/skills/traktor/bin/confer.mjs --render-record <confer-id> > .ledger/confer/<confer-id>.md" \
   --message "ledger(confer): outcome — <subject-slug> (<turns> turns, <status>)"
 ```
 
-`--stage`'s `--edit-cmd` runs inside `_ledger` (`ledger-write.mjs:830`), so `--render-record` reads
-the off-git transcript from `local_beats_dir` and emits the condensed record into `.ledger/confer/`.
+`--stage`'s `--edit-cmd` runs inside `_ledger` (`ledger-write.mjs:830`) — a worktree whose
+git-toplevel basename is `_ledger`, not the repo. So the edit-cmd MUST carry `LEDGER_BEATS_DIR=<the
+resolved beats dir>` explicitly; otherwise `confer.mjs --render-record` resolves a different beats
+dir, can't find the off-git transcript, and the `--stage` commit fails ("edit-cmd failed") — the
+confer's only durable write silently never lands. With the env set, `--render-record` reads the
+off-git transcript from `local_beats_dir` and emits the condensed record into `.ledger/confer/`.
 The record carries the subject, participants, models, mode, status, turn count, the
 decision/consensus, key tradeoffs, and unresolved/deferred items (each with the models'
 recommendations). The orchestrating agent fills the prose sections from the discussion before the
@@ -284,8 +292,9 @@ fill them.
 run the Traktor also notes it in the handoff "Decisions made".
 
 **Standalone degradation (no `.ledger/`).** The common single-worktree case has no git tier to fold
-into. `confer.mjs` / the skill detect and, in order: (1) repo has `docs/` → write to
-`docs/confer/<confer-id>.md` + a normal atomic commit on the current branch; (2) else next to the
+into. `confer.mjs --render-record` always emits the record to stdout (it does no path detection); the
+**orchestrating agent** (the runbook) decides where to put it, in order: (1) repo has `docs/` → write
+to `docs/confer/<confer-id>.md` + a normal atomic commit on the current branch; (2) else next to the
 subject (`<dir>/confer-<slug>.md`); (3) not a git repo / no-commit → leave the record in
 `local_beats_dir/confer/<confer-id>.record.md` and print its path + the "this is ephemeral; copy it
-to keep it" warning. The skill prints exactly where it landed.
+to keep it" warning. The agent prints exactly where it landed.

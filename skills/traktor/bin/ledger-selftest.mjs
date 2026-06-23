@@ -10,7 +10,7 @@
 // clone (trk), a shared `_ledger` clone (hub) and a SECOND hub clone (hub2) that simulates another
 // machine — hub2 advances the remote mid-write (via a one-shot pre-push hook on hub) to force the
 // cross-machine race deterministically. Agents are faked purely via env (AGENT_ID, LEDGER_*).
-// Scenarios S1–S30 (Ledger) + S31–S35 (confer). Exit 0 iff zero FAILs.
+// Scenarios S1–S30 (Ledger) + S31–S37 (confer). Exit 0 iff zero FAILs.
 
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -855,12 +855,19 @@ await check("S34 confer judge LOOPING→ESCALATE on repeating argument", () => {
   let j = cf(["--judge", id, "--json"]);
   eq(JSON.parse(j.out).verdict, "LOOPING", "LOOPING after 6 flat repeats: " + j.out);
   ok(JSON.parse(j.out).directive.includes("summarize"), "summarize-and-decide directive returned");
-  // LOOPING wrote an attention line, which counts toward the post-nudge grace window
+  // REGRESSION GUARD: the judge appended a from:"judge" attention line. Re-judging with NO new
+  // participant turns must NOT flip to CONTINUE (the judge line must not poison the loop window).
+  for (let k = 0; k < 2; k++) {
+    const re = JSON.parse(cf(["--judge", id, "--json"]).out).verdict;
+    ok(re === "LOOPING" || re === "ESCALATE", `re-judge stays looping (not CONTINUE), got ${re}`);
+  }
+  // two MORE participant turns past the nudge → ESCALATE (grace counts participant turns, not judge lines)
   for (let n = 0; n < 2; n++)
     cf(["--append", id, "--as", roles[n % 2], "--turn-body-file", conferBody(SAME),
       "--convergence", "stuck", "--resolved", "false", "--unresolved", "counter-strategy"]);
   j = cf(["--judge", id, "--json"]);
   eq(JSON.parse(j.out).verdict, "ESCALATE", "ESCALATE after the grace window: " + j.out);
+  eq(JSON.parse(j.out).reason, "still looping after nudge", "escalate via the nudge-grace path, not two-diverging");
   eq(conferFm(id, "status"), "escalated", "status escalated");
 });
 
@@ -904,6 +911,39 @@ await check("S35 confer --sync reconciler + ONE --stage commit to .ledger/confer
   eq(commitCount(), before2 + 1, "EXACTLY one git commit for the whole discussion");
   ok(remoteHas(`.ledger/confer/${id}.md`), "record landed in .ledger/confer/");
   ok(remoteShow(`.ledger/confer/${id}.md`).includes("status: consensus"), "committed record carries the outcome");
+});
+
+// S36 — field.yml multi_agent.confer knobs are actually READ by confer.mjs (not a silent no-op).
+// loop_window:4 in field.yml must make the judge LOOP at 4 flat turns where the default (6) would not.
+await check("S36 confer reads field.yml loop_window (judge LOOPs at the configured threshold)", () => {
+  const id = "2026-06-23-1300-fy-knob";
+  fs.writeFileSync(path.join(m1, "field.yml"), "multi_agent:\n  confer:\n    loop_window: 4\n    loop_similarity: 0.5\n");
+  cf(["--open", id, "--subject", "docs/x.md", "--participants", "claude,codex", "--mode", "auto", "--repo-root", m1]);
+  const SAME = "identical repeating argument body that never advances the discussion at all";
+  const roles = ["claude", "codex"];
+  for (let n = 0; n < 4; n++)
+    cf(["--append", id, "--as", roles[n % 2], "--turn-body-file", conferBody(SAME),
+      "--convergence", "stuck", "--resolved", "false", "--unresolved", "x"]);
+  // 4 flat turns: with the default window (6) this is "too few / CONTINUE"; with field.yml's 4 → LOOPING
+  const v = JSON.parse(cf(["--judge", id, "--json"]).out).verdict;
+  eq(v, "LOOPING", `field.yml loop_window:4 honored (got ${v}; default 6 would be CONTINUE)`);
+  fs.rmSync(path.join(m1, "field.yml"), { force: true });   // don't leak into later scenarios
+});
+
+// S37 — N-party (>2) consensus requires ALL declared participants to have spoken, not just any two.
+await check("S37 confer N-party: no CONSENSUS while a declared participant is silent", () => {
+  const id = "2026-06-23-1400-nparty";
+  cf(["--open", id, "--subject", "docs/x.md", "--participants", "claude,codex,gemini", "--mode", "manual", "--repo-root", m1]);
+  // claude and codex each resolve; gemini never speaks. Default round-robin order is claude→codex→gemini,
+  // so after claude+codex the token sits at gemini — append as the token holder each time.
+  cf(["--append", id, "--as", "claude", "--turn-body-file", conferBody("LGTM"), "--convergence", "converging", "--resolved", "true", "--unresolved", ""]);
+  cf(["--append", id, "--as", "codex", "--turn-body-file", conferBody("Agree"), "--convergence", "converging", "--resolved", "true", "--unresolved", ""]);
+  const v1 = JSON.parse(cf(["--judge", id, "--json"]).out).verdict;
+  ok(v1 !== "CONSENSUS", `no consensus while gemini silent (got ${v1})`);
+  // now gemini weighs in resolved → consensus
+  cf(["--append", id, "--as", "gemini", "--turn-body-file", conferBody("Concur"), "--convergence", "converging", "--resolved", "true", "--unresolved", ""]);
+  const v2 = JSON.parse(cf(["--judge", id, "--json"]).out).verdict;
+  eq(v2, "CONSENSUS", "consensus once every declared participant resolved: " + v2);
 });
 
 // ---- summary ----

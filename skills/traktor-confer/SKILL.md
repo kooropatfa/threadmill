@@ -124,11 +124,15 @@ Run this loop **in this session** — never a detached process (the clock-1 rule
    alternatives that a reader who never saw the transcript understands *why*, not just *what*. Empty
    tradeoff/unresolved sections fail this bar.
 2. Commit it — **the single git write**:
-   - **In a Traktor run (`.ledger/` exists):**
+   - **In a Traktor run (`.ledger/` exists):** `--edit-cmd` runs inside the `_ledger` worktree, whose
+     git-toplevel basename is `_ledger`, NOT your repo — so `confer.mjs` there would resolve the WRONG
+     beats dir and not find the transcript. **Pass the resolved beats dir into the edit-cmd
+     explicitly** (substitute `<beats-dir>` with the dir you resolved at Open — e.g.
+     `/tmp/claude/ledger/<repo-slug>`):
      ```sh
      AGENT_ID=confer node ~/.claude/skills/traktor/bin/ledger-write.mjs \
        --stage ".ledger/confer/<confer-id>.md" \
-       --edit-cmd "node ~/.claude/skills/traktor/bin/confer.mjs --render-record <confer-id> > .ledger/confer/<confer-id>.md" \
+       --edit-cmd "LEDGER_BEATS_DIR=<beats-dir> node ~/.claude/skills/traktor/bin/confer.mjs --render-record <confer-id> > .ledger/confer/<confer-id>.md" \
        --message "ledger(confer): outcome — <subject-slug> (<turns> turns, consensus)"
      ```
      (Then hand-fill the prose sections in `.ledger/confer/<confer-id>.md` and amend, or render to a
