@@ -35,6 +35,11 @@ ONLY** — status changes, milestone done, blocked/unblocked, PR opened/merged, 
 resume-block changes, threads, escalations, `run.json` — plus a slow **safety fold every ≥10 min**
 (`multi_agent.safety_fold`) while working, keeping the cross-machine view ≤10 min stale.
 
+The same split governs a **confer** (a cross-model design discussion, `confer-protocol.md`): its
+rapid turns — possibly 20+ — live entirely in the beat tier (`local_beats_dir/confer/`); only the
+distilled **outcome** folds to `.ledger/confer/`, as ONE commit. Routing per-turn chatter through
+the git tier would be exactly the per-minute default-branch spam this rule forbids.
+
 **This replaces the old "publish a beacon every ~60s" rule.** Field-proven: minute-cadence folds
 are default-branch spam — fatal where the Ledger rides an API that commits every write — and they
 buy nothing the beat tier doesn't provide cheaper. The liveness clocks re-base accordingly:
@@ -59,6 +64,8 @@ transitions (full clock semantics: `peasant-comms.md`).
       <ts>-<from>-asks-<to>-<topic>.md    # one file per conversation, sole writer = opener (replies = exception)
     backlog/
       <ts>-<slug>.md                      # discovered-but-out-of-scope tickets (see remediation.md)
+    confer/
+      <confer-id>.md                      # cross-model discussion OUTCOMEs only (traktor-confer; confer-protocol.md)
     locks/
       migration.lock.json                 # held by one agent at a time
       <other-resource>.lock.json
