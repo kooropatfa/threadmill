@@ -22,7 +22,12 @@ the paste-brief says so explicitly.
 - **subject** (required) — the artifact under discussion: a plan/RFC path, or a `diff: <range>`.
   Repeatable. The whole worktree is implicit read context; the subject is the *primary* focus.
 - **with** — the foreign CLI: `codex` (default — the only verified-headless path), `gemini`,
-  `copilot`, or a `custom` adapter from `field.yml`.
+  `copilot`, or any CLI defined in `field.yml multi_agent.confer.adapters`. **Resolve the adapter**
+  for `<with>` by merging `field.yml` adapters OVER the built-ins (built-ins + field shape:
+  `references/confer-protocol.md` → Foreign-CLI adapters). The adapter gives `cmd` / `args` /
+  `positional_prompt` / `manual_only` — it is what makes the foreign call below, and what lets a user
+  add a new CLI in YAML rather than by editing this runbook. If the chosen adapter is `manual_only`,
+  force Manual mode and print its `brief` as the paste-block.
 - **model** — WHICH model the foreign CLI runs (e.g. `gpt-5.5`). **Ask the user** (see "Choose the
   foreign model" below) unless they named one in the invocation or `field.yml` pins `default_model`.
 - **reasoning** — the foreign model's reasoning effort (`low`/`medium`/`high`/`xhigh`). Ask alongside
@@ -86,9 +91,11 @@ Run this loop **in this session** — never a detached process (the clock-1 rule
    the entire current transcript** (`local_beats_dir/confer/<confer-id>.md` — the foreign model has
    no session, so the thread IS its context). If the judge raised `LOOPING` last turn, prepend the
    summarize-and-decide directive (`confer.mjs --judge … --json` returns it).
-3. **Call the foreign model** through `ledger-run.mjs` (timeout / stdin-safe / honest exit code /
-   beats). For codex — **prompt as the positional arg** (`ledger-run.mjs` forces `stdin: ignore`, so
-   a `< prompt-file` redirect is swallowed and `codex exec -` would fail "No prompt provided"):
+3. **Call the foreign CLI** through `ledger-run.mjs` (timeout / stdin-safe / honest exit code /
+   beats), built from the resolved adapter (`<adapter.cmd>` + `<adapter.args>`), with the prompt as
+   the **positional arg** when `positional_prompt: true` (`ledger-run.mjs` forces `stdin: ignore`, so
+   a `< prompt-file` redirect is swallowed and `cmd -` would fail "No prompt provided"). For the
+   built-in **codex** adapter that is:
    ```sh
    AGENT_ID=confer BEACON_CMD_TIMEOUT=300 \
    node ~/.claude/skills/traktor/bin/ledger-run.mjs confer "confer → codex" -- \
@@ -98,12 +105,12 @@ Run this loop **in this session** — never a detached process (the clock-1 rule
        --output-schema <local_beats_dir>/confer/confer-schema.json \
        -o <local_beats_dir>/confer/<confer-id>.codex-reply.json
    ```
-   `-m <model>` selects the model the user chose; `-c model_reasoning_effort=<reasoning>` sets the
-   effort (omit the `-c` flag if `<reasoning>` is blank — i.e. use the model's default). Both come
-   from the confer frontmatter (`models` / `reasoning`) so every turn replays the same choice.
-   The closed stdin still gives codex an immediate EOF (no hang); the arg carries the prompt.
-   Verified against codex-cli 0.142.0. Non-zero exit → retry once; still failing → escalate to the
-   user. Exit 0 → read the reply JSON.
+   `<adapter.cmd> <adapter.args…>` are fixed per CLI; the agent appends the per-run `-m <model>`,
+   `-c model_reasoning_effort=<reasoning>` (omit `-c` if `<reasoning>` blank — model default),
+   `--output-schema`, `-o`, `-C`. Model + reasoning come from the confer frontmatter
+   (`models` / `reasoning`) so every turn replays the same choice. The closed stdin still gives the
+   CLI an immediate EOF (no hang); the arg carries the prompt. Verified against codex-cli 0.142.0.
+   Non-zero exit → retry once; still failing → escalate to the user. Exit 0 → read the reply JSON.
 4. **Scribe the foreign turn.** Take `convergence`/`resolved`/`unresolved`/`prose` straight from the
    reply JSON (machine-exact — no guessing), write `prose` to a temp file, then:
    ```sh

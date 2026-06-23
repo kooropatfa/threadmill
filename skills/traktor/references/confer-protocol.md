@@ -260,25 +260,36 @@ not a guessed one:
 
 ---
 
-## Foreign-model adapters (CLI-agnostic)
+## Foreign-CLI adapters (a YAML map the runbook consumes)
 
-The only CLI-specific knowledge is "invoke this model one-shot, transcript as context, read-only,
-output-to-file". This lives in the **skill runbook** (the orchestrating agent), NOT in `confer.mjs`
-— the bin is model-agnostic (it only records turns; its sole model awareness is the opaque `--models`
-string written to frontmatter). The runbook's adapter table, keyed by model name:
+The only CLI-specific knowledge is "invoke this CLI one-shot, transcript as context, read-only,
+output-to-file". It lives in the **skill runbook** (the orchestrating agent reads it), NOT in
+`confer.mjs` — the bin is model-agnostic (it only records turns; its sole model awareness is the
+opaque `--models`/`reasoning` frontmatter). This is the same split as **`workflow.pr_gate`**: a YAML
+value the *agent* consumes, not the bin.
 
+**Resolution.** The agent starts from these **built-in adapters** and merges
+`field.yml multi_agent.confer.adapters` OVER them (a matching key overrides; new keys add a CLI):
+
+```yaml
+# built-ins (what the agent assumes when field.yml.adapters is empty):
+codex:   { cmd: "codex exec", positional_prompt: true, manual_only: false,
+           args: ["--sandbox","read-only","--skip-git-repo-check"] }   # the verified Auto path
+gemini:  { manual_only: true, brief: "<paste-instructions>" }          # no verified headless path yet
+copilot: { manual_only: true, brief: "<paste-instructions>" }
 ```
-codex:   cmd: codex exec "$(cat <prompt-file>)"   # prompt as the POSITIONAL ARG (see the Auto loop —
-         args: --sandbox read-only, --skip-git-repo-check, -C <repo>, --output-schema <schema>, -o <out>
-         # NOT `codex exec - < prompt-file`: ledger-run.mjs forces stdin:ignore, so the redirect is
-         # swallowed. The arg form is the verified Auto path (codex-cli 0.142.0).
-gemini:  manual_only: true,  brief: "<paste-instructions>"   # no verified headless path here
-copilot: manual_only: true,  brief: "<paste-instructions>"
-custom:  { … user-supplied via field.yml multi_agent.confer.adapters, applied by the runbook … }
-```
 
-Auto requires a non-`manual_only` adapter; otherwise the skill forces Manual and prints the
-paste-brief. This is exactly "don't hard-depend on any one CLI's flags except the Auto-Codex path".
+Adapter fields: **`cmd`** (the base command), **`positional_prompt: true`** (pass the prompt as the
+positional arg — required, because `ledger-run.mjs` forces `stdin:ignore`, so `cmd - < prompt-file`
+is swallowed; codex verified at 0.142.0), **`args`** (fixed flags; the agent still appends the
+per-run `-m <model>`/`-c model_reasoning_effort=<reasoning>`, `--output-schema`, `-o`, `-C`),
+**`manual_only: true`** (no headless path → force Manual + print the paste-`brief`).
+
+**Adding a CLI is YAML, not prose.** To run, say, a headless `mycli` in Auto, the user adds
+`multi_agent.confer.adapters.mycli: { cmd: "mycli ask", positional_prompt: true, manual_only: false,
+args: ["--quiet"] }`; the runbook picks it up for `--with mycli`. Auto requires a non-`manual_only`
+adapter; otherwise the skill forces Manual and prints the paste-brief. The bin never learns a CLI's
+flags — "don't hard-depend on any one CLI except the verified Auto-Codex path" still holds.
 
 ---
 

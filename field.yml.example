@@ -68,6 +68,8 @@ multi_agent:
     default_reasoning: ""                # pin low|medium|high|xhigh to skip that prompt; blank → model default
     default_mode: auto                   # auto | manual (manual is the default for non-codex CLIs)
     record_dir_standalone: docs/confer   # where the outcome record lands when there is no .ledger/
-    adapters: {}                         # custom foreign-CLI adapters — see field-yml-schema.md for the shape
+    adapters: {}                         # custom/override foreign-CLI adapters the runbook reads for --with
+                                         #   (merged over built-in codex/gemini/copilot; shape in the schema).
+                                         #   e.g. mygem: { cmd: "gemini -p", positional_prompt: true, manual_only: false }
 
 quirks: {}

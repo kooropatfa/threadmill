@@ -88,7 +88,15 @@ multi_agent:
                                          #   blank → the model's own default. Both pinned → no prompt at all
     default_mode: auto                   # auto (Claude scribes a one-shot codex call/turn) | manual (live)
     record_dir_standalone: docs/confer   # where the agent writes the outcome record when there is no .ledger/
-    adapters: {}                         # optional custom CLI adapters (name → {cmd,args,stdin}|{manual_only})
+    # adapters — custom/override foreign-CLI adapters the RUNBOOK reads to drive --with (like pr_gate:
+    # a YAML map the orchestrating agent consumes, NOT the bin — confer.mjs stays model-agnostic).
+    # The agent merges these OVER the built-in codex/gemini/copilot adapters; a matching key overrides.
+    # Auto needs a non-manual_only adapter; otherwise the skill forces Manual + prints the paste-brief.
+    adapters:                            # default {} — built-ins (codex auto; gemini/copilot manual) apply
+      # codex:  { cmd: "codex exec", positional_prompt: true, manual_only: false,
+      #           args: ["--sandbox","read-only","--skip-git-repo-check"] }   # built-in default, shown to override
+      # gemini: { manual_only: true, brief: "read the transcript; comment-only; append below the marker" }
+      # myhttp: { cmd: "mycli ask", positional_prompt: true, manual_only: false, args: ["--quiet"] }
   timeouts:                              # the silent-peasant decision tree thresholds (peasant-comms.md → A3)
     T_step_suspect: 8m                   # step frozen this long → suspect
     T_step_hung: 15m                     # step frozen this long → confirmed hung
