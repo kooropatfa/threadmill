@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // ledger-selftest.mjs — a repeatable PASS/FAIL drill proving the whole Ledger toolchain on THIS
 // machine: ledger-write (folds, epoch CAS, locks, messaging, run.json, migration, the
-// reset-and-rerun push), ledger-run, ledger-beat, ledger-table, bootstrap-agents. Zero deps,
-// portable Node. Run it before a run, after any bin/ edit, or from CI.
+// reset-and-rerun push), ledger-run, ledger-beat, ledger-table, bootstrap-agents, confer. Zero
+// deps, portable Node. Run it before a run, after any bin/ edit, or from CI.
 //
 //   Usage:  node ledger-selftest.mjs            (KEEP_TMP=1 keeps the fixture dir for inspection)
 //
@@ -10,7 +10,7 @@
 // clone (trk), a shared `_ledger` clone (hub) and a SECOND hub clone (hub2) that simulates another
 // machine — hub2 advances the remote mid-write (via a one-shot pre-push hook on hub) to force the
 // cross-machine race deterministically. Agents are faked purely via env (AGENT_ID, LEDGER_*).
-// Scenarios S1–S30 per the plan (D8). Exit 0 iff zero FAILs.
+// Scenarios S1–S30 (Ledger) + S31–S35 (confer). Exit 0 iff zero FAILs.
 
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -773,6 +773,137 @@ await check("S30 ledger-table: columns + attn + --dead exactly the dead peasant"
   ok(/^m2/m.test(d.out), "--dead lists m2");
   ok(!/^m1[\s(:]/m.test(d.out), "--dead does NOT list m1");
   ok(d.out.includes("all three clocks stale"), "three-clock evidence printed");
+});
+
+// ════════════════════════════════════════════════════════════════════════════════════════════
+// CONFER scenarios (bin/confer.mjs) — the beat-tier cross-model discussion helper. All off-git;
+// the ONLY git write is the final --stage outcome (S35). The confer dir lives under LEDGER_BEATS_DIR
+// (= `beats`), so confer files never collide with the agent beat files. The foreign model is faked
+// by writing turn-body files directly — no real codex needed (hermetic).
+const cf = (args, env = {}) => run("confer.mjs", args, { cwd: m1, agent: "", env });
+const conferBody = (text) => { const f = path.join(beats, "confer-body.txt"); fs.writeFileSync(f, text); return f; };
+const conferTurns = (id) => {
+  const f = path.join(beats, "confer", id + ".jsonl");
+  return fs.existsSync(f) ? fs.readFileSync(f, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
+};
+const conferFm = (id, key) => {
+  const md = fs.readFileSync(path.join(beats, "confer", id + ".md"), "utf8");
+  const m = md.match(new RegExp(`^${key}:\\s*(.*)$`, "m"));
+  return m ? m[1].trim() : null;
+};
+
+// S31 — open + append flips the turn token; the round-robin successor is correct (2-party)
+await check("S31 confer open + append flips turn_token (claude↔codex)", () => {
+  const id = "2026-06-23-1000-event-bus";
+  const o = cf(["--open", id, "--subject", "docs/plans/event-bus.md", "--participants", "claude,codex",
+    "--models", "claude=opus-4-8, codex=gpt-5-codex", "--mode", "auto", "--repo-root", m1]);
+  eq(o.code, 0, "open: " + o.err);
+  eq(conferFm(id, "turn_token"), "claude", "token starts at opener");
+  eq(conferFm(id, "status"), "open", "status open");
+  const a = cf(["--append", id, "--as", "claude", "--turn-body-file", conferBody("At-least-once bus, idempotent consumers."),
+    "--convergence", "converging", "--resolved", "false", "--unresolved", "retry,ordering"]);
+  eq(a.code, 0, "append: " + a.err);
+  eq(conferFm(id, "turn_token"), "codex", "token flipped to codex");
+  const t = conferTurns(id);
+  eq(t.length, 1, "one turn line");
+  eq(t[0].from, "claude", "from"); eq(t[0].next, "codex", "round-robin next");
+  ok(t[0].hash && t[0].hash.length === 8, "body hash present");
+});
+
+// S32 — the turn-token guard: appending out of turn is refused, nothing written
+await check("S32 confer turn guard: out-of-turn append refused (exit 2)", () => {
+  const id = "2026-06-23-1000-event-bus";   // token is codex now (from S31)
+  const before = conferTurns(id).length;
+  const r = cf(["--append", id, "--as", "claude", "--turn-body-file", conferBody("jumping the queue"),
+    "--convergence", "converging", "--resolved", "false"]);
+  eq(r.code, 2, "refused exit 2");
+  ok(r.err.includes("not your turn"), "names the rule: " + r.err);
+  eq(conferTurns(id).length, before, "no turn appended");
+});
+
+// S33 — consensus: latest turn from BOTH sides resolved + union(unresolved) empty → CONSENSUS,
+//        status flipped; the judge line never counts as a turn
+await check("S33 confer judge CONSENSUS: both sides resolved, no open items", () => {
+  const id = "2026-06-23-1000-event-bus";   // token codex, 1 turn so far
+  cf(["--append", id, "--as", "codex", "--turn-body-file", conferBody("Agree; partition by key for ordering."),
+    "--convergence", "converging", "--resolved", "false", "--unresolved", "ordering"]);
+  // still open: codex has an unresolved item
+  let j = cf(["--judge", id, "--json"]);
+  eq(JSON.parse(j.out).verdict, "CONTINUE", "not yet consensus");
+  cf(["--append", id, "--as", "claude", "--turn-body-file", conferBody("Per-key partitioning settles it."),
+    "--convergence", "converging", "--resolved", "true", "--unresolved", ""]);
+  cf(["--append", id, "--as", "codex", "--turn-body-file", conferBody("Concur. Final."),
+    "--convergence", "converging", "--resolved", "true", "--unresolved", ""]);
+  j = cf(["--judge", id, "--json"]);
+  eq(JSON.parse(j.out).verdict, "CONSENSUS", "consensus: " + j.out);
+  eq(conferFm(id, "status"), "consensus", "status flipped to consensus");
+  // the judge attention line must not inflate the turn count in --status
+  const s = JSON.parse(cf(["--status", id, "--json"]).out);
+  eq(s.turns, 4, "4 real turns (judge line excluded)");
+  eq(s.unresolved, 0, "no open items");
+});
+
+// S34 — the loop judge: repeating, non-shrinking, non-improving turns → LOOPING, then ESCALATE
+await check("S34 confer judge LOOPING→ESCALATE on repeating argument", () => {
+  const id = "2026-06-23-1100-locking";
+  cf(["--open", id, "--subject", "docs/x.md", "--participants", "claude,codex", "--mode", "auto", "--repo-root", m1]);
+  const SAME = "We must use locks for the shared counter because concurrency causes races and races corrupt data.";
+  const roles = ["claude", "codex"];
+  for (let n = 0; n < 6; n++)
+    cf(["--append", id, "--as", roles[n % 2], "--turn-body-file", conferBody(SAME),
+      "--convergence", "stuck", "--resolved", "false", "--unresolved", "counter-strategy"]);
+  let j = cf(["--judge", id, "--json"]);
+  eq(JSON.parse(j.out).verdict, "LOOPING", "LOOPING after 6 flat repeats: " + j.out);
+  ok(JSON.parse(j.out).directive.includes("summarize"), "summarize-and-decide directive returned");
+  // LOOPING wrote an attention line, which counts toward the post-nudge grace window
+  for (let n = 0; n < 2; n++)
+    cf(["--append", id, "--as", roles[n % 2], "--turn-body-file", conferBody(SAME),
+      "--convergence", "stuck", "--resolved", "false", "--unresolved", "counter-strategy"]);
+  j = cf(["--judge", id, "--json"]);
+  eq(JSON.parse(j.out).verdict, "ESCALATE", "ESCALATE after the grace window: " + j.out);
+  eq(conferFm(id, "status"), "escalated", "status escalated");
+});
+
+// S35 — Manual reconciler (--sync) + the SINGLE durable git write via ledger-write --stage.
+//        --sync ingests a foreign-edited .md block; --render-record distills it; --stage commits
+//        it to .ledger/confer/ as exactly ONE commit (the iron two-tier rule).
+await check("S35 confer --sync reconciler + ONE --stage commit to .ledger/confer/", () => {
+  const id = "2026-06-23-1200-api-shape";
+  cf(["--open", id, "--subject", "docs/api.md", "--participants", "claude,codex", "--mode", "manual", "--repo-root", m1]);
+  cf(["--append", id, "--as", "claude", "--turn-body-file", conferBody("Proposing a REST surface."),
+    "--convergence", "converging", "--resolved", "true", "--unresolved", ""]);
+  // a FOREIGN session edits the .md directly (no jsonl line) — simulate codex appending its block
+  const md = path.join(beats, "confer", id + ".md");
+  fs.appendFileSync(md,
+    "\n## codex @ 2026-06-23T12:05:00Z · turn 2\nconvergence: converging\nresolved: true\nunresolved: []\n\n" +
+    "Reviewed the repo, REST is fine, no blockers.\n\n" +
+    "<!-- END-TURN turn=2 from=codex next=claude token=claude hash=cafe1234 -->\n");
+  const before = conferTurns(id).length;
+  const sy = cf(["--sync", id]);
+  eq(sy.code, 0, "sync: " + sy.err);
+  eq(conferTurns(id).length, before + 1, "sync registered the foreign turn");
+  eq(conferFm(id, "turn_token"), "claude", "token flipped by sync");
+  const sy2 = cf(["--sync", id]);                       // idempotent
+  ok(sy2.out.includes("synced 0"), "second sync adds nothing: " + sy2.out);
+  // both sides resolved, no open items → consensus
+  eq(JSON.parse(cf(["--judge", id, "--json"]).out).verdict, "CONSENSUS", "manual confer reaches consensus");
+
+  // --render-record emits a valid record skeleton
+  const rec = cf(["--render-record", id]);
+  eq(rec.code, 0, "render: " + rec.err);
+  ok(rec.out.includes("status: consensus"), "record carries status");
+  ok(rec.out.includes("docs/api.md"), "record links the subject");
+
+  // the ONE durable git write: ledger-write --stage runs --render-record inside _ledger and commits
+  const before2 = commitCount();
+  const edit = `${JSON.stringify(NODE)} ${JSON.stringify(path.join(BIN, "confer.mjs"))} --render-record ${id} > .ledger/confer/${id}.md`;
+  const st = lw(["--stage", `.ledger/confer/${id}.md`, "--edit-cmd",
+    `mkdir -p .ledger/confer && ${edit}`, "--message", `ledger(confer): outcome — api-shape (consensus)`],
+    { cwd: m1, agent: "confer", env: { LEDGER_BEATS_DIR: beats } });
+  eq(st.code, 0, "stage commit: " + st.err);
+  eq(commitCount(), before2 + 1, "EXACTLY one git commit for the whole discussion");
+  ok(remoteHas(`.ledger/confer/${id}.md`), "record landed in .ledger/confer/");
+  ok(remoteShow(`.ledger/confer/${id}.md`).includes("status: consensus"), "committed record carries the outcome");
 });
 
 // ---- summary ----
