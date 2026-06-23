@@ -70,6 +70,17 @@ multi_agent:
                                          #   transitions only, plus the safety fold below
   safety_fold: 10m                       # max gap between git folds while working — bounds the
                                          #   cross-machine staleness of agents/<id>.json + run.json
+  confer:                                # cross-model design discussion (traktor-confer skill; confer-protocol.md)
+    review_plans: false                  # the thin Traktor hook: confer a freshly authored plan before
+                                         #   executing it (Phase 4). Default OFF — purely opt-in
+    default_model: codex                 # which foreign model the hook uses (codex verified-headless)
+    default_mode: auto                   # auto (Claude scribes a one-shot codex call/turn) | manual (live)
+    loop_window: 6                       # turns the unresolved set must stay flat to suspect looping
+    loop_similarity: 0.8                 # mean pairwise Jaccard over turn bodies → repeating arguments
+    loop_grace: 2                        # post-LOOPING-nudge turns still looping → escalate to the user
+    foreign_timeout: 300s                # per-turn wall-clock cap on the foreign-model call (BEACON_CMD_TIMEOUT)
+    record_dir_standalone: docs/confer   # where the outcome record lands when there is no .ledger/
+    adapters: {}                         # optional custom model adapters (name → {cmd,args,stdin}|{manual_only})
   timeouts:                              # the silent-peasant decision tree thresholds (peasant-comms.md → A3)
     T_step_suspect: 8m                   # step frozen this long → suspect
     T_step_hung: 15m                     # step frozen this long → confirmed hung
@@ -315,6 +326,9 @@ design — never committed, dies with the machine; durability lives in the git t
   same-machine Traktor-liveness clock (`timeouts.T_traktor_dead`).
 - **`inbox-<id>.md`** — the Traktor→Peasant fast lane; polled by the Peasant at every beat, each
   consumed line acked with `ack: <line-hash>` in its `<id>.jsonl`.
+- **`confer/<confer-id>.{md,jsonl,lock}`** — a cross-model discussion's off-git transcript, signal
+  lane, and turn-token guard (the `traktor-confer` skill; `confer-protocol.md`). Like the rest of
+  the tier, ephemeral — only the discussion's distilled outcome is folded to git, once.
 
 The old `.agent-heartbeat` file is **superseded by the beat file's mtime** — one artifact fewer.
 Same-machine liveness = beat tail/mtime; cross-machine liveness = branch commits + git folds.
