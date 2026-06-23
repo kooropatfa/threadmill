@@ -81,10 +81,14 @@ multi_agent:
     # ── read by the orchestrating agent from the runbook (NOT by the bin) ──
     review_plans: false                  # the thin Traktor hook: confer a freshly authored plan before
                                          #   executing it (Phase 4). Default OFF — purely opt-in
-    default_model: codex                 # which foreign model the hook uses (codex verified-headless)
+    default_cli: codex                   # which foreign CLI the hook uses (codex verified-headless)
+    default_model: ""                    # pin a model slug (e.g. gpt-5.5) to SKIP the "which model?" prompt;
+                                         #   blank → the agent asks the user (confer.mjs --list-models)
+    default_reasoning: ""                # pin a reasoning effort (low|medium|high|xhigh) to skip that prompt;
+                                         #   blank → the model's own default. Both pinned → no prompt at all
     default_mode: auto                   # auto (Claude scribes a one-shot codex call/turn) | manual (live)
     record_dir_standalone: docs/confer   # where the agent writes the outcome record when there is no .ledger/
-    adapters: {}                         # optional custom model adapters (name → {cmd,args,stdin}|{manual_only})
+    adapters: {}                         # optional custom CLI adapters (name → {cmd,args,stdin}|{manual_only})
   timeouts:                              # the silent-peasant decision tree thresholds (peasant-comms.md → A3)
     T_step_suspect: 8m                   # step frozen this long → suspect
     T_step_hung: 15m                     # step frozen this long → confirmed hung

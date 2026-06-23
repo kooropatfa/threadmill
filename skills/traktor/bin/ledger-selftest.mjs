@@ -10,7 +10,7 @@
 // clone (trk), a shared `_ledger` clone (hub) and a SECOND hub clone (hub2) that simulates another
 // machine — hub2 advances the remote mid-write (via a one-shot pre-push hook on hub) to force the
 // cross-machine race deterministically. Agents are faked purely via env (AGENT_ID, LEDGER_*).
-// Scenarios S1–S30 (Ledger) + S31–S37 (confer). Exit 0 iff zero FAILs.
+// Scenarios S1–S30 (Ledger) + S31–S38 (confer). Exit 0 iff zero FAILs.
 
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -944,6 +944,34 @@ await check("S37 confer N-party: no CONSENSUS while a declared participant is si
   cf(["--append", id, "--as", "gemini", "--turn-body-file", conferBody("Concur"), "--convergence", "converging", "--resolved", "true", "--unresolved", ""]);
   const v2 = JSON.parse(cf(["--judge", id, "--json"]).out).verdict;
   eq(v2, "CONSENSUS", "consensus once every declared participant resolved: " + v2);
+});
+
+// S38 — --list-models: reads the codex cache when present, falls back to a static list when absent;
+//        --reasoning is recorded in the open frontmatter for the Auto loop to replay.
+await check("S38 confer --list-models (cache + static fallback) and --reasoning frontmatter", () => {
+  // (a) a fake codex models cache → confer lists exactly those models with their reasoning levels
+  const cache = path.join(tmp, "models_cache.json");
+  writeJSON(cache, { models: [
+    { slug: "gpt-test-5", display_name: "GPT-Test-5", supported_in_api: true, priority: 9,
+      supported_reasoning_levels: [{ effort: "low" }, { effort: "high" }], default_reasoning_level: "high" },
+    { slug: "hidden-one", display_name: "Hidden", visibility: "hidden", supported_in_api: true },
+  ] });
+  const j = JSON.parse(run("confer.mjs", ["--list-models", "--json"], { cwd: m1, agent: "", env: { CODEX_MODELS_CACHE: cache } }).out);
+  eq(j.source, cache, "lists from the provided cache");
+  eq(j.models.length, 1, "hidden / unsupported models filtered out");
+  eq(j.models[0].slug, "gpt-test-5", "model slug surfaced");
+  eq(j.models[0].reasoning.join("/"), "low/high", "reasoning levels surfaced");
+  // (b) missing cache → static fallback (never empty, so the prompt always has options)
+  const jf = JSON.parse(run("confer.mjs", ["--list-models", "--json"], { cwd: m1, agent: "", env: { CODEX_MODELS_CACHE: path.join(tmp, "nope.json") } }).out);
+  eq(jf.source, "static-fallback", "falls back when cache absent");
+  ok(jf.models.length >= 1 && jf.models.some((m) => m.slug === "gpt-5.5"), "static list non-empty");
+  // (c) --open --reasoning lands in the frontmatter the Auto loop replays
+  const id = "2026-06-23-1500-model-pick";
+  cf(["--open", id, "--subject", "docs/x.md", "--participants", "claude,codex",
+    "--models", "codex=gpt-test-5", "--reasoning", "high", "--mode", "auto", "--repo-root", m1]);
+  const md = fs.readFileSync(path.join(beats, "confer", id + ".md"), "utf8");
+  ok(/^reasoning: high$/m.test(md), "reasoning recorded in frontmatter");
+  ok(/^models: \{ codex=gpt-test-5 \}$/m.test(md), "models recorded in frontmatter");
 });
 
 // ---- summary ----

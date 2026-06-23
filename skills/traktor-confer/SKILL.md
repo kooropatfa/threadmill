@@ -21,14 +21,36 @@ the paste-brief says so explicitly.
 
 - **subject** (required) — the artifact under discussion: a plan/RFC path, or a `diff: <range>`.
   Repeatable. The whole worktree is implicit read context; the subject is the *primary* focus.
-- **with** — the foreign model: `codex` (default — the only verified-headless path), `gemini`,
+- **with** — the foreign CLI: `codex` (default — the only verified-headless path), `gemini`,
   `copilot`, or a `custom` adapter from `field.yml`.
+- **model** — WHICH model the foreign CLI runs (e.g. `gpt-5.5`). **Ask the user** (see "Choose the
+  foreign model" below) unless they named one in the invocation or `field.yml` pins `default_model`.
+- **reasoning** — the foreign model's reasoning effort (`low`/`medium`/`high`/`xhigh`). Ask alongside
+  the model; default to the model's own default (usually `medium`) or `field.yml default_reasoning`.
 - **mode** — `auto` (you drive a one-shot foreign call per turn) or `manual` (the user runs the
   foreign CLI live in a second terminal). Default `auto` for codex, `manual` for the rest.
 - **as** — your display role (default `claude`).
 
 If a Traktor run is present, read `field.yml multi_agent.confer` for the defaults
-(`default_model`, `default_mode`, the loop knobs); env mirrors are `CONFER_*`.
+(`default_model`, `default_reasoning`, `default_mode`, the loop knobs); env mirrors are `CONFER_*`.
+
+## Choose the foreign model (ask the user)
+
+Unless the model is already fixed (named in the invocation, or `field.yml` pins both
+`default_model` and `default_reasoning`), ask the user which model to collaborate with — offering
+**real, current** choices, not a guessed list:
+
+1. List what the foreign CLI actually offers:
+   ```sh
+   node ~/.claude/skills/traktor/bin/confer.mjs --list-models --json
+   ```
+   It reads codex's own `~/.codex/models_cache.json` (each model's slug + allowed reasoning levels),
+   and falls back to a small static list if the cache is absent. `--list-models` (no `--json`) prints
+   a human-readable version.
+2. Present the models as the options (slug + display name), and — once the model is picked — its
+   allowed reasoning levels as a second question (default to the model's `default_reasoning`). Use the
+   AskUserQuestion mechanism; let the user pick or type a slug not in the list.
+3. Carry the chosen `<model>` and `<reasoning>` into Open (frontmatter) and into every foreign call.
 
 ## Open the confer
 
@@ -42,9 +64,12 @@ If a Traktor run is present, read `field.yml multi_agent.confer` for the default
    node ~/.claude/skills/traktor/bin/confer.mjs --open <confer-id> \
      --subject <path-or-diff> [--subject …] \
      --participants <as>,<with> \
-     --models "<as>=<your-model>, <with>=<their-model>" \
+     --models "<as>=<your-model>, <with>=<model>" \
+     --reasoning <reasoning> \
      --mode <auto|manual> --repo-root "$(git rev-parse --show-toplevel)"
    ```
+   `--models` records both sides' models for the record; `--reasoning` is the foreign model's effort
+   the Auto loop replays on every call.
 
 ## Auto loop (you are the scribe for both sides)
 
@@ -68,10 +93,14 @@ Run this loop **in this session** — never a detached process (the clock-1 rule
    AGENT_ID=confer BEACON_CMD_TIMEOUT=300 \
    node ~/.claude/skills/traktor/bin/ledger-run.mjs confer "confer → codex" -- \
      codex exec "$(cat <prompt-file>)" --sandbox read-only --skip-git-repo-check \
+       -m <model> -c model_reasoning_effort=<reasoning> \
        -C "$(git rev-parse --show-toplevel)" \
        --output-schema <local_beats_dir>/confer/confer-schema.json \
        -o <local_beats_dir>/confer/<confer-id>.codex-reply.json
    ```
+   `-m <model>` selects the model the user chose; `-c model_reasoning_effort=<reasoning>` sets the
+   effort (omit the `-c` flag if `<reasoning>` is blank — i.e. use the model's default). Both come
+   from the confer frontmatter (`models` / `reasoning`) so every turn replays the same choice.
    The closed stdin still gives codex an immediate EOF (no hang); the arg carries the prompt.
    Verified against codex-cli 0.142.0. Non-zero exit → retry once; still failing → escalate to the
    user. Exit 0 → read the reply JSON.
@@ -92,7 +121,8 @@ Run this loop **in this session** — never a detached process (the clock-1 rule
 1. Print the paste-block for the user's second terminal (substitute the real path):
    ```
    # In a SECOND terminal, in THIS SAME worktree:
-   codex            # (or: gemini / copilot)
+   codex -m <model>            # the model the user chose (or: gemini / copilot)
+   # (set reasoning in-session if desired, or pass -c model_reasoning_effort=<reasoning>)
    # then paste:
    Read /tmp/claude/ledger/<repo-slug>/confer/<confer-id>.md — the whole thread is your context.
    You are READ-ONLY: read the repo as needed, but only comment, never edit.

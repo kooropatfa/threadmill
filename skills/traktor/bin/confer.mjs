@@ -17,8 +17,13 @@
 //
 //   Modes:
 //     --open <id> --subject <p> [--subject <p>…] --participants a,b[,c] [--models a=…,b=…]
-//                 --mode auto|manual --repo-root <abs> [--moderator <role>]
+//                 [--reasoning <effort>] --mode auto|manual --repo-root <abs> [--moderator <role>]
 //         create the .md + .jsonl headers; turn_token starts at the opener (first participant).
+//         --reasoning records the foreign model's effort the Auto loop replays (blank = CLI default).
+//     --list-models [--json]
+//         print the foreign CLI's available models (codex ~/.codex/models_cache.json; static
+//         fallback if absent) with each model's allowed reasoning levels — feeds the "which model?"
+//         prompt. Override the cache path with CODEX_MODELS_CACHE. No <id> needed.
 //     --append <id> --as <role> --turn-body-file <f>
 //                 --convergence converging|stuck|diverging --resolved true|false
 //                 [--unresolved a,b] [--pass] [--next <role>] [--attention <reason>]
@@ -176,9 +181,11 @@ for (let i = 0; i < a.length; i++) {
   else if (k === "--judge") { opt.mode = "judge"; opt.id = a[++i]; }
   else if (k === "--render-record") { opt.mode = "render"; opt.id = a[++i]; }
   else if (k === "--status") { opt.mode = "status"; opt.id = a[++i]; }
+  else if (k === "--list-models") opt.mode = "listModels";   // no <id> — read codex's available models
   else if (k === "--subject") opt.subject.push(a[++i]);
   else if (k === "--participants") opt.participants = splitList(a[++i]);
   else if (k === "--models") opt.models = a[++i];
+  else if (k === "--reasoning") opt.reasoning = a[++i];   // foreign-model reasoning effort (e.g. codex -c model_reasoning_effort=)
   else if (k === "--mode") opt.confMode = a[++i];
   else if (k === "--repo-root") opt.repoRoot = a[++i];
   else if (k === "--moderator") opt.moderator = a[++i];
@@ -195,8 +202,8 @@ for (let i = 0; i < a.length; i++) {
   else if (k === "--json") opt.json = true;
   else die("unknown arg: " + k);
 }
-if (!opt.mode) die("no mode (--open/--append/--wait/--sync/--judge/--render-record/--status)");
-if (!opt.id) die(`${opt.mode} needs a <confer-id>`);
+if (!opt.mode) die("no mode (--open/--append/--wait/--sync/--judge/--render-record/--status/--list-models)");
+if (!opt.id && opt.mode !== "listModels") die(`${opt.mode} needs a <confer-id>`);
 
 // Knob resolution: env CONFER_* (highest) → field.yml multi_agent.confer.<key> → literal default.
 // Reading field.yml directly matches the repo convention (ledger-table.mjs reads it the same way),
@@ -243,6 +250,7 @@ async function cmdOpen() {
     `repo_root: ${opt.repoRoot || process.cwd()}`,
     `participants: ${fmtInlineList(opt.participants)}`,
     `models: { ${opt.models || ""} }`,
+    `reasoning: ${opt.reasoning || ""}`,   // foreign-model reasoning effort the Auto loop replays (blank = CLI default)
     `mode: ${cmode}`,
     `moderator: ${moderator}`,
     "status: open",
@@ -527,6 +535,43 @@ function cmdStatus() {
   console.log(`confer ${opt.id} · status ${info.status} · ${info.turns} turns · token ${info.turn_token} · ${open.size} unresolved · last ${info.last_convergence || "—"}`);
 }
 
+// ───────────────────────── list-models (for the "which model?" prompt) ─────────────────────────
+// Reads the foreign CLI's own list of available models so the runbook can offer real, current
+// choices instead of a guessed list. Codex caches it at ~/.codex/models_cache.json; we filter to
+// the user-listable, API-supported models and surface each model's allowed reasoning levels. When
+// the cache is absent (codex not installed, never run, or a different CLI), we fall back to a small
+// static list so the prompt always has something to offer. Override the path with CODEX_MODELS_CACHE.
+const STATIC_MODELS = [
+  { slug: "gpt-5.5", display_name: "GPT-5.5", reasoning: ["low", "medium", "high", "xhigh"], default_reasoning: "medium" },
+  { slug: "gpt-5-codex", display_name: "GPT-5-Codex", reasoning: ["low", "medium", "high"], default_reasoning: "medium" },
+];
+function listCodexModels() {
+  const cachePath = process.env.CODEX_MODELS_CACHE || path.join(os.homedir(), ".codex", "models_cache.json");
+  try {
+    const c = JSON.parse(fs.readFileSync(cachePath, "utf8"));
+    const models = (c.models || [])
+      .filter((m) => m.slug && m.visibility !== "hidden" && m.supported_in_api !== false)
+      .map((m) => ({
+        slug: m.slug,
+        display_name: m.display_name || m.slug,
+        reasoning: Array.isArray(m.supported_reasoning_levels) ? m.supported_reasoning_levels.map((r) => r.effort) : [],
+        default_reasoning: m.default_reasoning_level || null,
+        priority: m.priority ?? 0,
+      }))
+      .sort((x, y) => (y.priority || 0) - (x.priority || 0));
+    if (models.length) return { source: cachePath, models };
+  } catch { /* missing/unreadable cache → fall back */ }
+  return { source: "static-fallback", models: STATIC_MODELS };
+}
+function cmdListModels() {
+  const { source, models } = listCodexModels();
+  if (opt.json) { console.log(JSON.stringify({ source, models })); return; }
+  console.log(`available codex models (${source}):`);
+  for (const m of models)
+    console.log(`  ${m.slug}  —  ${m.display_name}` +
+      (m.reasoning.length ? `  · reasoning: ${m.reasoning.join("/")}${m.default_reasoning ? ` (default ${m.default_reasoning})` : ""}` : ""));
+}
+
 // ───────────────────────── dispatch ─────────────────────────
-const run = { open: cmdOpen, append: cmdAppend, wait: cmdWait, sync: cmdSync, judge: cmdJudge, render: cmdRender, status: cmdStatus }[opt.mode];
+const run = { open: cmdOpen, append: cmdAppend, wait: cmdWait, sync: cmdSync, judge: cmdJudge, render: cmdRender, status: cmdStatus, listModels: cmdListModels }[opt.mode];
 await run();

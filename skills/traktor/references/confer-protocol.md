@@ -139,6 +139,7 @@ Claude runs the loop **in-session** (no detached toucher — the clock-1 rule). 
      codex exec "$(cat <prompt-file>)" \
        --sandbox read-only \
        --skip-git-repo-check \
+       -m <model> -c model_reasoning_effort=<reasoning> \
        -C <repo_root> \
        --output-schema <local_beats_dir>/confer/confer-schema.json \
        -o <local_beats_dir>/confer/<confer-id>.codex-reply.json
@@ -157,6 +158,10 @@ Claude runs the loop **in-session** (no detached toucher — the clock-1 rule). 
    - **`--sandbox read-only`** = comment-only (the hard requirement). **`-C <repo_root>`** points it
      at the right tree (codex then reads the repo itself for context — verified: it ran `sed` over
      the subject file unprompted).
+   - **`-m <model>` + `-c model_reasoning_effort=<reasoning>`** = the model and effort the user chose
+     (see "Choosing the foreign model" below). Both are stored in the confer frontmatter (`models` /
+     `reasoning`) at `--open`, so every turn replays the same choice. Omit the `-c` flag when
+     `<reasoning>` is blank (use the model's own default).
 4. `ledger-run.mjs` stamps the real exit code into a beat. Non-zero → retry once, else escalate to
    the user. Exit 0 → Claude reads `<…>.codex-reply.json`, takes the signals straight from the JSON
    fields (no guessing), and appends codex's turn on its behalf:
@@ -230,6 +235,28 @@ round-robin code is present and tested).
 - **Double collision-safety.** (1) the explicit single-holder `turn_token`; (2) the atomic-mkdir
   `<confer-id>.lock` on every append — even if two sessions both believed it was their turn, the
   appends serialize and the second sees the flipped token and aborts. Both reuse existing primitives.
+
+---
+
+## Choosing the foreign model
+
+The user picks **which model** the foreign CLI runs (and at what reasoning effort) at the start of a
+confer — not a baked-in default. The choice is offered from the CLI's **real, current** model list,
+not a guessed one:
+
+- **`confer.mjs --list-models [--json]`** reads codex's own `~/.codex/models_cache.json` (override:
+  `CODEX_MODELS_CACHE`) and emits each user-listable, API-supported model's slug, display name, and
+  allowed reasoning levels (`low`/`medium`/`high`/`xhigh`) with its default. When the cache is absent
+  (codex not installed/never run, or a different CLI) it falls back to a small static list, so the
+  prompt always has options. `--json` is the machine-readable form the runbook feeds into its
+  "which model?" question.
+- The chosen model + reasoning are passed to `--open` (`--models "<as>=…, <with>=<model>"` and
+  `--reasoning <effort>`), which records them in the transcript frontmatter (`models` / `reasoning`).
+  The Auto loop replays them on every foreign call via `-m <model> -c model_reasoning_effort=<effort>`;
+  the Manual paste-brief tells the user to launch `codex -m <model>`.
+- **Skipping the prompt:** `field.yml multi_agent.confer.default_model` + `default_reasoning` pin the
+  choice (no prompt); blank → ask. This applies both to standalone `/traktor-confer` and to the
+  Traktor plan-review hook.
 
 ---
 
