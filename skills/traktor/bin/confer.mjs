@@ -106,12 +106,7 @@ function parseDoc(id) {
   const raw = fs.readFileSync(file, "utf8");
   const m = raw.match(/^---\n([\s\S]*?)\n---\n?/);
   if (!m) die(`confer ${id}: missing frontmatter`, 3);
-  const fm = {};
-  for (const line of m[1].split("\n")) {
-    const mm = line.match(/^([a-z_]+):\s*(.*)$/i);
-    if (!mm) continue;
-    fm[mm[1]] = mm[2];
-  }
+  // callers read scalars via fmGet(doc.fmBlock, key) — no need to pre-parse into an object
   return { file, raw, fmBlock: m[0], body: raw.slice(m[0].length) };
 }
 function fmGet(fmBlock, key) {
@@ -143,6 +138,18 @@ function readTurns(id) {
 }
 function appendTurnLine(id, obj) {
   fs.appendFileSync(jsonlPath(id), JSON.stringify(obj) + "\n");
+}
+
+// Fold turns to the latest turn per side and the union of their still-open items — the shared
+// "where does the discussion stand" computation used by consensus (--judge), --render, and --status.
+// Judge attention lines (from: "judge") are never participant turns, so they are always excluded.
+function liveState(turns) {
+  const latest = new Map();
+  for (const t of turns) if (t.from !== "judge") latest.set(t.from, t);  // last write per side wins
+  const sides = [...latest.values()];
+  const open = new Set();
+  for (const t of sides) for (const u of (t.unresolved || [])) open.add(u);
+  return { sides, open };
 }
 
 // round-robin successor over participants, skipping anyone who has `pass`ed in the current round
@@ -362,12 +369,9 @@ function judge(id) {
   if (turns.length < 2) return { verdict: "CONTINUE", reason: "too few turns" };
 
   // CONSENSUS: the latest turn from each of ≥2 distinct sides has resolved:true AND union(unresolved) empty
-  const latestBySide = new Map();
-  for (const t of turns) latestBySide.set(t.from, t); // last wins (turns are in order)
-  const sides = [...latestBySide.values()];
+  const { sides, open } = liveState(turns);
   const allResolved = sides.length >= 2 && sides.every((t) => t.resolved === true || t.pass === true);
-  const union = new Set(); for (const t of sides) for (const u of (t.unresolved || [])) union.add(u);
-  if (allResolved && union.size === 0) return { verdict: "CONSENSUS", reason: "all sides resolved, no open items" };
+  if (allResolved && open.size === 0) return { verdict: "CONSENSUS", reason: "all sides resolved, no open items" };
 
   // LOOP heuristic — all three must hold over the last LOOP_WINDOW turns
   const win = turns.slice(-LOOP_WINDOW);
@@ -425,14 +429,10 @@ async function cmdJudge() {
 function cmdRender() {
   const doc = parseDoc(opt.id);
   const turns = readTurns(opt.id);
-  const subj = parseInlineList(fmGet(doc.fmBlock, "participants")); // reuse helper for participants below
   const subjects = [...doc.fmBlock.matchAll(/^\s+-\s+(.+)$/gm)].map((m) => m[1].replace(/^"|"$/g, ""));
   const participants = parseInlineList(fmGet(doc.fmBlock, "participants"));
   const status = fmGet(doc.fmBlock, "status") || "open";
-  const unionUnresolved = new Set();
-  const latestBySide = new Map();
-  for (const t of turns) { latestBySide.set(t.from, t); }
-  for (const t of latestBySide.values()) for (const u of (t.unresolved || [])) unionUnresolved.add(u);
+  const { open: unionUnresolved } = liveState(turns);
   const realTurns = turns.filter((t) => t.from !== "judge").length;
 
   const out = [
@@ -474,23 +474,20 @@ function cmdRender() {
 function cmdStatus() {
   const doc = parseDoc(opt.id);
   const turns = readTurns(opt.id);
-  const realTurns = turns.filter((t) => t.from !== "judge").length;
-  const last = turns[turns.length - 1];
-  const open = new Set(); for (const t of turns) for (const u of (t.unresolved || [])) open.add(u);
-  // recompute live open set from latest-per-side
-  const latestBySide = new Map(); for (const t of turns) if (t.from !== "judge") latestBySide.set(t.from, t);
-  const liveOpen = new Set(); for (const t of latestBySide.values()) for (const u of (t.unresolved || [])) liveOpen.add(u);
+  const { sides, open } = liveState(turns);
+  const lastTurn = sides[sides.length - 1];                 // last participant turn (for convergence)
+  const lastLine = turns[turns.length - 1];                 // last line incl. a judge verdict (for attention)
   const info = {
     confer_id: opt.id,
     status: fmGet(doc.fmBlock, "status"),
     turn_token: fmGet(doc.fmBlock, "turn_token"),
-    turns: realTurns,
-    unresolved: liveOpen.size,
-    last_convergence: last ? last.convergence : null,
-    last_attention: last ? last.attention : null,
+    turns: sides.length ? turns.filter((t) => t.from !== "judge").length : 0,
+    unresolved: open.size,
+    last_convergence: lastTurn ? lastTurn.convergence : null,
+    last_attention: lastLine ? lastLine.attention : null,
   };
   if (opt.json) { console.log(JSON.stringify(info)); return; }
-  console.log(`confer ${opt.id} · status ${info.status} · ${realTurns} turns · token ${info.turn_token} · ${liveOpen.size} unresolved · last ${info.last_convergence || "—"}`);
+  console.log(`confer ${opt.id} · status ${info.status} · ${info.turns} turns · token ${info.turn_token} · ${open.size} unresolved · last ${info.last_convergence || "—"}`);
 }
 
 // ───────────────────────── dispatch ─────────────────────────
