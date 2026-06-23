@@ -1,0 +1,280 @@
+# Confer protocol — cross-model design discussion in one worktree
+
+The coordination layer for a **confer**: a threaded conversation in which two or more AI CLIs
+(Claude + a foreign model — `codex` first, `gemini`/`copilot`/custom later) discuss a plan or
+solution **until they reach consensus on the best approach**, politely, in turn, and fast. It works
+**standalone** (a single worktree, no Ledger run) and as an **optional plan-review hook** inside a
+Traktor run. The runbook (how the `/traktor-confer` skill drives it) is in
+`skills/traktor-confer/SKILL.md`; this file is the **protocol**: file formats, the turn handshake,
+the termination math, N-party turn discipline, and the durable outcome.
+
+**The load-bearing rule (why confer mirrors the beat tier).** The rapid back-and-forth — which may
+run 20+ turns on a hard problem — lives **entirely in the off-git beat tier**
+(`local_beats_dir/confer/`). Routing it through the durable git tier would mean one commit on the
+default branch *per turn* — exactly the per-minute default-branch spam the Ledger forbids
+(`ledger-protocol.md` → Two tiers). Confer therefore commits to git **exactly once**, at the end:
+the distilled outcome, as a single material transition. Minute-grade chatter = beat tier; durable,
+transferable state = git tier. `bin/confer.mjs` enforces this — it **never touches git**.
+
+---
+
+## Two tiers — where confer state lives
+
+**Beat tier (off-git, ephemeral).** Under `local_beats_dir/confer/` (the same dir-resolution as
+every other beat-tier file; `field-yml-schema.md` → Beat tier). Three files per confer:
+
+- **`<confer-id>.md`** — the human-readable transcript (append-only). This is what a foreign CLI
+  *reads* (the whole thread is its context — it has no persistent session) and, in Manual mode,
+  what it *appends* its turn to.
+- **`<confer-id>.jsonl`** — the machine turn-log (append-only), one JSON line per turn. The **signal
+  lane** the watcher greps to know whose turn it is. Source of truth for turn/convergence/resolution
+  state; the `.md` is the source of truth for the argument prose.
+- **`<confer-id>.lock`** — an atomic-mkdir turn-token guard. A **local file lock, never a git lock**
+  — no commits, no network. Mirrors `ledger-write.mjs`'s `withLock` (`bin/ledger-write.mjs:314-344`).
+
+`<confer-id>` = `<YYYY-MM-DD-HHMM>-<subject-slug>` (UTC, stable — mirrors the thread-id convention,
+`ledger-protocol.md` → Thread file format).
+
+**Git tier (one commit, at the end).** `.ledger/confer/<confer-id>.md` — the distilled outcome
+record, a new durable subdir, sibling of `threads/`/`backlog/`/`human-escalations/`. Deliberately
+**not** `threads/`: thread files are scanned by `--inbox` and carry per-turn-commit semantics; a
+separate `confer/` dir keeps the inbox scanner clean. Written by `ledger-write.mjs --stage` rendering
+`confer.mjs --render-record` (below). In standalone mode (no `.ledger/`) the record degrades to a
+`docs/` path — see Durable outcome.
+
+---
+
+## The transcript file (`<confer-id>.md`)
+
+Frontmatter (only `updated`/`status`/`turn_token` are ever rewritten in place — the same narrow
+exception the thread writer makes) followed by append-only turn blocks:
+
+```markdown
+---
+confer_id: 2026-06-23-1042-event-bus-design
+subject:
+  - "docs/plans/event-bus.md"        # the designated artifact(s) — the discussion's primary subject
+  - "diff: HEAD~3..HEAD"             # optional: a diff range as subject
+repo_root: /abs/path/to/repo
+participants: [claude, codex]        # roles (round-robin order); [claude, codex, gemini] for N-party
+models: { claude=opus-4-8, codex=gpt-5-codex }
+mode: auto                           # auto | manual
+moderator: claude                    # who may --judge / declare consensus (N>2); opener by default
+status: open                         # open | consensus | escalated | abandoned
+opened_by: claude
+created: 2026-06-23T10:42:00Z
+updated: 2026-06-23T10:42:00Z
+turn_token: codex                    # whose turn it is RIGHT NOW (the single-holder token)
+---
+
+## claude @ 2026-06-23T10:42:03Z · turn 1
+convergence: converging
+resolved: false
+unresolved: [retry-semantics, ordering-guarantees]
+
+<the actual comment / proposal / counter, in prose>
+
+<!-- END-TURN turn=1 from=claude next=codex token=codex hash=ab12cd34 -->
+```
+
+- **Append-only.** A turn is appended; prior turns are never edited (the thread-section rule). Only
+  the three frontmatter lines above are rewritten, by `confer.mjs` under the lock.
+- **Per-turn block** = a heading `## <role> @ <utc-iso> · turn <n>`, then the signal lines
+  (`convergence:`, `resolved:`, `unresolved:`, optional `pass: true`), a blank line, the prose, then
+  the END-TURN delimiter.
+- **END-TURN delimiter** is an HTML comment — invisible when rendered, trivially greppable. Its
+  presence is the **"I'm done, your turn"** marker. `next=`/`token=` name who acts next; `hash=` is
+  `sha256(body)[:8]`, the ack/dedup handle (the line-hash pattern, `ledger-protocol.md` → Messaging).
+
+## The signal lane (`<confer-id>.jsonl`)
+
+One line per turn, schema parallel to the beat line (`field-yml-schema.md` → Beat tier):
+
+```json
+{"ts":"2026-06-23T10:42:51Z","confer_id":"2026-06-23-1042-event-bus-design","turn":2,
+ "from":"codex","next":"claude","convergence":"converging","resolved":false,
+ "unresolved":["ordering-guarantees"],"pass":false,"hash":"ef56ab90","attention":null}
+```
+
+- **`next`** is the turn signal: the watcher greps `"next":"<my-role>"` to wake. A foreign manual
+  session greps for its own role.
+- **`convergence`** ∈ `converging | stuck | diverging`; **`resolved`** is that side's consensus vote;
+  **`unresolved`** is the live open-items list. **`attention`** reuses the beat convention —
+  `"LOOPING"` / `"CONSENSUS"` / `"ESCALATE"` / `"NEED-USER"` — so the same watcher pattern catches it.
+- A `from: "judge"` line carries only a verdict `attention` (no convergence) — it is the judge's
+  signal, not a participant turn, and is excluded from the turn count.
+
+---
+
+## The turn handshake & watcher
+
+**Watcher (first choice).** Arm the harness `Monitor` facility over `local_beats_dir/confer/<id>.jsonl`
+— the same watcher-first mechanism Traktor mandates (`peasant-comms.md` → monitor). Wake when a new
+line has `next == my-role` or `attention != null`.
+
+**Poll fallback (no Monitor).** `confer.mjs --wait <id> --as <role>` blocks (tail-poll every
+`CONFER_POLL`s, default 3) until the last `.jsonl` line targets my role or carries an attention,
+then exits **0** (your turn) and prints the new turns. Exits **4** on `--timeout`
+(`CONFER_WAIT_TIMEOUT`, default 1800s), **5** when the foreign side has been silent past
+`CONFER_FOREIGN_SILENT` (default 600s) — "the other model went away", surfaced, never an infinite
+hang (the `--check-traktor` tail-age idea, `bin/ledger-beat.mjs:92-116`).
+
+**"I'm done, your turn"** is signaled by the END-TURN delimiter in `.md` + the `.jsonl` line with
+`next=<other>` (one atomic append), and detected by the other side's watcher/poll within seconds.
+
+### The Auto loop (Claude drives a one-shot foreign call per turn)
+
+Claude runs the loop **in-session** (no detached toucher — the clock-1 rule). Per turn:
+
+1. Compose the turn → `confer.mjs --append --as claude …` (appends both files, flips `turn_token`).
+2. Build the foreign prompt = a fixed brief (role; subject paths; "**read-only**: you may read the
+   whole repo for context but only comment — do not edit") + the **entire current `.md` transcript**
+   (the foreign model has no session — the running thread IS its context).
+3. Invoke the foreign model through `ledger-run.mjs` (free timeout / stdin-safety / honest exit code
+   / beats). For `codex`:
+
+   ```bash
+   AGENT_ID=confer BEACON_CMD_TIMEOUT=300 \
+   node ~/.claude/skills/traktor/bin/ledger-run.mjs confer "confer turn N → codex" -- \
+     codex exec - \
+       --sandbox read-only \
+       --skip-git-repo-check \
+       -C <repo_root> \
+       --output-schema <local_beats_dir>/confer/confer-schema.json \
+       -o <local_beats_dir>/confer/<confer-id>.codex-reply.json \
+     < <prompt-file>
+   ```
+
+   - **stdin from a real file** (`< <prompt-file>`) → immediate EOF, never a dangling non-TTY pipe.
+     This is the documented `codex exec` hang workaround. The prompt-as-file (not a positional arg)
+     also dodges arg-length limits on 20-turn transcripts.
+   - **`--output-schema`** forces codex to return JSON `{convergence, resolved, unresolved[], prose}`
+     — the signals are machine-exact, not grepped (the user's decision). The schema file is written
+     once by the skill.
+   - **`--sandbox read-only`** = comment-only (the hard requirement). **`-C <repo_root>`** points it
+     at the right tree.
+4. `ledger-run.mjs` stamps the real exit code into a beat. Non-zero → retry once, else escalate to
+   the user. Exit 0 → Claude reads `<…>.codex-reply.json`, takes the signals straight from the JSON
+   fields (no guessing), and appends codex's turn on its behalf:
+   `confer.mjs --append --as codex --turn-body-file <prose> --convergence <…> --resolved <…> …`.
+   (In Auto, Claude is the scribe for both sides — one file, one writer, race-free.)
+5. `confer.mjs --judge` (below). Not terminated → loop to 1.
+
+### The Manual loop (two live sessions, shared file)
+
+Both sessions poll the same `.jsonl`. The skill prints paste-commands (the Manual pattern,
+`launch-modes.md` → Manual mode). The foreign session appends its block to the `.md` directly; a
+helper run by either side each beat — `confer.mjs --sync <id>` — reconciles: for any END-TURN block
+not yet in the `.jsonl`, it appends the signal line and flips `turn_token`, idempotent by `hash`.
+The foreign CLI thus never needs to know the JSONL lane exists — "just append below the marker".
+
+---
+
+## Termination
+
+No hard turn cap. Defaults are `field.yml multi_agent.confer` knobs (and `CONFER_*` env mirrors).
+
+**Per-turn signals:** `convergence ∈ {converging, stuck, diverging}`, `resolved ∈ {true,false}`,
+`unresolved: [topic…]`. Each side emits all three every turn.
+
+**Consensus** (`status: consensus`): the **latest turn from each of ≥2 distinct sides** has
+`resolved: true` (or `pass: true`) **AND** the union of their `unresolved` lists is empty. Requiring
+the latest turn *from each* side prevents one stale "resolved" from ending a discussion the other
+side reopened.
+
+**Productivity / loop judge** (`confer.mjs --judge`, a pure function over the `.jsonl`, run after
+every turn). "Looping" requires **all three** over the last `loop_window` turns (default **6** = 3
+exchanges/side):
+
+1. the `unresolved` set has **not shrunk**;
+2. **arguments are repeating** — mean pairwise Jaccard over word-shingles (size 3) of the last
+   `loop_window` turn bodies ≥ `loop_similarity` (default **0.8**); catches verbatim *and* rephrased
+   repeats, deterministic, dependency-free, hermetic-testable;
+3. **convergence not improving** — no `converging` turn appears after a `stuck`/`diverging` in the
+   window.
+
+→ **LOOPING** nudge: a `.jsonl` `attention: "LOOPING"` line + the directive injected into the next
+turn's brief: *"…STOP arguing. In your next turn: (a) summarize the 1-2 genuinely contested points,
+(b) for each, state the best decision and the single strongest reason, (c) set resolved accordingly.
+Do not introduce new arguments."* The defaults mean simple problems (2-3 turns) never trip it; hard
+ones run 20+ as long as `unresolved` keeps shrinking or arguments stay novel.
+
+**Escalation to the user** (`status: escalated`): after the nudge, `loop_grace` more looping turns
+(default **2**), OR two `diverging` turns in a row, OR a side emits `attention: NEED-USER`. The
+judge flips `status: escalated`; the skill fires `PushNotification` and surfaces the contested
+points with each model's recommendation. The user decides; their decision becomes the recorded
+outcome (the existing escalation philosophy — file/notification, never a busy poll).
+
+---
+
+## N-party turn discipline (no collisions)
+
+2-party is the default and needs nothing below; N-party is **additive** (the format is N-ready, the
+round-robin code is present and tested).
+
+- **The turn token.** `turn_token` (frontmatter) + `next` (`.jsonl`) name exactly **one** participant
+  who may act now. Nobody appends unless `turn_token == self` — enforced mechanically: `confer.mjs
+  --append` **dies** if it is not your turn. For 2 it alternates `claude ↔ codex`; for N it advances
+  **round-robin** through `participants[]` (`(idx+1) mod N`), skipping anyone who `pass`ed this round.
+- **Pass/yield.** A participant with nothing to add appends a minimal `pass: true` turn
+  (`resolved: true`, empty body); round-robin skips passers until someone reopens a topic. Consensus
+  for N = the latest turn from every non-passed participant has `resolved: true` and the union
+  `unresolved` is empty.
+- **Moderator (optional, N>2).** `moderator: <role>` in frontmatter — only the moderator runs
+  `--judge`, declares consensus, and flips `status`, so N sides don't race to close. For N=2 the
+  opener is the implicit moderator.
+- **Double collision-safety.** (1) the explicit single-holder `turn_token`; (2) the atomic-mkdir
+  `<confer-id>.lock` on every append — even if two sessions both believed it was their turn, the
+  appends serialize and the second sees the flipped token and aborts. Both reuse existing primitives.
+
+---
+
+## Foreign-model adapters (CLI-agnostic)
+
+The only CLI-specific knowledge is "invoke this model one-shot, transcript as context, read-only,
+output-to-file". `confer.mjs` / the skill hold a tiny adapter table keyed by model name:
+
+```
+codex:   { cmd: "codex exec -",  args: [--sandbox read-only, --skip-git-repo-check, -C <repo>,
+           --output-schema <schema>, -o <out>],  stdin: <prompt-file> }   # the verified Auto path
+gemini:  { manual_only: true,  brief: "<paste-instructions>" }            # no verified headless path here
+copilot: { manual_only: true,  brief: "<paste-instructions>" }
+custom:  { … user-supplied via field.yml multi_agent.confer.adapters … }
+```
+
+Auto requires a non-`manual_only` adapter; otherwise the skill forces Manual and prints the
+paste-brief. This is exactly "don't hard-depend on any one CLI's flags except the Auto-Codex path".
+
+---
+
+## Durable outcome (one git commit)
+
+Exactly one git-tier write, the single material transition, via the existing helper's general
+`--stage` mode (no new `ledger-write` mode):
+
+```bash
+AGENT_ID=confer node ~/.claude/skills/traktor/bin/ledger-write.mjs \
+  --stage ".ledger/confer/<confer-id>.md" \
+  --edit-cmd "node ~/.claude/skills/traktor/bin/confer.mjs --render-record <confer-id> > .ledger/confer/<confer-id>.md" \
+  --message "ledger(confer): outcome — <subject-slug> (<turns> turns, <status>)"
+```
+
+`--stage`'s `--edit-cmd` runs inside `_ledger` (`ledger-write.mjs:830`), so `--render-record` reads
+the off-git transcript from `local_beats_dir` and emits the condensed record into `.ledger/confer/`.
+The record carries the subject, participants, models, mode, status, turn count, the
+decision/consensus, key tradeoffs, and unresolved/deferred items (each with the models'
+recommendations). The orchestrating agent fills the prose sections from the discussion before the
+commit. **The full minute-by-minute transcript stays in the beat tier and dies with the machine** —
+durability is the distillation, not the chatter (the same way a handoff carries a distilled line,
+not the raw table).
+
+**Link back.** When the subject is a writable plan/RFC, append one line to it:
+`> Reviewed via confer <confer-id> — see .ledger/confer/<confer-id>.md (status: …).` In a Traktor
+run the Traktor also notes it in the handoff "Decisions made".
+
+**Standalone degradation (no `.ledger/`).** The common single-worktree case has no git tier to fold
+into. `confer.mjs` / the skill detect and, in order: (1) repo has `docs/` → write to
+`docs/confer/<confer-id>.md` + a normal atomic commit on the current branch; (2) else next to the
+subject (`<dir>/confer-<slug>.md`); (3) not a git repo / no-commit → leave the record in
+`local_beats_dir/confer/<confer-id>.record.md` and print its path + the "this is ephemeral; copy it
+to keep it" warning. The skill prints exactly where it landed.
