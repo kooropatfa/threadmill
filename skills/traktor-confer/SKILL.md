@@ -62,19 +62,19 @@ Run this loop **in this session** — never a detached process (the clock-1 rule
    no session, so the thread IS its context). If the judge raised `LOOPING` last turn, prepend the
    summarize-and-decide directive (`confer.mjs --judge … --json` returns it).
 3. **Call the foreign model** through `ledger-run.mjs` (timeout / stdin-safe / honest exit code /
-   beats). For codex:
+   beats). For codex — **prompt as the positional arg** (`ledger-run.mjs` forces `stdin: ignore`, so
+   a `< prompt-file` redirect is swallowed and `codex exec -` would fail "No prompt provided"):
    ```sh
    AGENT_ID=confer BEACON_CMD_TIMEOUT=300 \
    node ~/.claude/skills/traktor/bin/ledger-run.mjs confer "confer → codex" -- \
-     codex exec - --sandbox read-only --skip-git-repo-check \
+     codex exec "$(cat <prompt-file>)" --sandbox read-only --skip-git-repo-check \
        -C "$(git rev-parse --show-toplevel)" \
        --output-schema <local_beats_dir>/confer/confer-schema.json \
-       -o <local_beats_dir>/confer/<confer-id>.codex-reply.json \
-     < <prompt-file>
+       -o <local_beats_dir>/confer/<confer-id>.codex-reply.json
    ```
-   Note `< <prompt-file>` — stdin from a **real file** (immediate EOF), the documented `codex exec`
-   hang workaround. Non-zero exit → retry once; still failing → escalate to the user. Exit 0 → read
-   the reply JSON.
+   The closed stdin still gives codex an immediate EOF (no hang); the arg carries the prompt.
+   Verified against codex-cli 0.142.0. Non-zero exit → retry once; still failing → escalate to the
+   user. Exit 0 → read the reply JSON.
 4. **Scribe the foreign turn.** Take `convergence`/`resolved`/`unresolved`/`prose` straight from the
    reply JSON (machine-exact — no guessing), write `prose` to a temp file, then:
    ```sh
@@ -119,7 +119,10 @@ Run this loop **in this session** — never a detached process (the clock-1 rule
 
 1. Write the distillation: run `confer.mjs --render-record <confer-id>` to get the record skeleton,
    then **fill the prose sections** (Decision/consensus, Key tradeoffs, Unresolved/deferred) from the
-   discussion. This is the one durable artifact.
+   discussion. This is the one durable artifact — and since the raw transcript is off-git and dies
+   with the machine, the record MUST stand alone: capture enough rationale and the contested
+   alternatives that a reader who never saw the transcript understands *why*, not just *what*. Empty
+   tradeoff/unresolved sections fail this bar.
 2. Commit it — **the single git write**:
    - **In a Traktor run (`.ledger/` exists):**
      ```sh

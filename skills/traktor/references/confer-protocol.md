@@ -131,28 +131,32 @@ Claude runs the loop **in-session** (no detached toucher — the clock-1 rule). 
    whole repo for context but only comment — do not edit") + the **entire current `.md` transcript**
    (the foreign model has no session — the running thread IS its context).
 3. Invoke the foreign model through `ledger-run.mjs` (free timeout / stdin-safety / honest exit code
-   / beats). For `codex`:
+   / beats). For `codex` — **pass the prompt as the positional argument, NOT on stdin**:
 
    ```bash
    AGENT_ID=confer BEACON_CMD_TIMEOUT=300 \
    node ~/.claude/skills/traktor/bin/ledger-run.mjs confer "confer turn N → codex" -- \
-     codex exec - \
+     codex exec "$(cat <prompt-file>)" \
        --sandbox read-only \
        --skip-git-repo-check \
        -C <repo_root> \
        --output-schema <local_beats_dir>/confer/confer-schema.json \
-       -o <local_beats_dir>/confer/<confer-id>.codex-reply.json \
-     < <prompt-file>
+       -o <local_beats_dir>/confer/<confer-id>.codex-reply.json
    ```
 
-   - **stdin from a real file** (`< <prompt-file>`) → immediate EOF, never a dangling non-TTY pipe.
-     This is the documented `codex exec` hang workaround. The prompt-as-file (not a positional arg)
-     also dodges arg-length limits on 20-turn transcripts.
+   - **Prompt as the positional arg, not `codex exec -` on stdin.** `ledger-run.mjs` runs every
+     wrapped command with `stdin: "ignore"` (its anti-hang protection, `ledger-run.mjs:102`), so a
+     shell `< prompt-file` redirect is *swallowed by the wrapper* — codex would see empty stdin and
+     fail "No prompt provided via stdin". The positional arg sidesteps this and the closed stdin
+     still gives codex an immediate EOF (no hang). Verified end-to-end against codex-cli 0.142.0.
+     (If a transcript ever approaches the OS arg-length limit, drop the wrapper for this one call and
+     run `codex exec - … < prompt-file` directly, beating manually — but the arg form is the default.)
    - **`--output-schema`** forces codex to return JSON `{convergence, resolved, unresolved[], prose}`
      — the signals are machine-exact, not grepped (the user's decision). The schema file is written
-     once by the skill.
+     once by the skill. **`-o`** captures only that JSON to a file.
    - **`--sandbox read-only`** = comment-only (the hard requirement). **`-C <repo_root>`** points it
-     at the right tree.
+     at the right tree (codex then reads the repo itself for context — verified: it ran `sed` over
+     the subject file unprompted).
 4. `ledger-run.mjs` stamps the real exit code into a beat. Non-zero → retry once, else escalate to
    the user. Exit 0 → Claude reads `<…>.codex-reply.json`, takes the signals straight from the JSON
    fields (no guessing), and appends codex's turn on its behalf:
@@ -267,6 +271,13 @@ recommendations). The orchestrating agent fills the prose sections from the disc
 commit. **The full minute-by-minute transcript stays in the beat tier and dies with the machine** —
 durability is the distillation, not the chatter (the same way a handoff carries a distilled line,
 not the raw table).
+
+**Acceptance criterion for the record (a confer-reviewed point):** because the raw transcript is
+off-git and ephemeral, the committed record is the *only* durable audit artifact — so it MUST be
+self-sufficient: capture enough rationale, and any contested alternatives that were weighed, that a
+reader who never saw the transcript understands *why* the decision was made, not just what it was.
+A record that just says "we agreed on X" with empty tradeoffs/unresolved sections fails this bar —
+fill them.
 
 **Link back.** When the subject is a writable plan/RFC, append one line to it:
 `> Reviewed via confer <confer-id> — see .ledger/confer/<confer-id>.md (status: …).` In a Traktor
