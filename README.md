@@ -71,7 +71,7 @@ node ~/.claude/skills/traktor/bin/ledger-table.mjs [--dead] [--json]
 # cross-model discussion (off-git turns; one outcome record) — see /traktor-confer:
 node ~/.claude/skills/traktor/bin/confer.mjs --status <confer-id>
 
-# prove the whole toolchain works on this machine (38 PASS/FAIL scenarios):
+# prove the whole toolchain works on this machine (39 PASS/FAIL scenarios):
 node ~/.claude/skills/traktor/bin/ledger-selftest.mjs
 
 # one-time migration of a pre-rename run (.agents-hub/ → .ledger/):
@@ -143,7 +143,7 @@ All five symlinks matter: the command skills shell out to the sibling's scripts 
 `traktor` symlink (`~/.claude/skills/traktor/bin/…`). Still plain skills — not a plugin.
 
 Verify the toolchain end-to-end any time: `node ~/.claude/skills/traktor/bin/ledger-selftest.mjs`
-→ expect `38/38 PASS, 0 FAIL, 0 SKIP`.
+→ expect `39/39 PASS, 0 FAIL, 0 SKIP`.
 
 ## Status
 

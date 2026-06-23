@@ -62,9 +62,12 @@ Unless the model is already fixed (named in the invocation, or `field.yml` pins 
 
 1. Resolve the beats dir (env `LEDGER_BEATS_DIR`, else `local_beats_dir` from `field.yml`, else the
    default `/tmp/claude/ledger/<repo-slug>/`). Mint `<confer-id>` = `<YYYY-MM-DD-HHMM>-<subject-slug>`.
-2. Write the output schema once (Auto only) — `local_beats_dir/confer/confer-schema.json`, a JSON
-   Schema forcing `{ "convergence": "converging|stuck|diverging", "resolved": bool,
-   "unresolved": [string], "prose": string }`.
+2. Write the output schema once (Auto only) from the single source of truth — don't hand-author it:
+   ```sh
+   node ~/.claude/skills/traktor/bin/confer.mjs --emit-schema > <local_beats_dir>/confer/confer-schema.json
+   ```
+   It is the fixed reply contract `{ convergence: converging|stuck|diverging, resolved: bool,
+   unresolved: [string], prose: string }` — the exact fields the judge reads — so it never drifts.
 3. Open:
    ```sh
    node ~/.claude/skills/traktor/bin/confer.mjs --open <confer-id> \

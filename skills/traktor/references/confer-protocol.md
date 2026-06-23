@@ -153,8 +153,10 @@ Claude runs the loop **in-session** (no detached toucher — the clock-1 rule). 
      (If a transcript ever approaches the OS arg-length limit, drop the wrapper for this one call and
      run `codex exec - … < prompt-file` directly, beating manually — but the arg form is the default.)
    - **`--output-schema`** forces codex to return JSON `{convergence, resolved, unresolved[], prose}`
-     — the signals are machine-exact, not grepped (the user's decision). The schema file is written
-     once by the skill. **`-o`** captures only that JSON to a file.
+     — the signals are machine-exact, not grepped (the user's decision). The schema file is the fixed
+     reply contract, written once at Open from the single source of truth
+     (`confer.mjs --emit-schema > …/confer-schema.json`), never re-authored from prose. **`-o`**
+     captures only that JSON to a file.
    - **`--sandbox read-only`** = comment-only (the hard requirement). **`-C <repo_root>`** points it
      at the right tree (codex then reads the repo itself for context — verified: it ran `sed` over
      the subject file unprompted).

@@ -24,6 +24,9 @@
 //         print the foreign CLI's available models (codex ~/.codex/models_cache.json; static
 //         fallback if absent) with each model's allowed reasoning levels — feeds the "which model?"
 //         prompt. Override the cache path with CODEX_MODELS_CACHE. No <id> needed.
+//     --emit-schema
+//         print the fixed reply JSON Schema (the Auto-mode --output-schema contract). The single
+//         source of truth for the {convergence,resolved,unresolved,prose} shape. No <id> needed.
 //     --append <id> --as <role> --turn-body-file <f>
 //                 --convergence converging|stuck|diverging --resolved true|false
 //                 [--unresolved a,b] [--pass] [--next <role>] [--attention <reason>]
@@ -182,6 +185,7 @@ for (let i = 0; i < a.length; i++) {
   else if (k === "--render-record") { opt.mode = "render"; opt.id = a[++i]; }
   else if (k === "--status") { opt.mode = "status"; opt.id = a[++i]; }
   else if (k === "--list-models") opt.mode = "listModels";   // no <id> — read codex's available models
+  else if (k === "--emit-schema") opt.mode = "emitSchema";   // no <id> — print the fixed reply JSON Schema
   else if (k === "--subject") opt.subject.push(a[++i]);
   else if (k === "--participants") opt.participants = splitList(a[++i]);
   else if (k === "--models") opt.models = a[++i];
@@ -202,8 +206,8 @@ for (let i = 0; i < a.length; i++) {
   else if (k === "--json") opt.json = true;
   else die("unknown arg: " + k);
 }
-if (!opt.mode) die("no mode (--open/--append/--wait/--sync/--judge/--render-record/--status/--list-models)");
-if (!opt.id && opt.mode !== "listModels") die(`${opt.mode} needs a <confer-id>`);
+if (!opt.mode) die("no mode (--open/--append/--wait/--sync/--judge/--render-record/--status/--list-models/--emit-schema)");
+if (!opt.id && opt.mode !== "listModels" && opt.mode !== "emitSchema") die(`${opt.mode} needs a <confer-id>`);
 
 // Knob resolution: env CONFER_* (highest) → field.yml multi_agent.confer.<key> → literal default.
 // Reading field.yml directly matches the repo convention (ledger-table.mjs reads it the same way),
@@ -572,6 +576,24 @@ function cmdListModels() {
       (m.reasoning.length ? `  · reasoning: ${m.reasoning.join("/")}${m.default_reasoning ? ` (default ${m.default_reasoning})` : ""}` : ""));
 }
 
+// ───────────────────────── emit-schema (the fixed reply contract) ─────────────────────────
+// The JSON Schema a foreign CLI's reply must match in Auto mode (codex --output-schema). It is a
+// FIXED contract — the same fields the judge computes over (convergence enum, resolved, unresolved) —
+// so it lives here as the single source of truth rather than being re-authored from prose each run.
+// The Auto runbook writes it once via `confer.mjs --emit-schema > <local_beats_dir>/confer/confer-schema.json`.
+const REPLY_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["convergence", "resolved", "unresolved", "prose"],
+  properties: {
+    convergence: { type: "string", enum: ["converging", "stuck", "diverging"] },
+    resolved: { type: "boolean" },
+    unresolved: { type: "array", items: { type: "string" } },
+    prose: { type: "string" },
+  },
+};
+function cmdEmitSchema() { console.log(JSON.stringify(REPLY_SCHEMA, null, 2)); }
+
 // ───────────────────────── dispatch ─────────────────────────
-const run = { open: cmdOpen, append: cmdAppend, wait: cmdWait, sync: cmdSync, judge: cmdJudge, render: cmdRender, status: cmdStatus, listModels: cmdListModels }[opt.mode];
+const run = { open: cmdOpen, append: cmdAppend, wait: cmdWait, sync: cmdSync, judge: cmdJudge, render: cmdRender, status: cmdStatus, listModels: cmdListModels, emitSchema: cmdEmitSchema }[opt.mode];
 await run();

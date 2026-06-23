@@ -10,7 +10,7 @@
 // clone (trk), a shared `_ledger` clone (hub) and a SECOND hub clone (hub2) that simulates another
 // machine — hub2 advances the remote mid-write (via a one-shot pre-push hook on hub) to force the
 // cross-machine race deterministically. Agents are faked purely via env (AGENT_ID, LEDGER_*).
-// Scenarios S1–S30 (Ledger) + S31–S38 (confer). Exit 0 iff zero FAILs.
+// Scenarios S1–S30 (Ledger) + S31–S39 (confer). Exit 0 iff zero FAILs.
 
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -972,6 +972,30 @@ await check("S38 confer --list-models (cache + static fallback) and --reasoning 
   const md = fs.readFileSync(path.join(beats, "confer", id + ".md"), "utf8");
   ok(/^reasoning: high$/m.test(md), "reasoning recorded in frontmatter");
   ok(/^models: \{ codex=gpt-test-5 \}$/m.test(md), "models recorded in frontmatter");
+});
+
+// S39 — --emit-schema is the single source of truth for the reply contract, and its convergence
+// enum matches exactly what --append accepts (so the schema can't drift from the judge's inputs).
+await check("S39 confer --emit-schema (valid contract; enum matches --append)", () => {
+  const r = run("confer.mjs", ["--emit-schema"], { cwd: m1, agent: "" });
+  eq(r.code, 0, "emit-schema exits 0: " + r.err);
+  const schema = JSON.parse(r.out);   // must be valid JSON
+  eq(schema.required.sort().join(","), "convergence,prose,resolved,unresolved", "required fields");
+  const enums = schema.properties.convergence.enum.slice().sort().join(",");
+  eq(enums, "converging,diverging,stuck", "convergence enum");
+  // the enum the schema forces on the model must equal the values --append validates: each enum
+  // value is accepted by --append, and a value outside it is rejected (contract ↔ validator agree).
+  const id = "2026-06-23-1600-schema";
+  cf(["--open", id, "--subject", "docs/x.md", "--participants", "claude,codex", "--mode", "auto", "--repo-root", m1]);
+  for (const conv of schema.properties.convergence.enum) {
+    // each value tried as the FIRST turn of a fresh confer so the token is always on claude
+    const tid = id + "-" + conv;
+    cf(["--open", tid, "--subject", "docs/x.md", "--participants", "claude,codex", "--mode", "auto", "--repo-root", m1]);
+    const a = cf(["--append", tid, "--as", "claude", "--turn-body-file", conferBody("body " + conv), "--convergence", conv, "--resolved", "false"]);
+    eq(a.code, 0, `--append accepts convergence=${conv}`);
+  }
+  const bad = cf(["--append", id, "--as", "claude", "--turn-body-file", conferBody("x"), "--convergence", "wishywashy", "--resolved", "false"]);
+  ok(bad.code !== 0, "--append rejects a convergence value outside the schema enum");
 });
 
 // ---- summary ----
