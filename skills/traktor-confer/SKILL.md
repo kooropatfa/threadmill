@@ -36,8 +36,9 @@ the paste-brief says so explicitly.
   foreign CLI live in a second terminal). Default `auto` for codex, `manual` for the rest.
 - **as** — your display role (default `claude`).
 
-If a Traktor run is present, read `field.yml multi_agent.confer` for the defaults
-(`default_model`, `default_reasoning`, `default_mode`, the loop knobs); env mirrors are `CONFER_*`.
+If a Traktor run is present, read `field.yml multi_agent.confer` for the defaults: **`default_cli`**
+(the foreign CLI when `--with` is omitted), `default_model`, `default_reasoning`, `default_mode`, and
+the loop knobs. Env mirrors are `CONFER_*` (loop knobs only; the rest are agent-read).
 
 ## Choose the foreign model (ask the user)
 
@@ -174,10 +175,11 @@ Run this loop **in this session** — never a detached process (the clock-1 rule
      ```
      (Then hand-fill the prose sections in `.ledger/confer/<confer-id>.md` and amend, or render to a
      temp file, fill, and stage that — either way one commit.)
-   - **Standalone (no `.ledger/`):** write the filled record to `docs/confer/<confer-id>.md` (or, no
-     `docs/`, next to the subject) and make one normal atomic commit on the current branch. No git
-     repo / user wants no commit → leave it at `local_beats_dir/confer/<confer-id>.record.md` and
-     print the path + "ephemeral — copy it to keep it".
+   - **Standalone (no `.ledger/`):** write the filled record to `<record_dir_standalone>/<confer-id>.md`
+     (the `field.yml multi_agent.confer.record_dir_standalone` knob, default `docs/confer`; if that
+     dir's parent doesn't exist, fall back next to the subject) and make one normal atomic commit on
+     the current branch. No git repo / user wants no commit → leave it at
+     `local_beats_dir/confer/<confer-id>.record.md` and print the path + "ephemeral — copy it to keep it".
 3. **Link back.** If the subject is a writable plan/RFC, append one line to it:
    `> Reviewed via confer <confer-id> — see <record-path> (status: consensus).`
 4. Tell the user: consensus reached, where the record is, and the headline decision.

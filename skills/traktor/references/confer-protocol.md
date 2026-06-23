@@ -331,8 +331,9 @@ run the Traktor also notes it in the handoff "Decisions made".
 
 **Standalone degradation (no `.ledger/`).** The common single-worktree case has no git tier to fold
 into. `confer.mjs --render-record` always emits the record to stdout (it does no path detection); the
-**orchestrating agent** (the runbook) decides where to put it, in order: (1) repo has `docs/` → write
-to `docs/confer/<confer-id>.md` + a normal atomic commit on the current branch; (2) else next to the
-subject (`<dir>/confer-<slug>.md`); (3) not a git repo / no-commit → leave the record in
-`local_beats_dir/confer/<confer-id>.record.md` and print its path + the "this is ephemeral; copy it
-to keep it" warning. The agent prints exactly where it landed.
+**orchestrating agent** (the runbook) decides where to put it, in order: (1) write to
+`<record_dir_standalone>/<confer-id>.md` (the `field.yml multi_agent.confer.record_dir_standalone`
+knob, default `docs/confer`) + a normal atomic commit on the current branch; (2) if that dir's parent
+is absent, next to the subject (`<dir>/confer-<slug>.md`); (3) not a git repo / no-commit → leave the
+record in `local_beats_dir/confer/<confer-id>.record.md` and print its path + the "this is ephemeral;
+copy it to keep it" warning. The agent prints exactly where it landed.
