@@ -485,6 +485,42 @@
   </div>
 </section>
 
+<!-- ===================== SCENE: CROSS-MODEL CONFER ===================== -->
+<section class="scene" data-scene="confer">
+  <h2>Two models talk it through — to the best answer</h2>
+  <p class="sub">Sometimes you don't want one assistant's plan — you want it <em>argued</em>. <b>Confer</b> sits a foreign model (Codex first; Gemini/Copilot/custom later) next to Claude in the <em>same</em> working copy and lets them discuss a plan or solution <b>in turn</b> until they agree on the best approach. The other model is <b>read-only</b> — it comments, never edits. Start it with <span class="pill">/traktor-confer</span>.</p>
+
+  <div class="grid2">
+    <div class="panel">
+      <h3 style="margin-top:0">How a turn passes — politely, fast, no talking over each other</h3>
+      <div class="ch"><div class="ico">▤</div><div><b>One shared thread file</b><br><span style="color:var(--dim);font-size:13px">Both sides read and append to one off-git transcript. A single <b>turn token</b> names exactly who may speak now — nobody writes out of turn. <span class="pill">confer/&lt;id&gt;.md</span></span></div></div>
+      <div class="ch"><div class="ico">⚡</div><div><b>"Done — your turn"</b><br><span style="color:var(--dim);font-size:13px">Each turn ends with an <code>END-TURN</code> marker; a watcher wakes the other side in seconds. No polling guesswork, no interrupting mid-sentence.</span></div></div>
+      <div class="ch"><div class="ico">⟳</div><div><b>Never loops forever</b><br><span style="color:var(--dim);font-size:13px">A productivity judge watches for repeating arguments with no progress and forces <em>"summarize and decide"</em>; if they still can't agree, it escalates to <b>you</b> with each model's recommendation.</span></div></div>
+    </div>
+    <div class="panel">
+      <h3 style="margin-top:0">Two ways to drive it — your choice at the start</h3>
+      <div class="ch"><div class="ico">▶</div><div><b>Auto</b> <span style="color:var(--faint)">(default for Codex)</span><br><span style="color:var(--dim);font-size:13px">Claude calls the other model one shot per turn, reads its reply, writes the next turn, repeats. You just watch the thread converge.</span></div></div>
+      <div class="ch"><div class="ico">▥</div><div><b>Manual</b><br><span style="color:var(--dim);font-size:13px">You launch the other CLI live in a second terminal in the same worktree; both sessions poll the shared file. More like a real back-and-forth — you run two windows.</span></div></div>
+      <p class="note" style="margin-top:14px">Works <b>standalone</b> in a single worktree, or as an opt-in <b>plan-review step</b> inside a full run — confer the plan before anyone builds it.</p>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-top:18px">
+    <h3 style="margin-top:0">Timeline of one discussion</h3>
+    <div class="timeline">
+      <div class="ev beat">claude · turn 1 <small>· proposes · <code>unresolved: [retry, ordering]</code></small></div>
+      <div class="ev beat">codex · turn 2 <small>· read the repo, counters · <code>unresolved: [ordering]</code></small></div>
+      <div class="ev beat">claude · turn 3 <small>· resolves ordering · <code>resolved: true</code></small></div>
+      <div class="ev att">✓ consensus <small>· both sides resolved, nothing open — discussion ends</small></div>
+    </div>
+    <div class="legend">
+      <span><span class="dot" style="background:var(--faint)"></span> a turn — off-git, instant, as many as it takes</span>
+      <span><span class="dot" style="background:var(--bad)"></span> the judge's verdict — consensus, loop-nudge, or escalate</span>
+    </div>
+    <p class="note">Simple questions settle in 2–3 turns; a genuinely hard one can run 20+ — as long as there's real progress, the discussion isn't cut short. <b>The whole exchange lives off-git</b> (the fast local tier), so a 20-turn debate costs <b>zero</b> commits on your main branch. Only the distilled outcome — the decision, the tradeoffs weighed, anything left open — is committed, <b>once</b>, to <span class="pill">.ledger/confer/&lt;id&gt;.md</span>. The chatter is disposable; the conclusion is durable.</p>
+  </div>
+</section>
+
 <!-- ===================== SCENE: FIELD HEALTH ===================== -->
 <section class="scene" data-scene="health">
   <h2>Keeping the Peasants healthy</h2>
@@ -1062,6 +1098,7 @@ const scenes = [
   ["classify","Classify request"],
   ["modes","Launch modes"],
   ["status","Status channels"],
+  ["confer","Cross-model confer"],
   ["health","Peasants health"],
   ["dead","Dead peasant"],
   ["planning","Planning handoff"],
@@ -1073,9 +1110,9 @@ const tabs = document.getElementById('tabs');
 // journey nav: three rows, one per act. Each group = a caption + its slice of scenes[].
 // boundaries follow the Start tab's own framing — machinery (start..planning), where-it-sits (compare,ecosystem), the point (brain)
 const groups = [
-  {cls:"machinery", cap:"The machinery", range:[0,8]},
-  {cls:"where",     cap:"Where it sits", range:[8,10]},
-  {cls:"point",     cap:"The point",     range:[10,11]},
+  {cls:"machinery", cap:"The machinery", range:[0,9]},
+  {cls:"where",     cap:"Where it sits", range:[9,11]},
+  {cls:"point",     cap:"The point",     range:[11,12]},
 ];
 groups.forEach(g=>{
   const row=document.createElement('div'); row.className='tabrow';

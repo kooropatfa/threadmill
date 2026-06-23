@@ -81,10 +81,11 @@ node ~/.claude/skills/traktor/bin/ledger-write.mjs --migrate-legacy
 ## The Ledger — two tiers
 
 - **Beat tier (local, off-git, minute-grade):** `/tmp/claude/ledger/<repo>/` — one JSONL beat per
-  agent per step, `inbox-<id>.md` fast-lane messages (polled at every beat, ack'd), and the
-  Traktor's own `traktor.jsonl` (Peasants check its age — a stale Traktor gets flagged and pushed
-  to your phone, not silently tolerated). Watched by a file watcher; dies with the machine — which
-  is fine, because a dead machine means everything on it is dead anyway.
+  agent per step, `inbox-<id>.md` fast-lane messages (polled at every beat, ack'd), the Traktor's
+  own `traktor.jsonl` (Peasants check its age — a stale Traktor gets flagged and pushed to your
+  phone, not silently tolerated), and `confer/<id>.*` (a cross-model discussion's turns — see
+  `/traktor-confer`). Watched by a file watcher; dies with the machine — which is fine, because a
+  dead machine means everything on it is dead anyway.
 - **Git tier (`.ledger/` on the default branch):** the per-project, committable, durable record
   that travels with the repo — per-agent presence files (status, beacon, **`epoch`** incarnation
   fence, **`resume`** successor contract), `run.json` run metadata, threads, fenced locks, backlog,
@@ -102,9 +103,15 @@ validation-preserving push retries (a stale mutation is re-run and re-validated,
 replayed); and a default self-remediation loop — agents fix what they detect, file Ledger-ready
 tickets for the rest, and escalate only product decisions.
 
+Beyond keeping a run healthy, Traktor can also pressure-test a *decision*: `/traktor-confer` runs a
+turn-disciplined discussion between Claude and a foreign model (Codex first; Gemini/Copilot/custom
+later) until they reach consensus — a deterministic productivity judge forces "summarize and decide"
+or escalates to you, so it never loops forever. The whole exchange is off-git; only one outcome
+record is committed.
+
 The skill delegates to `superpowers:*` for worktrees, plan authoring, debugging, and branch
 wrap-up; references: `field-yml-schema.md`, `ledger-protocol.md`, `peasant-comms.md`,
-`launch-modes.md`, `handoffs.md`, `remediation.md`.
+`launch-modes.md`, `handoffs.md`, `remediation.md`, `confer-protocol.md`.
 
 Legacy note: runs created before the rename used `.agents-hub/` for the same record. The tooling
 detects it, warns, and offers the one-time migration — never silently.
