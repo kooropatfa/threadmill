@@ -48,6 +48,7 @@ that matters lives in files and commits, not in any one session's context.
 | **`/traktor-report`** | Read-only status table from ANY session with repo access. No live Traktor needed, writes nothing. |
 | **`/traktor-resume`** | Revive a fallen run after a restart / crash / usage-limit re-login. Idempotent — when nothing is dead it just renders the table. Run inside a Peasant worktree to resume AS that Peasant. |
 | **`/traktor-parallel-planning`** (or "zaplanuj równolegle", "rozpisz plan", "make this Ledger-ready"…) | Turn a large, unstructured goal into a Ledger-ready milestone set, with the *planning* itself run by parallel planner agents (one per area). Decisions are recorded async to a durable queue and reviewed in batch; every decision/sketch/milestone is a committed file under `.ledger/planning/`. Hands the finished plan to `/traktor` (Regime 3). |
+| **`/traktor-confer`** (or "confer with codex", "have codex review the plan", "let various models discuss the solution"…) | Cross-model design review: you and a foreign CLI (Codex first; Gemini/Copilot/custom later) discuss a plan or solution **in turn** in the same worktree until you reach consensus — politely, fast, never looping forever (a deterministic productivity judge forces "summarize and decide", else escalates to you). It first **asks which model to collaborate with** (real choices read from the CLI, e.g. `gpt-5.5`, plus reasoning effort). The foreign model is read-only — it comments, never edits. Works standalone or as an opt-in plan-review hook. The whole discussion is off-git; only one outcome record is committed. |
 
 Handy one-liners (all portable Node, zero dependencies, invoked from the skill install path):
 
@@ -67,7 +68,10 @@ node ~/.claude/skills/traktor/bin/ledger-write.mjs --release-lock migration
 # render the status table / list dead agents, from anywhere:
 node ~/.claude/skills/traktor/bin/ledger-table.mjs [--dead] [--json]
 
-# prove the whole toolchain works on this machine (30 PASS/FAIL scenarios):
+# cross-model discussion (off-git turns; one outcome record) — see /traktor-confer:
+node ~/.claude/skills/traktor/bin/confer.mjs --status <confer-id>
+
+# prove the whole toolchain works on this machine (39 PASS/FAIL scenarios):
 node ~/.claude/skills/traktor/bin/ledger-selftest.mjs
 
 # one-time migration of a pre-rename run (.agents-hub/ → .ledger/):
@@ -77,10 +81,11 @@ node ~/.claude/skills/traktor/bin/ledger-write.mjs --migrate-legacy
 ## The Ledger — two tiers
 
 - **Beat tier (local, off-git, minute-grade):** `/tmp/claude/ledger/<repo>/` — one JSONL beat per
-  agent per step, `inbox-<id>.md` fast-lane messages (polled at every beat, ack'd), and the
-  Traktor's own `traktor.jsonl` (Peasants check its age — a stale Traktor gets flagged and pushed
-  to your phone, not silently tolerated). Watched by a file watcher; dies with the machine — which
-  is fine, because a dead machine means everything on it is dead anyway.
+  agent per step, `inbox-<id>.md` fast-lane messages (polled at every beat, ack'd), the Traktor's
+  own `traktor.jsonl` (Peasants check its age — a stale Traktor gets flagged and pushed to your
+  phone, not silently tolerated), and `confer/<id>.*` (a cross-model discussion's turns — see
+  `/traktor-confer`). Watched by a file watcher; dies with the machine — which is fine, because a
+  dead machine means everything on it is dead anyway.
 - **Git tier (`.ledger/` on the default branch):** the per-project, committable, durable record
   that travels with the repo — per-agent presence files (status, beacon, **`epoch`** incarnation
   fence, **`resume`** successor contract), `run.json` run metadata, threads, fenced locks, backlog,
@@ -98,9 +103,15 @@ validation-preserving push retries (a stale mutation is re-run and re-validated,
 replayed); and a default self-remediation loop — agents fix what they detect, file Ledger-ready
 tickets for the rest, and escalate only product decisions.
 
+Beyond keeping a run healthy, Traktor can also pressure-test a *decision*: `/traktor-confer` runs a
+turn-disciplined discussion between Claude and a foreign model (Codex first; Gemini/Copilot/custom
+later) until they reach consensus — a deterministic productivity judge forces "summarize and decide"
+or escalates to you, so it never loops forever. The whole exchange is off-git; only one outcome
+record is committed.
+
 The skill delegates to `superpowers:*` for worktrees, plan authoring, debugging, and branch
 wrap-up; references: `field-yml-schema.md`, `ledger-protocol.md`, `peasant-comms.md`,
-`launch-modes.md`, `handoffs.md`, `remediation.md`.
+`launch-modes.md`, `handoffs.md`, `remediation.md`, `confer-protocol.md`.
 
 Legacy note: runs created before the rename used `.agents-hub/` for the same record. The tooling
 detects it, warns, and offers the one-time migration — never silently.
@@ -118,20 +129,21 @@ delegate launching + mobile to it and keep only the coordination role.
 
 ## Install (symlinks into Claude Code skills)
 
-This repo is the source of truth. Symlink all four skills into the user's global skills dir:
+This repo is the source of truth. Symlink all five skills into the user's global skills dir:
 
 ```bash
 ln -s "$PWD/skills/traktor"                   ~/.claude/skills/traktor
 ln -s "$PWD/skills/traktor-resume"            ~/.claude/skills/traktor-resume
 ln -s "$PWD/skills/traktor-report"            ~/.claude/skills/traktor-report
 ln -s "$PWD/skills/traktor-parallel-planning" ~/.claude/skills/traktor-parallel-planning
+ln -s "$PWD/skills/traktor-confer"            ~/.claude/skills/traktor-confer
 ```
 
-All four symlinks matter: the command skills shell out to the sibling's scripts through the
+All five symlinks matter: the command skills shell out to the sibling's scripts through the
 `traktor` symlink (`~/.claude/skills/traktor/bin/…`). Still plain skills — not a plugin.
 
 Verify the toolchain end-to-end any time: `node ~/.claude/skills/traktor/bin/ledger-selftest.mjs`
-→ expect `30/30 PASS, 0 FAIL, 0 SKIP`.
+→ expect `39/39 PASS, 0 FAIL, 0 SKIP`.
 
 ## Status
 

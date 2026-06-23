@@ -70,6 +70,33 @@ multi_agent:
                                          #   transitions only, plus the safety fold below
   safety_fold: 10m                       # max gap between git folds while working — bounds the
                                          #   cross-machine staleness of agents/<id>.json + run.json
+  confer:                                # cross-model design discussion (traktor-confer skill; confer-protocol.md)
+    # ── read by bin/confer.mjs directly (env CONFER_* overrides field.yml overrides the default) ──
+    loop_window: 6                       # participant turns the unresolved set must stay flat to suspect looping (CONFER_LOOP_WINDOW)
+    loop_similarity: 0.8                 # mean pairwise Jaccard over turn bodies → repeating arguments (CONFER_LOOP_SIMILARITY)
+    loop_grace: 2                        # post-LOOPING-nudge participant turns still looping → escalate (CONFER_LOOP_GRACE)
+    wait_timeout: 1800                   # seconds --wait blocks before exit 4 (CONFER_WAIT_TIMEOUT)
+    foreign_timeout: 600                 # seconds of foreign-side silence before --wait exit 5 (CONFER_FOREIGN_SILENT)
+    poll: 3                              # seconds between --wait poll ticks when no file watcher (CONFER_POLL)
+    # ── read by the orchestrating agent from the runbook (NOT by the bin) ──
+    review_plans: false                  # the thin Traktor hook: confer a freshly authored plan before
+                                         #   executing it (Phase 4). Default OFF — purely opt-in
+    default_cli: codex                   # which foreign CLI the hook uses (codex verified-headless)
+    default_model: ""                    # pin a model slug (e.g. gpt-5.5) to SKIP the "which model?" prompt;
+                                         #   blank → the agent asks the user (confer.mjs --list-models)
+    default_reasoning: ""                # pin a reasoning effort (low|medium|high|xhigh) to skip that prompt;
+                                         #   blank → the model's own default. Both pinned → no prompt at all
+    default_mode: auto                   # auto (Claude scribes a one-shot codex call/turn) | manual (live)
+    record_dir_standalone: docs/confer   # where the agent writes the outcome record when there is no .ledger/
+    # adapters — custom/override foreign-CLI adapters the RUNBOOK reads to drive --with (like pr_gate:
+    # a YAML map the orchestrating agent consumes, NOT the bin — confer.mjs stays model-agnostic).
+    # The agent merges these OVER the built-in codex/gemini/copilot adapters; a matching key overrides.
+    # Auto needs a non-manual_only adapter; otherwise the skill forces Manual + prints the paste-brief.
+    adapters:                            # default {} — built-ins (codex auto; gemini/copilot manual) apply
+      # codex:  { cmd: "codex exec", positional_prompt: true, manual_only: false,
+      #           args: ["--sandbox","read-only","--skip-git-repo-check"] }   # built-in default, shown to override
+      # gemini: { manual_only: true, brief: "read the transcript; comment-only; append below the marker" }
+      # myhttp: { cmd: "mycli ask", positional_prompt: true, manual_only: false, args: ["--quiet"] }
   timeouts:                              # the silent-peasant decision tree thresholds (peasant-comms.md → A3)
     T_step_suspect: 8m                   # step frozen this long → suspect
     T_step_hung: 15m                     # step frozen this long → confirmed hung
@@ -315,6 +342,9 @@ design — never committed, dies with the machine; durability lives in the git t
   same-machine Traktor-liveness clock (`timeouts.T_traktor_dead`).
 - **`inbox-<id>.md`** — the Traktor→Peasant fast lane; polled by the Peasant at every beat, each
   consumed line acked with `ack: <line-hash>` in its `<id>.jsonl`.
+- **`confer/<confer-id>.{md,jsonl,lock}`** — a cross-model discussion's off-git transcript, signal
+  lane, and turn-token guard (the `traktor-confer` skill; `confer-protocol.md`). Like the rest of
+  the tier, ephemeral — only the discussion's distilled outcome is folded to git, once.
 
 The old `.agent-heartbeat` file is **superseded by the beat file's mtime** — one artifact fewer.
 Same-machine liveness = beat tail/mtime; cross-machine liveness = branch commits + git folds.

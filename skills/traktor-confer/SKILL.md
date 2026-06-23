@@ -1,0 +1,209 @@
+---
+name: traktor-confer
+description: Use to have a foreign AI CLI (Codex first; Gemini/Copilot/custom later) discuss a plan or solution with you in the SAME worktree until you reach consensus on the best approach — a threaded, turn-disciplined cross-model conversation that ends on agreement or escalates to the user, never loops forever. Works standalone (a single worktree, no Ledger run) and as an optional plan-review hook inside a Traktor run. Triggers on "/traktor-confer", "confer with codex", "have codex review the plan", "discuss the design with another model", "cross-model review", "let various models discuss the solution", "get a second model's opinion on this plan". Read-only for the foreign model — it comments, never edits.
+---
+
+# /traktor-confer — cross-model design discussion
+
+You and a foreign AI CLI talk through a plan or solution **in turn**, in one worktree, until you
+**reach consensus on the best approach** — politely, fast, and without talking over each other. The
+rapid back-and-forth lives in the off-git beat tier; only the distilled outcome is committed, once.
+This file is the **runbook**; all formats, the handshake, the termination math, N-party discipline,
+and the durable record are in the `traktor` skill — `references/confer-protocol.md`. Tools are
+invoked from the skill install path — `~/.claude/skills/traktor/bin/confer.mjs` and
+`~/.claude/skills/traktor/bin/ledger-run.mjs` / `ledger-write.mjs` — never assumed in the project repo.
+
+**Read-only is a hard rule.** The foreign model may read the whole repo for context but **only
+comments — never edits**. For codex this is `--sandbox read-only` (the default); for a manual model
+the paste-brief says so explicitly.
+
+## Inputs (from the invocation, ask only what's missing)
+
+- **subject** (required) — the artifact under discussion: a plan/RFC path, or a `diff: <range>`.
+  Repeatable. The whole worktree is implicit read context; the subject is the *primary* focus.
+- **with** — the foreign CLI: `codex` (default — the only verified-headless path), `gemini`,
+  `copilot`, or any CLI defined in `field.yml multi_agent.confer.adapters`. **Resolve the adapter**
+  for `<with>` by merging `field.yml` adapters OVER the built-ins (built-ins + field shape:
+  `references/confer-protocol.md` → Foreign-CLI adapters). The adapter gives `cmd` / `args` /
+  `positional_prompt` / `manual_only` — it is what makes the foreign call below, and what lets a user
+  add a new CLI in YAML rather than by editing this runbook. If the chosen adapter is `manual_only`,
+  force Manual mode and print its `brief` as the paste-block.
+- **model** — WHICH model the foreign CLI runs (e.g. `gpt-5.5`). **Ask the user** (see "Choose the
+  foreign model" below) unless they named one in the invocation or `field.yml` pins `default_model`.
+- **reasoning** — the foreign model's reasoning effort (`low`/`medium`/`high`/`xhigh`). Ask alongside
+  the model; default to the model's own default (usually `medium`) or `field.yml default_reasoning`.
+- **mode** — `auto` (you drive a one-shot foreign call per turn) or `manual` (the user runs the
+  foreign CLI live in a second terminal). Default `auto` for codex, `manual` for the rest.
+- **as** — your display role (default `claude`).
+
+If a Traktor run is present, read `field.yml multi_agent.confer` for the defaults: **`default_cli`**
+(the foreign CLI when `--with` is omitted), `default_model`, `default_reasoning`, `default_mode`, and
+the loop knobs. Env mirrors are `CONFER_*` (loop knobs only; the rest are agent-read).
+
+## Choose the foreign model (ask the user)
+
+Unless the model is already fixed (named in the invocation, or `field.yml` pins both
+`default_model` and `default_reasoning`), ask the user which model to collaborate with — offering
+**real, current** choices, not a guessed list:
+
+1. List what the foreign CLI actually offers:
+   ```sh
+   node ~/.claude/skills/traktor/bin/confer.mjs --list-models --json
+   ```
+   It reads codex's own `~/.codex/models_cache.json` (each model's slug + allowed reasoning levels),
+   and falls back to a small static list if the cache is absent. `--list-models` (no `--json`) prints
+   a human-readable version.
+2. Present the models as the options (slug + display name), and — once the model is picked — its
+   allowed reasoning levels as a second question (default to the model's `default_reasoning`). Use the
+   AskUserQuestion mechanism; let the user pick or type a slug not in the list.
+3. Carry the chosen `<model>` and `<reasoning>` into Open (frontmatter) and into every foreign call.
+
+## Open the confer
+
+1. Resolve the beats dir (env `LEDGER_BEATS_DIR`, else `local_beats_dir` from `field.yml`, else the
+   default `/tmp/claude/ledger/<repo-slug>/`). Mint `<confer-id>` = `<YYYY-MM-DD-HHMM>-<subject-slug>`.
+2. Write the output schema once (Auto only) from the single source of truth — don't hand-author it:
+   ```sh
+   node ~/.claude/skills/traktor/bin/confer.mjs --emit-schema > <local_beats_dir>/confer/confer-schema.json
+   ```
+   It is the fixed reply contract `{ convergence: converging|stuck|diverging, resolved: bool,
+   unresolved: [string], prose: string }` — the exact fields the judge reads — so it never drifts.
+3. Open:
+   ```sh
+   node ~/.claude/skills/traktor/bin/confer.mjs --open <confer-id> \
+     --subject <path-or-diff> [--subject …] \
+     --participants <as>,<with> \
+     --models "<as>=<your-model>, <with>=<model>" \
+     --reasoning <reasoning> \
+     --mode <auto|manual> --repo-root "$(git rev-parse --show-toplevel)"
+   ```
+   `--models` records both sides' models for the record; `--reasoning` is the foreign model's effort
+   the Auto loop replays on every call.
+
+## Auto loop (you are the scribe for both sides)
+
+Run this loop **in this session** — never a detached process (the clock-1 rule). Each iteration:
+
+1. **Your turn.** Write your comment/proposal/counter to a temp file, then:
+   ```sh
+   node ~/.claude/skills/traktor/bin/confer.mjs --append <confer-id> --as <as> \
+     --turn-body-file <tmp> --convergence <converging|stuck|diverging> \
+     --resolved <true|false> --unresolved <comma,list>
+   ```
+2. **Build the foreign prompt** to a file: the fixed brief (your role; the subject paths; "read-only:
+   read the whole repo for context but only comment, do not edit"; the strict-output reminder) **plus
+   the entire current transcript** (`local_beats_dir/confer/<confer-id>.md` — the foreign model has
+   no session, so the thread IS its context). If the judge raised `LOOPING` last turn, prepend the
+   summarize-and-decide directive (`confer.mjs --judge … --json` returns it).
+3. **Call the foreign CLI** through `ledger-run.mjs` (timeout / stdin-safe / honest exit code /
+   beats), built from the resolved adapter (`<adapter.cmd>` + `<adapter.args>`), with the prompt as
+   the **positional arg** when `positional_prompt: true` (`ledger-run.mjs` forces `stdin: ignore`, so
+   a `< prompt-file` redirect is swallowed and `cmd -` would fail "No prompt provided"). For the
+   built-in **codex** adapter that is:
+   ```sh
+   AGENT_ID=confer BEACON_CMD_TIMEOUT=300 \
+   node ~/.claude/skills/traktor/bin/ledger-run.mjs confer "confer → codex" -- \
+     codex exec "$(cat <prompt-file>)" --sandbox read-only --skip-git-repo-check \
+       -m <model> -c model_reasoning_effort=<reasoning> \
+       -C "$(git rev-parse --show-toplevel)" \
+       --output-schema <local_beats_dir>/confer/confer-schema.json \
+       -o <local_beats_dir>/confer/<confer-id>.codex-reply.json
+   ```
+   `<adapter.cmd> <adapter.args…>` are fixed per CLI; the agent appends the per-run `-m <model>`,
+   `-c model_reasoning_effort=<reasoning>` (omit `-c` if `<reasoning>` blank — model default),
+   `--output-schema`, `-o`, `-C`. Model + reasoning come from the confer frontmatter
+   (`models` / `reasoning`) so every turn replays the same choice. The closed stdin still gives the
+   CLI an immediate EOF (no hang); the arg carries the prompt. Verified against codex-cli 0.142.0.
+   Non-zero exit → retry once; still failing → escalate to the user. Exit 0 → read the reply JSON.
+4. **Scribe the foreign turn.** Take `convergence`/`resolved`/`unresolved`/`prose` straight from the
+   reply JSON (machine-exact — no guessing), write `prose` to a temp file, then:
+   ```sh
+   node ~/.claude/skills/traktor/bin/confer.mjs --append <confer-id> --as <with> \
+     --turn-body-file <prose-tmp> --convergence <…> --resolved <…> --unresolved <…>
+   ```
+5. **Judge.** `node ~/.claude/skills/traktor/bin/confer.mjs --judge <confer-id> --json`:
+   - `CONTINUE` → loop to 1.
+   - `CONSENSUS` → go to **Close**.
+   - `LOOPING` → inject the returned directive into the next prompt (step 2); loop once more.
+   - `ESCALATE` → go to **Escalate**.
+
+## Manual loop (two live sessions, shared file)
+
+1. Print the paste-block for the user's second terminal (substitute the real path):
+   ```
+   # In a SECOND terminal, in THIS SAME worktree:
+   codex -m <model>            # the model the user chose (or: gemini / copilot)
+   # (set reasoning in-session if desired, or pass -c model_reasoning_effort=<reasoning>)
+   # then paste:
+   Read /tmp/claude/ledger/<repo-slug>/confer/<confer-id>.md — the whole thread is your context.
+   You are READ-ONLY: read the repo as needed, but only comment, never edit.
+   When the last "END-TURN" line says next=<with>, it's your turn. Append your turn below the last
+   block, in exactly this shape:
+
+   ## <with> @ <utc-now> · turn <n+1>
+   convergence: converging|stuck|diverging
+   resolved: true|false
+   unresolved: [<open items, or empty []>]
+
+   <your comment>
+
+   <!-- END-TURN turn=<n+1> from=<with> next=<as> token=<as> hash=anything -->
+   ```
+2. You take your turns with `confer.mjs --append` (as in Auto step 1). Each beat, **either side**
+   runs `node ~/.claude/skills/traktor/bin/confer.mjs --sync <confer-id>` to register the other's
+   `.md` edits into the signal lane and flip the token (idempotent by hash).
+3. Wait for your turn with `confer.mjs --wait <confer-id> --as <as>` (exit 0 = your turn; 4 =
+   timeout; 5 = foreign side silent) — or arm the harness `Monitor` over the `.jsonl`.
+4. Judge after each exchange, exactly as in Auto step 5.
+
+## Close (consensus reached)
+
+1. Write the distillation: run `confer.mjs --render-record <confer-id>` to get the record skeleton,
+   then **fill the prose sections** (Decision/consensus, Key tradeoffs, Unresolved/deferred) from the
+   discussion. This is the one durable artifact — and since the raw transcript is off-git and dies
+   with the machine, the record MUST stand alone: capture enough rationale and the contested
+   alternatives that a reader who never saw the transcript understands *why*, not just *what*. Empty
+   tradeoff/unresolved sections fail this bar.
+2. Commit it — **the single git write**:
+   - **In a Traktor run (`.ledger/` exists):** `--edit-cmd` runs inside the `_ledger` worktree, whose
+     git-toplevel basename is `_ledger`, NOT your repo — so `confer.mjs` there would resolve the WRONG
+     beats dir and not find the transcript. **Pass the resolved beats dir into the edit-cmd
+     explicitly** (substitute `<beats-dir>` with the dir you resolved at Open — e.g.
+     `/tmp/claude/ledger/<repo-slug>`):
+     ```sh
+     AGENT_ID=confer node ~/.claude/skills/traktor/bin/ledger-write.mjs \
+       --stage ".ledger/confer/<confer-id>.md" \
+       --edit-cmd "LEDGER_BEATS_DIR=<beats-dir> node ~/.claude/skills/traktor/bin/confer.mjs --render-record <confer-id> > .ledger/confer/<confer-id>.md" \
+       --message "ledger(confer): outcome — <subject-slug> (<turns> turns, consensus)"
+     ```
+     (Then hand-fill the prose sections in `.ledger/confer/<confer-id>.md` and amend, or render to a
+     temp file, fill, and stage that — either way one commit.)
+   - **Standalone (no `.ledger/`):** write the filled record to `<record_dir_standalone>/<confer-id>.md`
+     (the `field.yml multi_agent.confer.record_dir_standalone` knob, default `docs/confer`; if that
+     dir's parent doesn't exist, fall back next to the subject) and make one normal atomic commit on
+     the current branch. No git repo / user wants no commit → leave it at
+     `local_beats_dir/confer/<confer-id>.record.md` and print the path + "ephemeral — copy it to keep it".
+3. **Link back.** If the subject is a writable plan/RFC, append one line to it:
+   `> Reviewed via confer <confer-id> — see <record-path> (status: consensus).`
+4. Tell the user: consensus reached, where the record is, and the headline decision.
+
+## Escalate (no consensus)
+
+The judge returned `ESCALATE` (looping past the grace window, two `diverging` turns in a row, or a
+`NEED-USER` flag). Do **not** keep burning turns.
+
+1. `confer.mjs` has already flipped `status: escalated`.
+2. `PushNotification` the user. Surface the **1-2 genuinely contested points**, and for each, **each
+   model's recommendation and its single strongest reason**.
+3. Let the user decide. Record their decision as the outcome (the Close steps, `status: escalated`
+   with the user's resolution filled into Decision/consensus).
+
+## Notes
+
+- **Many models.** `--participants a,b,c[,…]` runs an N-party round-robin (the token names exactly
+  one speaker at a time; passers are skipped). For N>2 set `--moderator <role>` so one side owns
+  declaring consensus. Default 2-party needs none of this.
+- **Never per-turn git.** The whole discussion is off-git; a 15-turn confer leaves **one** commit on
+  the branch (the record). If you ever find yourself running `ledger-write --send`/`--reply` per
+  turn, stop — that is the anti-pattern this design exists to avoid (`references/confer-protocol.md`).
+- **Idempotent.** Re-invoking on an existing `<confer-id>` resumes it; `--status` shows where it is.

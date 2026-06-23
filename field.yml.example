@@ -53,5 +53,23 @@ multi_agent:
     T_block_window: 10m
     T_nudge_grace: 5m
   beacon_cmd_timeout: 900s
+  confer:                                # cross-model design discussion (traktor-confer; confer-protocol.md)
+    # read by bin/confer.mjs (env CONFER_* > field.yml > default):
+    loop_window: 6                       # participant turns the unresolved set must stay flat to suspect looping
+    loop_similarity: 0.8                 # mean pairwise Jaccard over turn bodies → repeating arguments
+    loop_grace: 2                        # post-LOOPING-nudge participant turns still looping → escalate
+    wait_timeout: 1800                   # seconds --wait blocks before exit 4
+    foreign_timeout: 600                 # seconds of foreign-side silence before --wait exit 5
+    poll: 3                              # seconds between --wait poll ticks when no file watcher
+    # read by the orchestrating agent from the runbook (NOT the bin):
+    review_plans: false                  # the thin Traktor plan-review hook (Phase 4). Default OFF
+    default_cli: codex                   # which foreign CLI the hook uses
+    default_model: ""                    # pin a model slug (e.g. gpt-5.5) to skip the "which model?" prompt; blank → ask
+    default_reasoning: ""                # pin low|medium|high|xhigh to skip that prompt; blank → model default
+    default_mode: auto                   # auto | manual (manual is the default for non-codex CLIs)
+    record_dir_standalone: docs/confer   # where the outcome record lands when there is no .ledger/
+    adapters: {}                         # custom/override foreign-CLI adapters the runbook reads for --with
+                                         #   (merged over built-in codex/gemini/copilot; shape in the schema).
+                                         #   e.g. mygem: { cmd: "gemini -p", positional_prompt: true, manual_only: false }
 
 quirks: {}
