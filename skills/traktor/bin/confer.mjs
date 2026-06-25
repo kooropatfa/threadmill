@@ -252,6 +252,8 @@ function knobNum(envName, fyKey, def) {
 const LOOP_WINDOW = knobNum("CONFER_LOOP_WINDOW", "loop_window", 6);
 const LOOP_SIMILARITY = knobNum("CONFER_LOOP_SIMILARITY", "loop_similarity", 0.8);
 const LOOP_GRACE = knobNum("CONFER_LOOP_GRACE", "loop_grace", 2);
+// foreign-silent window — also used by the judge's parked-on-silent-participant guard, not just --wait
+const FOREIGN_SILENT = knobNum("CONFER_FOREIGN_SILENT", "foreign_timeout", 600);
 
 // ───────────────────────── open ─────────────────────────
 async function cmdOpen() {
@@ -456,12 +458,26 @@ function judge(id) {
   // CONSENSUS: every DECLARED participant has a latest turn that is resolved (or passed) AND the
   // union of their unresolved sets is empty. Gating on declared participants (not just whoever has
   // spoken) prevents an N-party confer from declaring consensus while a listed model never weighed in.
+  const tokenHolder = fmGet(parseDoc(id).fmBlock, "turn_token");
   const declared = parseInlineList(fmGet(parseDoc(id).fmBlock, "participants"));
   const { sides, open } = liveState(pturns);
   const spoken = new Set(sides.map((t) => t.from));
   const everyoneSpoke = declared.length >= 2 && declared.every((p) => spoken.has(p));
   const allResolved = sides.length >= 2 && sides.every((t) => t.resolved === true || t.pass === true);
   if (everyoneSpoke && allResolved && open.size === 0) return { verdict: "CONSENSUS", reason: "all sides resolved, no open items" };
+
+  // Parked-on-a-silent-participant guard. With N≥3, once the round-robin hands the token to a
+  // declared participant who never appends (an unreachable/never-launched model), nobody else may
+  // act (the turn guard refuses them) and the loop heuristic can't fire (it needs LOOP_WINDOW
+  // turns) — so the confer used to sit at CONTINUE forever. If the token is parked on a never-spoken
+  // declared participant AND the last turn is older than the foreign-silent window, ESCALATE so the
+  // run terminates and the user is told an invited model went silent. This is what makes
+  // "discuss X with codex, gemini, …" fail safe when one invited model is unreachable.
+  if (tokenHolder && declared.includes(tokenHolder) && !spoken.has(tokenHolder)) {
+    const lastTs = pturns.length ? Date.parse(pturns[pturns.length - 1].ts) : null;
+    const stale = lastTs != null && (Date.now() - lastTs) > FOREIGN_SILENT * 1000;
+    if (stale) return { verdict: "ESCALATE", reason: `token parked on silent participant "${tokenHolder}" (no turn in ${FOREIGN_SILENT}s)` };
+  }
 
   // LOOP heuristic — all three must hold over the last LOOP_WINDOW participant turns
   const win = pturns.slice(-LOOP_WINDOW);

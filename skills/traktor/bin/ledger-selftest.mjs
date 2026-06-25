@@ -986,6 +986,24 @@ await check("S44 confer --sync body-hash dedup + next validation + pass-skip", (
   eq(conferFm(pid, "turn_token"), "gemini", "round-robin skips the passer (codex), token → gemini");
 });
 
+// S45 — parked-on-silent-participant escalation (confer fix #6). With N≥3, if the token lands on a
+// declared participant who never speaks, the run must ESCALATE once past the foreign-silent window
+// instead of sitting at CONTINUE forever — so "discuss X with codex, gemini, …" fails safe when an
+// invited model is unreachable.
+await check("S45 confer judge escalates on a parked silent participant", () => {
+  const id = "2026-06-23-1800-parked";
+  cf(["--open", id, "--subject", "docs/x.md", "--participants", "claude,codex,gemini", "--mode", "manual", "--repo-root", m1]);
+  cf(["--append", id, "--as", "claude", "--turn-body-file", conferBody("hi"), "--convergence", "converging", "--resolved", "true", "--unresolved", ""]);
+  cf(["--append", id, "--as", "codex", "--turn-body-file", conferBody("ok"), "--convergence", "converging", "--resolved", "true", "--unresolved", ""]);
+  eq(conferFm(id, "turn_token"), "gemini", "token parked on the never-spoken gemini");
+  // not stale yet → CONTINUE (must not escalate the instant a model is silent)
+  eq(JSON.parse(cf(["--judge", id, "--json"]).out).verdict, "CONTINUE", "fresh: still CONTINUE, not premature escalate");
+  // past the foreign-silent window → ESCALATE (knob honored via env mirror)
+  const v = JSON.parse(run("confer.mjs", ["--judge", id, "--json"], { cwd: m1, agent: "", env: { LEDGER_BEATS_DIR: beats, CONFER_FOREIGN_SILENT: "0" } }).out);
+  eq(v.verdict, "ESCALATE", "parked + stale → ESCALATE: " + v.reason);
+  eq(conferFm(id, "status"), "escalated", "status flipped to escalated");
+});
+
 // S38 — --list-models: reads the codex cache when present, falls back to a static list when absent;
 //        --reasoning is recorded in the open frontmatter for the Auto loop to replay.
 await check("S38 confer --list-models (cache + static fallback) and --reasoning frontmatter", () => {
