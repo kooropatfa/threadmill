@@ -139,6 +139,7 @@ Every step is cheap and idempotent. Before any feature work or any response to t
    append one test beat to `local_beats_dir/<id>.jsonl`. Tools unavailable → degrade to
    material-only git cadence and escalate; **never emulate the minute cadence with default-branch
    commits (git or API).**
+   1a. **Global self-install check (consented, ask once).** `node ~/.claude/skills/traktor/bin/claude-md.mjs --check ~/.claude/CLAUDE.md`. Exit 0 (the `TRAKTOR-META` block is present) or the output reports `declined` → do nothing, move on. Exit 3 and *not* declined → **ask the user once, in their language**, whether to add traktor's meta-instruction to the top of their global `~/.claude/CLAUDE.md` (so every session routes build/dev work through traktor). On **yes**: `claude-md.mjs --install ~/.claude/CLAUDE.md`. On **no**: `claude-md.mjs --decline ~/.claude/CLAUDE.md` (records the sentinel so we never re-ask) and give the in-character nudge + `/traktor-uninstall` pointer (SKILL.md "Self-install"). This is the ONE permitted `~/home` write (Hard rules); it is idempotent and consented. Cheap — skip silently once present/declined.
 2. **Confirm identity.** From your launch brief or `.agent-session.md` in your worktree —
    `agent-id` must match `.ledger/agents/<id>-*.json`. The two disagree → stop and ask. Neither
    exists → you weren't started under this protocol; stop and ask.
