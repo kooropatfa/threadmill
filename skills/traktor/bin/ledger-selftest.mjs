@@ -998,6 +998,18 @@ await check("S39 confer --emit-schema (valid contract; enum matches --append)", 
   ok(bad.code !== 0, "--append rejects a convergence value outside the schema enum");
 });
 
+// S43 — confer guards bad ids and a phantom --judge. The id is minted from a free-text subject, so
+// a `/`/`..` must be rejected before it reaches path.join (no escape, no raw ENOENT crash); and
+// --judge on a missing id must die not-found (exit 3), never return CONTINUE/exit 0.
+await check("S43 confer id validation + --judge existence-check", () => {
+  ok(cf(["--open", "../escape", "--subject", "x", "--participants", "claude,codex", "--mode", "auto", "--repo-root", m1]).code === 2, "../escape rejected (exit 2)");
+  ok(cf(["--open", "/tmp/abs/PWNED", "--subject", "x", "--participants", "claude,codex", "--mode", "auto", "--repo-root", m1]).code === 2, "absolute-path id rejected (exit 2)");
+  ok(!fs.existsSync(path.join(beats, "escape.md")) && !fs.existsSync(path.join(path.dirname(beats), "escape.md")), "no file escaped the confer dir");
+  const j = cf(["--judge", "totally-absent-confer", "--json"]);
+  eq(j.code, 3, "--judge on a missing id → exit 3 (not CONTINUE/0)");
+  ok(!/CONTINUE/.test(j.out), "--judge missing id prints no verdict");
+});
+
 // CONFIG scenarios (bin/field-config.mjs) — the comment-preserving read/write helper the Control
 // Panel renders from and writes through. The load-bearing guarantee is that --set NEVER reformats
 // the file beyond the one value it changes (comments, blank lines, key order, column alignment).

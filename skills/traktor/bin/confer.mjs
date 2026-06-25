@@ -208,6 +208,12 @@ for (let i = 0; i < a.length; i++) {
 }
 if (!opt.mode) die("no mode (--open/--append/--wait/--sync/--judge/--render-record/--status/--list-models/--emit-schema)");
 if (!opt.id && opt.mode !== "listModels" && opt.mode !== "emitSchema") die(`${opt.mode} needs a <confer-id>`);
+// Validate the confer-id BEFORE it reaches any path.join (mdPath/jsonlPath/lockPath own the
+// filesystem layout). The id is minted by the agent from a free-text subject-slug, so a `/` or `..`
+// could otherwise write outside the confer/ subtree (`--open ../escape`) or crash with a raw ENOENT
+// (`--open /abs/path`). A strict slug charset closes both: safe chars only, no traversal.
+if (opt.id && (!/^[A-Za-z0-9._-]+$/.test(opt.id) || opt.id.includes("..")))
+  die(`invalid confer-id "${opt.id}" — use only [A-Za-z0-9._-] and no "..". (the id is a filename, not a path)`);
 
 // Knob resolution: env CONFER_* (highest) → field.yml multi_agent.confer.<key> → literal default.
 // Reading field.yml directly matches the repo convention (ledger-table.mjs reads it the same way),
@@ -401,6 +407,11 @@ function readBodies(id) {
   return [...doc.body.matchAll(/## \S+ @ \S+ · turn \d+\n[\s\S]*?\n\n([\s\S]*?)\n\n<!-- END-TURN/g)].map((m) => m[1]);
 }
 function judge(id) {
+  // Existence-check FIRST — every other read mode (--status/--render-record) dies exit 3 on a
+  // missing/corrupt confer, but judge() used to call readTurns (which returns [] for a missing
+  // .jsonl) before parseDoc, so a typo'd id returned CONTINUE/exit 0 — read as "keep going" against
+  // a phantom confer. parseDoc dies exit 3 if the .md or its frontmatter is absent.
+  parseDoc(id);
   const turns = readTurns(id);
   // Work over PARTICIPANT turns only — judge attention lines (from:"judge") carry no
   // convergence/resolved/unresolved/body and would poison every window/consensus computation if
