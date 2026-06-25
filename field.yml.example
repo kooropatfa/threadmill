@@ -69,7 +69,10 @@ multi_agent:
     default_mode: auto                   # auto | manual (manual is the default for non-codex CLIs)
     record_dir_standalone: docs/confer   # where the outcome record lands when there is no .ledger/
     adapters: {}                         # custom/override foreign-CLI adapters the runbook reads for --with
-                                         #   (merged over built-in codex/gemini/copilot; shape in the schema).
-                                         #   e.g. mygem: { cmd: "gemini -p", positional_prompt: true, manual_only: false }
+                                         #   (merged over built-in codex/agy/copilot; shape in the schema).
+                                         #   built-ins: codex (reply:schema), agy (Gemini surface, reply:fenced-json),
+                                         #   copilot (manual_only). e.g. add one:
+                                         #   myhttp: { cmd: "mycli ask", positional_prompt: true, manual_only: false,
+                                         #             model_flag: "-m", reply: "fenced-json", args: ["--quiet"] }
 
 quirks: {}

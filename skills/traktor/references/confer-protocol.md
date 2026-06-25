@@ -287,16 +287,32 @@ value the *agent* consumes, not the bin.
 ```yaml
 # built-ins (what the agent assumes when field.yml.adapters is empty):
 codex:   { cmd: "codex exec", positional_prompt: true, manual_only: false,
-           args: ["--sandbox","read-only","--skip-git-repo-check"] }   # the verified Auto path
-gemini:  { manual_only: true, brief: "<paste-instructions>" }          # no verified headless path yet
-copilot: { manual_only: true, brief: "<paste-instructions>" }
+           model_flag: "-m", reasoning_flag: "-c model_reasoning_effort=", reply: "schema",
+           args: ["--sandbox","read-only","--skip-git-repo-check"] }   # verified Auto (codex 0.142.0)
+agy:     { cmd: "agy -p", positional_prompt: true, manual_only: false,
+           model_flag: "--model", reasoning_flag: null, reply: "fenced-json",
+           args: ["--sandbox"] }                                        # verified Auto (Antigravity; Gemini surface)
+copilot: { manual_only: true, brief: "<paste-instructions>" }          # no verified headless path yet
 ```
 
 Adapter fields: **`cmd`** (the base command), **`positional_prompt: true`** (pass the prompt as the
 positional arg — required, because `ledger-run.mjs` forces `stdin:ignore`, so `cmd - < prompt-file`
-is swallowed; codex verified at 0.142.0), **`args`** (fixed flags; the agent still appends the
-per-run `-m <model>`/`-c model_reasoning_effort=<reasoning>`, `--output-schema`, `-o`, `-C`),
-**`manual_only: true`** (no headless path → force Manual + print the paste-`brief`).
+is swallowed), **`args`** (fixed flags), **`model_flag`** (how the per-run model is passed —
+codex `-m <slug>`, agy `--model "<name>"`), **`reasoning_flag`** (codex
+`-c model_reasoning_effort=<effort>`; agy bakes reasoning INTO the model name e.g. "Gemini 3.5 Flash
+(High)", so it is `null`), **`reply`** (how the foreign reply is captured: `schema` → codex
+`--output-schema`+`-o` returns machine-exact JSON; `fenced-json` → the prompt asks the model to emit
+a ```json block and the agent extracts/parses it — the documented fallback for a CLI with no
+output-schema flag, like agy), **`manual_only: true`** (no headless path → force Manual + print the
+paste-`brief`).
+
+**agy specifics (verified).** `agy -p "<prompt>" --model "<name>" --sandbox` returns the reply on
+clean stdout (exit 0). It has **no `--output-schema`**, so the agy prompt MUST instruct: *"reply with
+EXACTLY a fenced ```json block containing {convergence, resolved, unresolved, prose} and nothing
+else"*, and the agent extracts the block (`/```json\s*([\s\S]*?)```/`, falling back to the first
+`{…}`) and `JSON.parse`s it. agy's model list (with reasoning baked into each name) comes from
+`confer.mjs --list-models --cli agy`. agy is the working **Gemini** surface — there is no separate
+`gemini` CLI adapter (native gemini is not a supported headless path).
 
 **Adding a CLI is YAML, not prose.** To run, say, a headless `mycli` in Auto, the user adds
 `multi_agent.confer.adapters.mycli: { cmd: "mycli ask", positional_prompt: true, manual_only: false,

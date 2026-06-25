@@ -196,7 +196,8 @@ for (let i = 0; i < a.length; i++) {
   else if (k === "--judge") { opt.mode = "judge"; opt.id = a[++i]; }
   else if (k === "--render-record") { opt.mode = "render"; opt.id = a[++i]; }
   else if (k === "--status") { opt.mode = "status"; opt.id = a[++i]; }
-  else if (k === "--list-models") opt.mode = "listModels";   // no <id> — read codex's available models
+  else if (k === "--list-models") opt.mode = "listModels";   // no <id> — read a foreign CLI's models
+  else if (k === "--cli") opt.cli = a[++i];                   // which CLI's models to list (codex|agy)
   else if (k === "--emit-schema") opt.mode = "emitSchema";   // no <id> — print the fixed reply JSON Schema
   else if (k === "--subject") opt.subject.push(a[++i]);
   else if (k === "--participants") opt.participants = splitList(a[++i]);
@@ -635,10 +636,31 @@ function listCodexModels() {
   } catch { /* missing/unreadable cache → fall back */ }
   return { source: "static-fallback", models: STATIC_MODELS };
 }
+// agy (Antigravity — the Gemini surface) lists its models via `agy models`, one per line, each
+// like "Gemini 3.5 Flash (Medium)". We parse the trailing "(Reasoning)" as the effort and the rest
+// as the model name; agy has no separate slug, so the full display string IS the slug you pass to
+// `agy --model "<name>"`. Knowing the CLI's real model list (not a guess) is the same job
+// listCodexModels does for codex — this is the agy source. Override the binary with AGY_BIN.
+function listAgyModels() {
+  const bin = process.env.AGY_BIN || "agy";
+  try {
+    const r = spawnSync(bin, ["models"], { encoding: "utf8" });
+    if (r.status !== 0) return { source: "agy-unavailable", models: [] };
+    const lines = (r.stdout || "").split("\n").map((l) => l.trim()).filter(Boolean);
+    const models = lines.map((line) => {
+      const m = line.match(/^(.*?)\s*\(([^)]+)\)\s*$/);          // "Name (Reasoning)"
+      const name = m ? m[1].trim() : line;
+      const effort = m ? m[2].trim().toLowerCase() : null;
+      return { slug: line, name, display_name: line, reasoning: effort ? [effort] : [], default_reasoning: effort };
+    });
+    return { source: bin + " models", models };
+  } catch { return { source: "agy-unavailable", models: [] }; }
+}
 function cmdListModels() {
-  const { source, models } = listCodexModels();
-  if (opt.json) { console.log(JSON.stringify({ source, models })); return; }
-  console.log(`available codex models (${source}):`);
+  const cli = (opt.cli || "codex").toLowerCase();
+  const { source, models } = cli === "agy" ? listAgyModels() : listCodexModels();
+  if (opt.json) { console.log(JSON.stringify({ cli, source, models })); return; }
+  console.log(`available ${cli} models (${source}):`);
   for (const m of models)
     console.log(`  ${m.slug}  —  ${m.display_name}` +
       (m.reasoning.length ? `  · reasoning: ${m.reasoning.join("/")}${m.default_reasoning ? ` (default ${m.default_reasoning})` : ""}` : ""));

@@ -46,15 +46,17 @@ Unless the model is already fixed (named in the invocation, or `field.yml` pins 
 `default_model` and `default_reasoning`), ask the user which model to collaborate with — offering
 **real, current** choices, not a guessed list:
 
-1. List what the foreign CLI actually offers:
+1. List what the foreign CLI actually offers — pass `--cli` matching the chosen `--with`:
    ```sh
-   node ~/.claude/skills/traktor/bin/confer.mjs --list-models --json
+   node ~/.claude/skills/traktor/bin/confer.mjs --list-models --cli <codex|agy> --json
    ```
-   It reads codex's own `~/.codex/models_cache.json` (each model's slug + allowed reasoning levels),
-   and falls back to a small static list if the cache is absent. `--list-models` (no `--json`) prints
-   a human-readable version.
+   `--cli codex` (default) reads codex's `~/.codex/models_cache.json` (slug + reasoning levels),
+   falling back to a small static list if absent. `--cli agy` runs `agy models` and parses each
+   "Name (Reasoning)" line (agy bakes reasoning into the model name, so the full string is the slug
+   you pass to `agy --model`). Without `--json` it prints a human-readable version.
 2. Present the models as the options (slug + display name), and — once the model is picked — its
-   allowed reasoning levels as a second question (default to the model's `default_reasoning`). Use the
+   allowed reasoning levels as a second question (default to the model's `default_reasoning`; for agy
+   the reasoning is already part of the chosen name, so skip the second question). Use the
    AskUserQuestion mechanism; let the user pick or type a slug not in the list.
 3. Carry the chosen `<model>` and `<reasoning>` into Open (frontmatter) and into every foreign call.
 
@@ -108,27 +110,41 @@ Run this loop **in this session** — never a detached process (the clock-1 rule
    no session, so the thread IS its context). If the judge raised `LOOPING` last turn, prepend the
    summarize-and-decide directive (`confer.mjs --judge … --json` returns it).
 3. **Call the foreign CLI** through `ledger-run.mjs` (timeout / stdin-safe / honest exit code /
-   beats), built from the resolved adapter (`<adapter.cmd>` + `<adapter.args>`), with the prompt as
-   the **positional arg** when `positional_prompt: true` (`ledger-run.mjs` forces `stdin: ignore`, so
-   a `< prompt-file` redirect is swallowed and `cmd -` would fail "No prompt provided"). For the
-   built-in **codex** adapter that is:
+   beats), built from the resolved adapter, with the prompt as the **positional arg** when
+   `positional_prompt: true` (`ledger-run.mjs` forces `stdin: ignore`, so a `< prompt-file` redirect
+   is swallowed and `cmd -` would fail "No prompt provided"). How the reply is captured depends on
+   the adapter's **`reply`** field:
+
+   **`reply: schema` (codex)** — `--output-schema` forces machine-exact JSON to `-o <file>`:
    ```sh
    AGENT_ID=confer BEACON_CMD_TIMEOUT=300 \
    node ~/.claude/skills/traktor/bin/ledger-run.mjs confer "confer → codex" -- \
      codex exec "$(cat <prompt-file>)" --sandbox read-only --skip-git-repo-check \
        -m <model> -c model_reasoning_effort=<reasoning> \
        -C "$(git rev-parse --show-toplevel)" \
-       --output-schema <local_beats_dir>/confer/confer-schema.json \
-       -o <local_beats_dir>/confer/<confer-id>.codex-reply.json
+       --output-schema "$LEDGER_BEATS_DIR/confer/confer-schema.json" \
+       -o "$LEDGER_BEATS_DIR/confer/<confer-id>.codex-reply.json"
    ```
-   `<adapter.cmd> <adapter.args…>` are fixed per CLI; the agent appends the per-run `-m <model>`,
-   `-c model_reasoning_effort=<reasoning>` (omit `-c` if `<reasoning>` blank — model default),
-   `--output-schema`, `-o`, `-C`. Model + reasoning come from the confer frontmatter
-   (`models` / `reasoning`) so every turn replays the same choice. The closed stdin still gives the
-   CLI an immediate EOF (no hang); the arg carries the prompt. Verified against codex-cli 0.142.0.
-   Non-zero exit → retry once; still failing → escalate to the user. Exit 0 → read the reply JSON.
-4. **Scribe the foreign turn.** Take `convergence`/`resolved`/`unresolved`/`prose` straight from the
-   reply JSON (machine-exact — no guessing), write `prose` to a temp file, then:
+
+   **`reply: fenced-json` (agy — the Gemini surface)** — agy has no `--output-schema`, so the prompt
+   (step 2) MUST end with: *"reply with EXACTLY a fenced ```json block containing
+   {convergence, resolved, unresolved, prose} and nothing else"*. Capture stdout, then extract the
+   block (`/```json\s*([\s\S]*?)```/`, fallback to the first `{…}`) and `JSON.parse` it. agy bakes
+   reasoning into the model NAME (e.g. "Gemini 3.5 Flash (High)"), so there is no reasoning flag:
+   ```sh
+   AGENT_ID=confer BEACON_CMD_TIMEOUT=300 \
+   node ~/.claude/skills/traktor/bin/ledger-run.mjs confer "confer → agy" -- \
+     agy -p "$(cat <prompt-file>)" --model "<model>" --sandbox \
+     > "$LEDGER_BEATS_DIR/confer/<confer-id>.agy-reply.txt"
+   ```
+
+   `<adapter.cmd> <adapter.args…>` are fixed per CLI; the agent appends the per-run model (via the
+   adapter's `model_flag`) and, when `reasoning_flag` is non-null, the reasoning. Model + reasoning
+   come from the confer frontmatter (`models` / `reasoning`) so every turn replays the same choice.
+   Non-zero exit → retry once; still failing → escalate to the user. Exit 0 → read/parse the reply.
+4. **Scribe the foreign turn.** Take `convergence`/`resolved`/`unresolved`/`prose` from the reply
+   (codex: the `-o` JSON; agy: the parsed fenced block — machine-exact either way, no guessing),
+   write `prose` to a temp file, then:
    ```sh
    node ~/.claude/skills/traktor/bin/confer.mjs --append <confer-id> --as <with> \
      --turn-body-file <prose-tmp> --convergence <…> --resolved <…> --unresolved <…>

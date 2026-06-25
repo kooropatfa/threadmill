@@ -1044,6 +1044,22 @@ await check("S38 confer --list-models (cache + static fallback) and --reasoning 
   ok(/^models: \{ codex=gpt-test-5 \}$/m.test(md), "models recorded in frontmatter");
 });
 
+// S47 — --list-models --cli agy parses `agy models` output (Name (Reasoning) per line) into
+// slug/name/reasoning, so the runbook can offer real agy (Gemini surface) choices. Faked via AGY_BIN.
+await check("S47 confer --list-models --cli agy (parses `agy models`)", () => {
+  const fakeAgy = path.join(tmp, "fake-agy");
+  // a stub that prints a realistic `agy models` listing on `models`
+  fs.writeFileSync(fakeAgy, `#!/bin/sh\nif [ "$1" = "models" ]; then\n  printf '%s\\n' 'Gemini 3.5 Flash (Medium)' 'Gemini 3.1 Pro (High)' 'GPT-OSS 120B (Low)'\nfi\n`);
+  fs.chmodSync(fakeAgy, 0o755);
+  const j = JSON.parse(run("confer.mjs", ["--list-models", "--cli", "agy", "--json"], { cwd: m1, agent: "", env: { AGY_BIN: fakeAgy } }).out);
+  eq(j.cli, "agy", "reports cli=agy");
+  eq(j.models.length, 3, "all three agy models parsed");
+  eq(j.models[0].slug, "Gemini 3.5 Flash (Medium)", "full display string is the slug you pass to --model");
+  eq(j.models[0].name, "Gemini 3.5 Flash", "name strips the reasoning suffix");
+  eq(j.models[0].reasoning.join(","), "medium", "reasoning parsed from the (…) suffix");
+  eq(j.models[1].reasoning.join(","), "high", "second model's reasoning parsed");
+});
+
 // S39 — --emit-schema is the single source of truth for the reply contract, and its convergence
 // enum matches exactly what --append accepts (so the schema can't drift from the judge's inputs).
 await check("S39 confer --emit-schema (valid contract; enum matches --append)", () => {
