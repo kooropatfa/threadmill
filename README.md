@@ -49,6 +49,7 @@ that matters lives in files and commits, not in any one session's context.
 | **`/traktor-resume`** | Revive a fallen run after a restart / crash / usage-limit re-login. Idempotent — when nothing is dead it just renders the table. Run inside a Peasant worktree to resume AS that Peasant. |
 | **`/traktor-parallel-planning`** (or "zaplanuj równolegle", "rozpisz plan", "make this Ledger-ready"…) | Turn a large, unstructured goal into a Ledger-ready milestone set, with the *planning* itself run by parallel planner agents (one per area). Decisions are recorded async to a durable queue and reviewed in batch; every decision/sketch/milestone is a committed file under `.ledger/planning/`. Hands the finished plan to `/traktor` (Regime 3). |
 | **`/traktor-confer`** (or "confer with codex", "have codex review the plan", "let various models discuss the solution"…) | Cross-model design review: you and a foreign CLI (Codex first; Gemini/Copilot/custom later) discuss a plan or solution **in turn** in the same worktree until you reach consensus — politely, fast, never looping forever (a deterministic productivity judge forces "summarize and decide", else escalates to you). It first **asks which model to collaborate with** (real choices read from the CLI, e.g. `gpt-5.5`, plus reasoning effort). The foreign model is read-only — it comments, never edits. Works standalone or as an opt-in plan-review hook. The whole discussion is off-git; only one outcome record is committed. |
+| **`/traktor-uninstall`** (or "uninstall traktor", "odinstaluj traktora", "turn traktor off"…) | Reverse the self-install: remove the `TRAKTOR-META` meta-instruction block from your global `~/.claude/CLAUDE.md` and the current project's `.claude/CLAUDE.md` (idempotent, byte-for-byte safe), then print the symlink-teardown for the skills. Removes nothing else. |
 
 Handy one-liners (all portable Node, zero dependencies, invoked from the skill install path):
 
@@ -71,8 +72,12 @@ node ~/.claude/skills/traktor/bin/ledger-table.mjs [--dead] [--json]
 # cross-model discussion (off-git turns; one outcome record) — see /traktor-confer:
 node ~/.claude/skills/traktor/bin/confer.mjs --status <confer-id>
 
-# prove the whole toolchain works on this machine (39 PASS/FAIL scenarios):
+# prove the whole toolchain works on this machine (46 PASS/FAIL scenarios):
 node ~/.claude/skills/traktor/bin/ledger-selftest.mjs
+
+# self-install / reverse traktor's "use the traktor skill" meta-instruction in a CLAUDE.md:
+node ~/.claude/skills/traktor/bin/claude-md.mjs --check     ~/.claude/CLAUDE.md
+node ~/.claude/skills/traktor/bin/claude-md.mjs --uninstall ~/.claude/CLAUDE.md   # or /traktor-uninstall
 
 # one-time migration of a pre-rename run (.agents-hub/ → .ledger/):
 node ~/.claude/skills/traktor/bin/ledger-write.mjs --migrate-legacy
@@ -129,7 +134,7 @@ delegate launching + mobile to it and keep only the coordination role.
 
 ## Install (symlinks into Claude Code skills)
 
-This repo is the source of truth. Symlink all five skills into the user's global skills dir:
+This repo is the source of truth. Symlink all six skills into the user's global skills dir:
 
 ```bash
 ln -s "$PWD/skills/traktor"                   ~/.claude/skills/traktor
@@ -137,13 +142,27 @@ ln -s "$PWD/skills/traktor-resume"            ~/.claude/skills/traktor-resume
 ln -s "$PWD/skills/traktor-report"            ~/.claude/skills/traktor-report
 ln -s "$PWD/skills/traktor-parallel-planning" ~/.claude/skills/traktor-parallel-planning
 ln -s "$PWD/skills/traktor-confer"            ~/.claude/skills/traktor-confer
+ln -s "$PWD/skills/traktor-uninstall"         ~/.claude/skills/traktor-uninstall
 ```
 
-All five symlinks matter: the command skills shell out to the sibling's scripts through the
+All the symlinks matter: the command skills shell out to the sibling's scripts through the
 `traktor` symlink (`~/.claude/skills/traktor/bin/…`). Still plain skills — not a plugin.
 
+**Forced self-install.** Once installed, traktor pins itself: on first run it **asks once** to add a
+`TRAKTOR-META` meta-instruction to the top of your global `~/.claude/CLAUDE.md` (so every session
+routes build/dev work through traktor), and per project it offers to add the same line to that
+project's `.claude/CLAUDE.md` so a local convention file can't silently displace it. It's idempotent,
+consented (decline and it never re-asks), and fully reversible — see Uninstall.
+
 Verify the toolchain end-to-end any time: `node ~/.claude/skills/traktor/bin/ledger-selftest.mjs`
-→ expect `39/39 PASS, 0 FAIL, 0 SKIP`.
+→ expect `46/46 PASS, 0 FAIL, 0 SKIP`.
+
+## Uninstall
+
+Run **`/traktor-uninstall`** (it speaks your language): it removes the `TRAKTOR-META` block from your
+global and current-project CLAUDE.md via `bin/claude-md.mjs --uninstall` (byte-for-byte safe — the
+rest of each file is untouched) and prints the `rm ~/.claude/skills/traktor*` symlink-teardown for
+you to run. The source repo is never touched; re-symlink any time to reinstall.
 
 ## Status
 
