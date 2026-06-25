@@ -4,8 +4,8 @@
 - **Agent:** confer-improver (single-agent Peasant; single-member Ledger)
 - **Worktree:** /Users/m/projects/traktor-worktrees/improve-traktor-confer
 - **Branch:** improve/traktor-confer (base gh/main @ 63effb2)
-- **Phase:** 4 — review fixes DONE; building the 4 confer features.
-- **Smoke-test:** `node skills/traktor/bin/ledger-selftest.mjs` → **46/46 PASS** (was 39; +S40-S46).
+- **Phase:** 5 — all review fixes + all 4 features DONE; opening the PR.
+- **Smoke-test:** `node skills/traktor/bin/ledger-selftest.mjs` → **47/47 PASS** (was 39; +S40-S47).
 - **Done so far (commits on this branch):**
   - `0570eb3` self-host field.yml + run handoff (+ gitignore runtime)
   - `0781388` Control Panel build contract (Track B) — docs/handoffs/2026-06-25-traktor-control-panel.md
@@ -14,9 +14,13 @@
   - `0f61daf` confer fix #3+#4+#5 (next validation, body-hash sync dedup, real pass-skip) + S44
   - `4f93206` confer fix #6 (parked-silent escalation) + S45
   - `e3bbc7a` confer fix #7-12 doc↔code + NEED-USER first-class escalation + S46
-- **All 13 review findings applied.** Next: the 4 features (task #6), each a field.yml knob.
-- **Next step:** build the confer features below; each gets a knob in multi_agent.confer documented
-  in field-yml-schema.md + field.yml.example + a selftest. Then PR (Phase 5).
+  - `b844fad` feat: agy Auto adapter + --list-models --cli (S47)
+  - `c7b159d` feat: per-participant multi-CLI round-robin ("discuss X with codex and gemini")
+  - `6a8e691` feat: ask_models_on_implement + live_summary/live_summary_detail
+- **All 13 review findings + all 4 features applied; 47/47 selftest.** Every new behavior is a
+  documented field.yml knob (multi_agent.confer.*) surfaced in the config schema.
+- **Next step:** push, open PR to main, monitor CI to confirmed-green (Phase 5). The Control Panel
+  (Track B) is a separate agent off the contract docs/handoffs/2026-06-25-traktor-control-panel.md.
 
 ## Goal
 The user asked (in order):
