@@ -1,0 +1,65 @@
+<!-- Traktor Control Panel — shell (milestone m2). I own ONLY the chrome + the client runtime
+     (window.panel.*). The four feature tabs (m4 dashboard, m5 config, m6 comments, m7 confer)
+     are separate flat assets (/dashboard.js, /config-ui.js, /comments.js, /confer.js) that attach
+     to the runtime via window.panel.mount(...). This shell renders and switches tabs correctly
+     with NONE of them present — a missing module just shows a "module not built yet" placeholder.
+     The server (traktor-panel.mjs) serves flat files under panel/, so all refs are root-relative
+     (/styles.css, /app.js) with no subdirs. -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Traktor Control Panel</title>
+<link rel="stylesheet" href="/styles.css">
+
+<div class="wrap">
+  <header class="app-header">
+    <h1><b>Traktor</b> Control Panel</h1>
+    <p class="app-sub">One window over every Traktor run on this machine — live beats, config, plan review, and the confer transcripts.</p>
+    <div class="conn" id="conn" data-state="connecting">
+      <span class="conn-dot"></span>
+      <span class="conn-label" id="conn-label">connecting…</span>
+    </div>
+  </header>
+
+  <!-- pill-tab strip — one .tab per feature module; data-tab = the mount name the module registers with -->
+  <nav class="tabs" id="tabs" role="tablist" aria-label="Panel sections">
+    <button class="tab" data-tab="dashboard" role="tab" aria-controls="mount-dashboard">Dashboard</button>
+    <button class="tab" data-tab="config"    role="tab" aria-controls="mount-config">Config</button>
+    <button class="tab" data-tab="confer"     role="tab" aria-controls="mount-confer">Confer / Review</button>
+    <button class="tab" data-tab="comments"   role="tab" aria-controls="mount-comments">Plan Review</button>
+  </nav>
+
+  <!-- one empty mount container per tab. The runtime renders a placeholder into each until its
+       feature module calls window.panel.mount(name, el). I render NO tab content myself. -->
+  <main class="scenes">
+    <section class="scene" data-scene="dashboard" id="mount-dashboard" role="tabpanel" aria-labelledby="tab-dashboard"></section>
+    <section class="scene" data-scene="config"    id="mount-config"    role="tabpanel" aria-labelledby="tab-config"></section>
+    <section class="scene" data-scene="confer"    id="mount-confer"    role="tabpanel" aria-labelledby="tab-confer"></section>
+    <section class="scene" data-scene="comments"  id="mount-comments"  role="tabpanel" aria-labelledby="tab-comments"></section>
+  </main>
+</div>
+
+<!-- The runtime FIRST (defines window.panel + the SSE client + tab chrome), then the feature
+     modules. The runtime exposes window.panel before these load, so each module attaches on its
+     own. They are loaded with onerror tolerance: a 404 (module not built yet) is swallowed and the
+     mount keeps its placeholder, so the shell is fully functional standalone. -->
+<script src="/app.js" type="module"></script>
+<script>
+  // Lazy, fault-tolerant feature-module loader. Runs after app.js has defined window.panel.
+  // Each module is optional: if its asset 404s (not built yet) we ignore the error and the mount
+  // shows the runtime's "module not built yet" placeholder. Order is irrelevant — modules attach
+  // via window.panel.mount() whenever they happen to load.
+  (function loadFeatureModules() {
+    var MODULES = ["/dashboard.js", "/config-ui.js", "/confer.js", "/comments.js"];
+    MODULES.forEach(function (src) {
+      var s = document.createElement("script");
+      s.type = "module";
+      s.src = src;
+      s.async = true;
+      s.onerror = function () {
+        // Module not built yet (or failed to load) — non-fatal. The shell stays usable.
+        if (window.console && console.info) console.info("[panel] feature module not present yet:", src);
+      };
+      document.body.appendChild(s);
+    });
+  })();
+</script>
