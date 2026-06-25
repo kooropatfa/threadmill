@@ -1,0 +1,667 @@
+#!/usr/bin/env node
+// traktor-panel.mjs — the Traktor Control Panel server (milestone m1). A dependency-free
+// (Node stdlib only) localhost HTTP + SSE server that is a MACHINE SINGLETON and an AGGREGATOR
+// of every Traktor run on this machine. It owns the panel's process + the conventions every
+// other slice (the shell, the YAML config CLI, the tab modules) plugs into.
+//
+// Binds 127.0.0.1:4317 (--port <n> overrides). On EADDRINUSE it does NOT start a second server —
+// it prints the existing URL and exits 0 (a second client just opens the same URL).
+//
+// It serves the shell + named assets from the sibling panel/ dir (read from disk, never crashing
+// on a missing asset — a placeholder shell is served for / when panel/index.html is absent), and
+// defines the COMPLETE /api/* route table up front so no downstream tab ever edits this bin. Data
+// comes from shelling out to the EXISTING bins (ledger-table.mjs, confer.mjs, ledger-write.mjs,
+// panel-config.mjs) — this server reimplements none of them.
+//
+// Discovery is a pluggable AGGREGATOR (see discoverRuns) scanning the beats-dir root
+// (/tmp/claude/ledger/* on macOS/Linux, %TEMP%\claude\ledger\* on Windows; LEDGER_BEATS_DIR
+// overrides to a single run's beats). Each subdirectory slug = a repo with a run. The resolver is
+// the seam reserved for future remote / shared-repo aggregation — MVP scans only the local machine.
+//
+//   Usage: node traktor-panel.mjs [--port <n>]
+//
+//   Routes (the acceptance set; every /api/* returns valid JSON, empty-but-valid when no data):
+//     GET  /                         the shell (panel/index.html, or an inline placeholder)
+//     GET  /<name>.js|.css|.html      a named static asset from panel/
+//     GET  /api/stream                SSE — heartbeat (~3s) + beat + confer events for all runs
+//     GET  /api/ledger                multi-run snapshot [{repo, run, rows[]}]
+//     GET  /api/confer/list           active confers across runs
+//     GET  /api/confer/transcript?id= confer .md transcript on demand
+//     GET  /api/config/get?path=      wraps panel-config.mjs --get
+//     POST /api/config/set            wraps panel-config.mjs --set (body {path,value})
+//     GET  /api/config/schema         wraps panel-config.mjs --schema
+//     GET  /api/comments?plan=        durable on-disk comment store (read)
+//     POST /api/comments              durable on-disk comment store (append/update)
+//     POST /api/messages/send         wraps ledger-write.mjs --send (body {to,topic,message})
+//     GET  /api/plan                  plan + decisions + confer verdict from .ledger/planning
+//     POST /api/compact               wraps ledger-write.mjs --send <id> --topic compact (body {id,repo?})
+//
+//   Env: LEDGER_BEATS_DIR (override the scan to a single run's beats).
+
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const SELF_DIR = path.dirname(fileURLToPath(import.meta.url));
+const PANEL_DIR = path.join(SELF_DIR, "panel");
+const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+
+// ---- args ----
+const argv = process.argv.slice(2);
+let PORT = 4317;
+const HOST = "127.0.0.1";
+for (let i = 0; i < argv.length; i++) {
+  const k = argv[i];
+  if (k === "--port") PORT = Number(argv[++i]) || PORT;
+  else if (k === "--help" || k === "-h") {
+    console.log("usage: traktor-panel.mjs [--port <n>]");
+    process.exit(0);
+  }
+}
+
+// ---- locate the existing bins ----------------------------------------------------------------
+// Prefer the bin sitting next to ourselves (we may be invoked from within the repo); fall back to
+// the installed skill dir. Returns null when neither has the bin (callers degrade gracefully).
+function binPath(name) {
+  const file = name.endsWith(".mjs") ? name : `${name}.mjs`;
+  const candidates = [
+    path.join(SELF_DIR, file),
+    path.join(os.homedir(), ".claude", "skills", "traktor", "bin", file),
+  ];
+  for (const c of candidates) {
+    if (fs.existsSync(c)) return c;
+  }
+  return null;
+}
+
+// Run an existing bin with `node <bin> <args>` in a given cwd (and/or with LEDGER_BEATS_DIR set).
+// Never throws — returns {ok, code, stdout, stderr, missing} so every route can degrade to JSON.
+function runBin(name, args, { cwd, env } = {}) {
+  const bin = binPath(name);
+  if (!bin) return { ok: false, missing: true, code: 127, stdout: "", stderr: `${name} not found` };
+  try {
+    const r = spawnSync("node", [bin, ...args], {
+      cwd: cwd || process.cwd(),
+      encoding: "utf8",
+      env: { ...process.env, ...(env || {}) },
+      maxBuffer: 32 * 1024 * 1024,
+    });
+    return { ok: (r.status ?? 1) === 0, missing: false, code: r.status ?? 1, stdout: r.stdout || "", stderr: r.stderr || "" };
+  } catch (e) {
+    return { ok: false, missing: false, code: 1, stdout: "", stderr: String(e && e.message || e) };
+  }
+}
+
+// ================================================================================================
+// discoverRuns() — THE AGGREGATOR SEAM.
+// ------------------------------------------------------------------------------------------------
+// This is the single pluggable resolver the whole panel funnels run-discovery through. Today it
+// scans only the LOCAL machine's beats-dir root; every subdirectory slug is taken to be a repo with
+// a run. This function is deliberately isolated so a future version can fan out to remote / shared
+// git repos (a multi-machine aggregator) WITHOUT any route below having to change — they all consume
+// the list of {repo, ledger_path, beats_dir, run_json_path} it returns.
+//
+// LEDGER_BEATS_DIR (when set) pins us to a SINGLE run's beats dir (the same override the other bins
+// honor); otherwise we scan path.join(<tmp>/claude, "ledger") for all slugs. Missing root → [].
+// ================================================================================================
+function beatsRoot() {
+  const root = process.platform === "win32" ? path.join(os.tmpdir(), "claude") : "/tmp/claude";
+  return path.join(root, "ledger");
+}
+
+// Resolve a run's .ledger/ dir from its repo slug, mirroring the other bins' worktree convention
+// (sibling <repo>-worktrees/_ledger checkout, else the repo root). Best-effort: a null ledger_path
+// is fine — routes tolerate it. We never require the repo to be present on disk to list the run.
+function resolveLedgerPath(slug) {
+  const home = os.homedir();
+  const guesses = [
+    path.join(home, "projects", slug, ".ledger"),
+    path.join(home, "projects", `${slug}-worktrees`, "_ledger", ".ledger"),
+    path.join(home, slug, ".ledger"),
+  ];
+  for (const g of guesses) {
+    try { if (fs.existsSync(g)) return g; } catch { /* unreadable — skip */ }
+  }
+  return null;
+}
+
+function discoverRuns() {
+  // Single-run pin via the shared override env.
+  if (process.env.LEDGER_BEATS_DIR) {
+    const beats_dir = process.env.LEDGER_BEATS_DIR;
+    const repo = path.basename(beats_dir.replace(/[\\/]+$/, "")) || "run";
+    return [{
+      repo,
+      beats_dir,
+      ledger_path: resolveLedgerPath(repo),
+      run_json_path: resolveLedgerPath(repo) ? path.join(resolveLedgerPath(repo), "run.json") : null,
+    }];
+  }
+  const root = beatsRoot();
+  let entries;
+  try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch { return []; }
+  const runs = [];
+  for (const e of entries) {
+    if (!e.isDirectory()) continue;
+    const slug = e.name;
+    const beats_dir = path.join(root, slug);
+    const ledger_path = resolveLedgerPath(slug);
+    runs.push({
+      repo: slug,
+      beats_dir,
+      ledger_path,
+      run_json_path: ledger_path ? path.join(ledger_path, "run.json") : null,
+    });
+  }
+  return runs;
+}
+
+// ---- small helpers -----------------------------------------------------------------------------
+function readJSON(file) {
+  try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; }
+}
+function safeReadDir(dir) {
+  try { return fs.readdirSync(dir); } catch { return []; }
+}
+function readTurns(jsonlFile) {
+  try {
+    return fs.readFileSync(jsonlFile, "utf8").trim().split("\n").filter(Boolean)
+      .map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+  } catch { return []; }
+}
+
+const CONTENT_TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".ico": "image/x-icon",
+  ".png": "image/png",
+  ".map": "application/json; charset=utf-8",
+};
+
+const PLACEHOLDER_HTML = `<!-- placeholder shell — panel/index.html not built yet (m2 owns it) -->
+<main style="font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;max-width:42rem;margin:3rem auto;padding:0 1rem;color:#ddd;background:#111">
+  <h1>Traktor Control Panel</h1>
+  <p>The server is up. The UI shell (<code>panel/index.html</code>) has not been built yet — milestone m2 owns it.</p>
+  <p>Live API endpoints:</p>
+  <ul>
+    <li><a href="/api/ledger">/api/ledger</a> — multi-run snapshot</li>
+    <li><a href="/api/confer/list">/api/confer/list</a> — active confers</li>
+    <li><a href="/api/plan">/api/plan</a> — plan + decisions</li>
+    <li><a href="/api/stream">/api/stream</a> — SSE event stream</li>
+  </ul>
+</main>`;
+
+// ---- HTTP response helpers ---------------------------------------------------------------------
+function sendJSON(res, status, obj) {
+  const body = JSON.stringify(obj);
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Content-Length": Buffer.byteLength(body),
+    "Cache-Control": "no-store",
+  });
+  res.end(body);
+}
+function sendText(res, status, type, body) {
+  res.writeHead(status, {
+    "Content-Type": type,
+    "Content-Length": Buffer.byteLength(body),
+    "Cache-Control": "no-store",
+  });
+  res.end(body);
+}
+function notFound(res, what) {
+  sendJSON(res, 404, { error: "not found", what: what || null });
+}
+
+async function readBody(req, limit = 8 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on("data", (c) => {
+      size += c.length;
+      if (size > limit) { reject(new Error("body too large")); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    req.on("error", reject);
+  });
+}
+function parseJSONBody(text) {
+  if (!text || !text.trim()) return {};
+  try { return JSON.parse(text); } catch { return null; }
+}
+
+// ================================================================================================
+// Static asset serving — from the sibling panel/ dir, read from disk. Never crashes on a missing
+// asset: / falls back to an inline placeholder; any other missing asset is a small 404 JSON body.
+// ================================================================================================
+function serveStatic(req, res, pathname) {
+  if (pathname === "/" || pathname === "/index.html") {
+    const idx = path.join(PANEL_DIR, "index.html");
+    let html;
+    try { html = fs.readFileSync(idx, "utf8"); } catch { html = PLACEHOLDER_HTML; }
+    return sendText(res, 200, CONTENT_TYPES[".html"], html);
+  }
+  // Only serve flat files directly under panel/ — block traversal and nested escapes.
+  const name = pathname.replace(/^\/+/, "");
+  if (name.includes("/") || name.includes("\\") || name.includes("..")) return notFound(res, pathname);
+  const ext = path.extname(name).toLowerCase();
+  if (!CONTENT_TYPES[ext]) return notFound(res, pathname);
+  const abs = path.join(PANEL_DIR, name);
+  let buf;
+  try { buf = fs.readFileSync(abs); } catch { return notFound(res, pathname); }
+  res.writeHead(200, { "Content-Type": CONTENT_TYPES[ext], "Content-Length": buf.length, "Cache-Control": "no-store" });
+  res.end(buf);
+}
+
+// ================================================================================================
+// /api/ledger — multi-run snapshot. For each discovered run, shell out to ledger-table.mjs --json
+// with LEDGER_BEATS_DIR pinned to that run's beats dir (and cwd at the repo when known so git/
+// .ledger discovery works). Returns [{repo, run, rows[]}]; empty array when no runs.
+// ================================================================================================
+function apiLedger(res) {
+  const out = [];
+  for (const run of discoverRuns()) {
+    const cwd = run.ledger_path ? path.dirname(run.ledger_path) : process.cwd();
+    const r = runBin("ledger-table", ["--json"], { cwd, env: { LEDGER_BEATS_DIR: run.beats_dir } });
+    let parsed = null;
+    if (r.ok) { try { parsed = JSON.parse(r.stdout); } catch { parsed = null; } }
+    out.push({
+      repo: run.repo,
+      run: parsed ? { header: parsed.header, generated: parsed.generated, beats_dir: parsed.beats_dir, thresholds: parsed.thresholds } : { header: null, beats_dir: run.beats_dir },
+      rows: parsed && Array.isArray(parsed.rows) ? parsed.rows : [],
+    });
+  }
+  sendJSON(res, 200, out);
+}
+
+// ================================================================================================
+// /api/confer/list — active confers across runs. Scan each run's <beats_dir>/confer/*.jsonl and
+// fold to {repo, confer_id, participants, last_turn}.
+// ================================================================================================
+function conferParticipants(beatsDir, conferId) {
+  // Read the .md frontmatter inline list (cheap; no confer.mjs needed for a list view).
+  const md = path.join(beatsDir, "confer", `${conferId}.md`);
+  try {
+    const text = fs.readFileSync(md, "utf8");
+    const m = text.match(/^participants:\s*\[(.*)\]\s*$/m);
+    if (m) return m[1].split(",").map((x) => x.trim()).filter(Boolean);
+  } catch { /* no .md — fall through */ }
+  return [];
+}
+function apiConferList(res) {
+  const out = [];
+  for (const run of discoverRuns()) {
+    const cdir = path.join(run.beats_dir, "confer");
+    for (const f of safeReadDir(cdir)) {
+      if (!f.endsWith(".jsonl")) continue;
+      const conferId = f.replace(/\.jsonl$/, "");
+      const turns = readTurns(path.join(cdir, f));
+      const last = turns.length ? turns[turns.length - 1] : null;
+      out.push({
+        repo: run.repo,
+        confer_id: conferId,
+        participants: conferParticipants(run.beats_dir, conferId),
+        last_turn: last ? { ts: last.ts ?? null, from: last.from ?? null, turn: last.turn ?? null, convergence: last.convergence ?? null, attention: last.attention ?? null } : null,
+      });
+    }
+  }
+  sendJSON(res, 200, out);
+}
+
+// /api/confer/transcript?id=<id> — return the matching run's <beats_dir>/confer/<id>.md text.
+function apiConferTranscript(res, query) {
+  const id = query.get("id");
+  if (!id) return sendJSON(res, 400, { error: "missing ?id" });
+  for (const run of discoverRuns()) {
+    const md = path.join(run.beats_dir, "confer", `${id}.md`);
+    let text;
+    try { text = fs.readFileSync(md, "utf8"); } catch { continue; }
+    return sendText(res, 200, "text/markdown; charset=utf-8", text);
+  }
+  return sendJSON(res, 404, { error: "confer transcript not found", id });
+}
+
+// ================================================================================================
+// /api/config/* — wrap the sibling panel-config.mjs CLI (built by m3, in parallel). Tolerate its
+// absence: 503 with a clear JSON error instead of crashing.
+// ================================================================================================
+function configMissing(res) {
+  sendJSON(res, 503, { error: "panel-config.mjs not built yet" });
+}
+function apiConfigGet(res, query) {
+  if (!binPath("panel-config")) return configMissing(res);
+  const p = query.get("path");
+  if (!p) return sendJSON(res, 400, { error: "missing ?path" });
+  const r = runBin("panel-config", ["--get", p]);
+  if (r.missing) return configMissing(res);
+  if (!r.ok) return sendJSON(res, 500, { error: "panel-config failed", code: r.code, stderr: r.stderr.trim() });
+  let value = r.stdout;
+  try { value = JSON.parse(r.stdout); } catch { value = r.stdout.replace(/\n$/, ""); }
+  sendJSON(res, 200, { path: p, value });
+}
+async function apiConfigSet(req, res) {
+  if (!binPath("panel-config")) return configMissing(res);
+  const body = parseJSONBody(await readBody(req));
+  if (!body) return sendJSON(res, 400, { error: "invalid JSON body" });
+  if (!body.path) return sendJSON(res, 400, { error: "body needs {path,value}" });
+  const value = typeof body.value === "string" ? body.value : JSON.stringify(body.value);
+  const r = runBin("panel-config", ["--set", body.path, value]);
+  if (r.missing) return configMissing(res);
+  sendJSON(res, r.ok ? 200 : 500, { ok: r.ok, code: r.code, stdout: r.stdout.trim(), stderr: r.stderr.trim() });
+}
+function apiConfigSchema(res) {
+  if (!binPath("panel-config")) return configMissing(res);
+  const r = runBin("panel-config", ["--schema"]);
+  if (r.missing) return configMissing(res);
+  if (!r.ok) return sendJSON(res, 500, { error: "panel-config failed", code: r.code, stderr: r.stderr.trim() });
+  let schema = r.stdout;
+  try { schema = JSON.parse(r.stdout); } catch { /* pass through raw */ }
+  sendJSON(res, 200, typeof schema === "string" ? { schema } : schema);
+}
+
+// ================================================================================================
+// /api/comments — a durable on-disk comment store. Comments for a plan live as a JSON array under
+// the relevant run's repo: .ledger/planning/comments/<plan>.comments.json. Reading returns the
+// array (empty when none); writing appends-or-updates by id and persists. (Anchoring/UI is m6's
+// job — we just store + serve the array durably.)
+// ================================================================================================
+function commentsFileForPlan(plan, repo) {
+  const runs = discoverRuns();
+  // Pick the named repo when given, else the first run that has a .ledger/ on disk, else the first.
+  let run = repo ? runs.find((r) => r.repo === repo) : null;
+  if (!run) run = runs.find((r) => r.ledger_path) || runs[0] || null;
+  let ledgerPath = run && run.ledger_path;
+  // When the repo isn't discoverable on disk, fall back to a local .ledger next to ourselves so the
+  // store is still durable rather than lost.
+  if (!ledgerPath) {
+    const local = path.join(SELF_DIR, "..", "..", "..", ".ledger");
+    ledgerPath = local;
+  }
+  const dir = path.join(ledgerPath, "planning", "comments");
+  return { dir, file: path.join(dir, `${plan}.comments.json`) };
+}
+function apiCommentsGet(res, query) {
+  const plan = query.get("plan");
+  if (!plan) return sendJSON(res, 400, { error: "missing ?plan" });
+  const { file } = commentsFileForPlan(plan, query.get("repo"));
+  const arr = readJSON(file);
+  sendJSON(res, 200, Array.isArray(arr) ? arr : []);
+}
+async function apiCommentsPost(req, res) {
+  const body = parseJSONBody(await readBody(req));
+  if (!body || typeof body !== "object") return sendJSON(res, 400, { error: "invalid JSON body" });
+  const plan = body.plan || body.plan_id;
+  if (!plan) return sendJSON(res, 400, { error: "comment needs a plan/plan_id" });
+  const { dir, file } = commentsFileForPlan(plan, body.repo);
+  let arr = readJSON(file);
+  if (!Array.isArray(arr)) arr = [];
+  const comment = { ...body };
+  if (!comment.id) comment.id = `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  if (!comment.created) comment.created = nowISO();
+  comment.updated = nowISO();
+  const idx = arr.findIndex((c) => c && c.id === comment.id);
+  if (idx >= 0) arr[idx] = { ...arr[idx], ...comment };
+  else arr.push(comment);
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    const tmp = file + ".tmp";
+    fs.writeFileSync(tmp, JSON.stringify(arr, null, 2));
+    fs.renameSync(tmp, file);
+  } catch (e) {
+    return sendJSON(res, 500, { error: "could not persist comment", detail: String(e && e.message || e) });
+  }
+  sendJSON(res, 200, { ok: true, id: comment.id, count: arr.length, comment });
+}
+
+// ================================================================================================
+// /api/messages/send — wrap ledger-write.mjs --send as the user. Body {to, topic, message}.
+// Runs in the relevant repo's cwd (so the helper resolves remote/base/_ledger). AGENT_ID=user.
+// ================================================================================================
+async function apiMessagesSend(req, res) {
+  const body = parseJSONBody(await readBody(req));
+  if (!body) return sendJSON(res, 400, { error: "invalid JSON body" });
+  const { to, topic, message, repo } = body;
+  if (!to || !topic || !message) return sendJSON(res, 400, { error: "body needs {to, topic, message}" });
+  const runs = discoverRuns();
+  const run = repo ? runs.find((r) => r.repo === repo) : runs.find((r) => r.ledger_path) || runs[0];
+  const cwd = run && run.ledger_path ? path.dirname(run.ledger_path) : process.cwd();
+  const r = runBin("ledger-write", [
+    "--send", to, "--topic", topic, "--message", message, "--on-behalf-of", "user",
+  ], { cwd, env: { AGENT_ID: "user" } });
+  if (r.missing) return sendJSON(res, 503, { error: "ledger-write.mjs not found" });
+  sendJSON(res, r.ok ? 200 : 500, { ok: r.ok, code: r.code, stdout: r.stdout.trim(), stderr: r.stderr.trim() });
+}
+
+// ================================================================================================
+// /api/compact — send an agent a compact-when-ready signal (wraps ledger-write.mjs --send <id>
+// --topic compact). Body {id, repo?}.
+// ================================================================================================
+const COMPACT_MESSAGE =
+  "compact-when-ready: dump to Ledger + handoff + compact at the next clean step boundary, " +
+  "then tell the user the continuation command";
+async function apiCompact(req, res) {
+  const body = parseJSONBody(await readBody(req));
+  if (!body) return sendJSON(res, 400, { error: "invalid JSON body" });
+  const { id, repo } = body;
+  if (!id) return sendJSON(res, 400, { error: "body needs {id}" });
+  const runs = discoverRuns();
+  const run = repo ? runs.find((r) => r.repo === repo) : runs.find((r) => r.ledger_path) || runs[0];
+  const cwd = run && run.ledger_path ? path.dirname(run.ledger_path) : process.cwd();
+  const r = runBin("ledger-write", [
+    "--send", id, "--topic", "compact", "--message", COMPACT_MESSAGE, "--on-behalf-of", "user",
+  ], { cwd, env: { AGENT_ID: "user" } });
+  if (r.missing) return sendJSON(res, 503, { error: "ledger-write.mjs not found" });
+  sendJSON(res, r.ok ? 200 : 500, { ok: r.ok, code: r.code, stdout: r.stdout.trim(), stderr: r.stderr.trim() });
+}
+
+// ================================================================================================
+// /api/plan — read plan + decisions from the relevant run's .ledger/planning/ (milestones/*.md,
+// decisions/*.md) and any confer verdict from .ledger/confer/. Returns
+// {milestones:[...], decisions:[...], confer:{verdict?, confer_id?}}.
+// ================================================================================================
+function readMdDir(dir) {
+  const out = [];
+  for (const f of safeReadDir(dir)) {
+    if (!f.endsWith(".md")) continue;
+    let text = "";
+    try { text = fs.readFileSync(path.join(dir, f), "utf8"); } catch { /* unreadable */ }
+    out.push({ name: f, text });
+  }
+  out.sort((a, b) => a.name.localeCompare(b.name));
+  return out;
+}
+function conferVerdictFromLedger(ledgerPath) {
+  const cdir = path.join(ledgerPath, "confer");
+  for (const f of safeReadDir(cdir)) {
+    if (!f.endsWith(".md")) continue;
+    let text = "";
+    try { text = fs.readFileSync(path.join(cdir, f), "utf8"); } catch { continue; }
+    const status = (text.match(/^status:\s*(\S+)/m) || [])[1] || null;
+    const conferId = (text.match(/^confer_id:\s*(\S+)/m) || [])[1] || f.replace(/\.md$/, "");
+    return { verdict: status, confer_id: conferId };
+  }
+  return {};
+}
+function apiPlan(res, query) {
+  const repo = query.get("repo");
+  const runs = discoverRuns();
+  const run = repo ? runs.find((r) => r.repo === repo) : runs.find((r) => r.ledger_path) || runs[0];
+  const result = { milestones: [], decisions: [], confer: {}, repo: run ? run.repo : null };
+  if (run && run.ledger_path) {
+    const planning = path.join(run.ledger_path, "planning");
+    result.milestones = readMdDir(path.join(planning, "milestones"));
+    result.decisions = readMdDir(path.join(planning, "decisions"));
+    result.confer = conferVerdictFromLedger(run.ledger_path);
+  }
+  sendJSON(res, 200, result);
+}
+
+// ================================================================================================
+// /api/stream — SSE. Heartbeat every ~3s, plus tail new beat lines (per run, per *.jsonl) and
+// confer .jsonl lines, pushed as events. fs.watch on each beats_dir + confer dir where available,
+// with a periodic poll as the universal fallback (fs.watch is unreliable across platforms).
+// Event shape: `event: <type>\ndata: <json>\n\n`, types heartbeat | beat | confer.
+// ================================================================================================
+function apiStream(req, res) {
+  res.writeHead(200, {
+    "Content-Type": "text/event-stream; charset=utf-8",
+    "Cache-Control": "no-cache, no-transform",
+    Connection: "keep-alive",
+    "X-Accel-Buffering": "no",
+  });
+  res.write(`event: hello\ndata: ${JSON.stringify({ ts: nowISO(), server: "traktor-panel" })}\n\n`);
+
+  // Track byte offsets per file so we only emit lines appended after we started watching.
+  const offsets = new Map();      // absFile -> bytes already emitted
+  const watchers = [];
+  let closed = false;
+
+  function fileType(absFile) {
+    return absFile.includes(`${path.sep}confer${path.sep}`) && absFile.endsWith(".jsonl") ? "confer" : "beat";
+  }
+  function emit(type, data) {
+    if (closed) return;
+    try { res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`); } catch { /* client gone */ }
+  }
+  // Read whatever has been appended to a *.jsonl since our last offset and emit one event per line.
+  function drain(absFile, repo, isInitial) {
+    let stat;
+    try { stat = fs.statSync(absFile); } catch { return; }
+    const prev = offsets.get(absFile);
+    if (prev === undefined) {
+      // First sight: record the current size WITHOUT emitting history (we only stream new lines).
+      offsets.set(absFile, stat.size);
+      return;
+    }
+    if (stat.size <= prev) { offsets.set(absFile, stat.size); return; }
+    let chunk = "";
+    try {
+      const fd = fs.openSync(absFile, "r");
+      const buf = Buffer.alloc(stat.size - prev);
+      fs.readSync(fd, buf, 0, buf.length, prev);
+      fs.closeSync(fd);
+      chunk = buf.toString("utf8");
+    } catch { return; }
+    offsets.set(absFile, stat.size);
+    const type = fileType(absFile);
+    for (const line of chunk.split("\n")) {
+      if (!line.trim()) continue;
+      let parsed; try { parsed = JSON.parse(line); } catch { parsed = { raw: line }; }
+      emit(type, { repo, file: path.basename(absFile), ...parsed });
+    }
+  }
+
+  // Seed offsets for everything currently present, then watch + poll. Re-resolve runs on each poll
+  // so a run that appears after the stream opened is picked up.
+  function scanAndDrain(seedOnly) {
+    for (const run of discoverRuns()) {
+      const files = [];
+      for (const f of safeReadDir(run.beats_dir)) if (f.endsWith(".jsonl")) files.push(path.join(run.beats_dir, f));
+      const cdir = path.join(run.beats_dir, "confer");
+      for (const f of safeReadDir(cdir)) if (f.endsWith(".jsonl")) files.push(path.join(cdir, f));
+      for (const abs of files) {
+        if (seedOnly && !offsets.has(abs)) { offsets.set(abs, (() => { try { return fs.statSync(abs).size; } catch { return 0; } })()); continue; }
+        drain(abs, run.repo, false);
+      }
+      // Best-effort fs.watch on the dirs (deduped); the poll below is the real guarantee.
+      for (const dir of [run.beats_dir, cdir]) {
+        if (watchers.some((w) => w._dir === dir)) continue;
+        try {
+          const w = fs.watch(dir, () => { if (!closed) scanAndDrain(false); });
+          w._dir = dir;
+          w.on("error", () => {});
+          watchers.push(w);
+        } catch { /* dir may not exist yet — the poll re-tries */ }
+      }
+    }
+  }
+  scanAndDrain(true);
+
+  const heartbeat = setInterval(() => emit("heartbeat", { ts: nowISO() }), 3000);
+  const poll = setInterval(() => scanAndDrain(false), 1500);
+  // Fire one heartbeat almost immediately so a client (and our verification) sees an event fast.
+  const firstHb = setTimeout(() => emit("heartbeat", { ts: nowISO() }), 200);
+
+  function cleanup() {
+    if (closed) return;
+    closed = true;
+    clearInterval(heartbeat);
+    clearInterval(poll);
+    clearTimeout(firstHb);
+    for (const w of watchers) { try { w.close(); } catch {} }
+  }
+  req.on("close", cleanup);
+  res.on("close", cleanup);
+  STREAMS.add(cleanup);
+}
+
+// ---- request router ----------------------------------------------------------------------------
+const STREAMS = new Set();   // active SSE cleanup fns, closed on shutdown
+
+async function handle(req, res) {
+  let url;
+  try { url = new URL(req.url, `http://${HOST}:${PORT}`); } catch { return notFound(res, req.url); }
+  const p = url.pathname;
+  const q = url.searchParams;
+  const method = req.method || "GET";
+
+  try {
+    // ---- API routes ----
+    if (p === "/api/stream" && method === "GET") return apiStream(req, res);
+    if (p === "/api/ledger" && method === "GET") return apiLedger(res);
+    if (p === "/api/confer/list" && method === "GET") return apiConferList(res);
+    if (p === "/api/confer/transcript" && method === "GET") return apiConferTranscript(res, q);
+    if (p === "/api/config/get" && method === "GET") return apiConfigGet(res, q);
+    if (p === "/api/config/set" && method === "POST") return apiConfigSet(req, res);
+    if (p === "/api/config/schema" && method === "GET") return apiConfigSchema(res);
+    if (p === "/api/comments" && method === "GET") return apiCommentsGet(res, q);
+    if (p === "/api/comments" && method === "POST") return apiCommentsPost(req, res);
+    if (p === "/api/messages/send" && method === "POST") return apiMessagesSend(req, res);
+    if (p === "/api/plan" && method === "GET") return apiPlan(res, q);
+    if (p === "/api/compact" && method === "POST") return apiCompact(req, res);
+    if (p.startsWith("/api/")) return notFound(res, p);
+
+    // ---- static ----
+    if (method === "GET" || method === "HEAD") return serveStatic(req, res, p);
+    return sendJSON(res, 405, { error: "method not allowed", method, path: p });
+  } catch (e) {
+    // Never let a route throw the process down.
+    try { sendJSON(res, 500, { error: "internal", detail: String(e && e.message || e) }); } catch { /* headers sent */ }
+  }
+}
+
+// ---- server lifecycle --------------------------------------------------------------------------
+const server = http.createServer(handle);
+
+server.on("error", (e) => {
+  if (e.code === "EADDRINUSE") {
+    // Machine singleton: a server is already running. Do NOT start a second one — print the
+    // existing URL so the next client just joins it, and exit cleanly.
+    console.log(`http://${HOST}:${PORT}`);
+    console.error(`traktor-panel: port ${PORT} already in use — an instance is already running; reusing it.`);
+    process.exit(0);
+  }
+  console.error("traktor-panel: server error:", e && e.message || e);
+  process.exit(1);
+});
+
+server.listen(PORT, HOST, () => {
+  console.log(`http://${HOST}:${PORT}`);
+  console.error(`traktor-panel: serving ${PANEL_DIR} · aggregating ${beatsRoot()} · ${discoverRuns().length} run(s) discovered`);
+});
+
+function shutdown() {
+  for (const cleanup of STREAMS) { try { cleanup(); } catch {} }
+  try { server.close(); } catch {}
+  process.exit(0);
+}
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);
