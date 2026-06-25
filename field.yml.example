@@ -63,7 +63,11 @@ multi_agent:
     poll: 3                              # seconds between --wait poll ticks when no file watcher
     # read by the orchestrating agent from the runbook (NOT the bin):
     review_plans: false                  # the thin Traktor plan-review hook (Phase 4). Default OFF
-    default_cli: codex                   # which foreign CLI the hook uses
+    default_cli: codex                   # which foreign CLI the hook uses (codex | agy)
+    default_participants: []             # extra foreign models invited by default to a discussion,
+                                         #   e.g. [codex, agy]; [] → just the 2-party default_cli.
+                                         #   "/traktor discuss X with codex and gemini" overrides this
+                                         #   (gemini → the agy adapter)
     default_model: ""                    # pin a model slug (e.g. gpt-5.5) to skip the "which model?" prompt; blank → ask
     default_reasoning: ""                # pin low|medium|high|xhigh to skip that prompt; blank → model default
     default_mode: auto                   # auto | manual (manual is the default for non-codex CLIs)

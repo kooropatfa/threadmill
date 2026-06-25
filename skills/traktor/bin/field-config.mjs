@@ -272,6 +272,7 @@ const SCHEMA = [
   // multi_agent.confer — read by the agent/runbook
   { path: "multi_agent.confer.review_plans", type: "boolean", default: false, group: "multi_agent.confer", reader: "agent", help: "Confer a freshly authored plan before executing (Phase 4)." },
   { path: "multi_agent.confer.default_cli", type: "string", default: "codex", group: "multi_agent.confer", reader: "agent", help: "Foreign CLI the hook uses (codex, agy, …)." },
+  { path: "multi_agent.confer.default_participants", type: "array", default: [], group: "multi_agent.confer", reader: "agent", help: "Extra foreign models invited by default (e.g. codex, agy); empty → 2-party default_cli." },
   { path: "multi_agent.confer.default_model", type: "string", default: "", group: "multi_agent.confer", reader: "agent", help: "Pin a model slug to skip the prompt; blank → ask." },
   { path: "multi_agent.confer.default_reasoning", type: "string", default: "", group: "multi_agent.confer", reader: "agent", help: "Pin reasoning effort; blank → model default." },
   { path: "multi_agent.confer.default_mode", type: "enum", default: "auto", enum: ["auto", "manual"], group: "multi_agent.confer", reader: "agent", help: "Auto (scribe one-shot call) | manual (live)." },

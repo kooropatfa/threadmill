@@ -81,7 +81,10 @@ multi_agent:
     # ── read by the orchestrating agent from the runbook (NOT by the bin) ──
     review_plans: false                  # the thin Traktor hook: confer a freshly authored plan before
                                          #   executing it (Phase 4). Default OFF — purely opt-in
-    default_cli: codex                   # which foreign CLI the hook uses (codex verified-headless)
+    default_cli: codex                   # which foreign CLI the hook uses (codex | agy; both verified-headless)
+    default_participants: []             # extra foreign models invited by default (e.g. [codex, agy]);
+                                         #   [] → just the 2-party default_cli. A "/traktor discuss X with
+                                         #   codex and gemini" invocation overrides it (gemini → agy adapter)
     default_model: ""                    # pin a model slug (e.g. gpt-5.5) to SKIP the "which model?" prompt;
                                          #   blank → the agent asks the user (confer.mjs --list-models)
     default_reasoning: ""                # pin a reasoning effort (low|medium|high|xhigh) to skip that prompt;

@@ -21,13 +21,15 @@ the paste-brief says so explicitly.
 
 - **subject** (required) — the artifact under discussion: a plan/RFC path, or a `diff: <range>`.
   Repeatable. The whole worktree is implicit read context; the subject is the *primary* focus.
-- **with** — the foreign CLI: `codex` (default — the only verified-headless path), `gemini`,
-  `copilot`, or any CLI defined in `field.yml multi_agent.confer.adapters`. **Resolve the adapter**
-  for `<with>` by merging `field.yml` adapters OVER the built-ins (built-ins + field shape:
-  `references/confer-protocol.md` → Foreign-CLI adapters). The adapter gives `cmd` / `args` /
-  `positional_prompt` / `manual_only` — it is what makes the foreign call below, and what lets a user
-  add a new CLI in YAML rather than by editing this runbook. If the chosen adapter is `manual_only`,
-  force Manual mode and print its `brief` as the paste-block.
+- **with** — the foreign CLI(s): `codex` (verified Auto), `agy` (verified Auto — the Gemini
+  surface), `copilot`, or any CLI defined in `field.yml multi_agent.confer.adapters`. **Accepts more
+  than one** — `--with codex,agy` (or a natural "discuss X with codex and gemini") runs all of them
+  as foreign participants in one round-robin thread. **Name mapping:** `gemini` → the `agy` adapter
+  (agy is the working Gemini surface; there is no separate gemini adapter). **Resolve each adapter**
+  by merging `field.yml` adapters OVER the built-ins (shape: `references/confer-protocol.md` →
+  Foreign-CLI adapters); the adapter gives `cmd`/`args`/`model_flag`/`reply`/`manual_only` — it makes
+  the foreign call and lets a user add a CLI in YAML, not by editing this runbook. Any `manual_only`
+  adapter forces THAT side into the Manual paste-flow (print its `brief`).
 - **model** — WHICH model the foreign CLI runs (e.g. `gpt-5.5`). **Ask the user** (see "Choose the
   foreign model" below) unless they named one in the invocation or `field.yml` pins `default_model`.
 - **reasoning** — the foreign model's reasoning effort (`low`/`medium`/`high`/`xhigh`). Ask alongside
@@ -37,8 +39,10 @@ the paste-brief says so explicitly.
 - **as** — your display role (default `claude`).
 
 If a Traktor run is present, read `field.yml multi_agent.confer` for the defaults: **`default_cli`**
-(the foreign CLI when `--with` is omitted), `default_model`, `default_reasoning`, `default_mode`, and
-the loop knobs. Env mirrors are `CONFER_*` (loop knobs only; the rest are agent-read).
+(the foreign CLI when `--with` is omitted), **`default_participants`** (extra models invited by
+default, e.g. `[codex, agy]`; `[]` → just `default_cli`), `default_model`, `default_reasoning`,
+`default_mode`, and the loop knobs. Env mirrors are `CONFER_*` (loop knobs only; the rest are
+agent-read).
 
 ## Choose the foreign model (ask the user)
 
@@ -234,9 +238,22 @@ The judge returned `ESCALATE` (looping past the grace window, two `diverging` tu
 
 ## Notes
 
-- **Many models.** `--participants a,b,c[,…]` runs an N-party round-robin (the token names exactly
-  one speaker at a time; passers are skipped). For N>2 set `--moderator <role>` so one side owns
-  declaring consensus. Default 2-party needs none of this.
+- **Many models, many CLIs — "discuss X with codex, gemini and grok".** `--participants a,b,c[,…]`
+  runs an N-party round-robin in ONE thread (the token names exactly one speaker at a time; passers
+  are skipped; a parked, never-spoken participant escalates after `foreign_timeout` so an unreachable
+  model can't hang the run). Each foreign participant maps to its OWN adapter, so the Auto loop calls
+  the **right CLI per turn**: when the token is on `codex` you run the codex adapter (reply:schema);
+  when it's on `agy` you run the agy adapter (reply:fenced-json). Map each foreign role → adapter
+  before the loop:
+  - resolve the adapter for each participant from `field.yml` adapters merged over the built-ins
+    (codex/agy/copilot); a role whose adapter is `manual_only` forces that side into the Manual
+    paste-flow even if the rest run Auto.
+  - record each side's model in `--models "claude=…, codex=<slug>, agy=<name>"` so every turn replays
+    the right model on the right CLI.
+  For N>2 set `--moderator <role>` so one side owns declaring consensus. Default 2-party needs none of
+  this. **Models the user invites by default** come from `field.yml multi_agent.confer.default_participants`
+  (default `[]` → just the 2-party `default_cli`); a `/traktor discuss X with codex and gemini`
+  invocation overrides it (gemini → the agy adapter).
 - **Never per-turn git.** The whole discussion is off-git; a 15-turn confer leaves **one** commit on
   the branch (the record). If you ever find yourself running `ledger-write --send`/`--reply` per
   turn, stop — that is the anti-pattern this design exists to avoid (`references/confer-protocol.md`).
