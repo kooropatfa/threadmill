@@ -946,6 +946,46 @@ await check("S37 confer N-party: no CONSENSUS while a declared participant is si
   eq(v2, "CONSENSUS", "consensus once every declared participant resolved: " + v2);
 });
 
+// S44 — sync dedups by RECOMPUTED body hash (not the foreign marker), validates next=, and
+// round-robin actually skips a passer. Covers confer fixes #3 (next ∈ participants), #4 (body-hash
+// dedup — the `hash=anything` silent-drop), #5 (real per-round pass-skip).
+await check("S44 confer --sync body-hash dedup + next validation + pass-skip", () => {
+  const id = "2026-06-23-1700-syncfix";
+  cf(["--open", id, "--subject", "docs/x.md", "--participants", "claude,codex", "--mode", "manual", "--repo-root", m1]);
+  cf(["--append", id, "--as", "claude", "--turn-body-file", conferBody("Opening."), "--convergence", "converging", "--resolved", "false", "--unresolved", "topic"]);
+  const md = path.join(beats, "confer", id + ".md");
+  // TWO distinct foreign turns, BOTH with the literal `hash=anything` the paste-brief used to
+  // prescribe. Old code deduped on that string and dropped the 2nd; body-hash dedup keeps both.
+  fs.appendFileSync(md,
+    "\n## codex @ 2026-06-23T17:05:00Z · turn 2\nconvergence: converging\nresolved: false\nunresolved: [topic]\n\n" +
+    "First foreign reply, distinct content A.\n\n<!-- END-TURN turn=2 from=codex next=claude token=claude hash=anything -->\n");
+  eq(cf(["--sync", id]).code, 0, "first sync ok");
+  cf(["--append", id, "--as", "claude", "--turn-body-file", conferBody("Reply."), "--convergence", "converging", "--resolved", "false", "--unresolved", "topic"]);
+  fs.appendFileSync(md,
+    "\n## codex @ 2026-06-23T17:10:00Z · turn 4\nconvergence: converging\nresolved: true\nunresolved: []\n\n" +
+    "Second foreign reply, DIFFERENT content B.\n\n<!-- END-TURN turn=4 from=codex next=claude token=claude hash=anything -->\n");
+  const before = conferTurns(id).length;
+  eq(cf(["--sync", id]).code, 0, "second sync ok");
+  eq(conferTurns(id).length, before + 1, "second foreign turn (same literal hash) is NOT dropped");
+  // a foreign next= naming a non-participant is rejected, not propagated into turn_token
+  fs.appendFileSync(md,
+    "\n## codex @ 2026-06-23T17:15:00Z · turn 6\nconvergence: converging\nresolved: true\nunresolved: []\n\n" +
+    "Ghost successor.\n\n<!-- END-TURN turn=6 from=codex next=ghostmodel token=ghostmodel hash=anything -->\n");
+  ok(cf(["--sync", id]).code === 2, "--sync rejects a foreign next= that isn't a participant");
+
+  // pass-skip: in a 3-party confer, a passer is skipped on the next round.
+  const pid = "2026-06-23-1700-passskip";
+  cf(["--open", pid, "--subject", "docs/x.md", "--participants", "claude,codex,gemini", "--mode", "manual", "--repo-root", m1]);
+  cf(["--append", pid, "--as", "claude", "--turn-body-file", conferBody("a"), "--convergence", "converging", "--resolved", "false", "--unresolved", "t"]);
+  // codex passes → the token should skip codex next round and land on gemini, then back to claude
+  cf(["--append", pid, "--as", "codex", "--turn-body-file", conferBody(""), "--pass", "--resolved", "true", "--unresolved", ""]);
+  eq(conferFm(pid, "turn_token"), "gemini", "after codex passes, token advances to gemini");
+  cf(["--append", pid, "--as", "gemini", "--turn-body-file", conferBody("g"), "--convergence", "converging", "--resolved", "false", "--unresolved", "t"]);
+  // claude speaks again; next should SKIP the still-passed codex and go to gemini
+  cf(["--append", pid, "--as", "claude", "--turn-body-file", conferBody("a2"), "--convergence", "converging", "--resolved", "false", "--unresolved", "t"]);
+  eq(conferFm(pid, "turn_token"), "gemini", "round-robin skips the passer (codex), token → gemini");
+});
+
 // S38 — --list-models: reads the codex cache when present, falls back to a static list when absent;
 //        --reasoning is recorded in the open frontmatter for the Auto loop to replay.
 await check("S38 confer --list-models (cache + static fallback) and --reasoning frontmatter", () => {

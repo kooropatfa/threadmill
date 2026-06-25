@@ -172,6 +172,18 @@ function nextRole(participants, current, passedThisRound) {
   return participants[(idx + 1) % n]; // everyone passed — fall through to the immediate next
 }
 
+// The REAL per-round pass-set: a participant is "passed" if its most recent participant turn was
+// pass:true. The next non-pass turn from anyone reopens the discussion, so we only look at each
+// side's LATEST turn — a stale older pass doesn't keep skipping them once they've spoken again.
+// (cmdAppend used to pass an always-empty set, making the documented skip a no-op.)
+function passersThisRound(turns, participants) {
+  const passed = new Set();
+  const latest = new Map();
+  for (const t of turns) if (t.from !== "judge" && participants.includes(t.from)) latest.set(t.from, t);
+  for (const [who, t] of latest) if (t.pass === true) passed.add(who);
+  return passed;
+}
+
 // ---- args ----
 const a = process.argv.slice(2);
 const opt = { subject: [] };
@@ -300,8 +312,16 @@ async function cmdAppend() {
     const turnNo = turns.length + 1;
     const hash = bodyHash(body);
 
-    // round-robin successor (Manual single-step uses --next override; default = next live participant)
-    const passed = new Set(); // pass-skip is per-round; for v1 (2-party) the set stays empty
+    // An explicit --next must name a declared participant — an unvalidated successor parks the
+    // turn_token on a ghost role with no command able to move it (a permanent deadlock).
+    if (opt.next && !participants.includes(opt.next))
+      die(`--next "${opt.next}" is not a participant (${participants.join(", ")})`, 2);
+
+    // round-robin successor: --next override, else the next participant who has NOT passed this
+    // round. passersThisRound reconstructs the real per-round pass-set from the turn log (a passer
+    // is skipped until someone reopens a topic) — without it the documented skip is a no-op and the
+    // token keeps returning to a side that already said it was done.
+    const passed = passersThisRound(turns, participants);
     const successor = opt.next || nextRole(participants, role, passed);
 
     const ts = nowISO();
@@ -363,16 +383,30 @@ async function cmdWait() {
 async function cmdSync() {
   await withLock(opt.id, async () => {
     const doc = parseDoc(opt.id);
+    const participants = parseInlineList(fmGet(doc.fmBlock, "participants"));
+    // Dedup by the RECOMPUTED body hash, never the foreign-written `hash=` field. The Manual
+    // paste-brief tells the foreign model to write `hash=anything`, so trusting that marker made the
+    // SECOND foreign turn look like a duplicate and silently dropped it (deadlocking the loop). We
+    // recompute sha256(body)[:8] from the actual prose — the same key --append uses — so the .jsonl
+    // and .md stay consistent regardless of what the foreign side wrote in the marker.
     const known = new Set(readTurns(opt.id).map((t) => t.hash));
     const blocks = [...doc.body.matchAll(/<!-- END-TURN turn=(\d+) from=(\S+) next=(\S+) token=(\S+) hash=(\S+) -->/g)];
-    // pull the per-turn signal lines (convergence/resolved/unresolved) from the heading block above each marker
+    // pull each turn's heading block (signal lines + prose) so we can both read the signals AND
+    // recompute the body hash. Prose = everything between the blank line after the signal lines and
+    // the blank line before END-TURN (the same shape readBodies() extracts).
     const headings = [...doc.body.matchAll(/## (\S+) @ (\S+) · turn (\d+)\n([\s\S]*?)<!-- END-TURN/g)];
     let added = 0, token = fmGet(doc.fmBlock, "turn_token");
     for (const b of blocks) {
-      const [, turn, from, next, , hash] = b;
-      if (known.has(hash)) continue;
+      const [, turn, from, next] = b;
       const h = headings.find((x) => x[3] === turn);
       const meta = h ? h[4] : "";
+      const bodyMatch = meta.match(/\n\n([\s\S]*?)\n\n$/);   // prose between the signal block and END-TURN
+      const body = (bodyMatch ? bodyMatch[1] : "").trim();
+      const hash = bodyHash(body);                           // RECOMPUTED — the reliable dedup key
+      if (known.has(hash)) continue;
+      known.add(hash);                                       // also dedup within this same --sync call
+      if (!participants.includes(next))                      // a foreign typo in next= must not park the token on a ghost
+        die(`--sync: foreign turn ${turn} names next="${next}", not a participant (${participants.join(", ")})`, 2);
       const conv = (meta.match(/convergence:\s*(\S+)/) || [])[1] || "converging";
       const resolved = /resolved:\s*true/.test(meta);
       const unresolved = parseInlineList((meta.match(/unresolved:\s*(\[.*\])/) || [])[1]);
