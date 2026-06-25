@@ -159,6 +159,45 @@ function discoverRuns() {
   return runs;
 }
 
+// ---- run targeting -----------------------------------------------------------------------------
+// The slug of the repo the SERVER itself was launched in (via `git rev-parse`), so that with no
+// explicit ?repo= / body.repo we default to "the run for the repo I'm running in" rather than an
+// alphabetical first. Cached (the server's cwd doesn't change). Null when not in a git repo.
+let _selfRepoSlug;
+function selfRepoSlug() {
+  if (_selfRepoSlug !== undefined) return _selfRepoSlug;
+  try {
+    const r = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd: process.cwd(), encoding: "utf8" });
+    _selfRepoSlug = (r.status ?? 1) === 0 && r.stdout.trim() ? path.basename(r.stdout.trim()) : null;
+  } catch { _selfRepoSlug = null; }
+  return _selfRepoSlug;
+}
+
+// THE single run selector every run-targeting route funnels through. Precedence:
+//   1. an explicit `repo` slug (from ?repo= or the JSON body) → that exact run, or null if unknown
+//   2. no repo given → the run whose slug matches the server's OWN cwd repo, if discovered
+//   3. else → the first discovered run that has a .ledger/ on disk
+//   4. else → the first discovered run (may have no .ledger/)
+function pickRun(repo) {
+  const runs = discoverRuns();
+  if (repo) return runs.find((r) => r.repo === repo) || null;
+  const self = selfRepoSlug();
+  if (self) {
+    const mine = runs.find((r) => r.repo === self);
+    if (mine) return mine;
+  }
+  return runs.find((r) => r.ledger_path) || runs[0] || null;
+}
+
+// Resolve a run's base branch from its run.json (the field ledger-write.mjs needs as LEDGER_BASE).
+// Returns the branch string, or null when there is no run.json / it names no base_branch.
+function resolveBase(run) {
+  if (!run || !run.run_json_path) return null;
+  const rj = readJSON(run.run_json_path);
+  if (!rj) return null;
+  return rj.base_branch || (rj.traktor && rj.traktor.base_branch) || null;
+}
+
 // ---- small helpers -----------------------------------------------------------------------------
 function readJSON(file) {
   try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; }
@@ -316,11 +355,15 @@ function apiConferList(res) {
   sendJSON(res, 200, out);
 }
 
-// /api/confer/transcript?id=<id> — return the matching run's <beats_dir>/confer/<id>.md text.
+// /api/confer/transcript?id=<id>[&repo=<slug>] — return the matching run's <beats_dir>/confer/<id>.md
+// text. With ?repo= we look only in that run; otherwise we scan all runs (the id is unique enough).
 function apiConferTranscript(res, query) {
   const id = query.get("id");
   if (!id) return sendJSON(res, 400, { error: "missing ?id" });
-  for (const run of discoverRuns()) {
+  const repo = query.get("repo");
+  const runs = repo ? [pickRun(repo)].filter(Boolean) : discoverRuns();
+  if (repo && !runs.length) return sendJSON(res, 404, { error: "unknown repo", repo });
+  for (const run of runs) {
     const md = path.join(run.beats_dir, "confer", `${id}.md`);
     let text;
     try { text = fs.readFileSync(md, "utf8"); } catch { continue; }
@@ -374,10 +417,9 @@ function apiConfigSchema(res) {
 // job — we just store + serve the array durably.)
 // ================================================================================================
 function commentsFileForPlan(plan, repo) {
-  const runs = discoverRuns();
-  // Pick the named repo when given, else the first run that has a .ledger/ on disk, else the first.
-  let run = repo ? runs.find((r) => r.repo === repo) : null;
-  if (!run) run = runs.find((r) => r.ledger_path) || runs[0] || null;
+  // Run selection goes through the shared resolver: explicit repo → that run; else the server's
+  // own cwd repo; else first run with a .ledger/.
+  const run = pickRun(repo);
   let ledgerPath = run && run.ledger_path;
   // When the repo isn't discoverable on disk, fall back to a local .ledger next to ourselves so the
   // store is still durable rather than lost.
@@ -491,9 +533,7 @@ function conferVerdictFromLedger(ledgerPath) {
   return {};
 }
 function apiPlan(res, query) {
-  const repo = query.get("repo");
-  const runs = discoverRuns();
-  const run = repo ? runs.find((r) => r.repo === repo) : runs.find((r) => r.ledger_path) || runs[0];
+  const run = pickRun(query.get("repo"));
   const result = { milestones: [], decisions: [], confer: {}, repo: run ? run.repo : null };
   if (run && run.ledger_path) {
     const planning = path.join(run.ledger_path, "planning");
