@@ -1,0 +1,39 @@
+{
+  "id": "m2",
+  "name": "m2-panel-shell-runtime",
+  "milestone": "panel-shell-runtime",
+  "worktree": null,
+  "branch": "m2/panel-shell-runtime",
+  "scope": "I own the served app shell and the client runtime shared by every tab: index.html (tab chrome, mount points, palette :root wiring), styles.css (the dark Traktor palette — .tab/.tab.on traktor-orange, status dots with glow, chat bubbles you/agent/via-hub, table idiom, sliders/toggles/dropdowns), and app.js (tab switching via classList toggle, the SINGLE SSE client connecting to m1's /api/stream and dispatching events to tab modules, plus a shared fetch helper). I define the mount-point + event-dispatch contract the four feature tabs attach to, exposed as named window globals. I own no tab-specific rendering and no server code.",
+  "owns": [
+    "skills/traktor/bin/panel/index.html",
+    "skills/traktor/bin/panel/styles.css",
+    "skills/traktor/bin/panel/app.js"
+  ],
+  "depends_on": [
+    "m1"
+  ],
+  "done_when": "\"Loading / renders the empty tab containers with the correct dark palette and pill-tab switching, and app.js establishes the SSE connection to m1's /api/stream and exposes named runtime globals (window.panel.mount(name, el), window.panel.on(event, cb), EventSource.readyState === 1) — verifiable in the console with no tab modules present.\"",
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-06-25T23:25:34Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}

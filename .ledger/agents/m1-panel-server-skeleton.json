@@ -1,0 +1,35 @@
+{
+  "id": "m1",
+  "name": "m1-panel-server-skeleton",
+  "milestone": "panel-server-skeleton",
+  "worktree": null,
+  "branch": "m1/panel-server-skeleton",
+  "scope": "I own the panel's HTTP+SSE server process as a MACHINE SINGLETON and the conventions every other slice plugs into. I bind localhost (default 127.0.0.1:4317, --port); when the port is busy I do NOT start a second server — I detect one is already running and just print the URL (the next client joins the existing one). I serve the shell + named assets from the sibling panel/ dir, and define the COMPLETE /api/* route table (shelling out to existing bins for data). Discovery is an AGGREGATOR: I scan the beats dir /tmp/claude/ledger/*/ (each slug = a repo with a run) plus each .ledger/, returning a list of {repo, ledger_path, beats_dir, run.json} behind a pluggable resolver (reserved for future remote/shared-repo). I broadcast SSE and tail beats/confer for ALL runs, and tolerate missing .ledger/beats with empty-but-valid responses. I own no UI and no YAML engine.",
+  "owns": [
+    "skills/traktor/bin/traktor-panel.mjs"
+  ],
+  "depends_on": [],
+  "done_when": "\"node skills/traktor/bin/traktor-panel.mjs --port <p> serves the shell at /, streams a heartbeat over /api/stream (SSE), a second launch on a busy port prints the existing URL instead of starting a second server, /api/ledger returns a list of runs discovered on the machine (each with repo + agent rows; empty list when none), every declared /api/* route returns valid JSON, and it exits cleanly on SIGINT.\"",
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-06-25T23:25:34Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}

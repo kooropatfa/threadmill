@@ -1,0 +1,35 @@
+{
+  "id": "m3",
+  "name": "m3-panel-yaml-config-cli",
+  "milestone": "panel-yaml-config-cli",
+  "worktree": null,
+  "branch": "m3/panel-yaml-config-cli",
+  "scope": "I own a standalone, zero-dependency CLI bin that reads and surgically edits field.yml while preserving comments and key order. I implement the documented contract — --dump --json, --schema, --get <path>, --set <path> <value> — where --set does line-level surgical edits (never a full re-serialize). I own the config schema emitted by --schema: the ~51-knob list, each entry {path, type, default, enum?, min?, max?, help, group, reader(bin|agent)} plus a basic/advanced flag, covering workflow / project / project.stack / project.database / project.secrets / notifications / multi_agent / multi_agent.timeouts / multi_agent.confer / quirks. Types: string|number|boolean|enum|duration|array|map. I am swappable later for a Track-A field-config.mjs helper exposing the SAME CLI. I own no HTTP code and no UI.",
+  "owns": [
+    "skills/traktor/bin/panel-config.mjs"
+  ],
+  "depends_on": [],
+  "done_when": "\"node skills/traktor/bin/panel-config.mjs --set <path> <value> mutates only the target line of a field.yml (comments and key order unchanged, verifiable by diff), and --dump --json, --get <path>, and --schema each return well-formed JSON for that file.\"",
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-06-25T23:25:34Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}
