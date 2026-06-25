@@ -1,0 +1,71 @@
+# field.yml — Traktor project profile for the traktor skill repo itself.
+#
+# One committable file per repo, at the repo root. The traktor skill reads it on every run so it
+# stays generic and you aren't re-asked. Full schema: skills/traktor/references/field-yml-schema.md.
+
+schema_version: 1
+
+workflow:
+  push:    auto-after-local-green        # auto-after-local-green | explicit-command | never
+  promote: ask-each-time                 # merge-pr-to-base | merge-to-deploy-branch | platform-promote | none | ask-each-time
+  promote_command: null
+  worktree: always
+  ci_monitoring: true
+  pr_gate: []                            # no CI gate commands beyond the selftest below
+  profile_committed: true
+
+project:
+  remote: gh
+  base_branch: main
+  deploy_branch: null
+  branch_naming: "<type>/<kebab-desc>"   # e.g. fix/…, feat/…, improve/… (from history)
+  stack:
+    language: node                       # the skill ships Node .mjs bins + markdown docs
+    package_manager: npm                 # no package.json; bins are dependency-free Node
+    version_manager: null
+    install: "true"                      # nothing to install — bins use only Node stdlib
+    smoke_test: "node skills/traktor/bin/ledger-selftest.mjs"
+    lint: "node --check skills/traktor/bin/confer.mjs"
+    test: "node skills/traktor/bin/ledger-selftest.mjs"
+  database:
+    kind: none
+    engine: null
+    dev_db_name_pattern: null
+    migrations_serialized: false
+  secrets:
+    method: none
+    detail: "no secrets needed; bins run offline against /tmp beat tier"
+
+notifications:
+  channels: [agent-session-file]         # slack | macos | push | agent-session-file | none
+
+multi_agent:
+  enabled: auto                          # auto (true when .ledger/ exists) | true | false
+  deadlock_policy: auto-break
+  lock_ttl: 30m
+  lock_takeover_grace: 5m
+  timeouts:
+    T_step_suspect: 8m
+    T_step_hung: 15m
+    T_liveness: 10m
+    T_block_window: 10m
+    T_nudge_grace: 5m
+  beacon_cmd_timeout: 900s
+  confer:                                # cross-model design discussion (traktor-confer; confer-protocol.md)
+    # read by bin/confer.mjs (env CONFER_* > field.yml > default):
+    loop_window: 6
+    loop_similarity: 0.8
+    loop_grace: 2
+    wait_timeout: 1800
+    foreign_timeout: 600
+    poll: 3
+    # read by the orchestrating agent from the runbook (NOT the bin):
+    review_plans: false
+    default_cli: codex
+    default_model: ""
+    default_reasoning: ""
+    default_mode: auto
+    record_dir_standalone: docs/confer
+    adapters: {}                         # agy/codex adapters land here as part of this very improvement
+
+quirks: {}
