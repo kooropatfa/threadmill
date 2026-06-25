@@ -998,6 +998,69 @@ await check("S39 confer --emit-schema (valid contract; enum matches --append)", 
   ok(bad.code !== 0, "--append rejects a convergence value outside the schema enum");
 });
 
+// CONFIG scenarios (bin/field-config.mjs) — the comment-preserving read/write helper the Control
+// Panel renders from and writes through. The load-bearing guarantee is that --set NEVER reformats
+// the file beyond the one value it changes (comments, blank lines, key order, column alignment).
+const fc = (args, env = {}) => run("field-config.mjs", args, { cwd: m1, agent: "", env: { FIELD_YML: path.join(m1, "field.yml"), ...env } });
+
+// S40 — --dump parses the nested map with typed scalars; --get resolves dotted paths; missing → 3.
+await check("S40 field-config --dump/--get (typed, nested, missing→3)", () => {
+  const fy = path.join(m1, "field.yml");
+  fs.writeFileSync(fy,
+    "schema_version: 1\n\n" +
+    "workflow:\n  push:    auto-after-local-green   # aligned + trailing comment\n  ci_monitoring: true\n\n" +
+    "multi_agent:\n  confer:\n    loop_window: 6\n    loop_similarity: 0.8\n    default_cli: codex\n    review_plans: false\n    adapters: {}\n\n" +
+    "notifications:\n  channels: [agent-session-file]\n");
+  const d = JSON.parse(fc(["--dump", "--json"]).out);
+  eq(d.workflow.ci_monitoring, true, "boolean coerced");
+  eq(d.multi_agent.confer.loop_window, 6, "number coerced (nested)");
+  eq(d.multi_agent.confer.loop_similarity, 0.8, "float coerced");
+  ok(Array.isArray(d.notifications.channels) && d.notifications.channels[0] === "agent-session-file", "inline list parsed");
+  eq(fc(["--get", "multi_agent.confer.default_cli"]).out, "codex", "--get nested scalar");
+  eq(fc(["--get", "nope.nope"]).code, 3, "--get missing path → exit 3");
+  fs.rmSync(fy, { force: true });
+});
+
+// S41 — --set rewrites ONLY the target value: comments, order, blank lines, AND column alignment
+// are byte-for-byte preserved. This is the panel's no-clobber contract.
+await check("S41 field-config --set is surgical (comments + alignment preserved)", () => {
+  const fy = path.join(m1, "field.yml");
+  const original =
+    "workflow:\n" +
+    "  push:    auto-after-local-green   # auto-after-local-green | explicit-command | never\n" +
+    "  ci_monitoring: true              # poll CI\n" +
+    "multi_agent:\n" +
+    "  confer:\n" +
+    "    loop_window: 6                 # the window\n" +
+    "    review_plans: false\n";
+  fs.writeFileSync(fy, original);
+  eq(fc(["--set", "multi_agent.confer.loop_window", "8"]).out, "8", "--set echoes new value");
+  eq(fc(["--get", "multi_agent.confer.loop_window"]).out, "8", "--set persisted");
+  const after = fs.readFileSync(fy, "utf8");
+  ok(/^  push:    auto-after-local-green   # auto/m.test(after), "untouched aligned line preserved byte-for-byte");
+  ok(/^    loop_window: 8                 # the window$/m.test(after), "edited line keeps alignment + comment");
+  // round-trip back to the original value reproduces the file exactly
+  fc(["--set", "multi_agent.confer.loop_window", "6"]);
+  fc(["--set", "workflow.ci_monitoring", "true"]);   // already true; must be a no-op shape-wise
+  eq(fs.readFileSync(fy, "utf8"), original, "round-trip reproduces the file byte-for-byte");
+  fs.rmSync(fy, { force: true });
+});
+
+// S42 — the schema is well-formed and covers every section the panel must render (and stays in
+// sync with the documented knobs: confer knobs present, durations/enums typed).
+await check("S42 field-config --schema (well-formed; covers all sections)", () => {
+  const s = JSON.parse(fc(["--schema", "--json"]).out);
+  ok(Array.isArray(s) && s.length >= 40, "schema is a non-trivial array");
+  const groups = new Set(s.map((k) => k.group));
+  for (const g of ["workflow", "project", "notifications", "multi_agent", "multi_agent.timeouts", "multi_agent.confer", "quirks"])
+    ok(groups.has(g), `schema covers group ${g}`);
+  const byPath = Object.fromEntries(s.map((k) => [k.path, k]));
+  eq(byPath["multi_agent.confer.loop_window"].type, "number", "loop_window typed number");
+  eq(byPath["multi_agent.confer.default_mode"].type, "enum", "default_mode typed enum");
+  ok(byPath["multi_agent.confer.default_mode"].enum.includes("manual"), "enum carries allowed values");
+  ok(s.every((k) => k.path && k.type && "default" in k && k.reader), "every knob has path/type/default/reader");
+});
+
 // ---- summary ----
 const total = pass + fail + skip;
 console.log(`ledger-selftest: ${pass}/${total} PASS, ${fail} FAIL, ${skip} SKIP`);
