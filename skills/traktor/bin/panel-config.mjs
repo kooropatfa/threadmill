@@ -1,0 +1,635 @@
+#!/usr/bin/env node
+// panel-config.mjs — the Control Panel's field.yml read/write bin. Standalone, ZERO deps (Node
+// stdlib only: node:fs / node:path / node:os). Reads field.yml into JSON, gets/sets values by dotted
+// path, and emits the config SCHEMA the Config UI renders from. The whole point of --set is a
+// LINE-LEVEL SURGICAL edit: it finds the one line owning the target leaf key (by indentation depth +
+// path) and rewrites only the text after `key:` — comments and key order are never disturbed. It
+// NEVER re-serializes the file. Swappable later for a Track-A field-config.mjs exposing the SAME CLI,
+// so this CLI surface is the firm contract (m1 shells out to it; m5 renders --schema).
+//
+//   node panel-config.mjs --dump --json                  whole field.yml as a JSON object
+//   node panel-config.mjs --get <dotted.path>            value at path (JSON-encoded; null if unset)
+//   node panel-config.mjs --set <dotted.path> <value>    surgical line edit; re-reads + prints new value
+//   node panel-config.mjs --schema                       the config schema {knobs:[…]} as JSON
+//   node panel-config.mjs --selftest                     in-memory PASS/FAIL drill (no file touched)
+//
+//   --file <path>   override the field.yml path (else env FIELD_YML, else nearest walking up, else ./field.yml)
+//
+// Value parsing for --set: true/false→bool, numeric→number, [..]/{..}→JSON, else string. Durations
+// like 30m / 900s stay strings (not numbers). Exit 0 on success; non-zero + stderr on error.
+
+import fs from "node:fs";
+import path from "node:path";
+import os from "node:os"; // (resolution helpers; kept for parity with sibling bins)
+
+const die = (m, code = 2) => { console.error("panel-config: " + m); process.exit(code); };
+
+// ───────────────────────────────────────────────────────────────────────────
+// A tiny, sufficient YAML reader. field.yml is a constrained subset: 2-space
+// nested maps, scalars, inline flow ({}, [], [a, b]), inline `# comments`, no
+// block sequences with `- ` (none appear in our schema; arrays are inline flow).
+// This is a READER only — writing is the surgical line-edit below, never a dump.
+// ───────────────────────────────────────────────────────────────────────────
+
+function stripInlineComment(s) {
+  // Remove a trailing `# comment`, but not a `#` inside quotes.
+  let inS = false, inD = false;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === "'" && !inD) inS = !inS;
+    else if (c === '"' && !inS) inD = !inD;
+    else if (c === "#" && !inS && !inD) {
+      // a comment starts at `#` only when preceded by whitespace or at line start
+      if (i === 0 || /\s/.test(s[i - 1])) return s.slice(0, i);
+    }
+  }
+  return s;
+}
+
+function parseScalar(raw) {
+  let v = raw.trim();
+  if (v === "" || v === "~" || v === "null") return null;
+  if (v === "true") return true;
+  if (v === "false") return false;
+  // quoted string → unquote, keep verbatim (durations etc.)
+  if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
+    return v.slice(1, -1);
+  }
+  // inline flow map / seq → JSON-ish. YAML flow is close enough to JSON for our shapes;
+  // first try strict JSON, then a lenient pass that quotes bare keys/words.
+  if ((v.startsWith("{") && v.endsWith("}")) || (v.startsWith("[") && v.endsWith("]"))) {
+    const parsed = tryFlow(v);
+    if (parsed !== undefined) return parsed;
+    return v; // give up gracefully, keep raw
+  }
+  // bare number — but a duration like 30m / 900s / 1.2.3 stays a string
+  if (/^-?\d+$/.test(v)) return parseInt(v, 10);
+  if (/^-?\d*\.\d+$/.test(v)) return parseFloat(v);
+  return v; // bare string (incl. durations 30m/900s, enums, paths)
+}
+
+function tryFlow(v) {
+  // strict JSON first
+  try { return JSON.parse(v); } catch {}
+  // lenient: empty flows
+  const t = v.trim();
+  if (t === "{}") return {};
+  if (t === "[]") return [];
+  // [a, b, c] of bare scalars
+  if (t.startsWith("[") && t.endsWith("]")) {
+    const inner = t.slice(1, -1).trim();
+    if (inner === "") return [];
+    const items = splitTopLevel(inner, ",").map((x) => parseScalar(x));
+    return items;
+  }
+  // {k: v, k2: v2} of bare keys
+  if (t.startsWith("{") && t.endsWith("}")) {
+    const inner = t.slice(1, -1).trim();
+    if (inner === "") return {};
+    const obj = {};
+    for (const pair of splitTopLevel(inner, ",")) {
+      const ci = pair.indexOf(":");
+      if (ci < 0) continue;
+      const k = pair.slice(0, ci).trim().replace(/^["']|["']$/g, "");
+      obj[k] = parseScalar(pair.slice(ci + 1));
+    }
+    return obj;
+  }
+  return undefined;
+}
+
+function splitTopLevel(s, sep) {
+  // split on `sep` but not inside [], {}, "", ''
+  const out = [];
+  let depth = 0, inS = false, inD = false, cur = "";
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === "'" && !inD) inS = !inS;
+    else if (c === '"' && !inS) inD = !inD;
+    else if (!inS && !inD && (c === "[" || c === "{")) depth++;
+    else if (!inS && !inD && (c === "]" || c === "}")) depth--;
+    if (c === sep && depth === 0 && !inS && !inD) { out.push(cur); cur = ""; continue; }
+    cur += c;
+  }
+  if (cur.trim() !== "" || out.length) out.push(cur);
+  return out;
+}
+
+// Parse the whole document into a nested object. Indentation = 2 spaces per level
+// (we track the actual column of each key and use a stack).
+function parseYaml(text) {
+  const root = {};
+  const stack = [{ indent: -1, obj: root }];
+  const lines = text.split("\n");
+  for (let li = 0; li < lines.length; li++) {
+    const rawLine = lines[li];
+    const noComment = stripInlineComment(rawLine);
+    if (noComment.trim() === "") continue;            // blank or comment-only
+    if (/^\s*#/.test(rawLine)) continue;              // full-line comment
+    const indent = rawLine.length - rawLine.replace(/^\s+/, "").length;
+    const m = noComment.match(/^(\s*)([^:]+?):(.*)$/);
+    if (!m) continue;                                 // not a key line (shouldn't happen in our subset)
+    const key = m[2].trim().replace(/^["']|["']$/g, "");
+    const valuePart = m[3];
+    // pop stack to the parent at a shallower indent
+    while (stack.length && stack[stack.length - 1].indent >= indent) stack.pop();
+    const parent = stack[stack.length - 1].obj;
+    if (valuePart.trim() === "") {
+      // a nested map opens here
+      const child = {};
+      parent[key] = child;
+      stack.push({ indent, obj: child });
+    } else {
+      parent[key] = parseScalar(valuePart);
+    }
+  }
+  return root;
+}
+
+// ───────────────────────────────────────────────────────────────────────────
+// Path helpers
+// ───────────────────────────────────────────────────────────────────────────
+function getPath(obj, dotted) {
+  const parts = dotted.split(".");
+  let cur = obj;
+  for (const p of parts) {
+    if (cur == null || typeof cur !== "object" || !(p in cur)) return null;
+    cur = cur[p];
+  }
+  return cur === undefined ? null : cur;
+}
+
+// ───────────────────────────────────────────────────────────────────────────
+// Surgical --set: walk lines tracking the indent-based path; find the line whose
+// leaf key + depth match the target; rewrite ONLY the value text, keeping any
+// trailing inline comment. No reordering, no dropping of comments, no re-dump.
+// ───────────────────────────────────────────────────────────────────────────
+function serializeValue(val, rawArg) {
+  // Render a JS value back into a YAML scalar/flow for the value slot.
+  if (val === null) return "null";
+  if (typeof val === "boolean") return val ? "true" : "false";
+  if (typeof val === "number") return String(val);
+  if (Array.isArray(val) || (typeof val === "object")) return JSON.stringify(val);
+  // string: emit bare when it is a "simple" token; quote when it could be
+  // misread (has spaces, leading special chars, looks like a number/bool/null).
+  const s = String(val);
+  const needsQuote =
+    s === "" ||
+    /^[\s>|&*!%@`,?{}\[\]#"']/.test(s) ||
+    /[:#]\s/.test(s) ||
+    /\s$/.test(s) ||
+    /^(true|false|null|~)$/.test(s) ||
+    /^-?\d+(\.\d+)?$/.test(s);
+  return needsQuote ? JSON.stringify(s) : s;
+}
+
+function setPathSurgical(text, dotted, newValueYaml) {
+  const targetParts = dotted.split(".");
+  const lines = text.split("\n");
+  const stack = []; // entries: { indent, key }
+  for (let li = 0; li < lines.length; li++) {
+    const rawLine = lines[li];
+    if (/^\s*#/.test(rawLine) || rawLine.trim() === "") continue;
+    const noComment = stripInlineComment(rawLine);
+    if (noComment.trim() === "") continue;
+    const indent = rawLine.length - rawLine.replace(/^\s+/, "").length;
+    const m = noComment.match(/^(\s*)([^:]+?):(.*)$/);
+    if (!m) continue;
+    const key = m[2].trim().replace(/^["']|["']$/g, "");
+    // pop to parent
+    while (stack.length && stack[stack.length - 1].indent >= indent) stack.pop();
+    const curPath = [...stack.map((s) => s.key), key];
+    const isThisLineAMap = m[3].trim() === "";
+    if (isThisLineAMap) stack.push({ indent, key });
+
+    if (pathsEqual(curPath, targetParts) && !isThisLineAMap) {
+      // Found the leaf line. Rebuild it: keep leading whitespace + `key:`,
+      // substitute the value, preserve a trailing inline comment if present.
+      const leading = rawLine.slice(0, indent);
+      const afterColon = rawLine.slice(rawLine.indexOf(":", indent) + 1);
+      const comment = extractInlineComment(afterColon);
+      const rebuilt = `${leading}${key}: ${newValueYaml}${comment ? "  " + comment : ""}`;
+      lines[li] = rebuilt;
+      return { text: lines.join("\n"), found: true };
+    }
+  }
+  return { text, found: false };
+}
+
+function extractInlineComment(afterColon) {
+  // Return the `# …` portion (with the leading #) if afterColon has an inline
+  // comment outside quotes; else "".
+  let inS = false, inD = false;
+  for (let i = 0; i < afterColon.length; i++) {
+    const c = afterColon[i];
+    if (c === "'" && !inD) inS = !inS;
+    else if (c === '"' && !inS) inD = !inD;
+    else if (c === "#" && !inS && !inD && (i === 0 || /\s/.test(afterColon[i - 1]))) {
+      return afterColon.slice(i).trimEnd();
+    }
+  }
+  return "";
+}
+
+function pathsEqual(a, b) {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+// ───────────────────────────────────────────────────────────────────────────
+// Value-arg parser for --set (per the contract):
+//   true/false → bool, numeric → number, [..]/{..} → JSON, durations stay string,
+//   else string.
+// ───────────────────────────────────────────────────────────────────────────
+function parseSetArg(arg) {
+  const v = String(arg);
+  if (v === "true") return true;
+  if (v === "false") return false;
+  if (v === "null") return null;
+  if ((v.startsWith("[") && v.endsWith("]")) || (v.startsWith("{") && v.endsWith("}"))) {
+    const parsed = tryFlow(v);
+    return parsed === undefined ? v : parsed;
+  }
+  // pure integer or float → number; but a duration (digits + trailing letter, e.g. 30m, 900s) stays string
+  if (/^-?\d+$/.test(v)) return parseInt(v, 10);
+  if (/^-?\d*\.\d+$/.test(v)) return parseFloat(v);
+  return v; // string (incl. durations, enums, paths, etc.)
+}
+
+// ───────────────────────────────────────────────────────────────────────────
+// Path resolution
+// ───────────────────────────────────────────────────────────────────────────
+function resolveFieldYml(cliFile) {
+  if (cliFile) return path.resolve(cliFile);
+  if (process.env.FIELD_YML) return path.resolve(process.env.FIELD_YML);
+  // walk up from cwd looking for the nearest field.yml
+  let dir = process.cwd();
+  for (;;) {
+    const cand = path.join(dir, "field.yml");
+    if (fs.existsSync(cand)) return cand;
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return path.join(process.cwd(), "field.yml"); // fallback (may not exist)
+}
+
+// ───────────────────────────────────────────────────────────────────────────
+// The config SCHEMA — the single source of truth the Config UI renders from.
+// One knob entry per dotted path. Pulled from references/field-yml-schema.md
+// (help/enum/min/max) and the milestone contract (groups, basic flags, readers).
+// ───────────────────────────────────────────────────────────────────────────
+const BASIC = new Set([
+  "workflow.push", "workflow.promote", "workflow.promote_command", "workflow.pr_gate",
+  "notifications.channels", "multi_agent.enabled", "multi_agent.deadlock_policy",
+  "project.base_branch", "project.deploy_branch", "project.database.kind",
+  "project.database.migrations_serialized", "project.secrets.method",
+  "multi_agent.confer.review_plans", "multi_agent.confer.default_cli",
+  "multi_agent.confer.default_model", "multi_agent.confer.default_reasoning",
+  "multi_agent.confer.default_mode",
+]);
+
+function k(path, type, def, help, group, reader, extra = {}) {
+  const entry = { path, type, default: def, help, group, reader, basic: BASIC.has(path) };
+  if (extra.enum) entry.enum = extra.enum;
+  if (extra.min !== undefined) entry.min = extra.min;
+  if (extra.max !== undefined) entry.max = extra.max;
+  // order: keep enum/min/max grouped before help for readability of raw JSON, but
+  // shape is what matters; reassemble in the canonical key order.
+  const ordered = { path: entry.path, type: entry.type, default: entry.default };
+  if (entry.enum) ordered.enum = entry.enum;
+  if (entry.min !== undefined) ordered.min = entry.min;
+  if (entry.max !== undefined) ordered.max = entry.max;
+  ordered.help = entry.help;
+  ordered.group = entry.group;
+  ordered.reader = entry.reader;
+  ordered.basic = entry.basic;
+  return ordered;
+}
+
+function buildSchema() {
+  const knobs = [
+    // ── meta ──
+    k("schema_version", "number", 1, "Profile schema version (bump on breaking field changes).", "meta", "bin"),
+
+    // ── workflow ──
+    k("workflow.push", "enum", "auto-after-local-green",
+      "When to push a feature branch: after local green, only on explicit command, or never.",
+      "workflow", "agent",
+      { enum: ["auto-after-local-green", "explicit-command", "never"] }),
+    k("workflow.promote", "enum", "ask-each-time",
+      "How a finished branch reaches the base/deploy target.",
+      "workflow", "agent",
+      { enum: ["merge-pr-to-base", "merge-to-deploy-branch", "platform-promote", "none", "ask-each-time"] }),
+    k("workflow.promote_command", "string", null,
+      "Exact command for platform-promote, e.g. \"<deploy-cli> promote <target>\".",
+      "workflow", "agent"),
+    k("workflow.worktree", "string", "always",
+      "Worktree policy for isolated agent work (default: always).",
+      "workflow", "agent"),
+    k("workflow.ci_monitoring", "boolean", true,
+      "Watch CI after a push and react to its result.",
+      "workflow", "agent"),
+    k("workflow.pr_gate", "array", [],
+      "Optional pre-PR checks to run before a PR is considered done, e.g. [\"/simplify\", \"/code-review\"].",
+      "workflow", "agent"),
+    k("workflow.profile_committed", "boolean", true,
+      "true = field.yml committed (team); false = gitignored (personal).",
+      "workflow", "agent"),
+
+    // ── project ──
+    k("project.remote", "string", "origin",
+      "Git remote to push to (1 remote → use it; many → ask).",
+      "project", "agent"),
+    k("project.base_branch", "string", "main",
+      "The integration branch (git symbolic-ref of remote HEAD).",
+      "project", "agent"),
+    k("project.deploy_branch", "string", null,
+      "Separate deploy branch (e.g. staging) — only if one exists.",
+      "project", "agent"),
+    k("project.branch_naming", "string", "<type>/<kebab-desc>",
+      "Branch-naming convention inferred from history; ask if unclear.",
+      "project", "agent"),
+
+    // ── project.stack ──
+    k("project.stack.language", "enum", "node",
+      "Primary language of the repo (detected from stack markers).",
+      "stack", "agent",
+      { enum: ["node", "ruby", "python", "rust", "go", "other"] }),
+    k("project.stack.package_manager", "enum", "npm",
+      "Package/dependency manager (matched to the lockfile).",
+      "stack", "agent",
+      { enum: ["npm", "pnpm", "yarn", "bundler", "uv", "poetry", "pip", "cargo", "go"] }),
+    k("project.stack.version_manager", "string", null,
+      "Toolchain version manager if present (mise | nvm | rbenv | asdf | null).",
+      "stack", "agent"),
+    k("project.stack.install", "string", null,
+      "Install command, e.g. \"npm ci\" (null = nothing to install).",
+      "stack", "agent"),
+    k("project.stack.smoke_test", "string", null,
+      "Smallest thing that proves the app boots with deps (+DB).",
+      "stack", "agent"),
+    k("project.stack.lint", "string", null,
+      "Lint command (null = no linter configured).",
+      "stack", "agent"),
+    k("project.stack.test", "string", null,
+      "Test command for the repo.",
+      "stack", "agent"),
+
+    // ── project.database ──
+    k("project.database.kind", "enum", "none",
+      "Database provisioning model for agent worktrees.",
+      "database", "agent",
+      { enum: ["local-per-worktree", "shared", "none"] }),
+    k("project.database.engine", "string", null,
+      "Database engine (postgres | mysql | other | null).",
+      "database", "agent"),
+    k("project.database.dev_db_name_pattern", "string", null,
+      "local-per-worktree only, e.g. \"<repo>_dev_<slug>\".",
+      "database", "agent"),
+    k("project.database.migrations_serialized", "boolean", false,
+      "true when shared; the migration lock guards DDL.",
+      "database", "agent"),
+
+    // ── project.secrets ──
+    k("project.secrets.method", "enum", "env_example",
+      "How secrets are sourced for the app to boot.",
+      "secrets", "agent",
+      { enum: ["env_example", "gitignored_file", "env_loader", "secrets_manager_cli", "platform_env_pull", "shell_export", "script", "none"] }),
+    k("project.secrets.detail", "string", null,
+      "Human note on the secrets flow, e.g. \".env.example -> .env.local\".",
+      "secrets", "agent"),
+
+    // ── notifications ──
+    k("notifications.channels", "array", ["agent-session-file"],
+      "Channels the user opted into (slack | macos | push | agent-session-file | none).",
+      "notifications", "agent"),
+
+    // ── multi_agent ──
+    k("multi_agent.enabled", "enum", "auto",
+      "Multi-agent mode: auto (on when .ledger/ exists) | true | false.",
+      "multi_agent", "agent",
+      { enum: ["auto", "true", "false"] }),
+    k("multi_agent.deadlock_policy", "enum", "auto-break",
+      "On a deadlock: auto-break the cycle (and log), or escalate to a human.",
+      "multi_agent", "agent",
+      { enum: ["auto-break", "escalate"] }),
+    k("multi_agent.lock_ttl", "duration", "30m",
+      "REQUIRED expiry on every lock (backstop only — liveness does the real detection).",
+      "multi_agent", "agent"),
+    k("multi_agent.lock_takeover_grace", "duration", "5m",
+      "Reclaim gate: state==suspect AND now − suspect_since ≥ this.",
+      "multi_agent", "agent"),
+    k("multi_agent.beacon_cmd_timeout", "duration", "900s",
+      "Default wall-clock cap on one foreground command (bin/ledger-run.mjs).",
+      "multi_agent", "agent"),
+
+    // ── multi_agent.timeouts ──
+    k("multi_agent.timeouts.T_step_suspect", "duration", "8m",
+      "Step frozen this long → suspect.",
+      "timeouts", "agent"),
+    k("multi_agent.timeouts.T_step_hung", "duration", "15m",
+      "Step frozen this long → confirmed hung.",
+      "timeouts", "agent"),
+    k("multi_agent.timeouts.T_liveness", "duration", "10m",
+      "No heartbeat this long (beats are ~1 min) → presumed not-alive.",
+      "timeouts", "agent"),
+    k("multi_agent.timeouts.T_block_window", "duration", "10m",
+      "A legitimate block older than this → escalate the thread/lock (not the peasant).",
+      "timeouts", "agent"),
+    k("multi_agent.timeouts.T_nudge_grace", "duration", "5m",
+      "After a nudge, wait this long for movement before escalating.",
+      "timeouts", "agent"),
+
+    // ── multi_agent.confer ──
+    k("multi_agent.confer.loop_window", "number", 6,
+      "Participant turns the unresolved set must stay flat to suspect looping (CONFER_LOOP_WINDOW).",
+      "confer", "bin",
+      { min: 1, max: 100 }),
+    k("multi_agent.confer.loop_similarity", "number", 0.8,
+      "Mean pairwise Jaccard over turn bodies → repeating arguments (CONFER_LOOP_SIMILARITY).",
+      "confer", "bin",
+      { min: 0, max: 1 }),
+    k("multi_agent.confer.loop_grace", "number", 2,
+      "Post-LOOPING-nudge participant turns still looping → escalate (CONFER_LOOP_GRACE).",
+      "confer", "bin",
+      { min: 0, max: 10 }),
+    k("multi_agent.confer.wait_timeout", "number", 1800,
+      "Seconds --wait blocks before exit 4 (CONFER_WAIT_TIMEOUT).",
+      "confer", "bin"),
+    k("multi_agent.confer.foreign_timeout", "number", 600,
+      "Seconds of foreign-side silence before --wait exit 5 (CONFER_FOREIGN_SILENT).",
+      "confer", "bin"),
+    k("multi_agent.confer.poll", "number", 3,
+      "Seconds between --wait poll ticks when no file watcher (CONFER_POLL).",
+      "confer", "bin"),
+    k("multi_agent.confer.review_plans", "boolean", false,
+      "The thin Traktor hook: confer a freshly authored plan before executing it. Default OFF.",
+      "confer", "agent"),
+    k("multi_agent.confer.default_cli", "string", "codex",
+      "Which foreign CLI the hook uses (codex verified-headless).",
+      "confer", "agent"),
+    k("multi_agent.confer.default_model", "string", "",
+      "Pin a model slug (e.g. gpt-5.5) to SKIP the \"which model?\" prompt; blank → ask.",
+      "confer", "agent"),
+    k("multi_agent.confer.default_reasoning", "enum", "",
+      "Pin a reasoning effort to skip that prompt; blank → the model's own default.",
+      "confer", "agent",
+      { enum: ["", "low", "medium", "high", "xhigh"] }),
+    k("multi_agent.confer.default_mode", "enum", "auto",
+      "auto (Claude scribes a one-shot codex call/turn) | manual (live).",
+      "confer", "agent",
+      { enum: ["auto", "manual"] }),
+    k("multi_agent.confer.record_dir_standalone", "string", "docs/confer",
+      "Where the agent writes the outcome record when there is no .ledger/.",
+      "confer", "agent"),
+    k("multi_agent.confer.adapters", "map", {},
+      "Custom/override foreign-CLI adapters the runbook reads; value {cmd, positional_prompt?, manual_only?, args?[], brief?}.",
+      "confer", "agent"),
+
+    // ── quirks ──
+    k("quirks", "map", {},
+      "Free-form keyed notes: non-obvious gotchas recorded so the next session handles them; value {[key]: string}.",
+      "quirks", "agent"),
+  ];
+  return { knobs };
+}
+
+// ───────────────────────────────────────────────────────────────────────────
+// Self-test (in-memory; touches no file). Run with --selftest.
+// ───────────────────────────────────────────────────────────────────────────
+function selftest() {
+  let fails = 0;
+  const ok = (cond, msg) => { if (cond) console.log("  PASS " + msg); else { console.error("  FAIL " + msg); fails++; } };
+  const sample = [
+    "schema_version: 1",
+    "",
+    "workflow:",
+    "  push:    auto-after-local-green        # autonomous mode comment",
+    "  pr_gate: [\"/simplify\", \"/code-review\"] # user requirement",
+    "  promote_command: null",
+    "multi_agent:",
+    "  confer:",
+    "    loop_window: 6",
+    "    default_model: \"\"",
+    "    adapters: {}",
+    "quirks: {}",
+  ].join("\n");
+
+  const parsed = parseYaml(sample);
+  ok(parsed.schema_version === 1, "schema_version parses to number 1");
+  ok(parsed.workflow.push === "auto-after-local-green", "nested enum value");
+  ok(Array.isArray(parsed.workflow.pr_gate) && parsed.workflow.pr_gate[0] === "/simplify", "inline array value");
+  ok(parsed.workflow.promote_command === null, "null scalar");
+  ok(parsed.multi_agent.confer.loop_window === 6, "deeply nested number");
+  ok(parsed.multi_agent.confer.default_model === "", "empty quoted string");
+  ok(JSON.stringify(parsed.multi_agent.confer.adapters) === "{}", "empty flow map");
+
+  // surgical set preserves the comment + the rest of the line structure
+  const r1 = setPathSurgical(sample, "workflow.push", serializeValue("explicit-command"));
+  ok(r1.found, "set found workflow.push");
+  ok(r1.text.includes("push: explicit-command        # autonomous mode comment") ||
+     /push: explicit-command\s+# autonomous mode comment/.test(r1.text), "comment preserved on set");
+  ok(r1.text.split("\n").length === sample.split("\n").length, "no lines added/removed");
+  // only one line differs
+  const da = sample.split("\n"), db = r1.text.split("\n");
+  let diffCount = 0; for (let i = 0; i < da.length; i++) if (da[i] !== db[i]) diffCount++;
+  ok(diffCount === 1, "exactly one line changed on set");
+
+  // set a deeper number
+  const r2 = setPathSurgical(sample, "multi_agent.confer.loop_window", serializeValue(12));
+  ok(r2.found && /loop_window: 12/.test(r2.text), "set deep nested number");
+
+  // value parsing
+  ok(parseSetArg("true") === true, "parse true→bool");
+  ok(parseSetArg("42") === 42, "parse 42→number");
+  ok(parseSetArg("30m") === "30m", "parse 30m→string (duration stays string)");
+  ok(parseSetArg("900s") === "900s", "parse 900s→string (duration stays string)");
+  ok(JSON.stringify(parseSetArg("[\"a\",\"b\"]")) === '["a","b"]', "parse JSON array");
+  ok(parseSetArg("hello world").length === 11, "parse bare string");
+
+  // schema sanity
+  const sch = buildSchema();
+  ok(sch.knobs.length >= 50 && sch.knobs.length <= 53, "schema has ~51 knobs (" + sch.knobs.length + ")");
+  ok(sch.knobs.every((kn) => kn.path && kn.type && "default" in kn && kn.help && kn.group && kn.reader && "basic" in kn),
+     "every knob has the required fields");
+  ok(sch.knobs.filter((kn) => kn.basic).length === 17, "exactly 17 basic knobs (" + sch.knobs.filter((kn) => kn.basic).length + ")");
+
+  if (fails) { console.error(`\nselftest: ${fails} FAIL`); process.exit(1); }
+  console.log("\nselftest: all PASS");
+  process.exit(0);
+}
+
+// ───────────────────────────────────────────────────────────────────────────
+// CLI
+// ───────────────────────────────────────────────────────────────────────────
+const argv = process.argv.slice(2);
+const opt = { mode: null, json: false, file: null, args: [] };
+for (let i = 0; i < argv.length; i++) {
+  const a = argv[i];
+  if (a === "--dump") opt.mode = "dump";
+  else if (a === "--get") { opt.mode = "get"; opt.args.push(argv[++i]); }
+  else if (a === "--set") { opt.mode = "set"; opt.args.push(argv[++i], argv[++i]); }
+  else if (a === "--schema") opt.mode = "schema";
+  else if (a === "--selftest") opt.mode = "selftest";
+  else if (a === "--json") opt.json = true;
+  else if (a === "--file") opt.file = argv[++i];
+  else die("unknown arg: " + a);
+}
+if (!opt.mode) die("no mode (--dump --json | --get <path> | --set <path> <value> | --schema | --selftest)");
+
+if (opt.mode === "selftest") selftest();
+
+if (opt.mode === "schema") {
+  process.stdout.write(JSON.stringify(buildSchema(), null, 2) + "\n");
+  process.exit(0);
+}
+
+const fieldPath = resolveFieldYml(opt.file);
+
+function readDoc() {
+  if (!fs.existsSync(fieldPath)) return { text: "", obj: {} };
+  let text;
+  try { text = fs.readFileSync(fieldPath, "utf8"); }
+  catch (e) { die("cannot read " + fieldPath + ": " + e.message); }
+  let obj;
+  try { obj = parseYaml(text); }
+  catch (e) { die("parse failed for " + fieldPath + ": " + e.message); }
+  return { text, obj };
+}
+
+if (opt.mode === "dump") {
+  const { obj } = readDoc();
+  process.stdout.write(JSON.stringify(obj, null, opt.json ? 2 : 0) + "\n");
+  process.exit(0);
+}
+
+if (opt.mode === "get") {
+  const dotted = opt.args[0];
+  if (!dotted) die("--get needs a <dotted.path>");
+  const { obj } = readDoc();
+  const val = getPath(obj, dotted);
+  process.stdout.write(JSON.stringify(val) + "\n");
+  process.exit(0);
+}
+
+if (opt.mode === "set") {
+  const dotted = opt.args[0];
+  const rawValue = opt.args[1];
+  if (!dotted || rawValue === undefined) die("--set needs <dotted.path> <value>");
+  if (!fs.existsSync(fieldPath)) die("cannot --set: no field.yml at " + fieldPath);
+  const { text } = readDoc();
+  const parsedValue = parseSetArg(rawValue);
+  const yamlValue = serializeValue(parsedValue, rawValue);
+  const res = setPathSurgical(text, dotted, yamlValue);
+  if (!res.found) die("unknown path (no matching leaf line): " + dotted);
+  try { fs.writeFileSync(fieldPath, res.text); }
+  catch (e) { die("cannot write " + fieldPath + ": " + e.message); }
+  // re-read and print the new value (proving the edit round-trips through the parser)
+  const after = parseYaml(fs.readFileSync(fieldPath, "utf8"));
+  process.stdout.write(JSON.stringify(getPath(after, dotted)) + "\n");
+  process.exit(0);
+}
+
+die("unhandled mode: " + opt.mode);
