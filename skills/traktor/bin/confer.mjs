@@ -479,6 +479,13 @@ function judge(id) {
     if (stale) return { verdict: "ESCALATE", reason: `token parked on silent participant "${tokenHolder}" (no turn in ${FOREIGN_SILENT}s)` };
   }
 
+  // NEED-USER is a first-class, immediate escalation — a side explicitly asking for the human must
+  // bail to them regardless of whether the discussion also happens to be looping. (It used to be
+  // checked only inside the looping branch, so a NEED-USER flag was silently ignored until the
+  // discussion independently tripped the loop heuristic.)
+  if (turns.some((t) => t.attention === "NEED-USER"))
+    return { verdict: "ESCALATE", reason: "a participant raised NEED-USER" };
+
   // LOOP heuristic — all three must hold over the last LOOP_WINDOW participant turns
   const win = pturns.slice(-LOOP_WINDOW);
   if (win.length >= LOOP_WINDOW) {
@@ -494,14 +501,14 @@ function judge(id) {
     if (looping) {
       // already nudged + LOOP_GRACE more participant turns still looping, or two `diverging` in a row → escalate.
       // nudge bookkeeping reads the full turn stream (the LOOPING marker is a judge line); the grace
-      // window counts PARTICIPANT turns appended after that marker.
-      const attns = turns.map((t) => t.attention).filter(Boolean);
+      // window counts PARTICIPANT turns appended after that marker. (NEED-USER is handled earlier as a
+      // first-class escalation, so it is not re-checked here.)
       const nudgeLine = turns.find((t) => t.attention === "LOOPING");
       const nudgeTurnNo = nudgeLine ? nudgeLine.turn : -1;  // judge line stamps turn = participant-turn count at nudge time
       const sinceNudge = nudgeTurnNo >= 0 ? pturns.length - nudgeTurnNo : -1;
       const tail2 = win.slice(-2);
       const twoDiverging = tail2.length === 2 && tail2.every((t) => t.convergence === "diverging");
-      if ((nudgeTurnNo >= 0 && sinceNudge >= LOOP_GRACE) || twoDiverging || attns.includes("NEED-USER"))
+      if ((nudgeTurnNo >= 0 && sinceNudge >= LOOP_GRACE) || twoDiverging)
         return { verdict: "ESCALATE", reason: twoDiverging ? "two diverging turns in a row" : "still looping after nudge", meanSim: meanSim.toFixed(2) };
       return { verdict: "LOOPING", reason: `flat unresolved + repeating args (sim ${meanSim.toFixed(2)})`, meanSim: meanSim.toFixed(2) };
     }

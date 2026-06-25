@@ -61,14 +61,15 @@ Unless the model is already fixed (named in the invocation, or `field.yml` pins 
 ## Open the confer
 
 1. Resolve the beats dir (env `LEDGER_BEATS_DIR`, else `local_beats_dir` from `field.yml`, else the
-   default `/tmp/claude/ledger/<repo-slug>/`). Mint `<confer-id>` = `<YYYY-MM-DD-HHMM>-<subject-slug>`.
-2. Write the output schema once (Auto only) from the single source of truth — don't hand-author it:
+   default `/tmp/claude/ledger/<repo-slug>/`) and **export it for the whole confer session** so
+   `confer.mjs` and every path you build (schema file, codex reply, transcript reads) agree on ONE
+   dir — without this, a custom `local_beats_dir` is honored only at Close and the state splits:
    ```sh
-   node ~/.claude/skills/traktor/bin/confer.mjs --emit-schema > <local_beats_dir>/confer/confer-schema.json
+   export LEDGER_BEATS_DIR=<resolved-beats-dir>
    ```
-   It is the fixed reply contract `{ convergence: converging|stuck|diverging, resolved: bool,
-   unresolved: [string], prose: string }` — the exact fields the judge reads — so it never drifts.
-3. Open:
+   Mint `<confer-id>` = `<YYYY-MM-DD-HHMM>-<subject-slug>` (slug = `[A-Za-z0-9._-]` only — the bin
+   rejects `/` or `..`).
+2. **Open first** (this creates `<beats>/confer/`):
    ```sh
    node ~/.claude/skills/traktor/bin/confer.mjs --open <confer-id> \
      --subject <path-or-diff> [--subject …] \
@@ -79,6 +80,13 @@ Unless the model is already fixed (named in the invocation, or `field.yml` pins 
    ```
    `--models` records both sides' models for the record; `--reasoning` is the foreign model's effort
    the Auto loop replays on every call.
+3. Then write the output schema (Auto only) from the single source of truth — don't hand-author it.
+   `--open` already made `<beats>/confer/`, so the redirect lands:
+   ```sh
+   node ~/.claude/skills/traktor/bin/confer.mjs --emit-schema > "$LEDGER_BEATS_DIR/confer/confer-schema.json"
+   ```
+   It is the fixed reply contract `{ convergence: converging|stuck|diverging, resolved: bool,
+   unresolved: [string], prose: string }` — the exact fields the judge reads — so it never drifts.
 
 ## Auto loop (you are the scribe for both sides)
 
@@ -90,6 +98,10 @@ Run this loop **in this session** — never a detached process (the clock-1 rule
      --turn-body-file <tmp> --convergence <converging|stuck|diverging> \
      --resolved <true|false> --unresolved <comma,list>
    ```
+   **Need the human?** When either side concludes the user must decide (a product call, two
+   incompatible directions), append that turn with `--attention NEED-USER`. The judge treats
+   NEED-USER as a first-class, immediate ESCALATE (no looping or turn-count needed) → go to
+   **Escalate**.
 2. **Build the foreign prompt** to a file: the fixed brief (your role; the subject paths; "read-only:
    read the whole repo for context but only comment, do not edit"; the strict-output reminder) **plus
    the entire current transcript** (`local_beats_dir/confer/<confer-id>.md` — the foreign model has
@@ -147,8 +159,10 @@ Run this loop **in this session** — never a detached process (the clock-1 rule
 
    <your comment>
 
-   <!-- END-TURN turn=<n+1> from=<with> next=<as> token=<as> hash=anything -->
+   <!-- END-TURN turn=<n+1> from=<with> next=<as> token=<as> hash=- -->
    ```
+   (The `hash=` field is ignored — `--sync` recomputes the real body hash to register your turn, so
+   any placeholder is fine. `next=<as>` MUST name a real participant or `--sync` refuses it.)
 2. You take your turns with `confer.mjs --append` (as in Auto step 1). Each beat, **either side**
    runs `node ~/.claude/skills/traktor/bin/confer.mjs --sync <confer-id>` to register the other's
    `.md` edits into the signal lane and flip the token (idempotent by hash).
@@ -173,9 +187,13 @@ Run this loop **in this session** — never a detached process (the clock-1 rule
      ```sh
      AGENT_ID=confer node ~/.claude/skills/traktor/bin/ledger-write.mjs \
        --stage ".ledger/confer/<confer-id>.md" \
-       --edit-cmd "LEDGER_BEATS_DIR=<beats-dir> node ~/.claude/skills/traktor/bin/confer.mjs --render-record <confer-id> > .ledger/confer/<confer-id>.md" \
+       --edit-cmd "mkdir -p .ledger/confer && LEDGER_BEATS_DIR=<beats-dir> node ~/.claude/skills/traktor/bin/confer.mjs --render-record <confer-id> > .ledger/confer/<confer-id>.md" \
        --message "ledger(confer): outcome — <subject-slug> (<turns> turns, consensus)"
      ```
+     The `mkdir -p .ledger/confer &&` is REQUIRED: `--edit-cmd` runs after `_ledger` resets to the
+     base branch, where `.ledger/confer/` does not exist on the FIRST confer in a repo — without it
+     the `>` redirect fails ("No such file or directory") and the confer's only durable write never
+     lands.
      (Then hand-fill the prose sections in `.ledger/confer/<confer-id>.md` and amend, or render to a
      temp file, fill, and stage that — either way one commit.)
    - **Standalone (no `.ledger/`):** write the filled record to `<record_dir_standalone>/<confer-id>.md`

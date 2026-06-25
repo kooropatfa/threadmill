@@ -1004,6 +1004,18 @@ await check("S45 confer judge escalates on a parked silent participant", () => {
   eq(conferFm(id, "status"), "escalated", "status flipped to escalated");
 });
 
+// S46 — NEED-USER is a first-class immediate escalation: a side asking for the human bails to them
+// regardless of looping or turn count (it used to be checked only inside the looping branch).
+await check("S46 confer NEED-USER escalates immediately (no looping needed)", () => {
+  const id = "2026-06-23-1900-needuser";
+  cf(["--open", id, "--subject", "docs/x.md", "--participants", "claude,codex", "--mode", "auto", "--repo-root", m1]);
+  cf(["--append", id, "--as", "claude", "--turn-body-file", conferBody("Need the user to pick A or B."), "--convergence", "stuck", "--resolved", "false", "--unresolved", "AvsB", "--attention", "NEED-USER"]);
+  cf(["--append", id, "--as", "codex", "--turn-body-file", conferBody("Agreed, ask the user."), "--convergence", "stuck", "--resolved", "false", "--unresolved", "AvsB"]);
+  const v = JSON.parse(cf(["--judge", id, "--json"]).out);
+  eq(v.verdict, "ESCALATE", "NEED-USER → ESCALATE on 2 turns, no looping: " + v.reason);
+  eq(conferFm(id, "status"), "escalated", "status flipped to escalated");
+});
+
 // S38 — --list-models: reads the codex cache when present, falls back to a static list when absent;
 //        --reasoning is recorded in the open frontmatter for the Auto loop to replay.
 await check("S38 confer --list-models (cache + static fallback) and --reasoning frontmatter", () => {
