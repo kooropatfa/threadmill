@@ -158,6 +158,14 @@ Run this loop **in this session** — never a detached process (the clock-1 rule
    - `CONSENSUS` → go to **Close**.
    - `LOOPING` → inject the returned directive into the next prompt (step 2); loop once more.
    - `ESCALATE` → go to **Escalate**.
+6. **Show the user (live).** When `field.yml multi_agent.confer.live_summary: true` (**default
+   true**), after the foreign turn print ONE concise in-session line so the user watches the
+   discussion unfold without opening files — built from the just-scribed turn + `confer.mjs --status
+   <confer-id> --json`: `· <speaker> (<model>) · <convergence> · resolved <t/f> · <N> open · "<one-line
+   gist>"`. With `live_summary_detail: full` print the foreign turn's full prose instead of the gist.
+   On the FIRST turn also print the transcript path (`$LEDGER_BEATS_DIR/confer/<confer-id>.md`) and a
+   `tail -f` hint so the user can follow the raw thread in another pane. Set `live_summary: false` to
+   stay quiet (the record at Close still tells the whole story).
 
 ## Manual loop (two live sessions, shared file)
 

@@ -90,6 +90,12 @@ multi_agent:
     default_reasoning: ""                # pin a reasoning effort (low|medium|high|xhigh) to skip that prompt;
                                          #   blank → the model's own default. Both pinned → no prompt at all
     default_mode: auto                   # auto (Claude scribes a one-shot codex call/turn) | manual (live)
+    ask_models_on_implement: true        # before implementing a feature, ASK (AskUserQuestion) whether to
+                                         #   invite a cross-model review and with whom — never fires a foreign
+                                         #   CLI without consent. false → suppress the prompt
+    live_summary: true                   # print a concise per-turn line in-session so the user watches the
+                                         #   discussion live (+ transcript path on turn 1). false → quiet
+    live_summary_detail: concise         # concise (one-line gist) | full (the foreign turn's full prose)
     record_dir_standalone: docs/confer   # where the agent writes the outcome record when there is no .ledger/
     # adapters — custom/override foreign-CLI adapters the RUNBOOK reads to drive --with (like pr_gate:
     # a YAML map the orchestrating agent consumes, NOT the bin — confer.mjs stays model-agnostic).

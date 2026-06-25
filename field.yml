@@ -62,10 +62,14 @@ multi_agent:
     # read by the orchestrating agent from the runbook (NOT the bin):
     review_plans: false
     default_cli: codex
+    default_participants: []             # extra models invited by default (e.g. [codex, agy]); [] → 2-party
     default_model: ""
     default_reasoning: ""
     default_mode: auto
+    ask_models_on_implement: true        # ask whether to invite a cross-model review before implementing
+    live_summary: true                   # print a concise per-turn line so you watch the discussion live
+    live_summary_detail: concise         # concise | full
     record_dir_standalone: docs/confer
-    adapters: {}                         # agy/codex adapters land here as part of this very improvement
+    adapters: {}                         # built-in codex/agy adapters apply; override/add here
 
 quirks: {}

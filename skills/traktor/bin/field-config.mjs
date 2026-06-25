@@ -276,6 +276,9 @@ const SCHEMA = [
   { path: "multi_agent.confer.default_model", type: "string", default: "", group: "multi_agent.confer", reader: "agent", help: "Pin a model slug to skip the prompt; blank → ask." },
   { path: "multi_agent.confer.default_reasoning", type: "string", default: "", group: "multi_agent.confer", reader: "agent", help: "Pin reasoning effort; blank → model default." },
   { path: "multi_agent.confer.default_mode", type: "enum", default: "auto", enum: ["auto", "manual"], group: "multi_agent.confer", reader: "agent", help: "Auto (scribe one-shot call) | manual (live)." },
+  { path: "multi_agent.confer.ask_models_on_implement", type: "boolean", default: true, group: "multi_agent.confer", reader: "agent", help: "Before implementing, ask whether to invite a cross-model review (never fires a CLI without consent)." },
+  { path: "multi_agent.confer.live_summary", type: "boolean", default: true, group: "multi_agent.confer", reader: "agent", help: "Print a concise per-turn line in-session so you watch the discussion live." },
+  { path: "multi_agent.confer.live_summary_detail", type: "enum", default: "concise", enum: ["concise", "full"], group: "multi_agent.confer", reader: "agent", help: "concise (one-line gist) | full (the foreign turn's full prose)." },
   { path: "multi_agent.confer.record_dir_standalone", type: "string", default: "docs/confer", group: "multi_agent.confer", reader: "agent", help: "Where the outcome record lands when no .ledger/." },
   { path: "multi_agent.confer.adapters", type: "map", default: {}, group: "multi_agent.confer", reader: "agent", help: "Custom/override foreign-CLI adapters (merged over built-ins)." },
   // quirks
