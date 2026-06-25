@@ -4,10 +4,19 @@
 - **Agent:** confer-improver (single-agent Peasant; single-member Ledger)
 - **Worktree:** /Users/m/projects/traktor-worktrees/improve-traktor-confer
 - **Branch:** improve/traktor-confer (base gh/main @ 63effb2)
-- **Phase:** 4 — applying the confer review fixes.
-- **Smoke-test:** `node skills/traktor/bin/ledger-selftest.mjs` → 39/39 PASS (baseline, before fixes).
-- **Next step:** apply the 13 confirmed findings below as atomic commits — bin fixes (#1-6) first,
-  re-running the selftest after each; then doc fixes (#7-13). Then the feature work.
+- **Phase:** 4 — review fixes DONE; building the 4 confer features.
+- **Smoke-test:** `node skills/traktor/bin/ledger-selftest.mjs` → **46/46 PASS** (was 39; +S40-S46).
+- **Done so far (commits on this branch):**
+  - `0570eb3` self-host field.yml + run handoff (+ gitignore runtime)
+  - `0781388` Control Panel build contract (Track B) — docs/handoffs/2026-06-25-traktor-control-panel.md
+  - `aeef5f6` field-config.mjs (comment-preserving read/write + --schema) + S40-S42
+  - `85ffbb5` confer fix #1+#2 (id validation, --judge existence) + S43
+  - `0f61daf` confer fix #3+#4+#5 (next validation, body-hash sync dedup, real pass-skip) + S44
+  - `4f93206` confer fix #6 (parked-silent escalation) + S45
+  - `e3bbc7a` confer fix #7-12 doc↔code + NEED-USER first-class escalation + S46
+- **All 13 review findings applied.** Next: the 4 features (task #6), each a field.yml knob.
+- **Next step:** build the confer features below; each gets a knob in multi_agent.confer documented
+  in field-yml-schema.md + field.yml.example + a selftest. Then PR (Phase 5).
 
 ## Goal
 The user asked (in order):
