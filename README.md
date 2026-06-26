@@ -11,7 +11,7 @@ that matters lives in files and commits, not in any one session's context.
 
 - **Traktor** — the main supervising session you chat with. It analyzes requirements, plans (or
   delegates planning), splits work across parallel Peasants so they don't collide, monitors them,
-  breaks deadlocks, and dyryguje the orchestra. It never becomes a Peasant itself.
+  breaks deadlocks, and conducts the orchestra. It never becomes a Peasant itself.
 - **Peasants** (parobki) — the agent sessions that do the actual milestone/ticket work, each in its
   own isolated git worktree, each reporting its state every minute.
 
