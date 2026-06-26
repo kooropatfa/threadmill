@@ -27,7 +27,10 @@
 //     GET  /                         the shell (panel/index.html, or an inline placeholder)
 //     GET  /<name>.js|.css|.html      a named static asset from panel/
 //     GET  /api/stream                SSE — heartbeat (~3s) + beat + confer events for all runs
-//     GET  /api/ledger                multi-run snapshot [{repo, run, rows[]}]
+//     GET  /api/runs                  FAST light list — one header/run (state+counts, NO ledger-table; ~3s TTL cache)
+//     GET  /api/ledger/run?key=       ONE run's full rows (the lazy detail, one ledger-table spawn)
+//     GET  /api/ledger                multi-run snapshot [{repo, run, rows[]}] — DEPRECATED hot path (spawns 1×/run)
+//     GET  /api/config/dump           whole field.yml as JSON in one call (kills ~50 config/get)
 //     GET  /api/confer/list           active confers across runs
 //     GET  /api/confer/transcript?id= confer .md transcript on demand
 //     GET  /api/config/get?path=      wraps panel-config.mjs --get
@@ -203,7 +206,21 @@ function gitOut(dir, args) {
 //   2) the git-common-dir's parent basename (the main repo's dir, e.g. .../familyhub/.git → familyhub);
 //   3) the path segment before a `*-worktrees/` or `worktrees/` ancestor;
 //   4) the worktree basename (last resort).
+// A worktree's PROJECT name is derived from up to ~4 git/panel-config spawns and is immutable for a
+// fixed worktree path (the remote, the git-common-dir, the worktrees/ ancestor don't change under a
+// path). At ~28 runs these spawns are ~half of discovery's cold cost, so cache them for the process
+// lifetime keyed on the absolute worktree path. (Discovery's own ~3s TTL memo handles within-window
+// reuse; this persistent cache also pays off across memo expiries and one-off pickRun calls.)
+const _projectNameCache = new Map();
 function projectName(worktree) {
+  if (!worktree) return null;
+  const ck = path.resolve(worktree);
+  if (_projectNameCache.has(ck)) return _projectNameCache.get(ck);
+  const name = projectNameUncached(worktree);
+  _projectNameCache.set(ck, name);
+  return name;
+}
+function projectNameUncached(worktree) {
   if (!worktree) return null;
   // 1) remote URL basename
   const remote = resolveRemoteName(worktree);
@@ -252,7 +269,32 @@ function ledgerRunRecord(ledgerPath) {
   };
 }
 
+// TTL memo for the whole discovery pass. Discovery is the real cost once ledger-table is off the hot
+// path: the bounded disk walk (~0.5s at ~28 runs) + ~4 `git` spawns per run in projectName/
+// ledgerRunRecord, and it BLOCKS the event loop (spawnSync). What it returns — which .ledger/ dirs
+// exist, their keys/project/branch/beats attachment — is STRUCTURAL and changes only when a run is
+// created/removed (rare relative to dashboard interaction), so we memoize it for ~15s. A brand-new run
+// surfaces within 15s; in exchange every pickRun / SSE poll / lazy-detail call and the /api/runs list
+// build hit a sub-ms warm memo instead of re-walking the disk. The VOLATILE per-run data — agent
+// statuses/counts (/api/runs) and full rows (/api/ledger/run) — is NOT cached here: those routes read
+// agents/*.json (and ledger-table) live off the cached structural list, so state stays fresh on its
+// own shorter cadence (RUNS_TTL_MS = 3s). Keyed on the LEDGER_BEATS_DIR override (the one input that
+// changes the shape); a single pin re-derives cheaply. Callers treat the list as immutable (apiLedger /
+// computeRunsList map it to fresh objects; the LEDGER_BEATS_DIR fast path returns its own fresh record).
+const DISCOVER_TTL_MS = 15000;
+let _discoverMemo = null; // { at:<ms>, key:<string>, runs:[…] }
 function discoverRuns() {
+  const memoKey = process.env.LEDGER_BEATS_DIR || "";
+  const now = Date.now();
+  if (_discoverMemo && _discoverMemo.key === memoKey && now - _discoverMemo.at <= DISCOVER_TTL_MS) {
+    return _discoverMemo.runs;
+  }
+  const runs = discoverRunsUncached();
+  _discoverMemo = { at: now, key: memoKey, runs };
+  return runs;
+}
+
+function discoverRunsUncached() {
   // FAST PATH: a single-run pin via the shared override env (used by single-ticket sessions).
   if (process.env.LEDGER_BEATS_DIR) {
     const beats_dir = process.env.LEDGER_BEATS_DIR;
@@ -616,35 +658,153 @@ function rowsFromAgentFiles(ledgerPath) {
   return rows;
 }
 
-function apiLedger(res) {
+// ================================================================================================
+// /api/runs — THE FAST light list (the v5 performance fix). One light header per discovered run,
+// computed WITHOUT spawning ledger-table even once. Where the old /api/ledger spawned ledger-table
+// ~28× (one per run, ~0.19s each, serially, BLOCKING the event loop → 6.3s and a 58s page), this
+// reads each run's .ledger/agents/*.json statuses DIRECTLY (cheap fs reads) and tallies them.
+//
+// Per-run shape: { key, project, branch, worktree, origin, state, counts:{working,done,dead,total} }.
+//
+// Status → bucket (per agent): working|blocked|pr_open → working; done|merged → done; else
+// (idle, or any RED/stale/unknown) → dead.
+// Run-level state (FINAL): active if working>0; else completed if ALL agents are done/merged
+// (done===total && total>0); else dead (mixed/idle/abandoned, incl. zero-agent / beats-only runs).
+//
+// TTL-cached for ~3s (RUNS_TTL_MS) so the header counters + every SSE-driven re-read don't re-scan
+// the disk on every request. The cache is whole-list (keyed on nothing) and invalidated by age.
+// ================================================================================================
+const RUNS_TTL_MS = 3000;
+let _runsCache = null; // { at:<ms>, list:[…] }
+
+// Tally a run's agents/*.json statuses into {working, done, dead, total} WITHOUT building full rows
+// or spawning ledger-table. Cheap fs reads only. A run with no .ledger/agents dir → all-zero tally.
+function countAgentStatuses(ledgerPath) {
+  const counts = { working: 0, done: 0, dead: 0, total: 0 };
+  if (!ledgerPath) return counts;
+  const agentsDir = path.join(ledgerPath, "agents");
+  for (const f of safeReadDir(agentsDir)) {
+    if (!f.endsWith(".json")) continue;
+    const ag = readJSON(path.join(agentsDir, f));
+    if (!ag || !ag.id) continue;
+    counts.total++;
+    const status = typeof ag.status === "string" ? ag.status.toLowerCase() : "";
+    if (status === "working" || status === "blocked" || status === "pr_open") counts.working++;
+    else if (status === "done" || status === "merged") counts.done++;
+    else counts.dead++; // idle / abandoned / RED / stale / unknown
+  }
+  return counts;
+}
+
+// Run-level state from a status tally (FINAL definitions, see header):
+//   active    — working > 0
+//   completed — ALL agents done/merged (done === total && total > 0)
+//   dead      — mixed / idle / abandoned, incl. zero-agent (beats-only) runs
+function runStateFromCounts(counts) {
+  if (counts.working > 0) return "active";
+  if (counts.total > 0 && counts.done === counts.total) return "completed";
+  return "dead";
+}
+
+function computeRunsList() {
   const out = [];
   for (const run of discoverRuns()) {
-    // cwd = the run's worktree so ledger-table resolves THIS run's .ledger/ (works with zero beats).
-    // For a beats-only run (no worktree, no .ledger/ on disk) we point cwd at the beats dir itself —
-    // NOT process.cwd() — so ledger-table can't accidentally read the SERVER's own .ledger/agents and
-    // misattribute them to the ghost; it then reflects only the beat tier, as intended for Archive.
-    const cwd = run.worktree || (run.ledger_path ? path.dirname(run.ledger_path) : (run.beats_dir || process.cwd()));
-    const env = run.beats_dir ? { LEDGER_BEATS_DIR: run.beats_dir } : {};
-    const r = runBin("ledger-table", ["--json"], { cwd, env });
-    let parsed = null;
-    if (r.ok) { try { parsed = JSON.parse(r.stdout); } catch { parsed = null; } }
-    let rows = parsed && Array.isArray(parsed.rows) ? parsed.rows : [];
-    // BEATLESS FALLBACK: no rows from the table but agent files exist → read them directly.
-    if (!rows.length && run.ledger_path) rows = rowsFromAgentFiles(run.ledger_path);
-    const thresholds = parsed ? parsed.thresholds : null;
-    const summary = runStaleSummary(rows, thresholds);
+    const counts = countAgentStatuses(run.ledger_path);
     out.push({
       key: run.key,
-      project: run.project || run.repo, // the real repo/project name (familyhub, hooper-api, …); beats-only → slug
+      project: run.project || run.repo, // real project name (familyhub, hooper-api, …); beats-only → slug
       repo: run.repo,
       branch: run.branch,
       worktree: run.worktree,
       origin: run.origin,
-      run: parsed ? { header: parsed.header, generated: parsed.generated, beats_dir: parsed.beats_dir, thresholds: parsed.thresholds } : { header: null, beats_dir: run.beats_dir || null },
-      rows,
-      ...summary,
+      state: runStateFromCounts(counts),
+      counts,
     });
   }
+  return out;
+}
+
+function apiRuns(res) {
+  const now = Date.now();
+  if (!_runsCache || now - _runsCache.at > RUNS_TTL_MS) {
+    _runsCache = { at: now, list: computeRunsList() };
+  }
+  sendJSON(res, 200, _runsCache.list);
+}
+
+// ================================================================================================
+// /api/ledger/run?key=<key> — ONE run's full rows (the lazy detail the dashboard fetches when a run
+// is EXPANDED). Resolves the run via the key-first pickRun, runs the SINGLE ledger-table --json spawn
+// for THAT run (cwd = its worktree, LEDGER_BEATS_DIR when beats exist) with the beatless
+// rowsFromAgentFiles fallback, and returns the SAME shape one element of /api/ledger carries:
+// { key, project, branch, worktree, origin, run, rows, …summary }. ~0.19s — one spawn, not 28.
+// SECURITY: the key is a path-resolution component to pickRun → ID_TRAVERSAL-guarded (400).
+// ================================================================================================
+function ledgerForRun(run) {
+  const cwd = run.worktree || (run.ledger_path ? path.dirname(run.ledger_path) : (run.beats_dir || process.cwd()));
+  const env = run.beats_dir ? { LEDGER_BEATS_DIR: run.beats_dir } : {};
+  const r = runBin("ledger-table", ["--json"], { cwd, env });
+  let parsed = null;
+  if (r.ok) { try { parsed = JSON.parse(r.stdout); } catch { parsed = null; } }
+  let rows = parsed && Array.isArray(parsed.rows) ? parsed.rows : [];
+  if (!rows.length && run.ledger_path) rows = rowsFromAgentFiles(run.ledger_path);
+  const thresholds = parsed ? parsed.thresholds : null;
+  const summary = runStaleSummary(rows, thresholds);
+  return {
+    key: run.key,
+    project: run.project || run.repo,
+    repo: run.repo,
+    branch: run.branch,
+    worktree: run.worktree,
+    origin: run.origin,
+    run: parsed ? { header: parsed.header, generated: parsed.generated, beats_dir: parsed.beats_dir, thresholds: parsed.thresholds } : { header: null, beats_dir: run.beats_dir || null },
+    rows,
+    ...summary,
+  };
+}
+function apiLedgerRun(res, query) {
+  const key = query.get("key");
+  if (!key) return sendJSON(res, 400, { error: "missing ?key" });
+  if (ID_TRAVERSAL.test(key)) return sendJSON(res, 400, { error: "invalid key" });
+  const run = pickRun(key);
+  if (!run) return sendJSON(res, 404, { error: "unknown run", key });
+  sendJSON(res, 200, ledgerForRun(run));
+}
+
+// ================================================================================================
+// /api/config/dump — the whole field.yml as JSON, in ONE call (kills the ~50 /api/config/get
+// requests the config UI used to fire). Wraps `panel-config --dump --json`, run in the relevant repo
+// (?repo=<key|slug> selects the run via pickRun; else the server's own cwd repo). Tolerates the CLI's
+// absence with a clean 503, like the other /api/config/* routes.
+// ================================================================================================
+function apiConfigDump(res, query) {
+  if (!binPath("panel-config")) return configMissing(res);
+  const repo = query.get("repo");
+  if (repo && ID_TRAVERSAL.test(repo)) return sendJSON(res, 400, { error: "invalid repo" });
+  const run = pickRun(repo);
+  // cwd = the run's repo so panel-config reads THAT repo's field.yml; else the server's own cwd.
+  const cwd = (run && (run.worktree || (run.ledger_path ? path.dirname(run.ledger_path) : null))) || process.cwd();
+  const r = runBin("panel-config", ["--dump", "--json"], { cwd });
+  if (r.missing) return configMissing(res);
+  if (!r.ok) return sendJSON(res, 500, { error: "panel-config failed", code: r.code, stderr: r.stderr.trim() });
+  let config = r.stdout;
+  try { config = JSON.parse(r.stdout); } catch { /* pass through raw */ }
+  sendJSON(res, 200, typeof config === "string" ? { config } : config);
+}
+
+// ================================================================================================
+// /api/ledger — multi-run snapshot. KEPT for back-compat (app.js header counters still hit it today)
+// but it is NO LONGER the hot path: the dashboard (m-v5-2) moves to /api/runs (fast, ledger-table-free)
+// + /api/ledger/run?key= (one run, lazy on expand). This route still returns the full
+// [{key, project, branch, worktree, origin, run, rows, …summary}] shape via the SAME per-run helper
+// the lazy route uses — so callers that still depend on the full shape keep working. It IS the slow
+// one (one ledger-table spawn per run); treat it as deprecated and prefer /api/runs.
+// ================================================================================================
+function apiLedger(res) {
+  // Per-run logic lives in ledgerForRun (the same helper /api/ledger/run uses). For a beats-only run
+  // (no worktree, no .ledger/ on disk) it points cwd at the beats dir — NOT process.cwd() — so
+  // ledger-table can't read the SERVER's own .ledger/agents and misattribute them to the ghost.
+  const out = discoverRuns().map(ledgerForRun);
   sendJSON(res, 200, out);
 }
 
@@ -1007,6 +1167,10 @@ function archiveOneRun(slug) {
 async function apiRunsArchive(req, res) {
   const body = parseJSONBody(await readBody(req));
   if (!body || typeof body !== "object") return sendJSON(res, 400, { error: "invalid JSON body" });
+  // This route is mutating (it deletes a beats dir), so drop the discovery + /api/runs caches up front:
+  // a follow-up /api/runs must reflect the archive immediately rather than wait out the 15s/3s TTLs.
+  _discoverMemo = null;
+  _runsCache = null;
   // Accept {repo} (single) or {repos:[…]} (batch). Normalize to a list.
   let slugs = [];
   if (Array.isArray(body.repos)) slugs = body.repos;
@@ -1394,7 +1558,10 @@ async function handle(req, res) {
   try {
     // ---- API routes ----
     if (p === "/api/stream" && method === "GET") return apiStream(req, res);
+    if (p === "/api/runs" && method === "GET") return apiRuns(res);
+    if (p === "/api/ledger/run" && method === "GET") return apiLedgerRun(res, q);
     if (p === "/api/ledger" && method === "GET") return apiLedger(res);
+    if (p === "/api/config/dump" && method === "GET") return apiConfigDump(res, q);
     if (p === "/api/confer/list" && method === "GET") return apiConferList(res);
     if (p === "/api/confer/transcript" && method === "GET") return apiConferTranscript(res, q);
     if (p === "/api/config/get" && method === "GET") return apiConfigGet(res, q);
