@@ -33,7 +33,8 @@
 //     GET  /api/comments?plan=        durable on-disk comment store (read)
 //     POST /api/comments              durable on-disk comment store (append/update)
 //     POST /api/messages/send         wraps ledger-write.mjs --send (body {to,topic,message})
-//     GET  /api/plan                  plan + decisions + confer verdict from .ledger/planning
+//     GET  /api/plan                  plan + decisions + confer verdict + latest approval
+//     POST /api/plan/approve          durable plan approve/reject (marker + Traktor thread)
 //     GET  /api/agent/beats?repo=&id=&since=&limit=  per-agent context_fill metrics series
 //     POST /api/compact               wraps ledger-write.mjs --send <id> --topic compact (body {id,repo?})
 //     POST /api/runs/archive          delete a dead run's /tmp beats dir (body {repo} | {repos:[…]})
@@ -814,7 +815,8 @@ function conferVerdictFromLedger(ledgerPath) {
 }
 function apiPlan(res, query) {
   const run = pickRun(query.get("repo"));
-  const result = { milestones: [], decisions: [], confer: {}, repo: run ? run.repo : null };
+  const result = { milestones: [], decisions: [], confer: {}, repo: run ? run.repo : null,
+                   approval: latestApproval(run) };
   if (run && run.ledger_path) {
     const planning = path.join(run.ledger_path, "planning");
     result.milestones = readMdDir(path.join(planning, "milestones"));
@@ -822,6 +824,66 @@ function apiPlan(res, query) {
     result.confer = conferVerdictFromLedger(run.ledger_path);
   }
   sendJSON(res, 200, result);
+}
+
+// Read the most recent durable plan-approval marker for a run (or null). Lets the UI show
+// "plan approved <when> — awaiting a Traktor to execute" on reload, across sessions.
+function latestApproval(run) {
+  try {
+    if (!run || !run.ledger_path) return null;
+    const dir = path.join(run.ledger_path, "planning", "approvals");
+    const files = fs.readdirSync(dir).filter((f) => f.endsWith(".json")).sort();
+    if (!files.length) return null;
+    return readJSON(path.join(dir, files[files.length - 1])) || null;
+  } catch { return null; }
+}
+
+// ================================================================================================
+// POST /api/plan/approve — the human's "approve this plan & execute" decision, made DURABLE. Body
+// {repo?, decision?:"approve"|"reject", note?}. This does NOT itself launch agents (the panel is a
+// signal layer, by design — actually running the plan needs a live Traktor). It records the
+// decision two ways so a Traktor — live now or started later — picks it up deterministically:
+//   1) a durable marker .ledger/planning/approvals/<ts>-plan.json {decision, note, by, at}
+//   2) an open Ledger thread to "traktor" (via sendThread) carrying the decision + note, so it
+//      shows in --inbox and the conversation record.
+// Returns {ok, decision, repo, marker, thread, next} where `next` tells the UI what happens now.
+// ================================================================================================
+async function apiPlanApprove(req, res) {
+  const body = parseJSONBody(await readBody(req)) || {};
+  const decision = body.decision === "reject" ? "reject" : "approve";
+  const note = typeof body.note === "string" ? body.note : "";
+  const run = pickRun(body.repo);
+  if (!run) return sendJSON(res, 400, { ok: false, error: body.repo ? `unknown repo '${body.repo}'` : "no run discovered on this machine" });
+  if (!run.ledger_path) return sendJSON(res, 400, { ok: false, error: `run '${run.repo}' has no .ledger/ on disk` });
+
+  const at = nowISO();
+  // 1) durable marker
+  let marker = null;
+  try {
+    const dir = path.join(run.ledger_path, "planning", "approvals");
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, `${tsForThreadId()}-plan.json`);
+    const rec = { decision, note, by: "user", at, attention: "PLAN-APPROVED-EXECUTE" };
+    const tmp = file + ".tmp";
+    fs.writeFileSync(tmp, JSON.stringify(rec, null, 2));
+    fs.renameSync(tmp, file);
+    marker = path.basename(file);
+  } catch (e) {
+    return sendJSON(res, 500, { ok: false, error: `could not write approval marker: ${String(e && e.message || e)}` });
+  }
+  // 2) Ledger thread to the Traktor (best-effort — the marker is the source of truth)
+  const msg = (decision === "approve"
+    ? "PLAN APPROVED — execute. The user approved the plan; a Traktor should bootstrap the milestones and launch the peasants by wave."
+    : "PLAN REJECTED — do not execute yet.") + (note ? `\n\nNote: ${note}` : "");
+  const thread = sendThread(run.repo, "traktor", "plan-approval", msg);
+
+  sendJSON(res, 200, {
+    ok: true, decision, repo: run.repo, at, marker,
+    thread: thread.ok ? { mode: thread.mode, tid: thread.tid || null } : { error: thread.error },
+    next: decision === "approve"
+      ? "Plan approved and recorded durably. A live Traktor will pick this up and start execution; if none is running, start one (it reads .ledger/planning/approvals/ + its inbox on boot) and it will execute from here."
+      : "Rejection recorded. No execution will start.",
+  });
 }
 
 // ================================================================================================
@@ -986,6 +1048,7 @@ async function handle(req, res) {
     if (p === "/api/comments" && method === "POST") return apiCommentsPost(req, res);
     if (p === "/api/messages/send" && method === "POST") return apiMessagesSend(req, res);
     if (p === "/api/plan" && method === "GET") return apiPlan(res, q);
+    if (p === "/api/plan/approve" && method === "POST") return apiPlanApprove(req, res);
     if (p === "/api/agent/beats" && method === "GET") return apiAgentBeats(res, q);
     if (p === "/api/compact" && method === "POST") return apiCompact(req, res);
     if (p === "/api/runs/archive" && method === "POST") return apiRunsArchive(req, res);
