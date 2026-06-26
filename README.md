@@ -7,6 +7,27 @@ worktree, all coordinating through a durable, committable record called **the Le
 can crash, machines can sleep, usage limits can log you out — the run survives, because every fact
 that matters lives in files and commits, not in any one session's context.
 
+## What Traktor does
+
+- **Orchestrates parallel agents on one repo** — one supervising Traktor drives a fleet of
+  Peasants, each in its own isolated git worktree, split so they own disjoint files and never
+  collide.
+- **Survives anything** — crashes, sleep, usage-limit logouts. The run lives in the durable
+  Ledger (files + commits), not in a session's context; `/traktor-resume` revives the whole run
+  from one command.
+- **Self-installs and pins itself** — once symlinked in, Traktor asks once to add a `TRAKTOR-META`
+  meta-instruction to your global (and per-project) `CLAUDE.md`, so build/dev work routes through it
+  every session and a local convention file can't silently displace it. Consented (decline and it
+  never re-asks), idempotent, and fully reversible via `/traktor-uninstall`.
+- **Commits as it goes** — every meaningful step is its own atomic commit (a revertible
+  save-point), pushes only the feature branch, and gates promotion behind your explicit go-ahead.
+- **Coordinates safely** — durable git-thread messaging, fenced locks with liveness recovery,
+  deadlock auto-break, epoch-fenced resume, and a default self-remediation loop (fix what you
+  detect, file tickets for the rest, escalate only product decisions).
+- **Plans, reviews, recovers** — `/traktor-parallel-planning` turns a big goal into a Ledger-ready
+  milestone set; `/traktor-confer` pressure-tests a decision against a foreign model;
+  `/traktor-report` renders the live status table from any session.
+
 ## The metaphor
 
 - **Traktor** — the main supervising session you chat with. It analyzes requirements, plans (or
