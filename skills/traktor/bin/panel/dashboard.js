@@ -98,6 +98,9 @@
     // boot / loading
     loading: "Loading runs…",
 
+    // sparkline tooltip — the latest point's "now" prefix (was a stray bare literal; English here).
+    sparkNow: "now ",
+
     // compact baton / banner / acks
     batonForceCompact: "⚠ force compact",
     batonTitle: function (id) { return "send a compact signal to " + id; },
@@ -115,6 +118,11 @@
     runAgentSingular: " agent",
     runAgentPlural: " agents",
     runPressureTitle: "peak context_fill in this run",
+    // run identity sub-line (branch · worktree) — labels each card by its REAL identity, so two runs
+    // of one repo on different branches/worktrees read as distinct. Degrades when fields are null.
+    runBranchTitle: "git branch",
+    runWorktreeTitle: function (wt) { return "worktree: " + wt; },
+    runBeatsOnlyTip: "legacy beats-only run — no .ledger/ on disk (no branch/worktree)",
     ctxNone: "— no metrics",
     ctxNoneTitle: "no beacon.metrics yet (m8)",
 
@@ -311,11 +319,13 @@
 
   // ----------------------------------------------------------------------------------------------
   // ACK SURVIVAL — the compact-signal acknowledgement must outlive the next beat's full rebuild.
-  // We key an agent by repo + id, remember which ones have a sent signal, and re-apply that state
-  // to the freshly-built baton/banner button after every render. `ackKey()` is the single source.
+  // We key an agent by the run's stable `key` (m1's sha256-of-worktree-path) + id, remember which
+  // ones have a sent signal, and re-apply that state to the freshly-built baton/banner button after
+  // every render. `ackKey()` is the single source. Keying by the RUN KEY (not repo basename) means a
+  // same-repo run on another branch/worktree never shares an ack with this one.
   // ----------------------------------------------------------------------------------------------
-  var acked = Object.create(null); // "repo\x00id" -> true once a compact signal landed
-  function ackKey(repo, id) { return String(repo == null ? "" : repo) + "\x00" + String(id == null ? "" : id); }
+  var acked = Object.create(null); // "runKey\x00id" -> true once a compact signal landed
+  function ackKey(runKey, id) { return String(runKey == null ? "" : runKey) + "\x00" + String(id == null ? "" : id); }
 
   // Paint a button into its "signal sent ✓" rest state (idempotent; used live + on re-apply).
   function markSent(btn) {
@@ -326,13 +336,17 @@
     btn.setAttribute("aria-disabled", "true");
   }
 
-  // The compact POST — shared by the 75% baton and the 95% banner button. Records the ack so it
-  // survives re-renders, flashes the triggering button, and never throws into the render loop.
-  function sendCompact(id, repo, btn) {
+  // The compact POST — shared by the 75% baton and the 95% banner button. We send the run's stable
+  // `key` as the `repo` field: m1's pickRun is key-first (it resolves an exact run key BEFORE a repo
+  // basename), so passing the key targets THIS run's worktree precisely — a same-repo run on another
+  // branch never gets the signal by mistake. We also pass an explicit `key` for forward-safety (the
+  // server ignores unknown body fields today). Records the ack (keyed runKey+id) so it survives
+  // re-renders, flashes the triggering button, and never throws into the render loop.
+  function sendCompact(id, key, btn) {
     if (!id) return;
     if (btn) { btn.disabled = true; btn.textContent = STR.signalSending; }
-    panel.fetchJSON("/api/compact", { method: "POST", body: { id: id, repo: repo } }).then(function () {
-      acked[ackKey(repo, id)] = true; // <- remembered across every future rebuild
+    panel.fetchJSON("/api/compact", { method: "POST", body: { id: id, repo: key, key: key } }).then(function () {
+      acked[ackKey(key, id)] = true; // <- remembered across every future rebuild
       markSent(btn);
     }, function (err) {
       if (btn) { btn.disabled = false; btn.textContent = STR.signalError; }
@@ -343,31 +357,55 @@
   // ==============================================================================================
   // PER-AGENT CONTEXT_FILL SERIES — the data behind the sparklines.
   //
-  // We keep one cache entry per agent, keyed repo\x00id (same key idiom as acks), holding the last
+  // We keep one cache entry per agent, keyed runKey\x00id (same key idiom as acks), holding the last
   // series we fetched + when. `seriesDirty` flags agents that have beaten since their last fetch, so
   // the SSE beat path can mark "this agent moved" WITHOUT itself fetching — the actual refetch is
   // gated on both dirtiness AND the TTL, and is kicked from the (debounced) render via ensureSeries.
   // A resolved fetch repaints ONLY that agent's live `.ctx-spark` node in place — it never triggers a
   // full re-render, so fetches can't cause render storms. Empty/failed → cached as [] (meter-only).
+  // Keying by the run KEY (not repo basename) keeps two same-repo runs' series from colliding.
   // ==============================================================================================
-  var seriesCache = Object.create(null); // "repo\x00id" -> { series:[...], at:ms, loading:bool, ok:bool }
-  var seriesDirty = Object.create(null);  // "repo\x00id" -> true when the agent beat since last fetch
+  var seriesCache = Object.create(null); // "runKey\x00id" -> { series:[...], at:ms, loading:bool, ok:bool }
+  var seriesDirty = Object.create(null);  // "runKey\x00id" -> true when the agent beat since last fetch
 
-  function seriesKey(repo, id) { return ackKey(repo, id); } // identical keying to acks
+  function seriesKey(runKey, id) { return ackKey(runKey, id); } // identical keying to acks
 
   // Note that an agent beat (called from the SSE beat handler). Cheap: just flips the dirty bit so the
-  // next render's ensureSeries knows this agent's series may have grown. Never fetches here.
-  function markAgentBeat(repo, id) {
+  // next render's ensureSeries knows this agent's series may have grown. Never fetches here. `runKey`
+  // is the run's stable key (or null on a beats-only/legacy beat — see the SSE handler's resolution).
+  function markAgentBeat(runKey, id) {
     if (id == null) return;
-    seriesDirty[seriesKey(repo, id)] = true;
+    seriesDirty[seriesKey(runKey, id)] = true;
+  }
+
+  // Resolve a beat's (repo basename, agent id) to the stable run KEY(s) the render keys series by, by
+  // cross-referencing the last ledger snapshot. The SSE beat carries only the repo basename, but the
+  // series cache is keyed by g.key — so we flag the dirty bit under the matching run's KEY, not the
+  // basename. A repo basename can map to several runs (two worktrees of one repo); flag every run that
+  // both matches the basename AND actually lists this agent id, so the right card's curve refreshes.
+  // If nothing matches yet (snapshot not in, or a fresh run), fall back to flagging under the basename
+  // so the dirty bit isn't lost — the next render reconciles once the snapshot includes the run.
+  function runKeysForBeat(repo, id) {
+    var keys = [];
+    var groups = Array.isArray(lastLedger) ? lastLedger : [];
+    for (var i = 0; i < groups.length; i++) {
+      var g = groups[i];
+      if (!g || g.repo !== repo) continue;
+      var rows = Array.isArray(g.rows) ? g.rows : [];
+      var has = rows.some(function (r) { return r && String(r.id) === String(id); });
+      if (has && g.key) keys.push(g.key);
+    }
+    return keys.length ? keys : [repo]; // fallback: basename (never silently drop the beat)
   }
 
   // Ensure we have a (fresh-enough) series for this agent, fetching at most once per TTL and only when
   // first-seen or freshly-dirtied. On success, repaint the agent's live sparkline in place. The fetch
-  // is fire-and-forget and fully guarded — it can never throw into the render loop.
-  function ensureSeries(repo, id) {
+  // is fire-and-forget and fully guarded — it can never throw into the render loop. `runKey` is the
+  // run's stable key; we send it as the `repo` query param because /api/agent/beats resolves via the
+  // same key-first pickRun, so the series comes from THIS run's worktree (not a same-repo sibling).
+  function ensureSeries(runKey, id) {
     if (id == null) return;
-    var key = seriesKey(repo, id);
+    var key = seriesKey(runKey, id);
     var ent = seriesCache[key];
     var now = Date.now();
     if (ent && ent.loading) return;                         // a fetch is already in flight
@@ -379,14 +417,14 @@
     ent.loading = true;
     delete seriesDirty[key]; // consume the dirty flag now; a beat mid-flight will re-flag it
 
-    var qs = "/api/agent/beats?repo=" + encodeURIComponent(repo == null ? "" : repo) +
+    var qs = "/api/agent/beats?repo=" + encodeURIComponent(runKey == null ? "" : runKey) +
              "&id=" + encodeURIComponent(id) + "&limit=" + SERIES_LIMIT;
     panel.fetchJSON(qs).then(function (out) {
       ent.loading = false;
       ent.at = Date.now();
       ent.ok = true;
       ent.series = (out && Array.isArray(out.series)) ? out.series : [];
-      repaintSpark(repo, id); // patch just this agent's curve, no render
+      repaintSpark(runKey, id); // patch just this agent's curve, no render
     }, function (err) {
       ent.loading = false;
       ent.at = Date.now(); // back off — don't hammer a failing endpoint every render
@@ -494,17 +532,18 @@
     var lx = xAt(n - 1), ly = yAt(latest);
     svg.appendChild(svgEl("circle", { class: "spark-dot", cx: lx.toFixed(2), cy: ly.toFixed(2), r: 2.4 },
       [svgEl("title", null, [document.createTextNode(
-        (pts[n - 1].ts ? fmtClock(pts[n - 1].ts) + " · " : "") + "teraz " + fmtPct(latest))])]));
+        (pts[n - 1].ts ? fmtClock(pts[n - 1].ts) + " · " : "") + STR.sparkNow + fmtPct(latest))])]));
     return true;
   }
 
   // Repaint the live `.ctx-spark` for one agent from its cached series, in place (no render). Finds
-  // the agent's row by its [data-agent] marker within the mount root. Tolerant of a missing node
-  // (the agent may have scrolled out / been re-rendered) — it just no-ops then.
-  function repaintSpark(repo, id) {
+  // the agent's row by its [data-agent] marker within the run scoped by its stable [data-run] KEY
+  // (not the repo basename — so a same-repo sibling run's identically-id'd agent isn't matched).
+  // Tolerant of a missing node (the agent may have scrolled out / been re-rendered) — no-ops then.
+  function repaintSpark(runKey, id) {
     if (!rootEl || id == null) return;
-    var ent = seriesCache[seriesKey(repo, id)];
-    var sel = '.run[data-repo="' + cssAttr(repo) + '"] tr[data-agent="' + cssAttr(id) + '"] .ctx-spark';
+    var ent = seriesCache[seriesKey(runKey, id)];
+    var sel = '.run[data-run="' + cssAttr(runKey) + '"] tr[data-agent="' + cssAttr(id) + '"] .ctx-spark';
     var svg;
     try { svg = rootEl.querySelector(sel); } catch (e) { svg = null; }
     if (!svg) return;
@@ -536,7 +575,7 @@
   // CSS collapses it — the meter alone reads as the "current" value. The async ensureSeries (kicked
   // from buildAgentRow) fills/refreshes the cache and repaints this same node in place when data lands.
   // ----------------------------------------------------------------------------------------------
-  function buildContextMeter(repo, id, fill) {
+  function buildContextMeter(runKey, id, fill) {
     var sev = ctxSev(fill);
     var pct = Math.round(fill * 100);
 
@@ -546,7 +585,7 @@
       "data-agent": id == null ? "" : id,
     }, []);
     // Paint from cache synchronously (no fetch). Cold cache → :empty → collapsed by CSS.
-    var ent = seriesCache[seriesKey(repo, id)];
+    var ent = seriesCache[seriesKey(runKey, id)];
     if (ent && ent.series && ent.series.length) drawSparkline(spark, ent.series);
 
     var meter = el("div", { class: "ctx-meter", title: "context fill " + fmtPct(fill), dataset: { sev: sev } }, [
@@ -561,7 +600,10 @@
   // RENDER — pure: takes the ledger snapshot + confer list, rebuilds the root. Cheap enough to
   // re-run on every (debounced) beat; ack state is re-applied afterwards so it never flashes away.
   // ----------------------------------------------------------------------------------------------
-  function buildAgentRow(repo, row, confers) {
+  // `runKey` is the run's stable key (m1's sha256-of-worktree-path) used for ack/series keying + the
+  // compact target; `repo` is the basename, used only for confer correlation (the confer list is
+  // keyed by repo basename). Threading both keeps a same-repo sibling run from sharing acks/series.
+  function buildAgentRow(runKey, repo, row, confers) {
     row = row || {};
     var dot = row.dot || "idle";
     var dc = dotClass(dot);
@@ -618,16 +660,16 @@
     // — cell: refined context meter + sparkline + the 75% compact baton (only when metrics present) —
     var ctxKids = [];
     if (fill != null) {
-      ctxKids.push(buildContextMeter(repo, row.id, fill));
+      ctxKids.push(buildContextMeter(runKey, row.id, fill));
       // Kick a (cached/throttled) fetch of this agent's series; it repaints the seam in place on land.
-      ensureSeries(repo, row.id);
+      ensureSeries(runKey, row.id);
       // 75% (and < 95%) → the blinking non-red baton beside the agent.
       if (fill >= BATON_AT && fill < BANNER_AT) {
         var baton = el("button", {
           class: "baton", type: "button", title: STR.batonTitle(row.id),
-          dataset: { compact: ackKey(repo, row.id) },
+          dataset: { compact: ackKey(runKey, row.id) },
         }, [STR.batonForceCompact]);
-        baton.addEventListener("click", function () { sendCompact(row.id, repo, baton); });
+        baton.addEventListener("click", function () { sendCompact(row.id, runKey, baton); });
         ctxKids.push(baton);
       }
     } else {
@@ -641,14 +683,15 @@
   }
 
   // The ≥95% banner for an agent — rendered ABOVE its run's table, blinking & non-red, with the
-  // continuation command and a "compact now" button that POSTs /api/compact.
-  function buildBanner(repo, row) {
+  // continuation command and a "compact now" button that POSTs /api/compact. `runKey` is the compact
+  // target + ack key (the stable run key); `repo` is the human-readable name in the continuation hint.
+  function buildBanner(runKey, repo, row) {
     var cmd = continuationCommand(repo);
     var btn = el("button", {
       class: "baton", type: "button", title: STR.bannerBtnTitle,
-      dataset: { compact: ackKey(repo, row.id) },
+      dataset: { compact: ackKey(runKey, row.id) },
     }, [STR.bannerBtn]);
-    btn.addEventListener("click", function () { sendCompact(row.id, repo, btn); });
+    btn.addEventListener("click", function () { sendCompact(row.id, runKey, btn); });
     return el("div", { class: "banner-attention", role: "alert", dataset: { agent: row.id || "" } }, [
       el("span", { class: "banner-icon", "aria-hidden": "true", text: "▲" }),
       el("div", { class: "banner-body" }, [
@@ -664,8 +707,21 @@
     ]);
   }
 
+  // The basename of a worktree path (last path segment), for the run-card sub-line. Null-tolerant.
+  function worktreeBase(wt) {
+    if (!wt) return null;
+    var s = String(wt).replace(/[\\/]+$/, "");
+    var i = Math.max(s.lastIndexOf("/"), s.lastIndexOf("\\"));
+    return i >= 0 ? s.slice(i + 1) : s;
+  }
+
   function buildRunSection(group, confers) {
     var repo = group.repo || "—";
+    var runKey = group.key || repo; // m1's stable sha256-of-worktree key; degrade to repo if absent
+    var branch = group.branch || null;
+    var worktree = group.worktree || null;
+    var wtBase = worktreeBase(worktree);
+    var beatsOnly = group.origin === "beats-only";
     var run = group.run || {};
     var rows = Array.isArray(group.rows) ? group.rows : [];
 
@@ -693,13 +749,31 @@
       ]);
     }
 
+    // The run-identity sub-line: branch (a pill) + the worktree basename (mono), so two runs of one
+    // repo on different branches/worktrees read as DISTINCT. A beats-only/legacy run (null branch +
+    // null worktree) degrades to the repo basename alone — we fall back to run.header/beats_dir as the
+    // sub-line then, preserving m2's behaviour for those rows.
+    var idBits = [];
+    if (branch) idBits.push(el("span", { class: "run-branch", title: STR.runBranchTitle }, [
+      el("span", { class: "rb-glyph mono", "aria-hidden": "true", text: "⎇" }),
+      el("span", { class: "rb-name mono", text: branch }),
+    ]));
+    if (wtBase) idBits.push(el("span", { class: "run-worktree mono", title: STR.runWorktreeTitle(worktree), text: wtBase }));
+    var subLine = idBits.length
+      ? el("div", { class: "run-sub run-identity" }, idBits)
+      : (beatsOnly
+          ? el("div", { class: "run-sub faint mono", title: STR.runBeatsOnlyTip, text: (run.header || run.beats_dir || repo) })
+          : (run.header || run.beats_dir
+              ? el("div", { class: "run-sub faint mono", title: run.header || run.beats_dir, text: (run.header || run.beats_dir || "") })
+              : null));
+
     var header = el("div", { class: "run-head" }, [
       el("div", { class: "run-title" }, [
         el("span", { class: "tag t", text: "run" }),
         el("b", { class: "run-repo", text: repo }),
         el("span", { class: "run-agents mono", text: rows.length + (rows.length === 1 ? STR.runAgentSingular : STR.runAgentPlural) }),
       ]),
-      run.header || run.beats_dir ? el("div", { class: "run-sub faint mono", title: run.header || run.beats_dir, text: (run.header || run.beats_dir || "") }) : null,
+      subLine,
       el("div", { class: "run-instruments" }, [
         el("div", { class: "run-counts" }, [
           cnt("cnt-ok", counts.GREEN, "live"),
@@ -716,7 +790,10 @@
       ]),
     ]);
 
-    var section = el("section", { class: "panel run", dataset: { repo: repo } }, [header]);
+    // The section is keyed by the stable run KEY (data-run) — repaintSpark + any future per-run
+    // selector target this so a same-repo sibling never collides. data-repo stays alongside for
+    // human/debug reference (the archive path still resolves runs by repo basename, not this attr).
+    var section = el("section", { class: "panel run", dataset: { run: runKey, repo: repo } }, [header]);
 
     if (!rows.length) {
       section.appendChild(el("p", { class: "muted run-empty", text: STR.runEmpty }));
@@ -728,7 +805,7 @@
       .map(function (r) { return { r: r, fill: contextFillOf(r) }; })
       .filter(function (x) { return x.fill != null && x.fill >= BANNER_AT; })
       .sort(function (a, b) { return b.fill - a.fill; });
-    banners.forEach(function (x) { section.appendChild(buildBanner(repo, x.r)); });
+    banners.forEach(function (x) { section.appendChild(buildBanner(runKey, repo, x.r)); });
 
     var thead = el("thead", null, [el("tr", null, [
       el("th", { text: STR.thAgent, title: STR.thAgentTip, "aria-label": STR.thAgentTip }),
@@ -737,7 +814,7 @@
       el("th", { text: STR.thClocks, title: STR.thClocksTip, "aria-label": STR.thClocksTip }),
       el("th", { text: STR.thContext, title: STR.thContextTip, "aria-label": STR.thContextTip }),
     ])]);
-    var tbody = el("tbody", null, rows.map(function (r) { return buildAgentRow(repo, r, confers); }));
+    var tbody = el("tbody", null, rows.map(function (r) { return buildAgentRow(runKey, repo, r, confers); }));
     section.appendChild(el("div", { class: "run-table-wrap" }, [el("table", { class: "run-table" }, [thead, tbody])]));
     return section;
   }
@@ -764,11 +841,14 @@
   // stale ones into a collapsible, dimmed "Archive (N)" section the operator can clear.
   // ==============================================================================================
 
-  // A run is ACTIVE when it isn't stale OR it still has a live/working agent (defensive: trust both
-  // the server's `stale` flag AND a positive live_count / any GREEN|YELLOW dot, so a momentary flag
-  // disagreement never hides a run that's visibly working).
+  // ACTIVE vs ARCHIVE (m3, on m1's fields). A run is ARCHIVED when it is a legacy `origin:"beats-only"`
+  // run (no .ledger/ on disk — these are always the Archive lane), OR a `.ledger` run gone stale with
+  // no live agents. A run is ACTIVE when it's a `.ledger` run that still has a live/working agent
+  // (defensive: trust both the server's `stale` flag AND a positive live_count / any GREEN|YELLOW
+  // dot, so a momentary flag disagreement never hides a run that's visibly working).
   function isActiveRun(g) {
     if (!g) return false;
+    if (g.origin === "beats-only") return false; // legacy beats-only → always the Archive lane
     if (g.live_count != null && g.live_count > 0) return true;
     if (Array.isArray(g.rows) && g.rows.some(function (r) { return r && (r.dot === "GREEN" || r.dot === "YELLOW"); })) return true;
     return g.stale === false;
@@ -816,6 +896,13 @@
   // ----------------------------------------------------------------------------------------------
   // Archive a set of stale runs. POSTs /api/runs/archive; on success refetches /api/ledger so the
   // cleared runs vanish, and surfaces freed bytes in an ack on the triggering button. Never throws.
+  //
+  // IDENTIFIER DECISION (m3): the archive route is BASENAME-based, NOT key-based — it deletes the
+  // ephemeral beats dir at /tmp/claude/ledger/<slug>/, where <slug> is the repo basename (the beats
+  // dir's own name; for a beats-only run repo === slug === the dir name). Sending the run KEY here
+  // would compute /tmp/claude/ledger/<hash>/, which doesn't exist → "beats dir not found". So unlike
+  // compact (which targets via the key-first pickRun), archive MUST keep sending the repo BASENAME.
+  // We therefore pass `repos` = the basenames (g.repo) the caller hands us, never g.key.
   // ----------------------------------------------------------------------------------------------
   function archiveRepos(repos, btn, onDone) {
     var list = (repos || []).filter(Boolean);
@@ -869,21 +956,31 @@
     return btn;
   }
 
-  // A dimmed, compact card for a single ARCHIVED (stale) run. Shows the repo, its agent tally + the
-  // freshest beat age, and a per-run "archive" (🗑) two-click-confirm button that clears just it.
+  // A dimmed, compact card for a single ARCHIVED (stale) run. Shows the repo + (when present) its
+  // branch · worktree identity, its agent tally + the freshest beat age, and a per-run "archive" (🗑)
+  // two-click-confirm button that clears just it. The archive target is the repo BASENAME (g.repo) —
+  // the slug the beats dir is named by — NOT the run key (see archiveRepos' identifier decision). The
+  // branch/worktree are shown only to keep a stale .ledger run distinct from a sibling in the archive.
   function buildArchivedRunCard(g) {
     var repo = g.repo || "—";
+    var runKey = g.key || repo;
+    var branch = g.branch || null;
+    var wtBase = worktreeBase(g.worktree || null);
     var age = freshestAge(g);
     var ageTxt = age === Infinity ? "—" : fmtAge(age);
     var tally = STR.archiveTally(g.agent_count || 0, g.dead_count);
     var del = confirmButton(STR.archiveDelRest, STR.archiveDelArmed, "arch-del baton", function (btn) {
-      archiveRepos([repo], btn);
+      archiveRepos([repo], btn); // basename slug — the only thing the archive route can resolve
     });
     del.title = STR.archiveDelTitle;
-    return el("div", { class: "arch-run", dataset: { repo: repo } }, [
+    var idBits = [];
+    if (branch) idBits.push(el("span", { class: "arch-branch mono", title: STR.runBranchTitle, text: "⎇ " + branch }));
+    if (wtBase) idBits.push(el("span", { class: "arch-wt mono", title: STR.runWorktreeTitle(g.worktree), text: wtBase }));
+    return el("div", { class: "arch-run", dataset: { run: runKey, repo: repo } }, [
       el("div", { class: "arch-run-main" }, [
         el("span", { class: "st idle", "aria-hidden": "true" }),
         el("b", { class: "arch-repo", text: repo }),
+        idBits.length ? el("span", { class: "arch-identity faint mono" }, idBits) : null,
         el("span", { class: "arch-tally faint mono", text: tally }),
       ]),
       el("div", { class: "arch-run-side" }, [
@@ -1047,6 +1144,13 @@
       ".dash .run-repo{font-size:15.5px;letter-spacing:-.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
       ".dash .run-agents{font-size:11px;color:var(--faint);flex:0 0 auto}" +
       ".dash .run-sub{grid-area:sub;font-size:11px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}" +
+      // run-identity sub-line: branch pill + worktree basename (m3 — distinguishes same-repo runs) ---
+      ".dash .run-identity{display:inline-flex;align-items:center;gap:10px;flex-wrap:nowrap;min-width:0}" +
+      ".dash .run-branch{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:var(--r-pill);" +
+        "background:var(--glass-3);border:1px solid var(--glass-edge);font-size:10.5px;color:var(--dim);flex:0 0 auto;max-width:40ch;overflow:hidden}" +
+      ".dash .run-branch .rb-glyph{color:var(--peasant);font-size:11px;line-height:1;flex:0 0 auto}" +
+      ".dash .run-branch .rb-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
+      ".dash .run-worktree{font-size:10.5px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}" +
       // header instruments: counter cluster + context-pressure gauge ---------------------------------
       ".dash .run-instruments{grid-area:instruments;display:inline-flex;align-items:center;gap:16px;justify-self:end}" +
       ".dash .run-counts{display:inline-flex;align-items:center;gap:9px}" +
@@ -1177,6 +1281,9 @@
       ".dash .arch-run:hover{opacity:.95;background:rgba(255,255,255,.02)}" +
       ".dash .arch-run-main{display:inline-flex;align-items:center;gap:9px;min-width:0}" +
       ".dash .arch-repo{font-weight:500;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
+      ".dash .arch-identity{display:inline-flex;align-items:center;gap:8px;min-width:0;overflow:hidden}" +
+      ".dash .arch-branch,.dash .arch-wt{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:30ch}" +
+      ".dash .arch-branch{color:var(--dim)}" +
       ".dash .arch-tally{font-size:10.5px}" +
       ".dash .arch-run-side{display:inline-flex;align-items:center;gap:12px;flex:0 0 auto}" +
       ".dash .arch-age{font-size:10.5px;color:var(--faint)}" +
@@ -1292,12 +1399,14 @@
     // refreshes on the next render, throttled by TTL — not a fetch per beat), then a debounced
     // re-fetch + re-render. Confer events and heartbeats also nudge a (cheap, debounced) refresh so
     // membership/clocks stay fresh. The beat payload is {repo, file:"<id>.jsonl", ...beatLine}; we
-    // take the agent id from the line's id, falling back to the filename stem.
+    // take the agent id from the line's id, falling back to the filename stem. The beat carries only
+    // the repo BASENAME, but series are keyed by the run KEY — so resolve the basename to the run
+    // key(s) via the last snapshot and flag each (a basename can host two worktrees of one repo).
     panel.on("beat", function (data) {
       try {
         var d = data || {};
         var id = d.id != null ? d.id : (d.file ? String(d.file).replace(/\.jsonl$/, "") : null);
-        if (id != null) markAgentBeat(d.repo, id);
+        if (id != null) runKeysForBeat(d.repo, id).forEach(function (k) { markAgentBeat(k, id); });
       } catch (e) { /* never let a malformed beat break the live loop */ }
       scheduleRefresh();
     });
