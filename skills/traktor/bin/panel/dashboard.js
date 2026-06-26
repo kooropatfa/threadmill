@@ -198,6 +198,51 @@
     legendContextDesc: "context-window fill %; baton at 75%, banner at 95%.",
     legendEta: "ETA",
     legendEtaDesc: "estimated time to milestone / current step.",
+
+    // m6 · agent drill-in DRAWER — a right-side slide-in detail view for one peasant. All English,
+    // all routed here. Splices that fold in a runtime value (age, exit, counts) are functions.
+    drawerAria: "agent detail",
+    drawerClose: "Close",
+    drawerCloseTitle: "close (Esc)",
+    drawerRowHint: "open detail",                  // the row's cursor/title affordance
+    drawerLoading: "Loading agent detail…",
+    drawerUnavailable: "Detail unavailable — showing what the cockpit knows.",
+    drawerStatusDot: function (dot) { return "status: " + dotLabel(dot); },
+    // section headings
+    drawerSecContext: "Context fill — history",
+    drawerSecCmd: "Last command",
+    drawerSecState: "Current state",
+    drawerSecSpec: "Spec",
+    drawerSecThreads: "Threads",
+    drawerSecInbox: "Inbox",
+    drawerSecPlace: "Worktree / branch",
+    drawerSecRaw: "Raw agent JSON",
+    // current-state field labels
+    drawerStatus: "status",
+    drawerTask: "task",
+    drawerStep: "step",
+    drawerBlocked: "blocked on",
+    drawerAttn: "attention",
+    drawerMilestone: "milestone",
+    // spec field labels (from agent_json)
+    drawerScope: "scope",
+    drawerOwns: "owns",
+    drawerDepends: "depends on",
+    drawerDoneWhen: "done when",
+    drawerResume: "resume → next step",
+    drawerPR: "PR",
+    // small bits
+    drawerNoCmd: "no command recorded yet",
+    drawerExitOk: function (c) { return "exit " + c; },
+    drawerNone: "—",
+    drawerNoSpark: "not enough history to chart yet",
+    drawerNoThreads: "no threads name this agent.",
+    drawerNoInbox: "inbox empty.",
+    drawerThreadOpen: "open",
+    drawerAgo: function (ageTxt) { return ageTxt + " ago"; },
+    drawerPrPrefix: "PR #",
+    drawerRawShow: "show raw JSON",
+    drawerRawHide: "hide raw JSON",
   };
 
   // The continuation command shown in the 95% banner (English; surfaces both spellings).
@@ -546,8 +591,11 @@
     var sel = '.run[data-run="' + cssAttr(runKey) + '"] tr[data-agent="' + cssAttr(id) + '"] .ctx-spark';
     var svg;
     try { svg = rootEl.querySelector(sel); } catch (e) { svg = null; }
-    if (!svg) return;
-    drawSparkline(svg, ent ? ent.series : []);
+    if (svg) drawSparkline(svg, ent ? ent.series : []);
+    // If the drawer is showing this same agent, repaint its (larger) context-history sparkline too.
+    if (drawerState.open && String(drawerState.runKey) === String(runKey) && String(drawerState.id) === String(id)) {
+      renderDrawer();
+    }
   }
 
   // Escape a value for safe use inside a CSS attribute-selector string ([x="..."]). Vanilla; avoids
@@ -610,10 +658,11 @@
     var confer = conferFor(repo, row.id, confers);
     var fill = contextFillOf(row);
 
-    // — cell: status dot + id + milestone —
+    // — cell: status dot + peasant icon + id + milestone —
     var idCell = el("td", { class: "c-id" }, [
       el("span", { class: "agent-id" }, [
         el("span", { class: "st " + dc, title: "dot: " + dot }),
+        el("i", { class: "peasant-ic", "aria-hidden": "true" }),
         el("b", { text: row.id || "—" }),
       ]),
       row.milestone ? el("div", { class: "faint agent-ms mono", text: row.milestone }) : null,
@@ -669,7 +718,8 @@
           class: "baton", type: "button", title: STR.batonTitle(row.id),
           dataset: { compact: ackKey(runKey, row.id) },
         }, [STR.batonForceCompact]);
-        baton.addEventListener("click", function () { sendCompact(row.id, runKey, baton); });
+        // stopPropagation so clicking the baton fires the compact signal WITHOUT opening the drawer.
+        baton.addEventListener("click", function (e) { e.stopPropagation(); sendCompact(row.id, runKey, baton); });
         ctxKids.push(baton);
       }
     } else {
@@ -677,8 +727,16 @@
     }
     var ctxCell = el("td", { class: "agent-ctx c-ctx" }, ctxKids);
 
-    var tr = el("tr", { class: dot === "RED" ? "row-stale" : null, dataset: { agent: row.id || "" } },
-      [idCell, taskCell, metaCell, clocksCell, ctxCell]);
+    var tr = el("tr", {
+      class: "agent-row" + (dot === "RED" ? " row-stale" : ""),
+      dataset: { agent: row.id || "" },
+      tabindex: "0", role: "button", title: STR.drawerRowHint, "aria-label": (row.id || "agent") + " — " + STR.drawerRowHint,
+    }, [idCell, taskCell, metaCell, clocksCell, ctxCell]);
+    // Click the row → open the drill-in drawer (baton/banner buttons stopPropagation, so they don't).
+    tr.addEventListener("click", function () { openDrawer(runKey, repo, row.id); });
+    tr.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDrawer(runKey, repo, row.id); }
+    });
     return tr;
   }
 
@@ -1115,6 +1173,298 @@
     return root;
   }
 
+  // ==============================================================================================
+  // m6 · AGENT DRILL-IN DRAWER — click an agent row → a right-side slide-in detail panel.
+  //
+  // THE BIG IDEA, and why it survives the SSE re-render storm: the cockpit grid (rootEl) is fully
+  // rebuilt on every (debounced) beat. If the drawer lived inside that grid it would be destroyed on
+  // each beat — closing itself and losing scroll. So the drawer (backdrop + panel) is built ONCE,
+  // appended to document.body, and held in module state (drawerState). render() never touches it.
+  // When the open agent's data changes we re-target by its (runKey,id): we re-derive its row fields
+  // from the latest ledger snapshot and repaint the relevant sections in place, preserving scroll.
+  //
+  // DATA: lazily GET /api/agent/detail?run=<key>&id=<id> on open, cached per (runKey,id). The beats
+  // sparkline reuses the existing drawSparkline + the per-agent series cache (ensureSeries). If the
+  // detail fetch fails/500s we degrade to row-derived fields + the beats chart + an honest note.
+  //
+  // CLOSE: Escape, backdrop click, or the × button. A click on a baton/banner button inside a row
+  // must NOT open the drawer (those call stopPropagation in the row click handler).
+  // ==============================================================================================
+  var drawerState = {
+    el: null,        // the built-once backdrop+panel root (in document.body), or null until first open
+    body: null,      // the scrollable content host inside the panel (re-rendered on open/re-target)
+    titleEl: null,   // header id node (swapped when opening another agent)
+    open: false,
+    runKey: null,    // the agent currently shown
+    id: null,
+    repo: null,
+    keydownBound: false,
+  };
+  var detailCache = Object.create(null);  // "runKey\x00id" -> { detail, at, loading, ok }
+
+  function detailKey(runKey, id) { return ackKey(runKey, id); }
+
+  // Find the latest row object for (runKey,id) from the last ledger snapshot — so a re-target after a
+  // beat folds in fresh status/task/step/blocked/attention without needing another detail fetch.
+  function rowFor(runKey, id) {
+    var groups = Array.isArray(lastLedger) ? lastLedger : [];
+    for (var i = 0; i < groups.length; i++) {
+      var g = groups[i];
+      if (!g) continue;
+      var gk = g.key || g.repo;
+      if (String(gk) !== String(runKey)) continue;
+      var rows = Array.isArray(g.rows) ? g.rows : [];
+      for (var j = 0; j < rows.length; j++) if (rows[j] && String(rows[j].id) === String(id)) return rows[j];
+    }
+    return null;
+  }
+
+  // Build (once) the backdrop + sliding panel and stash it in drawerState. Idempotent.
+  function ensureDrawer() {
+    if (drawerState.el) return;
+    var closeBtn = el("button", {
+      class: "dd-close", type: "button", title: STR.drawerCloseTitle, "aria-label": STR.drawerClose,
+    }, ["✕"]);
+    closeBtn.addEventListener("click", closeDrawer);
+
+    drawerState.titleEl = el("span", { class: "dd-title" });
+    var header = el("div", { class: "dd-head" }, [
+      el("i", { class: "peasant-ic", "aria-hidden": "true" }),
+      drawerState.titleEl,
+      closeBtn,
+    ]);
+    drawerState.body = el("div", { class: "dd-body" });
+
+    var panel = el("aside", {
+      class: "dd-panel", role: "dialog", "aria-modal": "true", "aria-label": STR.drawerAria,
+    }, [header, drawerState.body]);
+    // A click inside the panel must not bubble to the backdrop (which closes the drawer).
+    panel.addEventListener("click", function (e) { e.stopPropagation(); });
+
+    var backdrop = el("div", { class: "dd-backdrop" }, [panel]);
+    backdrop.addEventListener("click", closeDrawer); // click on the dim area → close
+
+    drawerState.el = backdrop;
+    document.body.appendChild(backdrop);
+
+    if (!drawerState.keydownBound) {
+      document.addEventListener("keydown", function (e) {
+        if (drawerState.open && (e.key === "Escape" || e.key === "Esc")) { e.preventDefault(); closeDrawer(); }
+      });
+      drawerState.keydownBound = true;
+    }
+  }
+
+  function closeDrawer() {
+    if (!drawerState.el) return;
+    drawerState.open = false;
+    drawerState.el.classList.remove("open");
+  }
+
+  // Open the drawer for (runKey, repo, id). Swaps content if another agent was showing; lazily fetches
+  // detail (cached per key+id) and kicks the beats series; renders immediately from cache/row so the
+  // panel is never blank, then repaints when the detail lands.
+  function openDrawer(runKey, repo, id) {
+    if (id == null) return;
+    ensureDrawer();
+    drawerState.open = true;
+    drawerState.runKey = runKey;
+    drawerState.repo = repo;
+    drawerState.id = id;
+    drawerState.el.classList.add("open");
+    drawerState.el.querySelector(".dd-panel").scrollTop = 0;
+
+    // Header id (status dot folded in on render).
+    clear(drawerState.titleEl);
+    drawerState.titleEl.appendChild(el("b", { text: String(id) }));
+
+    renderDrawer();          // paint from whatever we have right now (row + any cached detail/series)
+    fetchDetail(runKey, id); // lazy, cached; repaints on land
+    ensureSeries(runKey, id);// reuse the per-agent series cache for the big sparkline
+  }
+
+  // Lazy detail fetch, cached per (runKey,id). On success/failure we repaint IF this agent is still
+  // the one on screen. Never throws into the UI.
+  function fetchDetail(runKey, id) {
+    var k = detailKey(runKey, id);
+    var ent = detailCache[k];
+    if (ent && (ent.loading || ent.ok)) { return; } // already loaded or loading → reuse cache
+    ent = detailCache[k] = { detail: null, at: 0, loading: true, ok: false };
+    var qs = "/api/agent/detail?run=" + encodeURIComponent(runKey == null ? "" : runKey) +
+             "&id=" + encodeURIComponent(id);
+    panel.fetchJSON(qs).then(function (out) {
+      ent.loading = false; ent.ok = !!(out && out.ok !== false); ent.at = Date.now();
+      ent.detail = out || null;
+      if (drawerState.open && String(drawerState.runKey) === String(runKey) && String(drawerState.id) === String(id)) renderDrawer();
+    }, function (err) {
+      ent.loading = false; ent.ok = false; ent.at = Date.now();
+      if (window.console) console.warn("[dashboard] /api/agent/detail failed for " + id + ":", err && err.message || err);
+      if (drawerState.open && String(drawerState.runKey) === String(runKey) && String(drawerState.id) === String(id)) renderDrawer();
+    });
+  }
+
+  // ---- small section helpers -------------------------------------------------------------------
+  function ddSection(title, kids) {
+    var body = (kids || []).filter(Boolean);
+    if (!body.length) return null;
+    return el("section", { class: "dd-sec" }, [el("h3", { class: "dd-sec-h", text: title })].concat(body));
+  }
+  // A label : value row. `mono` renders the value in monospace; `cls` adds a class to the value.
+  function ddKV(label, value, mono, cls) {
+    var has = value != null && value !== "";
+    return el("div", { class: "dd-kv" }, [
+      el("span", { class: "dd-k", text: label }),
+      el("span", { class: "dd-v" + (mono ? " mono" : "") + (cls ? " " + cls : ""), text: has ? String(value) : STR.drawerNone }),
+    ]);
+  }
+  function ddList(label, arr) {
+    if (!Array.isArray(arr) || !arr.length) return null;
+    return el("div", { class: "dd-kv dd-kv-list" }, [
+      el("span", { class: "dd-k", text: label }),
+      el("div", { class: "dd-tags" }, arr.map(function (x) { return el("span", { class: "tag s mono", text: String(x) }); })),
+    ]);
+  }
+
+  // The whole drawer content for the current agent. Pure: reads row (snapshot) + cached detail/series,
+  // null-tolerant throughout. Re-rendered on open, on detail-land, and on re-target after a beat.
+  function renderDrawer() {
+    if (!drawerState.body) return;
+    var runKey = drawerState.runKey, id = drawerState.id, repo = drawerState.repo;
+    var body = drawerState.body;
+    var prevScroll = body.scrollTop;
+    clear(body);
+
+    var row = rowFor(runKey, id) || {};
+    var ent = detailCache[detailKey(runKey, id)];
+    var detail = ent && ent.detail ? ent.detail : null;
+    var aj = detail && detail.agent_json ? detail.agent_json : null;
+    var loading = ent && ent.loading;
+    var degraded = ent && !ent.loading && (!ent.ok || !detail);
+
+    // Header status dot (rebuilt each render so a beat's band change shows).
+    var dot = row.dot || (aj && aj.status ? null : "idle");
+    clear(drawerState.titleEl);
+    drawerState.titleEl.appendChild(el("span", { class: "st " + dotClass(dot || "idle"), title: STR.drawerStatusDot(dot || "idle") }));
+    drawerState.titleEl.appendChild(el("b", { text: String(id) }));
+    var ms = row.milestone || (aj && aj.milestone) || null;
+    if (ms) drawerState.titleEl.appendChild(el("span", { class: "dd-ms mono faint", text: ms }));
+
+    if (loading && !detail) body.appendChild(el("p", { class: "muted dd-note", text: STR.drawerLoading }));
+    if (degraded) body.appendChild(el("p", { class: "dd-note dd-warn", text: STR.drawerUnavailable }));
+
+    // — Context-fill history: a larger sparkline via the SAME drawSparkline + series cache —
+    var spark = svgEl("svg", { class: "sparkline dd-spark", preserveAspectRatio: "none", "aria-hidden": "true" }, []);
+    var sEnt = seriesCache[seriesKey(runKey, id)];
+    var drew = drawSparkline(spark, sEnt ? sEnt.series : []);
+    body.appendChild(ddSection(STR.drawerSecContext, [
+      drew ? spark : el("p", { class: "faint dd-empty-line", text: STR.drawerNoSpark }),
+    ]));
+
+    // — Last command + exit —
+    var lc = detail && detail.last_cmd ? detail.last_cmd : null;
+    if (lc && lc.cmd != null) {
+      var exit = lc.exit;
+      var exitCls = exit == null ? "" : (exit === 0 ? "dd-exit-ok" : "dd-exit-bad");
+      body.appendChild(ddSection(STR.drawerSecCmd, [
+        el("code", { class: "dd-cmd mono", text: String(lc.cmd) }),
+        el("div", { class: "dd-cmd-meta" }, [
+          exit != null ? el("span", { class: "dd-exit mono " + exitCls, text: STR.drawerExitOk(exit) }) : null,
+          lc.ts ? el("span", { class: "faint mono dd-cmd-ts", text: fmtClock(lc.ts) }) : null,
+        ]),
+      ]));
+    } else if (!loading) {
+      body.appendChild(ddSection(STR.drawerSecCmd, [el("p", { class: "faint dd-empty-line", text: STR.drawerNoCmd })]));
+    }
+
+    // — Current state: status / task / step / blocked-on / attention (row first, agent_json fallback) —
+    body.appendChild(ddSection(STR.drawerSecState, [
+      ddKV(STR.drawerStatus, (row.status != null ? row.status : (aj && aj.status)) , false),
+      ddKV(STR.drawerTask, (row.task != null ? row.task : (aj && aj.current_task)), false),
+      ddKV(STR.drawerStep, row.step != null ? row.step : (aj && aj.beacon && aj.beacon.step), true),
+      ddKV(STR.drawerBlocked, row.blocked_on != null ? row.blocked_on : (aj && aj.blocked_on), false, "dd-v-bad"),
+      ddKV(STR.drawerAttn, row.attn != null ? row.attn : null, false, "dd-v-warn"),
+    ]));
+
+    // — Spec: scope / owns / depends_on / done_when / resume.next_step / PR (agent_json) —
+    if (aj) {
+      var resumeStep = aj.resume && (aj.resume.next_step || aj.resume.next || aj.resume.step) || null;
+      var pr = (aj.pr != null ? aj.pr : (row.pr != null ? row.pr : null));
+      body.appendChild(ddSection(STR.drawerSecSpec, [
+        aj.scope ? ddKV(STR.drawerScope, aj.scope, false) : null,
+        ddList(STR.drawerOwns, aj.owns),
+        ddList(STR.drawerDepends, aj.depends_on),
+        aj.done_when ? ddKV(STR.drawerDoneWhen, aj.done_when, false) : null,
+        resumeStep ? ddKV(STR.drawerResume, resumeStep, false) : null,
+        pr != null ? el("div", { class: "dd-kv" }, [
+          el("span", { class: "dd-k", text: STR.drawerPR }),
+          el("a", { class: "pill dd-pr", href: "#", text: STR.drawerPrPrefix + pr }),
+        ]) : null,
+      ]));
+    }
+
+    // — Threads + inbox —
+    var threads = detail && Array.isArray(detail.threads) ? detail.threads : [];
+    if (threads.length) {
+      body.appendChild(ddSection(STR.drawerSecThreads, [el("div", { class: "dd-threads" }, threads.map(function (t) {
+        var age = t && t.last_ts ? Date.parse(t.last_ts) : NaN;
+        var ageTxt = isFinite(age) ? STR.drawerAgo(fmtAge(Date.now() - age)) : "";
+        return el("div", { class: "dd-thread" }, [
+          el("span", { class: "dd-thread-id mono", text: t.id || "—" }),
+          t.subject ? el("span", { class: "dd-thread-subj", text: t.subject }) : null,
+          t.status === "open" ? el("span", { class: "tag s dd-thread-open", text: STR.drawerThreadOpen }) : null,
+          ageTxt ? el("span", { class: "faint mono dd-thread-age", text: ageTxt }) : null,
+        ]);
+      }))]));
+    } else if (detail) {
+      body.appendChild(ddSection(STR.drawerSecThreads, [el("p", { class: "faint dd-empty-line", text: STR.drawerNoThreads })]));
+    }
+
+    var inbox = detail && Array.isArray(detail.inbox) ? detail.inbox : [];
+    if (inbox.length) {
+      body.appendChild(ddSection(STR.drawerSecInbox, inbox.map(function (m) {
+        return el("div", { class: "dd-inbox-item" }, [
+          el("div", { class: "dd-inbox-head" }, [
+            el("span", { class: "dd-inbox-file mono", text: m.file || "inbox" }),
+            m.ts ? el("span", { class: "faint mono", text: fmtClock(m.ts) }) : null,
+          ]),
+          m.text ? el("pre", { class: "dd-inbox-text mono", text: String(m.text).slice(0, 4000) }) : null,
+        ]);
+      })));
+    }
+
+    // — Worktree / branch —
+    var branch = (detail && detail.branch) || (aj && aj.branch) || null;
+    var worktree = (detail && detail.worktree) || (aj && aj.worktree) || null;
+    body.appendChild(ddSection(STR.drawerSecPlace, [
+      ddKV("branch", branch, true),
+      ddKV("worktree", worktree, true),
+      ddKV("repo", (detail && detail.repo) || repo, true),
+    ]));
+
+    // — Raw agent JSON (collapsible) —
+    if (aj) {
+      var pre = el("pre", { class: "dd-raw mono", text: JSON.stringify(aj, null, 2) });
+      var rawWrap = el("div", { class: "dd-raw-wrap" }, [pre]);
+      rawWrap.style.display = "none";
+      var rawBtn = el("button", { class: "dd-raw-toggle", type: "button", "aria-expanded": "false" }, [STR.drawerRawShow]);
+      rawBtn.addEventListener("click", function () {
+        var shown = rawWrap.style.display !== "none";
+        rawWrap.style.display = shown ? "none" : "block";
+        rawBtn.textContent = shown ? STR.drawerRawShow : STR.drawerRawHide;
+        rawBtn.setAttribute("aria-expanded", shown ? "false" : "true");
+      });
+      body.appendChild(ddSection(STR.drawerSecRaw, [rawBtn, rawWrap]));
+    }
+
+    body.scrollTop = prevScroll; // preserve scroll across in-place repaints (beat re-target / detail land)
+  }
+
+  // After every cockpit render, if the drawer is open re-target it to the freshest snapshot data
+  // (folds in a new band/task/step from the beat that triggered the render). Cheap; preserves scroll.
+  function refreshDrawerIfOpen() {
+    if (drawerState.open && drawerState.id != null) renderDrawer();
+  }
+
   // Re-apply remembered compact-acks to the freshly-built buttons. Runs after EVERY render, so a
   // beat-driven rebuild can never wipe a "signal sent ✓" that the operator already triggered.
   function reapplyAcks(scope) {
@@ -1309,6 +1659,77 @@
       ".dash .lg-term{display:inline-flex;align-items:baseline;gap:6px;font-size:12px}" +
       ".dash .lg-term-name{font-weight:600}" +
       ".dash .lg-term-desc{font-size:11.5px}" +
+      // clickable agent row (drill-in affordance) ---------------------------------------------------
+      ".dash .agent-row{cursor:pointer}" +
+      ".dash .agent-row:focus-visible{outline:none;box-shadow:inset 0 0 0 1px var(--peasant),inset 3px 0 0 var(--peasant)}" +
+      ".dash .agent-row:hover .peasant-ic{filter:drop-shadow(0 0 8px var(--glow-peasant));opacity:1}" +
+      ".dash .agent-id .peasant-ic{opacity:.82;transition:opacity .15s var(--ease),filter .15s var(--ease)}" +
+      // m6 · AGENT DRILL-IN DRAWER (built once, lives in document.body, NOT scoped under .dash) ------
+      ".dd-backdrop{position:fixed;inset:0;z-index:1200;background:rgba(6,9,14,.5);" +
+        "-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);" +
+        "opacity:0;visibility:hidden;transition:opacity .22s var(--ease),visibility .22s var(--ease)}" +
+      ".dd-backdrop.open{opacity:1;visibility:visible}" +
+      ".dd-panel{position:absolute;top:0;right:0;height:100%;width:min(560px,94vw);display:flex;flex-direction:column;" +
+        "background:linear-gradient(180deg,rgba(20,25,35,.97),rgba(13,17,24,.98));border-left:1px solid var(--glass-edge);" +
+        "box-shadow:-24px 0 60px -18px rgba(0,0,0,.7);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);" +
+        "transform:translateX(100%);transition:transform .26s var(--ease);overflow:hidden}" +
+      ".dd-backdrop.open .dd-panel{transform:translateX(0)}" +
+      ".dd-head{display:flex;align-items:center;gap:10px;padding:16px 18px;flex:0 0 auto;" +
+        "border-bottom:1px solid var(--glass-edge);background:linear-gradient(180deg,rgba(255,255,255,.04),rgba(255,255,255,0))}" +
+      ".dd-head .peasant-ic{width:18px;height:18px}" +
+      ".dd-title{display:inline-flex;align-items:center;gap:9px;min-width:0;flex:1 1 auto;font-size:15.5px}" +
+      ".dd-title b{font-weight:600;letter-spacing:-.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
+      ".dd-title .st{flex:0 0 auto}" +
+      ".dd-ms{font-size:11px;flex:0 0 auto}" +
+      ".dd-close{flex:0 0 auto;width:30px;height:30px;border-radius:8px;border:1px solid var(--glass-edge);" +
+        "background:var(--glass-2);color:var(--dim);cursor:pointer;font-size:14px;line-height:1;" +
+        "transition:color .15s var(--ease),border-color .15s var(--ease),background .15s var(--ease)}" +
+      ".dd-close:hover{color:var(--ink);border-color:rgba(244,162,89,.4);background:var(--glass-3)}" +
+      ".dd-body{flex:1 1 auto;overflow-y:auto;overflow-x:hidden;padding:8px 18px 28px;display:flex;flex-direction:column;gap:4px}" +
+      ".dd-note{margin:10px 0 4px;font-size:12.5px}" +
+      ".dd-warn{color:var(--warn)}" +
+      ".dd-sec{padding:14px 0 4px;border-top:1px solid rgba(255,255,255,.05)}" +
+      ".dd-sec:first-of-type{border-top:0}" +
+      ".dd-sec-h{margin:0 0 9px;font-family:var(--font-mono);font-size:9.5px;text-transform:uppercase;" +
+        "letter-spacing:.8px;color:var(--faint);font-weight:600}" +
+      ".dd-spark{height:64px!important;width:100%;overflow:visible}" +
+      ".dd-spark .spark-grid{stroke-dasharray:2 3;opacity:.5}" +
+      ".dd-empty-line{margin:0;font-size:12px;font-family:var(--font-mono)}" +
+      ".dd-cmd{display:block;padding:9px 12px;border-radius:8px;background:rgba(0,0,0,.45);border:1px solid var(--glass-edge);" +
+        "font-size:12px;line-height:1.5;word-break:break-all;white-space:pre-wrap;color:var(--ink)}" +
+      ".dd-cmd-meta{display:flex;align-items:center;gap:12px;margin-top:7px;font-size:11px}" +
+      ".dd-exit-ok{color:var(--ok)}" +
+      ".dd-exit-bad{color:var(--bad)}" +
+      ".dd-kv{display:flex;gap:10px;padding:5px 0;font-size:12.5px;align-items:baseline}" +
+      ".dd-kv-list{align-items:flex-start}" +
+      ".dd-k{flex:0 0 92px;font-family:var(--font-mono);font-size:9.5px;text-transform:uppercase;letter-spacing:.6px;" +
+        "color:var(--faint);padding-top:1px}" +
+      ".dd-v{flex:1 1 auto;min-width:0;color:var(--ink);line-height:1.5;word-break:break-word}" +
+      ".dd-v-bad{color:var(--bad)}" +
+      ".dd-v-warn{color:var(--warn)}" +
+      ".dd-tags{flex:1 1 auto;display:flex;flex-wrap:wrap;gap:6px;min-width:0}" +
+      ".dd-pr{align-self:flex-start}" +
+      ".dd-threads{display:flex;flex-direction:column;gap:7px}" +
+      ".dd-thread{display:flex;align-items:center;gap:9px;flex-wrap:wrap;font-size:12px;padding:7px 10px;" +
+        "border-radius:8px;background:var(--glass-2);border:1px solid var(--glass-edge)}" +
+      ".dd-thread-id{color:var(--peasant);flex:0 0 auto}" +
+      ".dd-thread-subj{color:var(--ink);min-width:0;overflow:hidden;text-overflow:ellipsis}" +
+      ".dd-thread-open{color:var(--ok);border-color:rgba(90,209,154,.4)}" +
+      ".dd-thread-age{margin-left:auto;font-size:10.5px}" +
+      ".dd-inbox-item{margin-bottom:9px;border-radius:8px;background:var(--glass-2);border:1px solid var(--glass-edge);overflow:hidden}" +
+      ".dd-inbox-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 11px;" +
+        "font-size:11px;border-bottom:1px solid var(--glass-edge)}" +
+      ".dd-inbox-file{color:var(--dim)}" +
+      ".dd-inbox-text{margin:0;padding:9px 11px;font-size:11.5px;line-height:1.5;color:var(--dim);" +
+        "white-space:pre-wrap;word-break:break-word;max-height:240px;overflow:auto}" +
+      ".dd-raw-toggle{font-family:var(--font-ui);font-size:11.5px;color:var(--dim);background:var(--glass-2);" +
+        "border:1px solid var(--glass-edge);border-radius:8px;padding:6px 11px;cursor:pointer;" +
+        "transition:color .15s var(--ease),border-color .15s var(--ease)}" +
+      ".dd-raw-toggle:hover{color:var(--ink);border-color:rgba(95,176,230,.4)}" +
+      ".dd-raw-wrap{margin-top:9px}" +
+      ".dd-raw{margin:0;padding:11px 12px;border-radius:8px;background:rgba(0,0,0,.5);border:1px solid var(--glass-edge);" +
+        "font-size:11px;line-height:1.5;color:var(--dim);white-space:pre;overflow:auto;max-height:360px}" +
+      "@media(prefers-reduced-motion:reduce){.dd-backdrop,.dd-panel{transition:none!important}}" +
       // empty state ---------------------------------------------------------------------------------
       ".dash .dash-empty{text-align:center;padding:46px 24px;display:flex;flex-direction:column;align-items:center;gap:10px}" +
       ".dash .empty-orb{width:64px;height:64px;border-radius:50%;margin-bottom:6px;" +
@@ -1340,7 +1761,8 @@
     clear(rootEl);
     try {
       rootEl.appendChild(buildScene(lastLedger || [], lastConfers || []));
-      reapplyAcks(rootEl); // <- ack survives every rebuild
+      reapplyAcks(rootEl);      // <- ack survives every rebuild
+      refreshDrawerIfOpen();    // <- the open drawer re-targets to the fresh snapshot (it lives in body, not rootEl)
     } catch (e) {
       if (window.console) console.error("[dashboard] render threw:", e);
       rootEl.appendChild(el("div", { class: "panel", text: "dashboard render error (see console)" }));
