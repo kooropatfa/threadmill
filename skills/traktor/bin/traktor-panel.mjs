@@ -360,6 +360,7 @@ function apiConferList(res) {
 function apiConferTranscript(res, query) {
   const id = query.get("id");
   if (!id) return sendJSON(res, 400, { error: "missing ?id" });
+  if (/[\\/]|\.\./.test(id)) return sendJSON(res, 400, { error: "invalid id" });
   const repo = query.get("repo");
   const runs = repo ? [pickRun(repo)].filter(Boolean) : discoverRuns();
   if (repo && !runs.length) return sendJSON(res, 404, { error: "unknown repo", repo });
@@ -417,6 +418,10 @@ function apiConfigSchema(res) {
 // job — we just store + serve the array durably.)
 // ================================================================================================
 function commentsFileForPlan(plan, repo) {
+  // Reject path-traversal in the plan slug (same rule serveStatic enforces).
+  if (typeof plan !== "string" || !plan || plan.includes("/") || plan.includes("\\") || plan.includes("..")) {
+    return { invalid: true };
+  }
   // Run selection goes through the shared resolver: explicit repo → that run; else the server's
   // own cwd repo; else first run with a .ledger/.
   const run = pickRun(repo);
@@ -433,8 +438,9 @@ function commentsFileForPlan(plan, repo) {
 function apiCommentsGet(res, query) {
   const plan = query.get("plan");
   if (!plan) return sendJSON(res, 400, { error: "missing ?plan" });
-  const { file } = commentsFileForPlan(plan, query.get("repo"));
-  const arr = readJSON(file);
+  const f = commentsFileForPlan(plan, query.get("repo"));
+  if (f.invalid) return sendJSON(res, 400, { error: "invalid plan" });
+  const arr = readJSON(f.file);
   sendJSON(res, 200, Array.isArray(arr) ? arr : []);
 }
 async function apiCommentsPost(req, res) {
@@ -442,7 +448,9 @@ async function apiCommentsPost(req, res) {
   if (!body || typeof body !== "object") return sendJSON(res, 400, { error: "invalid JSON body" });
   const plan = body.plan || body.plan_id;
   if (!plan) return sendJSON(res, 400, { error: "comment needs a plan/plan_id" });
-  const { dir, file } = commentsFileForPlan(plan, body.repo);
+  const f = commentsFileForPlan(plan, body.repo);
+  if (f.invalid) return sendJSON(res, 400, { error: "invalid plan" });
+  const { dir, file } = f;
   let arr = readJSON(file);
   if (!Array.isArray(arr)) arr = [];
   const comment = { ...body };
@@ -508,12 +516,11 @@ async function apiCompact(req, res) {
   if (!body) return sendJSON(res, 400, { error: "invalid JSON body" });
   const { id, repo } = body;
   if (!id) return sendJSON(res, 400, { error: "body needs {id}" });
-  const runs = discoverRuns();
-  const run = repo ? runs.find((r) => r.repo === repo) : runs.find((r) => r.ledger_path) || runs[0];
-  const cwd = run && run.ledger_path ? path.dirname(run.ledger_path) : process.cwd();
+  const ctx = ledgerWriteContext(repo);
+  if (ctx.error) return sendJSON(res, 400, { error: ctx.error });
   const r = runBin("ledger-write", [
     "--send", id, "--topic", "compact", "--message", COMPACT_MESSAGE, "--on-behalf-of", "user",
-  ], { cwd, env: { AGENT_ID: "user" } });
+  ], { cwd: ctx.cwd, env: ctx.env });
   if (r.missing) return sendJSON(res, 503, { error: "ledger-write.mjs not found" });
   sendJSON(res, r.ok ? 200 : 500, { ok: r.ok, code: r.code, stdout: r.stdout.trim(), stderr: r.stderr.trim() });
 }
@@ -651,6 +658,7 @@ function apiStream(req, res) {
     clearInterval(poll);
     clearTimeout(firstHb);
     for (const w of watchers) { try { w.close(); } catch {} }
+    STREAMS.delete(cleanup);   // drop our entry so STREAMS does not grow without bound
   }
   req.on("close", cleanup);
   res.on("close", cleanup);
