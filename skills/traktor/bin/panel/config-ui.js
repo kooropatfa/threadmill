@@ -2,9 +2,10 @@
 // config-ui.js — the Traktor Control Panel CONFIG TAB (milestone m5 · v2 "Command Center" reskin).
 //
 // A SCHEMA-DRIVEN form over the WHOLE field.yml. Nothing here is hard-coded per-knob: I fetch the
-// config schema from m1's /api/config/schema, fetch each knob's current value, and render the right
-// PREMIUM control PER TYPE. Add a knob to the schema (m3) and it appears here automatically — correct
-// control, correct group, correct BASIC/ADVANCED placement, with NO change to this file.
+// config schema from m1's /api/config/schema, fetch the whole config in ONE /api/config/dump, read
+// each knob's current value out of that dump by its dotted path, and render the right PREMIUM control
+// PER TYPE. Add a knob to the schema (m3) and it appears here automatically — correct control, correct
+// group, correct BASIC/ADVANCED placement, with NO change to this file.
 //
 // PREMIUM CONTROL MAPPING (v2 — no raw OS chrome anywhere):
 //   • boolean                        → animated .toggle (glow track + knob)
@@ -31,6 +32,7 @@
 // CONTRACTS I consume (resolved m1/m2/m3):
 //   m2 runtime : window.panel.mount('config', renderFn) ; window.panel.fetchJSON(path, opts)
 //   m1 routes  : GET  /api/config/schema      → { knobs:[{path,type,default,enum?,min?,max?,help,group,reader,basic}] }
+//                GET  /api/config/dump         → the whole field.yml as one JSON object (current values)
 //                GET  /api/config/get?path=<p> → { path, value }   (value already typed / JSON-parsed)
 //                POST /api/config/set {path,value} → { ok, code, stdout, stderr }
 //                                                   ok:true  → stdout is the JSON of the new value
@@ -723,7 +725,12 @@
   }
 
   // -----------------------------------------------------------------------------------------------
-  // The tab render fn: fetch schema → fetch every knob's value → build the BASIC/ADVANCED layout.
+  // The tab render fn: fetch the schema AND the whole-config dump (TWO requests, in parallel) → read
+  // each knob's current value out of the dump by its dotted path → build the BASIC/ADVANCED layout.
+  //
+  // We used to fire one GET /api/config/get?path=<knob> PER KNOB (~50 requests, each spawning
+  // panel-config server-side and flooding the Network tab). Now the whole field.yml arrives in ONE
+  // GET /api/config/dump and getByPath() resolves each knob locally — schema + dump = 2 requests total.
   // -----------------------------------------------------------------------------------------------
   function render(root) {
     clear(root);
@@ -734,22 +741,30 @@
     ]);
     root.appendChild(status);
 
-    panel.fetchJSON("/api/config/schema")
-      .then(function (schema) {
+    // Two requests, in parallel: the schema (knob definitions) and the whole-config dump (current
+    // values). A dump failure is tolerated — we resolve it to null and every knob falls back to its
+    // schema default below, so the tab still renders rather than dying on one bad request.
+    Promise.all([
+      panel.fetchJSON("/api/config/schema"),
+      panel.fetchJSON("/api/config/dump").catch(function () { return null; }),
+    ])
+      .then(function (results) {
+        var schema = results[0];
+        var dump = results[1];
         var knobs = (schema && Array.isArray(schema.knobs)) ? schema.knobs : [];
         if (!knobs.length) {
           clear(root);
           root.appendChild(el("div", { class: "panel" }, el("p", { class: "muted" }, "The config schema is empty (no knobs).")));
           return;
         }
-        // Fetch current values per path in parallel; fall back to schema default if a get fails.
+        // Resolve each knob's current value from the dumped config by its dotted path; fall back to
+        // the schema default when the dump is absent or the path isn't present (e.g. an unset knob).
         var values = Object.create(null);
-        var gets = knobs.map(function (k) {
-          return panel.fetchJSON("/api/config/get?path=" + encodeURIComponent(k.path))
-            .then(function (r) { values[k.path] = (r && "value" in r) ? r.value : k.default; })
-            .catch(function () { values[k.path] = k.default; });
+        knobs.forEach(function (k) {
+          var v = getByPath(dump, k.path);
+          values[k.path] = v === undefined ? k.default : v;
         });
-        return Promise.all(gets).then(function () { paint(root, knobs, values); });
+        paint(root, knobs, values);
       })
       .catch(function (err) {
         clear(root);
@@ -810,6 +825,19 @@
   // small util
   // -----------------------------------------------------------------------------------------------
   function shallowClone(o) { var c = {}; Object.keys(o).forEach(function (k) { c[k] = o[k]; }); return c; }
+  // Walk a dotted path ("multi_agent.confer.loop_window") into the dumped config object. Returns
+  // undefined when any segment is missing / the parent isn't an object — the caller then falls back
+  // to the schema default, exactly as the old per-knob get did on a miss.
+  function getByPath(obj, path) {
+    if (obj == null) return undefined;
+    var segs = String(path).split(".");
+    var cur = obj;
+    for (var i = 0; i < segs.length; i++) {
+      if (cur == null || typeof cur !== "object") return undefined;
+      cur = cur[segs[i]];
+    }
+    return cur;
+  }
   function safeStringify(v) { try { return JSON.stringify(v == null ? {} : v, null, 2); } catch (e) { return "{}"; } }
   function tryParseJSON(s) {
     if (s.trim() === "") return { ok: true, value: {} };
