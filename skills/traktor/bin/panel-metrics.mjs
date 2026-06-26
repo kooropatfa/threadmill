@@ -7,8 +7,9 @@
 //
 //   Usage:
 //     node panel-metrics.mjs --report [--fill <0..1>] [--tokens-used <n>] [--tokens-remaining <n>]
-//                            [--compaction-window <isoStart..isoEnd>] [--id <agent-id>]
+//                            [--compaction-window <isoStart..isoEnd>] [--id <agent-id>] [--ts <iso>]
 //     node panel-metrics.mjs --get [--id <agent-id>]
+//     node panel-metrics.mjs --series [--id <agent-id>] [--since <iso>] [--limit <n>]
 //
 // --report writes/merges a `metrics` object
 //     { context_fill, tokens_used?, tokens_remaining?, compaction_window?, reported_at, estimated? }
@@ -17,6 +18,20 @@
 //   last_heartbeat/epoch — into agents/<id>.json under `beacon`, so the merged `metrics` rides along
 //   to `beacon.metrics` at the next material transition. ledger-table.mjs --json then surfaces it.
 //   This is the PUBLIC beacon channel — we touch NO production bin (ledger-run/-write/-beat).
+//
+//   TIME SERIES (additive): --report ALSO appends one line to an append-only series file
+//   <beats_dir>/<id>.metrics.jsonl — each line a single JSON object
+//     { ts, context_fill, tokens_used?, tokens_remaining? }
+//   (ts = ISO now, or --ts <iso> for testing). This file is owned ENTIRELY by this metrics path —
+//   it lives parallel to the beat tier (<id>.jsonl) but is NEVER read by ledger-table.mjs or any
+//   foreign bin, so adding fields here can collide with nothing. The dashboard reads it for a
+//   per-agent context_fill sparkline; the beacon-mirror write above still carries the single LATEST
+//   value for the current-value meter + the 75/95 thresholds. <beats_dir> resolves with the same
+//   beatsDir() idiom the other bins use (LEDGER_BEATS_DIR, else /tmp/claude/ledger/<repo-basename>).
+//
+// --series prints the series as a JSON array [{ts, context_fill, ...}] (oldest→newest), optionally
+//   filtered to entries with ts >= --since and trimmed to the last --limit. A missing series file
+//   prints []. Handy for testing and for the server to shell out to.
 //
 //   Fallback: if no local beacon mirror exists in the caller's cwd AND --id resolves to a committed
 //   agent file in the Ledger, we write `beacon.metrics` directly into agents/<id>.json (the agent is
@@ -30,8 +45,9 @@
 // and mark the metrics `estimated: true` — an MVP heuristic to be replaced when an exact token
 // counter exists. The metrics object is intentionally small and forward-compatible (extra keys allowed).
 //
-// Env: BEACON_FILE (default .agent-beacon.local.json), AGENT_ID, LEDGER_BEATS_DIR (honored for
-//   parity with the other bins, though this tool does not write the beat tier).
+// Env: BEACON_FILE (default .agent-beacon.local.json), AGENT_ID, LEDGER_BEATS_DIR (default
+//   /tmp/claude/ledger/<repo-basename>/ — where the <id>.metrics.jsonl series file is written/read;
+//   parity with ledger-beat.mjs/ledger-table.mjs, though this tool does NOT write the beat tier).
 //
 // Exit codes: 0 ok; 2 usage error; 1 other error (always with a stderr message).
 
@@ -54,14 +70,18 @@ for (let i = 0; i < a.length; i++) {
   const k = a[i];
   if (k === "--report") opt.mode = "report";
   else if (k === "--get") opt.mode = "get";
+  else if (k === "--series") opt.mode = "series";
   else if (k === "--fill") opt.fill = a[++i];
   else if (k === "--tokens-used") opt.tokensUsed = a[++i];
   else if (k === "--tokens-remaining") opt.tokensRemaining = a[++i];
   else if (k === "--compaction-window") opt.compactionWindow = a[++i];
   else if (k === "--id") opt.id = a[++i];
+  else if (k === "--ts") opt.ts = a[++i];
+  else if (k === "--since") opt.since = a[++i];
+  else if (k === "--limit") opt.limit = a[++i];
   else die("unknown arg: " + k, 2);
 }
-if (!opt.mode) die("no mode — use --report or --get", 2);
+if (!opt.mode) die("no mode — use --report, --get, or --series", 2);
 
 const agentId = opt.id || process.env.AGENT_ID || null;
 
@@ -75,6 +95,47 @@ function writeBeaconMirror(obj) {                       // atomic temp-file + re
   const tmp = beaconAbs + ".tmp";
   fs.writeFileSync(tmp, JSON.stringify(obj, null, 2));
   fs.renameSync(tmp, beaconAbs);
+}
+
+// ---- beats dir + append-only metrics series (parallel to the beat tier; owned solely by this path) ----
+// Same idiom as ledger-beat.mjs/ledger-table.mjs: honor LEDGER_BEATS_DIR, else /tmp/claude/ledger/<repo>.
+function beatsDir() {
+  if (process.env.LEDGER_BEATS_DIR) return process.env.LEDGER_BEATS_DIR;
+  const top = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" });
+  const repo = path.basename(((top.stdout || "").trim()) || process.cwd());
+  const root = process.platform === "win32" ? path.join(os.tmpdir(), "claude") : "/tmp/claude";
+  return path.join(root, "ledger", repo);
+}
+// The series file for a given id: <beats_dir>/<id>.metrics.jsonl (NOT <id>.jsonl — that's the beat tier).
+function seriesFile(id) { return path.join(beatsDir(), `${id}.metrics.jsonl`); }
+
+// Append ONE JSON object as a \n-terminated line. Append mode (O_APPEND) keeps it atomic-ish for the
+// small single-line writes we do. Creates the dir/file if missing. Never throws — failures go to stderr.
+function appendSeries(id, row) {
+  try {
+    const dir = beatsDir();
+    fs.mkdirSync(dir, { recursive: true });
+    fs.appendFileSync(seriesFile(id), JSON.stringify(row) + "\n");
+    return true;
+  } catch (e) {
+    console.error(`panel-metrics: could not append series line for id='${id}': ${e && e.message ? e.message : e}`);
+    return false;
+  }
+}
+// Read the series as an array of objects (oldest→newest). Missing/unreadable file → []. Skips blank or
+// unparseable lines defensively (never throws), filters to ts >= since, then trims to the last <limit>.
+function readSeries(id, { since, limit } = {}) {
+  let text;
+  try { text = fs.readFileSync(seriesFile(id), "utf8"); } catch { return []; }
+  let rows = [];
+  for (const line of text.split("\n")) {
+    const s = line.trim();
+    if (!s) continue;
+    try { rows.push(JSON.parse(s)); } catch { /* skip a partial/corrupt line */ }
+  }
+  if (since) rows = rows.filter((r) => r && typeof r.ts === "string" && r.ts >= since);
+  if (limit != null && Number.isFinite(limit) && limit >= 0) rows = rows.slice(-limit);
+  return rows;
 }
 
 // ---- Ledger discovery (copied from ledger-table.mjs — keep the idiom identical) ----
@@ -146,6 +207,19 @@ if (opt.mode === "get") {
   process.exit(0);
 }
 
+// ---- --series (read the append-only time series) ----
+if (opt.mode === "series") {
+  if (!agentId) die("--series needs an id — pass --id <id> or set AGENT_ID", 2);
+  let limit;
+  if (opt.limit !== undefined) {
+    limit = Number(opt.limit);
+    if (!Number.isFinite(limit) || limit < 0) die(`--limit must be a non-negative number (got '${opt.limit}')`, 2);
+  }
+  const rows = readSeries(agentId, { since: opt.since, limit });  // tolerates a missing file → []
+  console.log(JSON.stringify(rows, null, 2));
+  process.exit(0);
+}
+
 // ---- --report ----
 {
   const num = (v, name) => {
@@ -169,11 +243,26 @@ if (opt.mode === "get") {
     estimated = est.estimated;
   }
 
-  const metrics = { context_fill: contextFill, reported_at: nowISO() };
+  const ts = opt.ts !== undefined ? opt.ts : nowISO();
+
+  const metrics = { context_fill: contextFill, reported_at: ts };
   if (tokensUsed !== undefined) metrics.tokens_used = tokensUsed;
   if (tokensRemaining !== undefined) metrics.tokens_remaining = tokensRemaining;
   if (opt.compactionWindow !== undefined) metrics.compaction_window = opt.compactionWindow;
   if (estimated) metrics.estimated = true;       // omit when an explicit --fill was given
+
+  // ADDITIVE: append one line to the per-agent time series <beats_dir>/<id>.metrics.jsonl. This is
+  // independent of the beacon-mirror write below — it gives the dashboard a context_fill sparkline.
+  // Keyed by id, so it needs one; if there's no id we skip it (note on stderr) and still write the beacon.
+  if (agentId) {
+    const row = { ts, context_fill: contextFill };
+    if (tokensUsed !== undefined) row.tokens_used = tokensUsed;
+    if (tokensRemaining !== undefined) row.tokens_remaining = tokensRemaining;
+    if (appendSeries(agentId, row))
+      console.error(`panel-metrics: appended series line to ${seriesFile(agentId)} (ts=${ts} context_fill=${contextFill})`);
+  } else {
+    console.error("panel-metrics: no id (set AGENT_ID/--id) — skipped the <id>.metrics.jsonl series append; beacon mirror unaffected");
+  }
 
   // Path 1 (preferred): merge into the local beacon mirror; the existing --beacon fold publishes it.
   if (fs.existsSync(beaconAbs)) {
