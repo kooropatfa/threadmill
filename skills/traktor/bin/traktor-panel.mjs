@@ -36,6 +36,7 @@
 //     GET  /api/plan                  plan + decisions + confer verdict from .ledger/planning
 //     GET  /api/agent/beats?repo=&id=&since=&limit=  per-agent context_fill metrics series
 //     POST /api/compact               wraps ledger-write.mjs --send <id> --topic compact (body {id,repo?})
+//     POST /api/runs/archive          delete a dead run's /tmp beats dir (body {repo} | {repos:[…]})
 //
 //   Env: LEDGER_BEATS_DIR (override the scan to a single run's beats).
 
@@ -309,8 +310,51 @@ function serveStatic(req, res, pathname) {
 // ================================================================================================
 // /api/ledger — multi-run snapshot. For each discovered run, shell out to ledger-table.mjs --json
 // with LEDGER_BEATS_DIR pinned to that run's beats dir (and cwd at the repo when known so git/
-// .ledger discovery works). Returns [{repo, run, rows[]}]; empty array when no runs.
+// .ledger discovery works). Returns [{repo, run, rows[], …active-vs-archive fields}].
+//
+// Alongside the original {repo, run, rows} we add the fields the dashboard uses to split runs into
+// "active" (shown by default) vs "archive" (collapsed):
+//   stale                 — true when the run looks dead: it has NO live/working agent (no GREEN
+//                           dot, no working status) AND its freshest beat is older than the run's
+//                           own T_traktor_dead threshold (else DEFAULT_STALE_MS). A run with zero
+//                           rows counts as stale.
+//   freshest_beat_age_ms  — MIN beat_age_ms across the run's rows (the most-recently-active agent),
+//                           or null when no row carries a numeric beat_age_ms.
+//   agent_count           — number of rows.
+//   live_count            — rows whose dot is GREEN.
+//   dead_count            — rows whose dot is RED.
+// Everything is null-tolerant (rows may lack dot / status / beat_age_ms).
 // ================================================================================================
+const DEFAULT_STALE_MS = 30 * 60 * 1000; // 30 min — fallback when the run reports no T_traktor_dead.
+
+// Compute the active-vs-archive summary for one run's rows + thresholds. Pure + null-tolerant so it
+// is trivially testable and never throws on a malformed table.
+function runStaleSummary(rows, thresholds) {
+  const list = Array.isArray(rows) ? rows : [];
+  const agent_count = list.length;
+  let live_count = 0, dead_count = 0;
+  let freshest_beat_age_ms = null;
+  let hasLive = false;
+  for (const row of list) {
+    if (!row || typeof row !== "object") continue;
+    const dot = typeof row.dot === "string" ? row.dot.toUpperCase() : null;
+    if (dot === "GREEN") live_count++;
+    else if (dot === "RED") dead_count++;
+    const status = typeof row.status === "string" ? row.status.toLowerCase() : "";
+    // A run is "alive" if any agent is GREEN, or is in a non-idle working-ish state.
+    if (dot === "GREEN" || /work|run|active|build|busy/.test(status)) hasLive = true;
+    const age = typeof row.beat_age_ms === "number" && Number.isFinite(row.beat_age_ms) ? row.beat_age_ms : null;
+    if (age != null && (freshest_beat_age_ms === null || age < freshest_beat_age_ms)) freshest_beat_age_ms = age;
+  }
+  const deadMs = (thresholds && typeof thresholds.T_traktor_dead === "number" && thresholds.T_traktor_dead > 0)
+    ? thresholds.T_traktor_dead
+    : DEFAULT_STALE_MS;
+  // Stale = no live/working agent AND (no rows, or the freshest beat is older than the dead threshold).
+  const beatsOld = freshest_beat_age_ms === null || freshest_beat_age_ms > deadMs;
+  const stale = !hasLive && beatsOld;
+  return { stale, freshest_beat_age_ms, agent_count, live_count, dead_count };
+}
+
 function apiLedger(res) {
   const out = [];
   for (const run of discoverRuns()) {
@@ -318,10 +362,14 @@ function apiLedger(res) {
     const r = runBin("ledger-table", ["--json"], { cwd, env: { LEDGER_BEATS_DIR: run.beats_dir } });
     let parsed = null;
     if (r.ok) { try { parsed = JSON.parse(r.stdout); } catch { parsed = null; } }
+    const rows = parsed && Array.isArray(parsed.rows) ? parsed.rows : [];
+    const thresholds = parsed ? parsed.thresholds : null;
+    const summary = runStaleSummary(rows, thresholds);
     out.push({
       repo: run.repo,
       run: parsed ? { header: parsed.header, generated: parsed.generated, beats_dir: parsed.beats_dir, thresholds: parsed.thresholds } : { header: null, beats_dir: run.beats_dir },
-      rows: parsed && Array.isArray(parsed.rows) ? parsed.rows : [],
+      rows,
+      ...summary,
     });
   }
   sendJSON(res, 200, out);
@@ -532,6 +580,107 @@ async function apiCompact(req, res) {
 }
 
 // ================================================================================================
+// /api/runs/archive — archive (clear) a dead run by DELETING its ephemeral /tmp beats directory
+// (<beats_dir> == /tmp/claude/ledger/<slug>/). Body {repo:<slug>} or {repos:[<slug>,…]} for batch.
+// Returns {archived:[{repo, freed_bytes}], errors:[{repo, error}]}.
+//
+// This is the ONE genuinely destructive op in the whole server — it removes a directory tree — so it
+// is guarded by TWO independent layers before any fs op runs:
+//   1. SLUG SANITIZE  — the slug is a single path component; reject anything with / \ or .. (the same
+//      ID_TRAVERSAL guard the other id-bearing routes use). 400 on an invalid slug.
+//   2. UNDER-BEATS-ROOT — resolve the run's beats_dir and require it to live strictly UNDER
+//      beatsRoot() (/tmp/claude/ledger). A dir resolving outside the root is refused, never deleted.
+// We delete ONLY the /tmp beats tier (the ephemeral beat files). We NEVER touch the repo's .ledger/
+// git dir — that is durable git state. A best-effort archival line is appended to
+// <ledger_path>/archived-runs.jsonl when that ledger dir exists + is writable (a log-write failure
+// never fails the request). A missing/already-gone beats dir is reported in `errors`, never a 500.
+// ================================================================================================
+
+// Best-effort recursive sum of file sizes under a dir (the bytes we'll free). Never throws.
+function dirSizeBytes(dir) {
+  let total = 0;
+  let entries;
+  try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return 0; }
+  for (const e of entries) {
+    const abs = path.join(dir, e.name);
+    try {
+      if (e.isDirectory()) total += dirSizeBytes(abs);
+      else { const st = fs.statSync(abs); total += st.size; }
+    } catch { /* unreadable entry — skip */ }
+  }
+  return total;
+}
+
+// Archive a single slug. Returns {repo, freed_bytes} on success, or {repo, error, status?} on
+// failure (status carries an HTTP code for the single-slug path; batch ignores it).
+function archiveOneRun(slug) {
+  if (typeof slug !== "string" || !slug || ID_TRAVERSAL.test(slug)) {
+    return { repo: slug ?? null, error: "invalid slug", status: 400 };
+  }
+  // LAYER 2: resolve the run, then prove its beats_dir is strictly under the beats root before any
+  // delete. We don't trust pickRun's path blindly — recompute the canonical root + child and check.
+  const run = pickRun(slug);
+  const beatsDir = run ? run.beats_dir : path.join(beatsRoot(), slug);
+  const root = path.resolve(beatsRoot());
+  const resolved = path.resolve(beatsDir);
+  const rootPrefix = root.endsWith(path.sep) ? root : root + path.sep;
+  if (resolved !== root && !resolved.startsWith(rootPrefix)) {
+    return { repo: slug, error: "beats dir escapes beats root — refusing to delete", status: 400 };
+  }
+  if (resolved === root) {
+    return { repo: slug, error: "refusing to delete the beats root itself", status: 400 };
+  }
+  // Missing dir → treat as already-archived; report as an error entry, never throw.
+  let existed = false;
+  try { existed = fs.existsSync(resolved); } catch { existed = false; }
+  if (!existed) return { repo: slug, error: "beats dir not found (already archived?)" };
+
+  const freed = dirSizeBytes(resolved);
+  try {
+    fs.rmSync(resolved, { recursive: true, force: true });
+  } catch (e) {
+    return { repo: slug, error: `delete failed: ${String(e && e.message || e)}`, status: 500 };
+  }
+  // Best-effort archival log into the DURABLE .ledger (never the thing we just deleted). Failures
+  // here must not fail the request — the archive itself already succeeded.
+  if (run && run.ledger_path) {
+    try {
+      const line = JSON.stringify({ ts: nowISO(), event: "run-archived", repo: slug, freed_bytes: freed, beats_dir: resolved }) + "\n";
+      fs.appendFileSync(path.join(run.ledger_path, "archived-runs.jsonl"), line);
+    } catch { /* log-only — swallow */ }
+  }
+  return { repo: slug, freed_bytes: freed };
+}
+
+async function apiRunsArchive(req, res) {
+  const body = parseJSONBody(await readBody(req));
+  if (!body || typeof body !== "object") return sendJSON(res, 400, { error: "invalid JSON body" });
+  // Accept {repo} (single) or {repos:[…]} (batch). Normalize to a list.
+  let slugs = [];
+  if (Array.isArray(body.repos)) slugs = body.repos;
+  else if (body.repo != null) slugs = [body.repo];
+  if (!slugs.length) return sendJSON(res, 400, { error: "body needs {repo} or {repos:[…]}" });
+
+  // Single-slug shape: if the lone slug is structurally invalid, fail the whole request with 400
+  // (the destructive route should be loud about a bad target rather than silently 200-ing).
+  if (slugs.length === 1) {
+    const r = archiveOneRun(slugs[0]);
+    if (r.error && r.status === 400) return sendJSON(res, 400, { error: r.error, repo: r.repo, archived: [], errors: [{ repo: r.repo, error: r.error }] });
+    if (r.error) return sendJSON(res, 200, { archived: [], errors: [{ repo: r.repo, error: r.error }] });
+    return sendJSON(res, 200, { archived: [{ repo: r.repo, freed_bytes: r.freed_bytes }], errors: [] });
+  }
+
+  // Batch: process each independently; structurally-bad slugs land in `errors`, not a global 400.
+  const archived = [], errors = [];
+  for (const slug of slugs) {
+    const r = archiveOneRun(slug);
+    if (r.error) errors.push({ repo: r.repo, error: r.error });
+    else archived.push({ repo: r.repo, freed_bytes: r.freed_bytes });
+  }
+  sendJSON(res, 200, { archived, errors });
+}
+
+// ================================================================================================
 // /api/plan — read plan + decisions from the relevant run's .ledger/planning/ (milestones/*.md,
 // decisions/*.md) and any confer verdict from .ledger/confer/. Returns
 // {milestones:[...], decisions:[...], confer:{verdict?, confer_id?}}.
@@ -732,6 +881,7 @@ async function handle(req, res) {
     if (p === "/api/plan" && method === "GET") return apiPlan(res, q);
     if (p === "/api/agent/beats" && method === "GET") return apiAgentBeats(res, q);
     if (p === "/api/compact" && method === "POST") return apiCompact(req, res);
+    if (p === "/api/runs/archive" && method === "POST") return apiRunsArchive(req, res);
     if (p.startsWith("/api/")) return notFound(res, p);
 
     // ---- static ----
