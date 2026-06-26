@@ -337,7 +337,7 @@
     // ---- layout ----
     var picker = el("select", { class: "select", "aria-label": "Choose a confer to watch" });
     var refreshBtn = el("button", { class: "btn ghost", title: "Re-scan active confers", text: "↻" });
-    var transcriptBtn = el("button", { class: "btn", text: "pokaż pełny transcript", disabled: "" });
+    var transcriptBtn = el("button", { class: "btn", text: "Show full transcript", disabled: "" });
 
     var pickerRow = el("div", { class: "cc-pickrow" }, [
       el("span", { class: "cc-eyebrow" }, [
@@ -389,8 +389,8 @@
 
     // ---- speaker-change → participant-joined marker ----
     // A turn whose `from` differs from the prior turn AND is a role NOT seen before in this confer
-    // means a new model JOINED the discussion. We render a visible, animated join divider once, in
-    // Polish, keyed to that model's own accent so the event lights up in its colour.
+    // means a new model JOINED the discussion. We render a visible, animated join divider once,
+    // keyed to that model's own accent so the event lights up in its colour.
     function maybeJoinMarker(from, nextRole) {
       var r = roleName(from);
       if (!r || isJudge(from)) return; // the judge never "joins"
@@ -401,7 +401,7 @@
       // (or the second-or-later distinct speaker — the very first speaker is the opener, not a "join").
       if (brandNew && (changed || state.lastFrom !== null)) {
         var pair = accentFor(state, from);
-        var label = r + " dołączył do dyskusji" + (isMain(from) ? "" : " → review");
+        var label = r + " joined the discussion" + (isMain(from) ? "" : " → review");
         var join = el("div", { class: "cc-join", role: "status" }, [
           el("span", { class: "cc-jline", "aria-hidden": "true" }),
           el("span", { class: "cc-jtag" }, [
@@ -512,9 +512,9 @@
           // The confer exists and is open, but no model has spoken yet. This is NOT a failure — there
           // simply is no discussion to show. Say so honestly and point at how a discussion gets going.
           showStreamMessage(
-            "Confer otwarty — ale jeszcze cicho",
-            "Ten confer został otwarty, ale żaden model jeszcze nie zabrał głosu — dyskusja pojawi się " +
-              "tu na żywo, gdy modele zaczną wymieniać tury (uruchom /traktor-confer).",
+            "Confer open — but still quiet",
+            "This confer is open, but no model has spoken yet — the discussion will appear here live " +
+              "as the models start exchanging turns (run /traktor-confer).",
             [el("span", { class: "pill", text: "/traktor-confer --subject <plan> --with codex" })]
           );
         }
@@ -524,9 +524,9 @@
         // the confer is open but silent, so teach rather than just "waiting".
         if (state.emptyStream) {
           showStreamMessage(
-            "Confer otwarty — ale jeszcze cicho",
-            "Ten confer został otwarty, ale żaden model jeszcze nie zabrał głosu — dyskusja pojawi się " +
-              "tu na żywo, gdy modele zaczną wymieniać tury (uruchom /traktor-confer).",
+            "Confer open — but still quiet",
+            "This confer is open, but no model has spoken yet — the discussion will appear here live " +
+              "as the models start exchanging turns (run /traktor-confer).",
             [el("span", { class: "pill", text: "/traktor-confer --subject <plan> --with codex" })]
           );
         }
@@ -589,11 +589,11 @@
           // No confers anywhere — teach what this tab is and exactly how to start one. A confer is a
           // cross-model design review (the main model ↔ codex/gemini); none is running right now.
           showStreamMessage(
-            "Nie ma żadnego confer-u do oglądania",
-            "Ta zakładka pokazuje cross-model design review — główny model (Claude) dyskutuje plan " +
-              "z zaproszonymi modelami (codex, gemini). Teraz żaden taki review nie jest uruchomiony. " +
-              "Żeby go zacząć, odpal skill traktor-confer, np.:",
-            howToStartNodes("Gdy ruszy, tury pojawią się tutaj na żywo — bąbelki, dołączenia modeli i werdykt sędziego.")
+            "No confer to watch",
+            "This tab shows a cross-model design review — the main model (Claude) discusses a plan " +
+              "with invited review models (codex, gemini). No such review is running right now. " +
+              "To start one, run the traktor-confer skill, e.g.:",
+            howToStartNodes("Once it starts, turns will appear here live — bubbles, model joins, and the judge verdict.")
           );
         }
         else if (!state.selectedId) selectConfer(null);
@@ -608,27 +608,27 @@
     var transcriptOpen = false;
     transcriptBtn.addEventListener("click", function () {
       if (!state.selectedId) return;
-      if (transcriptOpen) { clear(transcriptHost); transcriptOpen = false; transcriptBtn.textContent = "pokaż pełny transcript"; return; }
-      transcriptBtn.textContent = "ładowanie…";
+      if (transcriptOpen) { clear(transcriptHost); transcriptOpen = false; transcriptBtn.textContent = "Show full transcript"; return; }
+      transcriptBtn.textContent = "Loading…";
       var reqId = state.selectedId;
       panel.fetchJSON("/api/confer/transcript?id=" + encodeURIComponent(reqId)).then(function (md) {
-        if (state.selectedId !== reqId) { transcriptBtn.textContent = "pokaż pełny transcript"; return; }
+        if (state.selectedId !== reqId) { transcriptBtn.textContent = "Show full transcript"; return; }
         var text = typeof md === "string" ? md : (md && md.raw ? md.raw : "");
         clear(transcriptHost);
         var box = el("section", { class: "panel2", style: "margin:0 0 12px" }, [
           el("div", { class: "cc-tx-head" }, [
             el("span", { class: "field-label", style: "margin:0", text: "Full transcript · " + reqId }),
-            el("button", { class: "btn ghost", text: "ukryj", onclick: function () { clear(transcriptHost); transcriptOpen = false; transcriptBtn.textContent = "pokaż pełny transcript"; } }),
+            el("button", { class: "btn ghost", text: "Hide", onclick: function () { clear(transcriptHost); transcriptOpen = false; transcriptBtn.textContent = "Show full transcript"; } }),
           ]),
           el("pre", { class: "cc-tx", text: text || "(empty transcript)" }),
         ]);
         transcriptHost.appendChild(box);
         transcriptOpen = true;
-        transcriptBtn.textContent = "ukryj transcript";
+        transcriptBtn.textContent = "Hide transcript";
       }, function (err) {
         clear(transcriptHost);
         transcriptHost.appendChild(el("p", { class: "field-hint", style: "color:var(--warn)", text: "Transcript unavailable: " + String(err && err.message || err) }));
-        transcriptBtn.textContent = "pokaż pełny transcript";
+        transcriptBtn.textContent = "Show full transcript";
       });
     });
 

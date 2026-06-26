@@ -12,7 +12,7 @@
 // THREE capabilities, all attaching to the m2 runtime (window.panel.*) and the m1 routes:
 //
 //   1. GOOGLE-DOCS-STYLE PLAN REVIEW.  Render the plan (GET /api/plan → milestones + decisions as
-//      markdown) as readable prose. Select text → a floating "Skomentuj zaznaczone" glass chip
+//      markdown) as readable prose. Select text → a floating "Comment on selection" glass chip
 //      appears by the selection → write a comment → it saves to disk (POST /api/comments, durable —
 //      survives a server restart). Comments live as RIGHT-MARGIN cards aligned to their anchors,
 //      tied to their highlight by an SVG connector line.
@@ -33,8 +33,8 @@
 //      a topic + a message → POST /api/messages/send {to, topic, message}. Shows an ack.
 //
 //   3. PLAN-GATE + POST-AI-REVIEW STATUS.  Render the confer verdict (confer.verdict) + a deep-link
-//      "zobacz dyskusję" → window.panel.showTab('confer') (m7 renders the discussion). Render the
-//      "PLAN-READY-FOR-REVIEW / teraz Twoja kolej" signal. NEVER blocks execution — render +
+//      "See discussion" → window.panel.showTab('confer') (m7 renders the discussion). Render the
+//      "PLAN-READY-FOR-REVIEW / your turn now" signal. NEVER blocks execution — render +
 //      collect + signal only.
 //
 // I own EXACTLY this one served file. I add no CSS file (I reuse m2's class vocabulary + palette
@@ -53,7 +53,7 @@
 
   // Status lifecycle order (the card cycles through these).
   var STATUSES = ["open", "addressed", "resolved", "wontfix"];
-  var STATUS_LABEL = { open: "otwarty", addressed: "podjęty", resolved: "rozwiązany", wontfix: "odrzucony" };
+  var STATUS_LABEL = { open: "open", addressed: "addressed", resolved: "resolved", wontfix: "won't fix" };
 
   // ---------------------------------------------------------------------------------------------
   // tiny DOM helpers
@@ -199,7 +199,7 @@
     connectorSvg: null,// the SVG layer drawing highlight↔card connector lines
     rootEl: null,      // the whole tab root (.review)
     reviewEl: null,    // the doc+rail grid (positioning context for connectors)
-    selectionCTA: null,// the floating "Skomentuj zaznaczone" glass chip
+    selectionCTA: null,// the floating "Comment on selection" glass chip
     pending: null,     // a captured selection awaiting a comment body
     connectorRAF: 0,   // pending requestAnimationFrame id for connector redraws
   };
@@ -397,8 +397,8 @@
 
     // 2) the review surface: prose document + right-margin rail (two columns) + a connector layer.
     var review = el("div", { class: "cm-review panel" });
-    var docCol = el("article", { class: "cm-doc", id: "cm-doc", "aria-label": "Plan do recenzji" });
-    var rail = el("aside", { class: "cm-rail", id: "cm-rail", "aria-label": "Komentarze" });
+    var docCol = el("article", { class: "cm-doc", id: "cm-doc", "aria-label": "Plan under review" });
+    var rail = el("aside", { class: "cm-rail", id: "cm-rail", "aria-label": "Comments" });
     // the SVG layer that draws connector lines from each highlight to its margin card. It sits
     // behind the cards but above the prose; pointer-events:none so it never eats clicks.
     var connectors = svgEl("svg", { class: "cm-connectors", "aria-hidden": "true" });
@@ -454,7 +454,7 @@
       .then(function () { paintComments(); })
       .catch(function (err) {
         if (state.docEl) {
-          state.docEl.innerHTML = '<p class="muted">Nie udało się wczytać planu: ' + esc(err && err.message || err) + "</p>";
+          state.docEl.innerHTML = '<p class="muted">Could not load the plan: ' + esc(err && err.message || err) + "</p>";
         }
       });
   }
@@ -470,8 +470,8 @@
 
     parts.push('<header class="cm-doc-head">' +
       '<span class="cm-doc-kicker">Plan run' + (plan.repo ? " · " + esc(plan.repo) : "") + "</span>" +
-      '<h1 class="cm-title">Recenzja planu</h1>' +
-      '<p class="cm-doc-sub">Recenzja ludzka — po AI-review. Zaznacz dowolny fragment, aby zostawić komentarz na marginesie.</p></header>');
+      '<h1 class="cm-title">Plan review</h1>' +
+      '<p class="cm-doc-sub">Human review — after the AI review. Select any passage to leave a margin comment.</p></header>');
 
     if (milestones.length) {
       parts.push('<section class="cm-group"><h2 class="md-h cm-grouphead" id="grp--milestones" data-anchor-key="grp--milestones">Milestones</h2></section>');
@@ -492,7 +492,7 @@
       });
     }
     if (!milestones.length && !decisions.length) {
-      parts.push('<p class="muted cm-empty-doc">Brak dokumentów planu w .ledger/planning/ (milestones/decisions). Tab jest gotowy — pojawią się tu, gdy planista je doda.</p>');
+      parts.push('<p class="muted cm-empty-doc">No plan documents in .ledger/planning/ (milestones/decisions). The tab is ready — they will appear here once the planner adds them.</p>');
     }
     state.docEl.innerHTML = parts.join("\n");
   }
@@ -511,7 +511,7 @@
 
     var comments = state.comments.slice().sort(sortByDocPosition);
     var header = el("div", { class: "cm-rail-head" }, [
-      el("span", { class: "cm-rail-title", text: "Komentarze" }),
+      el("span", { class: "cm-rail-title", text: "Comments" }),
       el("span", { class: "badge cm-rail-count", text: String(comments.length) }),
     ]);
     state.railEl.appendChild(header);
@@ -519,7 +519,7 @@
     if (!comments.length) {
       state.railEl.appendChild(el("div", { class: "cm-rail-empty node" }, [
         el("span", { class: "cm-rail-empty-mark", "aria-hidden": "true", text: "“ ”" }),
-        el("p", { class: "muted", text: "Zaznacz tekst w planie po lewej, aby dodać pierwszy komentarz." }),
+        el("p", { class: "muted", text: "Select text in the plan on the left to add the first comment." }),
       ]));
     }
 
@@ -658,7 +658,7 @@
     if (detached) {
       card.appendChild(el("p", { class: "cm-detached-note" }, [
         el("span", { class: "cm-detached-ico", "aria-hidden": "true", text: "⚓" }),
-        "odłączony — nie odnaleziono cytatu w planie (tekst mógł się zmienić).",
+        "detached — the quote was not found in the plan (the text may have changed).",
       ]));
     }
     card.appendChild(el("p", { class: "cm-body", text: c.body || "" }));
@@ -667,7 +667,7 @@
     // status cycle button
     var next = STATUSES[(STATUSES.indexOf(status) + 1) % STATUSES.length];
     foot.appendChild(el("button", {
-      class: "btn ghost cm-mini", title: "Zmień status",
+      class: "btn ghost cm-mini", title: "Change status",
       onclick: function () { cycleStatus(c, next); },
       text: "→ " + (STATUS_LABEL[next] || next),
     }));
@@ -682,11 +682,11 @@
       var idx = state.comments.findIndex(function (x) { return x.id === c.id; });
       if (idx >= 0) state.comments[idx] = saved;
       paintComments();
-    }).catch(function (err) { flash("Nie zapisano statusu: " + (err.message || err), true); });
+    }).catch(function (err) { flash("Status not saved: " + (err.message || err), true); });
   }
 
   // ---------------------------------------------------------------------------------------------
-  // the floating "Skomentuj zaznaczone" glass chip + selection wiring
+  // the floating "Comment on selection" glass chip + selection wiring
   // ---------------------------------------------------------------------------------------------
   function ensureSelectionCTA() {
     if (state.selectionCTA) return;
@@ -695,7 +695,7 @@
       onclick: openComposerForSelection,
     }, [
       el("span", { class: "cm-sel-ico", "aria-hidden": "true", text: "✎" }),
-      el("span", { text: "Skomentuj zaznaczone" }),
+      el("span", { text: "Comment on selection" }),
     ]);
     cta.style.display = "none";
     document.body.appendChild(cta);
@@ -758,19 +758,19 @@
     var pop = el("div", { class: "cm-pop panel", id: "cm-new-pop" });
     pop.appendChild(el("div", { class: "cm-pop-head" }, [
       el("span", { class: "cm-pop-ico", "aria-hidden": "true", text: "✎" }),
-      el("span", { class: "cm-pop-title", text: "Nowy komentarz" }),
+      el("span", { class: "cm-pop-title", text: "New comment" }),
     ]));
     pop.appendChild(el("blockquote", { class: "cm-pop-quote", text: pending.quote.slice(0, 180) + (pending.quote.length > 180 ? "…" : "") }));
-    var anchorNote = pending.anchor_key ? "§ " + pending.anchor_key.replace(/^.*?--/, "") : "dokument (brak nagłówka powyżej)";
+    var anchorNote = pending.anchor_key ? "§ " + pending.anchor_key.replace(/^.*?--/, "") : "document (no heading above)";
     pop.appendChild(el("p", { class: "cm-pop-anchor" }, [
-      el("span", { class: "cm-pop-anchor-lbl", text: "kotwica" }),
+      el("span", { class: "cm-pop-anchor-lbl", text: "anchor" }),
       el("span", { class: "pill", text: anchorNote }),
     ]));
-    var ta = el("textarea", { class: "text cm-pop-ta", placeholder: "Twój komentarz…", rows: "3" });
+    var ta = el("textarea", { class: "text cm-pop-ta", placeholder: "Your comment…", rows: "3" });
     pop.appendChild(ta);
     var row = el("div", { class: "cm-pop-row" }, [
-      el("button", { class: "btn primary", text: "Zapisz komentarz", onclick: function () { saveNewComment(pending, ta.value); pop.remove(); } }),
-      el("button", { class: "btn ghost", text: "Anuluj", onclick: function () { pop.remove(); } }),
+      el("button", { class: "btn primary", text: "Save comment", onclick: function () { saveNewComment(pending, ta.value); pop.remove(); } }),
+      el("button", { class: "btn ghost", text: "Cancel", onclick: function () { pop.remove(); } }),
     ]);
     pop.appendChild(row);
     document.body.appendChild(pop);
@@ -796,7 +796,7 @@
 
   function saveNewComment(pending, body) {
     body = (body || "").trim();
-    if (!body) { flash("Komentarz jest pusty.", true); return; }
+    if (!body) { flash("The comment is empty.", true); return; }
     var comment = {
       plan: PLAN_ID,
       body: body,
@@ -811,8 +811,8 @@
       // adopt the server's canonical object (with id + timestamps) and repaint
       state.comments.push(saved);
       paintComments();
-      flash("Komentarz zapisany (trwale na dysku).");
-    }).catch(function (err) { flash("Nie zapisano komentarza: " + (err.message || err), true); });
+      flash("Comment saved (durably on disk).");
+    }).catch(function (err) { flash("Comment not saved: " + (err.message || err), true); });
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -834,44 +834,44 @@
     // the readiness signal — non-blocking, draws the eye via .banner-attention (warn/traktor, never red)
     var banner = el("div", { class: "banner-attention cm-banner" });
     banner.appendChild(el("span", { class: "cm-banner-glyph", "aria-hidden": "true", text: "◇" }));
-    banner.appendChild(el("span", { html: "<b>PLAN-READY-FOR-REVIEW</b> — plan jest po AI-review. Teraz Twoja kolej: przejrzyj i komentuj." }));
+    banner.appendChild(el("span", { html: "<b>PLAN-READY-FOR-REVIEW</b> — the plan is past AI review. Your turn now: review and comment." }));
     wrap.appendChild(banner);
 
     // post-AI-review status console: verdict + deep-link to the confer discussion (m7)
     var status = el("div", { class: "panel2 cm-status-row" });
     var left = el("div", { class: "cm-status-left" });
-    left.appendChild(el("span", { class: "cm-status-lbl", text: "Po AI-review" }));
+    left.appendChild(el("span", { class: "cm-status-lbl", text: "After AI review" }));
     if (verdict) {
       var v = slugify(verdict);
       left.appendChild(el("span", { class: "cm-verdict cm-verdict-" + v }, [
         el("span", { class: "cm-verdict-dot", "aria-hidden": "true" }),
-        el("span", { class: "cm-verdict-lbl", text: "werdykt" }),
+        el("span", { class: "cm-verdict-lbl", text: "verdict" }),
         el("span", { class: "cm-verdict-val", text: verdict }),
       ]));
     } else {
-      left.appendChild(el("span", { class: "muted cm-verdict-none", text: "brak zapisanego werdyktu (jeszcze nie skonferowano)" }));
+      left.appendChild(el("span", { class: "muted cm-verdict-none", text: "no verdict recorded yet (not conferred yet)" }));
     }
     if (conferId) left.appendChild(el("span", { class: "pill cm-confer-id", text: conferId }));
     status.appendChild(left);
 
     var link = el("button", {
-      class: "btn cm-confer-link", title: "Otwórz dyskusję w zakładce Confer",
+      class: "btn cm-confer-link", title: "Open the discussion in the Confer tab",
       onclick: function () { if (window.panel && window.panel.showTab) window.panel.showTab("confer"); },
     }, [
-      el("span", { text: "zobacz dyskusję" }),
+      el("span", { text: "See discussion" }),
       el("span", { class: "cm-confer-arrow", "aria-hidden": "true", text: "→" }),
     ]);
     status.appendChild(link);
     wrap.appendChild(status);
 
     // the FIRST-CLASS approval gate — the decision that leads to execution. Visually distinct from
-    // the generic "Wyślij wiadomość" composer below: a strong primary mission-control action, or, if
-    // the plan is already decided, a persistent "✓ zatwierdzony <when>" state that survives reloads.
+    // the generic "Send a message" composer below: a strong primary mission-control action, or, if
+    // the plan is already decided, a persistent "✓ approved <when>" state that survives reloads.
     wrap.appendChild(buildApprovalGate());
   }
 
   // ---------------------------------------------------------------------------------------------
-  // the plan-approval gate — "Zatwierdź plan i wykonaj". A consequential, durable decision: a
+  // the plan-approval gate — "Approve plan and execute". A consequential, durable decision: a
   // primary accent action (NOT buried in the message composer). On click → a two-step confirm with
   // an optional note → POST /api/plan/approve {repo, decision:"approve", note} → show the server's
   // honest `next` text. Reflects state.plan.approval on load/reload so an already-approved plan shows
@@ -892,11 +892,11 @@
         el("span", { class: "cm-approve-state-ico", "aria-hidden": "true", text: icon }),
         el("div", { class: "cm-approve-state-text" }, [
           el("span", { class: "cm-approve-state-title", text: approval.decision === "approve"
-            ? "Plan zatwierdzony" + (when ? " — " + when : "")
-            : "Plan odrzucony" + (when ? " — " + when : "") }),
+            ? "Plan approved" + (when ? " — " + when : "")
+            : "Plan rejected" + (when ? " — " + when : "") }),
           el("span", { class: "cm-approve-state-sub muted", text: approval.decision === "approve"
-            ? "Czeka na Traktora do wykonania — sygnał zapisany trwale (.ledger/planning/approvals/) + wątek do Traktora."
-            : "Wykonanie się nie rozpocznie. Zapisane trwale." }),
+            ? "Waiting for the Traktor to execute — the signal is saved durably (.ledger/planning/approvals/) plus a thread to the Traktor."
+            : "Execution will not start. Saved durably." }),
         ]),
       ]);
       gate.appendChild(head);
@@ -910,8 +910,8 @@
     var head2 = el("div", { class: "cm-approve-head" }, [
       el("span", { class: "cm-approve-ico", "aria-hidden": "true", text: "▶" }),
       el("div", {}, [
-        el("h2", { class: "cm-approve-title", text: "Zatwierdź plan i wykonaj" }),
-        el("p", { class: "cm-approve-sub muted", text: "Decyzja po recenzji. Zatwierdzenie zapisuje trwały sygnał i powiadamia Traktora — uruchomiony Traktor go wykona (panel sam nie startuje agentów)." }),
+        el("h2", { class: "cm-approve-title", text: "Approve plan and execute" }),
+        el("p", { class: "cm-approve-sub muted", text: "The decision after review. Approving saves a durable signal and notifies the Traktor — a running Traktor will execute it (the panel does not start agents itself)." }),
       ]),
     ]);
     gate.appendChild(head2);
@@ -923,12 +923,12 @@
       onclick: function () { openApproveConfirm("approve", repo); },
     }, [
       el("span", { class: "cm-approve-go-ico", "aria-hidden": "true", text: "✓" }),
-      el("span", { text: "Zatwierdź plan i wykonaj" }),
+      el("span", { text: "Approve plan and execute" }),
     ]);
     var rejectBtn = el("button", {
       class: "btn ghost cm-approve-no",
       onclick: function () { openApproveConfirm("reject", repo); },
-      text: "Odrzuć",
+      text: "Reject",
     });
     row.appendChild(approveBtn);
     row.appendChild(rejectBtn);
@@ -952,20 +952,20 @@
     slot.appendChild(el("p", { class: "cm-approve-confirm-q" }, [
       el("span", { class: "cm-approve-confirm-ico " + (isApprove ? "is-go" : "is-no"), "aria-hidden": "true", text: isApprove ? "✓" : "✕" }),
       el("span", { html: isApprove
-        ? "<b>Zatwierdzić plan do wykonania?</b> Zapiszemy trwały sygnał i powiadomimy Traktora."
-        : "<b>Odrzucić plan?</b> Wykonanie się nie rozpocznie." }),
+        ? "<b>Approve the plan for execution?</b> We'll save a durable signal and notify the Traktor."
+        : "<b>Reject the plan?</b> Execution will not start." }),
     ]));
-    var note = el("input", { class: "text cm-approve-note", placeholder: isApprove ? "krótka notatka dla Traktora (opcjonalnie)…" : "powód odrzucenia (opcjonalnie)…" });
+    var note = el("input", { class: "text cm-approve-note", placeholder: isApprove ? "short note for the Traktor (optional)…" : "reason for rejection (optional)…" });
     slot.appendChild(el("label", { class: "field cm-approve-note-field" }, [
-      el("span", { class: "field-label", text: "Notatka" }), note,
+      el("span", { class: "field-label", text: "Note" }), note,
     ]));
     var confirm = el("button", {
       class: "btn " + (isApprove ? "primary" : "") + " cm-approve-confirm-btn",
-      text: isApprove ? "Tak, zatwierdź i wykonaj" : "Tak, odrzuć",
+      text: isApprove ? "Yes, approve and execute" : "Yes, reject",
       onclick: function () { submitApproval(decision, repo, note.value, this); },
     });
     var cancel = el("button", {
-      class: "btn ghost cm-approve-cancel", text: "Anuluj",
+      class: "btn ghost cm-approve-cancel", text: "Cancel",
       onclick: function () {
         slot.innerHTML = ""; slot.classList.remove("cm-approve-confirm-open");
         if (row) row.style.display = "";
@@ -985,13 +985,13 @@
   function submitApproval(decision, repo, note, btn) {
     var ack = document.getElementById("cm-approve-ack");
     if (btn) { btn.disabled = true; }
-    setAck(ack, "zapisywanie…", false);
+    setAck(ack, "saving…", false);
     var body = { decision: decision, note: (note || "").trim() };
     if (repo) body.repo = repo;
     window.panel.fetchJSON("/api/plan/approve", { method: "POST", body: body })
       .then(function (resp) {
         if (resp && resp.ok) {
-          flash(decision === "approve" ? "Plan zatwierdzony (zapisano trwale)." : "Plan odrzucony (zapisano trwale).");
+          flash(decision === "approve" ? "Plan approved (saved durably)." : "Plan rejected (saved durably).");
           // adopt the durable record optimistically so the persistent state shows immediately…
           state.plan = state.plan || {};
           state.plan.approval = { decision: resp.decision, note: body.note, by: "user", at: resp.at, attention: "PLAN-APPROVED-EXECUTE" };
@@ -1003,12 +1003,12 @@
             .catch(function () {});
         } else {
           if (btn) btn.disabled = false;
-          setAck(ack, "Nie zapisano: " + ((resp && resp.error) || "błąd serwera"), true);
+          setAck(ack, "Not saved: " + ((resp && resp.error) || "server error"), true);
         }
       })
       .catch(function (err) {
         if (btn) btn.disabled = false;
-        setAck(ack, "Nie zapisano: " + (err.message || err), true);
+        setAck(ack, "Not saved: " + (err.message || err), true);
       });
   }
 
@@ -1044,30 +1044,30 @@
     panel.appendChild(el("div", { class: "cm-composer-head" }, [
       el("span", { class: "cm-composer-ico", "aria-hidden": "true", text: "➤" }),
       el("div", {}, [
-        el("h2", { class: "cm-section-title", text: "Wyślij wiadomość" }),
-        el("p", { class: "muted cm-section-sub", text: "Napisz do agenta lub wątku jako Ty (user). Wiadomość zapisuje się jako trwały wątek w Ledgerze." }),
+        el("h2", { class: "cm-section-title", text: "Send a message" }),
+        el("p", { class: "muted cm-section-sub", text: "Write to an agent or a thread as you (user). The message is saved as a durable thread in the Ledger." }),
       ]),
     ]));
 
-    var to = el("input", { class: "text cm-to", placeholder: "do kogo (np. peasant-m6, traktor, broadcast)", list: "cm-to-list" });
+    var to = el("input", { class: "text cm-to", placeholder: "to whom (e.g. peasant-m6, traktor, broadcast)", list: "cm-to-list" });
     var dl = el("datalist", { id: "cm-to-list" }, [
       el("option", { value: "traktor" }), el("option", { value: "broadcast" }),
     ]);
-    var topic = el("input", { class: "text cm-topic", placeholder: "temat (np. review, blocker, question)" });
-    var msg = el("textarea", { class: "text cm-msg", placeholder: "Twoja wiadomość…", rows: "3" });
+    var topic = el("input", { class: "text cm-topic", placeholder: "topic (e.g. review, blocker, question)" });
+    var msg = el("textarea", { class: "text cm-msg", placeholder: "Your message…", rows: "3" });
 
     var send = el("button", {
-      class: "btn primary cm-send", text: "Wyślij",
+      class: "btn primary cm-send", text: "Send",
       onclick: function () { sendMessage(to.value, topic.value, msg.value, function () { msg.value = ""; }); },
     });
     var ack = el("span", { class: "cm-ack muted", id: "cm-msg-ack" });
 
     var grid = el("div", { class: "cm-composer-grid" }, [
-      el("label", { class: "field" }, [el("span", { class: "field-label", text: "Do" }), to, dl]),
-      el("label", { class: "field" }, [el("span", { class: "field-label", text: "Temat" }), topic]),
+      el("label", { class: "field" }, [el("span", { class: "field-label", text: "To" }), to, dl]),
+      el("label", { class: "field" }, [el("span", { class: "field-label", text: "Topic" }), topic]),
     ]);
     panel.appendChild(grid);
-    panel.appendChild(el("label", { class: "field cm-msg-field" }, [el("span", { class: "field-label", text: "Wiadomość" }), msg]));
+    panel.appendChild(el("label", { class: "field cm-msg-field" }, [el("span", { class: "field-label", text: "Message" }), msg]));
     panel.appendChild(el("div", { class: "cm-composer-foot" }, [send, ack]));
     return panel;
   }
@@ -1075,14 +1075,14 @@
   function sendMessage(to, topic, message, onOk) {
     to = (to || "").trim(); topic = (topic || "").trim(); message = (message || "").trim();
     var ack = document.getElementById("cm-msg-ack");
-    if (!to || !topic || !message) { setAck(ack, "Uzupełnij: do / temat / wiadomość.", true); return; }
-    setAck(ack, "wysyłanie…", false);
+    if (!to || !topic || !message) { setAck(ack, "Fill in: to / topic / message.", true); return; }
+    setAck(ack, "sending…", false);
     window.panel.fetchJSON("/api/messages/send", { method: "POST", body: { to: to, topic: topic, message: message } })
       .then(function (resp) {
-        if (resp && resp.ok) { setAck(ack, "✓ wysłano do " + to + " (trwały wątek w Ledgerze)", false); if (onOk) onOk(); }
-        else setAck(ack, "Nie wysłano: " + ((resp && resp.stderr) || "błąd serwera"), true);
+        if (resp && resp.ok) { setAck(ack, "✓ sent to " + to + " (durable thread in the Ledger)", false); if (onOk) onOk(); }
+        else setAck(ack, "Not sent: " + ((resp && resp.stderr) || "server error"), true);
       })
-      .catch(function (err) { setAck(ack, "Nie wysłano: " + (err.message || err), true); });
+      .catch(function (err) { setAck(ack, "Not sent: " + (err.message || err), true); });
   }
   function setAck(node, text, isErr) {
     if (!node) return;

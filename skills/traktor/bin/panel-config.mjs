@@ -291,7 +291,7 @@ const BASIC = new Set([
   "project.database.migrations_serialized", "project.secrets.method",
   "multi_agent.confer.review_plans", "multi_agent.confer.default_cli",
   "multi_agent.confer.default_model", "multi_agent.confer.default_reasoning",
-  "multi_agent.confer.default_mode",
+  "multi_agent.confer.default_mode", "traktor.user_language",
 ]);
 
 function k(path, type, def, help, group, reader, extra = {}) {
@@ -316,6 +316,12 @@ function buildSchema() {
   const knobs = [
     // ── meta ──
     k("schema_version", "number", 1, "Profile schema version (bump on breaking field changes).", "meta", "bin"),
+
+    // ── traktor ──
+    k("traktor.user_language", "enum", "en",
+      "Language the Traktor converses with you in. Work is always done in English (code, commits, Ledger, plans) — this only changes the language the Traktor talks to you in.",
+      "traktor", "agent",
+      { enum: ["en", "pl"] }),
 
     // ── workflow ──
     k("workflow.push", "enum", "auto-after-local-green",
@@ -492,6 +498,11 @@ function buildSchema() {
       "Custom/override foreign-CLI adapters the runbook reads; value {cmd, positional_prompt?, manual_only?, args?[], brief?}.",
       "confer", "agent"),
 
+    // ── panel ──
+    k("panel.discovery_roots", "array", [],
+      "Extra filesystem roots the Control Panel scans for .ledger/ runs (empty = built-in defaults ~/projects + ~/.superset/worktrees).",
+      "panel", "bin"),
+
     // ── quirks ──
     k("quirks", "map", {},
       "Free-form keyed notes: non-obvious gotchas recorded so the next session handles them; value {[key]: string}.",
@@ -555,10 +566,10 @@ function selftest() {
 
   // schema sanity
   const sch = buildSchema();
-  ok(sch.knobs.length >= 50 && sch.knobs.length <= 53, "schema has ~51 knobs (" + sch.knobs.length + ")");
+  ok(sch.knobs.length >= 52 && sch.knobs.length <= 55, "schema has ~53 knobs (" + sch.knobs.length + ")");
   ok(sch.knobs.every((kn) => kn.path && kn.type && "default" in kn && kn.help && kn.group && kn.reader && "basic" in kn),
      "every knob has the required fields");
-  ok(sch.knobs.filter((kn) => kn.basic).length === 17, "exactly 17 basic knobs (" + sch.knobs.filter((kn) => kn.basic).length + ")");
+  ok(sch.knobs.filter((kn) => kn.basic).length === 18, "exactly 18 basic knobs (" + sch.knobs.filter((kn) => kn.basic).length + ")");
 
   if (fails) { console.error(`\nselftest: ${fails} FAIL`); process.exit(1); }
   console.log("\nselftest: all PASS");
