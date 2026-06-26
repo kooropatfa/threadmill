@@ -1,10 +1,14 @@
 // =================================================================================================
-// dashboard.js — the Traktor Control Panel DASHBOARD tab (milestone m4). The live HEART.
+// dashboard.js — the Traktor Control Panel DASHBOARD tab (milestone m4 · v2 "Command Center"). THE HEART.
 //
-// I render every Traktor run discovered on this machine, GROUPED BY run (a section per {repo, run};
-// its agents listed beneath). Per agent: a status dot (GREEN→ok / YELLOW→warn / RED→bad), id,
+// This is the mission-control COCKPIT the operator stares at. I render every Traktor run discovered on
+// this machine as a frosted "command card" (.panel.run): a header with the repo, a live counter
+// cluster (live/lagging/stale glowing dots + mono numerals) and the run's aggregate CONTEXT PRESSURE,
+// and beneath it a dense, glowing grid of its agents.
+//
+// Per agent: a glowing status dot (GREEN→live / YELLOW→lagging / RED→stale, NON-RED warn pulse), id,
 // milestone, task, current step, which confer it sits in (if any), PR, ETA, clock ages, blocked-on,
-// attention — plus a context-fill bar when beacon.metrics.context_fill is present.
+// attention — plus a refined glow-fill CONTEXT METER when beacon.metrics.context_fill is present.
 //
 // THE HEADLINE — the compact mechanism (NON-RED throughout, per the contract):
 //   • context_fill ≥ 0.75 (and < 0.95) → a blinking .baton "⚠ wymuś compact" beside that agent;
@@ -14,6 +18,15 @@
 //     POSTs /api/compact. The banner explains the handoff: the agent dumps to the Ledger + writes a
 //     handoff + compacts, then the user runs that command to continue on the next agent.
 //
+// ACK SURVIVAL: a compact ack ("sygnał wysłany ✓") must NOT be wiped by the next beat's re-render.
+//   I keep an `acked` Set (keyed repo\x00id). On a successful POST I record the id; after EVERY
+//   rebuild I re-apply the acked state to that agent's baton/banner button, so the ack persists across
+//   the live re-render storm. (Belt-and-braces: the beat→refresh path is also debounced ~500ms.)
+//
+// FAZA-2 SEAM: per-agent TIME-SERIES sparklines land later. I leave a clean seam — a `.sparkline`
+//   container element inside each context cell — that the chart phase slots into. I do NOT fetch any
+//   new endpoint and I do NOT draw a time-series here; the meter stays a single-value glow-fill.
+//
 // I attach to m2's runtime ONLY through the public window.panel.* API and consume m1's routes:
 //   • window.panel.mount('dashboard', renderFn)      — register my render root.
 //   • window.panel.on('beat'|'heartbeat'|'confer')   — live SSE; returns an unsubscribe fn.
@@ -22,8 +35,9 @@
 //   • window.panel.fetchJSON('/api/compact', {method,body}) — send a compact signal {id, repo}.
 //
 // I own ONLY this served file. I touch no server code, no other tab, no shared CSS — I reuse m2's
-// class vocabulary (.panel .st/.stt .baton .banner-attention .btn .pill .badge, the table idiom).
-// I never throw on missing fields, and I render a calm empty state when there are no runs.
+// class vocabulary (.panel .st/.stt .baton .banner-attention .btn .pill .badge .tag, the table idiom,
+// the --ok/--warn/--bad/--traktor + --chart-* + --glow-* palette vars). I never throw on missing
+// fields, and I render a calm, powerful empty state when there are no runs.
 // =================================================================================================
 
 (function () {
@@ -57,6 +71,12 @@
       if (c == null || c === false) return;
       node.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
     });
+    return node;
+  }
+  function svgEl(tag, attrs, kids) {
+    var node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) { if (attrs[k] != null) node.setAttribute(k, String(attrs[k])); });
+    (kids || []).forEach(function (c) { if (c) node.appendChild(c); });
     return node;
   }
   function clear(node) { while (node && node.firstChild) node.removeChild(node.firstChild); }
@@ -103,6 +123,11 @@
   function dotLabel(dot) {
     return ({ GREEN: "live", YELLOW: "lagging", RED: "stale", done: "done" })[dot] || "idle";
   }
+  // Severity band for the context meter / sparkline seam (drives the chart-var colouring).
+  function ctxSev(fill) {
+    if (fill == null) return null;
+    return fill >= BANNER_AT ? "crit" : (fill >= BATON_AT ? "warn" : "ok");
+  }
 
   // Defensive read of beacon.metrics — produced by m8 (panel-metrics.mjs), absent today. Accept a
   // few plausible shapes so we light up the moment metrics arrive, without ever assuming presence.
@@ -138,15 +163,30 @@
   }
 
   // ----------------------------------------------------------------------------------------------
-  // The compact POST — shared by the 75% baton and the 95% banner button. Flashes an ack on the
-  // triggering button; never throws into the render loop.
+  // ACK SURVIVAL — the compact-signal acknowledgement must outlive the next beat's full rebuild.
+  // We key an agent by repo + id, remember which ones have a sent signal, and re-apply that state
+  // to the freshly-built baton/banner button after every render. `ackKey()` is the single source.
   // ----------------------------------------------------------------------------------------------
+  var acked = Object.create(null); // "repo\x00id" -> true once a compact signal landed
+  function ackKey(repo, id) { return String(repo == null ? "" : repo) + "\x00" + String(id == null ? "" : id); }
+
+  // Paint a button into its "signal sent ✓" rest state (idempotent; used live + on re-apply).
+  function markSent(btn) {
+    if (!btn) return;
+    btn.disabled = true;
+    btn.textContent = "sygnał wysłany ✓";
+    btn.classList.add("sent");
+    btn.setAttribute("aria-disabled", "true");
+  }
+
+  // The compact POST — shared by the 75% baton and the 95% banner button. Records the ack so it
+  // survives re-renders, flashes the triggering button, and never throws into the render loop.
   function sendCompact(id, repo, btn) {
     if (!id) return;
-    var original = btn ? btn.textContent : null;
     if (btn) { btn.disabled = true; btn.textContent = "wysyłam…"; }
     panel.fetchJSON("/api/compact", { method: "POST", body: { id: id, repo: repo } }).then(function () {
-      if (btn) { btn.textContent = "sygnał wysłany ✓"; btn.classList.add("sent"); }
+      acked[ackKey(repo, id)] = true; // <- remembered across every future rebuild
+      markSent(btn);
     }, function (err) {
       if (btn) { btn.disabled = false; btn.textContent = "błąd — spróbuj ponownie"; }
       if (window.console) console.error("[dashboard] /api/compact failed:", err && err.message || err);
@@ -162,8 +202,33 @@
   }
 
   // ----------------------------------------------------------------------------------------------
+  // The refined CONTEXT METER — a glow-fill bar whose colour is driven by severity (ok→warn→bad via
+  // the chart vars). Above it sits a `.sparkline` seam container that Faza-2's time-series chart will
+  // populate; today it stays empty (height-collapsed) so the layout reserves a clean home for it.
+  // ----------------------------------------------------------------------------------------------
+  function buildContextMeter(fill) {
+    var sev = ctxSev(fill);
+    var pct = Math.round(fill * 100);
+
+    // FAZA-2 SEAM: an inline-SVG sparkline scaffold, severity-tagged, ready for the time-series phase
+    // to draw a <path class="spark-area">/<path class="spark-line"> into. Empty + collapsed for now.
+    var spark = svgEl("svg", {
+      class: "sparkline ctx-spark", "data-sev": sev,
+      preserveAspectRatio: "none", "aria-hidden": "true",
+      "data-seam": "faza2-context-timeseries",
+    }, []);
+
+    var meter = el("div", { class: "ctx-meter", title: "context fill " + fmtPct(fill), dataset: { sev: sev } }, [
+      el("div", { class: "ctx-fill", style: "width:" + pct + "%" }, [el("span", { class: "ctx-sheen" })]),
+      el("span", { class: "ctx-pct mono", text: fmtPct(fill) }),
+    ]);
+
+    return el("div", { class: "ctx-wrap" }, [spark, meter]);
+  }
+
+  // ----------------------------------------------------------------------------------------------
   // RENDER — pure: takes the ledger snapshot + confer list, rebuilds the root. Cheap enough to
-  // re-run on every (debounced) beat; no diffing needed for ≤ a few hundred rows.
+  // re-run on every (debounced) beat; ack state is re-applied afterwards so it never flashes away.
   // ----------------------------------------------------------------------------------------------
   function buildAgentRow(repo, row, confers) {
     row = row || {};
@@ -173,23 +238,23 @@
     var fill = contextFillOf(row);
 
     // — cell: status dot + id + milestone —
-    var idCell = el("td", null, [
+    var idCell = el("td", { class: "c-id" }, [
       el("span", { class: "agent-id" }, [
         el("span", { class: "st " + dc, title: "dot: " + dot }),
         el("b", { text: row.id || "—" }),
       ]),
-      row.milestone ? el("div", { class: "muted agent-ms", text: row.milestone }) : null,
+      row.milestone ? el("div", { class: "faint agent-ms mono", text: row.milestone }) : null,
     ]);
 
     // — cell: status text + task + current step + confer membership —
     var stepLine = row.step
       ? el("div", { class: "muted agent-step", title: row.step_since ? "since " + row.step_since : "" },
-          ["step: ", el("span", { class: "ink", text: String(row.step) })])
+          [el("span", { class: "k", text: "step" }), el("span", { class: "ink", text: String(row.step) })])
       : null;
     var conferLine = confer
-      ? el("div", { class: "agent-confer" }, [el("span", { class: "tag s", text: "confer" }), " " + confer])
+      ? el("div", { class: "agent-confer" }, [el("span", { class: "tag s", text: "confer" }), el("span", { class: "mono", text: confer })])
       : null;
-    var taskCell = el("td", null, [
+    var taskCell = el("td", { class: "c-task" }, [
       el("span", { class: "stt " + dc, text: (row.status || "—") + " · " + dotLabel(dot) }),
       el("div", { class: "agent-task", title: row.task || "", text: row.task || "—" }),
       stepLine,
@@ -199,44 +264,43 @@
     // — cell: PR / blocked-on / attention badges —
     var meta = [];
     if (row.pr) meta.push(el("a", { class: "pill", href: "#", title: "PR #" + row.pr, text: "PR #" + row.pr }));
-    if (row.blocked_on) meta.push(el("span", { class: "badge", title: "blocked on", text: "⛔ " + row.blocked_on }));
-    if (row.help) meta.push(el("span", { class: "badge", text: "needs help" }));
-    if (row.attn) meta.push(el("span", { class: "badge", title: "attention", text: "⚑ " + row.attn }));
-    if (row.exit != null && row.exit !== 0) meta.push(el("span", { class: "pill", text: "exit " + row.exit }));
-    var metaCell = el("td", null, [meta.length ? el("div", { class: "agent-meta" }, meta) : el("span", { class: "faint", text: "—" })]);
+    if (row.blocked_on) meta.push(el("span", { class: "badge bad-edge", title: "blocked on", text: "⛔ " + row.blocked_on }));
+    if (row.help) meta.push(el("span", { class: "badge warn-edge", text: "needs help" }));
+    if (row.attn) meta.push(el("span", { class: "badge warn-edge", title: "attention", text: "⚑ " + row.attn }));
+    if (row.exit != null && row.exit !== 0) meta.push(el("span", { class: "pill exit-pill", text: "exit " + row.exit }));
+    var metaCell = el("td", { class: "c-meta" }, [meta.length ? el("div", { class: "agent-meta" }, meta) : el("span", { class: "faint", text: "—" })]);
 
     // — cell: ETA + clocks (beat / commit / heartbeat ages, worktree size, diff) —
-    var clocksCell = el("td", { class: "agent-clocks" }, [
-      el("div", null, ["eta ", el("span", { class: "mono", text: fmtUntil(row.eta_ms) + "/" + fmtUntil(row.eta_step) })]),
-      el("div", { class: "muted" }, [
-        "beat ", el("span", { class: "mono", text: fmtAge(row.beat_age_ms) }),
-        " · commit ", el("span", { class: "mono", text: fmtAge(row.commit_age_ms) }),
-        " · hb ", el("span", { class: "mono", text: fmtAge(row.heartbeat_age_ms) }),
+    var clocksCell = el("td", { class: "agent-clocks c-clocks" }, [
+      el("div", null, [el("span", { class: "k", text: "eta" }), el("span", { class: "mono", text: fmtUntil(row.eta_ms) + "/" + fmtUntil(row.eta_step) })]),
+      el("div", { class: "muted clock-line" }, [
+        el("span", { class: "k", text: "beat" }), el("span", { class: "mono", text: fmtAge(row.beat_age_ms) }),
+        el("span", { class: "dot-sep" }), el("span", { class: "k", text: "cmt" }), el("span", { class: "mono", text: fmtAge(row.commit_age_ms) }),
+        el("span", { class: "dot-sep" }), el("span", { class: "k", text: "hb" }), el("span", { class: "mono", text: fmtAge(row.heartbeat_age_ms) }),
       ]),
-      el("div", { class: "faint" }, [
-        "wt ", el("span", { class: "mono", text: fmtSize(row.wt_bytes) }),
-        " · diff ", el("span", { class: "mono", text: row.diff_lines == null ? "—" : String(row.diff_lines) }),
+      el("div", { class: "faint clock-line" }, [
+        el("span", { class: "k", text: "wt" }), el("span", { class: "mono", text: fmtSize(row.wt_bytes) }),
+        el("span", { class: "dot-sep" }), el("span", { class: "k", text: "diff" }), el("span", { class: "mono", text: row.diff_lines == null ? "—" : String(row.diff_lines) }),
       ]),
     ]);
 
-    // — cell: context-fill bar + the 75% compact baton (only when metrics present) —
+    // — cell: refined context meter + the 75% compact baton (only when metrics present) —
     var ctxKids = [];
     if (fill != null) {
-      var sev = fill >= BANNER_AT ? "crit" : (fill >= BATON_AT ? "warn" : "ok");
-      ctxKids.push(el("div", { class: "ctxbar", title: "context fill " + fmtPct(fill), dataset: { sev: sev } }, [
-        el("div", { class: "ctxbar-fill", style: "width:" + Math.round(fill * 100) + "%" }),
-        el("span", { class: "ctxbar-pct", text: fmtPct(fill) }),
-      ]));
+      ctxKids.push(buildContextMeter(fill));
       // 75% (and < 95%) → the blinking non-red baton beside the agent.
       if (fill >= BATON_AT && fill < BANNER_AT) {
-        var baton = el("button", { class: "baton", type: "button", title: "wyślij sygnał compact do " + row.id }, ["⚠ wymuś compact"]);
+        var baton = el("button", {
+          class: "baton", type: "button", title: "wyślij sygnał compact do " + row.id,
+          dataset: { compact: ackKey(repo, row.id) },
+        }, ["⚠ wymuś compact"]);
         baton.addEventListener("click", function () { sendCompact(row.id, repo, baton); });
         ctxKids.push(baton);
       }
     } else {
-      ctxKids.push(el("span", { class: "faint", title: "no beacon.metrics yet (m8)", text: "—" }));
+      ctxKids.push(el("span", { class: "faint ctx-none", title: "no beacon.metrics yet (m8)", text: "— brak metryk" }));
     }
-    var ctxCell = el("td", { class: "agent-ctx" }, ctxKids);
+    var ctxCell = el("td", { class: "agent-ctx c-ctx" }, ctxKids);
 
     var tr = el("tr", { class: dot === "RED" ? "row-stale" : null, dataset: { agent: row.id || "" } },
       [idCell, taskCell, metaCell, clocksCell, ctxCell]);
@@ -247,14 +311,19 @@
   // continuation command and a "naciśnij tu" button that POSTs /api/compact.
   function buildBanner(repo, row) {
     var cmd = continuationCommand(repo);
-    var btn = el("button", { class: "baton", type: "button", title: "wyślij sygnał compact + handoff" }, ["naciśnij tu"]);
+    var btn = el("button", {
+      class: "baton", type: "button", title: "wyślij sygnał compact + handoff",
+      dataset: { compact: ackKey(repo, row.id) },
+    }, ["naciśnij tu"]);
     btn.addEventListener("click", function () { sendCompact(row.id, repo, btn); });
     return el("div", { class: "banner-attention", role: "alert", dataset: { agent: row.id || "" } }, [
+      el("span", { class: "banner-icon", "aria-hidden": "true", text: "▲" }),
       el("div", { class: "banner-body" }, [
-        el("div", null, [
+        el("div", { class: "banner-lead" }, [
           el("b", { text: row.id || "agent" }),
-          " kontekst " + fmtPct(contextFillOf(row)) + " — czas na compact. ",
-          "Po naciśnięciu agent zrzuci stan do Ledgera + zapisze handoff + zrobi compact; potem uruchom:",
+          el("span", { text: " kontekst " }),
+          el("span", { class: "mono banner-fill", text: fmtPct(contextFillOf(row)) }),
+          el("span", { text: " — czas na compact. Po naciśnięciu agent zrzuci stan do Ledgera + zapisze handoff + zrobi compact; potem uruchom:" }),
         ]),
         el("code", { class: "banner-cmd pill", text: cmd }),
       ]),
@@ -276,26 +345,48 @@
       return String(a && a.id || "").localeCompare(String(b && b.id || ""));
     });
 
-    // Per-band counts for the run header chip.
+    // Per-band counts for the header counter cluster.
     var counts = rows.reduce(function (acc, r) { var d = (r && r.dot) || "idle"; acc[d] = (acc[d] || 0) + 1; return acc; }, {});
+
+    // Aggregate CONTEXT PRESSURE — the peak context_fill across the run's agents (the headline risk).
+    var peak = null;
+    rows.forEach(function (r) { var f = contextFillOf(r); if (f != null && (peak == null || f > peak)) peak = f; });
+    var peakSev = ctxSev(peak);
+
+    function cnt(klass, n, title) {
+      return el("span", { class: "cnt " + klass, title: title, dataset: { zero: n ? "0" : "1" } }, [
+        el("span", { class: "cnt-dot" }),
+        el("span", { class: "cnt-n mono", text: String(n || 0) }),
+      ]);
+    }
+
     var header = el("div", { class: "run-head" }, [
       el("div", { class: "run-title" }, [
         el("span", { class: "tag t", text: "run" }),
         el("b", { class: "run-repo", text: repo }),
+        el("span", { class: "run-agents mono", text: rows.length + (rows.length === 1 ? " agent" : " agents") }),
       ]),
-      el("div", { class: "run-sub muted", text: (run.header || run.beats_dir || "") }),
-      el("div", { class: "run-counts" }, [
-        counts.GREEN ? el("span", { class: "cnt cnt-ok", title: "live", text: "● " + counts.GREEN }) : null,
-        counts.YELLOW ? el("span", { class: "cnt cnt-warn", title: "lagging", text: "● " + counts.YELLOW }) : null,
-        counts.RED ? el("span", { class: "cnt cnt-bad", title: "stale", text: "● " + counts.RED }) : null,
-        el("span", { class: "muted", text: rows.length + (rows.length === 1 ? " agent" : " agents") }),
+      run.header || run.beats_dir ? el("div", { class: "run-sub faint mono", title: run.header || run.beats_dir, text: (run.header || run.beats_dir || "") }) : null,
+      el("div", { class: "run-instruments" }, [
+        el("div", { class: "run-counts" }, [
+          cnt("cnt-ok", counts.GREEN, "live"),
+          cnt("cnt-warn", counts.YELLOW, "lagging"),
+          cnt("cnt-bad", counts.RED, "stale"),
+        ]),
+        peak != null
+          ? el("div", { class: "run-pressure", dataset: { sev: peakSev }, title: "szczytowy context_fill w tym runie" }, [
+              el("span", { class: "rp-k", text: "ctx pressure" }),
+              el("span", { class: "rp-meter" }, [el("span", { class: "rp-fill", style: "width:" + Math.round(peak * 100) + "%" })]),
+              el("span", { class: "rp-n mono", text: fmtPct(peak) }),
+            ])
+          : null,
       ]),
     ]);
 
     var section = el("section", { class: "panel run", dataset: { repo: repo } }, [header]);
 
     if (!rows.length) {
-      section.appendChild(el("p", { class: "muted run-empty", text: "no agents in this run's Ledger yet." }));
+      section.appendChild(el("p", { class: "muted run-empty", text: "Ten run nie ma jeszcze agentów w Ledgerze." }));
       return section;
     }
 
@@ -318,11 +409,14 @@
     return section;
   }
 
+  // A calm but powerful empty state — the cockpit at rest, scanning for runs.
   function emptyState() {
     return el("div", { class: "panel dash-empty" }, [
-      el("p", { class: "ph-title", text: "Brak aktywnych runów" }),
-      el("p", { class: "muted", text: "No active Traktor runs discovered on this machine. " +
-        "When a run starts beating, its agents appear here live." }),
+      el("div", { class: "empty-orb", "aria-hidden": "true" }),
+      el("p", { class: "ph-title", text: "Cockpit w gotowości" }),
+      el("p", { class: "muted empty-lead", text:
+        "Nie wykryto aktywnych runów Traktora na tej maszynie. " +
+        "Gdy run zacznie bić, jego agenci pojawią się tutaj na żywo." }),
       el("span", { class: "pill", text: "scanning /tmp/claude/ledger/*" }),
     ]);
   }
@@ -344,49 +438,129 @@
     return root;
   }
 
+  // Re-apply remembered compact-acks to the freshly-built buttons. Runs after EVERY render, so a
+  // beat-driven rebuild can never wipe a "sygnał wysłany ✓" that the operator already triggered.
+  function reapplyAcks(scope) {
+    if (!scope) return;
+    var btns = scope.querySelectorAll("[data-compact]");
+    for (var i = 0; i < btns.length; i++) {
+      if (acked[btns[i].getAttribute("data-compact")]) markSent(btns[i]);
+    }
+  }
+
   // ----------------------------------------------------------------------------------------------
-  // Scoped styles for the dashboard-only idioms (context bar, run header, layout). Everything
-  // load-bearing (.st .stt .baton .banner-attention .btn .pill .badge .tag) comes from m2's
-  // styles.css; this only adds dashboard-local layout + the context-fill bar, scoped under .dash.
+  // Scoped styles — the dashboard-only COCKPIT polish, scoped under `.dash`. Everything load-bearing
+  // (.panel .st .stt .baton .banner-attention .btn .pill .badge .tag .sparkline + the palette vars)
+  // comes from m2's styles.css; this only adds the command-card layout, the counter cluster, the
+  // context meter & pressure gauge, and the empty-state orb — all inheriting the shared palette.
   // ----------------------------------------------------------------------------------------------
   function injectStyles() {
     if (document.getElementById("dashboard-css")) return;
     var css =
-      ".dash .run{padding:14px 16px}" +
-      ".dash .run-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 14px;margin:0 0 10px}" +
-      ".dash .run-title{display:inline-flex;align-items:center;gap:8px}" +
-      ".dash .run-repo{font-size:15px}" +
-      ".dash .run-sub{font-family:ui-monospace,monospace;font-size:11.5px;flex:1 1 200px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}" +
-      ".dash .run-counts{display:inline-flex;align-items:center;gap:10px;font-size:12px}" +
-      ".dash .cnt{font-family:ui-monospace,monospace;font-weight:600}" +
-      ".dash .cnt-ok{color:var(--ok)} .dash .cnt-warn{color:var(--warn)} .dash .cnt-bad{color:var(--bad)}" +
+      // command card --------------------------------------------------------------------------------
+      ".dash{display:flex;flex-direction:column;gap:16px}" +
+      ".dash .run{padding:0;overflow:hidden}" +
+      ".dash .run-head{display:grid;grid-template-columns:1fr auto;grid-template-areas:'title instruments' 'sub instruments';" +
+        "align-items:center;gap:4px 18px;padding:15px 20px 14px;" +
+        "background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,0));border-bottom:1px solid var(--glass-edge)}" +
+      ".dash .run-title{grid-area:title;display:inline-flex;align-items:center;gap:10px;min-width:0}" +
+      ".dash .run-repo{font-size:15.5px;letter-spacing:-.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
+      ".dash .run-agents{font-size:11px;color:var(--faint);flex:0 0 auto}" +
+      ".dash .run-sub{grid-area:sub;font-size:11px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}" +
+      // header instruments: counter cluster + context-pressure gauge ---------------------------------
+      ".dash .run-instruments{grid-area:instruments;display:inline-flex;align-items:center;gap:16px;justify-self:end}" +
+      ".dash .run-counts{display:inline-flex;align-items:center;gap:9px}" +
+      ".dash .cnt{display:inline-flex;align-items:center;gap:6px;font-size:12px;transition:opacity .25s var(--ease)}" +
+      ".dash .cnt[data-zero='1']{opacity:.34}" +
+      ".dash .cnt-dot{width:8px;height:8px;border-radius:50%;flex:0 0 auto;background:var(--faint)}" +
+      ".dash .cnt-n{font-weight:500;font-variant-numeric:tabular-nums;font-size:13px}" +
+      ".dash .cnt-ok .cnt-dot{background:var(--ok);box-shadow:0 0 9px var(--glow-ok),0 0 0 3px rgba(90,209,154,.14)}" +
+      ".dash .cnt-ok[data-zero='0'] .cnt-dot{animation:breathe 2.6s ease-in-out infinite}" +
+      ".dash .cnt-ok .cnt-n{color:var(--ok)}" +
+      ".dash .cnt-warn .cnt-dot{background:var(--warn);box-shadow:0 0 9px var(--glow-warn),0 0 0 3px rgba(240,197,74,.14)}" +
+      ".dash .cnt-warn .cnt-n{color:var(--warn)}" +
+      ".dash .cnt-bad .cnt-dot{background:var(--bad);box-shadow:0 0 9px var(--glow-bad),0 0 0 3px rgba(240,109,109,.14)}" +
+      ".dash .cnt-bad[data-zero='0'] .cnt-dot{animation:pulse-cnt 1.5s infinite}" +
+      ".dash .cnt-bad .cnt-n{color:var(--bad)}" +
+      "@keyframes pulse-cnt{0%,100%{box-shadow:0 0 9px var(--glow-bad),0 0 0 3px rgba(240,109,109,.16)}50%{box-shadow:0 0 13px var(--glow-bad),0 0 0 6px rgba(240,109,109,.04)}}" +
+      // context-pressure gauge (run aggregate) ------------------------------------------------------
+      ".dash .run-pressure{display:inline-flex;align-items:center;gap:8px;padding:5px 11px;border-radius:var(--r-pill);" +
+        "background:var(--glass-3);border:1px solid var(--glass-edge);box-shadow:var(--inner-hi)}" +
+      ".dash .rp-k{font-family:var(--font-mono);font-size:9px;text-transform:uppercase;letter-spacing:.7px;color:var(--faint)}" +
+      ".dash .rp-meter{width:54px;height:5px;border-radius:999px;background:rgba(0,0,0,.45);overflow:hidden;box-shadow:inset 0 0 0 1px var(--glass-edge)}" +
+      ".dash .rp-fill{display:block;height:100%;border-radius:999px;background:var(--ok);transition:width .5s var(--ease)}" +
+      ".dash .run-pressure[data-sev='warn'] .rp-fill{background:var(--warn)}" +
+      ".dash .run-pressure[data-sev='crit'] .rp-fill{background:linear-gradient(90deg,var(--warn),var(--traktor))}" +
+      ".dash .rp-n{font-size:11.5px;font-weight:500;font-variant-numeric:tabular-nums;color:var(--dim)}" +
+      ".dash .run-pressure[data-sev='warn'] .rp-n{color:var(--warn)}" +
+      ".dash .run-pressure[data-sev='crit'] .rp-n{color:var(--traktor)}" +
+      // banner inside the card ----------------------------------------------------------------------
+      ".dash .banner-attention{margin:14px 18px 2px}" +
+      ".dash .banner-icon{flex:0 0 auto;color:var(--traktor);font-size:13px;line-height:1;text-shadow:0 0 10px rgba(244,162,89,.6)}" +
+      ".dash .banner-body{display:flex;flex-direction:column;gap:7px;min-width:0}" +
+      ".dash .banner-lead{line-height:1.5}" +
+      ".dash .banner-fill{font-weight:600;color:var(--warn)}" +
+      ".dash .banner-cmd{align-self:flex-start;font-size:12.5px;font-weight:600;color:var(--traktor);" +
+        "background:rgba(0,0,0,.4);border-color:var(--traktor)}" +
+      // the agent grid ------------------------------------------------------------------------------
       ".dash .run-table-wrap{overflow-x:auto}" +
-      ".dash .run-table{margin-top:2px}" +
-      ".dash .run-table td{vertical-align:top}" +
-      ".dash .agent-id{display:inline-flex;align-items:center;gap:8px}" +
-      ".dash .agent-ms{font-size:11px;margin-top:3px}" +
-      ".dash .agent-task{max-width:42ch;margin-top:3px;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}" +
-      ".dash .agent-step,.dash .agent-confer{font-size:11.5px;margin-top:3px}" +
-      ".dash .agent-confer .tag{margin-right:4px}" +
-      ".dash .agent-meta{display:flex;flex-wrap:wrap;gap:5px}" +
-      ".dash .agent-clocks{font-size:11.5px;white-space:nowrap} .dash .agent-clocks .mono{font-family:ui-monospace,monospace;color:var(--ink)}" +
-      ".dash .row-stale td{opacity:.82}" +
-      // context-fill bar
-      ".dash .agent-ctx{min-width:150px}" +
-      ".dash .ctxbar{position:relative;height:16px;border-radius:8px;background:#0b0e13;border:1px solid var(--line);overflow:hidden;min-width:120px}" +
-      ".dash .ctxbar-fill{position:absolute;inset:0 auto 0 0;height:100%;width:0;border-radius:8px 0 0 8px;transition:width .4s ease;background:var(--ok)}" +
-      ".dash .ctxbar[data-sev='warn'] .ctxbar-fill{background:linear-gradient(90deg,var(--warn),var(--traktor))}" +
-      ".dash .ctxbar[data-sev='crit'] .ctxbar-fill{background:linear-gradient(90deg,var(--traktor),var(--warn))}" +
-      ".dash .ctxbar-pct{position:absolute;right:7px;top:50%;transform:translateY(-50%);font-family:ui-monospace,monospace;font-size:10.5px;font-weight:700;color:var(--ink);text-shadow:0 1px 2px rgba(0,0,0,.6)}" +
-      ".dash .agent-ctx .baton{margin-top:8px;padding:6px 12px;font-size:12px}" +
-      // 95% banner internals
-      ".dash .banner-attention .banner-body{display:flex;flex-direction:column;gap:7px;min-width:0}" +
-      ".dash .banner-cmd{align-self:flex-start;font-size:12.5px;font-weight:700;color:var(--traktor);background:#0b0e13;border-color:var(--traktor)}" +
-      ".dash .baton.sent{animation:none;filter:none;opacity:.9;cursor:default}" +
-      // empty state
-      ".dash .dash-empty{text-align:center;padding:30px 22px}" +
-      ".dash .dash-empty .ph-title{font-weight:600;color:var(--ink);margin:0 0 6px}" +
-      ".dash .run-empty{margin:6px 0 0}";
+      ".dash .run-table{font-size:12.5px}" +
+      ".dash .run-table th{padding:9px 14px;background:rgba(255,255,255,.012)}" +
+      ".dash .run-table td{vertical-align:top;padding:11px 14px}" +
+      ".dash .run-table tbody tr{transition:background .15s var(--ease),box-shadow .15s var(--ease)}" +
+      ".dash .run-table tbody tr:hover{background:rgba(255,255,255,.03)}" +
+      ".dash .run-table tbody tr:hover .agent-id .st{filter:brightness(1.15)}" +
+      ".dash .c-id{min-width:140px}" +
+      ".dash .agent-id{display:inline-flex;align-items:center;gap:9px}" +
+      ".dash .agent-id b{font-weight:600;letter-spacing:-.1px}" +
+      ".dash .agent-ms{font-size:10.5px;margin-top:4px;padding-left:18px}" +
+      ".dash .c-task{min-width:240px}" +
+      ".dash .agent-task{max-width:46ch;margin-top:4px;color:var(--ink);line-height:1.45;" +
+        "overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}" +
+      ".dash .agent-step,.dash .agent-confer{font-size:11px;margin-top:5px;display:flex;align-items:center;gap:6px}" +
+      ".dash .agent-step .ink{font-family:var(--font-mono)}" +
+      ".dash .k{font-family:var(--font-mono);font-size:9.5px;text-transform:uppercase;letter-spacing:.6px;color:var(--faint)}" +
+      ".dash .agent-meta{display:flex;flex-wrap:wrap;gap:6px}" +
+      ".dash .badge.warn-edge{border-color:rgba(240,197,74,.4);color:var(--warn)}" +
+      ".dash .badge.bad-edge{border-color:rgba(240,109,109,.4);color:var(--bad)}" +
+      ".dash .exit-pill{color:var(--warn);border-color:rgba(240,197,74,.35)}" +
+      ".dash .agent-clocks{font-size:11px;white-space:nowrap}" +
+      ".dash .agent-clocks .mono{color:var(--ink);margin-left:5px;font-variant-numeric:tabular-nums}" +
+      ".dash .clock-line{margin-top:4px;display:flex;align-items:center;gap:5px}" +
+      ".dash .dot-sep{width:3px;height:3px;border-radius:50%;background:var(--faint);opacity:.6;margin:0 2px}" +
+      ".dash .row-stale{box-shadow:inset 2px 0 0 var(--warn)}" +
+      ".dash .row-stale td{opacity:.92}" +
+      // the refined CONTEXT METER + faza-2 sparkline seam -------------------------------------------
+      ".dash .c-ctx{min-width:172px}" +
+      ".dash .ctx-wrap{display:flex;flex-direction:column;gap:0}" +
+      // the seam: collapsed until Faza-2 paints geometry into it; reserves no vertical space yet.
+      ".dash .ctx-spark{height:0;margin:0}" +
+      ".dash .ctx-spark:not(:empty){height:30px;margin:0 0 6px}" +
+      ".dash .ctx-meter{position:relative;height:18px;border-radius:999px;background:rgba(0,0,0,.5);" +
+        "border:1px solid var(--glass-edge);overflow:hidden;box-shadow:inset 0 1px 3px rgba(0,0,0,.5);min-width:130px}" +
+      ".dash .ctx-fill{position:absolute;inset:1px auto 1px 1px;height:auto;width:0;border-radius:999px;" +
+        "transition:width .5s var(--ease),background .4s var(--ease);" +
+        "background:linear-gradient(90deg,var(--chart-ok),#7fe0b4);box-shadow:0 0 12px var(--glow-ok)}" +
+      ".dash .ctx-meter[data-sev='warn'] .ctx-fill{background:linear-gradient(90deg,var(--chart-warn),#ffd86b);box-shadow:0 0 12px var(--glow-warn)}" +
+      ".dash .ctx-meter[data-sev='crit'] .ctx-fill{background:linear-gradient(90deg,var(--chart-warn),var(--traktor));box-shadow:0 0 16px var(--glow-traktor)}" +
+      ".dash .ctx-sheen{position:absolute;inset:0;border-radius:999px;" +
+        "background:linear-gradient(180deg,rgba(255,255,255,.35),rgba(255,255,255,0) 55%)}" +
+      ".dash .ctx-pct{position:absolute;right:9px;top:50%;transform:translateY(-50%);font-size:10px;font-weight:600;" +
+        "color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.85);font-variant-numeric:tabular-nums}" +
+      ".dash .c-ctx .baton{margin-top:9px;padding:7px 13px;font-size:12px}" +
+      ".dash .ctx-none{font-size:11px;font-family:var(--font-mono)}" +
+      ".dash .baton.sent{animation:none!important;filter:none;opacity:.85;cursor:default;" +
+        "background:rgba(90,209,154,.16);border-color:rgba(90,209,154,.5);color:var(--ok)}" +
+      // empty state ---------------------------------------------------------------------------------
+      ".dash .dash-empty{text-align:center;padding:46px 24px;display:flex;flex-direction:column;align-items:center;gap:10px}" +
+      ".dash .empty-orb{width:64px;height:64px;border-radius:50%;margin-bottom:6px;" +
+        "background:radial-gradient(circle at 50% 42%,rgba(244,162,89,.5),rgba(244,162,89,.06) 62%,transparent 72%);" +
+        "box-shadow:0 0 50px -6px var(--glow-traktor);animation:breathe 3.4s ease-in-out infinite}" +
+      ".dash .dash-empty .ph-title{font-weight:600;color:var(--ink);font-size:17px;margin:0}" +
+      ".dash .empty-lead{max-width:440px;margin:0;line-height:1.55}" +
+      ".dash .run-empty{margin:0;padding:14px 20px}" +
+      // reduced motion: kill the dashboard-local animations too (styles.css covers shared ones) -----
+      "@media(prefers-reduced-motion:reduce){.dash .empty-orb,.dash .cnt-dot,.dash .ctx-fill{animation:none!important}.dash *{transition:none!important}}";
     var style = el("style", { id: "dashboard-css", html: css });
     document.head.appendChild(style);
   }
@@ -407,6 +581,7 @@
     clear(rootEl);
     try {
       rootEl.appendChild(buildScene(lastLedger || [], lastConfers || []));
+      reapplyAcks(rootEl); // <- ack survives every rebuild
     } catch (e) {
       if (window.console) console.error("[dashboard] render threw:", e);
       rootEl.appendChild(el("div", { class: "panel", text: "dashboard render error (see console)" }));
