@@ -118,9 +118,9 @@ function splitTopLevel(s, sep) {
 // Parse the whole document into a nested object. Indentation = 2 spaces per level
 // (we track the actual column of each key and use a stack).
 function parseYaml(text) {
-  const root = {};
+  const root = Object.create(null);
   const stack = [{ indent: -1, obj: root }];
-  const lines = text.split("\n");
+  const lines = text.split(/\r?\n/);
   for (let li = 0; li < lines.length; li++) {
     const rawLine = lines[li];
     const noComment = stripInlineComment(rawLine);
@@ -136,7 +136,7 @@ function parseYaml(text) {
     const parent = stack[stack.length - 1].obj;
     if (valuePart.trim() === "") {
       // a nested map opens here
-      const child = {};
+      const child = Object.create(null);
       parent[key] = child;
       stack.push({ indent, obj: child });
     } else {
@@ -185,7 +185,11 @@ function serializeValue(val, rawArg) {
 
 function setPathSurgical(text, dotted, newValueYaml) {
   const targetParts = dotted.split(".");
-  const lines = text.split("\n");
+  // Split on either EOL style, but remember the file's own newline so a surgical
+  // --set rejoins with the SAME ending — a CRLF file stays CRLF (we never convert
+  // CRLF→LF and thus never silently touch every line; only the one edited leaf changes).
+  const eol = text.includes("\r\n") ? "\r\n" : "\n";
+  const lines = text.split(/\r?\n/);
   const stack = []; // entries: { indent, key }
   for (let li = 0; li < lines.length; li++) {
     const rawLine = lines[li];
@@ -210,7 +214,7 @@ function setPathSurgical(text, dotted, newValueYaml) {
       const comment = extractInlineComment(afterColon);
       const rebuilt = `${leading}${key}: ${newValueYaml}${comment ? "  " + comment : ""}`;
       lines[li] = rebuilt;
-      return { text: lines.join("\n"), found: true };
+      return { text: lines.join(eol), found: true };
     }
   }
   return { text, found: false };
