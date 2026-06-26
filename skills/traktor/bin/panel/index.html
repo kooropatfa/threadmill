@@ -1,35 +1,55 @@
-<!-- Traktor Control Panel — shell (milestone m2). I own ONLY the chrome + the client runtime
-     (window.panel.*). The four feature tabs (m4 dashboard, m5 config, m6 comments, m7 confer)
-     are separate flat assets (/dashboard.js, /config-ui.js, /comments.js, /confer.js) that attach
-     to the runtime via window.panel.mount(...). This shell renders and switches tabs correctly
+<!-- Traktor Control Panel — shell (v2 "Mission Control" chrome). I own ONLY the chrome + the client
+     runtime (window.panel.*, in /app.js). The four feature tabs (m4 dashboard, m5 config, m6 comments,
+     m7 confer) are separate flat assets (/dashboard.js, /config-ui.js, /comments.js, /confer.js) that
+     attach to the runtime via window.panel.mount(...). This shell renders and switches tabs correctly
      with NONE of them present — a missing module just shows a "module not built yet" placeholder.
      The server (traktor-panel.mjs) serves flat files under panel/, so all refs are root-relative
-     (/styles.css, /app.js) with no subdirs. -->
+     (/styles.css, /app.js, /fonts/*.woff2) with no extra subdirs beyond the allowed fonts/ one. -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
 <title>Traktor Control Panel</title>
 <link rel="stylesheet" href="/styles.css">
 
 <div class="wrap">
+
+  <!-- ================= MISSION-CONTROL HEADER =================
+       The title is a command-center banner; a live cluster of global counters sits as glowing stat
+       chips; the SSE connection indicator (driven by app.js via #conn / #conn-label) is a living
+       pulse. The stat values are em-dash placeholders the runtime can later populate — they read as
+       "awaiting telemetry", never as fabricated zeros. -->
   <header class="app-header">
-    <h1><b>Traktor</b> Control Panel</h1>
-    <p class="app-sub">One window over every Traktor run on this machine — live beats, config, plan review, and the confer transcripts.</p>
-    <div class="conn" id="conn" data-state="connecting">
+    <h1><b>Traktor</b>&nbsp;Control&nbsp;Panel</h1>
+    <p class="app-sub">Mission control over every Traktor run on this machine — live beats, config, plan review, and the confer transcripts, in one window.</p>
+
+    <!-- live SSE connection indicator — app.js sets data-state + the label text -->
+    <div class="conn" id="conn" data-state="connecting" title="live event stream">
       <span class="conn-dot"></span>
       <span class="conn-label" id="conn-label">connecting…</span>
     </div>
+
+    <!-- global counter cluster — glowing stat chips (mono numerals). Structure is ready for the
+         runtime to fill #stat-runs / #stat-live / #stat-warn / #stat-dead; until then, em dashes. -->
+    <div class="app-stats" id="app-stats" aria-label="Run counters">
+      <span class="stat runs" data-zero="1"><span class="stat-n" id="stat-runs">—</span><span class="stat-k">runs</span></span>
+      <span class="stat live" data-zero="1"><span class="stat-n" id="stat-live">—</span><span class="stat-k">live</span></span>
+      <span class="stat warn" data-zero="1"><span class="stat-n" id="stat-warn">—</span><span class="stat-k">warn</span></span>
+      <span class="stat dead" data-zero="1"><span class="stat-n" id="stat-dead">—</span><span class="stat-k">dead</span></span>
+    </div>
   </header>
 
-  <!-- pill-tab strip — one .tab per feature module; data-tab = the mount name the module registers with -->
+  <!-- ================= SEGMENTED TAB CONTROL =================
+       One .tab per feature module; data-tab = the mount name the module registers with. app.js owns
+       the .on toggling, scene switching, and tablist a11y. Markup/ids/wiring preserved. -->
   <nav class="tabs" id="tabs" role="tablist" aria-label="Panel sections">
     <button class="tab" id="tab-dashboard" data-tab="dashboard" role="tab" aria-controls="mount-dashboard">Dashboard</button>
     <button class="tab" id="tab-config"    data-tab="config"    role="tab" aria-controls="mount-config">Config</button>
-    <button class="tab" id="tab-confer"    data-tab="confer"     role="tab" aria-controls="mount-confer">Confer / Review</button>
-    <button class="tab" id="tab-comments"  data-tab="comments"   role="tab" aria-controls="mount-comments">Plan Review</button>
+    <button class="tab" id="tab-confer"    data-tab="confer"    role="tab" aria-controls="mount-confer">Confer / Review</button>
+    <button class="tab" id="tab-comments"  data-tab="comments"  role="tab" aria-controls="mount-comments">Plan Review</button>
   </nav>
 
   <!-- one empty mount container per tab. The runtime renders a placeholder into each until its
-       feature module calls window.panel.mount(name, el). I render NO tab content myself. -->
+       feature module calls window.panel.mount(name, el). The shell renders NO tab content itself. -->
   <main class="scenes">
     <section class="scene" data-scene="dashboard" id="mount-dashboard" role="tabpanel" aria-labelledby="tab-dashboard"></section>
     <section class="scene" data-scene="config"    id="mount-config"    role="tabpanel" aria-labelledby="tab-config"></section>
