@@ -13,10 +13,13 @@
 // comes from shelling out to the EXISTING bins (ledger-table.mjs, confer.mjs, ledger-write.mjs,
 // panel-config.mjs) — this server reimplements none of them.
 //
-// Discovery is a pluggable AGGREGATOR (see discoverRuns) scanning the beats-dir root
-// (/tmp/claude/ledger/* on macOS/Linux, %TEMP%\claude\ledger\* on Windows; LEDGER_BEATS_DIR
-// overrides to a single run's beats). Each subdirectory slug = a repo with a run. The resolver is
-// the seam reserved for future remote / shared-repo aggregation — MVP scans only the local machine.
+// Discovery is a pluggable AGGREGATOR (see discoverRuns) scanning a set of ROOTS for `.ledger/`
+// dirs (default ~/projects + ~/.superset/worktrees, extendable via the panel.discovery_roots config
+// knob). Each `.ledger/` dir == ONE run, keyed by a stable hash of its absolute worktree path (so
+// many worktrees of one repo never collapse). Legacy /tmp/claude/ledger beat dirs with no matching
+// `.ledger/` are still surfaced, tagged origin:"beats-only" (the Archive lane). LEDGER_BEATS_DIR
+// overrides to a single run's beats. The resolver is the seam reserved for future remote /
+// shared-repo aggregation — MVP scans only the local machine.
 //
 //   Usage: node traktor-panel.mjs [--port <n>]
 //
@@ -36,12 +39,15 @@
 //     GET  /api/plan                  plan + decisions + confer verdict + latest approval
 //     POST /api/plan/approve          durable plan approve/reject (marker + Traktor thread)
 //     GET  /api/agent/beats?repo=&id=&since=&limit=  per-agent context_fill metrics series
+//     GET  /api/agent/detail?run=&id= read-only deep view of one agent (agent.json + beats tail +
+//                                     last cmd + threads + inbox), resolved via the run's stable key
 //     POST /api/compact               wraps ledger-write.mjs --send <id> --topic compact (body {id,repo?})
 //     POST /api/runs/archive          delete a dead run's /tmp beats dir (body {repo} | {repos:[…]})
 //
 //   Env: LEDGER_BEATS_DIR (override the scan to a single run's beats).
 
 import { spawnSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -101,92 +107,223 @@ function runBin(name, args, { cwd, env } = {}) {
 // ================================================================================================
 // discoverRuns() — THE AGGREGATOR SEAM.
 // ------------------------------------------------------------------------------------------------
-// This is the single pluggable resolver the whole panel funnels run-discovery through. Today it
-// scans only the LOCAL machine's beats-dir root; every subdirectory slug is taken to be a repo with
-// a run. This function is deliberately isolated so a future version can fan out to remote / shared
-// git repos (a multi-machine aggregator) WITHOUT any route below having to change — they all consume
-// the list of {repo, ledger_path, beats_dir, run_json_path} it returns.
+// This is the single pluggable resolver the whole panel funnels run-discovery through. It scans a
+// set of ROOTS for `.ledger/` dirs (the durable, git-backed source of truth — a run can live with a
+// `.ledger/` and NO /tmp beats and NO run.json, e.g. an idle/finished run or a fresh worktree), and
+// keys each by a stable hash of its absolute worktree path so the dozens of worktrees of one repo
+// (4 familyhub worktrees, superset worktrees with no remote) never collapse into a single row.
+//
+// It ALSO surfaces legacy /tmp/claude/ledger beat dirs that have NO matching `.ledger/` as
+// origin:"beats-only" rows (the Archive lane) so an old run is never silently dropped, and matches a
+// /tmp beats dir to a `.ledger/` run by repo-basename to attach `beats_dir` (liveness) when present.
+//
+// This function is deliberately isolated so a future version can fan out to remote / shared git
+// repos (a multi-machine aggregator) WITHOUT any route below having to change — they all consume the
+// list of {key, repo, branch, worktree, ledger_path, beats_dir?, run_json_path?, origin} it returns.
 //
 // LEDGER_BEATS_DIR (when set) pins us to a SINGLE run's beats dir (the same override the other bins
-// honor); otherwise we scan path.join(<tmp>/claude, "ledger") for all slugs. Missing root → [].
+// honor) as a fast path. Discovery is bounded (depth-capped, skips node_modules/.git/etc.) and
+// cheap — at ~30 runs each git probe is sub-ms and the result is not memoized (cwd-stable callers
+// already cache where it matters).
 // ================================================================================================
 function beatsRoot() {
   const root = process.platform === "win32" ? path.join(os.tmpdir(), "claude") : "/tmp/claude";
   return path.join(root, "ledger");
 }
 
-// Resolve a run's .ledger/ dir from its repo slug, mirroring the other bins' worktree convention
-// (sibling <repo>-worktrees/_ledger checkout, else the repo root). Best-effort: a null ledger_path
-// is fine — routes tolerate it. We never require the repo to be present on disk to list the run.
-function resolveLedgerPath(slug) {
+// The stable, globally-unique id for a run: first 12 hex of sha256(absolute worktree path). The only
+// id that distinguishes the many worktrees of one repo (and superset worktrees with no git remote).
+function runKey(worktreeAbs) {
+  return crypto.createHash("sha256").update(path.resolve(worktreeAbs)).digest("hex").slice(0, 12);
+}
+
+// Default discovery roots (the panel.discovery_roots knob can extend them). `~` expands to homedir.
+function defaultDiscoveryRoots() {
   const home = os.homedir();
-  const guesses = [
-    path.join(home, "projects", slug, ".ledger"),
-    path.join(home, "projects", `${slug}-worktrees`, "_ledger", ".ledger"),
-    path.join(home, slug, ".ledger"),
-  ];
-  for (const g of guesses) {
-    try { if (fs.existsSync(g)) return g; } catch { /* unreadable — skip */ }
+  return [path.join(home, "projects"), path.join(home, ".superset", "worktrees")];
+}
+
+// Read extra discovery roots from the panel.discovery_roots config knob, ONCE (it is a panel-level
+// setting, not per-run). Best-effort via panel-config.mjs --get in the server's own cwd; a missing
+// knob / missing CLI / null value → no extras (never blocks discovery). Cached for the process.
+let _extraRoots;
+function extraDiscoveryRoots() {
+  if (_extraRoots !== undefined) return _extraRoots;
+  _extraRoots = [];
+  try {
+    const r = runBin("panel-config", ["--get", "panel.discovery_roots"]);
+    if (r.ok && r.stdout && r.stdout.trim()) {
+      const val = JSON.parse(r.stdout);
+      if (Array.isArray(val)) {
+        _extraRoots = val.filter((x) => typeof x === "string" && x.trim())
+          .map((x) => x.startsWith("~") ? path.join(os.homedir(), x.slice(1)) : x);
+      }
+    }
+  } catch { /* knob absent / unparseable — built-in default only */ }
+  return _extraRoots;
+}
+
+// Bounded recursive scan of one root for `.ledger/` dirs. Depth-capped (≈5 levels — enough to reach
+// <root>/<repo>-worktrees/<slug>/.ledger), skips heavy/irrelevant dirs, and tolerates unreadable
+// dirs. Every readdir is wrapped — an EACCES on one subtree never aborts the whole scan.
+const DISCOVERY_SKIP = new Set([
+  "node_modules", ".git", ".next", "dist", "build", "out", "vendor", "target",
+  ".cache", ".venv", "DerivedData", "Pods", ".gradle", ".terraform",
+]);
+const DISCOVERY_MAX_DEPTH = 5;
+function scanLedgerDirs(root, depth, acc) {
+  if (depth > DISCOVERY_MAX_DEPTH) return;
+  let ents;
+  try { ents = fs.readdirSync(root, { withFileTypes: true }); } catch { return; }
+  for (const e of ents) {
+    if (!e.isDirectory()) continue;
+    const name = e.name;
+    if (name === ".ledger") { acc.push(path.join(root, name)); continue; }
+    if (DISCOVERY_SKIP.has(name)) continue;
+    // Skip dotdirs (except the worktree roots we explicitly start from) — .ledger is handled above.
+    if (name.startsWith(".")) continue;
+    try { scanLedgerDirs(path.join(root, name), depth + 1, acc); } catch { /* unreadable subtree */ }
   }
+}
+
+// git helper for discovery — returns the trimmed stdout of a successful `git -C <dir> …`, else null.
+// Never throws; tolerates a non-repo / missing git.
+function gitOut(dir, args) {
+  try {
+    const r = spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" });
+    if ((r.status ?? 1) === 0) { const s = (r.stdout || "").trim(); return s || null; }
+  } catch { /* git unavailable / not a repo */ }
   return null;
 }
 
+// Build a run record from a discovered `.ledger/` path. worktree = its parent dir; repo + branch via
+// git (best-effort, with sane fallbacks); key = hash of the absolute worktree path.
+function ledgerRunRecord(ledgerPath) {
+  const worktree = path.dirname(ledgerPath);
+  const toplevel = gitOut(worktree, ["rev-parse", "--show-toplevel"]);
+  const repo = path.basename(toplevel || worktree) || "run";
+  let branch = gitOut(worktree, ["rev-parse", "--abbrev-ref", "HEAD"]);
+  if (branch === "HEAD" || !branch) branch = null; // detached / non-repo → no usable branch name
+  const run_json = path.join(ledgerPath, "run.json");
+  let run_json_path = null;
+  try { if (fs.existsSync(run_json)) run_json_path = run_json; } catch { /* unreadable */ }
+  return {
+    key: runKey(worktree),
+    repo,
+    branch,
+    worktree,
+    ledger_path: ledgerPath,
+    run_json_path,
+    beats_dir: null, // attached below if a same-basename /tmp beats dir exists
+    origin: "ledger",
+  };
+}
+
 function discoverRuns() {
-  // Single-run pin via the shared override env.
+  // FAST PATH: a single-run pin via the shared override env (used by single-ticket sessions).
   if (process.env.LEDGER_BEATS_DIR) {
     const beats_dir = process.env.LEDGER_BEATS_DIR;
+    // Prefer a real .ledger/ next to the pinned beats' repo so we still get key/branch/worktree.
+    const self = process.cwd();
+    const ledgerPath = (() => {
+      try {
+        const top = gitOut(self, ["rev-parse", "--show-toplevel"]) || self;
+        const lp = path.join(top, ".ledger");
+        return fs.existsSync(lp) ? lp : null;
+      } catch { return null; }
+    })();
+    if (ledgerPath) {
+      const rec = ledgerRunRecord(ledgerPath);
+      rec.beats_dir = beats_dir;
+      rec.origin = "ledger";
+      return [rec];
+    }
     const repo = path.basename(beats_dir.replace(/[\\/]+$/, "")) || "run";
     return [{
-      repo,
-      beats_dir,
-      ledger_path: resolveLedgerPath(repo),
-      run_json_path: resolveLedgerPath(repo) ? path.join(resolveLedgerPath(repo), "run.json") : null,
+      key: runKey(beats_dir), repo, branch: null, worktree: null,
+      beats_dir, ledger_path: null, run_json_path: null, origin: "beats-only",
     }];
   }
-  const root = beatsRoot();
-  let entries;
-  try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch { return []; }
+
+  // 1) Scan every root for `.ledger/` dirs → one run per dir.
+  const roots = [...defaultDiscoveryRoots(), ...extraDiscoveryRoots()];
+  const ledgerDirs = [];
+  for (const root of roots) scanLedgerDirs(root, 0, ledgerDirs);
   const runs = [];
-  for (const e of entries) {
+  const seenKeys = new Set();
+  for (const lp of ledgerDirs) {
+    const rec = ledgerRunRecord(lp);
+    if (seenKeys.has(rec.key)) continue; // a root listed twice / overlapping roots
+    seenKeys.add(rec.key);
+    runs.push(rec);
+  }
+
+  // 2) Attach /tmp beats dirs to ledger runs by repo-basename (liveness), and keep the orphans
+  //    (no matching .ledger/) as legacy origin:"beats-only" rows (the Archive lane).
+  let beatEntries;
+  try { beatEntries = fs.readdirSync(beatsRoot(), { withFileTypes: true }); } catch { beatEntries = []; }
+  for (const e of beatEntries) {
     if (!e.isDirectory()) continue;
     const slug = e.name;
-    const beats_dir = path.join(root, slug);
-    const ledger_path = resolveLedgerPath(slug);
+    const beats_dir = path.join(beatsRoot(), slug);
+    // Attach to the first ledger run whose repo basename matches and that has no beats yet.
+    const match = runs.find((r) => r.origin === "ledger" && r.repo === slug && !r.beats_dir);
+    if (match) { match.beats_dir = beats_dir; continue; }
+    // Already attached to some run? then it isn't an orphan.
+    if (runs.some((r) => r.repo === slug && r.origin === "ledger")) continue;
+    // Orphan beats dir → legacy run.
     runs.push({
-      repo: slug,
-      beats_dir,
-      ledger_path,
-      run_json_path: ledger_path ? path.join(ledger_path, "run.json") : null,
+      key: runKey(beats_dir), repo: slug, branch: null, worktree: null,
+      beats_dir, ledger_path: null, run_json_path: null, origin: "beats-only",
     });
   }
   return runs;
 }
 
 // ---- run targeting -----------------------------------------------------------------------------
-// The slug of the repo the SERVER itself was launched in (via `git rev-parse`), so that with no
-// explicit ?repo= / body.repo we default to "the run for the repo I'm running in" rather than an
-// alphabetical first. Cached (the server's cwd doesn't change). Null when not in a git repo.
-let _selfRepoSlug;
-function selfRepoSlug() {
-  if (_selfRepoSlug !== undefined) return _selfRepoSlug;
+// The absolute worktree path of the repo the SERVER itself was launched in (via `git rev-parse`), so
+// that with no explicit ?repo= / run key we default to "the run for the repo I'm running in" rather
+// than an alphabetical first. Cached (the server's cwd doesn't change). Null when not in a git repo.
+let _selfWorktree;
+function selfWorktree() {
+  if (_selfWorktree !== undefined) return _selfWorktree;
   try {
     const r = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd: process.cwd(), encoding: "utf8" });
-    _selfRepoSlug = (r.status ?? 1) === 0 && r.stdout.trim() ? path.basename(r.stdout.trim()) : null;
-  } catch { _selfRepoSlug = null; }
-  return _selfRepoSlug;
+    _selfWorktree = (r.status ?? 1) === 0 && r.stdout.trim() ? r.stdout.trim() : null;
+  } catch { _selfWorktree = null; }
+  return _selfWorktree;
+}
+// Back-compat: the repo BASENAME of the server's own worktree (some callers still reason in slugs).
+function selfRepoSlug() {
+  const wt = selfWorktree();
+  return wt ? path.basename(wt) : null;
 }
 
-// THE single run selector every run-targeting route funnels through. Precedence:
-//   1. an explicit `repo` slug (from ?repo= or the JSON body) → that exact run, or null if unknown
-//   2. no repo given → the run whose slug matches the server's OWN cwd repo, if discovered
-//   3. else → the first discovered run that has a .ledger/ on disk
-//   4. else → the first discovered run (may have no .ledger/)
-function pickRun(repo) {
+// THE single run selector every run-targeting route funnels through. `keyOrRepo` resolves by, in
+// order: the stable run `key` (the globally-unique id — prefer it), then a `repo` basename. With
+// nothing given we default to the run whose worktree IS the server's own cwd, then the first run
+// with a .ledger/, then the first run at all.
+//   1. an explicit key (hash) → that exact run, or null if unknown
+//   2. an explicit repo basename → that repo's run (preferring one whose worktree matches our cwd)
+//   3. no arg → the run whose worktree matches the server's OWN cwd, if discovered
+//   4. else → the first discovered run that has a .ledger/ on disk
+//   5. else → the first discovered run (may have no .ledger/)
+function pickRun(keyOrRepo) {
   const runs = discoverRuns();
-  if (repo) return runs.find((r) => r.repo === repo) || null;
-  const self = selfRepoSlug();
-  if (self) {
-    const mine = runs.find((r) => r.repo === self);
+  if (keyOrRepo) {
+    const byKey = runs.find((r) => r.key === keyOrRepo);
+    if (byKey) return byKey;
+    // Fall back to repo basename. If our own cwd is one of the matches, prefer it.
+    const matches = runs.filter((r) => r.repo === keyOrRepo);
+    if (matches.length) {
+      const selfWt = selfWorktree();
+      return (selfWt && matches.find((r) => r.worktree && path.resolve(r.worktree) === path.resolve(selfWt))) || matches[0];
+    }
+    return null;
+  }
+  const selfWt = selfWorktree();
+  if (selfWt) {
+    const mine = runs.find((r) => r.worktree && path.resolve(r.worktree) === path.resolve(selfWt));
     if (mine) return mine;
   }
   return runs.find((r) => r.ledger_path) || runs[0] || null;
@@ -197,19 +334,50 @@ function pickRun(repo) {
 // still resolves a usable base instead of dead-ending at 400:
 //   1. the run's run.json base_branch (the original, authoritative source — kept first);
 //   2. env LEDGER_BASE, when set;
-//   3. the run's repo's actual default branch, detected via git in the repo dir
-//      (path.dirname(run.ledger_path)): origin/HEAD's short name, else the current branch;
+//   3. the run's repo's actual default branch, detected via git in the run's worktree: the resolved
+//      remote's <remote>/HEAD short name (R7 — remote is a setting, not hardcoded), else current branch;
 //   4. final fallback "main".
 // Returns null ONLY when every source fails (no run.json/base, no env, AND no on-disk git repo) —
 // rare, and the only case the callers still surface as the structured base-branch error.
+// R7 — the git remote is a SETTING, never hardcoded "origin". A repo can name its remote `gh`, `bb`,
+// etc. (verified: every familyhub/superset worktree uses `gh`). Resolve the remote NAME for a repo,
+// in order: the project.remote config knob (panel-config.mjs --get, run in the repo dir, or field.yml
+// when the CLI is absent) → the repo's single configured remote (first `git remote` line) → "origin".
+function resolveRemoteName(repoDir) {
+  if (!repoDir) return "origin";
+  // 1) project.remote via panel-config (run in the repo so it reads THAT repo's field.yml).
+  try {
+    const r = runBin("panel-config", ["--get", "project.remote"], { cwd: repoDir });
+    if (r.ok && r.stdout && r.stdout.trim()) {
+      const val = JSON.parse(r.stdout);
+      if (typeof val === "string" && val.trim()) return val.trim();
+    }
+  } catch { /* knob/CLI absent — try field.yml directly */ }
+  // 2) field.yml directly (no panel-config CLI), under project: remote: <name>.
+  try {
+    const fy = path.join(repoDir, "field.yml");
+    if (fs.existsSync(fy)) {
+      const text = fs.readFileSync(fy, "utf8");
+      const m = text.match(/^\s*remote:\s*["']?([A-Za-z0-9._-]+)["']?\s*$/m);
+      if (m && m[1] && m[1] !== "null") return m[1];
+    }
+  } catch { /* unreadable — fall through */ }
+  // 3) the repo's single configured remote (first line of `git remote`).
+  const remotes = gitOut(repoDir, ["remote"]);
+  if (remotes) { const first = remotes.split("\n")[0].trim(); if (first) return first; }
+  // 4) final fallback.
+  return "origin";
+}
+
 function gitDefaultBranch(repoDir) {
   if (!repoDir) return null;
-  // Prefer the remote's default branch (origin/HEAD → e.g. "origin/main"); strip the remote prefix.
+  const remote = resolveRemoteName(repoDir);
+  // Prefer the remote's default branch (<remote>/HEAD → e.g. "gh/main"); strip the remote prefix.
   try {
-    const r = spawnSync("git", ["-C", repoDir, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"], { encoding: "utf8" });
+    const r = spawnSync("git", ["-C", repoDir, "symbolic-ref", "--short", `refs/remotes/${remote}/HEAD`], { encoding: "utf8" });
     if ((r.status ?? 1) === 0) {
       const ref = (r.stdout || "").trim();
-      if (ref) return ref.replace(/^origin\//, "");
+      if (ref) return ref.replace(new RegExp(`^${remote}/`), "");
     }
   } catch { /* git unavailable / not a repo — try the current branch next */ }
   // Else the repo's currently checked-out branch.
@@ -233,8 +401,9 @@ function resolveBase(run) {
   }
   // 2. env LEDGER_BASE.
   if (process.env.LEDGER_BASE && process.env.LEDGER_BASE.trim()) return process.env.LEDGER_BASE.trim();
-  // 3. the repo's actual default branch (detected from the run's repo dir, when on disk).
-  const repoDir = run && run.ledger_path ? path.dirname(run.ledger_path) : null;
+  // 3. the repo's actual default branch (detected from the run's worktree, when on disk). The
+  //    remote name is resolved as a SETTING inside gitDefaultBranch (R7) — never hardcoded "origin".
+  const repoDir = run ? (run.worktree || (run.ledger_path ? path.dirname(run.ledger_path) : null)) : null;
   const fromGit = gitDefaultBranch(repoDir);
   if (fromGit) return fromGit;
   // 4. final fallback.
@@ -350,11 +519,16 @@ function serveStatic(req, res, pathname) {
 
 // ================================================================================================
 // /api/ledger — multi-run snapshot. For each discovered run, shell out to ledger-table.mjs --json
-// with LEDGER_BEATS_DIR pinned to that run's beats dir (and cwd at the repo when known so git/
-// .ledger discovery works). Returns [{repo, run, rows[], …active-vs-archive fields}].
+// with cwd = run.worktree (so it resolves THAT run's .ledger/ and reads its agents/*.json — works
+// even with zero /tmp beats) and LEDGER_BEATS_DIR pinned to the run's beats dir when one exists.
+// Returns [{key, repo, branch, worktree, origin, run, rows[], …active-vs-archive fields}].
 //
-// Alongside the original {repo, run, rows} we add the fields the dashboard uses to split runs into
-// "active" (shown by default) vs "archive" (collapsed):
+// BEATLESS FALLBACK: a run can have a `.ledger/agents/*.json` but no run.json and no /tmp beats (an
+// idle/finished run, a fresh worktree). If ledger-table yields no rows, we read agents/*.json
+// directly into the same row keys so the run still shows its agents (beat_age_ms:null).
+//
+// Alongside {key, repo, branch, worktree, origin, run, rows} we add the fields the dashboard uses to
+// split runs into "active" (shown by default) vs "archive" (collapsed):
 //   stale                 — true when the run looks dead: it has NO live/working agent (no GREEN
 //                           dot, no working status) AND its freshest beat is older than the run's
 //                           own T_traktor_dead threshold (else DEFAULT_STALE_MS). A run with zero
@@ -396,19 +570,57 @@ function runStaleSummary(rows, thresholds) {
   return { stale, freshest_beat_age_ms, agent_count, live_count, dead_count };
 }
 
+// Read a run's .ledger/agents/*.json directly into ledger-table-shaped rows. The BEATLESS fallback:
+// used when ledger-table.mjs yields no rows but agent files exist (no run.json, no /tmp beats). We
+// surface only the fields we can know statically — beat_age_ms is null (no beats to age).
+function rowsFromAgentFiles(ledgerPath) {
+  if (!ledgerPath) return [];
+  const agentsDir = path.join(ledgerPath, "agents");
+  const rows = [];
+  for (const f of safeReadDir(agentsDir)) {
+    if (!f.endsWith(".json")) continue;
+    const ag = readJSON(path.join(agentsDir, f));
+    if (!ag || !ag.id) continue;
+    rows.push({
+      dot: null,
+      id: ag.id,
+      milestone: ag.milestone || null,
+      task: ag.current_task || ag.scope || "—",
+      status: ag.status || "—",
+      branch: ag.branch || null,
+      worktree: ag.worktree || null,
+      blocked_on: ag.blocked_on ? (ag.blocked_on.ref || ag.blocked_on.type) : null,
+      beat_age_ms: null,
+    });
+  }
+  rows.sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  return rows;
+}
+
 function apiLedger(res) {
   const out = [];
   for (const run of discoverRuns()) {
-    const cwd = run.ledger_path ? path.dirname(run.ledger_path) : process.cwd();
-    const r = runBin("ledger-table", ["--json"], { cwd, env: { LEDGER_BEATS_DIR: run.beats_dir } });
+    // cwd = the run's worktree so ledger-table resolves THIS run's .ledger/ (works with zero beats).
+    // For a beats-only run (no worktree, no .ledger/ on disk) we point cwd at the beats dir itself —
+    // NOT process.cwd() — so ledger-table can't accidentally read the SERVER's own .ledger/agents and
+    // misattribute them to the ghost; it then reflects only the beat tier, as intended for Archive.
+    const cwd = run.worktree || (run.ledger_path ? path.dirname(run.ledger_path) : (run.beats_dir || process.cwd()));
+    const env = run.beats_dir ? { LEDGER_BEATS_DIR: run.beats_dir } : {};
+    const r = runBin("ledger-table", ["--json"], { cwd, env });
     let parsed = null;
     if (r.ok) { try { parsed = JSON.parse(r.stdout); } catch { parsed = null; } }
-    const rows = parsed && Array.isArray(parsed.rows) ? parsed.rows : [];
+    let rows = parsed && Array.isArray(parsed.rows) ? parsed.rows : [];
+    // BEATLESS FALLBACK: no rows from the table but agent files exist → read them directly.
+    if (!rows.length && run.ledger_path) rows = rowsFromAgentFiles(run.ledger_path);
     const thresholds = parsed ? parsed.thresholds : null;
     const summary = runStaleSummary(rows, thresholds);
     out.push({
+      key: run.key,
       repo: run.repo,
-      run: parsed ? { header: parsed.header, generated: parsed.generated, beats_dir: parsed.beats_dir, thresholds: parsed.thresholds } : { header: null, beats_dir: run.beats_dir },
+      branch: run.branch,
+      worktree: run.worktree,
+      origin: run.origin,
+      run: parsed ? { header: parsed.header, generated: parsed.generated, beats_dir: parsed.beats_dir, thresholds: parsed.thresholds } : { header: null, beats_dir: run.beats_dir || null },
       rows,
       ...summary,
     });
@@ -433,6 +645,7 @@ function conferParticipants(beatsDir, conferId) {
 function apiConferList(res) {
   const out = [];
   for (const run of discoverRuns()) {
+    if (!run.beats_dir) continue; // a .ledger-only run with no /tmp beats has no confer transcripts
     const cdir = path.join(run.beats_dir, "confer");
     for (const f of safeReadDir(cdir)) {
       if (!f.endsWith(".jsonl")) continue;
@@ -460,6 +673,7 @@ function apiConferTranscript(res, query) {
   const runs = repo ? [pickRun(repo)].filter(Boolean) : discoverRuns();
   if (repo && !runs.length) return sendJSON(res, 404, { error: "unknown repo", repo });
   for (const run of runs) {
+    if (!run.beats_dir) continue; // no /tmp beats → no confer transcript dir for this run
     const md = path.join(run.beats_dir, "confer", `${id}.md`);
     let text;
     try { text = fs.readFileSync(md, "utf8"); } catch { continue; }
@@ -722,10 +936,11 @@ function archiveOneRun(slug) {
   if (typeof slug !== "string" || !slug || ID_TRAVERSAL.test(slug)) {
     return { repo: slug ?? null, error: "invalid slug", status: 400 };
   }
-  // LAYER 2: resolve the run, then prove its beats_dir is strictly under the beats root before any
-  // delete. We don't trust pickRun's path blindly — recompute the canonical root + child and check.
+  // LAYER 2: prove the target beats dir is strictly under the beats root before any delete. We don't
+  // trust a run's stored beats_dir blindly (and a .ledger-origin run may carry none) — the archive
+  // targets the /tmp beats tier by SLUG, so recompute the canonical root + child and check it.
   const run = pickRun(slug);
-  const beatsDir = run ? run.beats_dir : path.join(beatsRoot(), slug);
+  const beatsDir = path.join(beatsRoot(), slug);
   const root = path.resolve(beatsRoot());
   const resolved = path.resolve(beatsDir);
   const rootPrefix = root.endsWith(path.sep) ? root : root + path.sep;
@@ -906,8 +1121,8 @@ function apiAgentBeats(res, query) {
   if (repo && ID_TRAVERSAL.test(repo)) return sendJSON(res, 400, { error: "invalid repo" });
 
   const run = pickRun(repo);
-  // No matching run → empty-but-valid series (never throw; tolerate unknown/absent runs).
-  if (!run) return sendJSON(res, 200, { id, repo: repo || null, series: [] });
+  // No matching run, or a .ledger-only run with no /tmp beats → empty-but-valid series (never throw).
+  if (!run || !run.beats_dir) return sendJSON(res, 200, { id, repo: repo || null, series: [] });
 
   let series = readTurns(path.join(run.beats_dir, `${id}.metrics.jsonl`));
 
@@ -920,6 +1135,114 @@ function apiAgentBeats(res, query) {
   }
 
   sendJSON(res, 200, { id, repo: run.repo, series });
+}
+
+// ================================================================================================
+// /api/agent/detail?run=<key>&id=<agent> — a READ-ONLY deep view of one agent, for the drill-in
+// drawer. Resolves the run via pickRun(run) (the stable run key, or a repo basename), then folds
+// everything we know about that agent statically:
+//   { ok, run:<key>, repo, branch, worktree, id,
+//     agent_json:<full .ledger/agents/<id>.json or null>,
+//     beats:[<recent tail of <beats_dir>/<id>.jsonl>],
+//     last_cmd:{cmd, exit, ts} | null   (from the freshest beat carrying a last_cmd),
+//     threads:[{id, subject, last_ts}]  (threads in .ledger/threads/ naming this agent),
+//     inbox:[{file, ts?, …}] }          (the local fast-lane inbox-<id>.md, best-effort) .
+// SECURITY: BOTH `run` and `id` are path components → rejected (400) on / \ or .. (ID_TRAVERSAL).
+// Empty-but-valid when the agent/run/files are absent; never throws.
+// ================================================================================================
+// Resolve an agent's .ledger/agents/*.json by its id. Agent files are named <id>-<milestone>.json
+// (NOT <id>.json), so we try the exact <id>.json fast path first, then scan the dir and match the
+// file whose parsed `id` equals the requested id (the same resolution ledger-table.mjs uses).
+function readAgentJson(ledgerPath, id) {
+  if (!ledgerPath) return null;
+  const agentsDir = path.join(ledgerPath, "agents");
+  const exact = readJSON(path.join(agentsDir, `${id}.json`));
+  if (exact && exact.id === id) return exact;
+  for (const f of safeReadDir(agentsDir)) {
+    if (!f.endsWith(".json")) continue;
+    const ag = readJSON(path.join(agentsDir, f));
+    if (ag && ag.id === id) return ag;
+  }
+  return null;
+}
+function agentBeatsTail(beatsDir, id, limit = 40) {
+  if (!beatsDir) return [];
+  const series = readTurns(path.join(beatsDir, `${id}.jsonl`));
+  return series.length > limit ? series.slice(series.length - limit) : series;
+}
+function lastCmdFromBeats(beats) {
+  // Walk newest→oldest; the freshest beat that carries a non-null last_cmd wins.
+  for (let i = beats.length - 1; i >= 0; i--) {
+    const b = beats[i];
+    if (b && b.last_cmd != null) {
+      return { cmd: b.last_cmd, exit: b.last_exit_code != null ? b.last_exit_code : null, ts: b.ts ?? null };
+    }
+  }
+  return null;
+}
+function threadsForAgent(ledgerPath, id) {
+  const out = [];
+  if (!ledgerPath) return out;
+  const dir = path.join(ledgerPath, "threads");
+  for (const f of safeReadDir(dir)) {
+    if (!f.endsWith(".md")) continue;
+    let text = "";
+    try { text = fs.readFileSync(path.join(dir, f), "utf8"); } catch { continue; }
+    const opener = (text.match(/^opened_by:\s*(\S+)/m) || [])[1] || null;
+    const to = (text.match(/^addressed_to:\s*(\S+)/m) || [])[1] || null;
+    // Only threads this agent is party to (opener or addressee), plus a loose name match in the id.
+    if (opener !== id && to !== id && !f.includes(`-${id}-`) && !f.includes(`-${id}.`)) continue;
+    const tid = (text.match(/^id:\s*(\S+)/m) || [])[1] || f.replace(/\.md$/, "");
+    const subject = (text.match(/^tags:\s*\[(.*)\]/m) || [])[1] || null;
+    const last_ts = (text.match(/^updated:\s*(\S+)/m) || [])[1] || (text.match(/^created:\s*(\S+)/m) || [])[1] || null;
+    out.push({ id: tid, subject: subject ? subject.trim() : null, last_ts, status: (text.match(/^status:\s*(\S+)/m) || [])[1] || null });
+  }
+  out.sort((a, b) => String(b.last_ts || "").localeCompare(String(a.last_ts || "")));
+  return out;
+}
+function inboxForAgent(run, id) {
+  // The local fast-lane inbox lives as inbox-<id>.md next to the beats; also tolerate a durable
+  // .ledger/inbox/ if a run keeps one. Best-effort, JSONL or markdown — we just surface what's there.
+  const out = [];
+  const candidates = [];
+  if (run.beats_dir) candidates.push(path.join(run.beats_dir, `inbox-${id}.md`));
+  if (run.ledger_path) candidates.push(path.join(run.ledger_path, "inbox", `${id}.md`), path.join(run.ledger_path, "inbox", `inbox-${id}.md`));
+  for (const f of candidates) {
+    let text;
+    try { text = fs.readFileSync(f, "utf8"); } catch { continue; }
+    const ts = (text.match(/^updated:\s*(\S+)/m) || text.match(/@\s*(\S+)/) || [])[1] || null;
+    out.push({ file: path.basename(f), ts, text });
+  }
+  return out;
+}
+function apiAgentDetail(res, query) {
+  const id = query.get("id");
+  if (!id) return sendJSON(res, 400, { error: "missing ?id" });
+  if (ID_TRAVERSAL.test(id)) return sendJSON(res, 400, { error: "invalid id" });
+  const runKeyArg = query.get("run");
+  if (runKeyArg && ID_TRAVERSAL.test(runKeyArg)) return sendJSON(res, 400, { error: "invalid run" });
+
+  const run = pickRun(runKeyArg);
+  // No matching run → empty-but-valid (never throw; tolerate unknown/absent runs).
+  if (!run) {
+    return sendJSON(res, 200, { ok: true, run: runKeyArg || null, repo: null, branch: null, worktree: null,
+      id, agent_json: null, beats: [], last_cmd: null, threads: [], inbox: [] });
+  }
+  const agent_json = readAgentJson(run.ledger_path, id);
+  const beats = agentBeatsTail(run.beats_dir, id);
+  sendJSON(res, 200, {
+    ok: true,
+    run: run.key,
+    repo: run.repo,
+    branch: run.branch,
+    worktree: run.worktree,
+    id,
+    agent_json: agent_json || null,
+    beats,
+    last_cmd: lastCmdFromBeats(beats),
+    threads: threadsForAgent(run.ledger_path, id),
+    inbox: inboxForAgent(run, id),
+  });
 }
 
 // ================================================================================================
@@ -984,6 +1307,7 @@ function apiStream(req, res) {
   // so a run that appears after the stream opened is picked up.
   function scanAndDrain(seedOnly) {
     for (const run of discoverRuns()) {
+      if (!run.beats_dir) continue; // the SSE tailer only follows /tmp beat files; a .ledger-only run has none
       const files = [];
       for (const f of safeReadDir(run.beats_dir)) if (f.endsWith(".jsonl")) files.push(path.join(run.beats_dir, f));
       const cdir = path.join(run.beats_dir, "confer");
@@ -1050,6 +1374,7 @@ async function handle(req, res) {
     if (p === "/api/plan" && method === "GET") return apiPlan(res, q);
     if (p === "/api/plan/approve" && method === "POST") return apiPlanApprove(req, res);
     if (p === "/api/agent/beats" && method === "GET") return apiAgentBeats(res, q);
+    if (p === "/api/agent/detail" && method === "GET") return apiAgentDetail(res, q);
     if (p === "/api/compact" && method === "POST") return apiCompact(req, res);
     if (p === "/api/runs/archive" && method === "POST") return apiRunsArchive(req, res);
     if (p.startsWith("/api/")) return notFound(res, p);
