@@ -287,10 +287,7 @@ function discoverRuns() {
 let _selfWorktree;
 function selfWorktree() {
   if (_selfWorktree !== undefined) return _selfWorktree;
-  try {
-    const r = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd: process.cwd(), encoding: "utf8" });
-    _selfWorktree = (r.status ?? 1) === 0 && r.stdout.trim() ? r.stdout.trim() : null;
-  } catch { _selfWorktree = null; }
+  _selfWorktree = gitOut(process.cwd(), ["rev-parse", "--show-toplevel"]); // trimmed-or-null, never throws
   return _selfWorktree;
 }
 // Back-compat: the repo BASENAME of the server's own worktree (some callers still reason in slugs).
@@ -373,22 +370,11 @@ function gitDefaultBranch(repoDir) {
   if (!repoDir) return null;
   const remote = resolveRemoteName(repoDir);
   // Prefer the remote's default branch (<remote>/HEAD → e.g. "gh/main"); strip the remote prefix.
-  try {
-    const r = spawnSync("git", ["-C", repoDir, "symbolic-ref", "--short", `refs/remotes/${remote}/HEAD`], { encoding: "utf8" });
-    if ((r.status ?? 1) === 0) {
-      const ref = (r.stdout || "").trim();
-      if (ref) return ref.replace(new RegExp(`^${remote}/`), "");
-    }
-  } catch { /* git unavailable / not a repo — try the current branch next */ }
-  // Else the repo's currently checked-out branch.
-  try {
-    const r = spawnSync("git", ["-C", repoDir, "rev-parse", "--abbrev-ref", "HEAD"], { encoding: "utf8" });
-    if ((r.status ?? 1) === 0) {
-      const ref = (r.stdout || "").trim();
-      if (ref && ref !== "HEAD") return ref; // detached HEAD reports "HEAD" — not a usable branch name
-    }
-  } catch { /* not a git repo */ }
-  return null;
+  const head = gitOut(repoDir, ["symbolic-ref", "--short", `refs/remotes/${remote}/HEAD`]);
+  if (head) return head.replace(new RegExp(`^${remote}/`), "");
+  // Else the repo's currently checked-out branch (detached HEAD reports "HEAD" — not a usable name).
+  const ref = gitOut(repoDir, ["rev-parse", "--abbrev-ref", "HEAD"]);
+  return ref && ref !== "HEAD" ? ref : null;
 }
 function resolveBase(run) {
   // 1. run.json's base branch (authoritative when present).
@@ -815,6 +801,11 @@ function tsForThreadId() {
 }
 
 function directWriteThread(run, to, topic, message) {
+  // SECURITY: `to` and `topic` become filename components (`-user-asks-<to>-<topic>.md`), so they
+  // must be safe single tokens — never path separators or `..` (else an arbitrary-file write escapes
+  // threadsDir). Mirror ledger-write's own validation: `to` is a single id, `topic` is 1-4 kebab words.
+  if (/[\\/]|\.\./.test(String(to))) throw new Error("invalid 'to'");
+  if (!/^[a-z0-9]+(-[a-z0-9]+){0,3}$/.test(String(topic))) throw new Error("invalid 'topic' (1-4 kebab words)");
   const threadsDir = path.join(run.ledger_path, "threads");
   fs.mkdirSync(threadsDir, { recursive: true });
   const t = nowISO();
@@ -878,6 +869,10 @@ async function apiMessagesSend(req, res) {
   if (!body) return sendJSON(res, 400, { error: "invalid JSON body" });
   const { to, topic, message, repo } = body;
   if (!to || !topic || !message) return sendJSON(res, 400, { error: "body needs {to, topic, message}" });
+  // SECURITY: to/topic become thread-filename components — reject traversal / bad topic at the boundary
+  // (clean 400 instead of a 500-via-catch from directWriteThread's sink guard).
+  if (/[\\/]|\.\./.test(to)) return sendJSON(res, 400, { error: "invalid 'to'" });
+  if (!/^[a-z0-9]+(-[a-z0-9]+){0,3}$/.test(topic)) return sendJSON(res, 400, { error: "invalid 'topic' (1-4 kebab words)" });
   const r = sendThread(repo, to, topic, message);
   sendJSON(res, r.ok ? 200 : (r.error ? 400 : 500), r);
 }
@@ -894,6 +889,9 @@ async function apiCompact(req, res) {
   if (!body) return sendJSON(res, 400, { error: "invalid JSON body" });
   const { id, repo } = body;
   if (!id) return sendJSON(res, 400, { error: "body needs {id}" });
+  // SECURITY: id is passed as the thread `to` (a filename component) — reject traversal. (topic is the
+  // hardcoded "compact", already safe.)
+  if (/[\\/]|\.\./.test(id)) return sendJSON(res, 400, { error: "invalid id" });
   const r = sendThread(repo, id, "compact", COMPACT_MESSAGE);
   sendJSON(res, r.ok ? 200 : (r.error ? 400 : 500), r);
 }
