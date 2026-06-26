@@ -12,14 +12,14 @@
 // per-agent TIME-SERIES SPARKLINE of its context_fill history rising into that same cell.
 //
 // THE HEADLINE — the compact mechanism (NON-RED throughout, per the contract):
-//   • context_fill ≥ 0.75 (and < 0.95) → a blinking .baton "⚠ wymuś compact" beside that agent;
-//     clicking it POSTs /api/compact {id, repo} and flashes a "sygnał wysłany ✓" ack.
+//   • context_fill ≥ 0.75 (and < 0.95) → a blinking .baton "⚠ force compact" beside that agent;
+//     clicking it POSTs /api/compact {id, repo} and flashes a "signal sent ✓" ack.
 //   • context_fill ≥ 0.95 → a blinking .banner-attention for that agent carrying the continuation
-//     command (traktor continue / traktor resume) prominently + a "naciśnij tu" button that ALSO
+//     command (traktor continue / traktor resume) prominently + a "compact now" button that ALSO
 //     POSTs /api/compact. The banner explains the handoff: the agent dumps to the Ledger + writes a
 //     handoff + compacts, then the user runs that command to continue on the next agent.
 //
-// ACK SURVIVAL: a compact ack ("sygnał wysłany ✓") must NOT be wiped by the next beat's re-render.
+// ACK SURVIVAL: a compact ack ("signal sent ✓") must NOT be wiped by the next beat's re-render.
 //   I keep an `acked` Set (keyed repo\x00id). On a successful POST I record the id; after EVERY
 //   rebuild I re-apply the acked state to that agent's baton/banner button, so the ack persists across
 //   the live re-render storm. (Belt-and-braces: the beat→refresh path is also debounced ~500ms.)
@@ -77,13 +77,125 @@
   // collapse the archive, let the operator clear stale beats (with a two-click confirm — never a
   // native confirm(), which a host can block), and filter the cockpit by each run's freshest beat age.
   var HOUR_MS = 3600 * 1000;
-  var AGE_PRESETS = [           // the age-filter control's options (label + cutoff; null = no cutoff)
-    { id: "all", label: "wszystkie", ms: null },
-    { id: "1h", label: "< 1h", ms: 1 * HOUR_MS },
-    { id: "24h", label: "< 24h", ms: 24 * HOUR_MS },
+  var AGE_PRESETS = [           // the age-filter control's options (cutoff; null = no cutoff). Labels
+    { id: "all", ms: null },   // come from STR (resolved in buildAgeFilter) so all copy lives in one place.
+    { id: "1h", ms: 1 * HOUR_MS },
+    { id: "24h", ms: 24 * HOUR_MS },
   ];
   var ageFilterMs = null;       // in-memory, session-scoped: the chosen cutoff (null = show all)
   var archiveOpen = false;      // in-memory: is the Archive section expanded? (default collapsed)
+  var legendOpen = false;       // in-memory: is the status Legend expanded? (default collapsed)
+
+  // ----------------------------------------------------------------------------------------------
+  // STR — the single source of truth for EVERY user-facing string in this dashboard (labels, titles,
+  // aria-labels, placeholders, button text, status text, toasts, confirms, table headers, the legend
+  // copy). All English. Nothing visible should be a bare literal elsewhere in the file; route it
+  // through STR so the cockpit speaks one language from one place. Functions here build the few
+  // strings that splice in runtime values (continuation command, the "…ago" age phrasing, the 95%
+  // banner sentence, tallies). Glyphs (✓ ⚠ ↻ ▸ ▾ ⛔ ⚑ ▲ 🗑) stay in the literals on purpose.
+  // ----------------------------------------------------------------------------------------------
+  var STR = {
+    // boot / loading
+    loading: "Loading runs…",
+
+    // compact baton / banner / acks
+    batonForceCompact: "⚠ force compact",
+    batonTitle: function (id) { return "send a compact signal to " + id; },
+    signalSending: "sending…",
+    signalSent: "signal sent ✓",
+    signalError: "error — try again",
+    bannerBtn: "compact now",
+    bannerBtnTitle: "send compact signal + handoff",
+    bannerCtx: " context ",
+    // the rest of the 95% banner sentence (after the agent id + fill %)
+    bannerSentence: " — time to compact. Once pressed, the agent dumps state to the Ledger + writes a handoff + compacts; then run:",
+
+    // run section
+    runEmpty: "This run has no agents in the Ledger yet.",
+    runAgentSingular: " agent",
+    runAgentPlural: " agents",
+    runPressureTitle: "peak context_fill in this run",
+    ctxNone: "— no metrics",
+    ctxNoneTitle: "no beacon.metrics yet (m8)",
+
+    // table headers (clearer, unambiguous) + per-th explanations
+    thAgent: "Agent",
+    thAgentTip: "The agent: its status dot, id and milestone.",
+    thStatus: "Status · Task · Step · Confer",
+    thStatusTip: "Status = the agent's reported state and live/lagging/stale band. Task = what it's building. Step = the agent's current step. Confer = which cross-model discussion it's currently in (if any).",
+    thMeta: "PR / Blocked / Attn",
+    thMetaTip: "PR = open pull request. Blocked = what it's blocked on. Attn = an attention flag the agent raised.",
+    thClocks: "ETA · Clocks",
+    thClocksTip: "ETA = estimated time to milestone / current step. Clocks = ages of the last beat, last commit and last heartbeat (plus worktree size and diff size).",
+    thContext: "Context",
+    thContextTip: "Context = the agent's context-window fill %, with a sparkline of its history. At 75% a force-compact baton appears; at 95% a compact banner.",
+
+    // empty state
+    emptyFilteredAge: "No active run fits the chosen age filter. Switch the filter to “all”, or check the Archive below.",
+    emptyFilteredArchive: "No active runs in the cockpit — dead runs are waiting in the Archive below.",
+    emptyIdle: "No active Traktor runs detected on this machine. " +
+      "When a run starts beating, its agents will appear here live.",
+    emptyTitleFiltered: "Cockpit empty",
+    emptyTitleIdle: "Cockpit on standby",
+    emptyScanning: "scanning /tmp/claude/ledger/*",
+
+    // age filter
+    ageGroupLabel: "run age filter",
+    ageKey: "age",
+    ageAll: "all",
+    age1h: "< 1h",
+    age24h: "< 24h",
+    ageAllTitle: "show all runs",
+    ageCutoffTitle: function (label) { return "hide runs older than " + label.replace("< ", ""); },
+
+    // archive
+    archiveClearing: "clearing…",
+    archiveFreed: function (size) { return "freed " + size; },
+    archiveNothing: "nothing to clear",
+    archiveDone: "done",
+    archiveClearAll: "Clear old beats",
+    archiveClearAllArmed: function (n) { return "click again to clear " + n + " ✓"; },
+    archiveClearAllTitle: function (n) { return "remove the ephemeral beats of all " + n + " dead runs"; },
+    archiveDelRest: "🗑 archive",
+    archiveDelArmed: "click again ✓",
+    archiveDelTitle: "remove this run's ephemeral beats",
+    archiveTitle: "Archive",
+    archiveHintDead: " — dead runs",
+    archiveBeatAge: function (ageTxt) { return "beat " + ageTxt + " ago"; },
+    archiveBeatTitle: "freshest beat",
+    archiveTally: function (count, dead) {
+      var t = count + (count === 1 ? " agent" : " agents");
+      if (dead) t += " · " + dead + " dead";
+      return t;
+    },
+
+    // legend
+    legendToggle: "Legend",
+    legendTitle: "What the cockpit shows",
+    legendBandLiveTip: "green = live: beating recently, healthy.",
+    legendBandLive: "live",
+    legendBandLiveDesc: "beating recently — green dot.",
+    legendBandLagTip: "yellow = lagging: slow / late beats, not yet a dead candidate.",
+    legendBandLag: "lagging / slow",
+    legendBandLagDesc: "late beats — yellow dot.",
+    legendBandDeadTip: "amber pulse = dead candidate: by design these pulse amber, NOT red.",
+    legendBandDead: "dead candidate",
+    legendBandDeadDesc: "stale — pulses amber, not red, by design.",
+    legendTermsLead: "Columns:",
+    legendStep: "Step",
+    legendStepDesc: "the agent's current step in its task.",
+    legendConfer: "Confer",
+    legendConferDesc: "which cross-model discussion the agent is in (if any).",
+    legendContext: "Context",
+    legendContextDesc: "context-window fill %; baton at 75%, banner at 95%.",
+    legendEta: "ETA",
+    legendEtaDesc: "estimated time to milestone / current step.",
+  };
+
+  // The continuation command shown in the 95% banner (English; surfaces both spellings).
+  function continuationCommand(repo) {
+    return "traktor resume" + (repo ? "   #  (or: traktor continue) — run: " + repo : "   (or: traktor continue)");
+  }
 
   // ----------------------------------------------------------------------------------------------
   // Tiny DOM helpers — no framework, no deps (matching the rest of the panel).
@@ -209,7 +321,7 @@
   function markSent(btn) {
     if (!btn) return;
     btn.disabled = true;
-    btn.textContent = "sygnał wysłany ✓";
+    btn.textContent = STR.signalSent;
     btn.classList.add("sent");
     btn.setAttribute("aria-disabled", "true");
   }
@@ -218,12 +330,12 @@
   // survives re-renders, flashes the triggering button, and never throws into the render loop.
   function sendCompact(id, repo, btn) {
     if (!id) return;
-    if (btn) { btn.disabled = true; btn.textContent = "wysyłam…"; }
+    if (btn) { btn.disabled = true; btn.textContent = STR.signalSending; }
     panel.fetchJSON("/api/compact", { method: "POST", body: { id: id, repo: repo } }).then(function () {
       acked[ackKey(repo, id)] = true; // <- remembered across every future rebuild
       markSent(btn);
     }, function (err) {
-      if (btn) { btn.disabled = false; btn.textContent = "błąd — spróbuj ponownie"; }
+      if (btn) { btn.disabled = false; btn.textContent = STR.signalError; }
       if (window.console) console.error("[dashboard] /api/compact failed:", err && err.message || err);
     });
   }
@@ -416,14 +528,6 @@
   }
 
   // ----------------------------------------------------------------------------------------------
-  // The continuation command shown in the 95% banner. The agent compacts; the user then runs this
-  // to pick the run back up. We surface both spellings the run uses (continue / resume).
-  // ----------------------------------------------------------------------------------------------
-  function continuationCommand(repo) {
-    return "traktor resume" + (repo ? "   #  (lub: traktor continue) — run: " + repo : "   (lub: traktor continue)");
-  }
-
-  // ----------------------------------------------------------------------------------------------
   // The refined CONTEXT METER — a glow-fill bar whose colour is driven by severity (ok→warn→bad via
   // the chart vars), now crowned by a TIME-SERIES sparkline of the agent's context_fill history.
   //
@@ -520,14 +624,14 @@
       // 75% (and < 95%) → the blinking non-red baton beside the agent.
       if (fill >= BATON_AT && fill < BANNER_AT) {
         var baton = el("button", {
-          class: "baton", type: "button", title: "wyślij sygnał compact do " + row.id,
+          class: "baton", type: "button", title: STR.batonTitle(row.id),
           dataset: { compact: ackKey(repo, row.id) },
-        }, ["⚠ wymuś compact"]);
+        }, [STR.batonForceCompact]);
         baton.addEventListener("click", function () { sendCompact(row.id, repo, baton); });
         ctxKids.push(baton);
       }
     } else {
-      ctxKids.push(el("span", { class: "faint ctx-none", title: "no beacon.metrics yet (m8)", text: "— brak metryk" }));
+      ctxKids.push(el("span", { class: "faint ctx-none", title: STR.ctxNoneTitle, text: STR.ctxNone }));
     }
     var ctxCell = el("td", { class: "agent-ctx c-ctx" }, ctxKids);
 
@@ -537,22 +641,22 @@
   }
 
   // The ≥95% banner for an agent — rendered ABOVE its run's table, blinking & non-red, with the
-  // continuation command and a "naciśnij tu" button that POSTs /api/compact.
+  // continuation command and a "compact now" button that POSTs /api/compact.
   function buildBanner(repo, row) {
     var cmd = continuationCommand(repo);
     var btn = el("button", {
-      class: "baton", type: "button", title: "wyślij sygnał compact + handoff",
+      class: "baton", type: "button", title: STR.bannerBtnTitle,
       dataset: { compact: ackKey(repo, row.id) },
-    }, ["naciśnij tu"]);
+    }, [STR.bannerBtn]);
     btn.addEventListener("click", function () { sendCompact(row.id, repo, btn); });
     return el("div", { class: "banner-attention", role: "alert", dataset: { agent: row.id || "" } }, [
       el("span", { class: "banner-icon", "aria-hidden": "true", text: "▲" }),
       el("div", { class: "banner-body" }, [
         el("div", { class: "banner-lead" }, [
           el("b", { text: row.id || "agent" }),
-          el("span", { text: " kontekst " }),
+          el("span", { text: STR.bannerCtx }),
           el("span", { class: "mono banner-fill", text: fmtPct(contextFillOf(row)) }),
-          el("span", { text: " — czas na compact. Po naciśnięciu agent zrzuci stan do Ledgera + zapisze handoff + zrobi compact; potem uruchom:" }),
+          el("span", { text: STR.bannerSentence }),
         ]),
         el("code", { class: "banner-cmd pill", text: cmd }),
       ]),
@@ -593,7 +697,7 @@
       el("div", { class: "run-title" }, [
         el("span", { class: "tag t", text: "run" }),
         el("b", { class: "run-repo", text: repo }),
-        el("span", { class: "run-agents mono", text: rows.length + (rows.length === 1 ? " agent" : " agents") }),
+        el("span", { class: "run-agents mono", text: rows.length + (rows.length === 1 ? STR.runAgentSingular : STR.runAgentPlural) }),
       ]),
       run.header || run.beats_dir ? el("div", { class: "run-sub faint mono", title: run.header || run.beats_dir, text: (run.header || run.beats_dir || "") }) : null,
       el("div", { class: "run-instruments" }, [
@@ -603,7 +707,7 @@
           cnt("cnt-bad", counts.RED, "stale"),
         ]),
         peak != null
-          ? el("div", { class: "run-pressure", dataset: { sev: peakSev }, title: "szczytowy context_fill w tym runie" }, [
+          ? el("div", { class: "run-pressure", dataset: { sev: peakSev }, title: STR.runPressureTitle }, [
               el("span", { class: "rp-k", text: "ctx pressure" }),
               el("span", { class: "rp-meter" }, [el("span", { class: "rp-fill", style: "width:" + Math.round(peak * 100) + "%" })]),
               el("span", { class: "rp-n mono", text: fmtPct(peak) }),
@@ -615,7 +719,7 @@
     var section = el("section", { class: "panel run", dataset: { repo: repo } }, [header]);
 
     if (!rows.length) {
-      section.appendChild(el("p", { class: "muted run-empty", text: "Ten run nie ma jeszcze agentów w Ledgerze." }));
+      section.appendChild(el("p", { class: "muted run-empty", text: STR.runEmpty }));
       return section;
     }
 
@@ -627,11 +731,11 @@
     banners.forEach(function (x) { section.appendChild(buildBanner(repo, x.r)); });
 
     var thead = el("thead", null, [el("tr", null, [
-      el("th", { text: "agent" }),
-      el("th", { text: "status · task · step · confer" }),
-      el("th", { text: "pr / blocked / attn" }),
-      el("th", { text: "eta · clocks" }),
-      el("th", { text: "context" }),
+      el("th", { text: STR.thAgent, title: STR.thAgentTip, "aria-label": STR.thAgentTip }),
+      el("th", { text: STR.thStatus, title: STR.thStatusTip, "aria-label": STR.thStatusTip }),
+      el("th", { text: STR.thMeta, title: STR.thMetaTip, "aria-label": STR.thMetaTip }),
+      el("th", { text: STR.thClocks, title: STR.thClocksTip, "aria-label": STR.thClocksTip }),
+      el("th", { text: STR.thContext, title: STR.thContextTip, "aria-label": STR.thContextTip }),
     ])]);
     var tbody = el("tbody", null, rows.map(function (r) { return buildAgentRow(repo, r, confers); }));
     section.appendChild(el("div", { class: "run-table-wrap" }, [el("table", { class: "run-table" }, [thead, tbody])]));
@@ -643,16 +747,13 @@
   // from the live cockpit, so we say so rather than implying the machine is idle.
   function emptyState(filteredOut) {
     var lead = filteredOut
-      ? (ageFilterMs != null
-          ? "Żaden aktywny run nie mieści się w wybranym filtrze wieku. Zmień filtr na „wszystkie”, albo zajrzyj do Archiwum poniżej."
-          : "Brak aktywnych runów w kokpicie — martwe runy czekają w Archiwum poniżej.")
-      : "Nie wykryto aktywnych runów Traktora na tej maszynie. " +
-        "Gdy run zacznie bić, jego agenci pojawią się tutaj na żywo.";
+      ? (ageFilterMs != null ? STR.emptyFilteredAge : STR.emptyFilteredArchive)
+      : STR.emptyIdle;
     return el("div", { class: "panel dash-empty" }, [
       el("div", { class: "empty-orb", "aria-hidden": "true" }),
-      el("p", { class: "ph-title", text: filteredOut ? "Kokpit pusty" : "Cockpit w gotowości" }),
+      el("p", { class: "ph-title", text: filteredOut ? STR.emptyTitleFiltered : STR.emptyTitleIdle }),
       el("p", { class: "muted empty-lead", text: lead }),
-      el("span", { class: "pill", text: "scanning /tmp/claude/ledger/*" }),
+      el("span", { class: "pill", text: STR.emptyScanning }),
     ]);
   }
 
@@ -660,7 +761,7 @@
   // FAZA-3 — ACTIVE vs ARCHIVE classification + the age filter + the archive (clear stale) action.
   // The server tags dead runs with `stale:true` and gives each run `freshest_beat_age_ms`,
   // `agent_count`, `live_count`, `dead_count`. We default the cockpit to ACTIVE runs and tuck the
-  // stale ones into a collapsible, dimmed "Archiwum (N)" section the operator can clear.
+  // stale ones into a collapsible, dimmed "Archive (N)" section the operator can clear.
   // ==============================================================================================
 
   // A run is ACTIVE when it isn't stale OR it still has a live/working agent (defensive: trust both
@@ -691,16 +792,18 @@
   // ageFilterMs (session-scoped, in-memory) and re-renders from the last good snapshot (no refetch).
   // ----------------------------------------------------------------------------------------------
   function buildAgeFilter() {
-    var seg = el("div", { class: "age-filter", role: "group", "aria-label": "filtr wieku runów" }, [
-      el("span", { class: "af-k", text: "wiek" }),
+    var seg = el("div", { class: "age-filter", role: "group", "aria-label": STR.ageGroupLabel }, [
+      el("span", { class: "af-k", text: STR.ageKey }),
     ]);
+    var ageLabels = { all: STR.ageAll, "1h": STR.age1h, "24h": STR.age24h };
     AGE_PRESETS.forEach(function (p) {
+      var label = ageLabels[p.id] || p.id;
       var on = (ageFilterMs == null && p.ms == null) || (ageFilterMs != null && p.ms === ageFilterMs);
       var b = el("button", {
         class: "af-opt" + (on ? " on" : ""), type: "button",
         "aria-pressed": on ? "true" : "false", dataset: { age: p.id },
-        title: p.ms == null ? "pokaż wszystkie runy" : "ukryj runy starsze niż " + p.label.replace("< ", ""),
-      }, [p.label]);
+        title: p.ms == null ? STR.ageAllTitle : STR.ageCutoffTitle(label),
+      }, [label]);
       b.addEventListener("click", function () {
         ageFilterMs = p.ms;     // remembered for the session
         render();               // re-render from cache; no refetch needed
@@ -718,7 +821,7 @@
     var list = (repos || []).filter(Boolean);
     if (!list.length) { if (onDone) onDone(); return; }
     var body = list.length === 1 ? { repo: list[0] } : { repos: list };
-    if (btn) { btn.disabled = true; btn.dataset.busy = "1"; btn.textContent = "czyszczę…"; }
+    if (btn) { btn.disabled = true; btn.dataset.busy = "1"; btn.textContent = STR.archiveClearing; }
     panel.fetchJSON("/api/runs/archive", { method: "POST", body: body }).then(function (out) {
       var archived = (out && Array.isArray(out.archived)) ? out.archived : [];
       var errors = (out && Array.isArray(out.errors)) ? out.errors : [];
@@ -727,10 +830,10 @@
         btn.dataset.busy = "";
         if (archived.length) {
           btn.classList.add("sent");
-          btn.textContent = "zwolniono " + fmtSize(freed);
+          btn.textContent = STR.archiveFreed(fmtSize(freed));
         } else {
           btn.disabled = false;
-          btn.textContent = errors.length ? "nic do wyczyszczenia" : "gotowe";
+          btn.textContent = errors.length ? STR.archiveNothing : STR.archiveDone;
         }
       }
       if (window.console && errors.length) console.warn("[dashboard] archive errors:", errors);
@@ -738,14 +841,14 @@
       // Refetch so the archived runs disappear from the ledger snapshot + the UI.
       refresh();
     }, function (err) {
-      if (btn) { btn.dataset.busy = ""; btn.disabled = false; btn.textContent = "błąd — spróbuj ponownie"; }
+      if (btn) { btn.dataset.busy = ""; btn.disabled = false; btn.textContent = STR.signalError; }
       if (window.console) console.error("[dashboard] /api/runs/archive failed:", err && err.message || err);
       if (onDone) onDone();
     });
   }
 
   // A two-click confirm button (no native confirm(), which a host can block). First click arms it
-  // ("kliknij ponownie, aby potwierdzić") for ~4s; a second click within that window fires `action`.
+  // ("click again to confirm") for ~4s; a second click within that window fires `action`.
   // `restLabel` is the resting text; `armedLabel` the armed text. Returns the <button>.
   function confirmButton(restLabel, armedLabel, cls, action) {
     var armed = false, t = null;
@@ -767,17 +870,16 @@
   }
 
   // A dimmed, compact card for a single ARCHIVED (stale) run. Shows the repo, its agent tally + the
-  // freshest beat age, and a per-run "archiwizuj" (🗑) two-click-confirm button that clears just it.
+  // freshest beat age, and a per-run "archive" (🗑) two-click-confirm button that clears just it.
   function buildArchivedRunCard(g) {
     var repo = g.repo || "—";
     var age = freshestAge(g);
     var ageTxt = age === Infinity ? "—" : fmtAge(age);
-    var tally = (g.agent_count || 0) + (g.agent_count === 1 ? " agent" : " agentów") +
-      (g.dead_count ? " · " + g.dead_count + " martwych" : "");
-    var del = confirmButton("🗑 archiwizuj", "kliknij ponownie ✓", "arch-del baton", function (btn) {
+    var tally = STR.archiveTally(g.agent_count || 0, g.dead_count);
+    var del = confirmButton(STR.archiveDelRest, STR.archiveDelArmed, "arch-del baton", function (btn) {
       archiveRepos([repo], btn);
     });
-    del.title = "usuń efemeryczne beaty tego runu";
+    del.title = STR.archiveDelTitle;
     return el("div", { class: "arch-run", dataset: { repo: repo } }, [
       el("div", { class: "arch-run-main" }, [
         el("span", { class: "st idle", "aria-hidden": "true" }),
@@ -785,33 +887,33 @@
         el("span", { class: "arch-tally faint mono", text: tally }),
       ]),
       el("div", { class: "arch-run-side" }, [
-        el("span", { class: "arch-age mono", title: "najświeższy beat", text: "beat " + ageTxt + " temu" }),
+        el("span", { class: "arch-age mono", title: STR.archiveBeatTitle, text: STR.archiveBeatAge(ageTxt) }),
         del,
       ]),
     ]);
   }
 
-  // The collapsible "Archiwum (N)" section: a frosted header with the count + a clear-all confirm
+  // The collapsible "Archive (N)" section: a frosted header with the count + a clear-all confirm
   // button, and (when expanded) the dimmed list of stale runs. Default collapsed; state is in-memory.
   function buildArchiveSection(staleRuns) {
     var n = staleRuns.length;
     var repos = staleRuns.map(function (g) { return g.repo; }).filter(Boolean);
 
     var clearAll = confirmButton(
-      "Wyczyść stare beaty", "kliknij ponownie, aby wyczyścić " + n + " ✓",
+      STR.archiveClearAll, STR.archiveClearAllArmed(n),
       "arch-clear baton",
       function (btn) { archiveRepos(repos, btn); }
     );
-    clearAll.title = "usuń efemeryczne beaty wszystkich " + n + " martwych runów";
+    clearAll.title = STR.archiveClearAllTitle(n);
 
     var caret = el("span", { class: "arch-caret", "aria-hidden": "true", text: archiveOpen ? "▾" : "▸" });
     var toggle = el("button", {
       class: "arch-toggle", type: "button", "aria-expanded": archiveOpen ? "true" : "false",
     }, [
       caret,
-      el("span", { class: "arch-title", text: "Archiwum" }),
+      el("span", { class: "arch-title", text: STR.archiveTitle }),
       el("span", { class: "arch-count mono", text: "(" + n + ")" }),
-      el("span", { class: "faint arch-hint", text: archiveOpen ? "" : " — martwe runy" }),
+      el("span", { class: "faint arch-hint", text: archiveOpen ? "" : STR.archiveHintDead }),
     ]);
     toggle.addEventListener("click", function () { archiveOpen = !archiveOpen; render(); });
 
@@ -824,6 +926,59 @@
     if (archiveOpen) {
       var body = el("div", { class: "arch-body" }, staleRuns.map(buildArchivedRunCard));
       section.appendChild(body);
+    }
+    return section;
+  }
+
+  // ----------------------------------------------------------------------------------------------
+  // The collapsible STATUS LEGEND — a small "Legend" toggle chip that, when expanded, explains the
+  // three status bands (with swatches in the ACTUAL rendered colours) plus the Step/Confer/Context/
+  // ETA columns. Default collapsed; state is in-memory (mirrors the archive toggle). IMPORTANT, per
+  // the contract: dead candidates render as `.st.need` (amber/yellow pulse), NOT red — so the third
+  // swatch reuses that exact class and the copy says so explicitly.
+  // ----------------------------------------------------------------------------------------------
+  function legendBand(stClass, name, desc, tip) {
+    return el("div", { class: "lg-band", title: tip }, [
+      el("span", { class: "st " + stClass, "aria-hidden": "true" }),
+      el("b", { class: "lg-band-name", text: name }),
+      el("span", { class: "muted lg-band-desc", text: desc }),
+    ]);
+  }
+  function legendTerm(name, desc) {
+    return el("div", { class: "lg-term" }, [
+      el("b", { class: "lg-term-name", text: name }),
+      el("span", { class: "muted lg-term-desc", text: desc }),
+    ]);
+  }
+  function buildLegend() {
+    var caret = el("span", { class: "lg-caret", "aria-hidden": "true", text: legendOpen ? "▾" : "▸" });
+    var toggle = el("button", {
+      class: "lg-toggle", type: "button", "aria-expanded": legendOpen ? "true" : "false",
+    }, [
+      caret,
+      el("span", { class: "lg-title", text: STR.legendToggle }),
+    ]);
+    toggle.addEventListener("click", function () { legendOpen = !legendOpen; render(); });
+
+    var section = el("section", { class: "panel legend" + (legendOpen ? " open" : "") }, [
+      el("div", { class: "lg-head" }, [toggle]),
+    ]);
+    if (legendOpen) {
+      section.appendChild(el("div", { class: "lg-body" }, [
+        el("div", { class: "lg-bands" }, [
+          // dot bands — in the ACTUAL rendered .st classes (work=green, wait=yellow, need=amber-pulse).
+          legendBand("work", STR.legendBandLive, STR.legendBandLiveDesc, STR.legendBandLiveTip),
+          legendBand("wait", STR.legendBandLag, STR.legendBandLagDesc, STR.legendBandLagTip),
+          legendBand("need", STR.legendBandDead, STR.legendBandDeadDesc, STR.legendBandDeadTip),
+        ]),
+        el("div", { class: "lg-terms" }, [
+          el("span", { class: "lg-terms-lead faint", text: STR.legendTermsLead }),
+          legendTerm(STR.legendStep, STR.legendStepDesc),
+          legendTerm(STR.legendConfer, STR.legendConferDesc),
+          legendTerm(STR.legendContext, STR.legendContextDesc),
+          legendTerm(STR.legendEta, STR.legendEtaDesc),
+        ]),
+      ]));
     }
     return section;
   }
@@ -843,7 +998,9 @@
     var withoutAgents = activeShown.filter(function (g) { return !(g && Array.isArray(g.rows) && g.rows.length); });
     var orderedActive = withAgents.concat(withoutAgents);
 
-    // The age-filter control rides the top of the scene whenever there's anything to filter.
+    // The status Legend chip rides the very top of the scene (default collapsed), then the age-filter
+    // control whenever there's anything to filter.
+    root.appendChild(buildLegend());
     if (groups.length) root.appendChild(buildAgeFilter());
 
     if (!withAgents.length) {
@@ -862,7 +1019,7 @@
   }
 
   // Re-apply remembered compact-acks to the freshly-built buttons. Runs after EVERY render, so a
-  // beat-driven rebuild can never wipe a "sygnał wysłany ✓" that the operator already triggered.
+  // beat-driven rebuild can never wipe a "signal sent ✓" that the operator already triggered.
   function reapplyAcks(scope) {
     if (!scope) return;
     var btns = scope.querySelectorAll("[data-compact]");
@@ -1026,6 +1183,25 @@
       ".dash .arch-del{font-size:10.5px;padding:4px 9px;animation:none!important;" +
         "background:var(--glass-2);border-color:var(--glass-edge);color:var(--dim)}" +
       ".dash .arch-del:hover{color:var(--ink);border-color:rgba(244,162,89,.4)}" +
+      // status LEGEND (collapsible) -----------------------------------------------------------------
+      ".dash .legend{padding:0;overflow:hidden;align-self:flex-start;border-color:rgba(255,255,255,.07);" +
+        "background:linear-gradient(180deg,rgba(255,255,255,.014),rgba(0,0,0,.08))}" +
+      ".dash .lg-head{display:flex;align-items:center;padding:9px 14px}" +
+      ".dash .lg-toggle{display:inline-flex;align-items:center;gap:8px;background:transparent;border:0;cursor:pointer;" +
+        "color:var(--dim);font-family:var(--font-ui);font-size:12.5px;padding:2px 2px}" +
+      ".dash .lg-toggle:hover{color:var(--ink)}" +
+      ".dash .lg-caret{font-size:10px;color:var(--faint);width:11px;flex:0 0 auto;transition:transform .18s var(--ease)}" +
+      ".dash .lg-title{font-weight:600;letter-spacing:-.1px}" +
+      ".dash .lg-body{display:flex;flex-direction:column;gap:12px;padding:4px 16px 15px;border-top:1px solid var(--glass-edge)}" +
+      ".dash .lg-bands{display:flex;flex-wrap:wrap;gap:10px 22px}" +
+      ".dash .lg-band{display:inline-flex;align-items:center;gap:8px;font-size:12px}" +
+      ".dash .lg-band-name{font-weight:600;letter-spacing:-.1px}" +
+      ".dash .lg-band-desc{font-size:11.5px}" +
+      ".dash .lg-terms{display:flex;flex-wrap:wrap;align-items:baseline;gap:7px 18px}" +
+      ".dash .lg-terms-lead{font-family:var(--font-mono);font-size:9.5px;text-transform:uppercase;letter-spacing:.7px}" +
+      ".dash .lg-term{display:inline-flex;align-items:baseline;gap:6px;font-size:12px}" +
+      ".dash .lg-term-name{font-weight:600}" +
+      ".dash .lg-term-desc{font-size:11.5px}" +
       // empty state ---------------------------------------------------------------------------------
       ".dash .dash-empty{text-align:center;padding:46px 24px;display:flex;flex-direction:column;align-items:center;gap:10px}" +
       ".dash .empty-orb{width:64px;height:64px;border-radius:50%;margin-bottom:6px;" +
@@ -1108,7 +1284,7 @@
       rootEl = root;
       // First paint: a quiet loading line, replaced by the first fetch.
       clear(rootEl);
-      rootEl.appendChild(el("div", { class: "panel muted", text: "Ładowanie runów…" }));
+      rootEl.appendChild(el("div", { class: "panel muted", text: STR.loading }));
       refresh();
     });
 
