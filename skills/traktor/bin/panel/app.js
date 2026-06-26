@@ -184,6 +184,104 @@
   }
 
   // -----------------------------------------------------------------------------------------------
+  // Header stat chips — the global counter cluster (#stat-runs / #stat-live / #stat-warn / #stat-dead)
+  // in the Mission-Control header is MY chrome. The feature dashboard renders its own per-run tables,
+  // but the four header counters are part of the shell, so app.js drives them independently and
+  // cheaply off /api/ledger:
+  //
+  //   #stat-runs  = number of runs            (the array length)
+  //   #stat-live  = total GREEN agents        (sum of each run's live_count; row-counted as fallback)
+  //   #stat-warn  = total YELLOW agents        (no server field — we count YELLOW rows ourselves)
+  //   #stat-dead  = total RED agents           (sum of each run's dead_count; row-counted as fallback)
+  //
+  // The dashboard already polls /api/ledger; to stay cheap we THROTTLE the header refetch to at most
+  // once every HEADER_REFRESH_MS, with a trailing call so the latest beat is never dropped. On any
+  // failure or an empty ledger we write real zeros (NOT the em-dash placeholders, which read as
+  // "broken / awaiting telemetry") and dim the chip via its existing data-zero hook.
+  // -----------------------------------------------------------------------------------------------
+  var HEADER_REFRESH_MS = 3000; // header counters refetch at most this often (dashboard owns its own poll)
+  var headerLastFetch = 0;      // ts of the last /api/ledger fetch we kicked off for the header
+  var headerTimer = null;       // pending trailing-refresh timer (debounce/throttle tail)
+  var headerInFlight = false;   // a fetch is currently outstanding — coalesce concurrent triggers
+
+  function setStat(id, n) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    var val = (typeof n === "number" && Number.isFinite(n)) ? n : 0;
+    el.textContent = String(val);
+    // Dim the chip when its counter is zero (matches the markup's data-zero styling hook), and brighten
+    // it the moment it has a real count. The chip — colored dot + mono numeral + label — already reads
+    // as a counter; we only flip the zero/non-zero emphasis via the existing class hooks.
+    var chip = el.closest ? el.closest(".stat") : el.parentNode;
+    if (chip && chip.setAttribute) chip.setAttribute("data-zero", val === 0 ? "1" : "0");
+  }
+
+  // Fold an /api/ledger snapshot into the four header counts. Null-tolerant: trusts the server's
+  // live_count/dead_count when present, falls back to counting GREEN/RED rows, and always counts
+  // YELLOW rows for the (server-less) warn total.
+  function computeHeaderCounts(groups) {
+    var runs = 0, live = 0, warn = 0, dead = 0;
+    if (Array.isArray(groups)) {
+      runs = groups.length;
+      groups.forEach(function (g) {
+        if (!g || typeof g !== "object") return;
+        var rows = Array.isArray(g.rows) ? g.rows : [];
+        var green = 0, red = 0;
+        rows.forEach(function (r) {
+          var dot = (r && typeof r.dot === "string") ? r.dot.toUpperCase() : "";
+          if (dot === "GREEN") green++;
+          else if (dot === "YELLOW") warn++;
+          else if (dot === "RED") red++;
+        });
+        // Prefer the server's aggregate when it's a finite number, else the row tally.
+        live += (typeof g.live_count === "number" && Number.isFinite(g.live_count)) ? g.live_count : green;
+        dead += (typeof g.dead_count === "number" && Number.isFinite(g.dead_count)) ? g.dead_count : red;
+      });
+    }
+    return { runs: runs, live: live, warn: warn, dead: dead };
+  }
+
+  function writeHeaderCounts(c) {
+    setStat("stat-runs", c.runs);
+    setStat("stat-live", c.live);
+    setStat("stat-warn", c.warn);
+    setStat("stat-dead", c.dead);
+  }
+
+  // Fetch /api/ledger and repaint the header chips. Any failure → real zeros (never a fabricated dash).
+  function fetchHeaderCounts() {
+    headerLastFetch = Date.now();
+    headerInFlight = true;
+    fetchJSON("/api/ledger").then(function (groups) {
+      headerInFlight = false;
+      writeHeaderCounts(computeHeaderCounts(groups));
+    }, function (err) {
+      headerInFlight = false;
+      if (window.console && console.info) console.info("[panel] header counters: /api/ledger fetch failed —", err && err.message || err);
+      writeHeaderCounts({ runs: 0, live: 0, warn: 0, dead: 0 });
+    });
+  }
+
+  // Throttled refresh: fire immediately if we're past the window, else schedule one trailing call so a
+  // burst of beats collapses into a single refetch and the LATEST beat is always reflected.
+  function refreshHeaderCounts() {
+    var since = Date.now() - headerLastFetch;
+    if (!headerInFlight && since >= HEADER_REFRESH_MS) { fetchHeaderCounts(); return; }
+    if (headerTimer) return; // a trailing refresh is already queued
+    var wait = Math.max(0, HEADER_REFRESH_MS - since);
+    headerTimer = setTimeout(function () { headerTimer = null; refreshHeaderCounts(); }, wait);
+  }
+
+  // Wire the header counters into the SSE stream: refresh on every beat/heartbeat/hello (throttled),
+  // and paint once on boot so the chips never sit on their em-dash placeholders.
+  function wireHeaderCounts() {
+    on("beat", refreshHeaderCounts);
+    on("heartbeat", refreshHeaderCounts);
+    on("hello", refreshHeaderCounts);
+    fetchHeaderCounts(); // initial paint (independent of the throttle window)
+  }
+
+  // -----------------------------------------------------------------------------------------------
   // Feature-module loader. The four feature tabs are optional flat assets; we load them HERE,
   // from inside the runtime, only AFTER window.panel has been assigned — so a fast-loading module
   // can never call panel.mount() before the runtime exists (the race the old inline-in-index.html
@@ -233,6 +331,7 @@
     var hash = (location.hash || "").replace(/^#/, "");
     showTab(TAB_NAMES.indexOf(hash) !== -1 ? hash : DEFAULT_TAB);
     connectSSE();
+    wireHeaderCounts(); // drive the header stat chips off /api/ledger (initial paint + throttled on SSE)
     // window.panel is already published (assigned at module top level, before boot runs), the tab
     // chrome is wired and placeholders are in — now it is safe to load the optional feature modules.
     loadFeatureModules();
