@@ -191,13 +191,53 @@ function pickRun(repo) {
   return runs.find((r) => r.ledger_path) || runs[0] || null;
 }
 
-// Resolve a run's base branch from its run.json (the field ledger-write.mjs needs as LEDGER_BASE).
-// Returns the branch string, or null when there is no run.json / it names no base_branch.
+// Resolve a run's base branch (the field ledger-write.mjs needs as LEDGER_BASE), falling back
+// through a chain so a run WITHOUT a run.json (e.g. the `traktor` run, any Auto-in-session run)
+// still resolves a usable base instead of dead-ending at 400:
+//   1. the run's run.json base_branch (the original, authoritative source — kept first);
+//   2. env LEDGER_BASE, when set;
+//   3. the run's repo's actual default branch, detected via git in the repo dir
+//      (path.dirname(run.ledger_path)): origin/HEAD's short name, else the current branch;
+//   4. final fallback "main".
+// Returns null ONLY when every source fails (no run.json/base, no env, AND no on-disk git repo) —
+// rare, and the only case the callers still surface as the structured base-branch error.
+function gitDefaultBranch(repoDir) {
+  if (!repoDir) return null;
+  // Prefer the remote's default branch (origin/HEAD → e.g. "origin/main"); strip the remote prefix.
+  try {
+    const r = spawnSync("git", ["-C", repoDir, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"], { encoding: "utf8" });
+    if ((r.status ?? 1) === 0) {
+      const ref = (r.stdout || "").trim();
+      if (ref) return ref.replace(/^origin\//, "");
+    }
+  } catch { /* git unavailable / not a repo — try the current branch next */ }
+  // Else the repo's currently checked-out branch.
+  try {
+    const r = spawnSync("git", ["-C", repoDir, "rev-parse", "--abbrev-ref", "HEAD"], { encoding: "utf8" });
+    if ((r.status ?? 1) === 0) {
+      const ref = (r.stdout || "").trim();
+      if (ref && ref !== "HEAD") return ref; // detached HEAD reports "HEAD" — not a usable branch name
+    }
+  } catch { /* not a git repo */ }
+  return null;
+}
 function resolveBase(run) {
-  if (!run || !run.run_json_path) return null;
-  const rj = readJSON(run.run_json_path);
-  if (!rj) return null;
-  return rj.base_branch || (rj.traktor && rj.traktor.base_branch) || null;
+  // 1. run.json's base branch (authoritative when present).
+  if (run && run.run_json_path) {
+    const rj = readJSON(run.run_json_path);
+    if (rj) {
+      const fromRunJson = rj.base_branch || (rj.traktor && rj.traktor.base_branch) || null;
+      if (fromRunJson) return fromRunJson;
+    }
+  }
+  // 2. env LEDGER_BASE.
+  if (process.env.LEDGER_BASE && process.env.LEDGER_BASE.trim()) return process.env.LEDGER_BASE.trim();
+  // 3. the repo's actual default branch (detected from the run's repo dir, when on disk).
+  const repoDir = run && run.ledger_path ? path.dirname(run.ledger_path) : null;
+  const fromGit = gitDefaultBranch(repoDir);
+  if (fromGit) return fromGit;
+  // 4. final fallback.
+  return "main";
 }
 
 // ---- small helpers -----------------------------------------------------------------------------
