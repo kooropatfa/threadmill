@@ -184,6 +184,34 @@
   }
 
   // -----------------------------------------------------------------------------------------------
+  // Feature-module loader. The four feature tabs are optional flat assets; we load them HERE,
+  // from inside the runtime, only AFTER window.panel has been assigned — so a fast-loading module
+  // can never call panel.mount() before the runtime exists (the race the old inline-in-index.html
+  // loader had). Each module is non-fatal: a 404 (not built yet) is swallowed and the mount keeps
+  // its "module not built yet" placeholder, so the shell stays fully functional standalone.
+  //
+  // Ordering: we set s.async = false on each dynamically-created module script. Per the HTML spec,
+  // dynamically-inserted scripts with async=false execute in insertion order, after the currently
+  // running script — so window.panel (assigned synchronously below, before this runs) is always in
+  // place first, and the modules run in the order listed. A missing module does not stall the rest.
+  var FEATURE_MODULES = ["/dashboard.js", "/config-ui.js", "/confer.js", "/comments.js"];
+  function loadFeatureModules() {
+    if (!window.panel) return; // guard: never load features before the runtime is published
+    FEATURE_MODULES.forEach(function (src) {
+      var s = document.createElement("script");
+      s.type = "module";
+      s.async = false;          // preserve insertion order; couple to the deferred-script queue
+      s.src = src;
+      s.onerror = function () {
+        // Module not built yet (or failed to load) — non-fatal. The shell stays usable and the
+        // mount keeps its placeholder.
+        if (window.console && console.info) console.info("[panel] feature module not present yet:", src);
+      };
+      document.body.appendChild(s);
+    });
+  }
+
+  // -----------------------------------------------------------------------------------------------
   // Boot
   // -----------------------------------------------------------------------------------------------
   var panel = {
@@ -205,6 +233,9 @@
     var hash = (location.hash || "").replace(/^#/, "");
     showTab(TAB_NAMES.indexOf(hash) !== -1 ? hash : DEFAULT_TAB);
     connectSSE();
+    // window.panel is already published (assigned at module top level, before boot runs), the tab
+    // chrome is wired and placeholders are in — now it is safe to load the optional feature modules.
+    loadFeatureModules();
     // Re-assert placeholders after a tick so any feature module that attaches synchronously wins,
     // and any mount still empty gets its filler.
     setTimeout(ensurePlaceholders, 0);

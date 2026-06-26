@@ -295,10 +295,12 @@
       }
 
       // Dedupe: a backfilled transcript turn and its later live .jsonl line can both arrive. We dedupe
-      // by hash when present, else by a (turn#|from|ts) signature.
-      var sig = turn.hash || ((turn.turn != null ? turn.turn : "?") + "|" + roleName(turn.from) + "|" + (turn.ts || ""));
-      if (state.renderedHashes.has(sig)) return;
-      state.renderedHashes.add(sig);
+      // on the structural (turn#|from|ts) signature — shared by both paths since confer.mjs writes the
+      // same ts/turn/from into the .jsonl line and the .md heading — with hash as a secondary guard.
+      var fallback = (turn.turn != null ? turn.turn : "?") + "|" + roleName(turn.from) + "|" + (turn.ts || "");
+      if (state.renderedHashes.has(fallback) || (turn.hash && state.renderedHashes.has(turn.hash))) return;
+      state.renderedHashes.add(fallback);
+      if (turn.hash) state.renderedHashes.add(turn.hash);
 
       // participant-joined detection runs in arrival order, before the bubble.
       maybeJoinMarker(turn.from, turn.next);
@@ -342,6 +344,7 @@
     // ---- backfill from the transcript, then mark live ----
     function backfill(conferId) {
       return panel.fetchJSON("/api/confer/transcript?id=" + encodeURIComponent(conferId)).then(function (md) {
+        if (String(state.selectedId) !== String(conferId)) return; // stale: selection moved on
         // fetchJSON returns the raw .md text (non-JSON bodies pass through as a string).
         var text = typeof md === "string" ? md : (md && md.raw ? md.raw : "");
         var turns = parseTranscript(text);
@@ -350,6 +353,7 @@
           showStreamMessage("No turns yet", "This confer has opened but no turns have been exchanged. New turns will stream in live.");
         }
       }, function () {
+        if (String(state.selectedId) !== String(conferId)) return; // stale: don't clobber the active stream
         // No transcript .md yet — fine; we'll still stream live turns as they arrive.
         if (state.emptyStream) {
           showStreamMessage("Waiting for the first turn…", "No transcript on disk yet. Live turns will appear here.");
@@ -424,12 +428,14 @@
       if (!state.selectedId) return;
       if (transcriptOpen) { clear(transcriptHost); transcriptOpen = false; transcriptBtn.textContent = "pokaż pełny transcript"; return; }
       transcriptBtn.textContent = "ładowanie…";
-      panel.fetchJSON("/api/confer/transcript?id=" + encodeURIComponent(state.selectedId)).then(function (md) {
+      var reqId = state.selectedId;
+      panel.fetchJSON("/api/confer/transcript?id=" + encodeURIComponent(reqId)).then(function (md) {
+        if (state.selectedId !== reqId) { transcriptBtn.textContent = "pokaż pełny transcript"; return; }
         var text = typeof md === "string" ? md : (md && md.raw ? md.raw : "");
         clear(transcriptHost);
         var box = el("section", { class: "panel2", style: "margin:0 0 12px" }, [
           el("div", { style: "display:flex;align-items:center;justify-content:space-between;margin:0 0 8px" }, [
-            el("span", { class: "field-label", style: "margin:0", text: "Full transcript · " + state.selectedId }),
+            el("span", { class: "field-label", style: "margin:0", text: "Full transcript · " + reqId }),
             el("button", { class: "btn ghost", text: "ukryj", onclick: function () { clear(transcriptHost); transcriptOpen = false; transcriptBtn.textContent = "pokaż pełny transcript"; } }),
           ]),
           el("pre", {

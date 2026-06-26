@@ -226,9 +226,17 @@
       num.addEventListener("input", function () { commit(num.value); });
       return num;
     }
+    // If a stored (legacy) value lies outside [min,max], WIDEN the slider's bounds to include it so the
+    // slider faithfully shows the stored value and a later drag won't clamp to a tighter bound than what
+    // is actually stored. The number input keeps the schema's min/max so it still flags out-of-range.
+    var lo = Number(knob.min), hi = Number(knob.max);
+    if (value != null && typeof value === "number" && !Number.isNaN(value)) {
+      if (value < lo) lo = value;
+      if (value > hi) hi = value;
+    }
     var range = el("input", {
       type: "range", class: "range", "aria-label": knob.path + " (slider)",
-      min: String(knob.min), max: String(knob.max), step: numberStep(knob),
+      min: String(lo), max: String(hi), step: numberStep(knob),
       value: value == null ? String(knob.min) : String(value),
     });
     range.addEventListener("input", function () { num.value = range.value; commit(range.value); });
@@ -307,7 +315,8 @@
 
     function commit(immediate) { persist(knob.path, shallowClone(map), field, { immediate: immediate !== false }); }
 
-    function valueControl(key) {
+    function valueControl(getKey) {
+      var key = getKey(); // for build-time labels / initial value only
       if (isAdapters) {
         // Sub-form as JSON. Pretty-print the object so it's editable; parse on input (debounced).
         var ta = el("textarea", {
@@ -317,30 +326,33 @@
         });
         ta.value = safeStringify(map[key]);
         ta.addEventListener("input", function () {
+          var k = getKey(); // current key at edit time — survives a rename without a re-render
           var parsed = tryParseJSON(ta.value);
           if (parsed.ok) {
             ta.classList.remove("invalid");
-            map[key] = parsed.value;
+            map[k] = parsed.value;
             commit(false); // debounce while editing JSON
           } else {
             ta.classList.add("invalid");
-            setStatus(field, "error", "invalid JSON for “" + key + "” — not saved");
+            setStatus(field, "error", "invalid JSON for “" + k + "” — not saved");
           }
         });
         return ta;
       }
       var input = el("input", { type: "text", class: "kv-v", value: map[key] == null ? "" : String(map[key]), "aria-label": knob.path + "." + key });
-      input.addEventListener("input", function () { map[key] = input.value; commit(false); });
+      input.addEventListener("input", function () { var k = getKey(); map[k] = input.value; commit(false); });
       return input;
     }
 
     function makeRow(key) {
       var keyInput = el("input", { type: "text", class: "kv-k", value: key, "aria-label": knob.path + " key" });
-      var valCtl = valueControl(key);
+      // lastKey is the single source of truth for this row's current key; the value control reads it
+      // live via the getter so a rename rebinds its writes to the new key with no re-render.
+      var lastKey = key;
+      var valCtl = valueControl(function () { return lastKey; });
       var x = el("button", { type: "button", class: "chip-x kv-x", title: "remove", "aria-label": "remove " + key }, "×");
       var row = el("div", { class: "kv-row" }, [keyInput, valCtl, x]);
       // Renaming a key: move the value under the new key, drop the old. Persist on change (blur/enter).
-      var lastKey = key;
       keyInput.addEventListener("change", function () {
         var nk = keyInput.value.trim();
         if (!nk || nk === lastKey) { keyInput.value = lastKey; return; }

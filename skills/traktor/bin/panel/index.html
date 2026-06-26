@@ -22,10 +22,10 @@
 
   <!-- pill-tab strip — one .tab per feature module; data-tab = the mount name the module registers with -->
   <nav class="tabs" id="tabs" role="tablist" aria-label="Panel sections">
-    <button class="tab" data-tab="dashboard" role="tab" aria-controls="mount-dashboard">Dashboard</button>
-    <button class="tab" data-tab="config"    role="tab" aria-controls="mount-config">Config</button>
-    <button class="tab" data-tab="confer"     role="tab" aria-controls="mount-confer">Confer / Review</button>
-    <button class="tab" data-tab="comments"   role="tab" aria-controls="mount-comments">Plan Review</button>
+    <button class="tab" id="tab-dashboard" data-tab="dashboard" role="tab" aria-controls="mount-dashboard">Dashboard</button>
+    <button class="tab" id="tab-config"    data-tab="config"    role="tab" aria-controls="mount-config">Config</button>
+    <button class="tab" id="tab-confer"    data-tab="confer"     role="tab" aria-controls="mount-confer">Confer / Review</button>
+    <button class="tab" id="tab-comments"  data-tab="comments"   role="tab" aria-controls="mount-comments">Plan Review</button>
   </nav>
 
   <!-- one empty mount container per tab. The runtime renders a placeholder into each until its
@@ -38,28 +38,10 @@
   </main>
 </div>
 
-<!-- The runtime FIRST (defines window.panel + the SSE client + tab chrome), then the feature
-     modules. The runtime exposes window.panel before these load, so each module attaches on its
-     own. They are loaded with onerror tolerance: a 404 (module not built yet) is swallowed and the
-     mount keeps its placeholder, so the shell is fully functional standalone. -->
+<!-- The runtime — and ONLY the runtime — is referenced here. app.js defines window.panel + the SSE
+     client + the tab chrome, and then (once window.panel exists) loads the four optional feature
+     modules itself, in order, with 404 tolerance. We deliberately do NOT load the feature modules
+     from this page: an inline classic <script> would run during parse, before this deferred module
+     assigns window.panel, so a fast-loading feature module could call panel.mount() before the
+     runtime exists. Moving the loader into app.js makes that race impossible. -->
 <script src="/app.js" type="module"></script>
-<script>
-  // Lazy, fault-tolerant feature-module loader. Runs after app.js has defined window.panel.
-  // Each module is optional: if its asset 404s (not built yet) we ignore the error and the mount
-  // shows the runtime's "module not built yet" placeholder. Order is irrelevant — modules attach
-  // via window.panel.mount() whenever they happen to load.
-  (function loadFeatureModules() {
-    var MODULES = ["/dashboard.js", "/config-ui.js", "/confer.js", "/comments.js"];
-    MODULES.forEach(function (src) {
-      var s = document.createElement("script");
-      s.type = "module";
-      s.src = src;
-      s.async = true;
-      s.onerror = function () {
-        // Module not built yet (or failed to load) — non-fatal. The shell stays usable.
-        if (window.console && console.info) console.info("[panel] feature module not present yet:", src);
-      };
-      document.body.appendChild(s);
-    });
-  })();
-</script>

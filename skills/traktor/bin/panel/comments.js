@@ -203,7 +203,15 @@
         // a heading may be a descendant's earlier sibling; check inside probe too (last keyed heading)
         if (probe.nodeType === 1 && probe.querySelectorAll) {
           var inner = probe.querySelectorAll("[data-anchor-key]");
-          if (inner.length) return inner[inner.length - 1].getAttribute("data-anchor-key");
+          for (var qi = inner.length - 1; qi >= 0; qi--) {
+            // accept only a descendant heading that precedes startEl:
+            // heading.compareDocumentPosition(startEl) & DOCUMENT_POSITION_FOLLOWING(4)
+            // means startEl follows the heading, i.e. the heading precedes it.
+            if (inner[qi].compareDocumentPosition(startEl) & 4) {
+              return inner[qi].getAttribute("data-anchor-key");
+            }
+          }
+          // no descendant heading precedes startEl → don't short-circuit; keep climbing / fall through to doc-order fallback
         }
         probe = probe.previousElementSibling;
       }
@@ -652,8 +660,15 @@
     pop.appendChild(row);
     document.body.appendChild(pop);
     // position near the selection
-    var top = window.scrollY + pending.rect.bottom + 8;
-    var left = window.scrollX + pending.rect.left;
+    // re-read the live selection rect at open time so an inner scroll of .cm-doc
+    // between selecting and clicking doesn't leave us anchored to a stale viewport rect
+    var live = captureSelection();
+    var rect = (live && live.rect) || pending.rect;
+    var top = window.scrollY + rect.bottom + 8;
+    var left = window.scrollX + rect.left;
+    // keep the popover on-screen vertically (it can be tall once the textarea renders)
+    var maxTop = window.scrollY + window.innerHeight - pop.offsetHeight - 8;
+    top = Math.max(window.scrollY + 8, Math.min(top, maxTop));
     pop.style.top = top + "px";
     pop.style.left = Math.max(8, Math.min(left, window.scrollX + window.innerWidth - 340)) + "px";
     ta.focus();
