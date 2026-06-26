@@ -73,6 +73,18 @@
   var SPARK_H = 30;            // SVG viewBox height
   var SPARK_PAD = 2.5;         // inner padding so the line/dot don't clip at the edges
 
+  // Archiving / age-filter (Faza-3). The server marks dead runs `stale`; we split active vs archived,
+  // collapse the archive, let the operator clear stale beats (with a two-click confirm — never a
+  // native confirm(), which a host can block), and filter the cockpit by each run's freshest beat age.
+  var HOUR_MS = 3600 * 1000;
+  var AGE_PRESETS = [           // the age-filter control's options (label + cutoff; null = no cutoff)
+    { id: "all", label: "wszystkie", ms: null },
+    { id: "1h", label: "< 1h", ms: 1 * HOUR_MS },
+    { id: "24h", label: "< 24h", ms: 24 * HOUR_MS },
+  ];
+  var ageFilterMs = null;       // in-memory, session-scoped: the chosen cutoff (null = show all)
+  var archiveOpen = false;      // in-memory: is the Archive section expanded? (default collapsed)
+
   // ----------------------------------------------------------------------------------------------
   // Tiny DOM helpers — no framework, no deps (matching the rest of the panel).
   // ----------------------------------------------------------------------------------------------
@@ -626,32 +638,226 @@
     return section;
   }
 
-  // A calm but powerful empty state — the cockpit at rest, scanning for runs.
-  function emptyState() {
+  // A calm but powerful empty state — the cockpit at rest, scanning for runs. When `filteredOut` is
+  // true there ARE runs on the machine but the current filter (age) / archive split hides them all
+  // from the live cockpit, so we say so rather than implying the machine is idle.
+  function emptyState(filteredOut) {
+    var lead = filteredOut
+      ? (ageFilterMs != null
+          ? "Żaden aktywny run nie mieści się w wybranym filtrze wieku. Zmień filtr na „wszystkie”, albo zajrzyj do Archiwum poniżej."
+          : "Brak aktywnych runów w kokpicie — martwe runy czekają w Archiwum poniżej.")
+      : "Nie wykryto aktywnych runów Traktora na tej maszynie. " +
+        "Gdy run zacznie bić, jego agenci pojawią się tutaj na żywo.";
     return el("div", { class: "panel dash-empty" }, [
       el("div", { class: "empty-orb", "aria-hidden": "true" }),
-      el("p", { class: "ph-title", text: "Cockpit w gotowości" }),
-      el("p", { class: "muted empty-lead", text:
-        "Nie wykryto aktywnych runów Traktora na tej maszynie. " +
-        "Gdy run zacznie bić, jego agenci pojawią się tutaj na żywo." }),
+      el("p", { class: "ph-title", text: filteredOut ? "Kokpit pusty" : "Cockpit w gotowości" }),
+      el("p", { class: "muted empty-lead", text: lead }),
       el("span", { class: "pill", text: "scanning /tmp/claude/ledger/*" }),
     ]);
+  }
+
+  // ==============================================================================================
+  // FAZA-3 — ACTIVE vs ARCHIVE classification + the age filter + the archive (clear stale) action.
+  // The server tags dead runs with `stale:true` and gives each run `freshest_beat_age_ms`,
+  // `agent_count`, `live_count`, `dead_count`. We default the cockpit to ACTIVE runs and tuck the
+  // stale ones into a collapsible, dimmed "Archiwum (N)" section the operator can clear.
+  // ==============================================================================================
+
+  // A run is ACTIVE when it isn't stale OR it still has a live/working agent (defensive: trust both
+  // the server's `stale` flag AND a positive live_count / any GREEN|YELLOW dot, so a momentary flag
+  // disagreement never hides a run that's visibly working).
+  function isActiveRun(g) {
+    if (!g) return false;
+    if (g.live_count != null && g.live_count > 0) return true;
+    if (Array.isArray(g.rows) && g.rows.some(function (r) { return r && (r.dot === "GREEN" || r.dot === "YELLOW"); })) return true;
+    return g.stale === false;
+  }
+
+  // The run's freshest beat age (ms). A run with no beats at all (null) is treated as infinitely old,
+  // so any finite age filter hides it — it has nothing recent to show.
+  function freshestAge(g) {
+    var a = g && g.freshest_beat_age_ms;
+    return (typeof a === "number" && isFinite(a)) ? a : Infinity;
+  }
+
+  // Does this run pass the current age filter? (null cutoff → everything passes.)
+  function passesAgeFilter(g) {
+    if (ageFilterMs == null) return true;
+    return freshestAge(g) <= ageFilterMs;
+  }
+
+  // ----------------------------------------------------------------------------------------------
+  // The age-filter segmented control — a small Command-Center pill cluster. Choosing a preset sets
+  // ageFilterMs (session-scoped, in-memory) and re-renders from the last good snapshot (no refetch).
+  // ----------------------------------------------------------------------------------------------
+  function buildAgeFilter() {
+    var seg = el("div", { class: "age-filter", role: "group", "aria-label": "filtr wieku runów" }, [
+      el("span", { class: "af-k", text: "wiek" }),
+    ]);
+    AGE_PRESETS.forEach(function (p) {
+      var on = (ageFilterMs == null && p.ms == null) || (ageFilterMs != null && p.ms === ageFilterMs);
+      var b = el("button", {
+        class: "af-opt" + (on ? " on" : ""), type: "button",
+        "aria-pressed": on ? "true" : "false", dataset: { age: p.id },
+        title: p.ms == null ? "pokaż wszystkie runy" : "ukryj runy starsze niż " + p.label.replace("< ", ""),
+      }, [p.label]);
+      b.addEventListener("click", function () {
+        ageFilterMs = p.ms;     // remembered for the session
+        render();               // re-render from cache; no refetch needed
+      });
+      seg.appendChild(b);
+    });
+    return seg;
+  }
+
+  // ----------------------------------------------------------------------------------------------
+  // Archive a set of stale runs. POSTs /api/runs/archive; on success refetches /api/ledger so the
+  // cleared runs vanish, and surfaces freed bytes in an ack on the triggering button. Never throws.
+  // ----------------------------------------------------------------------------------------------
+  function archiveRepos(repos, btn, onDone) {
+    var list = (repos || []).filter(Boolean);
+    if (!list.length) { if (onDone) onDone(); return; }
+    var body = list.length === 1 ? { repo: list[0] } : { repos: list };
+    if (btn) { btn.disabled = true; btn.dataset.busy = "1"; btn.textContent = "czyszczę…"; }
+    panel.fetchJSON("/api/runs/archive", { method: "POST", body: body }).then(function (out) {
+      var archived = (out && Array.isArray(out.archived)) ? out.archived : [];
+      var errors = (out && Array.isArray(out.errors)) ? out.errors : [];
+      var freed = archived.reduce(function (s, a) { return s + (a && isFinite(a.freed_bytes) ? a.freed_bytes : 0); }, 0);
+      if (btn) {
+        btn.dataset.busy = "";
+        if (archived.length) {
+          btn.classList.add("sent");
+          btn.textContent = "zwolniono " + fmtSize(freed);
+        } else {
+          btn.disabled = false;
+          btn.textContent = errors.length ? "nic do wyczyszczenia" : "gotowe";
+        }
+      }
+      if (window.console && errors.length) console.warn("[dashboard] archive errors:", errors);
+      if (onDone) onDone();
+      // Refetch so the archived runs disappear from the ledger snapshot + the UI.
+      refresh();
+    }, function (err) {
+      if (btn) { btn.dataset.busy = ""; btn.disabled = false; btn.textContent = "błąd — spróbuj ponownie"; }
+      if (window.console) console.error("[dashboard] /api/runs/archive failed:", err && err.message || err);
+      if (onDone) onDone();
+    });
+  }
+
+  // A two-click confirm button (no native confirm(), which a host can block). First click arms it
+  // ("kliknij ponownie, aby potwierdzić") for ~4s; a second click within that window fires `action`.
+  // `restLabel` is the resting text; `armedLabel` the armed text. Returns the <button>.
+  function confirmButton(restLabel, armedLabel, cls, action) {
+    var armed = false, t = null;
+    var btn = el("button", { class: cls, type: "button" }, [restLabel]);
+    function disarm() { armed = false; btn.classList.remove("armed"); btn.textContent = restLabel; if (t) { clearTimeout(t); t = null; } }
+    btn.addEventListener("click", function () {
+      if (btn.disabled || btn.dataset.busy === "1") return;
+      if (!armed) {
+        armed = true;
+        btn.classList.add("armed");
+        btn.textContent = armedLabel;
+        t = setTimeout(disarm, 4000);
+        return;
+      }
+      disarm();
+      action(btn);
+    });
+    return btn;
+  }
+
+  // A dimmed, compact card for a single ARCHIVED (stale) run. Shows the repo, its agent tally + the
+  // freshest beat age, and a per-run "archiwizuj" (🗑) two-click-confirm button that clears just it.
+  function buildArchivedRunCard(g) {
+    var repo = g.repo || "—";
+    var age = freshestAge(g);
+    var ageTxt = age === Infinity ? "—" : fmtAge(age);
+    var tally = (g.agent_count || 0) + (g.agent_count === 1 ? " agent" : " agentów") +
+      (g.dead_count ? " · " + g.dead_count + " martwych" : "");
+    var del = confirmButton("🗑 archiwizuj", "kliknij ponownie ✓", "arch-del baton", function (btn) {
+      archiveRepos([repo], btn);
+    });
+    del.title = "usuń efemeryczne beaty tego runu";
+    return el("div", { class: "arch-run", dataset: { repo: repo } }, [
+      el("div", { class: "arch-run-main" }, [
+        el("span", { class: "st idle", "aria-hidden": "true" }),
+        el("b", { class: "arch-repo", text: repo }),
+        el("span", { class: "arch-tally faint mono", text: tally }),
+      ]),
+      el("div", { class: "arch-run-side" }, [
+        el("span", { class: "arch-age mono", title: "najświeższy beat", text: "beat " + ageTxt + " temu" }),
+        del,
+      ]),
+    ]);
+  }
+
+  // The collapsible "Archiwum (N)" section: a frosted header with the count + a clear-all confirm
+  // button, and (when expanded) the dimmed list of stale runs. Default collapsed; state is in-memory.
+  function buildArchiveSection(staleRuns) {
+    var n = staleRuns.length;
+    var repos = staleRuns.map(function (g) { return g.repo; }).filter(Boolean);
+
+    var clearAll = confirmButton(
+      "Wyczyść stare beaty", "kliknij ponownie, aby wyczyścić " + n + " ✓",
+      "arch-clear baton",
+      function (btn) { archiveRepos(repos, btn); }
+    );
+    clearAll.title = "usuń efemeryczne beaty wszystkich " + n + " martwych runów";
+
+    var caret = el("span", { class: "arch-caret", "aria-hidden": "true", text: archiveOpen ? "▾" : "▸" });
+    var toggle = el("button", {
+      class: "arch-toggle", type: "button", "aria-expanded": archiveOpen ? "true" : "false",
+    }, [
+      caret,
+      el("span", { class: "arch-title", text: "Archiwum" }),
+      el("span", { class: "arch-count mono", text: "(" + n + ")" }),
+      el("span", { class: "faint arch-hint", text: archiveOpen ? "" : " — martwe runy" }),
+    ]);
+    toggle.addEventListener("click", function () { archiveOpen = !archiveOpen; render(); });
+
+    var header = el("div", { class: "arch-head" }, [
+      toggle,
+      el("div", { class: "arch-actions" }, [clearAll]),
+    ]);
+
+    var section = el("section", { class: "panel archive" + (archiveOpen ? " open" : ""), dataset: { count: String(n) } }, [header]);
+    if (archiveOpen) {
+      var body = el("div", { class: "arch-body" }, staleRuns.map(buildArchivedRunCard));
+      section.appendChild(body);
+    }
+    return section;
   }
 
   function buildScene(ledger, confers) {
     var root = el("div", { class: "dash" });
     var groups = Array.isArray(ledger) ? ledger : [];
-    // Surface runs that actually have agents first; an all-empty machine → the calm empty state.
-    var nonEmpty = groups.filter(function (g) { return g && Array.isArray(g.rows) && g.rows.length; });
-    var ordered = nonEmpty.concat(groups.filter(function (g) { return !(g && Array.isArray(g.rows) && g.rows.length); }));
 
-    if (!nonEmpty.length) {
-      root.appendChild(emptyState());
-      // Still list discovered-but-empty runs quietly, so the operator sees they exist.
-      groups.forEach(function (g) { root.appendChild(buildRunSection(g, confers)); });
-      return root;
+    // Split active vs archived (stale), then apply the session age filter to each list.
+    var active = groups.filter(isActiveRun);
+    var stale = groups.filter(function (g) { return g && !isActiveRun(g); });
+    var activeShown = active.filter(passesAgeFilter);
+    var staleShown = stale.filter(passesAgeFilter);
+
+    // Order active: runs with agents first (the live cockpit), then discovered-but-empty ones.
+    var withAgents = activeShown.filter(function (g) { return g && Array.isArray(g.rows) && g.rows.length; });
+    var withoutAgents = activeShown.filter(function (g) { return !(g && Array.isArray(g.rows) && g.rows.length); });
+    var orderedActive = withAgents.concat(withoutAgents);
+
+    // The age-filter control rides the top of the scene whenever there's anything to filter.
+    if (groups.length) root.appendChild(buildAgeFilter());
+
+    if (!withAgents.length) {
+      // No live cockpit content. Show the calm empty state (noting if a filter is hiding runs), then
+      // list any discovered-but-empty active runs quietly, then the archive (still reachable).
+      root.appendChild(emptyState(active.length > 0 || stale.length > 0));
+      withoutAgents.forEach(function (g) { root.appendChild(buildRunSection(g, confers)); });
+    } else {
+      orderedActive.forEach(function (g) { root.appendChild(buildRunSection(g, confers)); });
     }
-    ordered.forEach(function (g) { root.appendChild(buildRunSection(g, confers)); });
+
+    // The Archive section — only when there ARE stale runs (after the age filter). A filter that
+    // hides all stale runs simply omits the section; an unfiltered machine with dead runs shows it.
+    if (staleShown.length) root.appendChild(buildArchiveSection(staleShown));
     return root;
   }
 
@@ -780,6 +986,46 @@
       ".dash .ctx-none{font-size:11px;font-family:var(--font-mono)}" +
       ".dash .baton.sent{animation:none!important;filter:none;opacity:.85;cursor:default;" +
         "background:rgba(90,209,154,.16);border-color:rgba(90,209,154,.5);color:var(--ok)}" +
+      // FAZA-3 · age filter (segmented control) -----------------------------------------------------
+      ".dash .age-filter{display:inline-flex;align-items:center;gap:7px;align-self:flex-end;padding:5px 9px;" +
+        "border-radius:var(--r-pill);background:var(--glass-3);border:1px solid var(--glass-edge);box-shadow:var(--inner-hi)}" +
+      ".dash .af-k{font-family:var(--font-mono);font-size:9px;text-transform:uppercase;letter-spacing:.7px;color:var(--faint);margin-right:1px}" +
+      ".dash .af-opt{font-family:var(--font-ui);font-size:11.5px;color:var(--dim);background:transparent;border:1px solid transparent;" +
+        "border-radius:999px;padding:3px 10px;cursor:pointer;transition:color .16s var(--ease),background .16s var(--ease),border-color .16s var(--ease)}" +
+      ".dash .af-opt:hover{color:var(--ink);background:rgba(255,255,255,.05)}" +
+      ".dash .af-opt.on{color:var(--ink);background:var(--glass-2);border-color:var(--glass-edge);box-shadow:0 0 10px -2px var(--glow-peasant)}" +
+      // FAZA-3 · archive section --------------------------------------------------------------------
+      ".dash .archive{padding:0;overflow:hidden;border-color:rgba(255,255,255,.07);" +
+        "background:linear-gradient(180deg,rgba(255,255,255,.012),rgba(0,0,0,.10))}" +
+      ".dash .arch-head{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 18px}" +
+      ".dash .arch-toggle{display:inline-flex;align-items:center;gap:9px;background:transparent;border:0;cursor:pointer;" +
+        "color:var(--dim);font-family:var(--font-ui);font-size:13.5px;padding:4px 2px;flex:1 1 auto;min-width:0;text-align:left}" +
+      ".dash .arch-toggle:hover{color:var(--ink)}" +
+      ".dash .arch-caret{font-size:10px;color:var(--faint);width:11px;flex:0 0 auto;transition:transform .18s var(--ease)}" +
+      ".dash .arch-title{font-weight:600;letter-spacing:-.1px}" +
+      ".dash .arch-count{font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums}" +
+      ".dash .arch-hint{font-size:11px}" +
+      ".dash .arch-actions{flex:0 0 auto}" +
+      ".dash .arch-clear{font-size:11.5px;padding:6px 12px;animation:none!important;" +
+        "background:var(--glass-2);border-color:var(--glass-edge);color:var(--dim)}" +
+      ".dash .arch-clear:hover{color:var(--ink);border-color:rgba(244,162,89,.4)}" +
+      ".dash .arch-clear.armed,.dash .arch-del.armed{color:var(--traktor);border-color:var(--traktor);" +
+        "background:rgba(244,162,89,.12);box-shadow:0 0 12px -2px var(--glow-traktor)}" +
+      ".dash .arch-clear.sent,.dash .arch-del.sent{animation:none!important;filter:none;cursor:default;opacity:.9;" +
+        "background:rgba(90,209,154,.16);border-color:rgba(90,209,154,.5);color:var(--ok)}" +
+      ".dash .arch-body{display:flex;flex-direction:column;border-top:1px solid var(--glass-edge)}" +
+      ".dash .arch-run{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 18px;opacity:.62;" +
+        "border-top:1px solid rgba(255,255,255,.04);transition:opacity .16s var(--ease),background .16s var(--ease)}" +
+      ".dash .arch-run:first-child{border-top:0}" +
+      ".dash .arch-run:hover{opacity:.95;background:rgba(255,255,255,.02)}" +
+      ".dash .arch-run-main{display:inline-flex;align-items:center;gap:9px;min-width:0}" +
+      ".dash .arch-repo{font-weight:500;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
+      ".dash .arch-tally{font-size:10.5px}" +
+      ".dash .arch-run-side{display:inline-flex;align-items:center;gap:12px;flex:0 0 auto}" +
+      ".dash .arch-age{font-size:10.5px;color:var(--faint)}" +
+      ".dash .arch-del{font-size:10.5px;padding:4px 9px;animation:none!important;" +
+        "background:var(--glass-2);border-color:var(--glass-edge);color:var(--dim)}" +
+      ".dash .arch-del:hover{color:var(--ink);border-color:rgba(244,162,89,.4)}" +
       // empty state ---------------------------------------------------------------------------------
       ".dash .dash-empty{text-align:center;padding:46px 24px;display:flex;flex-direction:column;align-items:center;gap:10px}" +
       ".dash .empty-orb{width:64px;height:64px;border-radius:50%;margin-bottom:6px;" +
