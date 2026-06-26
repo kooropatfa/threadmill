@@ -34,6 +34,7 @@
 //     POST /api/comments              durable on-disk comment store (append/update)
 //     POST /api/messages/send         wraps ledger-write.mjs --send (body {to,topic,message})
 //     GET  /api/plan                  plan + decisions + confer verdict from .ledger/planning
+//     GET  /api/agent/beats?repo=&id=&since=&limit=  per-agent context_fill metrics series
 //     POST /api/compact               wraps ledger-write.mjs --send <id> --topic compact (body {id,repo?})
 //
 //   Env: LEDGER_BEATS_DIR (override the scan to a single run's beats).
@@ -571,6 +572,42 @@ function apiPlan(res, query) {
 }
 
 // ================================================================================================
+// /api/agent/beats?repo=<slug>&id=<agent-id>&since=<iso>&limit=<n> — the per-agent metrics
+// time-series for a context_fill chart. Selects the run via the shared pickRun(repo) resolver
+// (honor ?repo=, else the server's own cwd repo) and reads <beats_dir>/<id>.metrics.jsonl, one JSON
+// point per line ({ts, context_fill, tokens_used?, tokens_remaining?}). Lines that don't parse are
+// skipped defensively. With ?since= (ISO, inclusive) only points at/after it are kept; with ?limit=
+// only the last <n> are returned. Always chronological. Missing series file → {series:[]} (200,
+// never throws). SECURITY: id + repo are filename/path components, so both are rejected (400) if
+// they contain / \ or .. — the same guard the other id-bearing routes use.
+// Returns {id, repo, series:[{ts, context_fill, ...}]}.
+// ================================================================================================
+const ID_TRAVERSAL = /[\\/]|\.\./;
+function apiAgentBeats(res, query) {
+  const id = query.get("id");
+  if (!id) return sendJSON(res, 400, { error: "missing ?id" });
+  if (ID_TRAVERSAL.test(id)) return sendJSON(res, 400, { error: "invalid id" });
+  const repo = query.get("repo");
+  if (repo && ID_TRAVERSAL.test(repo)) return sendJSON(res, 400, { error: "invalid repo" });
+
+  const run = pickRun(repo);
+  // No matching run → empty-but-valid series (never throw; tolerate unknown/absent runs).
+  if (!run) return sendJSON(res, 200, { id, repo: repo || null, series: [] });
+
+  let series = readTurns(path.join(run.beats_dir, `${id}.metrics.jsonl`));
+
+  const since = query.get("since");
+  if (since) series = series.filter((p) => p && p.ts != null && String(p.ts) >= since);
+
+  const limit = Number(query.get("limit"));
+  if (Number.isFinite(limit) && limit > 0 && series.length > limit) {
+    series = series.slice(series.length - limit);
+  }
+
+  sendJSON(res, 200, { id, repo: run.repo, series });
+}
+
+// ================================================================================================
 // /api/stream — SSE. Heartbeat every ~3s, plus tail new beat lines (per run, per *.jsonl) and
 // confer .jsonl lines, pushed as events. fs.watch on each beats_dir + confer dir where available,
 // with a periodic poll as the universal fallback (fs.watch is unreliable across platforms).
@@ -693,6 +730,7 @@ async function handle(req, res) {
     if (p === "/api/comments" && method === "POST") return apiCommentsPost(req, res);
     if (p === "/api/messages/send" && method === "POST") return apiMessagesSend(req, res);
     if (p === "/api/plan" && method === "GET") return apiPlan(res, q);
+    if (p === "/api/agent/beats" && method === "GET") return apiAgentBeats(res, q);
     if (p === "/api/compact" && method === "POST") return apiCompact(req, res);
     if (p.startsWith("/api/")) return notFound(res, p);
 
