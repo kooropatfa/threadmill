@@ -49,7 +49,7 @@
 //
 //   Env: LEDGER_BEATS_DIR (override the scan to a single run's beats).
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
@@ -105,6 +105,55 @@ function runBin(name, args, { cwd, env } = {}) {
   } catch (e) {
     return { ok: false, missing: false, code: 1, stdout: "", stderr: String(e && e.message || e) };
   }
+}
+
+// ASYNC twin of runBin (the v6 performance fix). Same contract — resolves to {ok, code, stdout,
+// stderr, missing} and NEVER rejects — but built on child_process.spawn so it does NOT block the
+// Node event loop. spawnSync stalls every concurrent SSE poll / header read / config request behind
+// one ~0.2s ledger-table spawn; awaiting THIS in the request handlers lets those interleave instead.
+// Shares binPath with the sync runBin and mirrors its cwd/env handling. The 32 MiB cap stands in for
+// spawnSync's maxBuffer: once collected stdout+stderr crosses it we stop appending and kill the child
+// (the child can't blow up the server's heap). Used by the request handlers ONLY — discovery-internal
+// calls (resolveRemoteName, extraDiscoveryRoots) stay on the sync runBin (see discoverRuns memo note).
+const MAX_OUTPUT_BYTES = 32 * 1024 * 1024;
+function runBinAsync(name, args, { cwd, env } = {}) {
+  const bin = binPath(name);
+  if (!bin) return Promise.resolve({ ok: false, missing: true, code: 127, stdout: "", stderr: `${name} not found` });
+  return new Promise((resolve) => {
+    let child;
+    try {
+      child = spawn("node", [bin, ...args], {
+        cwd: cwd || process.cwd(),
+        env: { ...process.env, ...(env || {}) },
+      });
+    } catch (e) {
+      resolve({ ok: false, missing: false, code: 1, stdout: "", stderr: String(e && e.message || e) });
+      return;
+    }
+    let stdout = "", stderr = "", outBytes = 0, errBytes = 0, capped = false, settled = false;
+    const done = (code) => {
+      if (settled) return;
+      settled = true;
+      resolve({ ok: (code ?? 1) === 0 && !capped, missing: false, code: code ?? 1, stdout, stderr });
+    };
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", (c) => {
+      if (capped) return;
+      outBytes += Buffer.byteLength(c, "utf8");
+      if (outBytes > MAX_OUTPUT_BYTES) { capped = true; stderr += "\n[output capped at 32MiB]"; try { child.kill(); } catch { /* gone */ } return; }
+      stdout += c;
+    });
+    child.stderr.on("data", (c) => {
+      if (capped) return;
+      errBytes += Buffer.byteLength(c, "utf8");
+      if (errBytes > MAX_OUTPUT_BYTES) { capped = true; stderr += "\n[output capped at 32MiB]"; try { child.kill(); } catch { /* gone */ } return; }
+      stderr += c;
+    });
+    // Never reject — a spawn error (ENOENT etc.) resolves to the same failure shape spawnSync's catch did.
+    child.on("error", (e) => { if (!settled) { settled = true; resolve({ ok: false, missing: false, code: 1, stdout, stderr: stderr || String(e && e.message || e) }); } });
+    child.on("close", (code) => done(code));
+  });
 }
 
 // ================================================================================================
@@ -740,10 +789,10 @@ function apiRuns(res) {
 // { key, project, branch, worktree, origin, run, rows, …summary }. ~0.19s — one spawn, not 28.
 // SECURITY: the key is a path-resolution component to pickRun → ID_TRAVERSAL-guarded (400).
 // ================================================================================================
-function ledgerForRun(run) {
+async function ledgerForRun(run) {
   const cwd = run.worktree || (run.ledger_path ? path.dirname(run.ledger_path) : (run.beats_dir || process.cwd()));
   const env = run.beats_dir ? { LEDGER_BEATS_DIR: run.beats_dir } : {};
-  const r = runBin("ledger-table", ["--json"], { cwd, env });
+  const r = await runBinAsync("ledger-table", ["--json"], { cwd, env });
   let parsed = null;
   if (r.ok) { try { parsed = JSON.parse(r.stdout); } catch { parsed = null; } }
   let rows = parsed && Array.isArray(parsed.rows) ? parsed.rows : [];
@@ -762,13 +811,13 @@ function ledgerForRun(run) {
     ...summary,
   };
 }
-function apiLedgerRun(res, query) {
+async function apiLedgerRun(res, query) {
   const key = query.get("key");
   if (!key) return sendJSON(res, 400, { error: "missing ?key" });
   if (ID_TRAVERSAL.test(key)) return sendJSON(res, 400, { error: "invalid key" });
   const run = pickRun(key);
   if (!run) return sendJSON(res, 404, { error: "unknown run", key });
-  sendJSON(res, 200, ledgerForRun(run));
+  sendJSON(res, 200, await ledgerForRun(run));
 }
 
 // ================================================================================================
@@ -777,14 +826,14 @@ function apiLedgerRun(res, query) {
 // (?repo=<key|slug> selects the run via pickRun; else the server's own cwd repo). Tolerates the CLI's
 // absence with a clean 503, like the other /api/config/* routes.
 // ================================================================================================
-function apiConfigDump(res, query) {
+async function apiConfigDump(res, query) {
   if (!binPath("panel-config")) return configMissing(res);
   const repo = query.get("repo");
   if (repo && ID_TRAVERSAL.test(repo)) return sendJSON(res, 400, { error: "invalid repo" });
   const run = pickRun(repo);
   // cwd = the run's repo so panel-config reads THAT repo's field.yml; else the server's own cwd.
   const cwd = (run && (run.worktree || (run.ledger_path ? path.dirname(run.ledger_path) : null))) || process.cwd();
-  const r = runBin("panel-config", ["--dump", "--json"], { cwd });
+  const r = await runBinAsync("panel-config", ["--dump", "--json"], { cwd });
   if (r.missing) return configMissing(res);
   if (!r.ok) return sendJSON(res, 500, { error: "panel-config failed", code: r.code, stderr: r.stderr.trim() });
   let config = r.stdout;
@@ -800,11 +849,12 @@ function apiConfigDump(res, query) {
 // the lazy route uses — so callers that still depend on the full shape keep working. It IS the slow
 // one (one ledger-table spawn per run); treat it as deprecated and prefer /api/runs.
 // ================================================================================================
-function apiLedger(res) {
+async function apiLedger(res) {
   // Per-run logic lives in ledgerForRun (the same helper /api/ledger/run uses). For a beats-only run
   // (no worktree, no .ledger/ on disk) it points cwd at the beats dir — NOT process.cwd() — so
   // ledger-table can't read the SERVER's own .ledger/agents and misattribute them to the ghost.
-  const out = discoverRuns().map(ledgerForRun);
+  // ledgerForRun is async (spawn-based, non-blocking); run the per-run spawns concurrently.
+  const out = await Promise.all(discoverRuns().map(ledgerForRun));
   sendJSON(res, 200, out);
 }
 
@@ -869,11 +919,11 @@ function apiConferTranscript(res, query) {
 function configMissing(res) {
   sendJSON(res, 503, { error: "panel-config.mjs not built yet" });
 }
-function apiConfigGet(res, query) {
+async function apiConfigGet(res, query) {
   if (!binPath("panel-config")) return configMissing(res);
   const p = query.get("path");
   if (!p) return sendJSON(res, 400, { error: "missing ?path" });
-  const r = runBin("panel-config", ["--get", p]);
+  const r = await runBinAsync("panel-config", ["--get", p]);
   if (r.missing) return configMissing(res);
   if (!r.ok) return sendJSON(res, 500, { error: "panel-config failed", code: r.code, stderr: r.stderr.trim() });
   let value = r.stdout;
@@ -886,13 +936,13 @@ async function apiConfigSet(req, res) {
   if (!body) return sendJSON(res, 400, { error: "invalid JSON body" });
   if (!body.path) return sendJSON(res, 400, { error: "body needs {path,value}" });
   const value = typeof body.value === "string" ? body.value : JSON.stringify(body.value);
-  const r = runBin("panel-config", ["--set", body.path, value]);
+  const r = await runBinAsync("panel-config", ["--set", body.path, value]);
   if (r.missing) return configMissing(res);
   sendJSON(res, r.ok ? 200 : 500, { ok: r.ok, code: r.code, stdout: r.stdout.trim(), stderr: r.stderr.trim() });
 }
-function apiConfigSchema(res) {
+async function apiConfigSchema(res) {
   if (!binPath("panel-config")) return configMissing(res);
-  const r = runBin("panel-config", ["--schema"]);
+  const r = await runBinAsync("panel-config", ["--schema"]);
   if (r.missing) return configMissing(res);
   if (!r.ok) return sendJSON(res, 500, { error: "panel-config failed", code: r.code, stderr: r.stderr.trim() });
   let schema = r.stdout;
@@ -1030,14 +1080,14 @@ function directWriteThread(run, to, topic, message) {
   return { tid, file: path.basename(file), followed_up: !!existing };
 }
 
-function sendThread(repo, to, topic, message) {
+async function sendThread(repo, to, topic, message) {
   const run = pickRun(repo);
   if (!run) return { ok: false, error: repo ? `unknown repo '${repo}'` : "no run discovered on this machine" };
   if (!run.ledger_path) return { ok: false, error: `run '${run.repo}' has no .ledger/ on disk` };
   // Layer 1: a real _ledger worktree → delegate to ledger-write (unchanged full behaviour).
   if (ledgerWorktreeExists(run)) {
     const base = resolveBase(run);
-    const r = runBin("ledger-write", [
+    const r = await runBinAsync("ledger-write", [
       "--send", to, "--topic", topic, "--message", message, "--on-behalf-of", "user",
     ], { cwd: path.dirname(run.ledger_path), env: { AGENT_ID: "user", LEDGER_BASE: base || "main" } });
     if (r.missing) return { ok: false, error: "ledger-write.mjs not found" };
@@ -1067,7 +1117,7 @@ async function apiMessagesSend(req, res) {
   // (clean 400 instead of a 500-via-catch from directWriteThread's sink guard).
   if (/[\\/]|\.\./.test(to)) return sendJSON(res, 400, { error: "invalid 'to'" });
   if (!/^[a-z0-9]+(-[a-z0-9]+){0,3}$/.test(topic)) return sendJSON(res, 400, { error: "invalid 'topic' (1-4 kebab words)" });
-  const r = sendThread(repo, to, topic, message);
+  const r = await sendThread(repo, to, topic, message);
   sendJSON(res, r.ok ? 200 : (r.error ? 400 : 500), r);
 }
 
@@ -1086,7 +1136,7 @@ async function apiCompact(req, res) {
   // SECURITY: id is passed as the thread `to` (a filename component) — reject traversal. (topic is the
   // hardcoded "compact", already safe.)
   if (/[\\/]|\.\./.test(id)) return sendJSON(res, 400, { error: "invalid id" });
-  const r = sendThread(repo, id, "compact", COMPACT_MESSAGE);
+  const r = await sendThread(repo, id, "compact", COMPACT_MESSAGE);
   sendJSON(res, r.ok ? 200 : (r.error ? 400 : 500), r);
 }
 
@@ -1286,7 +1336,7 @@ async function apiPlanApprove(req, res) {
   const msg = (decision === "approve"
     ? "PLAN APPROVED — execute. The user approved the plan; a Traktor should bootstrap the milestones and launch the peasants by wave."
     : "PLAN REJECTED — do not execute yet.") + (note ? `\n\nNote: ${note}` : "");
-  const thread = sendThread(run.repo, "traktor", "plan-approval", msg);
+  const thread = await sendThread(run.repo, "traktor", "plan-approval", msg);
 
   sendJSON(res, 200, {
     ok: true, decision, repo: run.repo, at, marker,
