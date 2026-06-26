@@ -1,13 +1,21 @@
 // =================================================================================================
-// comments.js — the Traktor Control Panel PLAN-REVIEW tab (milestone m6). The wow-factor tab:
-// Google-Docs-style human review of the plan, the phase AFTER the AI-review (confer).
+// comments.js — the Traktor Control Panel PLAN-REVIEW tab (milestone m6), reskinned to the
+// "Command Center" design system (frosted glass · Geist · glow · mission-control callouts).
+//
+// THE WOW-FACTOR TAB: a Google-Docs-style human review of the plan, the phase AFTER the AI-review
+// (confer). Behaviour is unchanged from the original; only the surface is rebuilt to the new
+// aesthetic — beautifully typeset prose on a frosted reading surface, elegant margin-comment cards
+// on a right rail joined to their highlights by drawn connector lines, glow highlight marks, a glass
+// selection chip near the cursor, premium composer + status controls, and a mission-control
+// post-AI-review banner.
 //
 // THREE capabilities, all attaching to the m2 runtime (window.panel.*) and the m1 routes:
 //
 //   1. GOOGLE-DOCS-STYLE PLAN REVIEW.  Render the plan (GET /api/plan → milestones + decisions as
-//      markdown) as readable prose. Select text → a floating "Skomentuj zaznaczone" CTA appears by
-//      the selection → write a comment → it saves to disk (POST /api/comments, durable — survives a
-//      server restart). Comments live as RIGHT-MARGIN cards aligned to their anchors.
+//      markdown) as readable prose. Select text → a floating "Skomentuj zaznaczone" glass chip
+//      appears by the selection → write a comment → it saves to disk (POST /api/comments, durable —
+//      survives a server restart). Comments live as RIGHT-MARGIN cards aligned to their anchors,
+//      tied to their highlight by an SVG connector line.
 //
 //      ANCHORING (the familyhub technique — quote + nearest-heading-id, NO fragile char offsets):
 //        • quote      = selection.toString().trim()  (capped ~4000 chars)
@@ -29,8 +37,9 @@
 //      "PLAN-READY-FOR-REVIEW / teraz Twoja kolej" signal. NEVER blocks execution — render +
 //      collect + signal only.
 //
-// I own EXACTLY this one served file. I add no CSS file (I reuse m2's class vocabulary + a small
-// scoped <style> for the doc/rail layout) and I never touch server code.
+// I own EXACTLY this one served file. I add no CSS file (I reuse m2's class vocabulary + palette
+// vars via a small scoped <style> under .review for this tab's bespoke layout) and never touch
+// server code.
 // =================================================================================================
 
 (function () {
@@ -66,6 +75,11 @@
     });
     return node;
   }
+  function svgEl(tag, attrs) {
+    var node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) { if (attrs[k] != null) node.setAttribute(k, attrs[k]); });
+    return node;
+  }
   function esc(s) {
     return String(s == null ? "" : s)
       .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
@@ -74,6 +88,9 @@
   function slugify(s) {
     return String(s || "").toLowerCase().trim()
       .replace(/[^\w\s-]/g, "").replace(/\s+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "") || "section";
+  }
+  function prefersReducedMotion() {
+    return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -179,9 +196,12 @@
     comments: [],      // the durable comment objects
     docEl: null,       // the rendered prose container
     railEl: null,      // the right-margin card rail
-    rootEl: null,      // the whole tab root
-    selectionCTA: null,// the floating "Skomentuj zaznaczone" button
+    connectorSvg: null,// the SVG layer drawing highlight↔card connector lines
+    rootEl: null,      // the whole tab root (.review)
+    reviewEl: null,    // the doc+rail grid (positioning context for connectors)
+    selectionCTA: null,// the floating "Skomentuj zaznaczone" glass chip
     pending: null,     // a captured selection awaiting a comment body
+    connectorRAF: 0,   // pending requestAnimationFrame id for connector redraws
   };
 
   // ---------------------------------------------------------------------------------------------
@@ -369,17 +389,24 @@
   function render(root) {
     state.rootEl = root;
     root.innerHTML = "";
+    root.classList.add("review");
     injectScopedStyle();
 
-    // 1) gate / post-AI-review banner
+    // 1) gate / post-AI-review banner (the mission-control callout)
     root.appendChild(buildGateBanner());
 
-    // 2) the review surface: prose document + right-margin rail (two columns)
+    // 2) the review surface: prose document + right-margin rail (two columns) + a connector layer.
     var review = el("div", { class: "cm-review panel" });
     var docCol = el("article", { class: "cm-doc", id: "cm-doc", "aria-label": "Plan do recenzji" });
     var rail = el("aside", { class: "cm-rail", id: "cm-rail", "aria-label": "Komentarze" });
+    // the SVG layer that draws connector lines from each highlight to its margin card. It sits
+    // behind the cards but above the prose; pointer-events:none so it never eats clicks.
+    var connectors = svgEl("svg", { class: "cm-connectors", "aria-hidden": "true" });
     state.docEl = docCol;
     state.railEl = rail;
+    state.connectorSvg = connectors;
+    state.reviewEl = review;
+    review.appendChild(connectors);
     review.appendChild(docCol);
     review.appendChild(rail);
     root.appendChild(review);
@@ -387,7 +414,7 @@
     // 3) messaging composer
     root.appendChild(buildComposer());
 
-    // the floating selection CTA (added to body so it can be positioned over the viewport)
+    // the floating selection chip (added to body so it can be positioned over the viewport)
     ensureSelectionCTA();
     wireSelection();
 
@@ -398,6 +425,10 @@
     if (window.panel && window.panel.on) {
       window.panel.on("confer", function () { refreshPlan(); });
     }
+    // keep connector lines glued to their anchors as the doc scrolls / the viewport resizes.
+    docCol.addEventListener("scroll", scheduleConnectors, { passive: true });
+    rail.addEventListener("scroll", scheduleConnectors, { passive: true });
+    window.addEventListener("resize", scheduleConnectors);
     return root;
   }
 
@@ -430,8 +461,10 @@
     var milestones = Array.isArray(plan.milestones) ? plan.milestones : [];
     var decisions = Array.isArray(plan.decisions) ? plan.decisions : [];
 
-    parts.push('<div class="cm-doc-head"><h1 class="cm-title">Plan run' + (plan.repo ? " · " + esc(plan.repo) : "") + "</h1>" +
-      '<p class="muted cm-doc-sub">Recenzja ludzka — po AI-review. Zaznacz fragment, aby skomentować.</p></div>');
+    parts.push('<header class="cm-doc-head">' +
+      '<span class="cm-doc-kicker">Plan run' + (plan.repo ? " · " + esc(plan.repo) : "") + "</span>" +
+      '<h1 class="cm-title">Recenzja planu</h1>' +
+      '<p class="cm-doc-sub">Recenzja ludzka — po AI-review. Zaznacz dowolny fragment, aby zostawić komentarz na marginesie.</p></header>');
 
     if (milestones.length) {
       parts.push('<section class="cm-group"><h2 class="md-h cm-grouphead" id="grp--milestones" data-anchor-key="grp--milestones">Milestones</h2></section>');
@@ -452,7 +485,7 @@
       });
     }
     if (!milestones.length && !decisions.length) {
-      parts.push('<p class="muted">Brak dokumentów planu w .ledger/planning/ (milestones/decisions). Tab jest gotowy — pojawią się tu, gdy planista je doda.</p>');
+      parts.push('<p class="muted cm-empty-doc">Brak dokumentów planu w .ledger/planning/ (milestones/decisions). Tab jest gotowy — pojawią się tu, gdy planista je doda.</p>');
     }
     state.docEl.innerHTML = parts.join("\n");
   }
@@ -472,12 +505,15 @@
     var comments = state.comments.slice().sort(sortByDocPosition);
     var header = el("div", { class: "cm-rail-head" }, [
       el("span", { class: "cm-rail-title", text: "Komentarze" }),
-      el("span", { class: "badge", text: String(comments.length) }),
+      el("span", { class: "badge cm-rail-count", text: String(comments.length) }),
     ]);
     state.railEl.appendChild(header);
 
     if (!comments.length) {
-      state.railEl.appendChild(el("p", { class: "muted cm-rail-empty", text: "Zaznacz tekst w planie po lewej, aby dodać pierwszy komentarz." }));
+      state.railEl.appendChild(el("div", { class: "cm-rail-empty node" }, [
+        el("span", { class: "cm-rail-empty-mark", "aria-hidden": "true", text: "“ ”" }),
+        el("p", { class: "muted", text: "Zaznacz tekst w planie po lewej, aby dodać pierwszy komentarz." }),
+      ]));
     }
 
     comments.forEach(function (c) {
@@ -498,12 +534,17 @@
         mark.setAttribute("data-card", c.id);
         // hover/click linking between mark and card
         mark.addEventListener("click", function () { focusCard(c.id); });
-        card.addEventListener("mouseenter", function () { mark.classList.add("cm-hl-active"); });
-        card.addEventListener("mouseleave", function () { mark.classList.remove("cm-hl-active"); });
+        card.addEventListener("mouseenter", function () { mark.classList.add("cm-hl-active"); highlightConnector(c.id, true); });
+        card.addEventListener("mouseleave", function () { mark.classList.remove("cm-hl-active"); highlightConnector(c.id, false); });
+        mark.addEventListener("mouseenter", function () { card.classList.add("cm-card-lit"); highlightConnector(c.id, true); });
+        mark.addEventListener("mouseleave", function () { card.classList.remove("cm-card-lit"); highlightConnector(c.id, false); });
         // vertically align the card near its highlight
         alignCardToMark(card, mark);
       }
     });
+
+    // once cards are laid out, draw the connector lines from each highlight to its card.
+    scheduleConnectors();
   }
 
   // place a card roughly at the vertical offset of its highlight (best-effort margin alignment).
@@ -515,6 +556,57 @@
       card.style.marginTop = (card.previousElementSibling && card.previousElementSibling.classList.contains("cm-card")) ? "" : top + "px";
       card.setAttribute("data-anchor-top", String(Math.round(top)));
     } catch (e) { /* layout not ready — leave default flow */ }
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // connector lines — an SVG bezier from each highlight to the left edge of its margin card. Drawn
+  // in the .cm-review coordinate space; pointer-events:none. Coalesced through rAF so scroll/resize
+  // stay smooth.
+  // ---------------------------------------------------------------------------------------------
+  function scheduleConnectors() {
+    if (state.connectorRAF) return;
+    state.connectorRAF = requestAnimationFrame(function () {
+      state.connectorRAF = 0;
+      drawConnectors();
+    });
+  }
+  function drawConnectors() {
+    var svg = state.connectorSvg, review = state.reviewEl;
+    if (!svg || !review) return;
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    var base = review.getBoundingClientRect();
+    svg.setAttribute("width", String(Math.round(base.width)));
+    svg.setAttribute("height", String(Math.round(base.height)));
+    svg.setAttribute("viewBox", "0 0 " + Math.round(base.width) + " " + Math.round(base.height));
+
+    var docClip = state.docEl ? state.docEl.getBoundingClientRect() : base;
+    var marks = state.docEl ? state.docEl.querySelectorAll("mark.cm-hl[data-card]") : [];
+    for (var i = 0; i < marks.length; i++) {
+      var mark = marks[i];
+      var id = mark.getAttribute("data-card");
+      var card = state.railEl && state.railEl.querySelector('.cm-card[data-card="' + cssEscape(id) + '"]');
+      if (!card) continue;
+      var mr = mark.getBoundingClientRect();
+      // skip connectors whose highlight is scrolled out of the prose viewport
+      if (mr.bottom < docClip.top || mr.top > docClip.bottom) continue;
+      var cr = card.getBoundingClientRect();
+      var x1 = mr.right - base.left, y1 = (mr.top + mr.bottom) / 2 - base.top;
+      var x2 = cr.left - base.left, y2 = (cr.top + Math.min(cr.height, 34) / 2 + 6) - base.top;
+      var midX = x1 + (x2 - x1) * 0.5;
+      var d = "M " + x1.toFixed(1) + " " + y1.toFixed(1) +
+        " C " + midX.toFixed(1) + " " + y1.toFixed(1) + " " +
+        midX.toFixed(1) + " " + y2.toFixed(1) + " " +
+        x2.toFixed(1) + " " + y2.toFixed(1);
+      var path = svgEl("path", { d: d, class: "cm-conn-path", "data-conn": id });
+      svg.appendChild(path);
+      var dot = svgEl("circle", { cx: x1.toFixed(1), cy: y1.toFixed(1), r: "2.6", class: "cm-conn-dot", "data-conn": id });
+      svg.appendChild(dot);
+    }
+  }
+  function highlightConnector(id, on) {
+    if (!state.connectorSvg) return;
+    var nodes = state.connectorSvg.querySelectorAll('[data-conn="' + cssEscape(id) + '"]');
+    for (var i = 0; i < nodes.length; i++) nodes[i].classList.toggle("cm-conn-on", !!on);
   }
 
   function sortByDocPosition(a, b) {
@@ -533,30 +625,34 @@
   function focusCard(id) {
     var card = state.railEl.querySelector('[data-card="' + cssEscape(id) + '"]');
     if (card) {
-      card.scrollIntoView({ behavior: "smooth", block: "center" });
+      card.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "center" });
       card.classList.add("cm-card-flash");
       setTimeout(function () { card.classList.remove("cm-card-flash"); }, 1200);
     }
   }
 
   // ---------------------------------------------------------------------------------------------
-  // a comment card
+  // a comment card — an elegant margin card on the right rail.
   // ---------------------------------------------------------------------------------------------
   function buildCard(c, detached) {
     var status = STATUSES.indexOf(c.status) === -1 ? "open" : c.status;
     var card = el("div", { class: "cm-card node" + (detached ? " cm-detached" : ""), "data-card": c.id });
 
     var head = el("div", { class: "cm-card-head" }, [
+      el("span", { class: "cm-avatar", "aria-hidden": "true", text: (c.author || AUTHOR).slice(0, 1).toUpperCase() }),
       el("span", { class: "cm-author", text: c.author || AUTHOR }),
       el("span", { class: "cm-status cm-status-" + status, text: STATUS_LABEL[status] || status }),
     ]);
     card.appendChild(head);
 
     if (c.quote) {
-      card.appendChild(el("blockquote", { class: "cm-quote", text: '“' + c.quote.slice(0, 220) + (c.quote.length > 220 ? "…" : "") + '”' }));
+      card.appendChild(el("blockquote", { class: "cm-quote", text: c.quote.slice(0, 220) + (c.quote.length > 220 ? "…" : "") }));
     }
     if (detached) {
-      card.appendChild(el("p", { class: "cm-detached-note", text: "⚓ odłączony — nie odnaleziono cytatu w planie (tekst mógł się zmienić)." }));
+      card.appendChild(el("p", { class: "cm-detached-note" }, [
+        el("span", { class: "cm-detached-ico", "aria-hidden": "true", text: "⚓" }),
+        "odłączony — nie odnaleziono cytatu w planie (tekst mógł się zmienić).",
+      ]));
     }
     card.appendChild(el("p", { class: "cm-body", text: c.body || "" }));
 
@@ -583,15 +679,17 @@
   }
 
   // ---------------------------------------------------------------------------------------------
-  // the floating "Skomentuj zaznaczone" CTA + selection wiring
+  // the floating "Skomentuj zaznaczone" glass chip + selection wiring
   // ---------------------------------------------------------------------------------------------
   function ensureSelectionCTA() {
     if (state.selectionCTA) return;
     var cta = el("button", {
-      class: "btn primary cm-sel-cta", type: "button",
-      text: "Skomentuj zaznaczone",
+      class: "cm-sel-cta", type: "button",
       onclick: openComposerForSelection,
-    });
+    }, [
+      el("span", { class: "cm-sel-ico", "aria-hidden": "true", text: "✎" }),
+      el("span", { text: "Skomentuj zaznaczone" }),
+    ]);
     cta.style.display = "none";
     document.body.appendChild(cta);
     state.selectionCTA = cta;
@@ -599,10 +697,10 @@
 
   function wireSelection() {
     document.addEventListener("selectionchange", onSelectionChange);
-    // hide the CTA when clicking elsewhere (but not when clicking the CTA itself)
+    // hide the chip when clicking elsewhere (but not when clicking the chip itself)
     document.addEventListener("mousedown", function (e) {
-      if (state.selectionCTA && e.target !== state.selectionCTA) {
-        // defer so a click on the CTA still fires
+      if (state.selectionCTA && e.target !== state.selectionCTA && !state.selectionCTA.contains(e.target)) {
+        // defer so a click on the chip still fires
         setTimeout(maybeHideCTA, 0);
       }
     });
@@ -627,9 +725,10 @@
     var cta = state.selectionCTA;
     if (!cta || !rect) return;
     cta.style.display = "inline-flex";
-    var top = window.scrollY + rect.top - cta.offsetHeight - 8;
+    cta.classList.add("cm-sel-in");
+    var top = window.scrollY + rect.top - cta.offsetHeight - 9;
     var left = window.scrollX + rect.left + (rect.width / 2) - (cta.offsetWidth / 2);
-    if (top < window.scrollY + 4) top = window.scrollY + rect.bottom + 8; // flip below if no room above
+    if (top < window.scrollY + 4) top = window.scrollY + rect.bottom + 9; // flip below if no room above
     cta.style.top = Math.max(4, top) + "px";
     cta.style.left = Math.max(4, left) + "px";
   }
@@ -637,7 +736,9 @@
     var sel = window.getSelection && window.getSelection();
     if (!sel || sel.isCollapsed || !sel.toString().trim()) hideCTA();
   }
-  function hideCTA() { if (state.selectionCTA) state.selectionCTA.style.display = "none"; }
+  function hideCTA() {
+    if (state.selectionCTA) { state.selectionCTA.style.display = "none"; state.selectionCTA.classList.remove("cm-sel-in"); }
+  }
 
   // open an inline composer popover for the pending selection
   function openComposerForSelection() {
@@ -648,9 +749,16 @@
     if (existing) existing.remove();
 
     var pop = el("div", { class: "cm-pop panel", id: "cm-new-pop" });
-    pop.appendChild(el("p", { class: "cm-pop-quote", text: '“' + pending.quote.slice(0, 180) + (pending.quote.length > 180 ? "…" : "") + '”' }));
+    pop.appendChild(el("div", { class: "cm-pop-head" }, [
+      el("span", { class: "cm-pop-ico", "aria-hidden": "true", text: "✎" }),
+      el("span", { class: "cm-pop-title", text: "Nowy komentarz" }),
+    ]));
+    pop.appendChild(el("blockquote", { class: "cm-pop-quote", text: pending.quote.slice(0, 180) + (pending.quote.length > 180 ? "…" : "") }));
     var anchorNote = pending.anchor_key ? "§ " + pending.anchor_key.replace(/^.*?--/, "") : "dokument (brak nagłówka powyżej)";
-    pop.appendChild(el("p", { class: "muted cm-pop-anchor", text: "kotwica: " + anchorNote }));
+    pop.appendChild(el("p", { class: "cm-pop-anchor" }, [
+      el("span", { class: "cm-pop-anchor-lbl", text: "kotwica" }),
+      el("span", { class: "pill", text: anchorNote }),
+    ]));
     var ta = el("textarea", { class: "text cm-pop-ta", placeholder: "Twój komentarz…", rows: "3" });
     pop.appendChild(ta);
     var row = el("div", { class: "cm-pop-row" }, [
@@ -664,13 +772,18 @@
     // between selecting and clicking doesn't leave us anchored to a stale viewport rect
     var live = captureSelection();
     var rect = (live && live.rect) || pending.rect;
-    var top = window.scrollY + rect.bottom + 8;
+    var top = window.scrollY + rect.bottom + 9;
     var left = window.scrollX + rect.left;
     // keep the popover on-screen vertically (it can be tall once the textarea renders)
     var maxTop = window.scrollY + window.innerHeight - pop.offsetHeight - 8;
     top = Math.max(window.scrollY + 8, Math.min(top, maxTop));
     pop.style.top = top + "px";
-    pop.style.left = Math.max(8, Math.min(left, window.scrollX + window.innerWidth - 340)) + "px";
+    pop.style.left = Math.max(8, Math.min(left, window.scrollX + window.innerWidth - 360)) + "px";
+    // close on Escape; submit on Cmd/Ctrl+Enter for a polished editor feel
+    ta.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") { e.preventDefault(); pop.remove(); }
+      else if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); saveNewComment(pending, ta.value); pop.remove(); }
+    });
     ta.focus();
   }
 
@@ -696,7 +809,8 @@
   }
 
   // ---------------------------------------------------------------------------------------------
-  // gate / post-AI-review banner
+  // gate / post-AI-review banner — the mission-control callout: the readiness signal + the verdict
+  // + a deep-link into the confer discussion.
   // ---------------------------------------------------------------------------------------------
   function buildGateBanner() {
     var wrap = el("div", { class: "cm-gate", id: "cm-gate" });
@@ -711,27 +825,35 @@
     var conferId = confer.confer_id || null;
 
     // the readiness signal — non-blocking, draws the eye via .banner-attention (warn/traktor, never red)
-    var banner = el("div", { class: "banner-attention" });
+    var banner = el("div", { class: "banner-attention cm-banner" });
+    banner.appendChild(el("span", { class: "cm-banner-glyph", "aria-hidden": "true", text: "◇" }));
     banner.appendChild(el("span", { html: "<b>PLAN-READY-FOR-REVIEW</b> — plan jest po AI-review. Teraz Twoja kolej: przejrzyj i komentuj." }));
     wrap.appendChild(banner);
 
-    // post-AI-review status row: verdict + deep-link to the confer discussion (m7)
+    // post-AI-review status console: verdict + deep-link to the confer discussion (m7)
     var status = el("div", { class: "panel2 cm-status-row" });
     var left = el("div", { class: "cm-status-left" });
-    left.appendChild(el("span", { class: "cm-status-lbl", text: "Po AI-review:" }));
+    left.appendChild(el("span", { class: "cm-status-lbl", text: "Po AI-review" }));
     if (verdict) {
-      left.appendChild(el("span", { class: "badge cm-verdict cm-verdict-" + slugify(verdict), text: "werdykt: " + verdict }));
+      var v = slugify(verdict);
+      left.appendChild(el("span", { class: "cm-verdict cm-verdict-" + v }, [
+        el("span", { class: "cm-verdict-dot", "aria-hidden": "true" }),
+        el("span", { class: "cm-verdict-lbl", text: "werdykt" }),
+        el("span", { class: "cm-verdict-val", text: verdict }),
+      ]));
     } else {
-      left.appendChild(el("span", { class: "muted", text: "brak zapisanego werdyktu (jeszcze nie skonferowano)" }));
+      left.appendChild(el("span", { class: "muted cm-verdict-none", text: "brak zapisanego werdyktu (jeszcze nie skonferowano)" }));
     }
-    if (conferId) left.appendChild(el("span", { class: "pill", text: conferId }));
+    if (conferId) left.appendChild(el("span", { class: "pill cm-confer-id", text: conferId }));
     status.appendChild(left);
 
     var link = el("button", {
-      class: "btn", title: "Otwórz dyskusję w zakładce Confer",
-      text: "zobacz dyskusję →",
+      class: "btn cm-confer-link", title: "Otwórz dyskusję w zakładce Confer",
       onclick: function () { if (window.panel && window.panel.showTab) window.panel.showTab("confer"); },
-    });
+    }, [
+      el("span", { text: "zobacz dyskusję" }),
+      el("span", { class: "cm-confer-arrow", "aria-hidden": "true", text: "→" }),
+    ]);
     status.appendChild(link);
     wrap.appendChild(status);
   }
@@ -741,8 +863,13 @@
   // ---------------------------------------------------------------------------------------------
   function buildComposer() {
     var panel = el("section", { class: "panel cm-composer" });
-    panel.appendChild(el("h2", { class: "cm-section-title", text: "Wyślij wiadomość" }));
-    panel.appendChild(el("p", { class: "muted cm-section-sub", text: "Napisz do agenta lub wątku jako Ty (user). Wiadomość zapisuje się jako trwały wątek w Ledgerze." }));
+    panel.appendChild(el("div", { class: "cm-composer-head" }, [
+      el("span", { class: "cm-composer-ico", "aria-hidden": "true", text: "➤" }),
+      el("div", {}, [
+        el("h2", { class: "cm-section-title", text: "Wyślij wiadomość" }),
+        el("p", { class: "muted cm-section-sub", text: "Napisz do agenta lub wątku jako Ty (user). Wiadomość zapisuje się jako trwały wątek w Ledgerze." }),
+      ]),
+    ]));
 
     var to = el("input", { class: "text cm-to", placeholder: "do kogo (np. peasant-m6, traktor, broadcast)", list: "cm-to-list" });
     var dl = el("datalist", { id: "cm-to-list" }, [
@@ -752,7 +879,7 @@
     var msg = el("textarea", { class: "text cm-msg", placeholder: "Twoja wiadomość…", rows: "3" });
 
     var send = el("button", {
-      class: "btn primary", text: "Wyślij",
+      class: "btn primary cm-send", text: "Wyślij",
       onclick: function () { sendMessage(to.value, topic.value, msg.value, function () { msg.value = ""; }); },
     });
     var ack = el("span", { class: "cm-ack muted", id: "cm-msg-ack" });
@@ -762,7 +889,7 @@
       el("label", { class: "field" }, [el("span", { class: "field-label", text: "Temat" }), topic]),
     ]);
     panel.appendChild(grid);
-    panel.appendChild(el("label", { class: "field" }, [el("span", { class: "field-label", text: "Wiadomość" }), msg]));
+    panel.appendChild(el("label", { class: "field cm-msg-field" }, [el("span", { class: "field-label", text: "Wiadomość" }), msg]));
     panel.appendChild(el("div", { class: "cm-composer-foot" }, [send, ack]));
     return panel;
   }
@@ -783,91 +910,212 @@
     if (!node) return;
     node.textContent = text;
     node.classList.toggle("cm-ack-err", !!isErr);
+    node.classList.toggle("cm-ack-ok", !isErr && !!text);
   }
 
   // a transient toast for save acks
   function flash(text, isErr) {
-    var t = el("div", { class: "cm-toast" + (isErr ? " cm-toast-err" : ""), text: text });
+    var t = el("div", { class: "cm-toast" + (isErr ? " cm-toast-err" : "") }, [
+      el("span", { class: "cm-toast-ico", "aria-hidden": "true", text: isErr ? "!" : "✓" }),
+      el("span", { text: text }),
+    ]);
     document.body.appendChild(t);
     requestAnimationFrame(function () { t.classList.add("cm-toast-on"); });
     setTimeout(function () { t.classList.remove("cm-toast-on"); setTimeout(function () { t.remove(); }, 300); }, 2600);
   }
 
   // ---------------------------------------------------------------------------------------------
-  // scoped styles — the doc/rail two-column layout, highlights, popover, toasts. Reuses m2's vars
-  // and class vocabulary; this only adds what m2 can't know about (this tab's bespoke layout).
+  // scoped styles — the doc/rail two-column layout, the reading surface, glow highlights, connector
+  // lines, the glass selection chip, popover, premium composer + banner, toasts. Everything is
+  // scoped under .review and inherits m2's palette vars (--ink/--dim/--traktor/--glass-*/…). Respects
+  // prefers-reduced-motion. This only adds what styles.css can't know about (this tab's layout).
   // ---------------------------------------------------------------------------------------------
   function injectScopedStyle() {
     if (document.getElementById("cm-style")) return;
     var css = [
-      ".cm-gate{margin:0 0 16px}",
-      ".cm-status-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:10px}",
-      ".cm-status-left{display:flex;align-items:center;gap:8px;flex-wrap:wrap}",
-      ".cm-status-lbl{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.4px;font-weight:600}",
-      ".cm-verdict-approved,.cm-verdict-ship,.cm-verdict-go{color:var(--ok);border-color:var(--ok)}",
-      ".cm-verdict-blocked,.cm-verdict-revise{color:var(--warn);border-color:var(--warn)}",
-      // review surface: prose + right rail
-      ".cm-review{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:22px;align-items:start}",
-      ".cm-doc{min-width:0;max-height:72vh;overflow:auto;padding-right:6px;line-height:1.6}",
-      ".cm-doc .cm-title{font-size:20px;margin:0 0 4px}",
-      ".cm-doc-sub{margin:0 0 14px;font-size:13px}",
-      ".cm-doc .md-h{scroll-margin-top:12px;letter-spacing:-.2px}",
-      ".cm-doc h2.md-h{font-size:17px;margin:20px 0 8px;color:var(--ink);border-bottom:1px solid var(--line);padding-bottom:5px}",
-      ".cm-doc h3.md-h{font-size:14.5px;margin:16px 0 6px;color:var(--traktor)}",
-      ".cm-grouphead{color:var(--peasant)!important;text-transform:uppercase;letter-spacing:.5px;font-size:13px!important}",
-      ".cm-doc .md-p{margin:8px 0;color:var(--ink)}",
-      ".cm-doc .md-list{margin:8px 0 8px 18px;color:var(--ink)}",
-      ".cm-doc .md-list li{margin:3px 0}",
-      ".cm-doc .md-pre{background:#0b0e13;border:1px solid var(--line);border-radius:9px;padding:10px 12px;overflow:auto;font-size:12.5px}",
-      ".cm-doc .md-code,.cm-doc code{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;background:#0b0e13;border:1px solid var(--line);border-radius:5px;padding:1px 5px}",
-      ".cm-doc .md-pre code{border:0;padding:0;background:transparent}",
-      ".cm-doc .md-hr{border:0;border-top:1px solid var(--line);margin:16px 0}",
-      ".cm-mdoc{padding:4px 0}",
-      // highlight marks
-      "mark.cm-hl{background:rgba(244,162,89,.22);color:inherit;border-bottom:2px solid var(--traktor);border-radius:2px;cursor:pointer;padding:0 1px}",
-      "mark.cm-hl-active{background:rgba(244,162,89,.42)}",
-      // the rail
-      ".cm-rail{min-width:0;position:relative}",
-      ".cm-rail-head{display:flex;align-items:center;gap:8px;margin:0 0 10px}",
-      ".cm-rail-title{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--dim)}",
-      ".cm-rail-empty{font-size:13px}",
-      ".cm-card{margin:0 0 10px;transition:box-shadow .2s,border-color .2s}",
-      ".cm-card-flash{box-shadow:0 0 0 3px rgba(244,162,89,.3);border-color:var(--traktor)}",
-      ".cm-detached{border-style:dashed;border-color:var(--warn)}",
-      ".cm-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}",
-      ".cm-author{font-family:ui-monospace,monospace;font-size:11px;color:var(--human)}",
-      ".cm-status{font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.4px;padding:2px 7px;border-radius:999px;border:1px solid var(--line)}",
-      ".cm-status-open{color:var(--warn);border-color:var(--warn)}",
-      ".cm-status-addressed{color:var(--peasant);border-color:var(--peasant)}",
-      ".cm-status-resolved{color:var(--ok);border-color:var(--ok)}",
-      ".cm-status-wontfix{color:var(--faint)}",
-      ".cm-quote{margin:0 0 6px;padding:4px 0 4px 9px;border-left:2px solid var(--traktor);color:var(--dim);font-size:12px;font-style:italic}",
-      ".cm-body{margin:4px 0 8px;font-size:13.5px;color:var(--ink);white-space:pre-wrap}",
-      ".cm-detached-note{font-size:11.5px;color:var(--warn);margin:0 0 6px}",
-      ".cm-card-foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap}",
-      ".cm-mini{padding:3px 9px;font-size:11.5px}",
-      ".cm-anchor{font-size:10.5px}",
-      // floating selection CTA
-      ".cm-sel-cta{position:absolute;z-index:9999;box-shadow:0 6px 22px rgba(0,0,0,.45);font-size:12.5px;padding:6px 12px}",
-      // new-comment popover
-      ".cm-pop{position:absolute;z-index:9998;width:320px;box-shadow:0 10px 34px rgba(0,0,0,.5);padding:14px}",
-      ".cm-pop-quote{margin:0 0 4px;font-size:12px;font-style:italic;color:var(--dim)}",
-      ".cm-pop-anchor{margin:0 0 8px;font-size:11px}",
-      ".cm-pop-ta{margin:0 0 10px}",
-      ".cm-pop-row{display:flex;gap:8px}",
-      // composer
-      ".cm-composer{margin-top:16px}",
-      ".cm-section-title{font-size:16px;margin:0 0 4px}",
-      ".cm-section-sub{margin:0 0 12px;font-size:13px}",
-      ".cm-composer-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}",
-      ".cm-composer-foot{display:flex;align-items:center;gap:12px;margin-top:6px}",
-      ".cm-ack{font-size:12.5px}",
-      ".cm-ack-err{color:var(--bad)}",
-      // toast
-      ".cm-toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(12px);z-index:10000;background:var(--panel);border:1px solid var(--ok);color:var(--ink);border-radius:10px;padding:10px 16px;font-size:13px;opacity:0;transition:.3s;box-shadow:0 10px 30px rgba(0,0,0,.5)}",
+      // ---- the review shell: a frosted reading surface holding prose + a right rail ------------
+      ".review .cm-gate{margin:0 0 18px}",
+      ".review .cm-review{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:0;align-items:start;padding:0;overflow:hidden}",
+      // the SVG connector layer spans the whole grid, behind the cards, above the prose
+      ".review .cm-connectors{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;overflow:visible}",
+      ".review .cm-conn-path{fill:none;stroke:rgba(244,162,89,.28);stroke-width:1.25;stroke-linecap:round;transition:stroke .2s var(--ease),stroke-width .2s var(--ease)}",
+      ".review .cm-conn-dot{fill:var(--traktor);opacity:.5;transition:opacity .2s var(--ease),r .2s var(--ease)}",
+      ".review .cm-conn-path.cm-conn-on{stroke:var(--traktor);stroke-width:1.9;filter:drop-shadow(0 0 5px rgba(244,162,89,.6))}",
+      ".review .cm-conn-dot.cm-conn-on{opacity:1}",
+
+      // ---- the prose document: beautifully typeset, generous measure ---------------------------
+      ".review .cm-doc{position:relative;z-index:1;min-width:0;max-height:74vh;overflow:auto;" +
+        "padding:30px 34px 40px;line-height:1.72;font-size:15.5px;color:var(--ink);" +
+        "background:linear-gradient(180deg,rgba(12,15,21,.30),rgba(12,15,21,.12));" +
+        "border-right:1px solid var(--glass-edge)}",
+      ".review .cm-doc-head{margin:0 0 22px;padding:0 0 18px;border-bottom:1px solid var(--glass-edge)}",
+      ".review .cm-doc-kicker{display:inline-block;font-family:var(--font-mono);font-size:10.5px;letter-spacing:1.4px;" +
+        "text-transform:uppercase;color:var(--traktor);padding:3px 10px;border-radius:var(--r-pill);" +
+        "background:rgba(244,162,89,.10);border:1px solid rgba(244,162,89,.24);margin:0 0 12px}",
+      ".review .cm-title{font-size:27px;line-height:1.15;letter-spacing:-.5px;font-weight:600;margin:0 0 8px;color:var(--ink);" +
+        "text-shadow:0 0 30px rgba(244,162,89,.10)}",
+      ".review .cm-doc-sub{margin:0;font-size:13.5px;color:var(--dim);max-width:62ch;line-height:1.6}",
+      ".review .cm-empty-doc{font-size:14px;padding:18px 0}",
+      // headings inside the prose — refined, with a quiet brand tick before section heads
+      ".review .cm-doc .md-h{scroll-margin-top:14px;letter-spacing:-.3px;line-height:1.3}",
+      ".review .cm-doc h1.md-h{font-size:23px;font-weight:600;margin:26px 0 10px}",
+      ".review .cm-doc h2.md-h{position:relative;font-size:19px;font-weight:600;margin:30px 0 12px;color:var(--ink);" +
+        "padding:0 0 7px 14px;border-bottom:1px solid var(--glass-edge)}",
+      ".review .cm-doc h2.md-h::before{content:'';position:absolute;left:0;top:3px;bottom:11px;width:3px;border-radius:3px;" +
+        "background:linear-gradient(180deg,var(--traktor),rgba(244,162,89,.2));box-shadow:0 0 10px rgba(244,162,89,.4)}",
+      ".review .cm-doc h3.md-h{font-size:15.5px;font-weight:600;margin:22px 0 8px;color:var(--traktor);letter-spacing:-.2px}",
+      ".review .cm-grouphead{color:var(--peasant)!important;text-transform:uppercase;letter-spacing:1.4px;" +
+        "font-size:12px!important;font-family:var(--font-mono);font-weight:500!important;border-bottom:0!important;" +
+        "padding-left:0!important;margin:30px 0 4px!important}",
+      ".review .cm-grouphead::before{display:none!important}",
+      ".review .cm-group:first-of-type .cm-grouphead{margin-top:6px!important}",
+      ".review .cm-doc .md-p{margin:13px 0;color:var(--ink);max-width:74ch}",
+      ".review .cm-doc .md-list{margin:13px 0 13px 8px;padding-left:18px;color:var(--ink);max-width:72ch}",
+      ".review .cm-doc .md-list li{margin:6px 0;padding-left:4px}",
+      ".review .cm-doc .md-list li::marker{color:var(--traktor)}",
+      ".review .cm-doc .md-pre{background:var(--glass-3);border:1px solid var(--glass-edge);border-radius:var(--r-sm);" +
+        "padding:13px 15px;overflow:auto;font-size:12.5px;margin:14px 0;box-shadow:var(--inner-hi)}",
+      ".review .cm-doc .md-code,.review .cm-doc code{font-family:var(--font-mono);font-size:.86em;background:var(--glass-3);" +
+        "border:1px solid var(--glass-edge);border-radius:5px;padding:1px 6px;color:var(--peasant)}",
+      ".review .cm-doc .md-pre code{border:0;padding:0;background:transparent;color:var(--ink);line-height:1.6}",
+      ".review .cm-doc .md-hr{border:0;border-top:1px solid var(--glass-edge);margin:22px 0}",
+      ".review .cm-doc strong{color:var(--ink);font-weight:600}",
+      ".review .cm-doc em{color:var(--dim)}",
+      ".review .cm-mdoc{padding:2px 0}",
+
+      // ---- glow highlight marks — a tasteful underglow, not a garish block ----------------------
+      ".review mark.cm-hl{background:linear-gradient(180deg,rgba(244,162,89,.04),rgba(244,162,89,.16));color:inherit;" +
+        "border-radius:3px;cursor:pointer;padding:.5px 2px;box-shadow:inset 0 -2px 0 rgba(244,162,89,.55);" +
+        "transition:background .2s var(--ease),box-shadow .2s var(--ease)}",
+      ".review mark.cm-hl:hover,.review mark.cm-hl.cm-hl-active{background:linear-gradient(180deg,rgba(244,162,89,.12),rgba(244,162,89,.30));" +
+        "box-shadow:inset 0 -2px 0 var(--traktor),0 0 18px -4px rgba(244,162,89,.55)}",
+
+      // ---- the right rail of margin cards ------------------------------------------------------
+      ".review .cm-rail{position:relative;z-index:3;min-width:0;max-height:74vh;overflow:auto;padding:30px 22px 40px 26px}",
+      ".review .cm-rail-head{display:flex;align-items:center;gap:9px;margin:0 0 16px;position:sticky;top:-30px;" +
+        "padding:30px 0 10px;background:linear-gradient(180deg,var(--glass-1) 72%,transparent);z-index:4}",
+      ".review .cm-rail-title{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:1.2px;" +
+        "color:var(--dim);font-family:var(--font-mono)}",
+      ".review .cm-rail-count{font-variant-numeric:tabular-nums}",
+      ".review .cm-rail-empty{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;padding:22px 16px}",
+      ".review .cm-rail-empty-mark{font-family:var(--font-mono);font-size:26px;color:var(--faint);line-height:1;opacity:.7}",
+      ".review .cm-rail-empty p{margin:0;font-size:12.5px;line-height:1.5}",
+
+      ".review .cm-card{margin:0 0 12px;padding:13px 15px;transition:box-shadow .22s var(--ease),border-color .22s var(--ease),transform .22s var(--ease)}",
+      ".review .cm-card:hover,.review .cm-card.cm-card-lit{border-color:var(--glass-edge-hi);transform:translateY(-1px);" +
+        "box-shadow:0 12px 30px -14px rgba(244,162,89,.4),var(--inner-hi)}",
+      ".review .cm-card-flash{box-shadow:0 0 0 2px rgba(244,162,89,.5),0 12px 30px -10px rgba(244,162,89,.55)!important;border-color:var(--traktor)!important}",
+      ".review .cm-detached{border-style:dashed;border-color:rgba(240,197,74,.6)}",
+      ".review .cm-card-head{display:flex;align-items:center;gap:8px;margin-bottom:9px}",
+      ".review .cm-avatar{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;flex:0 0 auto;" +
+        "border-radius:50%;font-family:var(--font-mono);font-size:11px;font-weight:600;color:#1a0e1c;" +
+        "background:radial-gradient(circle at 34% 30%,#f6a9da,var(--human));box-shadow:0 0 10px rgba(232,121,196,.4)}",
+      ".review .cm-author{font-family:var(--font-mono);font-size:11.5px;color:var(--human);letter-spacing:.2px}",
+      ".review .cm-status{margin-left:auto;font-size:9.5px;font-weight:600;text-transform:uppercase;letter-spacing:.6px;" +
+        "font-family:var(--font-mono);padding:2.5px 9px;border-radius:var(--r-pill);border:1px solid var(--glass-edge);" +
+        "background:var(--glass-3);box-shadow:var(--inner-hi)}",
+      ".review .cm-status-open{color:var(--warn);border-color:rgba(240,197,74,.5)}",
+      ".review .cm-status-addressed{color:var(--peasant);border-color:rgba(95,176,230,.5)}",
+      ".review .cm-status-resolved{color:var(--ok);border-color:rgba(90,209,154,.5)}",
+      ".review .cm-status-wontfix{color:var(--faint)}",
+      ".review .cm-quote{position:relative;margin:0 0 9px;padding:5px 0 5px 13px;color:var(--dim);font-size:12px;" +
+        "font-style:italic;line-height:1.5;border-left:2px solid rgba(244,162,89,.55)}",
+      ".review .cm-quote::before{content:'\\201C';position:absolute;left:6px;top:-2px;color:rgba(244,162,89,.4);font-size:15px;font-style:normal}",
+      ".review .cm-body{margin:0 0 11px;font-size:13.5px;line-height:1.55;color:var(--ink);white-space:pre-wrap}",
+      ".review .cm-detached-note{display:flex;gap:6px;align-items:flex-start;font-size:11.5px;color:var(--warn);margin:0 0 9px;line-height:1.45}",
+      ".review .cm-detached-ico{flex:0 0 auto}",
+      ".review .cm-card-foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap}",
+      ".review .cm-mini{padding:4px 11px;font-size:11.5px;font-family:var(--font-mono)}",
+      ".review .cm-anchor{font-size:10px;font-family:var(--font-mono);max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+
+      // ---- the floating selection chip (a polished glass pill near the cursor) ------------------
+      ".cm-sel-cta{position:absolute;z-index:9999;display:inline-flex;align-items:center;gap:7px;cursor:pointer;" +
+        "font-family:var(--font-ui);font-size:12.5px;font-weight:600;letter-spacing:-.1px;color:#1a1205;" +
+        "padding:7px 14px;border-radius:var(--r-pill);border:1px solid rgba(244,162,89,.7);" +
+        "background:linear-gradient(180deg,#f7b574,var(--traktor));" +
+        "box-shadow:0 10px 28px -8px rgba(244,162,89,.65),0 0 0 1px rgba(244,162,89,.25),inset 0 1px 0 rgba(255,255,255,.4)}",
+      ".cm-sel-cta:hover{filter:brightness(1.05);transform:translateY(-1px)}",
+      ".cm-sel-cta.cm-sel-in{animation:cm-chip-in .18s var(--ease-out) both}",
+      ".cm-sel-cta .cm-sel-ico{font-size:13px;line-height:1}",
+      "@keyframes cm-chip-in{from{opacity:0;transform:translateY(5px) scale(.94)}to{opacity:1;transform:none}}",
+
+      // ---- the new-comment popover -------------------------------------------------------------
+      ".cm-pop{position:absolute;z-index:9998;width:340px;padding:16px;box-shadow:var(--shadow-pop),var(--inner-hi);" +
+        "animation:cm-pop-in .2s var(--ease-out) both}",
+      "@keyframes cm-pop-in{from{opacity:0;transform:translateY(7px) scale(.985)}to{opacity:1;transform:none}}",
+      ".cm-pop-head{display:flex;align-items:center;gap:8px;margin:0 0 10px}",
+      ".cm-pop-ico{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:7px;" +
+        "background:rgba(244,162,89,.14);border:1px solid rgba(244,162,89,.3);color:var(--traktor);font-size:12px}",
+      ".cm-pop-title{font-size:13.5px;font-weight:600;color:var(--ink)}",
+      ".cm-pop-quote{margin:0 0 9px;padding:6px 0 6px 11px;border-left:2px solid rgba(244,162,89,.55);" +
+        "font-size:12px;font-style:italic;color:var(--dim);line-height:1.5}",
+      ".cm-pop-anchor{display:flex;align-items:center;gap:7px;margin:0 0 11px;font-size:11px}",
+      ".cm-pop-anchor-lbl{font-family:var(--font-mono);text-transform:uppercase;letter-spacing:.6px;color:var(--faint);font-size:9.5px}",
+      ".cm-pop-ta{margin:0 0 11px}",
+      ".cm-pop-row{display:flex;gap:9px}",
+
+      // ---- the post-AI-review console ----------------------------------------------------------
+      ".review .cm-banner{align-items:center}",
+      ".review .cm-banner-glyph{flex:0 0 auto;font-size:15px;color:var(--traktor);text-shadow:0 0 12px rgba(244,162,89,.6)}",
+      ".review .cm-status-row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-top:0}",
+      ".review .cm-status-left{display:flex;align-items:center;gap:10px;flex-wrap:wrap}",
+      ".review .cm-status-lbl{font-family:var(--font-mono);font-size:10px;color:var(--faint);text-transform:uppercase;letter-spacing:1.1px}",
+      ".review .cm-verdict{display:inline-flex;align-items:center;gap:7px;padding:4px 12px;border-radius:var(--r-pill);" +
+        "border:1px solid var(--glass-edge);background:var(--glass-3);box-shadow:var(--inner-hi);font-size:12px}",
+      ".review .cm-verdict-dot{width:7px;height:7px;border-radius:50%;background:var(--dim);flex:0 0 auto}",
+      ".review .cm-verdict-lbl{font-family:var(--font-mono);font-size:9.5px;text-transform:uppercase;letter-spacing:.6px;color:var(--faint)}",
+      ".review .cm-verdict-val{font-weight:600;color:var(--ink);font-size:12.5px}",
+      ".review .cm-verdict-approved,.review .cm-verdict-ship,.review .cm-verdict-go,.review .cm-verdict-ready{border-color:rgba(90,209,154,.5)}",
+      ".review .cm-verdict-approved .cm-verdict-dot,.review .cm-verdict-ship .cm-verdict-dot,.review .cm-verdict-go .cm-verdict-dot,.review .cm-verdict-ready .cm-verdict-dot{background:var(--ok);box-shadow:0 0 9px var(--glow-ok)}",
+      ".review .cm-verdict-approved .cm-verdict-val,.review .cm-verdict-ship .cm-verdict-val,.review .cm-verdict-go .cm-verdict-val,.review .cm-verdict-ready .cm-verdict-val{color:var(--ok)}",
+      ".review .cm-verdict-blocked,.review .cm-verdict-revise,.review .cm-verdict-changes{border-color:rgba(240,197,74,.5)}",
+      ".review .cm-verdict-blocked .cm-verdict-dot,.review .cm-verdict-revise .cm-verdict-dot,.review .cm-verdict-changes .cm-verdict-dot{background:var(--warn);box-shadow:0 0 9px var(--glow-warn)}",
+      ".review .cm-verdict-blocked .cm-verdict-val,.review .cm-verdict-revise .cm-verdict-val,.review .cm-verdict-changes .cm-verdict-val{color:var(--warn)}",
+      ".review .cm-verdict-none{font-size:12.5px}",
+      ".review .cm-confer-id{font-size:10.5px}",
+      ".review .cm-confer-link{display:inline-flex;align-items:center;gap:6px}",
+      ".review .cm-confer-arrow{transition:transform .18s var(--ease)}",
+      ".review .cm-confer-link:hover .cm-confer-arrow{transform:translateX(3px)}",
+
+      // ---- the messaging composer --------------------------------------------------------------
+      ".review .cm-composer{margin-top:18px}",
+      ".review .cm-composer-head{display:flex;align-items:flex-start;gap:12px;margin:0 0 16px}",
+      ".review .cm-composer-ico{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;flex:0 0 auto;" +
+        "border-radius:9px;background:rgba(95,176,230,.12);border:1px solid rgba(95,176,230,.3);color:var(--peasant);" +
+        "font-size:13px;box-shadow:var(--inner-hi)}",
+      ".review .cm-section-title{font-size:15.5px;font-weight:600;margin:0 0 3px;color:var(--ink)}",
+      ".review .cm-section-sub{margin:0;font-size:12.5px;line-height:1.5}",
+      ".review .cm-composer-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}",
+      ".review .cm-msg-field{margin-bottom:12px}",
+      ".review .cm-composer-foot{display:flex;align-items:center;gap:13px;margin-top:2px}",
+      ".review .cm-ack{font-size:12.5px;transition:color .2s var(--ease)}",
+      ".review .cm-ack-ok{color:var(--ok)}",
+      ".review .cm-ack-err{color:var(--bad)}",
+
+      // ---- the save toast ----------------------------------------------------------------------
+      ".cm-toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(14px);z-index:10000;" +
+        "display:inline-flex;align-items:center;gap:10px;padding:11px 18px;border-radius:var(--r);" +
+        "background:var(--glass-1);border:1px solid rgba(90,209,154,.5);color:var(--ink);font-size:13px;" +
+        "opacity:0;transition:opacity .3s var(--ease),transform .3s var(--ease);" +
+        "box-shadow:var(--shadow-pop),var(--inner-hi);-webkit-backdrop-filter:blur(var(--blur));backdrop-filter:blur(var(--blur))}",
+      ".cm-toast-ico{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;" +
+        "background:rgba(90,209,154,.16);color:var(--ok);font-size:12px;font-weight:700;flex:0 0 auto}",
       ".cm-toast-on{opacity:1;transform:translateX(-50%) translateY(0)}",
-      ".cm-toast-err{border-color:var(--bad)}",
-      "@media(max-width:820px){.cm-review{grid-template-columns:1fr}.cm-doc{max-height:none}.cm-composer-grid{grid-template-columns:1fr}}",
+      ".cm-toast-err{border-color:rgba(240,109,109,.5)}",
+      ".cm-toast-err .cm-toast-ico{background:rgba(240,109,109,.16);color:var(--bad)}",
+
+      // ---- responsive: collapse to a single column on narrow viewports -------------------------
+      "@media(max-width:880px){.review .cm-review{grid-template-columns:1fr}" +
+        ".review .cm-doc{max-height:none;border-right:0;border-bottom:1px solid var(--glass-edge);padding:22px 20px 26px}" +
+        ".review .cm-rail{max-height:none;padding:18px 20px 26px}" +
+        ".review .cm-rail-head{position:static;padding:0 0 8px}" +
+        ".review .cm-connectors{display:none}" +
+        ".review .cm-composer-grid{grid-template-columns:1fr}" +
+        ".review .cm-card{margin-top:0!important}}",
+
+      // ---- reduced motion: kill animation/transition, keep the full look -----------------------
+      "@media(prefers-reduced-motion:reduce){.review *,.cm-sel-cta,.cm-pop,.cm-toast{animation:none!important;transition:none!important}" +
+        ".cm-sel-cta.cm-sel-in{opacity:1;transform:none}}",
     ].join("\n");
     var style = el("style", { id: "cm-style", html: css });
     document.head.appendChild(style);
