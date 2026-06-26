@@ -10,7 +10,7 @@
 // clone (trk), a shared `_ledger` clone (hub) and a SECOND hub clone (hub2) that simulates another
 // machine — hub2 advances the remote mid-write (via a one-shot pre-push hook on hub) to force the
 // cross-machine race deterministically. Agents are faked purely via env (AGENT_ID, LEDGER_*).
-// Scenarios S1–S30 (Ledger) + S31–S39 (confer). Exit 0 iff zero FAILs.
+// Scenarios S1–S30 (Ledger) + S31–S39 (confer) + S40–S46 (claude-md self-install). Exit 0 iff zero FAILs.
 
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -996,6 +996,81 @@ await check("S39 confer --emit-schema (valid contract; enum matches --append)", 
   }
   const bad = cf(["--append", id, "--as", "claude", "--turn-body-file", conferBody("x"), "--convergence", "wishywashy", "--resolved", "false"]);
   ok(bad.code !== 0, "--append rejects a convergence value outside the schema enum");
+});
+
+// ════════════════════════════════════════════════════════════════════════════════════════════
+// S40–S46 — claude-md.mjs: the idempotent self-install of traktor's meta-instruction into a
+// CLAUDE.md. Pure file mechanics (no git), so these run against scratch files under `tmp`.
+const cmDir = path.join(tmp, "claude-md");
+fs.mkdirSync(cmDir, { recursive: true });
+const cm = (args) => run("claude-md.mjs", args, { cwd: m1, agent: "" });
+const MARK = "TRAKTOR-META v1 —";
+const countMark = (f) => (fs.readFileSync(f, "utf8").match(/TRAKTOR-META v1 —/g) || []).length;
+
+// S40 — --check on a missing file reports ABSENT with exit code 3 (never creates the file).
+await check("S40 claude-md --check absent → exit 3, no file created", () => {
+  const f = path.join(cmDir, "missing.md");
+  const r = cm(["--check", f]);
+  eq(r.code, 3, "exit 3 for absent: " + r.out);
+  ok(!fs.existsSync(f), "--check did not create the file");
+});
+
+// S41 — --install into a new file inserts exactly one fenced block at the very top; --check → 0.
+await check("S41 claude-md --install new file → one block at top, --check exit 0", () => {
+  const f = path.join(cmDir, "new.md");
+  eq(cm(["--install", f]).code, 0, "install exits 0");
+  eq(countMark(f), 1, "exactly one block");
+  ok(fs.readFileSync(f, "utf8").startsWith("<!-- " + MARK), "block sits at the top");
+  eq(cm(["--check", f]).code, 0, "check reports present");
+});
+
+// S42 — install is idempotent: a second install leaves exactly one block.
+await check("S42 claude-md --install idempotent (twice = one block)", () => {
+  const f = path.join(cmDir, "idem.md");
+  cm(["--install", f]); cm(["--install", f]);
+  eq(countMark(f), 1, "still one block after two installs");
+});
+
+// S43 — install under a leading H1 puts the block UNDER the title and preserves user content.
+await check("S43 claude-md --install preserves H1 + body, block under the title", () => {
+  const f = path.join(cmDir, "h1.md");
+  fs.writeFileSync(f, "# My Project\n\nIntro paragraph.\n\n## Section\nbody\n");
+  cm(["--install", f]);
+  const t = fs.readFileSync(f, "utf8");
+  ok(t.startsWith("# My Project\n"), "H1 still first");
+  ok(t.includes("Intro paragraph."), "body preserved");
+  ok(t.includes("## Section"), "section preserved");
+  ok(t.indexOf("# My Project") < t.indexOf(MARK), "block comes after the H1");
+});
+
+// S44 — install→uninstall round-trips a user file BYTE-FOR-BYTE (no clobbering, no drift).
+await check("S44 claude-md install→uninstall round-trips byte-for-byte", () => {
+  const f = path.join(cmDir, "rt.md");
+  const original = "# Title\n\nLine one.\n\nLine two.\n";
+  fs.writeFileSync(f, original);
+  cm(["--install", f]); cm(["--uninstall", f]);
+  eq(fs.readFileSync(f, "utf8"), original, "restored to the original bytes");
+});
+
+// S45 — uninstall is idempotent (a second uninstall, or one on a clean file, is a harmless no-op).
+await check("S45 claude-md --uninstall idempotent", () => {
+  const f = path.join(cmDir, "clean.md");
+  fs.writeFileSync(f, "# Clean\n\nno marker here\n");
+  eq(cm(["--uninstall", f]).code, 0, "uninstall on clean file exits 0");
+  eq(fs.readFileSync(f, "utf8"), "# Clean\n\nno marker here\n", "clean file untouched");
+});
+
+// S46 — --decline records a sentinel (so the skill won't re-ask); --check still ABSENT(3); a later
+// --install both installs the block AND clears the decline sentinel.
+await check("S46 claude-md --decline sentinel, then --install clears it", () => {
+  const f = path.join(cmDir, "decline.md");
+  eq(cm(["--decline", f]).code, 0, "decline exits 0");
+  ok(fs.readFileSync(f, "utf8").includes("declined-by-user"), "decline sentinel written");
+  eq(cm(["--check", f]).code, 3, "check still ABSENT after decline");
+  cm(["--install", f]);
+  const t = fs.readFileSync(f, "utf8");
+  ok(!t.includes("declined-by-user"), "install cleared the decline sentinel");
+  eq(countMark(f), 1, "block now present");
 });
 
 // ---- summary ----
