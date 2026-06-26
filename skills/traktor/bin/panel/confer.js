@@ -363,13 +363,28 @@
     scope.appendChild(streamPanel);
 
     // ---- empty / status helpers ----
-    function showStreamMessage(title, note) {
+    // A frosted, dim placeholder filler in the feed. `extra` (optional) appends more nodes BELOW the
+    // note — used to teach the user how to start a confer (a mono command `.pill` + a closing line).
+    // The (title, note) signature is preserved for the plain status messages (loading / picking / …).
+    function showStreamMessage(title, note, extra) {
       clear(stream);
       state.emptyStream = true;
-      stream.appendChild(el("div", { class: "placeholder", style: "border:none;background:transparent;margin:auto 0" }, [
+      var kids = [
         el("p", { class: "ph-title", text: title }),
         note ? el("p", { class: "ph-note", text: note }) : null,
-      ]));
+      ];
+      (extra || []).forEach(function (n) { if (n) kids.push(n); });
+      stream.appendChild(el("div", { class: "placeholder", style: "border:none;background:transparent;margin:auto 0" }, kids));
+    }
+
+    // The "here's how to start a cross-model review" teaching block, shared by the no-confers state
+    // and the open-but-silent state. A mono command chip (the `.pill` idiom other tabs use for a
+    // copy-this command) + a dim closing line that promises live streaming once turns start.
+    function howToStartNodes(closingNote) {
+      return [
+        el("span", { class: "pill", text: "/traktor-confer --subject <plan> --with codex" }),
+        el("p", { class: "ph-note", style: "margin-top:10px", text: closingNote }),
+      ];
     }
 
     // ---- speaker-change → participant-joined marker ----
@@ -494,13 +509,26 @@
         var turns = parseTranscript(text);
         turns.forEach(function (t) { t.confer_id = conferId; renderTurn(t); });
         if (!turns.length && state.emptyStream) {
-          showStreamMessage("No turns yet", "This confer has opened but no turns have been exchanged. New turns will stream in live.");
+          // The confer exists and is open, but no model has spoken yet. This is NOT a failure — there
+          // simply is no discussion to show. Say so honestly and point at how a discussion gets going.
+          showStreamMessage(
+            "Confer otwarty — ale jeszcze cicho",
+            "Ten confer został otwarty, ale żaden model jeszcze nie zabrał głosu — dyskusja pojawi się " +
+              "tu na żywo, gdy modele zaczną wymieniać tury (uruchom /traktor-confer).",
+            [el("span", { class: "pill", text: "/traktor-confer --subject <plan> --with codex" })]
+          );
         }
       }, function () {
         if (String(state.selectedId) !== String(conferId)) return; // stale: don't clobber the active stream
-        // No transcript .md yet — fine; we'll still stream live turns as they arrive.
+        // No transcript .md yet — fine; we'll still stream live turns as they arrive. Same honest framing:
+        // the confer is open but silent, so teach rather than just "waiting".
         if (state.emptyStream) {
-          showStreamMessage("Waiting for the first turn…", "No transcript on disk yet. Live turns will appear here.");
+          showStreamMessage(
+            "Confer otwarty — ale jeszcze cicho",
+            "Ten confer został otwarty, ale żaden model jeszcze nie zabrał głosu — dyskusja pojawi się " +
+              "tu na żywo, gdy modele zaczną wymieniać tury (uruchom /traktor-confer).",
+            [el("span", { class: "pill", text: "/traktor-confer --subject <plan> --with codex" })]
+          );
         }
       });
     }
@@ -557,7 +585,17 @@
         else if (state.selectedId && ids.indexOf(state.selectedId) !== -1) target = state.selectedId;
         else if (state.list.length === 1) target = state.list[0].confer_id;
         if (target) selectConfer(target);
-        else if (!state.list.length) showStreamMessage("No active confers", "When a confer (cross-model review) starts, it will appear here to watch live.");
+        else if (!state.list.length) {
+          // No confers anywhere — teach what this tab is and exactly how to start one. A confer is a
+          // cross-model design review (the main model ↔ codex/gemini); none is running right now.
+          showStreamMessage(
+            "Nie ma żadnego confer-u do oglądania",
+            "Ta zakładka pokazuje cross-model design review — główny model (Claude) dyskutuje plan " +
+              "z zaproszonymi modelami (codex, gemini). Teraz żaden taki review nie jest uruchomiony. " +
+              "Żeby go zacząć, odpal skill traktor-confer, np.:",
+            howToStartNodes("Gdy ruszy, tury pojawią się tutaj na żywo — bąbelki, dołączenia modeli i werdykt sędziego.")
+          );
+        }
         else if (!state.selectedId) selectConfer(null);
       }, function (err) {
         clear(picker);
