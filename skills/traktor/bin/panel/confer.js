@@ -7,6 +7,12 @@
 // per-turn convergence + resolved/open state, detect a newly-joined participant, raise the judge
 // verdict as a banner, and render the .md transcript on demand.
 //
+// Skin: the "Command Center" comms feed. A frosted glass surface where each speaker has a distinct
+// accent glow (the main model — Claude — reads as the protagonist; each review model gets its own
+// stable hue; the judge is a mission-control banner, never a bubble). New turns slide in. A model
+// JOINING the review is a tasteful animated divider event. All scoped CSS is injected once under
+// `.confer` and inherits the shared palette vars from styles.css — I never touch styles.css.
+//
 // I own EXACTLY this one served file (panel/confer.js → /confer.js). I attach to the m2 runtime and
 // the m1 routes — I never touch server code.
 //
@@ -64,8 +70,118 @@
   function clear(node) { while (node && node.firstChild) node.removeChild(node.firstChild); }
 
   // ---------------------------------------------------------------------------------------------
-  // Speaker classification. The MAIN model (Claude) reads as "you"-style on the right; every invited
-  // review model is an agent on the left; the judge is its own thing (a verdict banner, never a bubble).
+  // Scoped "Command Center" stylesheet. Injected ONCE, scoped under `.confer`, inheriting every
+  // palette + glow + glass var from styles.css (--traktor / --ok / --warn / --glass-* / --glow-* /
+  // --ease-out …). I add nothing to styles.css; this lives entirely in my one owned file. Motion is
+  // gated behind prefers-reduced-motion to honour the shared contract.
+  // ---------------------------------------------------------------------------------------------
+  var STYLE_ID = "confer-skin";
+  function injectStyle() {
+    if (document.getElementById(STYLE_ID)) return;
+    var css = [
+      /* the tab shell — a comms console column */
+      ".confer{display:flex;flex-direction:column;gap:14px}",
+
+      /* ---- the picker as a refined control bar ------------------------------------------------ */
+      ".confer .cc-console{display:flex;flex-direction:column;gap:12px}",
+      ".confer .cc-pickrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap}",
+      ".confer .cc-eyebrow{display:inline-flex;align-items:center;gap:8px;margin:0;flex:0 0 auto}",
+      ".confer .cc-eyebrow .cc-live{width:8px;height:8px;border-radius:50%;background:var(--brain);flex:0 0 auto;" +
+        "box-shadow:0 0 10px var(--glow-brain),0 0 0 3px rgba(43,182,166,.16);animation:cc-breathe 2.6s ease-in-out infinite}",
+      ".confer .cc-eyebrow b{font-family:var(--font-mono);font-size:11px;letter-spacing:.6px;text-transform:uppercase;color:var(--dim)}",
+      ".confer .cc-pickwrap{flex:1 1 240px;min-width:200px}",
+
+      /* ---- the comms feed surface ------------------------------------------------------------ */
+      ".confer .cc-feed{position:relative;min-height:170px;max-height:62vh;overflow-y:auto;" +
+        "display:flex;flex-direction:column;padding:16px 18px;gap:2px;border-radius:14px;" +
+        "background:linear-gradient(180deg,rgba(12,15,21,.55),rgba(14,17,24,.40));" +
+        "border:1px solid var(--glass-edge);box-shadow:var(--inner-hi);" +
+        "-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}",
+      /* a faint scanline strip at the top edge — the console readout feel */
+      ".confer .cc-feed::before{content:'';position:sticky;top:0;left:0;display:block;height:1px;margin:0 -18px 8px;flex:0 0 auto;" +
+        "background:linear-gradient(90deg,transparent,rgba(244,162,89,.4),rgba(43,182,166,.3),transparent)}",
+
+      /* ---- a turn = a frosted comms bubble with per-speaker accent glow ----------------------- */
+      ".confer .cc-turn{position:relative;max-width:88%;margin:0 0 12px;padding:11px 14px 12px;border-radius:14px;" +
+        "background:var(--glass-2);border:1px solid var(--glass-edge);" +
+        "border-left:3px solid var(--cc-accent,var(--peasant));" +
+        "box-shadow:var(--shadow-sm),var(--inner-hi),inset 1px 0 0 -1px var(--cc-accent,var(--peasant));" +
+        "-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}",
+      /* the accent glow halo bleeding from the speaker's edge */
+      ".confer .cc-turn::before{content:'';position:absolute;left:-1px;top:8px;bottom:8px;width:3px;border-radius:3px;" +
+        "background:var(--cc-accent,var(--peasant));box-shadow:0 0 14px 1px var(--cc-glow,rgba(95,176,230,.4));opacity:.9}",
+      /* the MAIN model (Claude) — protagonist: aligned left-leading, a warmer lit field */
+      ".confer .cc-turn.cc-main{margin-right:auto;" +
+        "background:linear-gradient(180deg,rgba(40,33,22,.62),rgba(28,24,18,.5))}",
+      /* review models — their own accent, sit slightly inset to the right of the protagonist */
+      ".confer .cc-turn.cc-review{margin-left:26px;margin-right:auto}",
+
+      ".confer .cc-lbl{display:flex;align-items:center;gap:8px;font-family:var(--font-mono);font-size:10.5px;" +
+        "letter-spacing:.3px;margin:0 0 6px}",
+      ".confer .cc-lbl .cc-name{color:var(--cc-accent,var(--peasant));font-weight:500;" +
+        "text-shadow:0 0 12px var(--cc-glow,rgba(95,176,230,.4))}",
+      ".confer .cc-lbl .cc-role{color:var(--faint);text-transform:uppercase;letter-spacing:.6px;font-size:9px;" +
+        "border:1px solid var(--glass-edge);border-radius:999px;padding:1px 7px}",
+      ".confer .cc-lbl.cc-role-main .cc-role{color:var(--traktor);border-color:rgba(244,162,89,.4)}",
+      ".confer .cc-lbl .cc-turnno{color:var(--faint);margin-left:auto;font-size:9.5px}",
+
+      ".confer .cc-meta{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 7px}",
+      ".confer .cc-prose{white-space:pre-wrap;color:var(--ink);font-size:13.5px;line-height:1.55}",
+      ".confer .cc-prose.cc-quiet{color:var(--faint);font-style:italic}",
+
+      /* convergence chip — a glowing pill keyed by its --cc-accent */
+      ".confer .cc-chip{display:inline-flex;align-items:center;gap:5px;font-family:var(--font-mono);font-size:10.5px;" +
+        "letter-spacing:.3px;padding:2px 10px 2px 9px;border-radius:999px;color:var(--cc-accent,var(--dim));" +
+        "border:1px solid var(--cc-accent,var(--glass-edge));background:rgba(255,255,255,.02);" +
+        "box-shadow:0 0 10px -2px var(--cc-glow,transparent),var(--inner-hi)}",
+      ".confer .cc-chip .cc-pulse{width:6px;height:6px;border-radius:50%;background:var(--cc-accent,var(--dim));" +
+        "box-shadow:0 0 8px var(--cc-glow,transparent)}",
+      ".confer .cc-chip.cc-converging .cc-pulse{animation:cc-breathe 2.2s ease-in-out infinite}",
+
+      /* ---- a model JOINING the review = an animated mission-control divider ------------------- */
+      ".confer .cc-join{align-self:stretch;display:flex;align-items:center;gap:10px;margin:6px 2px 12px;" +
+        "font-family:var(--font-mono);font-size:11px;letter-spacing:.3px;color:var(--cc-accent,var(--ok));" +
+        "animation:cc-join-in .55s var(--ease-out) both}",
+      ".confer .cc-join .cc-jline{flex:1 1 auto;height:1px;border-radius:1px;" +
+        "background:linear-gradient(90deg,transparent,var(--cc-accent,var(--ok)),transparent);" +
+        "box-shadow:0 0 8px -1px var(--cc-glow,transparent)}",
+      ".confer .cc-join .cc-jtag{flex:0 0 auto;display:inline-flex;align-items:center;gap:7px;padding:3px 13px;" +
+        "border-radius:999px;border:1px solid var(--cc-accent,var(--ok));background:rgba(255,255,255,.025);" +
+        "color:var(--cc-accent,var(--ok));box-shadow:0 0 16px -4px var(--cc-glow,transparent),var(--inner-hi)}",
+      ".confer .cc-join .cc-jcaret{animation:cc-caret 1.4s ease-in-out infinite}",
+      ".confer .cc-join .cc-jdot{width:7px;height:7px;border-radius:50%;background:var(--cc-accent,var(--ok));" +
+        "box-shadow:0 0 10px var(--cc-glow,transparent);animation:cc-breathe 2s ease-in-out infinite}",
+
+      /* the judge verdict reuses .banner-attention but gets a verdict accent + entry */
+      ".confer .cc-verdict{animation:cc-turn-in .45s var(--ease-out) both}",
+      ".confer .cc-verdict .cc-vicon{font-size:18px;line-height:1;filter:drop-shadow(0 0 10px var(--cc-glow,transparent))}",
+
+      /* transcript drawer header */
+      ".confer .cc-tx-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 8px}",
+      ".confer .cc-tx{white-space:pre-wrap;word-break:break-word;font-family:var(--font-mono);font-size:12px;" +
+        "color:var(--dim);margin:0;max-height:50vh;overflow:auto;line-height:1.55}",
+
+      /* smooth entry on every freshly appended node */
+      ".confer .cc-enter{animation:cc-turn-in .42s var(--ease-out) both}",
+
+      /* keyframes — local, prefixed so they never collide with styles.css */
+      "@keyframes cc-turn-in{from{opacity:0;transform:translateY(9px) scale(.985);filter:blur(2px)}" +
+        "to{opacity:1;transform:none;filter:none}}",
+      "@keyframes cc-join-in{from{opacity:0;transform:translateY(6px) scaleX(.7)}to{opacity:1;transform:none}}",
+      "@keyframes cc-breathe{0%,100%{opacity:1}50%{opacity:.5}}",
+      "@keyframes cc-caret{0%,100%{opacity:.35;transform:translateX(0)}50%{opacity:1;transform:translateX(2px)}}",
+
+      /* honour reduced motion — keep the full look, drop the movement */
+      "@media(prefers-reduced-motion:reduce){.confer .cc-enter,.confer .cc-turn-in,.confer .cc-join," +
+        ".confer .cc-verdict,.confer .cc-eyebrow .cc-live,.confer .cc-chip .cc-pulse,.confer .cc-jcaret," +
+        ".confer .cc-jdot{animation:none!important}}",
+    ].join("\n");
+    document.head.appendChild(el("style", { id: STYLE_ID, type: "text/css", text: css }));
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Speaker classification. The MAIN model (Claude) reads as the protagonist; every invited review
+  // model is its own accented voice; the judge is its own thing (a verdict banner, never a bubble).
   // We never throw on a missing `from`.
   // ---------------------------------------------------------------------------------------------
   function roleName(from) { return (from == null ? "" : String(from)).trim(); }
@@ -76,10 +192,20 @@
   }
   function isJudge(from) { return roleName(from).toLowerCase() === "judge"; }
 
-  // A stable, distinct accent per foreign model so two reviewers don't blur together. We cycle a
-  // small palette drawn from the m2 CSS variables (peasant / sub / brain / human).
-  var FOREIGN_ACCENTS = ["var(--peasant)", "var(--sub)", "var(--brain)", "var(--human)", "var(--traktor)"];
+  // A stable, distinct accent per foreign model so two reviewers don't blur together. Each entry pairs
+  // the CSS palette var with its matching glow rgba (both already defined in styles.css) so the bubble
+  // border, the label text-shadow, and the chip halo all light up in one coherent hue. We cycle a
+  // small palette; the MAIN model is reserved its own traktor accent (handled in renderTurn).
+  var FOREIGN_ACCENTS = [
+    { accent: "var(--peasant)", glow: "var(--glow-peasant)" },
+    { accent: "var(--sub)",     glow: "rgba(139,127,214,.32)" },
+    { accent: "var(--brain)",   glow: "var(--glow-brain)" },
+    { accent: "var(--human)",   glow: "var(--glow-human)" },
+    { accent: "var(--ok)",      glow: "var(--glow-ok)" },
+  ];
+  var MAIN_ACCENT = { accent: "var(--traktor)", glow: "var(--glow-traktor)" };
   function accentFor(state, from) {
+    if (isMain(from)) return MAIN_ACCENT;
     var key = roleName(from).toLowerCase();
     if (!(key in state.accents)) {
       state.accents[key] = FOREIGN_ACCENTS[state.accentIdx % FOREIGN_ACCENTS.length];
@@ -87,38 +213,43 @@
     }
     return state.accents[key];
   }
+  // Apply an accent pair onto an element's local CSS vars so the whole skin keys off it.
+  function paintAccent(node, pair) {
+    node.style.setProperty("--cc-accent", pair.accent);
+    node.style.setProperty("--cc-glow", pair.glow);
+    return node;
+  }
 
   // ---------------------------------------------------------------------------------------------
-  // Convergence chip — converging / stuck / diverging. Maps to a colour from the m2 palette without
-  // ever using alarm-red for a normal "stuck"/"diverging" (those are warn/dim, per the non-red rule).
+  // Convergence chip — converging / stuck / diverging. A glowing pill keyed by an accent pair from
+  // the m2 palette, NEVER alarm-red for a normal "stuck"/"diverging" (those are warn/dim/traktor,
+  // per the non-red rule).
   // ---------------------------------------------------------------------------------------------
   function convergenceChip(convergence) {
     var c = (convergence == null ? "" : String(convergence)).toLowerCase();
-    var color = "var(--dim)", label = c || "—";
-    if (c === "converging") { color = "var(--ok)"; }
-    else if (c === "stuck") { color = "var(--warn)"; }
-    else if (c === "diverging") { color = "var(--traktor)"; }
-    return el("span", {
-      class: "badge",
-      title: "convergence: " + label,
-      style: "border-color:" + color + ";color:" + color,
-      text: "● " + label,
-    });
+    var pair = { accent: "var(--dim)", glow: "transparent" }, label = c || "—", cls = "";
+    if (c === "converging") { pair = { accent: "var(--ok)", glow: "var(--glow-ok)" }; cls = " cc-converging"; }
+    else if (c === "stuck") { pair = { accent: "var(--warn)", glow: "var(--glow-warn)" }; }
+    else if (c === "diverging") { pair = { accent: "var(--traktor)", glow: "var(--glow-traktor)" }; }
+    var chip = el("span", { class: "cc-chip" + cls, title: "convergence: " + label }, [
+      el("span", { class: "cc-pulse" }),
+      el("span", { text: label }),
+    ]);
+    return paintAccent(chip, pair);
   }
 
-  // resolved / open(unresolved) badge.
+  // resolved / open(unresolved) badge — a glowing pill in the same chip idiom.
   function resolvedBadge(turn) {
     if (turn.resolved === true) {
-      return el("span", { class: "badge", style: "border-color:var(--ok);color:var(--ok)", text: "resolved" });
+      return paintAccent(el("span", { class: "cc-chip", title: "resolved" }, [el("span", { text: "resolved" })]),
+        { accent: "var(--ok)", glow: "var(--glow-ok)" });
     }
     var open = Array.isArray(turn.unresolved) ? turn.unresolved.filter(Boolean) : [];
     var label = open.length ? "open · " + open.length : "open";
-    return el("span", {
-      class: "badge",
-      style: "border-color:var(--warn);color:var(--warn)",
+    return paintAccent(el("span", {
+      class: "cc-chip",
       title: open.length ? "unresolved: " + open.join(", ") : "not yet resolved",
-      text: label,
-    });
+    }, [el("span", { text: label })]), { accent: "var(--warn)", glow: "var(--glow-warn)" });
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -126,10 +257,10 @@
   // attention (warn/traktor) — NEVER alarm-red (the contract's non-red rule). We reuse .banner-attention.
   // ---------------------------------------------------------------------------------------------
   var VERDICTS = {
-    CONSENSUS: { icon: "🤝", accent: "var(--ok)", note: "The models agree — consensus reached." },
-    LOOPING: { icon: "🔁", accent: "var(--warn)", note: "Going in circles — the judge nudged a summarize-and-decide." },
-    ESCALATE: { icon: "🆙", accent: "var(--traktor)", note: "No consensus — escalated for a decision." },
-    "NEED-USER": { icon: "🙋", accent: "var(--traktor)", note: "The discussion needs your input." },
+    CONSENSUS: { icon: "🤝", accent: "var(--ok)", glow: "var(--glow-ok)", note: "The models agree — consensus reached." },
+    LOOPING: { icon: "🔁", accent: "var(--warn)", glow: "var(--glow-warn)", note: "Going in circles — the judge nudged a summarize-and-decide." },
+    ESCALATE: { icon: "🆙", accent: "var(--traktor)", glow: "var(--glow-traktor)", note: "No consensus — escalated for a decision." },
+    "NEED-USER": { icon: "🙋", accent: "var(--traktor)", glow: "var(--glow-traktor)", note: "The discussion needs your input." },
   };
 
   // ---------------------------------------------------------------------------------------------
@@ -179,18 +310,22 @@
   }
 
   // ---------------------------------------------------------------------------------------------
-  // The tab. One picker + one stream surface. State is per-mount (one confer watched at a time).
+  // The tab. One picker + one comms feed. State is per-mount (one confer watched at a time).
   // ---------------------------------------------------------------------------------------------
   function render(root) {
+    injectStyle();
+    var scope = el("div", { class: "confer" });
+    root.appendChild(scope);
+
     var state = {
       list: [],            // [{repo, confer_id, participants, last_turn}]
       selectedId: null,    // confer_id currently watched
       seenRoles: null,     // Set of roles already seen in the watched confer (participant-joined detection)
       lastFrom: null,      // the previous turn's `from` (participant-joined detection)
       renderedHashes: null,// Set of turn hashes already drawn (dedupe backfill vs live)
-      accents: {},         // role → css colour (stable per foreign model)
+      accents: {},         // role → {accent,glow} (stable per foreign model)
       accentIdx: 0,
-      emptyStream: true,   // whether the stream surface is still showing its empty state
+      emptyStream: true,   // whether the feed is still showing its empty state
     };
 
     // ---- layout ----
@@ -198,35 +333,34 @@
     var refreshBtn = el("button", { class: "btn ghost", title: "Re-scan active confers", text: "↻" });
     var transcriptBtn = el("button", { class: "btn", text: "pokaż pełny transcript", disabled: "" });
 
-    var pickerRow = el("div", {
-      style: "display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 6px",
-    }, [
-      el("span", { class: "field-label", style: "margin:0", text: "Confer / review" }),
-      el("div", { style: "flex:1 1 220px;min-width:200px" }, [picker]),
+    var pickerRow = el("div", { class: "cc-pickrow" }, [
+      el("span", { class: "cc-eyebrow" }, [
+        el("span", { class: "cc-live", "aria-hidden": "true" }),
+        el("b", { text: "Confer / review" }),
+      ]),
+      el("div", { class: "cc-pickwrap" }, [picker]),
       refreshBtn,
       transcriptBtn,
     ]);
-    var pickerHint = el("p", { class: "field-hint", style: "margin:0 0 14px" },
+    var pickerHint = el("p", { class: "field-hint", style: "margin:0" },
       ["Watch the main model confer with invited review models — live as turns arrive."]);
-    var pickerPanel = el("section", { class: "panel" }, [pickerRow, pickerHint]);
+    var pickerPanel = el("section", { class: "panel" }, [
+      el("div", { class: "cc-console" }, [pickerRow, pickerHint]),
+    ]);
 
     var verdictHost = el("div", {});                       // judge verdict banner goes here
     var transcriptHost = el("div", {});                    // on-demand transcript .md
-    var stream = el("div", {
-      class: "panel2",
-      style: "min-height:160px;max-height:62vh;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column",
-      "aria-live": "polite",
-    });
-    var streamPanel = el("section", { class: "panel", style: "padding:14px" }, [verdictHost, transcriptHost, stream]);
+    var stream = el("div", { class: "cc-feed", "aria-live": "polite" });
+    var streamPanel = el("section", { class: "panel", style: "padding:16px" }, [verdictHost, transcriptHost, stream]);
 
-    root.appendChild(pickerPanel);
-    root.appendChild(streamPanel);
+    scope.appendChild(pickerPanel);
+    scope.appendChild(streamPanel);
 
     // ---- empty / status helpers ----
     function showStreamMessage(title, note) {
       clear(stream);
       state.emptyStream = true;
-      stream.appendChild(el("div", { class: "placeholder", style: "border:none;background:transparent" }, [
+      stream.appendChild(el("div", { class: "placeholder", style: "border:none;background:transparent;margin:auto 0" }, [
         el("p", { class: "ph-title", text: title }),
         note ? el("p", { class: "ph-note", text: note }) : null,
       ]));
@@ -234,7 +368,8 @@
 
     // ---- speaker-change → participant-joined marker ----
     // A turn whose `from` differs from the prior turn AND is a role NOT seen before in this confer
-    // means a new model JOINED the discussion. We render a visible join marker once, in Polish.
+    // means a new model JOINED the discussion. We render a visible, animated join divider once, in
+    // Polish, keyed to that model's own accent so the event lights up in its colour.
     function maybeJoinMarker(from, nextRole) {
       var r = roleName(from);
       if (!r || isJudge(from)) return; // the judge never "joins"
@@ -244,22 +379,25 @@
       // Only mark a join when this role appears for the first time AND it is a genuine speaker change
       // (or the second-or-later distinct speaker — the very first speaker is the opener, not a "join").
       if (brandNew && (changed || state.lastFrom !== null)) {
-        var roleSuffix = nextRole ? "" : "";
-        var color = accentFor(state, from);
-        var label = "🔵 " + r + " dołączył do dyskusji" + (isMain(from) ? "" : " → review");
-        var marker = el("div", {
-          style: "align-self:center;margin:6px 0 10px;font-size:12px;font-family:ui-monospace,monospace;" +
-            "color:" + color + ";border:1px dashed " + color + ";border-radius:999px;padding:3px 12px;" +
-            "background:rgba(255,255,255,.02)",
-          role: "status",
-          text: label,
-        });
-        appendToStream(marker);
+        var pair = accentFor(state, from);
+        var label = r + " dołączył do dyskusji" + (isMain(from) ? "" : " → review");
+        var join = el("div", { class: "cc-join", role: "status" }, [
+          el("span", { class: "cc-jline", "aria-hidden": "true" }),
+          el("span", { class: "cc-jtag" }, [
+            el("span", { class: "cc-jdot", "aria-hidden": "true" }),
+            el("span", { class: "cc-jcaret", "aria-hidden": "true", text: "▸" }),
+            el("span", { text: label }),
+          ]),
+          el("span", { class: "cc-jline", "aria-hidden": "true" }),
+        ]);
+        paintAccent(join, pair);
+        appendToStream(join);
       }
     }
 
     function appendToStream(node) {
       if (state.emptyStream) { clear(stream); state.emptyStream = false; }
+      if (node.classList) node.classList.add("cc-enter"); // smooth entry on every new node
       stream.appendChild(node);
       // Keep the latest turn in view.
       stream.scrollTop = stream.scrollHeight;
@@ -268,23 +406,24 @@
     // ---- judge verdict banner ----
     function showVerdict(turn) {
       var v = roleName(turn.attention).toUpperCase();
-      var spec = VERDICTS[v] || { icon: "⚖️", accent: "var(--warn)", note: "Judge verdict." };
+      var spec = VERDICTS[v] || { icon: "⚖️", accent: "var(--warn)", glow: "var(--glow-warn)", note: "Judge verdict." };
       clear(verdictHost);
       var banner = el("div", {
-        class: "banner-attention",
+        class: "banner-attention cc-verdict",
         role: "status",
         style: "border-color:" + spec.accent,
       }, [
-        el("span", { style: "font-size:18px", text: spec.icon }),
+        el("span", { class: "cc-vicon", text: spec.icon }),
         el("span", {}, [
           el("b", { style: "color:" + spec.accent, text: "Judge: " + (turn.verdict || v || "verdict") }),
           el("span", { text: " — " + (spec.note || "") }),
         ]),
       ]);
+      banner.style.setProperty("--cc-glow", spec.glow);
       verdictHost.appendChild(banner);
     }
 
-    // ---- a single turn → a chat bubble ----
+    // ---- a single turn → a comms bubble ----
     function renderTurn(turn) {
       if (!turn || typeof turn !== "object") return;
 
@@ -307,33 +446,32 @@
       state.lastFrom = turn.from;
 
       var main = isMain(turn.from);
-      var accent = main ? "var(--traktor)" : accentFor(state, turn.from);
-      // Main model → an .ag bubble accented as the protagonist (left); review models → .ag with their
-      // own accent. We lean on the m2 .bub vocabulary and tint the label + a left border for identity.
-      var bub = el("div", {
-        class: "bub ag",
-        style: "border-left:3px solid " + accent + (main ? ";background:#23211a" : ""),
-      });
+      var pair = accentFor(state, turn.from);
+      // Main model → the protagonist bubble (warmer field, traktor accent); review models → their own
+      // accent, inset to read as the invited voice. The whole skin keys off the bubble's --cc-accent.
+      var bub = paintAccent(el("div", { class: "cc-turn " + (main ? "cc-main" : "cc-review") }), pair);
 
       var labelText = roleName(turn.from) || "?";
       var roleTag = main ? "main" : "review";
-      var label = el("div", { class: "lbl", style: "color:" + accent }, [
-        el("span", { text: labelText }),
-        el("span", { text: "  ·  " + roleTag }),
-        (turn.turn != null ? el("span", { text: "  ·  turn " + turn.turn }) : null),
+      var label = el("div", { class: "cc-lbl" + (main ? " cc-role-main" : "") }, [
+        el("span", { class: "cc-name", text: labelText }),
+        el("span", { class: "cc-role", text: roleTag }),
+        (turn.turn != null ? el("span", { class: "cc-turnno", text: "turn " + turn.turn }) : null),
       ]);
 
-      var meta = el("div", {
-        style: "display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:5px 0 6px",
-      }, [
+      var meta = el("div", { class: "cc-meta" }, [
         convergenceChip(turn.convergence),
         resolvedBadge(turn),
-        (turn.pass === true ? el("span", { class: "badge", style: "border-color:var(--dim)", text: "passed" }) : null),
+        (turn.pass === true
+          ? paintAccent(el("span", { class: "cc-chip", title: "passed" }, [el("span", { text: "passed" })]),
+              { accent: "var(--dim)", glow: "transparent" })
+          : null),
       ]);
 
-      var proseText = (turn.prose != null && turn.prose !== "") ? String(turn.prose)
+      var hasProse = (turn.prose != null && turn.prose !== "");
+      var proseText = hasProse ? String(turn.prose)
         : "(turn signal — open the full transcript for the prose)";
-      var prose = el("div", { style: "white-space:pre-wrap;color:var(--ink)", text: proseText });
+      var prose = el("div", { class: "cc-prose" + (hasProse ? "" : " cc-quiet"), text: proseText });
 
       bub.appendChild(label);
       bub.appendChild(meta);
@@ -434,15 +572,11 @@
         var text = typeof md === "string" ? md : (md && md.raw ? md.raw : "");
         clear(transcriptHost);
         var box = el("section", { class: "panel2", style: "margin:0 0 12px" }, [
-          el("div", { style: "display:flex;align-items:center;justify-content:space-between;margin:0 0 8px" }, [
+          el("div", { class: "cc-tx-head" }, [
             el("span", { class: "field-label", style: "margin:0", text: "Full transcript · " + reqId }),
             el("button", { class: "btn ghost", text: "ukryj", onclick: function () { clear(transcriptHost); transcriptOpen = false; transcriptBtn.textContent = "pokaż pełny transcript"; } }),
           ]),
-          el("pre", {
-            class: "mono",
-            style: "white-space:pre-wrap;word-break:break-word;font-size:12px;color:var(--dim);margin:0;max-height:50vh;overflow:auto",
-            text: text || "(empty transcript)",
-          }),
+          el("pre", { class: "cc-tx", text: text || "(empty transcript)" }),
         ]);
         transcriptHost.appendChild(box);
         transcriptOpen = true;
