@@ -863,6 +863,177 @@
     ]);
     status.appendChild(link);
     wrap.appendChild(status);
+
+    // the FIRST-CLASS approval gate — the decision that leads to execution. Visually distinct from
+    // the generic "Wyślij wiadomość" composer below: a strong primary mission-control action, or, if
+    // the plan is already decided, a persistent "✓ zatwierdzony <when>" state that survives reloads.
+    wrap.appendChild(buildApprovalGate());
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // the plan-approval gate — "Zatwierdź plan i wykonaj". A consequential, durable decision: a
+  // primary accent action (NOT buried in the message composer). On click → a two-step confirm with
+  // an optional note → POST /api/plan/approve {repo, decision:"approve", note} → show the server's
+  // honest `next` text. Reflects state.plan.approval on load/reload so an already-approved plan shows
+  // a persistent confirmation instead of a fresh button.
+  // ---------------------------------------------------------------------------------------------
+  function buildApprovalGate() {
+    var approval = state.plan && state.plan.approval;
+    var repo = (state.plan && state.plan.repo) || null;
+
+    var gate = el("section", { class: "cm-approve panel2", id: "cm-approve" });
+
+    // already decided → persistent state (survives refresh/session).
+    if (approval && approval.decision) {
+      gate.classList.add(approval.decision === "approve" ? "cm-approve-done" : "cm-approve-rejected");
+      var when = fmtWhen(approval.at);
+      var icon = approval.decision === "approve" ? "✓" : "✕";
+      var head = el("div", { class: "cm-approve-state" }, [
+        el("span", { class: "cm-approve-state-ico", "aria-hidden": "true", text: icon }),
+        el("div", { class: "cm-approve-state-text" }, [
+          el("span", { class: "cm-approve-state-title", text: approval.decision === "approve"
+            ? "Plan zatwierdzony" + (when ? " — " + when : "")
+            : "Plan odrzucony" + (when ? " — " + when : "") }),
+          el("span", { class: "cm-approve-state-sub muted", text: approval.decision === "approve"
+            ? "Czeka na Traktora do wykonania — sygnał zapisany trwale (.ledger/planning/approvals/) + wątek do Traktora."
+            : "Wykonanie się nie rozpocznie. Zapisane trwale." }),
+        ]),
+      ]);
+      gate.appendChild(head);
+      if (approval.note) {
+        gate.appendChild(el("blockquote", { class: "cm-approve-note-shown", text: approval.note }));
+      }
+      return gate;
+    }
+
+    // not yet decided → the primary decision control.
+    var head2 = el("div", { class: "cm-approve-head" }, [
+      el("span", { class: "cm-approve-ico", "aria-hidden": "true", text: "▶" }),
+      el("div", {}, [
+        el("h2", { class: "cm-approve-title", text: "Zatwierdź plan i wykonaj" }),
+        el("p", { class: "cm-approve-sub muted", text: "Decyzja po recenzji. Zatwierdzenie zapisuje trwały sygnał i powiadamia Traktora — uruchomiony Traktor go wykona (panel sam nie startuje agentów)." }),
+      ]),
+    ]);
+    gate.appendChild(head2);
+
+    // the action row: primary approve + secondary reject. Idle state (collapsed).
+    var row = el("div", { class: "cm-approve-row", id: "cm-approve-row" });
+    var approveBtn = el("button", {
+      class: "btn primary cm-approve-go", id: "cm-approve-go",
+      onclick: function () { openApproveConfirm("approve", repo); },
+    }, [
+      el("span", { class: "cm-approve-go-ico", "aria-hidden": "true", text: "✓" }),
+      el("span", { text: "Zatwierdź plan i wykonaj" }),
+    ]);
+    var rejectBtn = el("button", {
+      class: "btn ghost cm-approve-no",
+      onclick: function () { openApproveConfirm("reject", repo); },
+      text: "Odrzuć",
+    });
+    row.appendChild(approveBtn);
+    row.appendChild(rejectBtn);
+    gate.appendChild(row);
+
+    // a confirm slot (note + confirm/cancel) revealed on first click — empty until armed.
+    gate.appendChild(el("div", { class: "cm-approve-confirm", id: "cm-approve-confirm" }));
+    return gate;
+  }
+
+  // reveal the inline confirm step (optional note + an explicit confirm) for a consequential action.
+  function openApproveConfirm(decision, repo) {
+    var slot = document.getElementById("cm-approve-confirm");
+    var row = document.getElementById("cm-approve-row");
+    if (!slot) return;
+    if (row) row.style.display = "none";
+    slot.innerHTML = "";
+    slot.classList.add("cm-approve-confirm-open");
+
+    var isApprove = decision === "approve";
+    slot.appendChild(el("p", { class: "cm-approve-confirm-q" }, [
+      el("span", { class: "cm-approve-confirm-ico " + (isApprove ? "is-go" : "is-no"), "aria-hidden": "true", text: isApprove ? "✓" : "✕" }),
+      el("span", { html: isApprove
+        ? "<b>Zatwierdzić plan do wykonania?</b> Zapiszemy trwały sygnał i powiadomimy Traktora."
+        : "<b>Odrzucić plan?</b> Wykonanie się nie rozpocznie." }),
+    ]));
+    var note = el("input", { class: "text cm-approve-note", placeholder: isApprove ? "krótka notatka dla Traktora (opcjonalnie)…" : "powód odrzucenia (opcjonalnie)…" });
+    slot.appendChild(el("label", { class: "field cm-approve-note-field" }, [
+      el("span", { class: "field-label", text: "Notatka" }), note,
+    ]));
+    var confirm = el("button", {
+      class: "btn " + (isApprove ? "primary" : "") + " cm-approve-confirm-btn",
+      text: isApprove ? "Tak, zatwierdź i wykonaj" : "Tak, odrzuć",
+      onclick: function () { submitApproval(decision, repo, note.value, this); },
+    });
+    var cancel = el("button", {
+      class: "btn ghost cm-approve-cancel", text: "Anuluj",
+      onclick: function () {
+        slot.innerHTML = ""; slot.classList.remove("cm-approve-confirm-open");
+        if (row) row.style.display = "";
+      },
+    });
+    slot.appendChild(el("div", { class: "cm-approve-confirm-row" }, [confirm, cancel]));
+    var ack = el("span", { class: "cm-approve-ack muted", id: "cm-approve-ack" });
+    slot.appendChild(ack);
+    note.focus();
+    note.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") { e.preventDefault(); cancel.click(); }
+      else if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); confirm.click(); }
+    });
+  }
+
+  // POST the decision, then reflect the durable state (re-fetch /api/plan so approval is canonical).
+  function submitApproval(decision, repo, note, btn) {
+    var ack = document.getElementById("cm-approve-ack");
+    if (btn) { btn.disabled = true; }
+    setAck(ack, "zapisywanie…", false);
+    var body = { decision: decision, note: (note || "").trim() };
+    if (repo) body.repo = repo;
+    window.panel.fetchJSON("/api/plan/approve", { method: "POST", body: body })
+      .then(function (resp) {
+        if (resp && resp.ok) {
+          flash(decision === "approve" ? "Plan zatwierdzony (zapisano trwale)." : "Plan odrzucony (zapisano trwale).");
+          // adopt the durable record optimistically so the persistent state shows immediately…
+          state.plan = state.plan || {};
+          state.plan.approval = { decision: resp.decision, note: body.note, by: "user", at: resp.at, attention: "PLAN-APPROVED-EXECUTE" };
+          updateGateBanner();
+          showApprovalNext(resp.next, resp.decision);
+          // …then re-fetch the plan so the gate reflects the canonical server-side approval on reload.
+          window.panel.fetchJSON("/api/plan" + (repo ? "?repo=" + encodeURIComponent(repo) : ""))
+            .then(function (p) { state.plan = p || state.plan; updateGateBanner(); showApprovalNext(resp.next, resp.decision); })
+            .catch(function () {});
+        } else {
+          if (btn) btn.disabled = false;
+          setAck(ack, "Nie zapisano: " + ((resp && resp.error) || "błąd serwera"), true);
+        }
+      })
+      .catch(function (err) {
+        if (btn) btn.disabled = false;
+        setAck(ack, "Nie zapisano: " + (err.message || err), true);
+      });
+  }
+
+  // surface the server's human-readable `next` text as a clear confirmation state under the gate.
+  function showApprovalNext(next, decision) {
+    if (!next) return;
+    var gate = document.getElementById("cm-approve");
+    if (!gate) return;
+    var existing = document.getElementById("cm-approve-next");
+    if (existing) existing.remove();
+    var box = el("div", { class: "cm-approve-next" + (decision === "reject" ? " cm-approve-next-reject" : ""), id: "cm-approve-next" }, [
+      el("span", { class: "cm-approve-next-ico", "aria-hidden": "true", text: decision === "reject" ? "✕" : "↳" }),
+      el("p", { class: "cm-approve-next-text", text: next }),
+    ]);
+    gate.appendChild(box);
+  }
+
+  // a compact, human ISO→local timestamp for the persistent approval state.
+  function fmtWhen(iso) {
+    if (!iso) return "";
+    try {
+      var d = new Date(iso);
+      if (isNaN(d.getTime())) return String(iso);
+      return d.toLocaleString();
+    } catch (e) { return String(iso); }
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -1083,6 +1254,63 @@
       ".review .cm-confer-link{display:inline-flex;align-items:center;gap:6px}",
       ".review .cm-confer-arrow{transition:transform .18s var(--ease)}",
       ".review .cm-confer-link:hover .cm-confer-arrow{transform:translateX(3px)}",
+
+      // ---- the plan-approval gate (the FIRST-CLASS decision → execution) -----------------------
+      // distinct from the message composer: a confident accent-framed mission-control action.
+      ".review .cm-approve{margin-top:12px;padding:16px 18px;border:1px solid rgba(244,162,89,.34);" +
+        "background:linear-gradient(180deg,rgba(244,162,89,.07),rgba(244,162,89,.02));" +
+        "box-shadow:inset 0 0 0 1px rgba(244,162,89,.05),var(--inner-hi)}",
+      ".review .cm-approve-head{display:flex;align-items:flex-start;gap:12px;margin:0 0 14px}",
+      ".review .cm-approve-ico{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;flex:0 0 auto;" +
+        "border-radius:9px;background:rgba(244,162,89,.16);border:1px solid rgba(244,162,89,.36);color:var(--traktor);" +
+        "font-size:12px;box-shadow:var(--inner-hi),0 0 14px -4px rgba(244,162,89,.6)}",
+      ".review .cm-approve-title{font-size:16px;font-weight:600;margin:0 0 3px;color:var(--ink);letter-spacing:-.2px}",
+      ".review .cm-approve-sub{margin:0;font-size:12.5px;line-height:1.5;max-width:74ch}",
+      ".review .cm-approve-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}",
+      // the primary action — a strong, confident (non-garish) accent button
+      ".review .cm-approve-go{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600;" +
+        "padding:10px 18px;color:#1a1205;border:1px solid rgba(244,162,89,.7);" +
+        "background:linear-gradient(180deg,#f7b574,var(--traktor));" +
+        "box-shadow:0 10px 26px -10px rgba(244,162,89,.7),0 0 0 1px rgba(244,162,89,.22),inset 0 1px 0 rgba(255,255,255,.38)}",
+      ".review .cm-approve-go:hover{filter:brightness(1.05);transform:translateY(-1px)}",
+      ".review .cm-approve-go-ico{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;" +
+        "border-radius:50%;background:rgba(26,18,5,.18);font-size:11px;font-weight:700;flex:0 0 auto}",
+      ".review .cm-approve-no{font-size:12.5px}",
+      // the confirm step
+      ".review .cm-approve-confirm{}",
+      ".review .cm-approve-confirm-open{margin-top:13px;padding-top:13px;border-top:1px solid var(--glass-edge)}",
+      ".review .cm-approve-confirm-q{display:flex;align-items:flex-start;gap:8px;margin:0 0 11px;font-size:13px;line-height:1.5;color:var(--ink)}",
+      ".review .cm-approve-confirm-ico{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;flex:0 0 auto;" +
+        "border-radius:50%;font-size:11px;font-weight:700}",
+      ".review .cm-approve-confirm-ico.is-go{background:rgba(90,209,154,.16);color:var(--ok)}",
+      ".review .cm-approve-confirm-ico.is-no{background:rgba(240,197,74,.16);color:var(--warn)}",
+      ".review .cm-approve-note-field{margin:0 0 11px}",
+      ".review .cm-approve-confirm-row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}",
+      ".review .cm-approve-confirm-btn[disabled]{opacity:.55;cursor:default;transform:none;filter:none}",
+      ".review .cm-approve-ack{font-size:12px;margin-left:2px}",
+      // the success "next" callout — the honest what-happens-now state
+      ".review .cm-approve-next{display:flex;align-items:flex-start;gap:9px;margin-top:13px;padding:12px 14px;" +
+        "border-radius:var(--r-sm);border:1px solid rgba(90,209,154,.4);background:rgba(90,209,154,.07);" +
+        "box-shadow:var(--inner-hi);animation:cm-pop-in .2s var(--ease-out) both}",
+      ".review .cm-approve-next-reject{border-color:rgba(240,197,74,.4);background:rgba(240,197,74,.07)}",
+      ".review .cm-approve-next-ico{flex:0 0 auto;font-family:var(--font-mono);font-size:14px;color:var(--ok);line-height:1.4}",
+      ".review .cm-approve-next-reject .cm-approve-next-ico{color:var(--warn)}",
+      ".review .cm-approve-next-text{margin:0;font-size:12.5px;line-height:1.55;color:var(--ink)}",
+      // the persistent already-decided state (survives reload/session)
+      ".review .cm-approve-done{border-color:rgba(90,209,154,.45);" +
+        "background:linear-gradient(180deg,rgba(90,209,154,.08),rgba(90,209,154,.02))}",
+      ".review .cm-approve-rejected{border-color:rgba(240,197,74,.45);" +
+        "background:linear-gradient(180deg,rgba(240,197,74,.08),rgba(240,197,74,.02))}",
+      ".review .cm-approve-state{display:flex;align-items:flex-start;gap:12px}",
+      ".review .cm-approve-state-ico{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;flex:0 0 auto;" +
+        "border-radius:50%;font-size:14px;font-weight:700;background:rgba(90,209,154,.16);color:var(--ok);" +
+        "box-shadow:0 0 14px -4px var(--glow-ok)}",
+      ".review .cm-approve-rejected .cm-approve-state-ico{background:rgba(240,197,74,.16);color:var(--warn);box-shadow:0 0 14px -4px var(--glow-warn)}",
+      ".review .cm-approve-state-text{display:flex;flex-direction:column;gap:3px;min-width:0}",
+      ".review .cm-approve-state-title{font-size:14.5px;font-weight:600;color:var(--ink);letter-spacing:-.2px}",
+      ".review .cm-approve-state-sub{font-size:12px;line-height:1.5;max-width:74ch}",
+      ".review .cm-approve-note-shown{margin:11px 0 0;padding:6px 0 6px 12px;border-left:2px solid rgba(244,162,89,.5);" +
+        "font-size:12.5px;font-style:italic;color:var(--dim);line-height:1.5}",
 
       // ---- the messaging composer --------------------------------------------------------------
       ".review .cm-composer{margin-top:18px}",
