@@ -8,7 +8,8 @@
 //
 // Per agent: a glowing status dot (GREEN→live / YELLOW→lagging / RED→stale, NON-RED warn pulse), id,
 // milestone, task, current step, which confer it sits in (if any), PR, ETA, clock ages, blocked-on,
-// attention — plus a refined glow-fill CONTEXT METER when beacon.metrics.context_fill is present.
+// attention — plus a refined glow-fill CONTEXT METER when beacon.metrics.context_fill is present AND a
+// per-agent TIME-SERIES SPARKLINE of its context_fill history rising into that same cell.
 //
 // THE HEADLINE — the compact mechanism (NON-RED throughout, per the contract):
 //   • context_fill ≥ 0.75 (and < 0.95) → a blinking .baton "⚠ wymuś compact" beside that agent;
@@ -23,15 +24,29 @@
 //   rebuild I re-apply the acked state to that agent's baton/banner button, so the ack persists across
 //   the live re-render storm. (Belt-and-braces: the beat→refresh path is also debounced ~500ms.)
 //
-// FAZA-2 SEAM: per-agent TIME-SERIES sparklines land later. I leave a clean seam — a `.sparkline`
-//   container element inside each context cell — that the chart phase slots into. I do NOT fetch any
-//   new endpoint and I do NOT draw a time-series here; the meter stays a single-value glow-fill.
+// FAZA-2 — TIME-SERIES SPARKLINES (this phase): each context cell wraps the single-value glow-fill
+//   meter in `.ctx-wrap` next to an inline-SVG `.ctx-spark` sparkline of that agent's context_fill
+//   over time. The series comes from a NEW endpoint, GET /api/agent/beats?repo&id → {series:[{ts,
+//   context_fill,…}]}. The drawing is zero-dep inline SVG: an area + line, coloured by HEIGHT via a
+//   vertical green→yellow→orange gradient (so the curve naturally reddens as it climbs past 75/95%),
+//   a glowing latest-point dot, subtle vertical "compact" ticks wherever the fill DROPS sharply
+//   (>0.3 between consecutive points → a reset happened), and a hover tooltip per point ({time,fill%}).
+//   The single-value meter STAYS as the compact "current" readout beneath the curve.
+//
+//   FETCH DISCIPLINE (no refetch storms): I cache each agent's series keyed repo\x00id. A render
+//   schedules `ensureSeries` for each agent, which fetches ONCE on first sight and thereafter only
+//   when that agent actually BEAT (a beat marks its key dirty) AND its cache is older than a TTL.
+//   The SSE beat path does NOT fetch every agent on every beat — it just flags the beating agent.
+//   A resolved fetch patches ONLY that agent's `.ctx-spark` in place (it does not trigger a render),
+//   so the curve updates without rebuilding the grid. Empty/failed series → no chart, meter only,
+//   never throws.
 //
 // I attach to m2's runtime ONLY through the public window.panel.* API and consume m1's routes:
 //   • window.panel.mount('dashboard', renderFn)      — register my render root.
 //   • window.panel.on('beat'|'heartbeat'|'confer')   — live SSE; returns an unsubscribe fn.
 //   • window.panel.fetchJSON('/api/ledger')           — multi-run snapshot [{repo, run, rows[]}].
 //   • window.panel.fetchJSON('/api/confer/list')      — active confers [{repo, confer_id, participants[]}].
+//   • window.panel.fetchJSON('/api/agent/beats?repo&id') — per-agent context_fill series {id,repo,series[]}.
 //   • window.panel.fetchJSON('/api/compact', {method,body}) — send a compact signal {id, repo}.
 //
 // I own ONLY this served file. I touch no server code, no other tab, no shared CSS — I reuse m2's
@@ -49,6 +64,14 @@
   var BATON_AT = 0.75;
   var BANNER_AT = 0.95;
   var REFRESH_DEBOUNCE_MS = 500; // coalesce SSE beats into at most one re-fetch per ~500ms
+
+  // Sparkline / per-agent series tuning (Faza-2). All in one place.
+  var SERIES_LIMIT = 80;       // request at most this many points (the endpoint returns the last N)
+  var SERIES_TTL_MS = 8000;    // a beating agent's series is refetched at most this often
+  var COMPACT_DROP = 0.30;     // a fall ≥ this between consecutive points = a compact happened
+  var SPARK_W = 150;           // SVG viewBox width  (unitless; the SVG scales to its CSS box)
+  var SPARK_H = 30;            // SVG viewBox height
+  var SPARK_PAD = 2.5;         // inner padding so the line/dot don't clip at the edges
 
   // ----------------------------------------------------------------------------------------------
   // Tiny DOM helpers — no framework, no deps (matching the rest of the panel).
@@ -193,6 +216,193 @@
     });
   }
 
+  // ==============================================================================================
+  // PER-AGENT CONTEXT_FILL SERIES — the data behind the sparklines.
+  //
+  // We keep one cache entry per agent, keyed repo\x00id (same key idiom as acks), holding the last
+  // series we fetched + when. `seriesDirty` flags agents that have beaten since their last fetch, so
+  // the SSE beat path can mark "this agent moved" WITHOUT itself fetching — the actual refetch is
+  // gated on both dirtiness AND the TTL, and is kicked from the (debounced) render via ensureSeries.
+  // A resolved fetch repaints ONLY that agent's live `.ctx-spark` node in place — it never triggers a
+  // full re-render, so fetches can't cause render storms. Empty/failed → cached as [] (meter-only).
+  // ==============================================================================================
+  var seriesCache = Object.create(null); // "repo\x00id" -> { series:[...], at:ms, loading:bool, ok:bool }
+  var seriesDirty = Object.create(null);  // "repo\x00id" -> true when the agent beat since last fetch
+
+  function seriesKey(repo, id) { return ackKey(repo, id); } // identical keying to acks
+
+  // Note that an agent beat (called from the SSE beat handler). Cheap: just flips the dirty bit so the
+  // next render's ensureSeries knows this agent's series may have grown. Never fetches here.
+  function markAgentBeat(repo, id) {
+    if (id == null) return;
+    seriesDirty[seriesKey(repo, id)] = true;
+  }
+
+  // Ensure we have a (fresh-enough) series for this agent, fetching at most once per TTL and only when
+  // first-seen or freshly-dirtied. On success, repaint the agent's live sparkline in place. The fetch
+  // is fire-and-forget and fully guarded — it can never throw into the render loop.
+  function ensureSeries(repo, id) {
+    if (id == null) return;
+    var key = seriesKey(repo, id);
+    var ent = seriesCache[key];
+    var now = Date.now();
+    if (ent && ent.loading) return;                         // a fetch is already in flight
+    var firstSight = !ent;
+    var stale = ent && (now - ent.at) > SERIES_TTL_MS && seriesDirty[key];
+    if (!firstSight && !stale) return;                      // fresh + un-dirtied → nothing to do
+
+    if (!ent) ent = seriesCache[key] = { series: [], at: 0, loading: false, ok: false };
+    ent.loading = true;
+    delete seriesDirty[key]; // consume the dirty flag now; a beat mid-flight will re-flag it
+
+    var qs = "/api/agent/beats?repo=" + encodeURIComponent(repo == null ? "" : repo) +
+             "&id=" + encodeURIComponent(id) + "&limit=" + SERIES_LIMIT;
+    panel.fetchJSON(qs).then(function (out) {
+      ent.loading = false;
+      ent.at = Date.now();
+      ent.ok = true;
+      ent.series = (out && Array.isArray(out.series)) ? out.series : [];
+      repaintSpark(repo, id); // patch just this agent's curve, no render
+    }, function (err) {
+      ent.loading = false;
+      ent.at = Date.now(); // back off — don't hammer a failing endpoint every render
+      ent.ok = false;
+      if (window.console) console.warn("[dashboard] /api/agent/beats failed for " + id + ":", err && err.message || err);
+      // leave ent.series as-is (last good, or []) → the meter still shows; no chart is drawn.
+    });
+  }
+
+  // Normalise a raw series into ascending {ts, fill} points, clamped to 0..1 (tolerating a 0..100
+  // percentage just like contextFillOf). Points without a usable fill are dropped.
+  function normalizeSeries(raw) {
+    if (!Array.isArray(raw)) return [];
+    var pts = [];
+    for (var i = 0; i < raw.length; i++) {
+      var p = raw[i];
+      if (!p || typeof p !== "object") continue;
+      var v = p.context_fill;
+      if (typeof v !== "number" || !isFinite(v)) continue;
+      if (v > 1) v = v / 100;
+      v = Math.max(0, Math.min(1, v));
+      pts.push({ ts: p.ts != null ? String(p.ts) : null, fill: v });
+    }
+    return pts;
+  }
+
+  // Severity of a fill value → the data-sev the .sparkline CSS keys its stroke/area colour on.
+  function sevOf(fill) { return ctxSev(fill) || "ok"; }
+
+  // ----------------------------------------------------------------------------------------------
+  // DRAW — build the inline-SVG sparkline content for a series into a given <svg.ctx-spark>. Zero
+  // deps. x = point index across [PAD, W-PAD]; y = fill mapped so 1.0 is at the top. We paint, in z
+  // order: a baseline area fill, a vertical green→yellow→orange gradient-stroked line (so the curve
+  // reddens as it climbs), compact-drop ticks, then per-point hit targets (transparent, with a
+  // <title> tooltip), and finally the glowing latest-point dot. The <svg>'s data-sev (driven by the
+  // LATEST fill) tints the area + provides a sensible fallback stroke where the gradient isn't honoured.
+  // ----------------------------------------------------------------------------------------------
+  function drawSparkline(svg, rawSeries) {
+    clear(svg);
+    var pts = normalizeSeries(rawSeries);
+    // 0 or 1 points → nothing meaningful to plot; collapse the seam (CSS hides an :empty svg).
+    if (pts.length < 2) { svg.removeAttribute("data-sev"); return false; }
+
+    var W = SPARK_W, H = SPARK_H, PAD = SPARK_PAD;
+    var n = pts.length;
+    var innerW = W - PAD * 2;
+    var innerH = H - PAD * 2;
+    var latest = pts[n - 1].fill;
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    svg.setAttribute("data-sev", sevOf(latest));
+
+    function xAt(i) { return PAD + (n === 1 ? innerW / 2 : (i / (n - 1)) * innerW); }
+    function yAt(f) { return PAD + (1 - f) * innerH; } // fill 1.0 → top, 0.0 → bottom
+
+    // Build the line path + the area path (line, then down to the baseline and back).
+    var line = "";
+    for (var i = 0; i < n; i++) line += (i ? "L" : "M") + xAt(i).toFixed(2) + " " + yAt(pts[i].fill).toFixed(2) + " ";
+    var baseY = (H - PAD).toFixed(2);
+    var area = "M" + xAt(0).toFixed(2) + " " + baseY + " " +
+               line.replace(/^M/, "L") +
+               "L" + xAt(n - 1).toFixed(2) + " " + baseY + " Z";
+
+    // A per-svg unique gradient id (the vertical height→colour ramp). 95% is the very top band.
+    var gid = "spk-" + (svg.__sparkGid || (svg.__sparkGid = "g" + Math.random().toString(36).slice(2, 9)));
+    var defs = svgEl("defs", null, [
+      svgEl("linearGradient", { id: gid, x1: "0", y1: "0", x2: "0", y2: "1" }, [
+        svgEl("stop", { offset: "0", "stop-color": "var(--traktor)" }),            // very top (≥95%) → orange/traktor
+        svgEl("stop", { offset: String(1 - BANNER_AT), "stop-color": "var(--chart-warn)" }), // 95% line → warn
+        svgEl("stop", { offset: String(1 - BATON_AT), "stop-color": "var(--chart-warn)" }),  // 75% line → warn
+        svgEl("stop", { offset: "1", "stop-color": "var(--chart-ok)" }),           // bottom (low) → green
+      ]),
+    ]);
+    svg.appendChild(defs);
+
+    // Severity guide-lines at 75% and 95% so the operator reads the curve against the contract bands.
+    var grid = svgEl("g", { class: "spark-guides", "aria-hidden": "true" }, [
+      svgEl("line", { class: "spark-grid", x1: PAD, y1: yAt(BATON_AT).toFixed(2), x2: W - PAD, y2: yAt(BATON_AT).toFixed(2) }),
+      svgEl("line", { class: "spark-grid", x1: PAD, y1: yAt(BANNER_AT).toFixed(2), x2: W - PAD, y2: yAt(BANNER_AT).toFixed(2) }),
+    ]);
+    svg.appendChild(grid);
+
+    svg.appendChild(svgEl("path", { class: "spark-area", d: area }));
+    svg.appendChild(svgEl("path", { class: "spark-line", d: line.trim(), stroke: "url(#" + gid + ")" }));
+
+    // Compact markers — wherever the fill drops sharply (a reset). Tick at the post-drop x.
+    for (var j = 1; j < n; j++) {
+      var drop = pts[j - 1].fill - pts[j].fill;
+      if (drop >= COMPACT_DROP) {
+        var cx = xAt(j).toFixed(2);
+        svg.appendChild(svgEl("line", {
+          class: "spark-compact", x1: cx, y1: PAD - 1, x2: cx, y2: H - PAD + 1,
+        }, [svgEl("title", null, [document.createTextNode("compact · " + fmtPct(pts[j - 1].fill) + " → " + fmtPct(pts[j].fill))])]));
+      }
+    }
+
+    // Per-point hover hit-targets (wide, transparent) carrying a {time, fill%} tooltip via <title>.
+    for (var k = 0; k < n; k++) {
+      var hx = xAt(k), hy = yAt(pts[k].fill);
+      var tip = (pts[k].ts ? fmtClock(pts[k].ts) + " · " : "") + fmtPct(pts[k].fill);
+      svg.appendChild(svgEl("circle", { class: "spark-hit", cx: hx.toFixed(2), cy: hy.toFixed(2), r: 5 },
+        [svgEl("title", null, [document.createTextNode(tip)])]));
+    }
+
+    // The glowing latest-point dot (drawn last so it sits on top), with its own tooltip.
+    var lx = xAt(n - 1), ly = yAt(latest);
+    svg.appendChild(svgEl("circle", { class: "spark-dot", cx: lx.toFixed(2), cy: ly.toFixed(2), r: 2.4 },
+      [svgEl("title", null, [document.createTextNode(
+        (pts[n - 1].ts ? fmtClock(pts[n - 1].ts) + " · " : "") + "teraz " + fmtPct(latest))])]));
+    return true;
+  }
+
+  // Repaint the live `.ctx-spark` for one agent from its cached series, in place (no render). Finds
+  // the agent's row by its [data-agent] marker within the mount root. Tolerant of a missing node
+  // (the agent may have scrolled out / been re-rendered) — it just no-ops then.
+  function repaintSpark(repo, id) {
+    if (!rootEl || id == null) return;
+    var ent = seriesCache[seriesKey(repo, id)];
+    var sel = '.run[data-repo="' + cssAttr(repo) + '"] tr[data-agent="' + cssAttr(id) + '"] .ctx-spark';
+    var svg;
+    try { svg = rootEl.querySelector(sel); } catch (e) { svg = null; }
+    if (!svg) return;
+    drawSparkline(svg, ent ? ent.series : []);
+  }
+
+  // Escape a value for safe use inside a CSS attribute-selector string ([x="..."]). Vanilla; avoids
+  // CSS.escape (not universal) and just backslash-escapes the few chars that matter in our ids/repos.
+  function cssAttr(v) { return String(v == null ? "" : v).replace(/["\\]/g, "\\$&"); }
+
+  // A short wall-clock label for tooltips. ISO-ish ts → HH:MM:SS; anything else → as-is (truncated).
+  function fmtClock(ts) {
+    var t = Date.parse(ts);
+    if (isFinite(t)) {
+      var d = new Date(t);
+      var p = function (x) { return (x < 10 ? "0" : "") + x; };
+      return p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
+    }
+    var s = String(ts);
+    return s.length > 12 ? s.slice(0, 12) : s;
+  }
+
   // ----------------------------------------------------------------------------------------------
   // The continuation command shown in the 95% banner. The agent compacts; the user then runs this
   // to pick the run back up. We surface both spellings the run uses (continue / resume).
@@ -203,20 +413,25 @@
 
   // ----------------------------------------------------------------------------------------------
   // The refined CONTEXT METER — a glow-fill bar whose colour is driven by severity (ok→warn→bad via
-  // the chart vars). Above it sits a `.sparkline` seam container that Faza-2's time-series chart will
-  // populate; today it stays empty (height-collapsed) so the layout reserves a clean home for it.
+  // the chart vars), now crowned by a TIME-SERIES sparkline of the agent's context_fill history.
+  //
+  // The `.ctx-spark` <svg> is painted SYNCHRONOUSLY here from the agent's cached series (so a re-render
+  // doesn't lose the curve and doesn't refetch). If the cache is empty/cold the svg stays :empty and
+  // CSS collapses it — the meter alone reads as the "current" value. The async ensureSeries (kicked
+  // from buildAgentRow) fills/refreshes the cache and repaints this same node in place when data lands.
   // ----------------------------------------------------------------------------------------------
-  function buildContextMeter(fill) {
+  function buildContextMeter(repo, id, fill) {
     var sev = ctxSev(fill);
     var pct = Math.round(fill * 100);
 
-    // FAZA-2 SEAM: an inline-SVG sparkline scaffold, severity-tagged, ready for the time-series phase
-    // to draw a <path class="spark-area">/<path class="spark-line"> into. Empty + collapsed for now.
     var spark = svgEl("svg", {
-      class: "sparkline ctx-spark", "data-sev": sev,
+      class: "sparkline ctx-spark",
       preserveAspectRatio: "none", "aria-hidden": "true",
-      "data-seam": "faza2-context-timeseries",
+      "data-agent": id == null ? "" : id,
     }, []);
+    // Paint from cache synchronously (no fetch). Cold cache → :empty → collapsed by CSS.
+    var ent = seriesCache[seriesKey(repo, id)];
+    if (ent && ent.series && ent.series.length) drawSparkline(spark, ent.series);
 
     var meter = el("div", { class: "ctx-meter", title: "context fill " + fmtPct(fill), dataset: { sev: sev } }, [
       el("div", { class: "ctx-fill", style: "width:" + pct + "%" }, [el("span", { class: "ctx-sheen" })]),
@@ -284,10 +499,12 @@
       ]),
     ]);
 
-    // — cell: refined context meter + the 75% compact baton (only when metrics present) —
+    // — cell: refined context meter + sparkline + the 75% compact baton (only when metrics present) —
     var ctxKids = [];
     if (fill != null) {
-      ctxKids.push(buildContextMeter(fill));
+      ctxKids.push(buildContextMeter(repo, row.id, fill));
+      // Kick a (cached/throttled) fetch of this agent's series; it repaints the seam in place on land.
+      ensureSeries(repo, row.id);
       // 75% (and < 95%) → the blinking non-red baton beside the agent.
       if (fill >= BATON_AT && fill < BANNER_AT) {
         var baton = el("button", {
@@ -530,12 +747,24 @@
       ".dash .dot-sep{width:3px;height:3px;border-radius:50%;background:var(--faint);opacity:.6;margin:0 2px}" +
       ".dash .row-stale{box-shadow:inset 2px 0 0 var(--warn)}" +
       ".dash .row-stale td{opacity:.92}" +
-      // the refined CONTEXT METER + faza-2 sparkline seam -------------------------------------------
+      // the refined CONTEXT METER + the time-series sparkline ---------------------------------------
       ".dash .c-ctx{min-width:172px}" +
       ".dash .ctx-wrap{display:flex;flex-direction:column;gap:0}" +
-      // the seam: collapsed until Faza-2 paints geometry into it; reserves no vertical space yet.
-      ".dash .ctx-spark{height:0;margin:0}" +
-      ".dash .ctx-spark:not(:empty){height:30px;margin:0 0 6px}" +
+      // the sparkline: collapsed (no series) until painted; expands once it carries geometry. The
+      // shared .sparkline / .spark-line / .spark-area / .spark-dot look comes from styles.css; below
+      // are only the dashboard-scoped extras (guides, compact ticks, hover hit-targets, sizing).
+      ".dash .ctx-spark{height:0;margin:0;width:100%}" +
+      ".dash .ctx-spark:not(:empty){height:30px;margin:0 0 6px;overflow:visible}" +
+      ".dash .ctx-spark .spark-guides .spark-grid{stroke-dasharray:2 3;opacity:.5}" +
+      // compact-drop marker — a subtle vertical tick where context_fill reset (a compact happened).
+      ".dash .ctx-spark .spark-compact{stroke:var(--peasant);stroke-width:1;stroke-dasharray:1.5 2;opacity:.7;" +
+        "filter:drop-shadow(0 0 3px var(--glow-peasant))}" +
+      // hover hit-targets: invisible but capture the pointer so the per-point <title> tooltip shows.
+      ".dash .ctx-spark .spark-hit{fill:transparent;stroke:none;cursor:crosshair}" +
+      ".dash .ctx-spark .spark-hit:hover{fill:rgba(255,255,255,.10)}" +
+      // latest-point dot glows by the curve's current severity (warn→traktor as it climbs).
+      ".dash .ctx-spark[data-sev='warn'] .spark-dot{fill:var(--warn);filter:drop-shadow(0 0 5px var(--glow-warn))}" +
+      ".dash .ctx-spark[data-sev='crit'] .spark-dot{fill:var(--traktor);filter:drop-shadow(0 0 6px var(--glow-traktor))}" +
       ".dash .ctx-meter{position:relative;height:18px;border-radius:999px;background:rgba(0,0,0,.5);" +
         "border:1px solid var(--glass-edge);overflow:hidden;box-shadow:inset 0 1px 3px rgba(0,0,0,.5);min-width:130px}" +
       ".dash .ctx-fill{position:absolute;inset:1px auto 1px 1px;height:auto;width:0;border-radius:999px;" +
@@ -631,9 +860,19 @@
       refresh();
     });
 
-    // Live: every beat (a new agent beat line) → debounced re-fetch + re-render. Confer events and
-    // heartbeats also nudge a (cheap, debounced) refresh so membership/clocks stay fresh.
-    panel.on("beat", scheduleRefresh);
+    // Live: every beat (a new agent beat line) → flag THAT agent's series dirty (so its sparkline
+    // refreshes on the next render, throttled by TTL — not a fetch per beat), then a debounced
+    // re-fetch + re-render. Confer events and heartbeats also nudge a (cheap, debounced) refresh so
+    // membership/clocks stay fresh. The beat payload is {repo, file:"<id>.jsonl", ...beatLine}; we
+    // take the agent id from the line's id, falling back to the filename stem.
+    panel.on("beat", function (data) {
+      try {
+        var d = data || {};
+        var id = d.id != null ? d.id : (d.file ? String(d.file).replace(/\.jsonl$/, "") : null);
+        if (id != null) markAgentBeat(d.repo, id);
+      } catch (e) { /* never let a malformed beat break the live loop */ }
+      scheduleRefresh();
+    });
     panel.on("confer", scheduleRefresh);
     // Heartbeats are frequent (~3s); use them only to keep age columns ticking, still debounced.
     panel.on("heartbeat", scheduleRefresh);
