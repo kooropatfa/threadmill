@@ -78,17 +78,11 @@
   var SPARK_H = 30;            // SVG viewBox height
   var SPARK_PAD = 2.5;         // inner padding so the line/dot don't clip at the edges
 
-  // Archiving / age-filter (Faza-3). The server marks dead runs `stale`; we split active vs archived,
-  // collapse the archive, let the operator clear stale beats (with a two-click confirm — never a
-  // native confirm(), which a host can block), and filter the cockpit by each run's freshest beat age.
-  var HOUR_MS = 3600 * 1000;
-  var AGE_PRESETS = [           // the age-filter control's options (cutoff; null = no cutoff). Labels
-    { id: "all", ms: null },   // come from STR (resolved in buildAgeFilter) so all copy lives in one place.
-    { id: "1h", ms: 1 * HOUR_MS },
-    { id: "24h", ms: 24 * HOUR_MS },
-  ];
-  var ageFilterMs = null;       // in-memory, session-scoped: the chosen cutoff (null = show all)
-  var archiveOpen = false;      // in-memory: is the Archive section expanded? (default collapsed)
+  // m-v5-2 run-lifecycle SECTIONS. /api/runs gives each run a FINAL state; we group runs under three
+  // collapsible sections by it. Active starts EXPANDED (the live cockpit), Completed + Dead start
+  // COLLAPSED. Cleanup (clear-all + per-run 🗑) is a two-click confirm — never a native confirm(),
+  // which a host can block — and clears ONLY the ephemeral /tmp beats (the .ledger/git is untouched).
+  var sectionOpen = { active: true, completed: false, dead: false }; // in-memory, session-scoped
   var legendOpen = false;       // in-memory: is the status Legend expanded? (default collapsed)
 
   // Per-run COLLAPSE state (m4 header upgrade). `collapsedRuns` holds the run KEYs (g.key) whose agent
@@ -131,7 +125,6 @@
     runEmpty: "This run has no agents in the Ledger yet.",
     runAgentSingular: " agent",
     runAgentPlural: " agents",
-    runPressureTitle: "peak context_fill in this run",
     // the PROJECT is the run's primary identity (familyhub / hooper-api / ejajowanie — the real repo),
     // shown prominent + peasant-blue, distinct from the branch/worktree and the agent count.
     runProjectTitle: "project (repo)",
@@ -162,47 +155,65 @@
     thContextTip: "Context = the agent's context-window fill %, with a sparkline of its history. At 75% a force-compact baton appears; at 95% a compact banner.",
 
     // empty state
-    emptyFilteredAge: "No active run fits the chosen age filter. Switch the filter to “all”, or check the Archive below.",
-    emptyFilteredArchive: "No active runs in the cockpit — dead runs are waiting in the Archive below.",
     emptyIdle: "No active Traktor runs detected on this machine. " +
       "When a run starts beating, its agents will appear here live.",
-    emptyTitleFiltered: "Cockpit empty",
     emptyTitleIdle: "Cockpit on standby",
     emptyScanning: "scanning /tmp/claude/ledger/*",
 
-    // age filter
-    ageGroupLabel: "run age filter",
-    ageKey: "age",
-    ageAll: "all",
-    age1h: "< 1h",
-    age24h: "< 24h",
-    ageAllTitle: "show all runs",
-    ageCutoffTitle: function (label) { return "hide runs older than " + label.replace("< ", ""); },
+    // run-lifecycle SECTIONS (m-v5-2) — Active / Completed / Dead, each from /api/runs' per-run state.
+    secActiveTitle: "Active",
+    secCompletedTitle: "Completed",
+    secDeadTitle: "Dead",
+    secCount: function (n) { return "(" + n + ")"; },
+    secActiveHint: " — has a working agent",
+    secCompletedHint: " — all agents done / merged",
+    secDeadHint: " — abandoned / mixed (clocks stale)",
+    secActiveEmpty: "No active runs.",
+    secCompletedEmpty: "No completed runs.",
+    secDeadEmpty: "No dead runs.",
+    // the per-run STATE badge on each run header
+    stateActive: "active",
+    stateCompleted: "completed",
+    stateDead: "dead",
+    stateActiveTitle: "active — has a working/blocked agent",
+    stateCompletedTitle: "completed — all agents done or merged",
+    stateDeadTitle: "dead — abandoned (clocks stale) or mixed with nobody working",
+    // header counter (the dashboard renders its OWN per-run section counts here)
+    headerRuns: function (n) { return n + (n === 1 ? " RUN" : " RUNS"); },
 
-    // archive
+    // lazy detail (per run, fetched on expand)
+    runDetailLoading: "Loading agents…",
+    runDetailError: "Couldn't load this run's agents — try expanding again.",
+
+    // cleanup — clear-all (per section) + per-run 🗑. Clears the EPHEMERAL /tmp beats only; never the
+    // durable .ledger/git. Two-click confirm (no native confirm(), which a host can block).
     archiveClearing: "clearing…",
     archiveFreed: function (size) { return "freed " + size; },
     archiveNothing: "nothing to clear",
     archiveDone: "done",
-    archiveClearAll: "Clear old beats",
-    archiveClearAllArmed: function (n) { return "click again to clear " + n + " ✓"; },
-    archiveClearAllTitle: function (n) { return "remove the ephemeral beats of all " + n + " dead runs"; },
-    archiveDelRest: "🗑 archive",
+    clearAllCompleted: "Clear all completed",
+    clearAllDead: "Clear all dead",
+    clearAllArmed: function (n) { return "click again to clear " + n + " ✓"; },
+    clearAllCompletedTitle: function (n) { return "clear the ephemeral /tmp beats of all " + n + " completed run" + (n === 1 ? "" : "s") + " (finished — safe to clear; .ledger/git untouched)"; },
+    clearAllDeadTitle: function (n) { return "clear the ephemeral /tmp beats of all " + n + " dead run" + (n === 1 ? "" : "s") + " (.ledger/git untouched)"; },
+    archiveDelRest: "🗑 clear",
     archiveDelArmed: "click again ✓",
-    archiveDelTitle: "remove this run's ephemeral beats",
-    archiveTitle: "Archive",
-    archiveHintDead: " — dead runs",
-    archiveBeatAge: function (ageTxt) { return "beat " + ageTxt + " ago"; },
-    archiveBeatTitle: "freshest beat",
-    archiveTally: function (count, dead) {
-      var t = count + (count === 1 ? " agent" : " agents");
-      if (dead) t += " · " + dead + " dead";
-      return t;
+    archiveDelTitle: "clear this run's ephemeral /tmp beats (the .ledger/git is left untouched)",
+    runCountsTitle: function (c) {
+      return (c.working || 0) + " working · " + (c.done || 0) + " done · " + (c.dead || 0) + " dead · " + (c.total || 0) + " total";
     },
 
     // legend
     legendToggle: "Legend",
     legendTitle: "What the cockpit shows",
+    // run-state definitions (the user's explicit ask — they must understand the three sections).
+    legendStatesLead: "Run states:",
+    legendStateActive: "Active",
+    legendStateActiveDesc: "has a working/blocked agent.",
+    legendStateCompleted: "Completed",
+    legendStateCompletedDesc: "all agents done or merged.",
+    legendStateDead: "Dead",
+    legendStateDeadDesc: "abandoned (clocks stale) or mixed with nobody working.",
     legendBandLiveTip: "green = live: beating recently, healthy.",
     legendBandLive: "live",
     legendBandLiveDesc: "beating recently — green dot.",
@@ -796,18 +807,38 @@
     return i >= 0 ? s.slice(i + 1) : s;
   }
 
-  // Apply the per-run collapse DEFAULT exactly once per run key: active runs start EXPANDED, archived /
-  // beats-only runs start COLLAPSED. After this one-time seed the operator's manual toggle owns the
+  // Apply the per-run collapse DEFAULT exactly once per run key, keyed on the run's lifecycle STATE:
+  // ACTIVE runs start EXPANDED; COMPLETED + DEAD runs start COLLAPSED (lazy — their agents load only
+  // if the operator expands them). After this one-time seed the operator's manual toggle owns the
   // state (we never re-seed a key we've already seen), and `collapsedRuns` itself is module-scoped so
-  // it survives every SSE rebuild. Returns the run's current collapsed boolean.
-  function runCollapsed(runKey, active) {
-    if (!collapseSeeded[runKey]) {
+  // it survives every SSE rebuild. `state` is the /api/runs run state; omit it for a pure READ (used
+  // by the live refresh to decide which open runs to re-fetch — it must not seed).
+  function runCollapsed(runKey, state) {
+    if (state != null && !collapseSeeded[runKey]) {
       collapseSeeded[runKey] = true;
-      if (!active) collapsedRuns[runKey] = true; // archived/beats-only default collapsed; active stays expanded
+      if (state !== "active") collapsedRuns[runKey] = true; // completed/dead default collapsed
     }
     return !!collapsedRuns[runKey];
   }
 
+  // The per-run STATE badge (active / completed / dead), built from the /api/runs run state.
+  function stateBadge(state) {
+    var map = {
+      active: { cls: "state-active", glyph: "●", text: STR.stateActive, title: STR.stateActiveTitle },
+      completed: { cls: "state-completed", glyph: "✓", text: STR.stateCompleted, title: STR.stateCompletedTitle },
+      dead: { cls: "state-dead", glyph: "✕", text: STR.stateDead, title: STR.stateDeadTitle },
+    };
+    var s = map[state] || map.dead;
+    return el("span", { class: "state-badge " + s.cls, title: s.title }, [
+      el("span", { class: "sb-glyph", "aria-hidden": "true", text: s.glyph }),
+      el("span", { class: "sb-text", text: s.text }),
+    ]);
+  }
+
+  // Build ONE run card from its LIGHT /api/runs header (NO agent rows). The header (project + branch +
+  // worktree + per-run counts + state badge + collapse toggle) renders INSTANTLY. The agent TABLE is
+  // LAZY: it appears only when the run is expanded, and only once /api/ledger/run?key= has landed in
+  // runDetailCache (we kick that fetch on expand). Collapsing keeps the cache (a re-expand is instant).
   function buildRunSection(group, confers) {
     var repo = group.repo || "—";
     var runKey = group.key || repo; // m1's stable sha256-of-worktree key; degrade to repo if absent
@@ -818,26 +849,10 @@
     var worktree = group.worktree || null;
     var wtBase = worktreeBase(worktree);
     var beatsOnly = group.origin === "beats-only";
-    var run = group.run || {};
-    var rows = Array.isArray(group.rows) ? group.rows : [];
-    var active = isActiveRun(group);
-
-    // Sort agents: RED (stale/attention) first, then YELLOW, then GREEN; stable-ish by id within.
-    var bandOrder = { RED: 0, YELLOW: 1, GREEN: 2 };
-    rows = rows.slice().sort(function (a, b) {
-      var ba = bandOrder[a && a.dot] != null ? bandOrder[a.dot] : 3;
-      var bb = bandOrder[b && b.dot] != null ? bandOrder[b.dot] : 3;
-      if (ba !== bb) return ba - bb;
-      return String(a && a.id || "").localeCompare(String(b && b.id || ""));
-    });
-
-    // Per-band counts for the header counter cluster.
-    var counts = rows.reduce(function (acc, r) { var d = (r && r.dot) || "idle"; acc[d] = (acc[d] || 0) + 1; return acc; }, {});
-
-    // Aggregate CONTEXT PRESSURE — the peak context_fill across the run's agents (the headline risk).
-    var peak = null;
-    rows.forEach(function (r) { var f = contextFillOf(r); if (f != null && (peak == null || f > peak)) peak = f; });
-    var peakSev = ctxSev(peak);
+    var state = group.state || "dead";
+    // The /api/runs status tally — {working, done, dead, total}. This is the per-run truth (no rows).
+    var counts = group.counts || { working: 0, done: 0, dead: 0, total: 0 };
+    var total = counts.total || 0;
 
     function cnt(klass, n, title) {
       return el("span", { class: "cnt " + klass, title: title, dataset: { zero: n ? "0" : "1" } }, [
@@ -849,7 +864,7 @@
     // The run-identity SUB-LINE bits: the branch as a chip (⎇), the worktree basename small+dim+ONCE
     // (prefixed "wt:"), then "· N agents". So two runs of one repo on different branches/worktrees read
     // as DISTINCT, and the worktree is no longer duplicated/redundant. A beats-only/legacy run (null
-    // branch + null worktree) degrades: no chips, and we keep run.header/beats_dir as a faint hint.
+    // branch + null worktree) degrades: no chips, and we keep the repo slug as a faint hint.
     var subBits = [];
     if (branch) subBits.push(el("span", { class: "run-branch", title: STR.runBranchTitle }, [
       el("span", { class: "rb-glyph mono", "aria-hidden": "true", text: "⎇" }),
@@ -859,30 +874,30 @@
       el("span", { class: "wt-k", text: STR.runWorktreeKey + ":" }),
       el("span", { class: "wt-name", text: wtBase }),
     ]));
-    // worktree-less legacy/beats-only run with no chips → a faint header/beats_dir hint, so the card
-    // still carries SOME identity (preserving m2's behaviour) without ever leaving the sub-line blank.
-    if (!subBits.length && (beatsOnly || run.header || run.beats_dir)) {
-      var hint = run.header || run.beats_dir || repo;
+    // worktree-less legacy/beats-only run with no chips → a faint repo hint, so the card still carries
+    // SOME identity (preserving m2's behaviour) without ever leaving the sub-line blank.
+    if (!subBits.length) {
       subBits.push(el("span", {
-        class: "run-legacy-hint faint mono", title: beatsOnly ? STR.runBeatsOnlyTip : hint, text: hint,
+        class: "run-legacy-hint faint mono", title: beatsOnly ? STR.runBeatsOnlyTip : repo, text: repo,
       }));
     }
     // "· N agents" rides the sub-line, kept visually quiet so it never competes with the project.
     subBits.push(el("span", { class: "run-agents mono" }, [
       el("span", { class: "ag-sep", "aria-hidden": "true", text: "·" }),
-      el("span", { text: rows.length + (rows.length === 1 ? STR.runAgentSingular : STR.runAgentPlural) }),
+      el("span", { text: total + (total === 1 ? STR.runAgentSingular : STR.runAgentPlural) }),
     ]));
-    // The status-dot counters live on the sub-line too, so a COLLAPSED run still shows live/warn/dead.
-    subBits.push(el("div", { class: "run-counts" }, [
-      cnt("cnt-ok", counts.GREEN, "live"),
-      cnt("cnt-warn", counts.YELLOW, "lagging"),
-      cnt("cnt-bad", counts.RED, "stale"),
+    // The PER-RUN status counters live on the sub-line too, so a COLLAPSED run still reads working/
+    // done/dead at a glance — straight from /api/runs (no agent rows fetched).
+    subBits.push(el("div", { class: "run-counts", title: STR.runCountsTitle(counts) }, [
+      cnt("cnt-ok", counts.working, "working"),
+      cnt("cnt-merged", counts.done, "done / merged"),
+      cnt("cnt-bad", counts.dead, "dead"),
     ]));
 
     // The COLLAPSE toggle — a real button on the right of the title line. Collapsed = header only;
-    // expanded = the full table. Default seeded by run state (active expanded, archived collapsed);
+    // expanded = the full table. Default seeded by run STATE (active expanded; completed/dead collapsed);
     // after that the operator owns it, and the choice survives the SSE rebuild (module-scoped Set).
-    var collapsed = runCollapsed(runKey, active);
+    var collapsed = runCollapsed(runKey, state);
     var toggle = el("button", {
       class: "run-collapse", type: "button",
       "aria-expanded": collapsed ? "false" : "true",
@@ -893,27 +908,35 @@
       // The toggle sits in the run header (NOT a row) — but stopPropagation anyway so it can never
       // bubble into a row drill-in or any future header handler.
       e.stopPropagation();
-      if (collapsedRuns[runKey]) delete collapsedRuns[runKey]; else collapsedRuns[runKey] = true;
+      var nowCollapsed;
+      if (collapsedRuns[runKey]) { delete collapsedRuns[runKey]; nowCollapsed = false; }
+      else { collapsedRuns[runKey] = true; nowCollapsed = true; }
+      if (!nowCollapsed) fetchRunDetail(runKey); // LAZY: pull this run's agents only now, on expand
       render(); // re-render from cache; the module-scoped Set keeps the choice across this rebuild
     });
+
+    // A per-run 🗑 clear (two-click): clears just THIS run's ephemeral /tmp beats. Archive is BASENAME-
+    // based (see archiveRepos) → pass the repo slug, never the key. Offered ONLY on COMPLETED + DEAD
+    // runs (finished / abandoned — safe to clear); an ACTIVE run still has a working agent, so clearing
+    // its beats mid-run would be disruptive — we never offer it there. The section clear-all batches it.
+    var del = null;
+    if (state !== "active") {
+      del = confirmButton(STR.archiveDelRest, STR.archiveDelArmed, "arch-del baton run-del", function (btn) {
+        archiveRepos([repo], btn);
+      });
+      del.title = STR.archiveDelTitle;
+      del.addEventListener("click", function (e) { e.stopPropagation(); }); // never bubble to header/row
+    }
 
     var header = el("div", { class: "run-head" }, [
       el("div", { class: "run-title" }, [
         el("span", { class: "tag t", text: "run" }),
         // the PROJECT — prominent, peasant-blue, the star of the header (distinct from "N agents").
         el("b", { class: "run-project", title: STR.runProjectTitle, text: project }),
+        stateBadge(state),
       ]),
       el("div", { class: "run-sub run-identity" }, subBits),
-      el("div", { class: "run-instruments" }, [
-        peak != null
-          ? el("div", { class: "run-pressure", dataset: { sev: peakSev }, title: STR.runPressureTitle }, [
-              el("span", { class: "rp-k", text: "ctx pressure" }),
-              el("span", { class: "rp-meter" }, [el("span", { class: "rp-fill", style: "width:" + Math.round(peak * 100) + "%" })]),
-              el("span", { class: "rp-n mono", text: fmtPct(peak) }),
-            ])
-          : null,
-        toggle,
-      ]),
+      el("div", { class: "run-instruments" }, [del, toggle]),
     ]);
 
     // The section is keyed by the stable run KEY (data-run) — repaintSpark + any future per-run
@@ -921,22 +944,44 @@
     // human/debug reference (the archive path still resolves runs by repo basename, not this attr).
     var section = el("section", {
       class: "panel run" + (collapsed ? " collapsed" : ""),
-      dataset: { run: runKey, repo: repo, collapsed: collapsed ? "1" : "0" },
+      dataset: { run: runKey, repo: repo, collapsed: collapsed ? "1" : "0", state: state },
     }, [header]);
 
-    if (!rows.length) {
-      // No agents: still honour the collapse toggle (hide the empty line when collapsed), so an empty
-      // discovered run can be tucked away just like a populated one.
-      if (!collapsed) section.appendChild(el("p", { class: "muted run-empty", text: STR.runEmpty }));
+    // COLLAPSED → header only (the per-run counts in the sub-line already convey the run's shape).
+    if (collapsed) return section;
+
+    // EXPANDED → the agent table, fetched lazily from runDetailCache (kicked on expand / by refresh).
+    var body = el("div", { class: "run-body" });
+    var ent = runDetailCache[runKey];
+    var detail = ent && ent.detail ? ent.detail : null;
+    var loading = ent && ent.loading;
+
+    if (!detail) {
+      // First-time expand with nothing cached yet: kick the fetch + show a quiet loading/error line.
+      if (!ent) fetchRunDetail(runKey);
+      var failed = ent && !ent.loading && !ent.ok;
+      body.appendChild(el("p", { class: "muted run-detail-note", text: failed ? STR.runDetailError : STR.runDetailLoading }));
+      section.appendChild(body);
       return section;
     }
 
-    // Everything below the header lives in a single collapsible BODY: the ≥95% banners + the table.
-    // Collapsed → the body is omitted entirely (header-only). The status dots/counters stay in the
-    // header, so a collapsed run still reads its live/warn/dead at a glance.
-    if (collapsed) return section;
+    // Sort agents: RED (stale/attention) first, then YELLOW, then GREEN; stable-ish by id within.
+    var rows = Array.isArray(detail.rows) ? detail.rows : [];
+    var bandOrder = { RED: 0, YELLOW: 1, GREEN: 2 };
+    rows = rows.slice().sort(function (a, b) {
+      var ba = bandOrder[a && a.dot] != null ? bandOrder[a.dot] : 3;
+      var bb = bandOrder[b && b.dot] != null ? bandOrder[b.dot] : 3;
+      if (ba !== bb) return ba - bb;
+      return String(a && a.id || "").localeCompare(String(b && b.id || ""));
+    });
 
-    var body = el("div", { class: "run-body" });
+    if (!rows.length) {
+      body.appendChild(el("p", { class: "muted run-empty", text: STR.runEmpty }));
+      section.appendChild(body);
+      return section;
+    }
+
+    if (loading) body.appendChild(el("p", { class: "faint run-detail-note", text: STR.runDetailLoading }));
 
     // ≥95% banners hoisted above the table (highest-fill first).
     var banners = rows
@@ -958,90 +1003,39 @@
     return section;
   }
 
-  // A calm but powerful empty state — the cockpit at rest, scanning for runs. When `filteredOut` is
-  // true there ARE runs on the machine but the current filter (age) / archive split hides them all
-  // from the live cockpit, so we say so rather than implying the machine is idle.
-  function emptyState(filteredOut) {
-    var lead = filteredOut
-      ? (ageFilterMs != null ? STR.emptyFilteredAge : STR.emptyFilteredArchive)
-      : STR.emptyIdle;
+  // A calm but powerful empty state — the cockpit at rest, scanning for runs. Shown only when NO runs
+  // at all are discovered on the machine (the three state sections render their own per-section empty
+  // lines when a section happens to be empty but others have runs).
+  function emptyState() {
     return el("div", { class: "panel dash-empty" }, [
       el("div", { class: "empty-orb", "aria-hidden": "true" }),
-      el("p", { class: "ph-title", text: filteredOut ? STR.emptyTitleFiltered : STR.emptyTitleIdle }),
-      el("p", { class: "muted empty-lead", text: lead }),
+      el("p", { class: "ph-title", text: STR.emptyTitleIdle }),
+      el("p", { class: "muted empty-lead", text: STR.emptyIdle }),
       el("span", { class: "pill", text: STR.emptyScanning }),
     ]);
   }
 
   // ==============================================================================================
-  // FAZA-3 — ACTIVE vs ARCHIVE classification + the age filter + the archive (clear stale) action.
-  // The server tags dead runs with `stale:true` and gives each run `freshest_beat_age_ms`,
-  // `agent_count`, `live_count`, `dead_count`. We default the cockpit to ACTIVE runs and tuck the
-  // stale ones into a collapsible, dimmed "Archive (N)" section the operator can clear.
+  // m-v5-2 — RUN-LIFECYCLE STATE classification + the manual cleanup (clear stale beats) action.
+  // /api/runs gives each run a FINAL `state` ("active" | "completed" | "dead"): active = a working/
+  // blocked agent; completed = all agents done/merged; dead = abandoned (stale) or mixed with nobody
+  // working. We group runs under three collapsible sections by that state — no per-row age filter
+  // (the fast /api/runs list carries no beat age; the section split is the organising principle now).
   // ==============================================================================================
 
-  // ACTIVE vs ARCHIVE (m3, on m1's fields). A run is ARCHIVED when it is a legacy `origin:"beats-only"`
-  // run (no .ledger/ on disk — these are always the Archive lane), OR a `.ledger` run gone stale with
-  // no live agents. A run is ACTIVE when it's a `.ledger` run that still has a live/working agent
-  // (defensive: trust both the server's `stale` flag AND a positive live_count / any GREEN|YELLOW
-  // dot, so a momentary flag disagreement never hides a run that's visibly working).
-  function isActiveRun(g) {
-    if (!g) return false;
-    if (g.origin === "beats-only") return false; // legacy beats-only → always the Archive lane
-    if (g.live_count != null && g.live_count > 0) return true;
-    if (Array.isArray(g.rows) && g.rows.some(function (r) { return r && (r.dot === "GREEN" || r.dot === "YELLOW"); })) return true;
-    return g.stale === false;
-  }
-
-  // The run's freshest beat age (ms). A run with no beats at all (null) is treated as infinitely old,
-  // so any finite age filter hides it — it has nothing recent to show.
-  function freshestAge(g) {
-    var a = g && g.freshest_beat_age_ms;
-    return (typeof a === "number" && isFinite(a)) ? a : Infinity;
-  }
-
-  // Does this run pass the current age filter? (null cutoff → everything passes.)
-  function passesAgeFilter(g) {
-    if (ageFilterMs == null) return true;
-    return freshestAge(g) <= ageFilterMs;
-  }
+  function runState(g) { return (g && g.state) || "dead"; }
 
   // ----------------------------------------------------------------------------------------------
-  // The age-filter segmented control — a small Command-Center pill cluster. Choosing a preset sets
-  // ageFilterMs (session-scoped, in-memory) and re-renders from the last good snapshot (no refetch).
-  // ----------------------------------------------------------------------------------------------
-  function buildAgeFilter() {
-    var seg = el("div", { class: "age-filter", role: "group", "aria-label": STR.ageGroupLabel }, [
-      el("span", { class: "af-k", text: STR.ageKey }),
-    ]);
-    var ageLabels = { all: STR.ageAll, "1h": STR.age1h, "24h": STR.age24h };
-    AGE_PRESETS.forEach(function (p) {
-      var label = ageLabels[p.id] || p.id;
-      var on = (ageFilterMs == null && p.ms == null) || (ageFilterMs != null && p.ms === ageFilterMs);
-      var b = el("button", {
-        class: "af-opt" + (on ? " on" : ""), type: "button",
-        "aria-pressed": on ? "true" : "false", dataset: { age: p.id },
-        title: p.ms == null ? STR.ageAllTitle : STR.ageCutoffTitle(label),
-      }, [label]);
-      b.addEventListener("click", function () {
-        ageFilterMs = p.ms;     // remembered for the session
-        render();               // re-render from cache; no refetch needed
-      });
-      seg.appendChild(b);
-    });
-    return seg;
-  }
-
-  // ----------------------------------------------------------------------------------------------
-  // Archive a set of stale runs. POSTs /api/runs/archive; on success refetches /api/ledger so the
-  // cleared runs vanish, and surfaces freed bytes in an ack on the triggering button. Never throws.
+  // Archive (clear) a set of runs by repo BASENAME. POSTs /api/runs/archive; on success drops each
+  // cleared run's lazy detail cache + refetches /api/runs so the freed runs reflect immediately, and
+  // surfaces freed bytes in an ack on the triggering button. Never throws.
   //
-  // IDENTIFIER DECISION (m3): the archive route is BASENAME-based, NOT key-based — it deletes the
-  // ephemeral beats dir at /tmp/claude/ledger/<slug>/, where <slug> is the repo basename (the beats
-  // dir's own name; for a beats-only run repo === slug === the dir name). Sending the run KEY here
-  // would compute /tmp/claude/ledger/<hash>/, which doesn't exist → "beats dir not found". So unlike
-  // compact (which targets via the key-first pickRun), archive MUST keep sending the repo BASENAME.
-  // We therefore pass `repos` = the basenames (g.repo) the caller hands us, never g.key.
+  // IDENTIFIER DECISION: the archive route is BASENAME-based, NOT key-based — it deletes the ephemeral
+  // beats dir at /tmp/claude/ledger/<slug>/, where <slug> is the repo basename (the beats dir's own
+  // name). Sending the run KEY would compute /tmp/claude/ledger/<hash>/, which doesn't exist → "beats
+  // dir not found". So unlike compact (key-first pickRun), archive MUST send the repo BASENAME. We pass
+  // `repos` = the basenames (g.repo) the caller hands us, never g.key. This clears ONLY the ephemeral
+  // /tmp beats — the route guards the durable .ledger/git, which is never touched.
   // ----------------------------------------------------------------------------------------------
   function archiveRepos(repos, btn, onDone) {
     var list = (repos || []).filter(Boolean);
@@ -1063,8 +1057,14 @@
         }
       }
       if (window.console && errors.length) console.warn("[dashboard] archive errors:", errors);
+      // Drop the lazy detail cache of every run whose repo we just cleared, so a refetch doesn't
+      // resurrect stale rows. Match by the cached detail's repo basename.
+      Object.keys(runDetailCache).forEach(function (k) {
+        var d = runDetailCache[k] && runDetailCache[k].detail;
+        if (d && list.indexOf(d.repo) !== -1) delete runDetailCache[k];
+      });
       if (onDone) onDone();
-      // Refetch so the archived runs disappear from the ledger snapshot + the UI.
+      // Refetch /api/runs so the cleared runs reflect immediately in the UI.
       refresh();
     }, function (err) {
       if (btn) { btn.dataset.busy = ""; btn.disabled = false; btn.textContent = STR.signalError; }
@@ -1095,72 +1095,50 @@
     return btn;
   }
 
-  // A dimmed, compact card for a single ARCHIVED (stale) run. Shows the repo + (when present) its
-  // branch · worktree identity, its agent tally + the freshest beat age, and a per-run "archive" (🗑)
-  // two-click-confirm button that clears just it. The archive target is the repo BASENAME (g.repo) —
-  // the slug the beats dir is named by — NOT the run key (see archiveRepos' identifier decision). The
-  // branch/worktree are shown only to keep a stale .ledger run distinct from a sibling in the archive.
-  function buildArchivedRunCard(g) {
-    var repo = g.repo || "—";
-    var runKey = g.key || repo;
-    var branch = g.branch || null;
-    var wtBase = worktreeBase(g.worktree || null);
-    var age = freshestAge(g);
-    var ageTxt = age === Infinity ? "—" : fmtAge(age);
-    var tally = STR.archiveTally(g.agent_count || 0, g.dead_count);
-    var del = confirmButton(STR.archiveDelRest, STR.archiveDelArmed, "arch-del baton", function (btn) {
-      archiveRepos([repo], btn); // basename slug — the only thing the archive route can resolve
-    });
-    del.title = STR.archiveDelTitle;
-    var idBits = [];
-    if (branch) idBits.push(el("span", { class: "arch-branch mono", title: STR.runBranchTitle, text: "⎇ " + branch }));
-    if (wtBase) idBits.push(el("span", { class: "arch-wt mono", title: STR.runWorktreeTitle(g.worktree), text: wtBase }));
-    return el("div", { class: "arch-run", dataset: { run: runKey, repo: repo } }, [
-      el("div", { class: "arch-run-main" }, [
-        el("span", { class: "st idle", "aria-hidden": "true" }),
-        el("b", { class: "arch-repo", text: repo }),
-        idBits.length ? el("span", { class: "arch-identity faint mono" }, idBits) : null,
-        el("span", { class: "arch-tally faint mono", text: tally }),
-      ]),
-      el("div", { class: "arch-run-side" }, [
-        el("span", { class: "arch-age mono", title: STR.archiveBeatTitle, text: STR.archiveBeatAge(ageTxt) }),
-        del,
-      ]),
-    ]);
-  }
+  // ----------------------------------------------------------------------------------------------
+  // A run-lifecycle STATE SECTION — one collapsible group ("Active" / "Completed" / "Dead") holding
+  // the runs whose /api/runs state matches. The section header shows the COUNT; Completed + Dead also
+  // carry a "Clear all …" two-click-confirm button that batch-clears every run's ephemeral /tmp beats
+  // in that section (the durable .ledger/git is never touched). The runs themselves render as the
+  // normal lazy run cards (buildRunSection): collapsed in Completed/Dead, expanded in Active.
+  //
+  // `cfg.key` is "active"|"completed"|"dead"; `cfg.open` whether the section starts expanded;
+  // `cfg.clearAll` whether to offer the batch clear-all button (Completed + Dead only).
+  // ----------------------------------------------------------------------------------------------
+  function buildStateSection(cfg, runs, confers) {
+    var n = runs.length;
+    var open = !!sectionOpen[cfg.key];
 
-  // The collapsible "Archive (N)" section: a frosted header with the count + a clear-all confirm
-  // button, and (when expanded) the dimmed list of stale runs. Default collapsed; state is in-memory.
-  function buildArchiveSection(staleRuns) {
-    var n = staleRuns.length;
-    var repos = staleRuns.map(function (g) { return g.repo; }).filter(Boolean);
-
-    var clearAll = confirmButton(
-      STR.archiveClearAll, STR.archiveClearAllArmed(n),
-      "arch-clear baton",
-      function (btn) { archiveRepos(repos, btn); }
-    );
-    clearAll.title = STR.archiveClearAllTitle(n);
-
-    var caret = el("span", { class: "arch-caret", "aria-hidden": "true", text: archiveOpen ? "▾" : "▸" });
+    var caret = el("span", { class: "sec-caret", "aria-hidden": "true", text: open ? "▾" : "▸" });
     var toggle = el("button", {
-      class: "arch-toggle", type: "button", "aria-expanded": archiveOpen ? "true" : "false",
+      class: "sec-toggle", type: "button", "aria-expanded": open ? "true" : "false",
     }, [
       caret,
-      el("span", { class: "arch-title", text: STR.archiveTitle }),
-      el("span", { class: "arch-count mono", text: "(" + n + ")" }),
-      el("span", { class: "faint arch-hint", text: archiveOpen ? "" : STR.archiveHintDead }),
+      el("span", { class: "sec-title sec-" + cfg.key, text: cfg.title }),
+      el("span", { class: "sec-count mono", text: STR.secCount(n) }),
+      el("span", { class: "faint sec-hint", text: open ? "" : cfg.hint }),
     ]);
-    toggle.addEventListener("click", function () { archiveOpen = !archiveOpen; render(); });
+    toggle.addEventListener("click", function () { sectionOpen[cfg.key] = !sectionOpen[cfg.key]; render(); });
 
-    var header = el("div", { class: "arch-head" }, [
-      toggle,
-      el("div", { class: "arch-actions" }, [clearAll]),
-    ]);
+    var headKids = [toggle];
+    if (cfg.clearAll && n) {
+      var repos = runs.map(function (g) { return g.repo; }).filter(Boolean);
+      var clearAll = confirmButton(
+        cfg.clearAllRest, STR.clearAllArmed(n), "sec-clear baton",
+        function (btn) { archiveRepos(repos, btn); }
+      );
+      clearAll.title = cfg.clearAllTitle(n);
+      headKids.push(el("div", { class: "sec-actions" }, [clearAll]));
+    }
 
-    var section = el("section", { class: "panel archive" + (archiveOpen ? " open" : ""), dataset: { count: String(n) } }, [header]);
-    if (archiveOpen) {
-      var body = el("div", { class: "arch-body" }, staleRuns.map(buildArchivedRunCard));
+    var section = el("section", {
+      class: "panel state-section sec-" + cfg.key + (open ? " open" : ""), dataset: { count: String(n) },
+    }, [el("div", { class: "sec-head" }, headKids)]);
+
+    if (open) {
+      var body = el("div", { class: "sec-body" });
+      if (!n) body.appendChild(el("p", { class: "muted sec-empty", text: cfg.empty }));
+      else runs.forEach(function (g) { body.appendChild(buildRunSection(g, confers)); });
       section.appendChild(body);
     }
     return section;
@@ -1201,6 +1179,14 @@
     ]);
     if (legendOpen) {
       section.appendChild(el("div", { class: "lg-body" }, [
+        // RUN STATES — what the three sections mean (the user's explicit ask). Swatches in the actual
+        // rendered state-badge glyphs/colours so the legend reads like the run headers.
+        el("div", { class: "lg-states" }, [
+          el("span", { class: "lg-states-lead faint", text: STR.legendStatesLead }),
+          el("span", { class: "lg-state" }, [stateBadge("active"), el("span", { class: "muted lg-state-desc", text: STR.legendStateActiveDesc })]),
+          el("span", { class: "lg-state" }, [stateBadge("completed"), el("span", { class: "muted lg-state-desc", text: STR.legendStateCompletedDesc })]),
+          el("span", { class: "lg-state" }, [stateBadge("dead"), el("span", { class: "muted lg-state-desc", text: STR.legendStateDeadDesc })]),
+        ]),
         el("div", { class: "lg-bands" }, [
           // dot bands — in the ACTUAL rendered .st classes (work=green, wait=yellow, need=amber-pulse).
           legendBand("work", STR.legendBandLive, STR.legendBandLiveDesc, STR.legendBandLiveTip),
@@ -1219,38 +1205,67 @@
     return section;
   }
 
-  function buildScene(ledger, confers) {
+  // The PER-RUN header counter — N RUNS · ● A active · ✓ C completed · ✕ D dead — computed from the
+  // /api/runs run STATES (NOT from agent dots, which is what made the old header miscount done as live).
+  // The dashboard renders its OWN section counts; app.js owns the top shell chips (a cross-file
+  // follow-up: those still count agent bands off /api/ledger and read wrong for the state model).
+  function buildHeaderCounter(byState) {
+    function chip(klass, glyph, n, label) {
+      return el("span", { class: "hc-chip " + klass, dataset: { zero: n ? "0" : "1" } }, [
+        el("span", { class: "hc-glyph", "aria-hidden": "true", text: glyph }),
+        el("span", { class: "hc-n mono", text: String(n) }),
+        el("span", { class: "hc-label", text: label }),
+      ]);
+    }
+    var total = byState.active.length + byState.completed.length + byState.dead.length;
+    return el("div", { class: "header-counter", role: "status" }, [
+      el("span", { class: "hc-runs mono", text: STR.headerRuns(total) }),
+      el("span", { class: "hc-sep", "aria-hidden": "true", text: "·" }),
+      chip("hc-active", "●", byState.active.length, STR.stateActive),
+      chip("hc-completed", "✓", byState.completed.length, STR.stateCompleted),
+      chip("hc-dead", "✕", byState.dead.length, STR.stateDead),
+    ]);
+  }
+
+  function buildScene(runsList, confers) {
     var root = el("div", { class: "dash" });
-    var groups = Array.isArray(ledger) ? ledger : [];
+    var runs = Array.isArray(runsList) ? runsList : [];
 
-    // Split active vs archived (stale), then apply the session age filter to each list.
-    var active = groups.filter(isActiveRun);
-    var stale = groups.filter(function (g) { return g && !isActiveRun(g); });
-    var activeShown = active.filter(passesAgeFilter);
-    var staleShown = stale.filter(passesAgeFilter);
+    // Group runs by their FINAL /api/runs state into the three sections.
+    var byState = { active: [], completed: [], dead: [] };
+    runs.forEach(function (g) {
+      var s = runState(g);
+      (byState[s] || byState.dead).push(g);
+    });
 
-    // Order active: runs with agents first (the live cockpit), then discovered-but-empty ones.
-    var withAgents = activeShown.filter(function (g) { return g && Array.isArray(g.rows) && g.rows.length; });
-    var withoutAgents = activeShown.filter(function (g) { return !(g && Array.isArray(g.rows) && g.rows.length); });
-    var orderedActive = withAgents.concat(withoutAgents);
-
-    // The status Legend chip rides the very top of the scene (default collapsed), then the age-filter
-    // control whenever there's anything to filter.
+    // The status Legend chip rides the very top of the scene (default collapsed), then the per-run
+    // header counter (always present once any run is discovered).
     root.appendChild(buildLegend());
-    if (groups.length) root.appendChild(buildAgeFilter());
+    if (runs.length) root.appendChild(buildHeaderCounter(byState));
 
-    if (!withAgents.length) {
-      // No live cockpit content. Show the calm empty state (noting if a filter is hiding runs), then
-      // list any discovered-but-empty active runs quietly, then the archive (still reachable).
-      root.appendChild(emptyState(active.length > 0 || stale.length > 0));
-      withoutAgents.forEach(function (g) { root.appendChild(buildRunSection(g, confers)); });
-    } else {
-      orderedActive.forEach(function (g) { root.appendChild(buildRunSection(g, confers)); });
+    // Calm empty state when the machine is idle (no runs discovered at all).
+    if (!runs.length) {
+      root.appendChild(emptyState());
+      return root;
     }
 
-    // The Archive section — only when there ARE stale runs (after the age filter). A filter that
-    // hides all stale runs simply omits the section; an unfiltered machine with dead runs shows it.
-    if (staleShown.length) root.appendChild(buildArchiveSection(staleShown));
+    // The three lifecycle sections, in order. Active expanded (live cockpit); Completed + Dead
+    // collapsed with a "Clear all …" batch-cleanup button on their headers.
+    root.appendChild(buildStateSection({
+      key: "active", title: STR.secActiveTitle, hint: STR.secActiveHint, empty: STR.secActiveEmpty,
+      clearAll: false,
+    }, byState.active, confers));
+
+    root.appendChild(buildStateSection({
+      key: "completed", title: STR.secCompletedTitle, hint: STR.secCompletedHint, empty: STR.secCompletedEmpty,
+      clearAll: true, clearAllRest: STR.clearAllCompleted, clearAllTitle: STR.clearAllCompletedTitle,
+    }, byState.completed, confers));
+
+    root.appendChild(buildStateSection({
+      key: "dead", title: STR.secDeadTitle, hint: STR.secDeadHint, empty: STR.secDeadEmpty,
+      clearAll: true, clearAllRest: STR.clearAllDead, clearAllTitle: STR.clearAllDeadTitle,
+    }, byState.dead, confers));
+
     return root;
   }
 
@@ -1607,17 +1622,6 @@
       ".dash .cnt-bad[data-zero='0'] .cnt-dot{animation:pulse-cnt 1.5s infinite}" +
       ".dash .cnt-bad .cnt-n{color:var(--bad)}" +
       "@keyframes pulse-cnt{0%,100%{box-shadow:0 0 9px var(--glow-bad),0 0 0 3px rgba(240,109,109,.16)}50%{box-shadow:0 0 13px var(--glow-bad),0 0 0 6px rgba(240,109,109,.04)}}" +
-      // context-pressure gauge (run aggregate) ------------------------------------------------------
-      ".dash .run-pressure{display:inline-flex;align-items:center;gap:8px;padding:5px 11px;border-radius:var(--r-pill);" +
-        "background:var(--glass-3);border:1px solid var(--glass-edge);box-shadow:var(--inner-hi)}" +
-      ".dash .rp-k{font-family:var(--font-mono);font-size:9px;text-transform:uppercase;letter-spacing:.7px;color:var(--faint)}" +
-      ".dash .rp-meter{width:54px;height:5px;border-radius:999px;background:rgba(0,0,0,.45);overflow:hidden;box-shadow:inset 0 0 0 1px var(--glass-edge)}" +
-      ".dash .rp-fill{display:block;height:100%;border-radius:999px;background:var(--ok);transition:width .5s var(--ease)}" +
-      ".dash .run-pressure[data-sev='warn'] .rp-fill{background:var(--warn)}" +
-      ".dash .run-pressure[data-sev='crit'] .rp-fill{background:linear-gradient(90deg,var(--warn),var(--traktor))}" +
-      ".dash .rp-n{font-size:11.5px;font-weight:500;font-variant-numeric:tabular-nums;color:var(--dim)}" +
-      ".dash .run-pressure[data-sev='warn'] .rp-n{color:var(--warn)}" +
-      ".dash .run-pressure[data-sev='crit'] .rp-n{color:var(--traktor)}" +
       // per-run COLLAPSE toggle (a real button) + the collapsible run body ---------------------------
       ".dash .run-collapse{flex:0 0 auto;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;" +
         "border-radius:8px;border:1px solid var(--glass-edge);background:var(--glass-2);color:var(--dim);cursor:pointer;" +
@@ -1696,49 +1700,65 @@
       ".dash .ctx-none{font-size:11px;font-family:var(--font-mono)}" +
       ".dash .baton.sent{animation:none!important;filter:none;opacity:.85;cursor:default;" +
         "background:rgba(90,209,154,.16);border-color:rgba(90,209,154,.5);color:var(--ok)}" +
-      // FAZA-3 · age filter (segmented control) -----------------------------------------------------
-      ".dash .age-filter{display:inline-flex;align-items:center;gap:7px;align-self:flex-end;padding:5px 9px;" +
-        "border-radius:var(--r-pill);background:var(--glass-3);border:1px solid var(--glass-edge);box-shadow:var(--inner-hi)}" +
-      ".dash .af-k{font-family:var(--font-mono);font-size:9px;text-transform:uppercase;letter-spacing:.7px;color:var(--faint);margin-right:1px}" +
-      ".dash .af-opt{font-family:var(--font-ui);font-size:11.5px;color:var(--dim);background:transparent;border:1px solid transparent;" +
-        "border-radius:999px;padding:3px 10px;cursor:pointer;transition:color .16s var(--ease),background .16s var(--ease),border-color .16s var(--ease)}" +
-      ".dash .af-opt:hover{color:var(--ink);background:rgba(255,255,255,.05)}" +
-      ".dash .af-opt.on{color:var(--ink);background:var(--glass-2);border-color:var(--glass-edge);box-shadow:0 0 10px -2px var(--glow-peasant)}" +
-      // FAZA-3 · archive section --------------------------------------------------------------------
-      ".dash .archive{padding:0;overflow:hidden;border-color:rgba(255,255,255,.07);" +
-        "background:linear-gradient(180deg,rgba(255,255,255,.012),rgba(0,0,0,.10))}" +
-      ".dash .arch-head{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 18px}" +
-      ".dash .arch-toggle{display:inline-flex;align-items:center;gap:9px;background:transparent;border:0;cursor:pointer;" +
+      // m-v5-2 · per-run STATE badge (active ● / completed ✓ / dead ✕) ------------------------------
+      ".dash .state-badge{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:var(--r-pill);" +
+        "font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;border:1px solid transparent;flex:0 0 auto}" +
+      ".dash .state-badge .sb-glyph{font-size:9px;line-height:1}" +
+      ".dash .state-active{color:var(--ok);background:rgba(90,209,154,.12);border-color:rgba(90,209,154,.4)}" +
+      ".dash .state-active .sb-glyph{filter:drop-shadow(0 0 5px var(--glow-ok))}" +
+      ".dash .state-completed{color:var(--peasant);background:rgba(95,176,230,.12);border-color:rgba(95,176,230,.4)}" +
+      ".dash .state-dead{color:var(--faint);background:rgba(255,255,255,.04);border-color:var(--glass-edge)}" +
+      // per-run 🗑 clear button (lives in the run header instruments; reuses the .arch-del look) ------
+      ".dash .run-del{font-size:10.5px;padding:5px 10px}" +
+      // m-v5-2 · run-lifecycle STATE SECTIONS (Active / Completed / Dead) ----------------------------
+      ".dash .state-section{padding:0;overflow:hidden;border-color:rgba(255,255,255,.07);" +
+        "background:linear-gradient(180deg,rgba(255,255,255,.012),rgba(0,0,0,.06))}" +
+      ".dash .sec-head{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 18px}" +
+      ".dash .sec-toggle{display:inline-flex;align-items:center;gap:9px;background:transparent;border:0;cursor:pointer;" +
         "color:var(--dim);font-family:var(--font-ui);font-size:13.5px;padding:4px 2px;flex:1 1 auto;min-width:0;text-align:left}" +
-      ".dash .arch-toggle:hover{color:var(--ink)}" +
-      ".dash .arch-caret{font-size:10px;color:var(--faint);width:11px;flex:0 0 auto;transition:transform .18s var(--ease)}" +
-      ".dash .arch-title{font-weight:600;letter-spacing:-.1px}" +
-      ".dash .arch-count{font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums}" +
-      ".dash .arch-hint{font-size:11px}" +
-      ".dash .arch-actions{flex:0 0 auto}" +
-      ".dash .arch-clear{font-size:11.5px;padding:6px 12px;animation:none!important;" +
+      ".dash .sec-toggle:hover{color:var(--ink)}" +
+      ".dash .sec-caret{font-size:10px;color:var(--faint);width:11px;flex:0 0 auto;transition:transform .18s var(--ease)}" +
+      ".dash .sec-title{font-weight:600;letter-spacing:-.1px}" +
+      ".dash .sec-title.sec-active{color:var(--ok)}" +
+      ".dash .sec-title.sec-completed{color:var(--peasant)}" +
+      ".dash .sec-title.sec-dead{color:var(--dim)}" +
+      ".dash .sec-count{font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums}" +
+      ".dash .sec-hint{font-size:11px}" +
+      ".dash .sec-actions{flex:0 0 auto}" +
+      ".dash .sec-body{display:flex;flex-direction:column;gap:14px;padding:4px 16px 16px;border-top:1px solid var(--glass-edge)}" +
+      ".dash .sec-empty{margin:6px 4px;font-size:12.5px}" +
+      // the dead section dims its run cards a touch so the eye reads it as the parking lane.
+      ".dash .sec-dead .sec-body .run{opacity:.72;transition:opacity .16s var(--ease)}" +
+      ".dash .sec-dead .sec-body .run:hover{opacity:1}" +
+      // clear-all + per-run 🗑 (two-click confirm) — shared armed/sent styling -----------------------
+      ".dash .sec-clear{font-size:11.5px;padding:6px 12px;animation:none!important;" +
         "background:var(--glass-2);border-color:var(--glass-edge);color:var(--dim)}" +
-      ".dash .arch-clear:hover{color:var(--ink);border-color:rgba(244,162,89,.4)}" +
-      ".dash .arch-clear.armed,.dash .arch-del.armed{color:var(--traktor);border-color:var(--traktor);" +
-        "background:rgba(244,162,89,.12);box-shadow:0 0 12px -2px var(--glow-traktor)}" +
-      ".dash .arch-clear.sent,.dash .arch-del.sent{animation:none!important;filter:none;cursor:default;opacity:.9;" +
-        "background:rgba(90,209,154,.16);border-color:rgba(90,209,154,.5);color:var(--ok)}" +
-      ".dash .arch-body{display:flex;flex-direction:column;border-top:1px solid var(--glass-edge)}" +
-      ".dash .arch-run{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 18px;opacity:.62;" +
-        "border-top:1px solid rgba(255,255,255,.04);transition:opacity .16s var(--ease),background .16s var(--ease)}" +
-      ".dash .arch-run:first-child{border-top:0}" +
-      ".dash .arch-run:hover{opacity:.95;background:rgba(255,255,255,.02)}" +
-      ".dash .arch-run-main{display:inline-flex;align-items:center;gap:9px;min-width:0}" +
-      ".dash .arch-repo{font-weight:500;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
-      ".dash .arch-identity{display:inline-flex;align-items:center;gap:8px;min-width:0;overflow:hidden}" +
-      ".dash .arch-branch,.dash .arch-wt{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:30ch}" +
-      ".dash .arch-branch{color:var(--dim)}" +
-      ".dash .arch-tally{font-size:10.5px}" +
-      ".dash .arch-run-side{display:inline-flex;align-items:center;gap:12px;flex:0 0 auto}" +
-      ".dash .arch-age{font-size:10.5px;color:var(--faint)}" +
+      ".dash .sec-clear:hover{color:var(--ink);border-color:rgba(244,162,89,.4)}" +
       ".dash .arch-del{font-size:10.5px;padding:4px 9px;animation:none!important;" +
         "background:var(--glass-2);border-color:var(--glass-edge);color:var(--dim)}" +
       ".dash .arch-del:hover{color:var(--ink);border-color:rgba(244,162,89,.4)}" +
+      ".dash .sec-clear.armed,.dash .arch-del.armed{color:var(--traktor);border-color:var(--traktor);" +
+        "background:rgba(244,162,89,.12);box-shadow:0 0 12px -2px var(--glow-traktor)}" +
+      ".dash .sec-clear.sent,.dash .arch-del.sent{animation:none!important;filter:none;cursor:default;opacity:.9;" +
+        "background:rgba(90,209,154,.16);border-color:rgba(90,209,154,.5);color:var(--ok)}" +
+      // m-v5-2 · per-run header COUNTER (N RUNS · ● A · ✓ C · ✕ D) -----------------------------------
+      ".dash .header-counter{display:inline-flex;align-items:center;gap:11px;align-self:flex-start;padding:6px 13px;" +
+        "border-radius:var(--r-pill);background:var(--glass-3);border:1px solid var(--glass-edge);box-shadow:var(--inner-hi)}" +
+      ".dash .hc-runs{font-size:11px;font-weight:600;letter-spacing:.4px;color:var(--ink);font-variant-numeric:tabular-nums}" +
+      ".dash .hc-sep{color:var(--faint);opacity:.6}" +
+      ".dash .hc-chip{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;transition:opacity .25s var(--ease)}" +
+      ".dash .hc-chip[data-zero='1']{opacity:.4}" +
+      ".dash .hc-glyph{font-size:10px;line-height:1}" +
+      ".dash .hc-n{font-weight:600;font-variant-numeric:tabular-nums}" +
+      ".dash .hc-label{font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--faint)}" +
+      ".dash .hc-active .hc-glyph,.dash .hc-active .hc-n{color:var(--ok)}" +
+      ".dash .hc-completed .hc-glyph,.dash .hc-completed .hc-n{color:var(--peasant)}" +
+      ".dash .hc-dead .hc-glyph,.dash .hc-dead .hc-n{color:var(--bad)}" +
+      // per-run status counters: the 'done/merged' band reuses peasant-blue (distinct from live green)
+      ".dash .cnt-merged .cnt-dot{background:var(--peasant);box-shadow:0 0 9px var(--glow-peasant),0 0 0 3px rgba(95,176,230,.14)}" +
+      ".dash .cnt-merged .cnt-n{color:var(--peasant)}" +
+      // lazy per-run detail loading / error note ----------------------------------------------------
+      ".dash .run-detail-note{margin:0;padding:14px 20px;font-size:12px;font-family:var(--font-mono)}" +
       // status LEGEND (collapsible) -----------------------------------------------------------------
       ".dash .legend{padding:0;overflow:hidden;align-self:flex-start;border-color:rgba(255,255,255,.07);" +
         "background:linear-gradient(180deg,rgba(255,255,255,.014),rgba(0,0,0,.08))}" +
@@ -1749,6 +1769,11 @@
       ".dash .lg-caret{font-size:10px;color:var(--faint);width:11px;flex:0 0 auto;transition:transform .18s var(--ease)}" +
       ".dash .lg-title{font-weight:600;letter-spacing:-.1px}" +
       ".dash .lg-body{display:flex;flex-direction:column;gap:12px;padding:4px 16px 15px;border-top:1px solid var(--glass-edge)}" +
+      // run-state definitions (Active/Completed/Dead) — the badges + a one-line meaning each.
+      ".dash .lg-states{display:flex;flex-wrap:wrap;align-items:center;gap:9px 18px}" +
+      ".dash .lg-states-lead{font-family:var(--font-mono);font-size:9.5px;text-transform:uppercase;letter-spacing:.7px}" +
+      ".dash .lg-state{display:inline-flex;align-items:center;gap:7px;font-size:12px}" +
+      ".dash .lg-state-desc{font-size:11.5px}" +
       ".dash .lg-bands{display:flex;flex-wrap:wrap;gap:10px 22px}" +
       ".dash .lg-band{display:inline-flex;align-items:center;gap:8px;font-size:12px}" +
       ".dash .lg-band-name{font-weight:600;letter-spacing:-.1px}" +
@@ -1849,17 +1874,39 @@
   // view and shows a small inline notice rather than blanking the tab.
   // ----------------------------------------------------------------------------------------------
   var rootEl = null;     // my mount root (set by mount())
-  var lastLedger = null; // last good snapshot (kept on transient fetch failure)
+  // m-v5-2 LAZY MODEL. `lastRuns` is the FAST /api/runs light list (one header/run, NO agent rows) —
+  // the primary snapshot the cockpit renders headers + section counts from, INSTANTLY, on every beat.
+  // `runDetailCache` holds ONE run's full rows (/api/ledger/run?key=) fetched LAZILY when that run is
+  // expanded, cached per run KEY (collapsing keeps the cache). `lastLedger` is now a DERIVED view —
+  // synthesized from the detail cache — so the drawer / sparkline / beat-resolution code that reads
+  // `lastLedger` keeps working unchanged (it only ever needs the EXPANDED runs' rows).
+  var lastRuns = null;   // last good /api/runs light list (kept on transient fetch failure)
+  var runDetailCache = Object.create(null); // runKey -> { detail, at, loading, ok }
+  var lastLedger = null; // DERIVED: [{key, repo, rows[], …}] for runs whose detail is cached (rebuilt each render)
   var lastConfers = [];
   var refreshTimer = null;
   var inFlight = false;
   var refreshPending = false; // a beat arrived during an in-flight fetch → run one catch-up on settle
 
+  // Rebuild the DERIVED `lastLedger` from the per-run detail cache: each EXPANDED-and-loaded run's
+  // full detail (with rows[]) becomes one ledger group. The drawer / sparkline / beat-resolution code
+  // reads this — and it only ever needs the rows of runs the operator has actually opened. Runs whose
+  // detail isn't cached simply aren't in the derived ledger (their agents aren't on screen anyway).
+  function rebuildDerivedLedger() {
+    var groups = [];
+    Object.keys(runDetailCache).forEach(function (k) {
+      var ent = runDetailCache[k];
+      if (ent && ent.detail && Array.isArray(ent.detail.rows)) groups.push(ent.detail);
+    });
+    lastLedger = groups;
+  }
+
   function render() {
     if (!rootEl) return;
+    rebuildDerivedLedger();   // keep the derived ledger (drawer/sparkline source) in sync with the cache
     clear(rootEl);
     try {
-      rootEl.appendChild(buildScene(lastLedger || [], lastConfers || []));
+      rootEl.appendChild(buildScene(lastRuns || [], lastConfers || []));
       reapplyAcks(rootEl);      // <- ack survives every rebuild
       refreshDrawerIfOpen();    // <- the open drawer re-targets to the fresh snapshot (it lives in body, not rootEl)
     } catch (e) {
@@ -1868,26 +1915,58 @@
     }
   }
 
+  // FAST path: fetch the light /api/runs list + confers. NO agent rows up front (that's the perf win).
+  // Headers + section counts render instantly; a run's agents load only when it's expanded (fetchRunDetail).
   function refresh() {
     if (inFlight) { refreshPending = true; return; } // remember the beat we can't serve right now
     inFlight = true;
     refreshPending = false;
-    // Fetch ledger + confers together; tolerate either failing independently.
     Promise.all([
-      panel.fetchJSON("/api/ledger").catch(function (e) {
-        if (window.console) console.warn("[dashboard] /api/ledger failed:", e && e.message || e);
-        return lastLedger; // keep last good
+      panel.fetchJSON("/api/runs").catch(function (e) {
+        if (window.console) console.warn("[dashboard] /api/runs failed:", e && e.message || e);
+        return lastRuns; // keep last good
       }),
       panel.fetchJSON("/api/confer/list").catch(function () { return lastConfers; }),
     ]).then(function (out) {
       inFlight = false;
-      if (Array.isArray(out[0])) lastLedger = out[0];
+      if (Array.isArray(out[0])) lastRuns = out[0];
       if (Array.isArray(out[1])) lastConfers = out[1];
+      // Refresh the detail of any run that is BOTH expanded AND already loaded, so its agent table
+      // stays live across beats. Un-expanded runs are never fetched (the whole point of lazy loading).
+      Object.keys(runDetailCache).forEach(function (k) {
+        var ent = runDetailCache[k];
+        if (ent && ent.ok && !ent.loading && !runCollapsed(k)) fetchRunDetail(k, true);
+      });
       render();
       if (refreshPending) { refreshPending = false; scheduleRefresh(); } // catch up the dropped beat
     }, function () {
       inFlight = false;
       if (refreshPending) { refreshPending = false; scheduleRefresh(); } // catch up even after a hard failure
+    });
+  }
+
+  // LAZY per-run detail fetch (/api/ledger/run?key=) — ONE ledger-table spawn, only when a run is
+  // expanded. Cached per run KEY; `force` re-fetches an already-loaded run (used by the live refresh
+  // for currently-open runs). On land it rebuilds the derived ledger + re-renders so the table appears.
+  function fetchRunDetail(runKey, force) {
+    if (runKey == null) return;
+    var ent = runDetailCache[runKey];
+    if (ent && ent.loading) return;                 // a fetch is already in flight
+    if (ent && ent.ok && !force) return;            // cached + not forced → reuse
+    ent = runDetailCache[runKey] = {
+      detail: ent && ent.detail ? ent.detail : null, // keep last-good rows visible during a re-fetch
+      at: ent ? ent.at : 0, loading: true, ok: ent ? ent.ok : false,
+    };
+    var qs = "/api/ledger/run?key=" + encodeURIComponent(runKey);
+    panel.fetchJSON(qs).then(function (out) {
+      ent.loading = false; ent.at = Date.now(); ent.ok = true;
+      ent.detail = (out && Array.isArray(out.rows)) ? out : { key: runKey, rows: [] };
+      render();
+    }, function (err) {
+      ent.loading = false; ent.at = Date.now();
+      if (!ent.detail) ent.ok = false; // keep last-good rows (ent.ok stays true) if a re-fetch failed
+      if (window.console) console.warn("[dashboard] /api/ledger/run failed for " + runKey + ":", err && err.message || err);
+      render();
     });
   }
 
