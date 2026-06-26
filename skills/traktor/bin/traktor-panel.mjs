@@ -196,12 +196,44 @@ function gitOut(dir, args) {
   return null;
 }
 
-// Build a run record from a discovered `.ledger/` path. worktree = its parent dir; repo + branch via
-// git (best-effort, with sane fallbacks); key = hash of the absolute worktree path.
+// The PROJECT (repo) a worktree belongs to — the canonical name the UI shows, distinct from the
+// branch/worktree. For a linked worktree, `git rev-parse --show-toplevel` returns the WORKTREE path
+// (e.g. .../finalize-payments-process), NOT the project — so we must look past it. Order:
+//   1) the remote URL basename (familyhub, hooper-api, ejajowanie) — the true project name;
+//   2) the git-common-dir's parent basename (the main repo's dir, e.g. .../familyhub/.git → familyhub);
+//   3) the path segment before a `*-worktrees/` or `worktrees/` ancestor;
+//   4) the worktree basename (last resort).
+function projectName(worktree) {
+  if (!worktree) return null;
+  // 1) remote URL basename
+  const remote = resolveRemoteName(worktree);
+  const url = remote && gitOut(worktree, ["remote", "get-url", remote]);
+  if (url) {
+    const m = url.replace(/\.git$/, "").match(/([^/:]+?)\/?$/);
+    if (m && m[1]) return m[1];
+  }
+  // 2) git-common-dir → the main repo's .git lives in the project dir
+  const common = gitOut(worktree, ["rev-parse", "--git-common-dir"]);
+  if (common) {
+    // common is e.g. /Users/m/projects/familyhub/.git → project dir is its parent
+    const abs = path.isAbsolute(common) ? common : path.resolve(worktree, common);
+    const projDir = path.basename(path.dirname(abs.replace(/\/\.git\/?$/, "/.git")));
+    if (projDir && projDir !== ".git") return projDir;
+  }
+  // 3) path segment before a worktrees/ ancestor (…/familyhub/<wt>, …/familyhub/<wt>-worktrees/_ledger)
+  const seg = worktree.match(/\/([^/]+)\/[^/]+-worktrees\/[^/]+\/?$/) || worktree.match(/\/([^/]+)\/[^/]+\/?$/);
+  if (seg && seg[1] && seg[1] !== "worktrees") return seg[1];
+  // 4) last resort
+  return path.basename(worktree) || null;
+}
+
+// Build a run record from a discovered `.ledger/` path. worktree = its parent dir; project (the repo
+// name) + branch via git (best-effort, sane fallbacks); key = hash of the absolute worktree path.
 function ledgerRunRecord(ledgerPath) {
   const worktree = path.dirname(ledgerPath);
   const toplevel = gitOut(worktree, ["rev-parse", "--show-toplevel"]);
-  const repo = path.basename(toplevel || worktree) || "run";
+  const project = projectName(worktree); // the real repo/project name (familyhub, hooper-api, …)
+  const repo = path.basename(toplevel || worktree) || "run"; // worktree-ish slug, kept for back-compat keys
   let branch = gitOut(worktree, ["rev-parse", "--abbrev-ref", "HEAD"]);
   if (branch === "HEAD" || !branch) branch = null; // detached / non-repo → no usable branch name
   const run_json = path.join(ledgerPath, "run.json");
@@ -209,6 +241,7 @@ function ledgerRunRecord(ledgerPath) {
   try { if (fs.existsSync(run_json)) run_json_path = run_json; } catch { /* unreadable */ }
   return {
     key: runKey(worktree),
+    project,
     repo,
     branch,
     worktree,
@@ -602,6 +635,7 @@ function apiLedger(res) {
     const summary = runStaleSummary(rows, thresholds);
     out.push({
       key: run.key,
+      project: run.project || run.repo, // the real repo/project name (familyhub, hooper-api, …); beats-only → slug
       repo: run.repo,
       branch: run.branch,
       worktree: run.worktree,
