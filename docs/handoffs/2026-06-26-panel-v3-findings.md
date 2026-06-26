@@ -1,6 +1,25 @@
-# Handoff — Traktor Control Panel: v1+v2 DONE, v3 findings captured (account switch)
+# Handoff — Traktor Control Panel: v1+v2+v3 DONE (account switch handled)
 
-## STATUS: v1 + v2 built, committed on `main` (`/Users/m/projects/traktor`), NOT pushed. Panel live on http://127.0.0.1:4317 (pid may die on account switch — restart command below). User reviewed the live panel and raised 4 findings → captured as RFC `docs/rfcs/2026-06-26-traktor-panel-v3.md`. NEXT SESSION: read that RFC, then build v3 (or push v1+v2 first if the user wants).
+## STATUS: v1 + v2 + v3 ALL built & verified, committed on `main` (`/Users/m/projects/traktor`), NOT pushed. Panel live on http://127.0.0.1:4317 (restart command below). The user's 4 live-review findings (RFC `docs/rfcs/2026-06-26-traktor-panel-v3.md`) are ALL FIXED. NEXT: push v1+v2+v3 to `gh` + PR only on explicit user go-ahead; optional stretch = v3b panel-executor (RFC m-v3-5).
+
+## v3 — DONE (the 4 findings, all verified end-to-end)
+- **F1 ✓** header RUNS/LIVE/WARN/DEAD now populated from /api/ledger (were dead placeholders). [app.js]
+- **F2 ✓** messaging/compact no longer 400. Root cause was deeper than the base branch: ledger-write
+  needs a `_ledger` worktree this Auto-in-session run lacks. Fix = `sendThread()`: delegates to
+  ledger-write when a real `_ledger` worktree exists (full behaviour preserved), else writes the
+  thread file DIRECTLY into `.ledger/threads/` in ledger-write's exact format. "Wyślij" works now,
+  any run layout. [traktor-panel.mjs]
+- **F3 ✓** plan approval → execution contract (v3a). New `POST /api/plan/approve` writes a durable
+  `.ledger/planning/approvals/<ts>-plan.json` marker (attention: PLAN-APPROVED-EXECUTE) + a Ledger
+  thread to traktor; /api/plan returns the latest approval (persists across reloads). UI: a distinct
+  "Zatwierdź plan i wykonaj" primary button (confirm + note) in the plan-review gate. The panel
+  SIGNALS; a live Traktor reads approvals/ + inbox on boot and executes (panel doesn't spawn agents
+  — that's the v3b stretch). [traktor-panel.mjs + comments.js]
+- **F4 ✓** confer honest empty states (no-confers / open-0-turns) that teach `/traktor-confer`;
+  PWNED test fixture removed. The confer tab is a viewer — "No turns yet" meant no real cross-model
+  discussion had run, not a bug. [confer.js + traktor-panel.mjs]
+
+## ORIGINAL findings (kept for reference; all now resolved above)
 
 ## Why this handoff exists
 The user is switching to a second account mid-review. This file + the RFC are the durable resume
