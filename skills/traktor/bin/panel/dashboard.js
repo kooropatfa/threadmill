@@ -2,9 +2,14 @@
 // dashboard.js — the Traktor Control Panel DASHBOARD tab (milestone m4 · v2 "Command Center"). THE HEART.
 //
 // This is the mission-control COCKPIT the operator stares at. I render every Traktor run discovered on
-// this machine as a frosted "command card" (.panel.run): a header with the repo, a live counter
-// cluster (live/lagging/stale glowing dots + mono numerals) and the run's aggregate CONTEXT PRESSURE,
-// and beneath it a dense, glowing grid of its agents.
+// this machine as a frosted "command card" (.panel.run): a header whose STAR is the PROJECT (the real
+// repo name — familyhub/hooper-api/ejajowanie — prominent + peasant-blue, distinct from the branch,
+// the worktree and the agent count), a sub-line carrying the ⎇ branch chip + a small dim worktree
+// basename (once) + "· N agents" + the live/lagging/stale glowing-dot counters, the run's aggregate
+// CONTEXT PRESSURE gauge and a per-run COLLAPSE toggle, and beneath it (when expanded) a dense, glowing
+// grid of its agents. Collapsing a run hides only the grid; the header (project + branch + status dots
+// + counters) stays. Default: active runs EXPANDED, archived/beats-only runs COLLAPSED; the choice is
+// in-memory (keyed by the run KEY) and SURVIVES the SSE re-render, like ack-survival.
 //
 // Per agent: a glowing status dot (GREEN→live / YELLOW→lagging / RED→stale, NON-RED warn pulse), id,
 // milestone, task, current step, which confer it sits in (if any), PR, ETA, clock ages, blocked-on,
@@ -86,6 +91,15 @@
   var archiveOpen = false;      // in-memory: is the Archive section expanded? (default collapsed)
   var legendOpen = false;       // in-memory: is the status Legend expanded? (default collapsed)
 
+  // Per-run COLLAPSE state (m4 header upgrade). `collapsedRuns` holds the run KEYs (g.key) whose agent
+  // table is hidden — header-only. Held in module scope so it SURVIVES the SSE re-render storm (the
+  // scene is rebuilt every beat, but this Set is not): every rebuild re-reads it, mirroring ack-
+  // survival. `collapseSeeded` tracks which run keys we've already applied the DEFAULT to (active →
+  // EXPANDED, archived/beats-only → COLLAPSED), so a one-time default never fights the operator's later
+  // manual toggle on the same run.
+  var collapsedRuns = Object.create(null); // runKey -> true when that run's table is collapsed
+  var collapseSeeded = Object.create(null); // runKey -> true once the default was applied
+
   // ----------------------------------------------------------------------------------------------
   // STR — the single source of truth for EVERY user-facing string in this dashboard (labels, titles,
   // aria-labels, placeholders, button text, status text, toasts, confirms, table headers, the legend
@@ -118,11 +132,20 @@
     runAgentSingular: " agent",
     runAgentPlural: " agents",
     runPressureTitle: "peak context_fill in this run",
+    // the PROJECT is the run's primary identity (familyhub / hooper-api / ejajowanie — the real repo),
+    // shown prominent + peasant-blue, distinct from the branch/worktree and the agent count.
+    runProjectTitle: "project (repo)",
     // run identity sub-line (branch · worktree) — labels each card by its REAL identity, so two runs
     // of one repo on different branches/worktrees read as distinct. Degrades when fields are null.
     runBranchTitle: "git branch",
+    runWorktreeKey: "wt",
     runWorktreeTitle: function (wt) { return "worktree: " + wt; },
     runBeatsOnlyTip: "legacy beats-only run — no .ledger/ on disk (no branch/worktree)",
+    // per-run collapse toggle
+    runCollapseTitle: "collapse this run (hide its agents)",
+    runExpandTitle: "expand this run (show its agents)",
+    runCollapseAria: function (project) { return "collapse run " + project; },
+    runExpandAria: function (project) { return "expand run " + project; },
     ctxNone: "— no metrics",
     ctxNoneTitle: "no beacon.metrics yet (m8)",
 
@@ -773,15 +796,31 @@
     return i >= 0 ? s.slice(i + 1) : s;
   }
 
+  // Apply the per-run collapse DEFAULT exactly once per run key: active runs start EXPANDED, archived /
+  // beats-only runs start COLLAPSED. After this one-time seed the operator's manual toggle owns the
+  // state (we never re-seed a key we've already seen), and `collapsedRuns` itself is module-scoped so
+  // it survives every SSE rebuild. Returns the run's current collapsed boolean.
+  function runCollapsed(runKey, active) {
+    if (!collapseSeeded[runKey]) {
+      collapseSeeded[runKey] = true;
+      if (!active) collapsedRuns[runKey] = true; // archived/beats-only default collapsed; active stays expanded
+    }
+    return !!collapsedRuns[runKey];
+  }
+
   function buildRunSection(group, confers) {
     var repo = group.repo || "—";
     var runKey = group.key || repo; // m1's stable sha256-of-worktree key; degrade to repo if absent
+    // PROJECT is the run's primary identity (the real repo: familyhub/hooper-api/ejajowanie), distinct
+    // from branch + worktree. Degrade gracefully when null (beats-only/legacy) → fall back to the slug.
+    var project = group.project || repo;
     var branch = group.branch || null;
     var worktree = group.worktree || null;
     var wtBase = worktreeBase(worktree);
     var beatsOnly = group.origin === "beats-only";
     var run = group.run || {};
     var rows = Array.isArray(group.rows) ? group.rows : [];
+    var active = isActiveRun(group);
 
     // Sort agents: RED (stale/attention) first, then YELLOW, then GREEN; stable-ish by id within.
     var bandOrder = { RED: 0, YELLOW: 1, GREEN: 2 };
@@ -807,37 +846,65 @@
       ]);
     }
 
-    // The run-identity sub-line: branch (a pill) + the worktree basename (mono), so two runs of one
-    // repo on different branches/worktrees read as DISTINCT. A beats-only/legacy run (null branch +
-    // null worktree) degrades to the repo basename alone — we fall back to run.header/beats_dir as the
-    // sub-line then, preserving m2's behaviour for those rows.
-    var idBits = [];
-    if (branch) idBits.push(el("span", { class: "run-branch", title: STR.runBranchTitle }, [
+    // The run-identity SUB-LINE bits: the branch as a chip (⎇), the worktree basename small+dim+ONCE
+    // (prefixed "wt:"), then "· N agents". So two runs of one repo on different branches/worktrees read
+    // as DISTINCT, and the worktree is no longer duplicated/redundant. A beats-only/legacy run (null
+    // branch + null worktree) degrades: no chips, and we keep run.header/beats_dir as a faint hint.
+    var subBits = [];
+    if (branch) subBits.push(el("span", { class: "run-branch", title: STR.runBranchTitle }, [
       el("span", { class: "rb-glyph mono", "aria-hidden": "true", text: "⎇" }),
       el("span", { class: "rb-name mono", text: branch }),
     ]));
-    if (wtBase) idBits.push(el("span", { class: "run-worktree mono", title: STR.runWorktreeTitle(worktree), text: wtBase }));
-    var subLine = idBits.length
-      ? el("div", { class: "run-sub run-identity" }, idBits)
-      : (beatsOnly
-          ? el("div", { class: "run-sub faint mono", title: STR.runBeatsOnlyTip, text: (run.header || run.beats_dir || repo) })
-          : (run.header || run.beats_dir
-              ? el("div", { class: "run-sub faint mono", title: run.header || run.beats_dir, text: (run.header || run.beats_dir || "") })
-              : null));
+    if (wtBase) subBits.push(el("span", { class: "run-worktree mono", title: STR.runWorktreeTitle(worktree) }, [
+      el("span", { class: "wt-k", text: STR.runWorktreeKey + ":" }),
+      el("span", { class: "wt-name", text: wtBase }),
+    ]));
+    // worktree-less legacy/beats-only run with no chips → a faint header/beats_dir hint, so the card
+    // still carries SOME identity (preserving m2's behaviour) without ever leaving the sub-line blank.
+    if (!subBits.length && (beatsOnly || run.header || run.beats_dir)) {
+      var hint = run.header || run.beats_dir || repo;
+      subBits.push(el("span", {
+        class: "run-legacy-hint faint mono", title: beatsOnly ? STR.runBeatsOnlyTip : hint, text: hint,
+      }));
+    }
+    // "· N agents" rides the sub-line, kept visually quiet so it never competes with the project.
+    subBits.push(el("span", { class: "run-agents mono" }, [
+      el("span", { class: "ag-sep", "aria-hidden": "true", text: "·" }),
+      el("span", { text: rows.length + (rows.length === 1 ? STR.runAgentSingular : STR.runAgentPlural) }),
+    ]));
+    // The status-dot counters live on the sub-line too, so a COLLAPSED run still shows live/warn/dead.
+    subBits.push(el("div", { class: "run-counts" }, [
+      cnt("cnt-ok", counts.GREEN, "live"),
+      cnt("cnt-warn", counts.YELLOW, "lagging"),
+      cnt("cnt-bad", counts.RED, "stale"),
+    ]));
+
+    // The COLLAPSE toggle — a real button on the right of the title line. Collapsed = header only;
+    // expanded = the full table. Default seeded by run state (active expanded, archived collapsed);
+    // after that the operator owns it, and the choice survives the SSE rebuild (module-scoped Set).
+    var collapsed = runCollapsed(runKey, active);
+    var toggle = el("button", {
+      class: "run-collapse", type: "button",
+      "aria-expanded": collapsed ? "false" : "true",
+      title: collapsed ? STR.runExpandTitle : STR.runCollapseTitle,
+      "aria-label": (collapsed ? STR.runExpandAria : STR.runCollapseAria)(project),
+    }, [el("span", { class: "rc-caret", "aria-hidden": "true", text: collapsed ? "▸" : "▾" })]);
+    toggle.addEventListener("click", function (e) {
+      // The toggle sits in the run header (NOT a row) — but stopPropagation anyway so it can never
+      // bubble into a row drill-in or any future header handler.
+      e.stopPropagation();
+      if (collapsedRuns[runKey]) delete collapsedRuns[runKey]; else collapsedRuns[runKey] = true;
+      render(); // re-render from cache; the module-scoped Set keeps the choice across this rebuild
+    });
 
     var header = el("div", { class: "run-head" }, [
       el("div", { class: "run-title" }, [
         el("span", { class: "tag t", text: "run" }),
-        el("b", { class: "run-repo", text: repo }),
-        el("span", { class: "run-agents mono", text: rows.length + (rows.length === 1 ? STR.runAgentSingular : STR.runAgentPlural) }),
+        // the PROJECT — prominent, peasant-blue, the star of the header (distinct from "N agents").
+        el("b", { class: "run-project", title: STR.runProjectTitle, text: project }),
       ]),
-      subLine,
+      el("div", { class: "run-sub run-identity" }, subBits),
       el("div", { class: "run-instruments" }, [
-        el("div", { class: "run-counts" }, [
-          cnt("cnt-ok", counts.GREEN, "live"),
-          cnt("cnt-warn", counts.YELLOW, "lagging"),
-          cnt("cnt-bad", counts.RED, "stale"),
-        ]),
         peak != null
           ? el("div", { class: "run-pressure", dataset: { sev: peakSev }, title: STR.runPressureTitle }, [
               el("span", { class: "rp-k", text: "ctx pressure" }),
@@ -845,25 +912,38 @@
               el("span", { class: "rp-n mono", text: fmtPct(peak) }),
             ])
           : null,
+        toggle,
       ]),
     ]);
 
     // The section is keyed by the stable run KEY (data-run) — repaintSpark + any future per-run
     // selector target this so a same-repo sibling never collides. data-repo stays alongside for
     // human/debug reference (the archive path still resolves runs by repo basename, not this attr).
-    var section = el("section", { class: "panel run", dataset: { run: runKey, repo: repo } }, [header]);
+    var section = el("section", {
+      class: "panel run" + (collapsed ? " collapsed" : ""),
+      dataset: { run: runKey, repo: repo, collapsed: collapsed ? "1" : "0" },
+    }, [header]);
 
     if (!rows.length) {
-      section.appendChild(el("p", { class: "muted run-empty", text: STR.runEmpty }));
+      // No agents: still honour the collapse toggle (hide the empty line when collapsed), so an empty
+      // discovered run can be tucked away just like a populated one.
+      if (!collapsed) section.appendChild(el("p", { class: "muted run-empty", text: STR.runEmpty }));
       return section;
     }
+
+    // Everything below the header lives in a single collapsible BODY: the ≥95% banners + the table.
+    // Collapsed → the body is omitted entirely (header-only). The status dots/counters stay in the
+    // header, so a collapsed run still reads its live/warn/dead at a glance.
+    if (collapsed) return section;
+
+    var body = el("div", { class: "run-body" });
 
     // ≥95% banners hoisted above the table (highest-fill first).
     var banners = rows
       .map(function (r) { return { r: r, fill: contextFillOf(r) }; })
       .filter(function (x) { return x.fill != null && x.fill >= BANNER_AT; })
       .sort(function (a, b) { return b.fill - a.fill; });
-    banners.forEach(function (x) { section.appendChild(buildBanner(runKey, repo, x.r)); });
+    banners.forEach(function (x) { body.appendChild(buildBanner(runKey, repo, x.r)); });
 
     var thead = el("thead", null, [el("tr", null, [
       el("th", { text: STR.thAgent, title: STR.thAgentTip, "aria-label": STR.thAgentTip }),
@@ -873,7 +953,8 @@
       el("th", { text: STR.thContext, title: STR.thContextTip, "aria-label": STR.thContextTip }),
     ])]);
     var tbody = el("tbody", null, rows.map(function (r) { return buildAgentRow(runKey, repo, r, confers); }));
-    section.appendChild(el("div", { class: "run-table-wrap" }, [el("table", { class: "run-table" }, [thead, tbody])]));
+    body.appendChild(el("div", { class: "run-table-wrap" }, [el("table", { class: "run-table" }, [thead, tbody])]));
+    section.appendChild(body);
     return section;
   }
 
@@ -1488,21 +1569,30 @@
       ".dash{display:flex;flex-direction:column;gap:16px}" +
       ".dash .run{padding:0;overflow:hidden}" +
       ".dash .run-head{display:grid;grid-template-columns:1fr auto;grid-template-areas:'title instruments' 'sub instruments';" +
-        "align-items:center;gap:4px 18px;padding:15px 20px 14px;" +
+        "align-items:center;gap:5px 18px;padding:15px 18px 14px 20px;" +
         "background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,0));border-bottom:1px solid var(--glass-edge)}" +
+      ".dash .run.collapsed .run-head{border-bottom:0}" +
       ".dash .run-title{grid-area:title;display:inline-flex;align-items:center;gap:10px;min-width:0}" +
-      ".dash .run-repo{font-size:15.5px;letter-spacing:-.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
-      ".dash .run-agents{font-size:11px;color:var(--faint);flex:0 0 auto}" +
-      ".dash .run-sub{grid-area:sub;font-size:11px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}" +
-      // run-identity sub-line: branch pill + worktree basename (m3 — distinguishes same-repo runs) ---
-      ".dash .run-identity{display:inline-flex;align-items:center;gap:10px;flex-wrap:nowrap;min-width:0}" +
+      // the PROJECT — the run's primary identity: prominent (larger + bold) + peasant-blue, so it
+      // clearly reads as "the project" and never blends with the quiet "N agents" on the sub-line.
+      ".dash .run-project{font-size:17px;font-weight:700;letter-spacing:-.3px;color:var(--peasant);" +
+        "text-shadow:0 0 16px var(--glow-peasant);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}" +
+      ".dash .run-agents{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--faint);flex:0 0 auto}" +
+      ".dash .run-agents .ag-sep{opacity:.7}" +
+      ".dash .run-sub{grid-area:sub;font-size:11px;min-width:0}" +
+      // run-identity sub-line: branch chip + worktree (small/dim, ONCE) + agents + counters ----------
+      ".dash .run-identity{display:flex;align-items:center;gap:10px 12px;flex-wrap:wrap;min-width:0}" +
       ".dash .run-branch{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:var(--r-pill);" +
-        "background:var(--glass-3);border:1px solid var(--glass-edge);font-size:10.5px;color:var(--dim);flex:0 0 auto;max-width:40ch;overflow:hidden}" +
+        "background:var(--glass-3);border:1px solid var(--glass-edge);font-size:10.5px;color:var(--dim);flex:0 1 auto;max-width:40ch;overflow:hidden}" +
       ".dash .run-branch .rb-glyph{color:var(--peasant);font-size:11px;line-height:1;flex:0 0 auto}" +
       ".dash .run-branch .rb-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
-      ".dash .run-worktree{font-size:10.5px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}" +
-      // header instruments: counter cluster + context-pressure gauge ---------------------------------
-      ".dash .run-instruments{grid-area:instruments;display:inline-flex;align-items:center;gap:16px;justify-self:end}" +
+      ".dash .run-worktree{display:inline-flex;align-items:baseline;gap:4px;font-size:10.5px;color:var(--faint);" +
+        "min-width:0;overflow:hidden}" +
+      ".dash .run-worktree .wt-k{font-family:var(--font-mono);font-size:9px;text-transform:uppercase;letter-spacing:.5px;opacity:.8;flex:0 0 auto}" +
+      ".dash .run-worktree .wt-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
+      ".dash .run-legacy-hint{font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;max-width:60ch}" +
+      // header instruments: context-pressure gauge + the collapse toggle ----------------------------
+      ".dash .run-instruments{grid-area:instruments;display:inline-flex;align-items:center;gap:14px;justify-self:end}" +
       ".dash .run-counts{display:inline-flex;align-items:center;gap:9px}" +
       ".dash .cnt{display:inline-flex;align-items:center;gap:6px;font-size:12px;transition:opacity .25s var(--ease)}" +
       ".dash .cnt[data-zero='1']{opacity:.34}" +
@@ -1528,6 +1618,15 @@
       ".dash .rp-n{font-size:11.5px;font-weight:500;font-variant-numeric:tabular-nums;color:var(--dim)}" +
       ".dash .run-pressure[data-sev='warn'] .rp-n{color:var(--warn)}" +
       ".dash .run-pressure[data-sev='crit'] .rp-n{color:var(--traktor)}" +
+      // per-run COLLAPSE toggle (a real button) + the collapsible run body ---------------------------
+      ".dash .run-collapse{flex:0 0 auto;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;" +
+        "border-radius:8px;border:1px solid var(--glass-edge);background:var(--glass-2);color:var(--dim);cursor:pointer;" +
+        "transition:color .15s var(--ease),border-color .15s var(--ease),background .15s var(--ease)}" +
+      ".dash .run-collapse:hover{color:var(--ink);border-color:rgba(95,176,230,.45);background:var(--glass-3)}" +
+      ".dash .run-collapse:focus-visible{outline:2px solid var(--peasant);outline-offset:2px}" +
+      ".dash .rc-caret{font-size:11px;line-height:1;transition:transform .2s var(--ease)}" +
+      ".dash .run-body{animation:run-expand .22s var(--ease)}" +
+      "@keyframes run-expand{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}" +
       // banner inside the card ----------------------------------------------------------------------
       ".dash .banner-attention{margin:14px 18px 2px}" +
       ".dash .banner-icon{flex:0 0 auto;color:var(--traktor);font-size:13px;line-height:1;text-shadow:0 0 10px rgba(244,162,89,.6)}" +
@@ -1739,7 +1838,7 @@
       ".dash .empty-lead{max-width:440px;margin:0;line-height:1.55}" +
       ".dash .run-empty{margin:0;padding:14px 20px}" +
       // reduced motion: kill the dashboard-local animations too (styles.css covers shared ones) -----
-      "@media(prefers-reduced-motion:reduce){.dash .empty-orb,.dash .cnt-dot,.dash .ctx-fill{animation:none!important}.dash *{transition:none!important}}";
+      "@media(prefers-reduced-motion:reduce){.dash .empty-orb,.dash .cnt-dot,.dash .ctx-fill,.dash .run-body{animation:none!important}.dash *{transition:none!important}}";
     var style = el("style", { id: "dashboard-css", html: css });
     document.head.appendChild(style);
   }
