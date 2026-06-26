@@ -1,60 +1,58 @@
-# Handoff — Traktor Control Panel (BUILD COMPLETE, finisher pending)
+# Handoff — Traktor Control Panel (v1 + v2 COMPLETE)
 
-## STATUS: all 8 milestones built + committed on `main` (local, NOT pushed). Finisher (/simplify + /code-review) NOT yet run — blocked by session limit (resets 3:50am Europe/Warsaw 2026-06-26).
+## STATUS: DONE & verified. All committed on `main` (`/Users/m/projects/traktor`), NOT pushed (Phase-6 promote gate not invoked). Working tree clean. Panel live on http://127.0.0.1:4317.
 
-This run built the Traktor Control Panel per the plan (8 milestones, Auto in-session, the Traktor
-orchestrated peasants by wave). Everything is committed to `main` in `/Users/m/projects/traktor`.
-**Working tree is clean. Nothing is at risk.** No push (Phase-6 promote gate not reached — needs
-explicit go-ahead).
+The Traktor Control Panel is built, redesigned, and finished. Two rounds:
+- **v1** — the working panel (8 milestones): localhost singleton server aggregating all machine runs, config editing, dashboard, confer livestream, plan review + comments, messaging, compact mechanism. + finisher (17 fixes incl. 2 security path-traversals).
+- **v2** — the masterpiece pass: Command Center redesign, context_fill time-series charts, run archiving. + finisher (7 fixes).
 
-## What was built (all committed, `63effb2..HEAD`)
-- **m1** `skills/traktor/bin/traktor-panel.mjs` — localhost HTTP+SSE **singleton** server +
-  **multi-run aggregator** (scans `/tmp/claude/ledger/*`, groups all machine runs). Full `/api/*`
-  route table. `?repo=` selection + run-context for messaging/compact (structured errors).
-- **m3** `skills/traktor/bin/panel-config.mjs` — comment-preserving field.yml CLI
-  (`--dump/--get/--set/--schema`); surgical line edits; 50-knob schema, 17 basic.
-- **m8** `skills/traktor/bin/panel-metrics.mjs` — `context_fill` → `beacon.metrics` via the public
-  beacon mirror (zero foreign-bin edits). Powers the 75%/95% compact thresholds.
-- **m2** `skills/traktor/bin/panel/{index.html,styles.css,app.js}` — shell, dark Traktor palette,
-  single SSE client, `window.panel.{mount,on,fetchJSON,showTab,sse}` runtime + `.baton`/
-  `.banner-attention` (non-red) classes.
-- **m4** `skills/traktor/bin/panel/dashboard.js` — THE HEART: live status of all runs grouped by
-  traktor/run; context_fill bar; **75% blinking baton** → POST /api/compact; **95% continuation
-  banner** (`traktor continue`/`resume`). Live SSE refresh.
-- **m5** `skills/traktor/bin/panel/config-ui.js` — schema-driven field.yml form, BASIC/ADVANCED,
-  **no Save** (persist-on-change + saved-flash), control per knob type.
-- **m6** `skills/traktor/bin/panel/comments.js` — Google-Docs-style plan review (select→comment,
-  quote+nearest-heading anchoring, durable across restart, detached fallback) + messaging composer
-  + post-AI-review status + confer deep-link. Never blocks execution.
-- **m7** `skills/traktor/bin/panel/confer.js` — live AI-review stream (Claude×Codex/Gemini), chat
-  bubbles by speaker, participant-joined marker, judge verdict banner, transcript on demand.
-- **field.yml** — project profile (detected: remote=gh, base=main, node zero-dep; pr_gate=
-  [/simplify,/code-review]). **.ledger/** — 8 bootstrapped agent files + planning/milestones/.
+## How to run
+`node /Users/m/projects/traktor/skills/traktor/bin/traktor-panel.mjs` → open http://127.0.0.1:4317
+(needs sandbox-disabled for the port bind in this harness). Stop: `pkill -f traktor-panel.mjs`.
 
-## VERIFIED end-to-end (sandbox-disabled, on a test port)
-Server serves real m2 shell; all 6 assets 200; every `/api/*` returns valid JSON; **12 runs
-aggregated** live on this machine; `/api/plan?repo=traktor` → 8 milestones; `/api/config/schema`
-→ 50 knobs; `/api/compact` bogus id → structured JSON error (no crash). Each milestone also passed
-its own peasant self-verification (m3 surgical-edit diff proof; m6 durable-across-restart proof;
-m4 baton@0.78 + banner@0.97; m7 live SSE + participant-joined + judge verdict).
+## What exists (files, all on main)
+- `skills/traktor/bin/traktor-panel.mjs` — server: singleton (port-busy → print URL), multi-run
+  aggregator (`/tmp/claude/ledger/*`), full /api/* table incl. `/api/agent/beats` (context_fill
+  series) + `POST /api/runs/archive` (deletes ONLY the ephemeral /tmp beats dir, two-layer guard:
+  slug-sanitize + resolved-path-under-beats-root). Serves /fonts/*.woff2.
+- `skills/traktor/bin/panel-config.mjs` — comment-preserving field.yml CLI (--dump/--get/--set/--schema,
+  50-knob schema, CRLF-safe).
+- `skills/traktor/bin/panel-metrics.mjs` — context_fill reporter; appends a time-series to
+  `<beats_dir>/<id>.metrics.jsonl` + folds latest into beacon.metrics; `--series` read.
+- `skills/traktor/bin/panel/` — fonts/ (Geist Sans+Mono, OFL, vendored, zero CDN) + index.html
+  (mission-control chrome) + styles.css (Command Center design system: frosted glass, gradient
+  mesh, grain, glow, Geist @font-face, premium control + .dial/.sparkline hooks) + app.js (runtime:
+  window.panel.{mount,on,fetchJSON,showTab,sse}) + dashboard.js (cockpit: command cards, per-agent
+  context_fill SVG sparklines colored by height, compact markers, 75/95 baton+banner, ack-survival,
+  active/archive split + clear + age filter) + config-ui.js (schema-driven form, SVG dials,
+  segmented radios, custom selects, glow toggles, no Save) + confer.js (comms-feed, per-speaker
+  accents, join events, judge verdict) + comments.js (typeset plan, connector-line highlights,
+  durable comments, messaging, post-AI-review banner + confer deep-link).
+- `field.yml` — project profile. `.ledger/planning/milestones/` — the 8 v1 milestone docs.
 
-## NEXT STEP (resume here after the limit resets) — the FINISHER the user explicitly asked for
-1. `cd /Users/m/projects/traktor` (main repo — the diff lives here, on `main`).
-2. **/simplify** over the panel diff (`git diff 63effb2..HEAD`) — 4 cleanup agents (reuse /
-   simplification / efficiency / altitude), apply fixes, commit.
-3. **/code-review** over the same diff — correctness pass; apply fixes, commit.
-4. Re-verify end-to-end (start `node skills/traktor/bin/traktor-panel.mjs`, hit the routes).
-5. Ask the user the **Phase-6 promote question** (push to gh + open PR vs leave local). NOT pushed
-   yet — `workflow.push: auto-after-local-green` but promote is gated on explicit go-ahead.
-6. End-of-run: offer to clean up `.ledger/` + this handoff (git history keeps the record).
+## Verified
+Zero npm deps, no node_modules, CDN-clean (only external URLs are the localhost bind + the SVG
+xmlns namespace + the github vendoring source in comments). Every /api route 200; archive
+traversal → 400 (the destructive route's guard survived an xhigh adversarial attack — no security
+finding); aggregator sees all machine runs live; config schema 50 knobs; metrics series round-trips;
+sparkline renders height-gradient + compact markers; archive deletes /tmp beats + frees bytes.
+Both finishers ran (/simplify + adversarially-verified /code-review); all confirmed fixes applied.
 
-## How to run it
-`node /Users/m/projects/traktor/skills/traktor/bin/traktor-panel.mjs` → open `http://127.0.0.1:4317`.
-Requires sandbox-disabled for port binding in this harness.
+## Architecture seams reserved (next steps, NOT built)
+- Remote/multi-machine aggregation: discoverRuns() is the pluggable resolver (today scans local
+  /tmp/claude/ledger/*; future = shared GIT repo / registry / remote Traktor on a server).
+- Exact token counts (vs estimate) for context_fill; tokens_*/compaction_window render-if-present.
+- Blocking plan-gate (today: signal-only via attention/status).
 
-## Known notes (not blockers)
-- `/api/messages/send` + `/api/compact` need a run with a `run.json` (base branch) to actually send
-  via ledger-write; the traktor run here has none (Auto in-session never wrote one) → returns a
-  clean structured error. Real launched runs have run.json → works.
-- m5: schema carries min/max on only 3 knobs; slider where bounded, number/text otherwise (faithful).
-- Architecture reserves remote/shared-repo aggregation as the next step (pluggable resolver in m1).
+## Open decisions for the user
+- **Push / PR**: nothing pushed. `workflow.push: auto-after-local-green` but promote is gated on
+  an explicit go-ahead. Ask before pushing to `gh` / opening a PR.
+- **End-of-run cleanup**: when the user is satisfied, the `.ledger/` + this handoff can be cleaned
+  (git history keeps the record) — one combined ask.
+
+## Notes
+- /api/messages/send + /api/compact need a run with run.json (base branch) to actually send via
+  ledger-write; the traktor run here has none (Auto in-session) → clean structured error. Real
+  launched runs have run.json → works.
+- The compact mechanism (75% baton → 95% banner + continuation command) + the context_fill
+  sparklines light up once agents call panel-metrics --report (m8) during a real run.
