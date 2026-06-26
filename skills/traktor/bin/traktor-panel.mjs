@@ -565,37 +565,106 @@ async function apiCommentsPost(req, res) {
   sendJSON(res, 200, { ok: true, id: comment.id, count: arr.length, comment });
 }
 
-// Resolve the spawn context (cwd at the run's repo + LEDGER_BASE from its run.json) that
-// ledger-write.mjs needs, or a structured error when it can't be resolved. ledger-write dies with
-// "LEDGER_BASE is unset / no run.json" otherwise, so both --send callers route through here.
-//   ok  → { cwd, env: { AGENT_ID:"user", LEDGER_BASE:<base> } }
-//   err → { error: "<message>" }  (the caller returns it as {ok:false, error} JSON)
-function ledgerWriteContext(repo) {
+
+// ================================================================================================
+// sendThread — open (or follow up on) a durable Ledger thread AS THE USER. Two layers, in order:
+//   1) If a real `_ledger` worktree exists (the canonical multi-agent layout), delegate to
+//      ledger-write.mjs --send — full behaviour (cross-OS write-lock, fetch+reset, agent-file
+//      open_threads tracking). Nothing that already works changes.
+//   2) Otherwise (a run whose .ledger/ lives in the repo itself, e.g. an Auto in-session run with
+//      no _ledger worktree — exactly why /api/messages/send used to 400), write the thread file
+//      DIRECTLY into <ledger_path>/threads/, in the SAME format ledger-write uses, so a future
+//      Traktor reads it identically. Append to an open same-topic thread if one exists, else open a
+//      new one. Atomic-ish (tmp+rename). No git push here — the file is the durable record on disk;
+//      it travels with the repo when the .ledger/ is next committed.
+// Returns {ok, mode, repo, tid, ...} or {ok:false, error}.
+// ================================================================================================
+function ledgerWorktreeExists(run) {
+  // ledger-write resolves its worktree at <repoParent>/<repoName>-worktrees/_ledger with .ledger/
+  // (or LEDGER_WORKTREE). Mirror that probe so we only delegate when --send can actually work.
+  try {
+    if (process.env.LEDGER_WORKTREE) {
+      return fs.existsSync(path.join(process.env.LEDGER_WORKTREE, ".ledger")) ||
+             fs.existsSync(path.join(process.env.LEDGER_WORKTREE, ".agents-hub"));
+    }
+    if (!run || !run.ledger_path) return false;
+    const repoRoot = path.dirname(run.ledger_path);
+    const wt = path.join(path.dirname(repoRoot), `${path.basename(repoRoot)}-worktrees`, "_ledger");
+    return fs.existsSync(path.join(wt, ".ledger")) || fs.existsSync(path.join(wt, ".agents-hub"));
+  } catch { return false; }
+}
+
+function tsForThreadId() {
+  // ledger-write's fmtTs → compact ISO without separators, e.g. 20260626T051203Z. Match it loosely.
+  return nowISO().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+}
+
+function directWriteThread(run, to, topic, message) {
+  const threadsDir = path.join(run.ledger_path, "threads");
+  fs.mkdirSync(threadsDir, { recursive: true });
+  const t = nowISO();
+  // Follow up on an open thread on the same (from=user, to, topic), like ledger-write does.
+  let existing = null;
+  try {
+    existing = fs.readdirSync(threadsDir)
+      .filter((f) => f.endsWith(`-user-asks-${to}-${topic}.md`))
+      .sort().reverse()
+      .find((f) => /^status:\s*open\s*$/m.test(fs.readFileSync(path.join(threadsDir, f), "utf8")));
+  } catch { /* none */ }
+  let tid, file, text;
+  if (existing) {
+    tid = existing.replace(/\.md$/, "");
+    file = path.join(threadsDir, existing);
+    text = fs.readFileSync(file, "utf8").replace(/^updated:.*$/m, `updated: ${t}`)
+      + `\n## user @ ${t}\n\n${message}\n`;
+  } else {
+    tid = `${tsForThreadId()}-user-asks-${to}-${topic}`;
+    file = path.join(threadsDir, `${tid}.md`);
+    text = ["---", `id: ${tid}`, "opened_by: user", `addressed_to: ${to}`, "status: open",
+      `created: ${t}`, `updated: ${t}`, `tags: [${topic}]`, "on_behalf_of: user", "---", "",
+      `## user @ ${t}`, "", message, ""].join("\n");
+  }
+  const tmp = file + ".tmp";
+  fs.writeFileSync(tmp, text);
+  fs.renameSync(tmp, file);
+  return { tid, file: path.basename(file), followed_up: !!existing };
+}
+
+function sendThread(repo, to, topic, message) {
   const run = pickRun(repo);
-  if (!run) return { error: repo ? `unknown repo '${repo}'` : "no run discovered on this machine" };
-  if (!run.ledger_path) return { error: `run '${run.repo}' has no .ledger/ on disk` };
-  const base = resolveBase(run);
-  if (!base) return { error: "run has no resolvable base branch" };
-  return { cwd: path.dirname(run.ledger_path), env: { AGENT_ID: "user", LEDGER_BASE: base }, repo: run.repo, base };
+  if (!run) return { ok: false, error: repo ? `unknown repo '${repo}'` : "no run discovered on this machine" };
+  if (!run.ledger_path) return { ok: false, error: `run '${run.repo}' has no .ledger/ on disk` };
+  // Layer 1: a real _ledger worktree → delegate to ledger-write (unchanged full behaviour).
+  if (ledgerWorktreeExists(run)) {
+    const base = resolveBase(run);
+    const r = runBin("ledger-write", [
+      "--send", to, "--topic", topic, "--message", message, "--on-behalf-of", "user",
+    ], { cwd: path.dirname(run.ledger_path), env: { AGENT_ID: "user", LEDGER_BASE: base || "main" } });
+    if (r.missing) return { ok: false, error: "ledger-write.mjs not found" };
+    return { ok: r.ok, mode: "ledger-write", repo: run.repo, base: base || "main",
+             code: r.code, stdout: (r.stdout || "").trim(), stderr: (r.stderr || "").trim() };
+  }
+  // Layer 2: direct durable write into .ledger/threads/ (works for any layout).
+  try {
+    const out = directWriteThread(run, to, topic, message);
+    return { ok: true, mode: "direct", repo: run.repo, ...out };
+  } catch (e) {
+    return { ok: false, error: `could not write thread: ${String(e && e.message || e)}` };
+  }
 }
 
 // ================================================================================================
-// /api/messages/send — wrap ledger-write.mjs --send as the user. Body {to, topic, message, repo?}.
-// Runs in the selected run's repo cwd with LEDGER_BASE set (so the helper resolves remote/base/
-// _ledger). AGENT_ID=user; --on-behalf-of user.
+// /api/messages/send — open/append a durable Ledger thread AS THE USER. Body {to, topic, message, repo?}.
+// Works for every run layout (delegates to ledger-write when a _ledger worktree exists, else writes
+// the thread file directly into .ledger/threads/). AGENT_ID/on-behalf-of = user.
 // ================================================================================================
 async function apiMessagesSend(req, res) {
   const body = parseJSONBody(await readBody(req));
   if (!body) return sendJSON(res, 400, { error: "invalid JSON body" });
   const { to, topic, message, repo } = body;
   if (!to || !topic || !message) return sendJSON(res, 400, { error: "body needs {to, topic, message}" });
-  const ctx = ledgerWriteContext(repo);
-  if (ctx.error) return sendJSON(res, 400, { ok: false, error: ctx.error });
-  const r = runBin("ledger-write", [
-    "--send", to, "--topic", topic, "--message", message, "--on-behalf-of", "user",
-  ], { cwd: ctx.cwd, env: ctx.env });
-  if (r.missing) return sendJSON(res, 503, { ok: false, error: "ledger-write.mjs not found" });
-  sendJSON(res, r.ok ? 200 : 500, { ok: r.ok, repo: ctx.repo, base: ctx.base, code: r.code, stdout: r.stdout.trim(), stderr: r.stderr.trim() });
+  const r = sendThread(repo, to, topic, message);
+  sendJSON(res, r.ok ? 200 : (r.error ? 400 : 500), r);
 }
 
 // ================================================================================================
@@ -610,13 +679,8 @@ async function apiCompact(req, res) {
   if (!body) return sendJSON(res, 400, { error: "invalid JSON body" });
   const { id, repo } = body;
   if (!id) return sendJSON(res, 400, { error: "body needs {id}" });
-  const ctx = ledgerWriteContext(repo);
-  if (ctx.error) return sendJSON(res, 400, { error: ctx.error });
-  const r = runBin("ledger-write", [
-    "--send", id, "--topic", "compact", "--message", COMPACT_MESSAGE, "--on-behalf-of", "user",
-  ], { cwd: ctx.cwd, env: ctx.env });
-  if (r.missing) return sendJSON(res, 503, { error: "ledger-write.mjs not found" });
-  sendJSON(res, r.ok ? 200 : 500, { ok: r.ok, code: r.code, stdout: r.stdout.trim(), stderr: r.stderr.trim() });
+  const r = sendThread(repo, id, "compact", COMPACT_MESSAGE);
+  sendJSON(res, r.ok ? 200 : (r.error ? 400 : 500), r);
 }
 
 // ================================================================================================
