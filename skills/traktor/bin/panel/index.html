@@ -9,6 +9,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>Traktor Control Panel</title>
+<!-- SVG favicon — flat local file under panel/ (served by serveStatic, no subdir, zero network).
+     Reuses the logo-mark silhouette so the brand reads at 16px in the browser tab. -->
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="stylesheet" href="/styles.css">
 
 <div class="wrap">
@@ -19,7 +22,22 @@
        pulse. The stat values are em-dash placeholders the runtime can later populate — they read as
        "awaiting telemetry", never as fabricated zeros. -->
   <header class="app-header">
-    <h1><b>Traktor</b>&nbsp;Control&nbsp;Panel</h1>
+    <!-- ===== LOGO MARK (swappable) ===========================================================
+         The brand mark: a crisp vector evolution of the old CSS "reactor" diamond — a rounded-
+         diamond containment shell, a glowing core, and a small orbiting node on a radial spoke.
+         Drawn in `currentColor` so styles.css tints it (.app-logo => traktor-orange + drop-glow)
+         and prefers-reduced-motion stays honoured. This is a PLACEHOLDER: to swap in a generated
+         asset later, replace ONLY the inner markup of this one <svg> (keep class/viewBox/aria). -->
+    <h1><svg class="app-logo" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <!-- containment shell: a rounded diamond -->
+        <path d="M12 2.4 21.6 12 12 21.6 2.4 12Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+        <!-- radial spokes anchoring the core -->
+        <path d="M12 12 12 4.6M12 12 19.4 12M12 12 12 19.4M12 12 4.6 12" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" opacity=".55"/>
+        <!-- the glowing core -->
+        <circle cx="12" cy="12" r="3.1" fill="currentColor"/>
+        <!-- a small orbiting node -->
+        <circle cx="17.2" cy="6.8" r="1.55" fill="currentColor"/>
+      </svg><b>Traktor</b>&nbsp;Control&nbsp;Panel</h1>
     <p class="app-sub">Mission control over every Traktor run on this machine — live beats, config, plan review, and the confer transcripts, in one window.</p>
 
     <!-- live SSE connection indicator — app.js sets data-state + the label text -->

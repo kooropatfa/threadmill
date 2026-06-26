@@ -170,10 +170,17 @@ code,.mono,.pill{font-family:var(--font-mono)}
   display:flex;align-items:center;gap:11px;line-height:1.1}
 .app-header h1 b{color:var(--traktor);font-weight:600;
   text-shadow:0 0 22px rgba(244,162,89,.45)}
-/* the cockpit "reactor" mark before the wordmark */
-.app-header h1::before{content:"";width:11px;height:11px;border-radius:3px;flex:0 0 auto;
-  background:conic-gradient(from 210deg,var(--traktor),var(--brain),var(--peasant),var(--traktor));
-  box-shadow:0 0 16px rgba(244,162,89,.6);animation:spin 9s linear infinite}
+/* the cockpit "reactor" mark before the wordmark is now a real inline-SVG logo (.app-logo, first
+   child of <h1> in index.html). The old gradient pseudo-element is neutralized — kept as a no-op
+   selector so any consumer referencing it doesn't break. */
+.app-header h1::before{content:none}
+/* ---- LOGO MARK ------------------------------------------------------------------------------
+   The swappable inline-SVG brand mark at the head of <h1>. Tinted via currentColor in traktor-
+   orange with the cockpit drop-glow. Sized to sit with the 25px wordmark; flex-fixed so it never
+   shrinks. The mark's own spokes/orbit are static (no per-element animation), so prefers-reduced-
+   motion needs nothing extra here. */
+.app-logo{width:24px;height:24px;flex:0 0 auto;color:var(--traktor);
+  filter:drop-shadow(0 0 14px rgba(244,162,89,.55))}
 
 .app-sub{grid-area:sub;color:var(--dim);margin:0;max-width:780px;font-size:13.5px;line-height:1.55}
 
@@ -298,6 +305,40 @@ code,.mono,.pill{font-family:var(--font-mono)}
 .stt{font-family:var(--font-mono);font-size:10.5px;letter-spacing:.3px}
 .stt.work{color:var(--ok)}.stt.wait{color:var(--warn)}.stt.need{color:var(--warn)}
 .stt.done{color:var(--peasant)}.stt.idle{color:var(--faint)}
+
+/* ================================================================================================
+   REUSABLE BRAND ICON HOOKS (.traktor-ic / .peasant-ic) — tintable, glow-capable inline glyphs.
+
+   Both are mask-image data-URIs (zero network): the SVG silhouette is the alpha mask and the box's
+   `background` paints through it, so the glyph takes the brand colour and an optional drop-glow —
+   exactly like an icon font, but self-contained and recolourable per-instance via `background`.
+
+   .traktor-ic  — minimal side-profile tractor, ~1em, traktor-orange. Sits inline with text.
+   .peasant-ic  — minimal field-worker bust in a wide-brim straw hat, 14px, peasant-blue + glow.
+                  Sized & vertically-centred to sit beside the 9px `.st` status dot in agent rows.
+
+   USAGE SNIPPET for m6 (dashboard.js) — drop a .peasant-ic into each agent row, next to the dot:
+       <span class="st work"></span>
+       <i class="peasant-ic" aria-hidden="true"></i>
+       <span class="agent-name">peasant-3</span>
+   (purely decorative — keep aria-hidden; the name carries the meaning). To recolour a single
+   instance, set its own `background` (e.g. style="background:var(--ok)"); the glow follows currentColor-free.
+   ================================================================================================ */
+.traktor-ic,.peasant-ic{display:inline-block;flex:0 0 auto;vertical-align:-0.15em;
+  background-repeat:no-repeat;background-position:center;background-size:contain;
+  -webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center;
+  -webkit-mask-size:contain;mask-size:contain}
+
+/* minimal side-profile tractor — big rear wheel, small front wheel, cab + body */
+.traktor-ic{width:1em;height:1em;background:var(--traktor);
+  -webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23000' d='M6.5 4h3.4l1.5 4H15V6h4v2.2c1 .3 1.7 1 1.7 2.1V13H8.6l-.5-1.4A5.5 5.5 0 0 0 7 11.2V8H4V6.4C4 5.1 5.1 4 6.5 4Z'/%3E%3Ccircle cx='7' cy='16.5' r='4.5' fill='none' stroke='%23000' stroke-width='2'/%3E%3Ccircle cx='7' cy='16.5' r='1.3' fill='%23000'/%3E%3Ccircle cx='18' cy='17.5' r='3' fill='none' stroke='%23000' stroke-width='2'/%3E%3C/svg%3E");
+  mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23000' d='M6.5 4h3.4l1.5 4H15V6h4v2.2c1 .3 1.7 1 1.7 2.1V13H8.6l-.5-1.4A5.5 5.5 0 0 0 7 11.2V8H4V6.4C4 5.1 5.1 4 6.5 4Z'/%3E%3Ccircle cx='7' cy='16.5' r='4.5' fill='none' stroke='%23000' stroke-width='2'/%3E%3Ccircle cx='7' cy='16.5' r='1.3' fill='%23000'/%3E%3Ccircle cx='18' cy='17.5' r='3' fill='none' stroke='%23000' stroke-width='2'/%3E%3C/svg%3E")}
+
+/* minimal field-worker bust in a wide-brim straw hat — head + shoulders under a broad hat brim */
+.peasant-ic{width:14px;height:14px;background:var(--peasant);
+  filter:drop-shadow(0 0 6px var(--glow-peasant));
+  -webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23000' d='M3 9.2c0-.7.6-1.2 1.3-1l7.7 2 7.7-2c.7-.2 1.3.3 1.3 1 0 .6-.4 1.1-1 1.3l-8 2.1-8-2.1c-.6-.2-1-.7-1-1.3Z'/%3E%3Ccircle cx='12' cy='6.4' r='3' fill='%23000'/%3E%3Cpath fill='%23000' d='M5.5 21a6.5 6.5 0 0 1 13 0Z'/%3E%3C/svg%3E");
+  mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23000' d='M3 9.2c0-.7.6-1.2 1.3-1l7.7 2 7.7-2c.7-.2 1.3.3 1.3 1 0 .6-.4 1.1-1 1.3l-8 2.1-8-2.1c-.6-.2-1-.7-1-1.3Z'/%3E%3Ccircle cx='12' cy='6.4' r='3' fill='%23000'/%3E%3Cpath fill='%23000' d='M5.5 21a6.5 6.5 0 0 1 13 0Z'/%3E%3C/svg%3E")}
 
 /* ================================================================================================
    CHAT BUBBLES (confer / comments) — frosted, speaker-accent glow, refined.
