@@ -222,6 +222,8 @@ const CONTENT_TYPES = {
   ".ico": "image/x-icon",
   ".png": "image/png",
   ".map": "application/json; charset=utf-8",
+  ".woff2": "font/woff2",
+  ".woff": "font/woff",
 };
 
 const PLACEHOLDER_HTML = `<!-- placeholder shell — panel/index.html not built yet (m2 owns it) -->
@@ -288,9 +290,12 @@ function serveStatic(req, res, pathname) {
     try { html = fs.readFileSync(idx, "utf8"); } catch { html = PLACEHOLDER_HTML; }
     return sendText(res, 200, CONTENT_TYPES[".html"], html);
   }
-  // Only serve flat files directly under panel/ — block traversal and nested escapes.
+  // Serve flat files directly under panel/, plus locally-vendored fonts under the single fonts/
+  // subdir (panel/fonts/<file>.woff2). Block traversal and any deeper nesting.
   const name = pathname.replace(/^\/+/, "");
-  if (name.includes("/") || name.includes("\\") || name.includes("..")) return notFound(res, pathname);
+  if (name.includes("\\") || name.includes("..")) return notFound(res, pathname);
+  const isFont = /^fonts\/[A-Za-z0-9._-]+$/.test(name); // exactly one fonts/ level, safe charset
+  if (name.includes("/") && !isFont) return notFound(res, pathname);
   const ext = path.extname(name).toLowerCase();
   if (!CONTENT_TYPES[ext]) return notFound(res, pathname);
   const abs = path.join(PANEL_DIR, name);

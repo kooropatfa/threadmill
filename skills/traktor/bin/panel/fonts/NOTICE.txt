@@ -1,0 +1,3 @@
+Geist Sans & Geist Mono — © Vercel, licensed under the SIL Open Font License 1.1 (OFL).
+Vendored locally (from github.com/vercel/geist-font) so the panel needs no CDN / network at runtime.
+Full license: https://github.com/vercel/geist-font/blob/main/LICENSE.TXT
