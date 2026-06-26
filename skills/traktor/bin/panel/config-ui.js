@@ -544,7 +544,10 @@
     addInput.addEventListener("keydown", function (e) {
       if (e.key === "Enter") { e.preventDefault(); addFromInput(); }
     });
-    addInput.addEventListener("blur", addFromInput);
+    addInput.addEventListener("blur", function (e) {
+      if (e.relatedTarget && chips.contains(e.relatedTarget)) return;
+      addFromInput();
+    });
     renderChips();
     return chips;
   }

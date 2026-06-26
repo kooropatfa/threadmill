@@ -421,9 +421,16 @@
     // load plan + comments, then paint
     refreshAll();
 
-    // live: when an agent beats with attention, a new confer turn, etc., re-pull the gate banner.
+    // live: a confer turn changes only the gate/verdict, not the plan documents — so refresh ONLY the
+    // post-AI-review banner. We deliberately do NOT call the full refreshPlan() here: that would
+    // re-fetch /api/plan and rebuild the whole prose via paintDoc() (innerHTML wipe), destroying any
+    // in-progress drag-selection + the floating CTA chip and needlessly rebuilding highlights/connectors.
     if (window.panel && window.panel.on) {
-      window.panel.on("confer", function () { refreshPlan(); });
+      window.panel.on("confer", function () {
+        window.panel.fetchJSON("/api/plan")
+          .then(function (p) { state.plan = p || {}; updateGateBanner(); })
+          .catch(function () {});
+      });
     }
     // keep connector lines glued to their anchors as the doc scrolls / the viewport resizes.
     docCol.addEventListener("scroll", scheduleConnectors, { passive: true });

@@ -292,6 +292,12 @@
       var unresolvedRaw = (seg.match(/^unresolved:\s*\[(.*)\]\s*$/m) || [])[1] || "";
       var unresolved = unresolvedRaw.split(",").map(function (x) { return x.trim(); }).filter(Boolean);
       var pass = /^pass:\s*true\s*$/m.test(seg);
+      // The END-TURN marker carries the canonical turn `hash` (confer.mjs writes it into both the
+      // marker and the reconciled .jsonl line). Extract it so renderTurn's hash guard covers backfilled
+      // turns — otherwise a `--reconcile` line with a FRESH ts (but the SAME hash) dodges the structural
+      // (turn#|from|ts) key and renders a duplicate bubble.
+      var hashM = seg.match(/<!--\s*END-TURN\b[^>]*\bhash=(\S+)/);
+      var hash = hashM ? hashM[1] : null;
       // Prose = text after the last meta line, before the END-TURN comment.
       var prose = seg
         .replace(/<!--\s*END-TURN[\s\S]*?-->/g, "")
@@ -303,7 +309,7 @@
       turns.push({
         ts: h.ts, confer_id: null, turn: h.turn, from: h.from, next: null,
         convergence: convergence, resolved: resolved, unresolved: unresolved, pass: pass,
-        attention: null, prose: prose,
+        attention: null, prose: prose, hash: hash,
       });
     }
     return turns;

@@ -357,7 +357,7 @@
     svg.appendChild(grid);
 
     svg.appendChild(svgEl("path", { class: "spark-area", d: area }));
-    svg.appendChild(svgEl("path", { class: "spark-line", d: line.trim(), stroke: "url(#" + gid + ")" }));
+    svg.appendChild(svgEl("path", { class: "spark-line", d: line.trim(), style: "stroke:url(#" + gid + ")" }));
 
     // Compact markers — wherever the fill drops sharply (a reset). Tick at the post-drop x.
     for (var j = 1; j < n; j++) {
@@ -1050,6 +1050,7 @@
   var lastConfers = [];
   var refreshTimer = null;
   var inFlight = false;
+  var refreshPending = false; // a beat arrived during an in-flight fetch → run one catch-up on settle
 
   function render() {
     if (!rootEl) return;
@@ -1064,8 +1065,9 @@
   }
 
   function refresh() {
-    if (inFlight) return;
+    if (inFlight) { refreshPending = true; return; } // remember the beat we can't serve right now
     inFlight = true;
+    refreshPending = false;
     // Fetch ledger + confers together; tolerate either failing independently.
     Promise.all([
       panel.fetchJSON("/api/ledger").catch(function (e) {
@@ -1078,7 +1080,11 @@
       if (Array.isArray(out[0])) lastLedger = out[0];
       if (Array.isArray(out[1])) lastConfers = out[1];
       render();
-    }, function () { inFlight = false; });
+      if (refreshPending) { refreshPending = false; scheduleRefresh(); } // catch up the dropped beat
+    }, function () {
+      inFlight = false;
+      if (refreshPending) { refreshPending = false; scheduleRefresh(); } // catch up even after a hard failure
+    });
   }
 
   function scheduleRefresh() {
