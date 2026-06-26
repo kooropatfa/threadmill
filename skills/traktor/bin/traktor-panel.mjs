@@ -802,9 +802,12 @@ function apiStream(req, res) {
       fs.closeSync(fd);
       chunk = buf.toString("utf8");
     } catch { return; }
-    offsets.set(absFile, stat.size);
+    const nl = chunk.lastIndexOf("\n");
+    if (nl === -1) return;                 // only a partial line so far — leave offset at prev, re-read next poll
+    const complete = chunk.slice(0, nl + 1);
+    offsets.set(absFile, prev + Buffer.byteLength(complete, "utf8"));
     const type = fileType(absFile);
-    for (const line of chunk.split("\n")) {
+    for (const line of complete.split("\n")) {
       if (!line.trim()) continue;
       let parsed; try { parsed = JSON.parse(line); } catch { parsed = { raw: line }; }
       emit(type, { repo, file: path.basename(absFile), ...parsed });

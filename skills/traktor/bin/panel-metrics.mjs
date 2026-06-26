@@ -134,7 +134,10 @@ function readSeries(id, { since, limit } = {}) {
     try { rows.push(JSON.parse(s)); } catch { /* skip a partial/corrupt line */ }
   }
   if (since) rows = rows.filter((r) => r && typeof r.ts === "string" && r.ts >= since);
-  if (limit != null && Number.isFinite(limit) && limit >= 0) rows = rows.slice(-limit);
+  if (limit != null && Number.isFinite(limit)) {
+    if (limit === 0) rows = [];
+    else if (limit > 0) rows = rows.slice(-limit);
+  }
   return rows;
 }
 
