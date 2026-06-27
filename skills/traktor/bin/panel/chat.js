@@ -329,5 +329,23 @@
     }, function () { buildSidebar(); });
   }
 
+  // ---------------------------------------------------------------------------------------------
+  // m-b4: live append. The server watches .ledger/threads/ and emits a 'thread-update' per new
+  // `## <from> @` section. If it belongs to the open conversation (same run + addressed_to == the
+  // selected target, OR the user's own echo), append a bubble live; otherwise it's a future has-new
+  // signal (m-b5 lights the sidebar badge). A user's own message already showed optimistically, so we
+  // skip a duplicate user echo for the open thread.
+  panel.on("thread-update", function (ev) {
+    if (!ev || !selected || !streamEl) return;
+    if (ev.run !== selected.runKey) return;
+    // does this update belong to the selected target's thread? the thread_id encodes -asks-<to>-.
+    var belongs = selected.threadId
+      ? ev.thread_id === selected.threadId
+      : (ev.thread_id && ev.thread_id.indexOf("-asks-" + selected.to + "-") !== -1);
+    if (!belongs) return;
+    if (ev.from === "user") return; // our optimistic bubble already covers the user's own line
+    appendBubble({ from: ev.from, message: ev.message });
+  });
+
   panel.mount("chat", render);
 })();

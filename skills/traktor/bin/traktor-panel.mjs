@@ -1655,11 +1655,56 @@ function apiStream(req, res) {
     }
   }
 
+  // m-b4: a thread .md grows by appended `## <from> @ <ts>` sections (not by lines like a .jsonl).
+  // Given the newly-appended bytes, emit one thread-update per new section so the chat pane appends a
+  // live bubble. `runKey` lets the client match the event to the open conversation.
+  function drainThread(absFile, runKey, repo) {
+    let stat;
+    try { stat = fs.statSync(absFile); } catch { return; }
+    const prev = offsets.get(absFile);
+    if (prev === undefined) { offsets.set(absFile, stat.size); return; } // first sight → seed, no history
+    if (stat.size <= prev) { offsets.set(absFile, stat.size); return; }
+    let chunk = "";
+    try {
+      const fd = fs.openSync(absFile, "r");
+      const buf = Buffer.alloc(stat.size - prev);
+      fs.readSync(fd, buf, 0, buf.length, prev);
+      fs.closeSync(fd);
+      chunk = buf.toString("utf8");
+    } catch { return; }
+    offsets.set(absFile, prev + Buffer.byteLength(chunk, "utf8"));
+    const threadId = path.basename(absFile).replace(/\.md$/, "");
+    const re = /^##\s+(.+?)\s+@\s+(\S+)\s*$/gm;
+    const heads = [];
+    let m;
+    while ((m = re.exec(chunk))) heads.push({ from: m[1].trim(), ts: m[2].trim(), bodyStart: re.lastIndex, headStart: m.index });
+    for (let i = 0; i < heads.length; i++) {
+      const end = i + 1 < heads.length ? heads[i + 1].headStart : chunk.length;
+      const message = chunk.slice(heads[i].bodyStart, end).replace(/^\n+/, "").replace(/\n+$/, "");
+      emit("thread-update", { run: runKey, repo, thread_id: threadId, from: heads[i].from, ts: heads[i].ts, message });
+    }
+  }
+
   // Seed offsets for everything currently present, then watch + poll. Re-resolve runs on each poll
   // so a run that appears after the stream opened is picked up.
   function scanAndDrain(seedOnly) {
     for (const run of discoverRuns()) {
-      if (!run.beats_dir) continue; // the SSE tailer only follows /tmp beat files; a .ledger-only run has none
+      // m-b4: thread watching works for ANY run with a .ledger/ (no /tmp beats needed) — the durable
+      // record is the threads dir, so chat live-append works for .ledger-only runs too.
+      if (run.ledger_path) {
+        const tdir = path.join(run.ledger_path, "threads");
+        for (const f of safeReadDir(tdir)) {
+          if (!f.endsWith(".md")) continue;
+          const abs = path.join(tdir, f);
+          if (seedOnly && !offsets.has(abs)) { offsets.set(abs, (() => { try { return fs.statSync(abs).size; } catch { return 0; } })()); continue; }
+          drainThread(abs, run.key, run.repo);
+        }
+        if (!watchers.some((w) => w._dir === tdir)) {
+          try { const w = fs.watch(tdir, () => { if (!closed) scanAndDrain(false); }); w._dir = tdir; w.on("error", () => {}); watchers.push(w); }
+          catch { /* threads dir may not exist yet — the poll re-tries */ }
+        }
+      }
+      if (!run.beats_dir) continue; // the beat/confer tailer only follows /tmp beat files; a .ledger-only run has none
       const files = [];
       for (const f of safeReadDir(run.beats_dir)) if (f.endsWith(".jsonl")) files.push(path.join(run.beats_dir, f));
       const cdir = path.join(run.beats_dir, "confer");
