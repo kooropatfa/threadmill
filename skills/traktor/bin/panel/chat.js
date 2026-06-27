@@ -61,8 +61,38 @@
     convEmpty: "Choose a run's agent, its Traktor, or broadcast on the left — your conversation streams here.",
     composerPlaceholder: "Message… (Enter to send)",
     send: "Send",
-    soon: "wiring lands in the next milestone",
+    traktorTarget: "Traktor",
+    broadcastTarget: "broadcast",
+    threadEmpty: "No messages yet — say something to start the conversation.",
+    sending: "Sending…",
+    sendFailed: "Couldn't send: ",
+    loadFailed: "Couldn't load this conversation.",
+    you: "you",
   };
+
+  // The selected conversation target: { runKey, project, to } where `to` is an agent id / "traktor" /
+  // "broadcast". A conversation maps to a thread (topic-keyed); a fresh target starts topic "chat".
+  var selected = null;
+  var lastRuns = [];
+
+  // The most-relevant open thread for a (run, to): newest open thread addressed to that target, else
+  // the newest of any status (/api/threads is already newest-first). Drives which thread we render +
+  // reply into; null → a fresh "chat" conversation.
+  function pickThreadFor(threads, to) {
+    var mine = (threads || []).filter(function (t) { return t.addressed_to === to; });
+    var open = mine.filter(function (t) { return t.status === "open"; });
+    var pool = open.length ? open : mine;
+    return pool.length ? pool[0] : null;
+  }
+  // The send topic = the loaded thread's frontmatter tag (reply-in-place), else "chat" (fresh thread).
+  // ledger-write appends to an open same-(to,topic) thread, so this keeps a conversation in one file.
+  function topicFromFrontmatter(fm) {
+    if (fm && fm.tags) {
+      var m = String(fm.tags).match(/[a-z0-9]+(?:-[a-z0-9]+){0,3}/);
+      if (m) return m[0];
+    }
+    return "chat";
+  }
 
   // ---------------------------------------------------------------------------------------------
   // scoped CSS — injected once under `.chat`, inheriting the shared palette vars from styles.css.
@@ -85,43 +115,218 @@
       ".chat .chat-composer button{background:var(--peasant);color:#06121d;border:0;border-radius:8px;padding:0 16px;font-weight:600;cursor:pointer}",
       ".chat .chat-composer button:disabled{opacity:.5;cursor:not-allowed}",
       ".chat .chat-soon{font-size:11px;color:var(--dim);font-style:italic;padding:4px 2px}",
+      // sidebar tree
+      ".chat .chat-run{margin-bottom:8px}",
+      ".chat .chat-run-h{font-size:12px;font-weight:600;color:var(--ink);padding:5px 6px;display:flex;align-items:center;gap:6px}",
+      ".chat .chat-run-h .chat-run-state{width:7px;height:7px;border-radius:50%;flex:0 0 auto;background:var(--dim)}",
+      ".chat .chat-run[data-state='active'] .chat-run-state{background:var(--ok)}",
+      ".chat .chat-run[data-state='dead'] .chat-run-state{background:var(--bad)}",
+      ".chat .chat-target{display:flex;align-items:center;gap:7px;padding:5px 6px 5px 18px;border-radius:7px;cursor:pointer;font-size:12.5px;color:var(--dim);transition:background .15s var(--ease),color .15s var(--ease)}",
+      ".chat .chat-target:hover{background:rgba(255,255,255,.04);color:var(--ink)}",
+      ".chat .chat-target.on{background:var(--peasant);color:#06121d;font-weight:600}",
+      ".chat .chat-target .chat-target-ic{opacity:.7;font-size:11px}",
+      ".chat .chat-target.is-broadcast,.chat .chat-target.is-traktor{font-style:italic}",
+      // bubbles (confer.js idiom, scoped under .chat)
+      ".chat .chat-bubble{max-width:78%;padding:9px 12px;border-radius:12px;font-size:13px;line-height:1.45;white-space:pre-wrap;word-break:break-word;border:1px solid var(--line);background:var(--panel2)}",
+      ".chat .chat-bubble .chat-bubble-h{font-size:10.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);margin-bottom:3px;font-family:var(--font-mono)}",
+      ".chat .chat-bubble.from-user{align-self:flex-end;background:var(--peasant);color:#06121d;border-color:transparent}",
+      ".chat .chat-bubble.from-user .chat-bubble-h{color:rgba(6,18,29,.6)}",
+      ".chat .chat-bubble.from-traktor{align-self:flex-start;border-color:var(--traktor);box-shadow:0 0 10px rgba(244,162,89,.12)}",
+      ".chat .chat-bubble.from-agent{align-self:flex-start;border-color:var(--sub)}",
+      ".chat .chat-conv-head{font-size:13px;color:var(--ink);font-weight:600;padding:2px 2px 10px;border-bottom:1px solid var(--line);margin-bottom:4px}",
+      ".chat .chat-conv-head .chat-conv-sub{font-weight:400;color:var(--dim);font-size:11px;margin-left:8px;font-family:var(--font-mono)}",
+      ".chat .chat-err{color:var(--bad);font-size:12px;padding:4px 2px}",
     ].join("");
     document.head.appendChild(el("style", { id: STYLE_ID, type: "text/css", text: css }));
   }
 
   // ---------------------------------------------------------------------------------------------
-  // render — the two-pane shell. m-b1: structure + empty states only (no data wiring yet).
-  // m-b3+ fill the sidebar tree, the conversation stream, and the composer behavior.
+  // Live DOM handles (set on render so live events / async loads can patch in place).
+  // ---------------------------------------------------------------------------------------------
+  var sideListEl = null, streamEl = null, headEl = null, textareaEl = null, sendBtnEl = null;
+
+  // A run's chat targets: its agents (from /api/ledger/run rows) + the synthetic "traktor" and
+  // "broadcast" targets every run can be messaged on. Cached per run key so the sidebar doesn't refetch.
+  var runTargetsCache = Object.create(null); // key -> [to,...]
+  function loadRunTargets(runKey) {
+    if (runTargetsCache[runKey]) return Promise.resolve(runTargetsCache[runKey]);
+    return panel.fetchJSON("/api/ledger/run?key=" + encodeURIComponent(runKey)).then(function (detail) {
+      var ids = (detail && Array.isArray(detail.rows) ? detail.rows : [])
+        .map(function (r) { return r && r.id; }).filter(Boolean);
+      var targets = ["traktor"].concat(ids, ["broadcast"]);
+      runTargetsCache[runKey] = targets;
+      return targets;
+    }, function () { return (runTargetsCache[runKey] = ["traktor", "broadcast"]); });
+  }
+
+  function targetLabel(to) {
+    if (to === "traktor") return STR.traktorTarget;
+    if (to === "broadcast") return STR.broadcastTarget;
+    return to;
+  }
+  function targetIcon(to) {
+    if (to === "traktor") return "🚜";
+    if (to === "broadcast") return "📢";
+    return "•";
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Sidebar — runs grouped, each expandable to its targets. Clicking a target selects it.
+  // ---------------------------------------------------------------------------------------------
+  function buildSidebar() {
+    clear(sideListEl);
+    if (!lastRuns.length) {
+      sideListEl.appendChild(el("div", { class: "chat-side-empty", text: STR.sidebarEmpty }));
+      return;
+    }
+    lastRuns.forEach(function (g) {
+      var runKey = g.key || g.repo;
+      var runEl = el("div", { class: "chat-run", dataset: { state: g.state || "dead" } }, [
+        el("div", { class: "chat-run-h" }, [
+          el("span", { class: "chat-run-state" }),
+          el("span", { text: g.project || g.repo || runKey }),
+        ]),
+      ]);
+      var targetsWrap = el("div", { class: "chat-run-targets" });
+      runEl.appendChild(targetsWrap);
+      loadRunTargets(runKey).then(function (targets) {
+        clear(targetsWrap);
+        targets.forEach(function (to) {
+          var on = selected && selected.runKey === runKey && selected.to === to;
+          var t = el("div", {
+            class: "chat-target" + (on ? " on" : "") + (to === "broadcast" ? " is-broadcast" : to === "traktor" ? " is-traktor" : ""),
+            dataset: { run: runKey, to: to },
+            onclick: function () { selectTarget(runKey, g.project || g.repo || runKey, to); },
+          }, [
+            el("span", { class: "chat-target-ic", text: targetIcon(to) }),
+            el("span", { text: targetLabel(to) }),
+          ]);
+          targetsWrap.appendChild(t);
+        });
+      });
+      sideListEl.appendChild(runEl);
+    });
+  }
+
+  function markSelectedTarget() {
+    var all = sideListEl ? sideListEl.querySelectorAll(".chat-target") : [];
+    for (var i = 0; i < all.length; i++) {
+      var t = all[i];
+      var on = selected && t.dataset.run === selected.runKey && t.dataset.to === selected.to;
+      t.classList.toggle("on", !!on);
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Conversation — load the selected target's thread and render its messages as bubbles.
+  // ---------------------------------------------------------------------------------------------
+  function selectTarget(runKey, project, to) {
+    selected = { runKey: runKey, project: project, to: to, threadId: null, topic: "chat" };
+    markSelectedTarget();
+    textareaEl.disabled = false; sendBtnEl.disabled = false;
+    headEl.textContent = ""; headEl.appendChild(document.createTextNode(targetLabel(to)));
+    headEl.appendChild(el("span", { class: "chat-conv-sub", text: project }));
+    loadConversation();
+  }
+
+  function loadConversation() {
+    if (!selected) return;
+    clear(streamEl);
+    streamEl.appendChild(el("div", { class: "chat-conv-empty", text: "…" }));
+    panel.fetchJSON("/api/threads?run=" + encodeURIComponent(selected.runKey)).then(function (threads) {
+      var th = pickThreadFor(threads, selected.to);
+      if (!th) { selected.threadId = null; selected.topic = "chat"; renderMessages([]); return; }
+      selected.threadId = th.thread_id;
+      return panel.fetchJSON("/api/thread?run=" + encodeURIComponent(selected.runKey) + "&id=" + encodeURIComponent(th.thread_id))
+        .then(function (full) {
+          selected.topic = topicFromFrontmatter(full.frontmatter);
+          renderMessages(full.messages || []);
+        });
+    }).catch(function () { clear(streamEl); streamEl.appendChild(el("div", { class: "chat-err", text: STR.loadFailed })); });
+  }
+
+  function bubbleClass(from) {
+    if (from === "user") return "from-user";
+    if (from === "traktor") return "from-traktor";
+    return "from-agent";
+  }
+  function renderMessages(messages) {
+    clear(streamEl);
+    if (!messages.length) {
+      streamEl.appendChild(el("div", { class: "chat-conv-empty", text: STR.threadEmpty }));
+      return;
+    }
+    messages.forEach(function (m) { streamEl.appendChild(buildBubble(m)); });
+    streamEl.scrollTop = streamEl.scrollHeight;
+  }
+  function buildBubble(m) {
+    return el("div", { class: "chat-bubble " + bubbleClass(m.from) }, [
+      el("div", { class: "chat-bubble-h", text: m.from === "user" ? STR.you : m.from }),
+      el("div", { text: m.message || "" }),
+    ]);
+  }
+  // Exposed so m-b4's live SSE append can add a bubble without a reload.
+  function appendBubble(m) {
+    if (!streamEl) return;
+    var emptyNote = streamEl.querySelector(".chat-conv-empty");
+    if (emptyNote) clear(streamEl);
+    streamEl.appendChild(buildBubble(m));
+    streamEl.scrollTop = streamEl.scrollHeight;
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Composer — POST the existing /api/messages/send (on-behalf-of user). Optimistic local bubble.
+  // ---------------------------------------------------------------------------------------------
+  function send() {
+    if (!selected || !textareaEl.value.trim()) return;
+    var message = textareaEl.value.trim();
+    var body = { to: selected.to, topic: selected.topic || "chat", message: message, repo: selected.runKey };
+    textareaEl.value = ""; sendBtnEl.disabled = true; sendBtnEl.textContent = STR.sending;
+    appendBubble({ from: "user", message: message }); // optimistic
+    panel.fetchJSON("/api/messages/send", { method: "POST", body: body })
+      .then(function () { sendBtnEl.disabled = false; sendBtnEl.textContent = STR.send; loadConversation(); },
+            function (e) {
+              sendBtnEl.disabled = false; sendBtnEl.textContent = STR.send;
+              streamEl.appendChild(el("div", { class: "chat-err", text: STR.sendFailed + (e && e.message || e) }));
+            });
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // render — the two-pane shell, wired to /api/runs (sidebar) + /api/thread (conversation).
   // ---------------------------------------------------------------------------------------------
   function render(root) {
     injectStyles();
     clear(root);
 
-    var sideList = el("div", { class: "chat-side-list" }, [
-      el("div", { class: "chat-side-empty", text: STR.sidebarEmpty }),
-    ]);
+    sideListEl = el("div", { class: "chat-side-list" });
     var side = el("div", { class: "chat-side" }, [
       el("p", { class: "chat-side-h", text: STR.sidebarTitle }),
-      sideList,
+      sideListEl,
     ]);
 
-    var stream = el("div", { class: "chat-stream" }, [
-      el("div", { class: "chat-conv-empty-wrap" }, [
-        el("div", { class: "chat-conv-empty-title", text: STR.convEmptyTitle }),
-        el("div", { class: "chat-conv-empty", text: STR.convEmpty }),
-      ]),
+    headEl = el("div", { class: "chat-conv-head" }, [
+      el("span", { class: "chat-conv-empty-title", text: STR.convEmptyTitle }),
     ]);
-    var textarea = el("textarea", { class: "chat-input", placeholder: STR.composerPlaceholder, disabled: "" });
-    var sendBtn = el("button", { type: "button", disabled: "" }, [STR.send]);
-    var composer = el("div", { class: "chat-composer" }, [textarea, sendBtn]);
-
+    streamEl = el("div", { class: "chat-stream" }, [
+      el("div", { class: "chat-conv-empty", text: STR.convEmpty }),
+    ]);
+    textareaEl = el("textarea", { class: "chat-input", placeholder: STR.composerPlaceholder, disabled: "" });
+    textareaEl.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
+    });
+    sendBtnEl = el("button", { type: "button", disabled: "", onclick: send }, [STR.send]);
     var conv = el("div", { class: "chat-conv" }, [
-      stream,
-      el("div", { class: "chat-soon", text: STR.soon }),
-      composer,
+      headEl, streamEl,
+      el("div", { class: "chat-composer" }, [textareaEl, sendBtnEl]),
     ]);
 
     root.appendChild(el("div", { class: "chat" }, [side, conv]));
+
+    // Load the run list for the sidebar; re-render the sidebar when it lands.
+    panel.fetchJSON("/api/runs").then(function (out) {
+      lastRuns = Array.isArray(out) ? out : (out && Array.isArray(out.runs) ? out.runs : []);
+      buildSidebar();
+    }, function () { buildSidebar(); });
   }
 
   panel.mount("chat", render);
