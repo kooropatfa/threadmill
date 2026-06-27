@@ -1002,6 +1002,27 @@
     ]);
   }
 
+  // m-flk-3: a SKELETON table shown while a run's detail is loading on first expand. Same column shape
+  // and row height as the real table (so the swap is in place, no reflow), with `n` shimmer rows
+  // pre-allocated to the run's known agent count. The shimmer + the swap both honor prefers-reduced-
+  // motion (the CSS kill-switch flattens them). Bounded to a sane max so a huge run can't over-allocate.
+  function buildSkeletonTable(n) {
+    var count = Math.max(1, Math.min(n || 3, 40));
+    var rows = [];
+    for (var i = 0; i < count; i++) {
+      rows.push(el("tr", { class: "agent-row sk-row", "aria-hidden": "true" }, [
+        el("td", { class: "c-id" }, [el("span", { class: "sk-bar sk-bar-id" })]),
+        el("td", { class: "c-task" }, [el("span", { class: "sk-bar sk-bar-wide" }), el("span", { class: "sk-bar sk-bar-mid" })]),
+        el("td", { class: "c-meta" }, [el("span", { class: "sk-bar sk-bar-sm" })]),
+        el("td", { class: "c-clocks" }, [el("span", { class: "sk-bar sk-bar-mid" })]),
+        el("td", { class: "c-ctx" }, [el("span", { class: "sk-bar sk-bar-meter" })]),
+      ]));
+    }
+    return el("div", { class: "run-table-wrap run-skeleton" }, [
+      el("table", { class: "run-table" }, [el("tbody", null, rows)]),
+    ]);
+  }
+
   // Build ONE run card from its LIGHT /api/runs header (NO agent rows). The header (project + branch +
   // worktree + per-run counts + state badge + collapse toggle) renders INSTANTLY. The agent TABLE is
   // LAZY: it appears only when the run is expanded, and only once /api/ledger/run?key= has landed in
@@ -1123,10 +1144,17 @@
     var detail = ent && ent.detail ? ent.detail : null;
 
     if (!detail) {
-      // First-time expand with nothing cached yet: kick the fetch + show a quiet loading/error line.
+      // m-flk-3: first-time expand with nothing cached yet → kick the fetch and render a SKELETON table
+      // pre-allocated to the run's known agent count (from /api/runs, fallback 3). It reserves the real
+      // height so when rows land there is NO layout shift / reflow — the skeleton morphs into the table
+      // in place. On a genuine fetch error we fall back to the quiet error line.
       if (!ent) fetchRunDetail(runKey);
       var failed = ent && !ent.loading && !ent.ok;
-      body.appendChild(el("p", { class: "muted run-detail-note", text: failed ? STR.runDetailError : STR.runDetailLoading }));
+      if (failed) {
+        body.appendChild(el("p", { class: "muted run-detail-note", text: STR.runDetailError }));
+      } else {
+        body.appendChild(buildSkeletonTable(total > 0 ? total : 3));
+      }
       section.appendChild(body);
       return section;
     }
@@ -1808,6 +1836,22 @@
       ".dash .run-table tbody tr{transition:background .15s var(--ease),box-shadow .15s var(--ease)}" +
       ".dash .run-table tbody tr:hover{background:rgba(255,255,255,.03)}" +
       ".dash .run-table tbody tr:hover .agent-id .st{filter:brightness(1.15)}" +
+      // m-flk-3 smooth content transitions (cheap opacity/color only; the global
+      // prefers-reduced-motion kill-switch flattens transition:none!important for all of these):
+      ".dash .run-table td.c-id,.dash .run-table td.c-task,.dash .run-table td.c-meta,.dash .run-table td.c-clocks{transition:color .2s var(--ease)}" +
+      ".dash .agent-id .st{transition:background .25s var(--ease),box-shadow .25s var(--ease),filter .15s var(--ease)}" +
+      ".dash .stt{transition:color .2s var(--ease)}" +
+      ".dash .agent-meta .badge,.dash .agent-meta .pill{transition:opacity .2s var(--ease),background .2s var(--ease),border-color .2s var(--ease)}" +
+      // m-flk-3 skeleton table (same column/row geometry as the real table → in-place swap, no reflow):
+      ".dash .run-skeleton{opacity:.65}" +
+      ".dash .sk-row td{padding:11px 14px}" +
+      ".dash .sk-bar{display:inline-block;height:11px;border-radius:6px;vertical-align:middle;" +
+        "background:linear-gradient(90deg,rgba(255,255,255,.05),rgba(255,255,255,.11),rgba(255,255,255,.05));" +
+        "background-size:200% 100%;animation:skshimmer 1.4s var(--ease) infinite}" +
+      ".dash .sk-bar+.sk-bar{margin-top:6px}" +
+      ".dash .sk-bar-id{width:84px}.dash .sk-bar-wide{width:78%}.dash .sk-bar-mid{width:54%}" +
+      ".dash .sk-bar-sm{width:40px}.dash .sk-bar-meter{width:130px;height:16px;border-radius:999px}" +
+      "@keyframes skshimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}" +
       ".dash .c-id{min-width:140px}" +
       ".dash .agent-id{display:inline-flex;align-items:center;gap:9px}" +
       ".dash .agent-id b{font-weight:600;letter-spacing:-.1px}" +
