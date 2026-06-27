@@ -27,9 +27,10 @@
 (function () {
   "use strict";
 
-  // The four tabs this shell knows about. `scene` is the mount element id; the data-tab / data-scene
-  // attributes in index.html mirror these names.
-  var TAB_NAMES = ["dashboard", "config", "confer", "comments"];
+  // The tabs this shell knows about. `scene` is the mount element id; the data-tab / data-scene
+  // attributes in index.html mirror these names. `chat` (m-b1) is the command-center: one place to
+  // talk to every traktor/peasant across all discovered runs.
+  var TAB_NAMES = ["dashboard", "chat", "config", "confer", "comments"];
   var DEFAULT_TAB = "dashboard";
 
   // Per-mount registration state: has a feature module attached, and is the placeholder showing.
@@ -292,7 +293,7 @@
   // dynamically-inserted scripts with async=false execute in insertion order, after the currently
   // running script — so window.panel (assigned synchronously below, before this runs) is always in
   // place first, and the modules run in the order listed. A missing module does not stall the rest.
-  var FEATURE_MODULES = ["/dashboard.js", "/config-ui.js", "/confer.js", "/comments.js"];
+  var FEATURE_MODULES = ["/dashboard.js", "/chat.js", "/config-ui.js", "/confer.js", "/comments.js"];
   function loadFeatureModules() {
     if (!window.panel) return; // guard: never load features before the runtime is published
     FEATURE_MODULES.forEach(function (src) {
