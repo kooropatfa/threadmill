@@ -569,7 +569,10 @@ check, then asks. Never cleans automatically.
 1. `checklist.md` fully ticked.
 2. Every agent `status: done`.
 3. Every `resume.pr` merged or promoted — verify via `gh pr view` when `gh` is available; degrade
-   to `git merge-base --is-ancestor <branch> <remote>/<base>` when it is not.
+   to `git merge-base --is-ancestor <branch> <remote>/<base>` when it is not. Before merge, each PR
+   met the Phase-5 definition of done (every check green or a logged justified exception, every
+   review comment addressed/resolved, `reviewDecision: APPROVED`) — a PR merged on required-checks
+   only does NOT satisfy this.
 4. Zero open threads.
 5. Zero locks `held` or `suspect`.
 6. Zero unresolved escalations.
