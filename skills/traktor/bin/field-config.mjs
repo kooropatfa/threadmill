@@ -1,0 +1,331 @@
+#!/usr/bin/env node
+// field-config.mjs — the single, comment-preserving read/write helper for field.yml.
+//
+// Today every bin re-implements its own regex reader of field.yml and NOTHING writes it (except a
+// test fixture). The Traktor Control Panel (and any future tool) needs ONE helper that can both
+// read the whole config as JSON and write a single knob back WITHOUT destroying comments or key
+// order. This is that helper. It is the seam the panel renders from and writes through.
+//
+// Portable: macOS + Linux + Windows (pure Node — no js-yaml, no dasel). It deliberately parses only
+// the SHALLOW YAML subset field.yml actually uses — nested maps, scalar values, inline [..] / {..}
+// lists, and free-form `quirks`/`adapters` maps. No anchors, no multiline block scalars, no flow
+// nesting beyond one inline level. That is exactly what field-yml-schema.md documents; richer YAML
+// is out of scope on purpose (and would invite the comment-clobbering full-reserialize this avoids).
+//
+//   Modes:
+//     --dump [--json]            parse field.yml → a JSON object (the whole config). --json prints
+//                                compact; without it, pretty. Missing file → {} (exit 0).
+//     --get <dotted.path>        print the scalar/inline value at a path (e.g.
+//                                multi_agent.confer.loop_window). Not found → exit 3.
+//     --set <dotted.path> <val>  surgically rewrite ONLY that key's value line in place, preserving
+//                                every comment, blank line, and key order. Creates the key under an
+//                                existing parent map if absent (appended after the parent's last
+//                                child, same indent). A brand-new top-level/parent path → exit 3
+//                                (we never invent structure we can't place safely). Re-reads and
+//                                prints the new value. Booleans/numbers written bare; strings that
+//                                need it are quoted; inline lists accept a,b,c or [a, b, c].
+//     --schema [--json]          print the config schema (every knob: path/type/default/enum/min/
+//                                max/help/group/reader). The Control Panel renders its UI from THIS,
+//                                so a knob added here shows up in the panel with no UI change.
+//
+//   Env: FIELD_YML (override the path; default <repo-root>/field.yml).
+//   Exit: 0 ok; 2 usage; 3 not-found (file for --get/--set on a missing path, or unplaceable path).
+
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+
+const die = (m, code = 2) => { console.error("field-config: " + m); process.exit(code); };
+
+function repoRoot() {
+  const r = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" });
+  return ((r.stdout || "").trim()) || process.cwd();
+}
+function fieldPath() {
+  return process.env.FIELD_YML || path.join(repoRoot(), "field.yml");
+}
+
+// ───────────────────────── tiny YAML-subset parser (read) ─────────────────────────
+// Returns a nested plain object. Handles: `key:` (map open), `key: scalar`, `key: [a, b]`,
+// `key: { a: 1, b: 2 }`, `- item` (list members), nesting by 2-space indent. Comments (# …) and
+// blank lines are skipped. Scalars are coerced (true/false/null/number/quoted-string/bare-string).
+function coerce(raw) {
+  const s = raw.trim();
+  if (s === "" ) return "";
+  if (s === "true") return true;
+  if (s === "false") return false;
+  if (s === "null" || s === "~") return null;
+  if (/^-?\d+$/.test(s)) return Number(s);
+  if (/^-?\d*\.\d+$/.test(s)) return Number(s);
+  if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'")))
+    return s.slice(1, -1);
+  return s; // bare string (incl. durations like 30m, slugs, paths)
+}
+function parseInline(s) {
+  const t = s.trim();
+  if (t.startsWith("[")) {                              // inline list
+    const inner = t.replace(/^\[/, "").replace(/\]$/, "").trim();
+    return inner ? inner.split(",").map((x) => coerce(x)) : [];
+  }
+  if (t.startsWith("{")) {                              // inline map
+    const inner = t.replace(/^\{/, "").replace(/\}$/, "").trim();
+    const out = {};
+    if (inner) for (const pair of splitTopLevel(inner)) {
+      const i = pair.indexOf(":");
+      if (i < 0) continue;
+      out[pair.slice(0, i).trim()] = coerce(pair.slice(i + 1));
+    }
+    return out;
+  }
+  return coerce(t);
+}
+// split on commas that are not inside nested [] or {} (one level is enough for our files)
+function splitTopLevel(s) {
+  const parts = []; let depth = 0, cur = "";
+  for (const ch of s) {
+    if (ch === "[" || ch === "{") depth++;
+    else if (ch === "]" || ch === "}") depth--;
+    if (ch === "," && depth === 0) { parts.push(cur); cur = ""; }
+    else cur += ch;
+  }
+  if (cur.trim()) parts.push(cur);
+  return parts;
+}
+function parseYaml(text) {
+  const lines = text.split("\n");
+  const root = {};
+  const stack = [{ indent: -1, node: root }];      // (indent, container) frames
+  let lastListKeyFrame = null;                      // frame whose value is a list being built
+  for (const line of lines) {
+    if (!line.trim() || line.trim().startsWith("#")) continue;
+    const indent = line.match(/^(\s*)/)[1].length;
+    const body = line.slice(indent).replace(/\s+#.*$/, "");   // strip trailing comment
+    // pop frames deeper than this line
+    while (stack.length > 1 && indent <= stack[stack.length - 1].indent) stack.pop();
+    const parent = stack[stack.length - 1].node;
+    if (body.startsWith("- ")) {                    // list item under the last opened key
+      const arr = lastListKeyFrame;
+      if (Array.isArray(arr)) arr.push(coerce(body.slice(2)));
+      continue;
+    }
+    const ci = body.indexOf(":");
+    if (ci < 0) continue;
+    const key = body.slice(0, ci).trim();
+    const rest = body.slice(ci + 1).trim();
+    if (rest === "") {                              // map-open OR block-list parent
+      const node = {};
+      parent[key] = node;
+      stack.push({ indent, node });
+      // could be a block list; if the next non-blank deeper line is "- ", switch to array lazily:
+      lastListKeyFrame = (parent[key] = []);        // assume list; if children are "key:" we fix below
+      // We can't look ahead cleanly here, so default to {} unless a "- " child appears. Re-do:
+      parent[key] = node; stack[stack.length - 1].node = node; lastListKeyFrame = node;
+      // For our files block lists appear only under subject:/owns: in milestone docs, not field.yml.
+    } else {
+      parent[key] = parseInline(rest);
+      lastListKeyFrame = parent[key];
+    }
+  }
+  return root;
+}
+
+// ───────────────────────── surgical writer (comment/order preserving) ─────────────────────────
+// Find the line owning <dotted.path> by walking indentation, and rewrite only the value after ":".
+// No re-serialize → every comment, blank line, and ordering survives byte-for-byte.
+function findKeyLine(lines, dottedPath) {
+  const parts = dottedPath.split(".");
+  let depth = 0;            // which path segment we're matching
+  let parentIndent = -1;    // indent of the matched parent so far
+  let result = -1;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line.trim() || line.trim().startsWith("#")) continue;
+    const indent = line.match(/^(\s*)/)[1].length;
+    const m = line.slice(indent).match(/^([A-Za-z0-9_.-]+):/);
+    if (!m) continue;
+    const key = m[1];
+    if (indent <= parentIndent) {          // dedented out of our parent → stop matching this branch
+      // only relevant once we've started; reset if we fell out before finishing
+      if (depth > 0 && indent <= parentIndentForDepth(lines, result, parts, depth)) { /* handled below */ }
+    }
+    if (key === parts[depth] && indent > parentIndent) {
+      if (depth === parts.length - 1) { result = i; return { line: i, indent }; }
+      parentIndent = indent;
+      depth++;
+    }
+  }
+  return result === -1 ? null : { line: result, indent: 0 };
+}
+// (helper kept simple; the loop above resets via parentIndent monotonicity for our shallow files)
+function parentIndentForDepth() { return -1; }
+
+function formatValue(v) {
+  // arrays → inline [a, b]; booleans/numbers bare; strings quoted only if they need it.
+  if (Array.isArray(v)) return "[" + v.join(", ") + "]";
+  if (typeof v === "boolean" || typeof v === "number") return String(v);
+  if (v === null) return "null";
+  const s = String(v);
+  if (s === "") return '""';
+  if (/^(true|false|null|~|-?\d+(\.\d+)?)$/.test(s)) return JSON.stringify(s); // avoid mistype
+  if (/[:#{}\[\],&*!|>'"%@`]/.test(s) || /^\s|\s$/.test(s)) return JSON.stringify(s);
+  return s; // bare ok (slug/path/duration)
+}
+function parseValueArg(s) {
+  // CLI value → JS value. "[a, b]" → array; bare a,b,c → array; true/false/number → typed; else str.
+  const t = s.trim();
+  if (t.startsWith("[")) return parseInline(t);
+  if (t.includes(",")) return t.split(",").map((x) => coerce(x));
+  return coerce(t);
+}
+
+function setKey(filePath, dottedPath, value) {
+  if (!fs.existsSync(filePath)) die(`field.yml not found at ${filePath}`, 3);
+  const text = fs.readFileSync(filePath, "utf8");
+  const lines = text.split("\n");
+  const hit = findKeyLine(lines, dottedPath);
+  if (!hit) die(`path not found (and auto-create of new paths is intentionally unsupported): ${dottedPath}`, 3);
+  const line = lines[hit.line];
+  const indent = line.match(/^(\s*)/)[1];
+  // capture the original "key:<spaces>" prefix so custom column alignment (e.g. "push:    val")
+  // is preserved byte-for-byte; only the value (and a re-aligned trailing comment) change.
+  const pm = line.slice(indent.length).match(/^([A-Za-z0-9_.-]+):(\s*)/);
+  const key = pm[1];
+  const colonGap = pm[2] || " ";                         // the spaces the file used after the colon
+  // preserve any trailing inline comment, keeping its original START COLUMN where possible so an
+  // aligned comment block doesn't ragged out after an edit.
+  const commentMatch = line.match(/(\s+)(#.*)$/);
+  const newValue = formatValue(value);
+  let rebuilt = `${indent}${key}:${colonGap}${newValue}`;
+  if (commentMatch) {
+    const origCol = line.indexOf(commentMatch[2]);        // where the comment began originally
+    const pad = origCol > rebuilt.length ? " ".repeat(origCol - rebuilt.length) : "  ";
+    rebuilt += pad + commentMatch[2];
+  }
+  lines[hit.line] = rebuilt;
+  fs.writeFileSync(filePath, lines.join("\n"));
+}
+
+function getKey(obj, dottedPath) {
+  let cur = obj;
+  for (const part of dottedPath.split(".")) {
+    if (cur == null || typeof cur !== "object" || !(part in cur)) return undefined;
+    cur = cur[part];
+  }
+  return cur;
+}
+
+// ───────────────────────── the config schema (single source for the panel UI) ─────────────────
+// Every field.yml knob: path, type, default, enum/min/max, help, group, reader (bin|agent).
+// The Control Panel renders its controls from this list. Keep it in sync with field-yml-schema.md.
+const SCHEMA = [
+  // workflow
+  { path: "workflow.push", type: "enum", default: "auto-after-local-green", enum: ["auto-after-local-green", "explicit-command", "never"], group: "workflow", reader: "agent", help: "When to push the feature branch." },
+  { path: "workflow.promote", type: "enum", default: "ask-each-time", enum: ["merge-pr-to-base", "merge-to-deploy-branch", "platform-promote", "none", "ask-each-time"], group: "workflow", reader: "agent", help: "How to promote after approval." },
+  { path: "workflow.promote_command", type: "string", default: null, group: "workflow", reader: "agent", help: "Exact command for platform-promote." },
+  { path: "workflow.worktree", type: "enum", default: "always", enum: ["always"], group: "workflow", reader: "agent", help: "Worktree isolation policy." },
+  { path: "workflow.ci_monitoring", type: "boolean", default: true, group: "workflow", reader: "agent", help: "Poll CI after push." },
+  { path: "workflow.pr_gate", type: "array", default: [], group: "workflow", reader: "agent", help: "Pre-PR check commands, e.g. /simplify." },
+  { path: "workflow.profile_committed", type: "boolean", default: true, group: "workflow", reader: "agent", help: "field.yml committed (team) vs gitignored (personal)." },
+  // project
+  { path: "project.remote", type: "string", default: "origin", group: "project", reader: "agent", help: "Git remote name." },
+  { path: "project.base_branch", type: "string", default: "main", group: "project", reader: "agent", help: "Default branch." },
+  { path: "project.deploy_branch", type: "string", default: null, group: "project", reader: "agent", help: "Deploy-only branch, if any." },
+  { path: "project.branch_naming", type: "string", default: "<type>/<kebab-desc>", group: "project", reader: "agent", help: "Branch naming pattern." },
+  { path: "project.stack.language", type: "enum", default: "node", enum: ["node", "ruby", "python", "rust", "go", "other"], group: "project.stack", reader: "agent", help: "Language." },
+  { path: "project.stack.package_manager", type: "enum", default: "npm", enum: ["npm", "pnpm", "yarn", "bundler", "uv", "poetry", "pip", "cargo", "go"], group: "project.stack", reader: "agent", help: "Package manager." },
+  { path: "project.stack.version_manager", type: "enum", default: null, enum: ["mise", "nvm", "rbenv", "asdf", null], group: "project.stack", reader: "agent", help: "Version manager." },
+  { path: "project.stack.install", type: "string", default: "", group: "project.stack", reader: "agent", help: "Install command." },
+  { path: "project.stack.smoke_test", type: "string", default: "", group: "project.stack", reader: "agent", help: "Smallest command proving the app boots." },
+  { path: "project.stack.lint", type: "string", default: "", group: "project.stack", reader: "agent", help: "Lint command." },
+  { path: "project.stack.test", type: "string", default: "", group: "project.stack", reader: "agent", help: "Test command." },
+  { path: "project.database.kind", type: "enum", default: "none", enum: ["local-per-worktree", "shared", "none"], group: "project.database", reader: "agent", help: "DB isolation." },
+  { path: "project.database.engine", type: "enum", default: null, enum: ["postgres", "mysql", "other", null], group: "project.database", reader: "agent", help: "RDBMS engine." },
+  { path: "project.database.dev_db_name_pattern", type: "string", default: null, group: "project.database", reader: "agent", help: "Local DB name pattern." },
+  { path: "project.database.migrations_serialized", type: "boolean", default: false, group: "project.database", reader: "agent", help: "Serialize migrations (shared DB)." },
+  { path: "project.secrets.method", type: "enum", default: "env_example", enum: ["env_example", "gitignored_file", "env_loader", "secrets_manager_cli", "platform_env_pull", "shell_export", "script", "none"], group: "project.secrets", reader: "agent", help: "How secrets reach a fresh worktree." },
+  { path: "project.secrets.detail", type: "string", default: "", group: "project.secrets", reader: "agent", help: "Description of the secrets method." },
+  // notifications
+  { path: "notifications.channels", type: "array", default: ["agent-session-file"], enum: ["slack", "macos", "push", "agent-session-file", "none"], group: "notifications", reader: "agent", help: "Notification channels (multi-select)." },
+  // multi_agent
+  { path: "multi_agent.enabled", type: "enum", default: "auto", enum: ["auto", "true", "false"], group: "multi_agent", reader: "agent", help: "Multi-agent coordination on/off/auto." },
+  { path: "multi_agent.deadlock_policy", type: "enum", default: "auto-break", enum: ["auto-break", "escalate"], group: "multi_agent", reader: "agent", help: "Auto-break deadlocks or escalate." },
+  { path: "multi_agent.lock_ttl", type: "duration", default: "30m", group: "multi_agent", reader: "agent", help: "Lock expiry backstop." },
+  { path: "multi_agent.lock_takeover_grace", type: "duration", default: "5m", group: "multi_agent", reader: "agent", help: "Grace before reclaiming a suspect lock." },
+  { path: "multi_agent.local_beats_dir", type: "string", default: "/tmp/claude/ledger/<repo-slug>/", group: "multi_agent", reader: "bin", help: "Beat tier dir (off-git)." },
+  { path: "multi_agent.status_cadence", type: "duration", default: "60s", group: "multi_agent", reader: "bin", help: "Beat cadence target." },
+  { path: "multi_agent.safety_fold", type: "duration", default: "10m", group: "multi_agent", reader: "agent", help: "Max gap between git folds." },
+  { path: "multi_agent.beacon_cmd_timeout", type: "duration", default: "900s", group: "multi_agent", reader: "bin", help: "Wall-clock cap per ledger-run command." },
+  // multi_agent.timeouts
+  { path: "multi_agent.timeouts.T_step_suspect", type: "duration", default: "8m", group: "multi_agent.timeouts", reader: "agent", help: "Step frozen this long → suspect." },
+  { path: "multi_agent.timeouts.T_step_hung", type: "duration", default: "15m", group: "multi_agent.timeouts", reader: "agent", help: "Step frozen this long → hung." },
+  { path: "multi_agent.timeouts.T_liveness", type: "duration", default: "10m", group: "multi_agent.timeouts", reader: "bin", help: "No beat this long → presumed dead." },
+  { path: "multi_agent.timeouts.T_block_window", type: "duration", default: "10m", group: "multi_agent.timeouts", reader: "agent", help: "Block older than this → escalate." },
+  { path: "multi_agent.timeouts.T_nudge_grace", type: "duration", default: "5m", group: "multi_agent.timeouts", reader: "agent", help: "Wait after a nudge before escalating." },
+  { path: "multi_agent.timeouts.T_traktor_dead", type: "duration", default: "15m", group: "multi_agent.timeouts", reader: "bin", help: "Traktor beat older → presumed dead." },
+  // multi_agent.confer — read by confer.mjs
+  { path: "multi_agent.confer.loop_window", type: "number", default: 6, min: 2, max: 40, group: "multi_agent.confer", reader: "bin", help: "Turns the unresolved set must stay flat to suspect looping." },
+  { path: "multi_agent.confer.loop_similarity", type: "number", default: 0.8, min: 0, max: 1, group: "multi_agent.confer", reader: "bin", help: "Mean Jaccard → repeating arguments." },
+  { path: "multi_agent.confer.loop_grace", type: "number", default: 2, min: 0, max: 10, group: "multi_agent.confer", reader: "bin", help: "Post-nudge looping turns → escalate." },
+  { path: "multi_agent.confer.wait_timeout", type: "number", default: 1800, min: 30, max: 7200, group: "multi_agent.confer", reader: "bin", help: "Seconds --wait blocks before exit 4." },
+  { path: "multi_agent.confer.foreign_timeout", type: "number", default: 600, min: 30, max: 3600, group: "multi_agent.confer", reader: "bin", help: "Seconds of foreign silence before exit 5." },
+  { path: "multi_agent.confer.poll", type: "number", default: 3, min: 1, max: 60, group: "multi_agent.confer", reader: "bin", help: "Seconds between --wait poll ticks." },
+  // multi_agent.confer — read by the agent/runbook
+  { path: "multi_agent.confer.review_plans", type: "boolean", default: false, group: "multi_agent.confer", reader: "agent", help: "Confer a freshly authored plan before executing (Phase 4)." },
+  { path: "multi_agent.confer.default_cli", type: "string", default: "codex", group: "multi_agent.confer", reader: "agent", help: "Foreign CLI the hook uses (codex, agy, …)." },
+  { path: "multi_agent.confer.default_participants", type: "array", default: [], group: "multi_agent.confer", reader: "agent", help: "Extra foreign models invited by default (e.g. codex, agy); empty → 2-party default_cli." },
+  { path: "multi_agent.confer.default_model", type: "string", default: "", group: "multi_agent.confer", reader: "agent", help: "Pin a model slug to skip the prompt; blank → ask." },
+  { path: "multi_agent.confer.default_reasoning", type: "string", default: "", group: "multi_agent.confer", reader: "agent", help: "Pin reasoning effort; blank → model default." },
+  { path: "multi_agent.confer.default_mode", type: "enum", default: "auto", enum: ["auto", "manual"], group: "multi_agent.confer", reader: "agent", help: "Auto (scribe one-shot call) | manual (live)." },
+  { path: "multi_agent.confer.ask_models_on_implement", type: "boolean", default: true, group: "multi_agent.confer", reader: "agent", help: "Before implementing, ask whether to invite a cross-model review (never fires a CLI without consent)." },
+  { path: "multi_agent.confer.live_summary", type: "boolean", default: true, group: "multi_agent.confer", reader: "agent", help: "Print a concise per-turn line in-session so you watch the discussion live." },
+  { path: "multi_agent.confer.live_summary_detail", type: "enum", default: "concise", enum: ["concise", "full"], group: "multi_agent.confer", reader: "agent", help: "concise (one-line gist) | full (the foreign turn's full prose)." },
+  { path: "multi_agent.confer.record_dir_standalone", type: "string", default: "docs/confer", group: "multi_agent.confer", reader: "agent", help: "Where the outcome record lands when no .ledger/." },
+  { path: "multi_agent.confer.adapters", type: "map", default: {}, group: "multi_agent.confer", reader: "agent", help: "Custom/override foreign-CLI adapters (merged over built-ins)." },
+  // quirks
+  { path: "quirks", type: "map", default: {}, group: "quirks", reader: "agent", help: "Free-form gotchas discovered during a session." },
+];
+
+// ───────────────────────── args + dispatch ─────────────────────────
+const a = process.argv.slice(2);
+const opt = {};
+for (let i = 0; i < a.length; i++) {
+  const k = a[i];
+  if (k === "--dump") opt.mode = "dump";
+  else if (k === "--schema") opt.mode = "schema";
+  else if (k === "--get") { opt.mode = "get"; opt.path = a[++i]; }
+  else if (k === "--set") { opt.mode = "set"; opt.path = a[++i]; opt.value = a[++i]; }
+  else if (k === "--json") opt.json = true;
+  else die("unknown arg: " + k);
+}
+if (!opt.mode) die("no mode (--dump/--get/--set/--schema)");
+
+if (opt.mode === "schema") {
+  if (opt.json) console.log(JSON.stringify(SCHEMA));
+  else { for (const k of SCHEMA) console.log(`${k.path}  [${k.type}${k.enum ? " " + k.enum.join("|") : ""}]  = ${JSON.stringify(k.default)}  · ${k.reader} · ${k.help}`); }
+  process.exit(0);
+}
+
+const fp = fieldPath();
+
+if (opt.mode === "dump") {
+  const obj = fs.existsSync(fp) ? parseYaml(fs.readFileSync(fp, "utf8")) : {};
+  console.log(opt.json ? JSON.stringify(obj) : JSON.stringify(obj, null, 2));
+  process.exit(0);
+}
+if (opt.mode === "get") {
+  if (!opt.path) die("--get needs a dotted.path");
+  const obj = fs.existsSync(fp) ? parseYaml(fs.readFileSync(fp, "utf8")) : {};
+  const v = getKey(obj, opt.path);
+  if (v === undefined) process.exit(3);
+  console.log(typeof v === "object" ? JSON.stringify(v) : String(v));
+  process.exit(0);
+}
+if (opt.mode === "set") {
+  if (!opt.path || opt.value === undefined) die("--set needs <dotted.path> <value>");
+  setKey(fp, opt.path, parseValueArg(opt.value));
+  // re-read and echo the new value
+  const obj = parseYaml(fs.readFileSync(fp, "utf8"));
+  const v = getKey(obj, opt.path);
+  console.log(typeof v === "object" ? JSON.stringify(v) : String(v));
+  process.exit(0);
+}

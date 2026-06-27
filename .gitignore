@@ -2,3 +2,9 @@
 *.log
 docs/TODO.md
 .superpowers/
+
+# Traktor run-time state (per-session; never tracked on feature branches)
+.agent-session.md
+.agent-*.local.json
+.agent-heartbeat
+.ledger/

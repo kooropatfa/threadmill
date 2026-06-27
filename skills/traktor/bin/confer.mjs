@@ -172,6 +172,18 @@ function nextRole(participants, current, passedThisRound) {
   return participants[(idx + 1) % n]; // everyone passed — fall through to the immediate next
 }
 
+// The REAL per-round pass-set: a participant is "passed" if its most recent participant turn was
+// pass:true. The next non-pass turn from anyone reopens the discussion, so we only look at each
+// side's LATEST turn — a stale older pass doesn't keep skipping them once they've spoken again.
+// (cmdAppend used to pass an always-empty set, making the documented skip a no-op.)
+function passersThisRound(turns, participants) {
+  const passed = new Set();
+  const latest = new Map();
+  for (const t of turns) if (t.from !== "judge" && participants.includes(t.from)) latest.set(t.from, t);
+  for (const [who, t] of latest) if (t.pass === true) passed.add(who);
+  return passed;
+}
+
 // ---- args ----
 const a = process.argv.slice(2);
 const opt = { subject: [] };
@@ -184,7 +196,8 @@ for (let i = 0; i < a.length; i++) {
   else if (k === "--judge") { opt.mode = "judge"; opt.id = a[++i]; }
   else if (k === "--render-record") { opt.mode = "render"; opt.id = a[++i]; }
   else if (k === "--status") { opt.mode = "status"; opt.id = a[++i]; }
-  else if (k === "--list-models") opt.mode = "listModels";   // no <id> — read codex's available models
+  else if (k === "--list-models") opt.mode = "listModels";   // no <id> — read a foreign CLI's models
+  else if (k === "--cli") opt.cli = a[++i];                   // which CLI's models to list (codex|agy)
   else if (k === "--emit-schema") opt.mode = "emitSchema";   // no <id> — print the fixed reply JSON Schema
   else if (k === "--subject") opt.subject.push(a[++i]);
   else if (k === "--participants") opt.participants = splitList(a[++i]);
@@ -208,6 +221,12 @@ for (let i = 0; i < a.length; i++) {
 }
 if (!opt.mode) die("no mode (--open/--append/--wait/--sync/--judge/--render-record/--status/--list-models/--emit-schema)");
 if (!opt.id && opt.mode !== "listModels" && opt.mode !== "emitSchema") die(`${opt.mode} needs a <confer-id>`);
+// Validate the confer-id BEFORE it reaches any path.join (mdPath/jsonlPath/lockPath own the
+// filesystem layout). The id is minted by the agent from a free-text subject-slug, so a `/` or `..`
+// could otherwise write outside the confer/ subtree (`--open ../escape`) or crash with a raw ENOENT
+// (`--open /abs/path`). A strict slug charset closes both: safe chars only, no traversal.
+if (opt.id && (!/^[A-Za-z0-9._-]+$/.test(opt.id) || opt.id.includes("..")))
+  die(`invalid confer-id "${opt.id}" — use only [A-Za-z0-9._-] and no "..". (the id is a filename, not a path)`);
 
 // Knob resolution: env CONFER_* (highest) → field.yml multi_agent.confer.<key> → literal default.
 // Reading field.yml directly matches the repo convention (ledger-table.mjs reads it the same way),
@@ -234,6 +253,8 @@ function knobNum(envName, fyKey, def) {
 const LOOP_WINDOW = knobNum("CONFER_LOOP_WINDOW", "loop_window", 6);
 const LOOP_SIMILARITY = knobNum("CONFER_LOOP_SIMILARITY", "loop_similarity", 0.8);
 const LOOP_GRACE = knobNum("CONFER_LOOP_GRACE", "loop_grace", 2);
+// foreign-silent window — also used by the judge's parked-on-silent-participant guard, not just --wait
+const FOREIGN_SILENT = knobNum("CONFER_FOREIGN_SILENT", "foreign_timeout", 600);
 
 // ───────────────────────── open ─────────────────────────
 async function cmdOpen() {
@@ -294,8 +315,16 @@ async function cmdAppend() {
     const turnNo = turns.length + 1;
     const hash = bodyHash(body);
 
-    // round-robin successor (Manual single-step uses --next override; default = next live participant)
-    const passed = new Set(); // pass-skip is per-round; for v1 (2-party) the set stays empty
+    // An explicit --next must name a declared participant — an unvalidated successor parks the
+    // turn_token on a ghost role with no command able to move it (a permanent deadlock).
+    if (opt.next && !participants.includes(opt.next))
+      die(`--next "${opt.next}" is not a participant (${participants.join(", ")})`, 2);
+
+    // round-robin successor: --next override, else the next participant who has NOT passed this
+    // round. passersThisRound reconstructs the real per-round pass-set from the turn log (a passer
+    // is skipped until someone reopens a topic) — without it the documented skip is a no-op and the
+    // token keeps returning to a side that already said it was done.
+    const passed = passersThisRound(turns, participants);
     const successor = opt.next || nextRole(participants, role, passed);
 
     const ts = nowISO();
@@ -357,16 +386,30 @@ async function cmdWait() {
 async function cmdSync() {
   await withLock(opt.id, async () => {
     const doc = parseDoc(opt.id);
+    const participants = parseInlineList(fmGet(doc.fmBlock, "participants"));
+    // Dedup by the RECOMPUTED body hash, never the foreign-written `hash=` field. The Manual
+    // paste-brief tells the foreign model to write `hash=anything`, so trusting that marker made the
+    // SECOND foreign turn look like a duplicate and silently dropped it (deadlocking the loop). We
+    // recompute sha256(body)[:8] from the actual prose — the same key --append uses — so the .jsonl
+    // and .md stay consistent regardless of what the foreign side wrote in the marker.
     const known = new Set(readTurns(opt.id).map((t) => t.hash));
     const blocks = [...doc.body.matchAll(/<!-- END-TURN turn=(\d+) from=(\S+) next=(\S+) token=(\S+) hash=(\S+) -->/g)];
-    // pull the per-turn signal lines (convergence/resolved/unresolved) from the heading block above each marker
+    // pull each turn's heading block (signal lines + prose) so we can both read the signals AND
+    // recompute the body hash. Prose = everything between the blank line after the signal lines and
+    // the blank line before END-TURN (the same shape readBodies() extracts).
     const headings = [...doc.body.matchAll(/## (\S+) @ (\S+) · turn (\d+)\n([\s\S]*?)<!-- END-TURN/g)];
     let added = 0, token = fmGet(doc.fmBlock, "turn_token");
     for (const b of blocks) {
-      const [, turn, from, next, , hash] = b;
-      if (known.has(hash)) continue;
+      const [, turn, from, next] = b;
       const h = headings.find((x) => x[3] === turn);
       const meta = h ? h[4] : "";
+      const bodyMatch = meta.match(/\n\n([\s\S]*?)\n\n$/);   // prose between the signal block and END-TURN
+      const body = (bodyMatch ? bodyMatch[1] : "").trim();
+      const hash = bodyHash(body);                           // RECOMPUTED — the reliable dedup key
+      if (known.has(hash)) continue;
+      known.add(hash);                                       // also dedup within this same --sync call
+      if (!participants.includes(next))                      // a foreign typo in next= must not park the token on a ghost
+        die(`--sync: foreign turn ${turn} names next="${next}", not a participant (${participants.join(", ")})`, 2);
       const conv = (meta.match(/convergence:\s*(\S+)/) || [])[1] || "converging";
       const resolved = /resolved:\s*true/.test(meta);
       const unresolved = parseInlineList((meta.match(/unresolved:\s*(\[.*\])/) || [])[1]);
@@ -401,6 +444,11 @@ function readBodies(id) {
   return [...doc.body.matchAll(/## \S+ @ \S+ · turn \d+\n[\s\S]*?\n\n([\s\S]*?)\n\n<!-- END-TURN/g)].map((m) => m[1]);
 }
 function judge(id) {
+  // Existence-check FIRST — every other read mode (--status/--render-record) dies exit 3 on a
+  // missing/corrupt confer, but judge() used to call readTurns (which returns [] for a missing
+  // .jsonl) before parseDoc, so a typo'd id returned CONTINUE/exit 0 — read as "keep going" against
+  // a phantom confer. parseDoc dies exit 3 if the .md or its frontmatter is absent.
+  parseDoc(id);
   const turns = readTurns(id);
   // Work over PARTICIPANT turns only — judge attention lines (from:"judge") carry no
   // convergence/resolved/unresolved/body and would poison every window/consensus computation if
@@ -411,12 +459,33 @@ function judge(id) {
   // CONSENSUS: every DECLARED participant has a latest turn that is resolved (or passed) AND the
   // union of their unresolved sets is empty. Gating on declared participants (not just whoever has
   // spoken) prevents an N-party confer from declaring consensus while a listed model never weighed in.
+  const tokenHolder = fmGet(parseDoc(id).fmBlock, "turn_token");
   const declared = parseInlineList(fmGet(parseDoc(id).fmBlock, "participants"));
   const { sides, open } = liveState(pturns);
   const spoken = new Set(sides.map((t) => t.from));
   const everyoneSpoke = declared.length >= 2 && declared.every((p) => spoken.has(p));
   const allResolved = sides.length >= 2 && sides.every((t) => t.resolved === true || t.pass === true);
   if (everyoneSpoke && allResolved && open.size === 0) return { verdict: "CONSENSUS", reason: "all sides resolved, no open items" };
+
+  // Parked-on-a-silent-participant guard. With N≥3, once the round-robin hands the token to a
+  // declared participant who never appends (an unreachable/never-launched model), nobody else may
+  // act (the turn guard refuses them) and the loop heuristic can't fire (it needs LOOP_WINDOW
+  // turns) — so the confer used to sit at CONTINUE forever. If the token is parked on a never-spoken
+  // declared participant AND the last turn is older than the foreign-silent window, ESCALATE so the
+  // run terminates and the user is told an invited model went silent. This is what makes
+  // "discuss X with codex, gemini, …" fail safe when one invited model is unreachable.
+  if (tokenHolder && declared.includes(tokenHolder) && !spoken.has(tokenHolder)) {
+    const lastTs = pturns.length ? Date.parse(pturns[pturns.length - 1].ts) : null;
+    const stale = lastTs != null && (Date.now() - lastTs) > FOREIGN_SILENT * 1000;
+    if (stale) return { verdict: "ESCALATE", reason: `token parked on silent participant "${tokenHolder}" (no turn in ${FOREIGN_SILENT}s)` };
+  }
+
+  // NEED-USER is a first-class, immediate escalation — a side explicitly asking for the human must
+  // bail to them regardless of whether the discussion also happens to be looping. (It used to be
+  // checked only inside the looping branch, so a NEED-USER flag was silently ignored until the
+  // discussion independently tripped the loop heuristic.)
+  if (turns.some((t) => t.attention === "NEED-USER"))
+    return { verdict: "ESCALATE", reason: "a participant raised NEED-USER" };
 
   // LOOP heuristic — all three must hold over the last LOOP_WINDOW participant turns
   const win = pturns.slice(-LOOP_WINDOW);
@@ -433,14 +502,14 @@ function judge(id) {
     if (looping) {
       // already nudged + LOOP_GRACE more participant turns still looping, or two `diverging` in a row → escalate.
       // nudge bookkeeping reads the full turn stream (the LOOPING marker is a judge line); the grace
-      // window counts PARTICIPANT turns appended after that marker.
-      const attns = turns.map((t) => t.attention).filter(Boolean);
+      // window counts PARTICIPANT turns appended after that marker. (NEED-USER is handled earlier as a
+      // first-class escalation, so it is not re-checked here.)
       const nudgeLine = turns.find((t) => t.attention === "LOOPING");
       const nudgeTurnNo = nudgeLine ? nudgeLine.turn : -1;  // judge line stamps turn = participant-turn count at nudge time
       const sinceNudge = nudgeTurnNo >= 0 ? pturns.length - nudgeTurnNo : -1;
       const tail2 = win.slice(-2);
       const twoDiverging = tail2.length === 2 && tail2.every((t) => t.convergence === "diverging");
-      if ((nudgeTurnNo >= 0 && sinceNudge >= LOOP_GRACE) || twoDiverging || attns.includes("NEED-USER"))
+      if ((nudgeTurnNo >= 0 && sinceNudge >= LOOP_GRACE) || twoDiverging)
         return { verdict: "ESCALATE", reason: twoDiverging ? "two diverging turns in a row" : "still looping after nudge", meanSim: meanSim.toFixed(2) };
       return { verdict: "LOOPING", reason: `flat unresolved + repeating args (sim ${meanSim.toFixed(2)})`, meanSim: meanSim.toFixed(2) };
     }
@@ -567,10 +636,31 @@ function listCodexModels() {
   } catch { /* missing/unreadable cache → fall back */ }
   return { source: "static-fallback", models: STATIC_MODELS };
 }
+// agy (Antigravity — the Gemini surface) lists its models via `agy models`, one per line, each
+// like "Gemini 3.5 Flash (Medium)". We parse the trailing "(Reasoning)" as the effort and the rest
+// as the model name; agy has no separate slug, so the full display string IS the slug you pass to
+// `agy --model "<name>"`. Knowing the CLI's real model list (not a guess) is the same job
+// listCodexModels does for codex — this is the agy source. Override the binary with AGY_BIN.
+function listAgyModels() {
+  const bin = process.env.AGY_BIN || "agy";
+  try {
+    const r = spawnSync(bin, ["models"], { encoding: "utf8" });
+    if (r.status !== 0) return { source: "agy-unavailable", models: [] };
+    const lines = (r.stdout || "").split("\n").map((l) => l.trim()).filter(Boolean);
+    const models = lines.map((line) => {
+      const m = line.match(/^(.*?)\s*\(([^)]+)\)\s*$/);          // "Name (Reasoning)"
+      const name = m ? m[1].trim() : line;
+      const effort = m ? m[2].trim().toLowerCase() : null;
+      return { slug: line, name, display_name: line, reasoning: effort ? [effort] : [], default_reasoning: effort };
+    });
+    return { source: bin + " models", models };
+  } catch { return { source: "agy-unavailable", models: [] }; }
+}
 function cmdListModels() {
-  const { source, models } = listCodexModels();
-  if (opt.json) { console.log(JSON.stringify({ source, models })); return; }
-  console.log(`available codex models (${source}):`);
+  const cli = (opt.cli || "codex").toLowerCase();
+  const { source, models } = cli === "agy" ? listAgyModels() : listCodexModels();
+  if (opt.json) { console.log(JSON.stringify({ cli, source, models })); return; }
+  console.log(`available ${cli} models (${source}):`);
   for (const m of models)
     console.log(`  ${m.slug}  —  ${m.display_name}` +
       (m.reasoning.length ? `  · reasoning: ${m.reasoning.join("/")}${m.default_reasoning ? ` (default ${m.default_reasoning})` : ""}` : ""));

@@ -59,8 +59,9 @@ repo_root: /abs/path/to/repo
 participants: [claude, codex]        # roles (round-robin order); [claude, codex, gemini] for N-party
 models: { claude=opus-4-8, codex=gpt-5-codex }
 mode: auto                           # auto | manual
-moderator: claude                    # who may --judge / declare consensus (N>2); opener by default
-status: open                         # open | consensus | escalated | abandoned
+moderator: claude                    # the moderator role (N>2); opener by default. Agent-side
+                                     #   discipline — confer.mjs does NOT enforce who runs --judge
+status: open                         # open | consensus | escalated  (the bin produces only these)
 opened_by: claude
 created: 2026-06-23T10:42:00Z
 updated: 2026-06-23T10:42:00Z
@@ -210,9 +211,16 @@ turn's brief: *"…STOP arguing. In your next turn: (a) summarize the 1-2 genuin
 Do not introduce new arguments."* The defaults mean simple problems (2-3 turns) never trip it; hard
 ones run 20+ as long as `unresolved` keeps shrinking or arguments stay novel.
 
-**Escalation to the user** (`status: escalated`): after the nudge, `loop_grace` more looping turns
-(default **2**), OR two `diverging` turns in a row, OR a side emits `attention: NEED-USER`. The
-judge flips `status: escalated`; the skill fires `PushNotification` and surfaces the contested
+**Escalation to the user** (`status: escalated`) on ANY of:
+- after the LOOPING nudge, `loop_grace` more looping turns (default **2**); OR
+- two `diverging` turns in a row; OR
+- a side emits `attention: NEED-USER` — a **first-class, immediate** escalation (checked before the
+  loop heuristic, so it fires regardless of looping or turn count); OR
+- the `turn_token` is parked on a declared participant who has **never spoken** and the last turn is
+  older than `foreign_timeout` (an invited model that is unreachable/never launched — so an N-party
+  confer fails safe instead of sitting at CONTINUE forever).
+
+The judge flips `status: escalated`; the skill fires `PushNotification` and surfaces the contested
 points with each model's recommendation. The user decides; their decision becomes the recorded
 outcome (the existing escalation philosophy — file/notification, never a busy poll).
 
@@ -231,9 +239,12 @@ round-robin code is present and tested).
   (`resolved: true`, empty body); round-robin skips passers until someone reopens a topic. Consensus
   for N = the latest turn from every non-passed participant has `resolved: true` and the union
   `unresolved` is empty.
-- **Moderator (optional, N>2).** `moderator: <role>` in frontmatter — only the moderator runs
-  `--judge`, declares consensus, and flips `status`, so N sides don't race to close. For N=2 the
-  opener is the implicit moderator.
+- **Moderator (optional, N>2).** `moderator: <role>` in frontmatter names who *should* run `--judge`,
+  declare consensus, and flip `status`, so N sides don't race to close. This is an **agent-side
+  discipline, NOT a bin-enforced gate** — `confer.mjs --judge` takes no `--as` and does not read
+  `moderator`, so any caller can run it (the verdict is deterministic from the transcript, and the
+  status flip is idempotent, so concurrent judges converge rather than corrupt). The runbook simply
+  has the moderator make the call. For N=2 the opener is the implicit moderator.
 - **Double collision-safety.** (1) the explicit single-holder `turn_token`; (2) the atomic-mkdir
   `<confer-id>.lock` on every append — even if two sessions both believed it was their turn, the
   appends serialize and the second sees the flipped token and aborts. Both reuse existing primitives.
@@ -276,16 +287,32 @@ value the *agent* consumes, not the bin.
 ```yaml
 # built-ins (what the agent assumes when field.yml.adapters is empty):
 codex:   { cmd: "codex exec", positional_prompt: true, manual_only: false,
-           args: ["--sandbox","read-only","--skip-git-repo-check"] }   # the verified Auto path
-gemini:  { manual_only: true, brief: "<paste-instructions>" }          # no verified headless path yet
-copilot: { manual_only: true, brief: "<paste-instructions>" }
+           model_flag: "-m", reasoning_flag: "-c model_reasoning_effort=", reply: "schema",
+           args: ["--sandbox","read-only","--skip-git-repo-check"] }   # verified Auto (codex 0.142.0)
+agy:     { cmd: "agy -p", positional_prompt: true, manual_only: false,
+           model_flag: "--model", reasoning_flag: null, reply: "fenced-json",
+           args: ["--sandbox"] }                                        # verified Auto (Antigravity; Gemini surface)
+copilot: { manual_only: true, brief: "<paste-instructions>" }          # no verified headless path yet
 ```
 
 Adapter fields: **`cmd`** (the base command), **`positional_prompt: true`** (pass the prompt as the
 positional arg — required, because `ledger-run.mjs` forces `stdin:ignore`, so `cmd - < prompt-file`
-is swallowed; codex verified at 0.142.0), **`args`** (fixed flags; the agent still appends the
-per-run `-m <model>`/`-c model_reasoning_effort=<reasoning>`, `--output-schema`, `-o`, `-C`),
-**`manual_only: true`** (no headless path → force Manual + print the paste-`brief`).
+is swallowed), **`args`** (fixed flags), **`model_flag`** (how the per-run model is passed —
+codex `-m <slug>`, agy `--model "<name>"`), **`reasoning_flag`** (codex
+`-c model_reasoning_effort=<effort>`; agy bakes reasoning INTO the model name e.g. "Gemini 3.5 Flash
+(High)", so it is `null`), **`reply`** (how the foreign reply is captured: `schema` → codex
+`--output-schema`+`-o` returns machine-exact JSON; `fenced-json` → the prompt asks the model to emit
+a ```json block and the agent extracts/parses it — the documented fallback for a CLI with no
+output-schema flag, like agy), **`manual_only: true`** (no headless path → force Manual + print the
+paste-`brief`).
+
+**agy specifics (verified).** `agy -p "<prompt>" --model "<name>" --sandbox` returns the reply on
+clean stdout (exit 0). It has **no `--output-schema`**, so the agy prompt MUST instruct: *"reply with
+EXACTLY a fenced ```json block containing {convergence, resolved, unresolved, prose} and nothing
+else"*, and the agent extracts the block (`/```json\s*([\s\S]*?)```/`, falling back to the first
+`{…}`) and `JSON.parse`s it. agy's model list (with reasoning baked into each name) comes from
+`confer.mjs --list-models --cli agy`. agy is the working **Gemini** surface — there is no separate
+`gemini` CLI adapter (native gemini is not a supported headless path).
 
 **Adding a CLI is YAML, not prose.** To run, say, a headless `mycli` in Auto, the user adds
 `multi_agent.confer.adapters.mycli: { cmd: "mycli ask", positional_prompt: true, manual_only: false,
@@ -303,15 +330,17 @@ Exactly one git-tier write, the single material transition, via the existing hel
 ```bash
 AGENT_ID=confer node ~/.claude/skills/traktor/bin/ledger-write.mjs \
   --stage ".ledger/confer/<confer-id>.md" \
-  --edit-cmd "LEDGER_BEATS_DIR=<beats-dir> node ~/.claude/skills/traktor/bin/confer.mjs --render-record <confer-id> > .ledger/confer/<confer-id>.md" \
+  --edit-cmd "mkdir -p .ledger/confer && LEDGER_BEATS_DIR=<beats-dir> node ~/.claude/skills/traktor/bin/confer.mjs --render-record <confer-id> > .ledger/confer/<confer-id>.md" \
   --message "ledger(confer): outcome — <subject-slug> (<turns> turns, <status>)"
 ```
 
 `--stage`'s `--edit-cmd` runs inside `_ledger` (`ledger-write.mjs:830`) — a worktree whose
-git-toplevel basename is `_ledger`, not the repo. So the edit-cmd MUST carry `LEDGER_BEATS_DIR=<the
-resolved beats dir>` explicitly; otherwise `confer.mjs --render-record` resolves a different beats
-dir, can't find the off-git transcript, and the `--stage` commit fails ("edit-cmd failed") — the
-confer's only durable write silently never lands. With the env set, `--render-record` reads the
+git-toplevel basename is `_ledger`, not the repo. Two things the edit-cmd MUST therefore carry: (1)
+`mkdir -p .ledger/confer &&` — after `_ledger` resets to the base branch, `.ledger/confer/` does not
+exist on the FIRST confer in a repo, so the `>` redirect would fail and the only durable write would
+never land; (2) `LEDGER_BEATS_DIR=<the resolved beats dir>` explicitly — otherwise
+`confer.mjs --render-record` resolves a different beats dir (basename `_ledger`), can't find the
+off-git transcript, and the `--stage` commit fails ("edit-cmd failed"). With the env set, `--render-record` reads the
 off-git transcript from `local_beats_dir` and emits the condensed record into `.ledger/confer/`.
 The record carries the subject, participants, models, mode, status, turn count, the
 decision/consensus, key tradeoffs, and unresolved/deferred items (each with the models'
