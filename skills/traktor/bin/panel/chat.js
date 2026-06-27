@@ -68,12 +68,30 @@
     sendFailed: "Couldn't send: ",
     loadFailed: "Couldn't load this conversation.",
     you: "you",
+    horizon: "<b>Local now.</b> Live two-way works for runs on this machine with an agent running to reply. Remote runs (other machines, the cloud Treadmill) are the next horizon — they'll appear here unchanged once a remote resolver lands.",
   };
 
   // The selected conversation target: { runKey, project, to } where `to` is an agent id / "traktor" /
   // "broadcast". A conversation maps to a thread (topic-keyed); a fresh target starts topic "chat".
   var selected = null;
   var lastRuns = [];
+
+  // m-b5: per-target unread state. We remember (in localStorage) the last timestamp the user VIEWED a
+  // (run, to) conversation; a thread-update newer than that lights a has-new dot until the user opens
+  // it. Client-side only (the server stays read-only, zero-dep) and survives reloads. Keyed by
+  // run.key+to so it works unchanged for a future origin:"remote" run.
+  var hasNew = Object.create(null);            // "<runKey>\x1f<to>" -> true (a live update arrived unseen)
+  function tgKey(runKey, to) { return runKey + "\x1f" + to; }
+  var LS_KEY = "traktor-chat-viewed";
+  function loadViewed() {
+    try { return JSON.parse(window.localStorage.getItem(LS_KEY) || "{}") || {}; } catch { return {}; }
+  }
+  function markViewed(runKey, to) {
+    try {
+      var v = loadViewed(); v[tgKey(runKey, to)] = new Date().toISOString();
+      window.localStorage.setItem(LS_KEY, JSON.stringify(v));
+    } catch { /* private mode / quota — unread just won't persist, harmless */ }
+  }
 
   // The most-relevant open thread for a (run, to): newest open thread addressed to that target, else
   // the newest of any status (/api/threads is already newest-first). Drives which thread we render +
@@ -136,6 +154,12 @@
       ".chat .chat-conv-head{font-size:13px;color:var(--ink);font-weight:600;padding:2px 2px 10px;border-bottom:1px solid var(--line);margin-bottom:4px}",
       ".chat .chat-conv-head .chat-conv-sub{font-weight:400;color:var(--dim);font-size:11px;margin-left:8px;font-family:var(--font-mono)}",
       ".chat .chat-err{color:var(--bad);font-size:12px;padding:4px 2px}",
+      // m-b5 has-new badge + the local/remote-horizon footer label
+      ".chat .chat-target-name{flex:1}",
+      ".chat .chat-target-new{width:8px;height:8px;border-radius:50%;background:var(--traktor);box-shadow:0 0 8px var(--glow-traktor);flex:0 0 auto;animation:chatnew 1.6s var(--ease) infinite}",
+      "@keyframes chatnew{0%,100%{opacity:1}50%{opacity:.45}}",
+      ".chat .chat-horizon{margin-top:auto;padding:10px 6px 2px;font-size:10.5px;line-height:1.4;color:var(--dim);border-top:1px solid var(--line)}",
+      ".chat .chat-horizon b{color:var(--ink);font-weight:600}",
     ].join("");
     document.head.appendChild(el("style", { id: STYLE_ID, type: "text/css", text: css }));
   }
@@ -193,13 +217,15 @@
         clear(targetsWrap);
         targets.forEach(function (to) {
           var on = selected && selected.runKey === runKey && selected.to === to;
+          var unseen = !!hasNew[tgKey(runKey, to)];
           var t = el("div", {
             class: "chat-target" + (on ? " on" : "") + (to === "broadcast" ? " is-broadcast" : to === "traktor" ? " is-traktor" : ""),
             dataset: { run: runKey, to: to },
             onclick: function () { selectTarget(runKey, g.project || g.repo || runKey, to); },
           }, [
             el("span", { class: "chat-target-ic", text: targetIcon(to) }),
-            el("span", { text: targetLabel(to) }),
+            el("span", { class: "chat-target-name", text: targetLabel(to) }),
+            unseen ? el("span", { class: "chat-target-new", title: "new message" }) : null,
           ]);
           targetsWrap.appendChild(t);
         });
@@ -222,6 +248,8 @@
   // ---------------------------------------------------------------------------------------------
   function selectTarget(runKey, project, to) {
     selected = { runKey: runKey, project: project, to: to, threadId: null, topic: "chat" };
+    if (hasNew[tgKey(runKey, to)]) { delete hasNew[tgKey(runKey, to)]; buildSidebar(); } // clear the badge
+    markViewed(runKey, to);
     markSelectedTarget();
     textareaEl.disabled = false; sendBtnEl.disabled = false;
     headEl.textContent = ""; headEl.appendChild(document.createTextNode(targetLabel(to)));
@@ -302,6 +330,8 @@
     var side = el("div", { class: "chat-side" }, [
       el("p", { class: "chat-side-h", text: STR.sidebarTitle }),
       sideListEl,
+      // m-b5 honesty label: this is local-now; the remote/cloud horizon is the documented seam.
+      el("div", { class: "chat-horizon", html: STR.horizon }),
     ]);
 
     headEl = el("div", { class: "chat-conv-head" }, [
@@ -335,16 +365,20 @@
   // selected target, OR the user's own echo), append a bubble live; otherwise it's a future has-new
   // signal (m-b5 lights the sidebar badge). A user's own message already showed optimistically, so we
   // skip a duplicate user echo for the open thread.
+  // Which (run, to) does a thread_id address? thread ids are <ts>-user-asks-<to>-<topic>.
+  function targetOfThreadId(tid) {
+    var m = tid && tid.match(/-asks-(.+?)-[a-z0-9]+(?:-[a-z0-9]+){0,3}$/);
+    return m ? m[1] : null;
+  }
   panel.on("thread-update", function (ev) {
-    if (!ev || !selected || !streamEl) return;
-    if (ev.run !== selected.runKey) return;
-    // does this update belong to the selected target's thread? the thread_id encodes -asks-<to>-.
-    var belongs = selected.threadId
-      ? ev.thread_id === selected.threadId
-      : (ev.thread_id && ev.thread_id.indexOf("-asks-" + selected.to + "-") !== -1);
-    if (!belongs) return;
-    if (ev.from === "user") return; // our optimistic bubble already covers the user's own line
-    appendBubble({ from: ev.from, message: ev.message });
+    if (!ev || ev.from === "user") return; // the user's own line is already shown optimistically
+    var open = selected && ev.run === selected.runKey &&
+      (selected.threadId ? ev.thread_id === selected.threadId
+        : (ev.thread_id && ev.thread_id.indexOf("-asks-" + selected.to + "-") !== -1));
+    if (open) { appendBubble({ from: ev.from, message: ev.message }); return; }
+    // m-b5: not the open conversation → light a has-new badge on that (run, target) in the sidebar.
+    var to = targetOfThreadId(ev.thread_id);
+    if (to) { hasNew[tgKey(ev.run, to)] = true; buildSidebar(); }
   });
 
   panel.mount("chat", render);
