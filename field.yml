@@ -26,7 +26,7 @@ project:
     version_manager: null
     install: null                        # nothing to install — zero deps
     smoke_test: "node --version"         # smallest proof Node runs (+ per-bin parse on build)
-    lint: null                           # no linter config in this repo
+    lint: "node --check skills/traktor/bin/confer.mjs"  # confer bin parses (from improve/traktor-confer)
     test: "node skills/traktor/bin/ledger-selftest.mjs"  # DETECTED: repo ships a selftest
   database:
     kind: none
@@ -52,19 +52,25 @@ multi_agent:
     T_block_window: 10m
     T_nudge_grace: 5m
   beacon_cmd_timeout: 900s
-  confer:
+  confer:                                # cross-model design discussion (traktor-confer; confer-protocol.md)
+    # read by bin/confer.mjs (env CONFER_* > field.yml > default):
     loop_window: 6
     loop_similarity: 0.8
     loop_grace: 2
     wait_timeout: 1800
     foreign_timeout: 600
     poll: 3
+    # read by the orchestrating agent from the runbook (NOT the bin):
     review_plans: false
     default_cli: codex
+    default_participants: []             # extra models invited by default (e.g. [codex, agy]); [] → 2-party
     default_model: ""
     default_reasoning: ""
     default_mode: auto
+    ask_models_on_implement: true        # ask whether to invite a cross-model review before implementing
+    live_summary: true                   # print a concise per-turn line so you watch the discussion live
+    live_summary_detail: concise         # concise | full
     record_dir_standalone: docs/confer
-    adapters: {}
+    adapters: {}                         # built-in codex/agy adapters apply; override/add here
 
 quirks: {}

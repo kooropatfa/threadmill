@@ -10,7 +10,8 @@
 // clone (trk), a shared `_ledger` clone (hub) and a SECOND hub clone (hub2) that simulates another
 // machine — hub2 advances the remote mid-write (via a one-shot pre-push hook on hub) to force the
 // cross-machine race deterministically. Agents are faked purely via env (AGENT_ID, LEDGER_*).
-// Scenarios S1–S30 (Ledger) + S31–S39 (confer) + S40–S46 (claude-md self-install). Exit 0 iff zero FAILs.
+// Scenarios S1–S47 (Ledger + confer) + S48–S54 (claude-md self-install) + S55 (confer id guard) +
+// S56–S58 (field-config). Exit 0 iff zero FAILs.
 
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -946,6 +947,76 @@ await check("S37 confer N-party: no CONSENSUS while a declared participant is si
   eq(v2, "CONSENSUS", "consensus once every declared participant resolved: " + v2);
 });
 
+// S44 — sync dedups by RECOMPUTED body hash (not the foreign marker), validates next=, and
+// round-robin actually skips a passer. Covers confer fixes #3 (next ∈ participants), #4 (body-hash
+// dedup — the `hash=anything` silent-drop), #5 (real per-round pass-skip).
+await check("S44 confer --sync body-hash dedup + next validation + pass-skip", () => {
+  const id = "2026-06-23-1700-syncfix";
+  cf(["--open", id, "--subject", "docs/x.md", "--participants", "claude,codex", "--mode", "manual", "--repo-root", m1]);
+  cf(["--append", id, "--as", "claude", "--turn-body-file", conferBody("Opening."), "--convergence", "converging", "--resolved", "false", "--unresolved", "topic"]);
+  const md = path.join(beats, "confer", id + ".md");
+  // TWO distinct foreign turns, BOTH with the literal `hash=anything` the paste-brief used to
+  // prescribe. Old code deduped on that string and dropped the 2nd; body-hash dedup keeps both.
+  fs.appendFileSync(md,
+    "\n## codex @ 2026-06-23T17:05:00Z · turn 2\nconvergence: converging\nresolved: false\nunresolved: [topic]\n\n" +
+    "First foreign reply, distinct content A.\n\n<!-- END-TURN turn=2 from=codex next=claude token=claude hash=anything -->\n");
+  eq(cf(["--sync", id]).code, 0, "first sync ok");
+  cf(["--append", id, "--as", "claude", "--turn-body-file", conferBody("Reply."), "--convergence", "converging", "--resolved", "false", "--unresolved", "topic"]);
+  fs.appendFileSync(md,
+    "\n## codex @ 2026-06-23T17:10:00Z · turn 4\nconvergence: converging\nresolved: true\nunresolved: []\n\n" +
+    "Second foreign reply, DIFFERENT content B.\n\n<!-- END-TURN turn=4 from=codex next=claude token=claude hash=anything -->\n");
+  const before = conferTurns(id).length;
+  eq(cf(["--sync", id]).code, 0, "second sync ok");
+  eq(conferTurns(id).length, before + 1, "second foreign turn (same literal hash) is NOT dropped");
+  // a foreign next= naming a non-participant is rejected, not propagated into turn_token
+  fs.appendFileSync(md,
+    "\n## codex @ 2026-06-23T17:15:00Z · turn 6\nconvergence: converging\nresolved: true\nunresolved: []\n\n" +
+    "Ghost successor.\n\n<!-- END-TURN turn=6 from=codex next=ghostmodel token=ghostmodel hash=anything -->\n");
+  ok(cf(["--sync", id]).code === 2, "--sync rejects a foreign next= that isn't a participant");
+
+  // pass-skip: in a 3-party confer, a passer is skipped on the next round.
+  const pid = "2026-06-23-1700-passskip";
+  cf(["--open", pid, "--subject", "docs/x.md", "--participants", "claude,codex,gemini", "--mode", "manual", "--repo-root", m1]);
+  cf(["--append", pid, "--as", "claude", "--turn-body-file", conferBody("a"), "--convergence", "converging", "--resolved", "false", "--unresolved", "t"]);
+  // codex passes → the token should skip codex next round and land on gemini, then back to claude
+  cf(["--append", pid, "--as", "codex", "--turn-body-file", conferBody(""), "--pass", "--resolved", "true", "--unresolved", ""]);
+  eq(conferFm(pid, "turn_token"), "gemini", "after codex passes, token advances to gemini");
+  cf(["--append", pid, "--as", "gemini", "--turn-body-file", conferBody("g"), "--convergence", "converging", "--resolved", "false", "--unresolved", "t"]);
+  // claude speaks again; next should SKIP the still-passed codex and go to gemini
+  cf(["--append", pid, "--as", "claude", "--turn-body-file", conferBody("a2"), "--convergence", "converging", "--resolved", "false", "--unresolved", "t"]);
+  eq(conferFm(pid, "turn_token"), "gemini", "round-robin skips the passer (codex), token → gemini");
+});
+
+// S45 — parked-on-silent-participant escalation (confer fix #6). With N≥3, if the token lands on a
+// declared participant who never speaks, the run must ESCALATE once past the foreign-silent window
+// instead of sitting at CONTINUE forever — so "discuss X with codex, gemini, …" fails safe when an
+// invited model is unreachable.
+await check("S45 confer judge escalates on a parked silent participant", () => {
+  const id = "2026-06-23-1800-parked";
+  cf(["--open", id, "--subject", "docs/x.md", "--participants", "claude,codex,gemini", "--mode", "manual", "--repo-root", m1]);
+  cf(["--append", id, "--as", "claude", "--turn-body-file", conferBody("hi"), "--convergence", "converging", "--resolved", "true", "--unresolved", ""]);
+  cf(["--append", id, "--as", "codex", "--turn-body-file", conferBody("ok"), "--convergence", "converging", "--resolved", "true", "--unresolved", ""]);
+  eq(conferFm(id, "turn_token"), "gemini", "token parked on the never-spoken gemini");
+  // not stale yet → CONTINUE (must not escalate the instant a model is silent)
+  eq(JSON.parse(cf(["--judge", id, "--json"]).out).verdict, "CONTINUE", "fresh: still CONTINUE, not premature escalate");
+  // past the foreign-silent window → ESCALATE (knob honored via env mirror)
+  const v = JSON.parse(run("confer.mjs", ["--judge", id, "--json"], { cwd: m1, agent: "", env: { LEDGER_BEATS_DIR: beats, CONFER_FOREIGN_SILENT: "0" } }).out);
+  eq(v.verdict, "ESCALATE", "parked + stale → ESCALATE: " + v.reason);
+  eq(conferFm(id, "status"), "escalated", "status flipped to escalated");
+});
+
+// S46 — NEED-USER is a first-class immediate escalation: a side asking for the human bails to them
+// regardless of looping or turn count (it used to be checked only inside the looping branch).
+await check("S46 confer NEED-USER escalates immediately (no looping needed)", () => {
+  const id = "2026-06-23-1900-needuser";
+  cf(["--open", id, "--subject", "docs/x.md", "--participants", "claude,codex", "--mode", "auto", "--repo-root", m1]);
+  cf(["--append", id, "--as", "claude", "--turn-body-file", conferBody("Need the user to pick A or B."), "--convergence", "stuck", "--resolved", "false", "--unresolved", "AvsB", "--attention", "NEED-USER"]);
+  cf(["--append", id, "--as", "codex", "--turn-body-file", conferBody("Agreed, ask the user."), "--convergence", "stuck", "--resolved", "false", "--unresolved", "AvsB"]);
+  const v = JSON.parse(cf(["--judge", id, "--json"]).out);
+  eq(v.verdict, "ESCALATE", "NEED-USER → ESCALATE on 2 turns, no looping: " + v.reason);
+  eq(conferFm(id, "status"), "escalated", "status flipped to escalated");
+});
+
 // S38 — --list-models: reads the codex cache when present, falls back to a static list when absent;
 //        --reasoning is recorded in the open frontmatter for the Auto loop to replay.
 await check("S38 confer --list-models (cache + static fallback) and --reasoning frontmatter", () => {
@@ -974,6 +1045,22 @@ await check("S38 confer --list-models (cache + static fallback) and --reasoning 
   ok(/^models: \{ codex=gpt-test-5 \}$/m.test(md), "models recorded in frontmatter");
 });
 
+// S47 — --list-models --cli agy parses `agy models` output (Name (Reasoning) per line) into
+// slug/name/reasoning, so the runbook can offer real agy (Gemini surface) choices. Faked via AGY_BIN.
+await check("S47 confer --list-models --cli agy (parses `agy models`)", () => {
+  const fakeAgy = path.join(tmp, "fake-agy");
+  // a stub that prints a realistic `agy models` listing on `models`
+  fs.writeFileSync(fakeAgy, `#!/bin/sh\nif [ "$1" = "models" ]; then\n  printf '%s\\n' 'Gemini 3.5 Flash (Medium)' 'Gemini 3.1 Pro (High)' 'GPT-OSS 120B (Low)'\nfi\n`);
+  fs.chmodSync(fakeAgy, 0o755);
+  const j = JSON.parse(run("confer.mjs", ["--list-models", "--cli", "agy", "--json"], { cwd: m1, agent: "", env: { AGY_BIN: fakeAgy } }).out);
+  eq(j.cli, "agy", "reports cli=agy");
+  eq(j.models.length, 3, "all three agy models parsed");
+  eq(j.models[0].slug, "Gemini 3.5 Flash (Medium)", "full display string is the slug you pass to --model");
+  eq(j.models[0].name, "Gemini 3.5 Flash", "name strips the reasoning suffix");
+  eq(j.models[0].reasoning.join(","), "medium", "reasoning parsed from the (…) suffix");
+  eq(j.models[1].reasoning.join(","), "high", "second model's reasoning parsed");
+});
+
 // S39 — --emit-schema is the single source of truth for the reply contract, and its convergence
 // enum matches exactly what --append accepts (so the schema can't drift from the judge's inputs).
 await check("S39 confer --emit-schema (valid contract; enum matches --append)", () => {
@@ -999,7 +1086,7 @@ await check("S39 confer --emit-schema (valid contract; enum matches --append)", 
 });
 
 // ════════════════════════════════════════════════════════════════════════════════════════════
-// S40–S46 — claude-md.mjs: the idempotent self-install of traktor's meta-instruction into a
+// S48–S54 — claude-md.mjs: the idempotent self-install of traktor's meta-instruction into a
 // CLAUDE.md. Pure file mechanics (no git), so these run against scratch files under `tmp`.
 const cmDir = path.join(tmp, "claude-md");
 fs.mkdirSync(cmDir, { recursive: true });
@@ -1007,16 +1094,16 @@ const cm = (args) => run("claude-md.mjs", args, { cwd: m1, agent: "" });
 const MARK = "TRAKTOR-META v1 —";
 const countMark = (f) => (fs.readFileSync(f, "utf8").match(/TRAKTOR-META v1 —/g) || []).length;
 
-// S40 — --check on a missing file reports ABSENT with exit code 3 (never creates the file).
-await check("S40 claude-md --check absent → exit 3, no file created", () => {
+// S48 — --check on a missing file reports ABSENT with exit code 3 (never creates the file).
+await check("S48 claude-md --check absent → exit 3, no file created", () => {
   const f = path.join(cmDir, "missing.md");
   const r = cm(["--check", f]);
   eq(r.code, 3, "exit 3 for absent: " + r.out);
   ok(!fs.existsSync(f), "--check did not create the file");
 });
 
-// S41 — --install into a new file inserts exactly one fenced block at the very top; --check → 0.
-await check("S41 claude-md --install new file → one block at top, --check exit 0", () => {
+// S49 — --install into a new file inserts exactly one fenced block at the very top; --check → 0.
+await check("S49 claude-md --install new file → one block at top, --check exit 0", () => {
   const f = path.join(cmDir, "new.md");
   eq(cm(["--install", f]).code, 0, "install exits 0");
   eq(countMark(f), 1, "exactly one block");
@@ -1024,15 +1111,15 @@ await check("S41 claude-md --install new file → one block at top, --check exit
   eq(cm(["--check", f]).code, 0, "check reports present");
 });
 
-// S42 — install is idempotent: a second install leaves exactly one block.
-await check("S42 claude-md --install idempotent (twice = one block)", () => {
+// S50 — install is idempotent: a second install leaves exactly one block.
+await check("S50 claude-md --install idempotent (twice = one block)", () => {
   const f = path.join(cmDir, "idem.md");
   cm(["--install", f]); cm(["--install", f]);
   eq(countMark(f), 1, "still one block after two installs");
 });
 
-// S43 — install under a leading H1 puts the block UNDER the title and preserves user content.
-await check("S43 claude-md --install preserves H1 + body, block under the title", () => {
+// S51 — install under a leading H1 puts the block UNDER the title and preserves user content.
+await check("S51 claude-md --install preserves H1 + body, block under the title", () => {
   const f = path.join(cmDir, "h1.md");
   fs.writeFileSync(f, "# My Project\n\nIntro paragraph.\n\n## Section\nbody\n");
   cm(["--install", f]);
@@ -1043,8 +1130,8 @@ await check("S43 claude-md --install preserves H1 + body, block under the title"
   ok(t.indexOf("# My Project") < t.indexOf(MARK), "block comes after the H1");
 });
 
-// S44 — install→uninstall round-trips a user file BYTE-FOR-BYTE (no clobbering, no drift).
-await check("S44 claude-md install→uninstall round-trips byte-for-byte", () => {
+// S52 — install→uninstall round-trips a user file BYTE-FOR-BYTE (no clobbering, no drift).
+await check("S52 claude-md install→uninstall round-trips byte-for-byte", () => {
   const f = path.join(cmDir, "rt.md");
   const original = "# Title\n\nLine one.\n\nLine two.\n";
   fs.writeFileSync(f, original);
@@ -1052,17 +1139,17 @@ await check("S44 claude-md install→uninstall round-trips byte-for-byte", () =>
   eq(fs.readFileSync(f, "utf8"), original, "restored to the original bytes");
 });
 
-// S45 — uninstall is idempotent (a second uninstall, or one on a clean file, is a harmless no-op).
-await check("S45 claude-md --uninstall idempotent", () => {
+// S53 — uninstall is idempotent (a second uninstall, or one on a clean file, is a harmless no-op).
+await check("S53 claude-md --uninstall idempotent", () => {
   const f = path.join(cmDir, "clean.md");
   fs.writeFileSync(f, "# Clean\n\nno marker here\n");
   eq(cm(["--uninstall", f]).code, 0, "uninstall on clean file exits 0");
   eq(fs.readFileSync(f, "utf8"), "# Clean\n\nno marker here\n", "clean file untouched");
 });
 
-// S46 — --decline records a sentinel (so the skill won't re-ask); --check still ABSENT(3); a later
+// S54 — --decline records a sentinel (so the skill won't re-ask); --check still ABSENT(3); a later
 // --install both installs the block AND clears the decline sentinel.
-await check("S46 claude-md --decline sentinel, then --install clears it", () => {
+await check("S54 claude-md --decline sentinel, then --install clears it", () => {
   const f = path.join(cmDir, "decline.md");
   eq(cm(["--decline", f]).code, 0, "decline exits 0");
   ok(fs.readFileSync(f, "utf8").includes("declined-by-user"), "decline sentinel written");
@@ -1071,6 +1158,82 @@ await check("S46 claude-md --decline sentinel, then --install clears it", () => 
   const t = fs.readFileSync(f, "utf8");
   ok(!t.includes("declined-by-user"), "install cleared the decline sentinel");
   eq(countMark(f), 1, "block now present");
+});
+
+// ════════════════════════════════════════════════════════════════════════════════════════════
+// S55 — confer guards bad ids and a phantom --judge. The id is minted from a free-text subject, so
+// a `/`/`..` must be rejected before it reaches path.join (no escape, no raw ENOENT crash); and
+// --judge on a missing id must die not-found (exit 3), never return CONTINUE/exit 0.
+await check("S55 confer id validation + --judge existence-check", () => {
+  ok(cf(["--open", "../escape", "--subject", "x", "--participants", "claude,codex", "--mode", "auto", "--repo-root", m1]).code === 2, "../escape rejected (exit 2)");
+  ok(cf(["--open", "/tmp/abs/PWNED", "--subject", "x", "--participants", "claude,codex", "--mode", "auto", "--repo-root", m1]).code === 2, "absolute-path id rejected (exit 2)");
+  ok(!fs.existsSync(path.join(beats, "escape.md")) && !fs.existsSync(path.join(path.dirname(beats), "escape.md")), "no file escaped the confer dir");
+  const j = cf(["--judge", "totally-absent-confer", "--json"]);
+  eq(j.code, 3, "--judge on a missing id → exit 3 (not CONTINUE/0)");
+  ok(!/CONTINUE/.test(j.out), "--judge missing id prints no verdict");
+});
+
+// CONFIG scenarios (bin/field-config.mjs) — the comment-preserving read/write helper the Control
+// Panel renders from and writes through. The load-bearing guarantee is that --set NEVER reformats
+// the file beyond the one value it changes (comments, blank lines, key order, column alignment).
+const fc = (args, env = {}) => run("field-config.mjs", args, { cwd: m1, agent: "", env: { FIELD_YML: path.join(m1, "field.yml"), ...env } });
+
+// S56 — --dump parses the nested map with typed scalars; --get resolves dotted paths; missing → 3.
+await check("S56 field-config --dump/--get (typed, nested, missing→3)", () => {
+  const fy = path.join(m1, "field.yml");
+  fs.writeFileSync(fy,
+    "schema_version: 1\n\n" +
+    "workflow:\n  push:    auto-after-local-green   # aligned + trailing comment\n  ci_monitoring: true\n\n" +
+    "multi_agent:\n  confer:\n    loop_window: 6\n    loop_similarity: 0.8\n    default_cli: codex\n    review_plans: false\n    adapters: {}\n\n" +
+    "notifications:\n  channels: [agent-session-file]\n");
+  const d = JSON.parse(fc(["--dump", "--json"]).out);
+  eq(d.workflow.ci_monitoring, true, "boolean coerced");
+  eq(d.multi_agent.confer.loop_window, 6, "number coerced (nested)");
+  eq(d.multi_agent.confer.loop_similarity, 0.8, "float coerced");
+  ok(Array.isArray(d.notifications.channels) && d.notifications.channels[0] === "agent-session-file", "inline list parsed");
+  eq(fc(["--get", "multi_agent.confer.default_cli"]).out, "codex", "--get nested scalar");
+  eq(fc(["--get", "nope.nope"]).code, 3, "--get missing path → exit 3");
+  fs.rmSync(fy, { force: true });
+});
+
+// S57 — --set rewrites ONLY the target value: comments, order, blank lines, AND column alignment
+// are byte-for-byte preserved. This is the panel's no-clobber contract.
+await check("S57 field-config --set is surgical (comments + alignment preserved)", () => {
+  const fy = path.join(m1, "field.yml");
+  const original =
+    "workflow:\n" +
+    "  push:    auto-after-local-green   # auto-after-local-green | explicit-command | never\n" +
+    "  ci_monitoring: true              # poll CI\n" +
+    "multi_agent:\n" +
+    "  confer:\n" +
+    "    loop_window: 6                 # the window\n" +
+    "    review_plans: false\n";
+  fs.writeFileSync(fy, original);
+  eq(fc(["--set", "multi_agent.confer.loop_window", "8"]).out, "8", "--set echoes new value");
+  eq(fc(["--get", "multi_agent.confer.loop_window"]).out, "8", "--set persisted");
+  const after = fs.readFileSync(fy, "utf8");
+  ok(/^  push:    auto-after-local-green   # auto/m.test(after), "untouched aligned line preserved byte-for-byte");
+  ok(/^    loop_window: 8                 # the window$/m.test(after), "edited line keeps alignment + comment");
+  // round-trip back to the original value reproduces the file exactly
+  fc(["--set", "multi_agent.confer.loop_window", "6"]);
+  fc(["--set", "workflow.ci_monitoring", "true"]);   // already true; must be a no-op shape-wise
+  eq(fs.readFileSync(fy, "utf8"), original, "round-trip reproduces the file byte-for-byte");
+  fs.rmSync(fy, { force: true });
+});
+
+// S58 — the schema is well-formed and covers every section the panel must render (and stays in
+// sync with the documented knobs: confer knobs present, durations/enums typed).
+await check("S58 field-config --schema (well-formed; covers all sections)", () => {
+  const s = JSON.parse(fc(["--schema", "--json"]).out);
+  ok(Array.isArray(s) && s.length >= 40, "schema is a non-trivial array");
+  const groups = new Set(s.map((k) => k.group));
+  for (const g of ["workflow", "project", "notifications", "multi_agent", "multi_agent.timeouts", "multi_agent.confer", "quirks"])
+    ok(groups.has(g), `schema covers group ${g}`);
+  const byPath = Object.fromEntries(s.map((k) => [k.path, k]));
+  eq(byPath["multi_agent.confer.loop_window"].type, "number", "loop_window typed number");
+  eq(byPath["multi_agent.confer.default_mode"].type, "enum", "default_mode typed enum");
+  ok(byPath["multi_agent.confer.default_mode"].enum.includes("manual"), "enum carries allowed values");
+  ok(s.every((k) => k.path && k.type && "default" in k && k.reader), "every knob has path/type/default/reader");
 });
 
 // ---- summary ----

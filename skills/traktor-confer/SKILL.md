@@ -21,13 +21,15 @@ the paste-brief says so explicitly.
 
 - **subject** (required) — the artifact under discussion: a plan/RFC path, or a `diff: <range>`.
   Repeatable. The whole worktree is implicit read context; the subject is the *primary* focus.
-- **with** — the foreign CLI: `codex` (default — the only verified-headless path), `gemini`,
-  `copilot`, or any CLI defined in `field.yml multi_agent.confer.adapters`. **Resolve the adapter**
-  for `<with>` by merging `field.yml` adapters OVER the built-ins (built-ins + field shape:
-  `references/confer-protocol.md` → Foreign-CLI adapters). The adapter gives `cmd` / `args` /
-  `positional_prompt` / `manual_only` — it is what makes the foreign call below, and what lets a user
-  add a new CLI in YAML rather than by editing this runbook. If the chosen adapter is `manual_only`,
-  force Manual mode and print its `brief` as the paste-block.
+- **with** — the foreign CLI(s): `codex` (verified Auto), `agy` (verified Auto — the Gemini
+  surface), `copilot`, or any CLI defined in `field.yml multi_agent.confer.adapters`. **Accepts more
+  than one** — `--with codex,agy` (or a natural "discuss X with codex and gemini") runs all of them
+  as foreign participants in one round-robin thread. **Name mapping:** `gemini` → the `agy` adapter
+  (agy is the working Gemini surface; there is no separate gemini adapter). **Resolve each adapter**
+  by merging `field.yml` adapters OVER the built-ins (shape: `references/confer-protocol.md` →
+  Foreign-CLI adapters); the adapter gives `cmd`/`args`/`model_flag`/`reply`/`manual_only` — it makes
+  the foreign call and lets a user add a CLI in YAML, not by editing this runbook. Any `manual_only`
+  adapter forces THAT side into the Manual paste-flow (print its `brief`).
 - **model** — WHICH model the foreign CLI runs (e.g. `gpt-5.5`). **Ask the user** (see "Choose the
   foreign model" below) unless they named one in the invocation or `field.yml` pins `default_model`.
 - **reasoning** — the foreign model's reasoning effort (`low`/`medium`/`high`/`xhigh`). Ask alongside
@@ -37,8 +39,10 @@ the paste-brief says so explicitly.
 - **as** — your display role (default `claude`).
 
 If a Traktor run is present, read `field.yml multi_agent.confer` for the defaults: **`default_cli`**
-(the foreign CLI when `--with` is omitted), `default_model`, `default_reasoning`, `default_mode`, and
-the loop knobs. Env mirrors are `CONFER_*` (loop knobs only; the rest are agent-read).
+(the foreign CLI when `--with` is omitted), **`default_participants`** (extra models invited by
+default, e.g. `[codex, agy]`; `[]` → just `default_cli`), `default_model`, `default_reasoning`,
+`default_mode`, and the loop knobs. Env mirrors are `CONFER_*` (loop knobs only; the rest are
+agent-read).
 
 ## Choose the foreign model (ask the user)
 
@@ -46,29 +50,32 @@ Unless the model is already fixed (named in the invocation, or `field.yml` pins 
 `default_model` and `default_reasoning`), ask the user which model to collaborate with — offering
 **real, current** choices, not a guessed list:
 
-1. List what the foreign CLI actually offers:
+1. List what the foreign CLI actually offers — pass `--cli` matching the chosen `--with`:
    ```sh
-   node ~/.claude/skills/traktor/bin/confer.mjs --list-models --json
+   node ~/.claude/skills/traktor/bin/confer.mjs --list-models --cli <codex|agy> --json
    ```
-   It reads codex's own `~/.codex/models_cache.json` (each model's slug + allowed reasoning levels),
-   and falls back to a small static list if the cache is absent. `--list-models` (no `--json`) prints
-   a human-readable version.
+   `--cli codex` (default) reads codex's `~/.codex/models_cache.json` (slug + reasoning levels),
+   falling back to a small static list if absent. `--cli agy` runs `agy models` and parses each
+   "Name (Reasoning)" line (agy bakes reasoning into the model name, so the full string is the slug
+   you pass to `agy --model`). Without `--json` it prints a human-readable version.
 2. Present the models as the options (slug + display name), and — once the model is picked — its
-   allowed reasoning levels as a second question (default to the model's `default_reasoning`). Use the
+   allowed reasoning levels as a second question (default to the model's `default_reasoning`; for agy
+   the reasoning is already part of the chosen name, so skip the second question). Use the
    AskUserQuestion mechanism; let the user pick or type a slug not in the list.
 3. Carry the chosen `<model>` and `<reasoning>` into Open (frontmatter) and into every foreign call.
 
 ## Open the confer
 
 1. Resolve the beats dir (env `LEDGER_BEATS_DIR`, else `local_beats_dir` from `field.yml`, else the
-   default `/tmp/claude/ledger/<repo-slug>/`). Mint `<confer-id>` = `<YYYY-MM-DD-HHMM>-<subject-slug>`.
-2. Write the output schema once (Auto only) from the single source of truth — don't hand-author it:
+   default `/tmp/claude/ledger/<repo-slug>/`) and **export it for the whole confer session** so
+   `confer.mjs` and every path you build (schema file, codex reply, transcript reads) agree on ONE
+   dir — without this, a custom `local_beats_dir` is honored only at Close and the state splits:
    ```sh
-   node ~/.claude/skills/traktor/bin/confer.mjs --emit-schema > <local_beats_dir>/confer/confer-schema.json
+   export LEDGER_BEATS_DIR=<resolved-beats-dir>
    ```
-   It is the fixed reply contract `{ convergence: converging|stuck|diverging, resolved: bool,
-   unresolved: [string], prose: string }` — the exact fields the judge reads — so it never drifts.
-3. Open:
+   Mint `<confer-id>` = `<YYYY-MM-DD-HHMM>-<subject-slug>` (slug = `[A-Za-z0-9._-]` only — the bin
+   rejects `/` or `..`).
+2. **Open first** (this creates `<beats>/confer/`):
    ```sh
    node ~/.claude/skills/traktor/bin/confer.mjs --open <confer-id> \
      --subject <path-or-diff> [--subject …] \
@@ -79,6 +86,13 @@ Unless the model is already fixed (named in the invocation, or `field.yml` pins 
    ```
    `--models` records both sides' models for the record; `--reasoning` is the foreign model's effort
    the Auto loop replays on every call.
+3. Then write the output schema (Auto only) from the single source of truth — don't hand-author it.
+   `--open` already made `<beats>/confer/`, so the redirect lands:
+   ```sh
+   node ~/.claude/skills/traktor/bin/confer.mjs --emit-schema > "$LEDGER_BEATS_DIR/confer/confer-schema.json"
+   ```
+   It is the fixed reply contract `{ convergence: converging|stuck|diverging, resolved: bool,
+   unresolved: [string], prose: string }` — the exact fields the judge reads — so it never drifts.
 
 ## Auto loop (you are the scribe for both sides)
 
@@ -90,33 +104,51 @@ Run this loop **in this session** — never a detached process (the clock-1 rule
      --turn-body-file <tmp> --convergence <converging|stuck|diverging> \
      --resolved <true|false> --unresolved <comma,list>
    ```
+   **Need the human?** When either side concludes the user must decide (a product call, two
+   incompatible directions), append that turn with `--attention NEED-USER`. The judge treats
+   NEED-USER as a first-class, immediate ESCALATE (no looping or turn-count needed) → go to
+   **Escalate**.
 2. **Build the foreign prompt** to a file: the fixed brief (your role; the subject paths; "read-only:
    read the whole repo for context but only comment, do not edit"; the strict-output reminder) **plus
    the entire current transcript** (`local_beats_dir/confer/<confer-id>.md` — the foreign model has
    no session, so the thread IS its context). If the judge raised `LOOPING` last turn, prepend the
    summarize-and-decide directive (`confer.mjs --judge … --json` returns it).
 3. **Call the foreign CLI** through `ledger-run.mjs` (timeout / stdin-safe / honest exit code /
-   beats), built from the resolved adapter (`<adapter.cmd>` + `<adapter.args>`), with the prompt as
-   the **positional arg** when `positional_prompt: true` (`ledger-run.mjs` forces `stdin: ignore`, so
-   a `< prompt-file` redirect is swallowed and `cmd -` would fail "No prompt provided"). For the
-   built-in **codex** adapter that is:
+   beats), built from the resolved adapter, with the prompt as the **positional arg** when
+   `positional_prompt: true` (`ledger-run.mjs` forces `stdin: ignore`, so a `< prompt-file` redirect
+   is swallowed and `cmd -` would fail "No prompt provided"). How the reply is captured depends on
+   the adapter's **`reply`** field:
+
+   **`reply: schema` (codex)** — `--output-schema` forces machine-exact JSON to `-o <file>`:
    ```sh
    AGENT_ID=confer BEACON_CMD_TIMEOUT=300 \
    node ~/.claude/skills/traktor/bin/ledger-run.mjs confer "confer → codex" -- \
      codex exec "$(cat <prompt-file>)" --sandbox read-only --skip-git-repo-check \
        -m <model> -c model_reasoning_effort=<reasoning> \
        -C "$(git rev-parse --show-toplevel)" \
-       --output-schema <local_beats_dir>/confer/confer-schema.json \
-       -o <local_beats_dir>/confer/<confer-id>.codex-reply.json
+       --output-schema "$LEDGER_BEATS_DIR/confer/confer-schema.json" \
+       -o "$LEDGER_BEATS_DIR/confer/<confer-id>.codex-reply.json"
    ```
-   `<adapter.cmd> <adapter.args…>` are fixed per CLI; the agent appends the per-run `-m <model>`,
-   `-c model_reasoning_effort=<reasoning>` (omit `-c` if `<reasoning>` blank — model default),
-   `--output-schema`, `-o`, `-C`. Model + reasoning come from the confer frontmatter
-   (`models` / `reasoning`) so every turn replays the same choice. The closed stdin still gives the
-   CLI an immediate EOF (no hang); the arg carries the prompt. Verified against codex-cli 0.142.0.
-   Non-zero exit → retry once; still failing → escalate to the user. Exit 0 → read the reply JSON.
-4. **Scribe the foreign turn.** Take `convergence`/`resolved`/`unresolved`/`prose` straight from the
-   reply JSON (machine-exact — no guessing), write `prose` to a temp file, then:
+
+   **`reply: fenced-json` (agy — the Gemini surface)** — agy has no `--output-schema`, so the prompt
+   (step 2) MUST end with: *"reply with EXACTLY a fenced ```json block containing
+   {convergence, resolved, unresolved, prose} and nothing else"*. Capture stdout, then extract the
+   block (`/```json\s*([\s\S]*?)```/`, fallback to the first `{…}`) and `JSON.parse` it. agy bakes
+   reasoning into the model NAME (e.g. "Gemini 3.5 Flash (High)"), so there is no reasoning flag:
+   ```sh
+   AGENT_ID=confer BEACON_CMD_TIMEOUT=300 \
+   node ~/.claude/skills/traktor/bin/ledger-run.mjs confer "confer → agy" -- \
+     agy -p "$(cat <prompt-file>)" --model "<model>" --sandbox \
+     > "$LEDGER_BEATS_DIR/confer/<confer-id>.agy-reply.txt"
+   ```
+
+   `<adapter.cmd> <adapter.args…>` are fixed per CLI; the agent appends the per-run model (via the
+   adapter's `model_flag`) and, when `reasoning_flag` is non-null, the reasoning. Model + reasoning
+   come from the confer frontmatter (`models` / `reasoning`) so every turn replays the same choice.
+   Non-zero exit → retry once; still failing → escalate to the user. Exit 0 → read/parse the reply.
+4. **Scribe the foreign turn.** Take `convergence`/`resolved`/`unresolved`/`prose` from the reply
+   (codex: the `-o` JSON; agy: the parsed fenced block — machine-exact either way, no guessing),
+   write `prose` to a temp file, then:
    ```sh
    node ~/.claude/skills/traktor/bin/confer.mjs --append <confer-id> --as <with> \
      --turn-body-file <prose-tmp> --convergence <…> --resolved <…> --unresolved <…>
@@ -126,6 +158,14 @@ Run this loop **in this session** — never a detached process (the clock-1 rule
    - `CONSENSUS` → go to **Close**.
    - `LOOPING` → inject the returned directive into the next prompt (step 2); loop once more.
    - `ESCALATE` → go to **Escalate**.
+6. **Show the user (live).** When `field.yml multi_agent.confer.live_summary: true` (**default
+   true**), after the foreign turn print ONE concise in-session line so the user watches the
+   discussion unfold without opening files — built from the just-scribed turn + `confer.mjs --status
+   <confer-id> --json`: `· <speaker> (<model>) · <convergence> · resolved <t/f> · <N> open · "<one-line
+   gist>"`. With `live_summary_detail: full` print the foreign turn's full prose instead of the gist.
+   On the FIRST turn also print the transcript path (`$LEDGER_BEATS_DIR/confer/<confer-id>.md`) and a
+   `tail -f` hint so the user can follow the raw thread in another pane. Set `live_summary: false` to
+   stay quiet (the record at Close still tells the whole story).
 
 ## Manual loop (two live sessions, shared file)
 
@@ -147,8 +187,10 @@ Run this loop **in this session** — never a detached process (the clock-1 rule
 
    <your comment>
 
-   <!-- END-TURN turn=<n+1> from=<with> next=<as> token=<as> hash=anything -->
+   <!-- END-TURN turn=<n+1> from=<with> next=<as> token=<as> hash=- -->
    ```
+   (The `hash=` field is ignored — `--sync` recomputes the real body hash to register your turn, so
+   any placeholder is fine. `next=<as>` MUST name a real participant or `--sync` refuses it.)
 2. You take your turns with `confer.mjs --append` (as in Auto step 1). Each beat, **either side**
    runs `node ~/.claude/skills/traktor/bin/confer.mjs --sync <confer-id>` to register the other's
    `.md` edits into the signal lane and flip the token (idempotent by hash).
@@ -173,9 +215,13 @@ Run this loop **in this session** — never a detached process (the clock-1 rule
      ```sh
      AGENT_ID=confer node ~/.claude/skills/traktor/bin/ledger-write.mjs \
        --stage ".ledger/confer/<confer-id>.md" \
-       --edit-cmd "LEDGER_BEATS_DIR=<beats-dir> node ~/.claude/skills/traktor/bin/confer.mjs --render-record <confer-id> > .ledger/confer/<confer-id>.md" \
+       --edit-cmd "mkdir -p .ledger/confer && LEDGER_BEATS_DIR=<beats-dir> node ~/.claude/skills/traktor/bin/confer.mjs --render-record <confer-id> > .ledger/confer/<confer-id>.md" \
        --message "ledger(confer): outcome — <subject-slug> (<turns> turns, consensus)"
      ```
+     The `mkdir -p .ledger/confer &&` is REQUIRED: `--edit-cmd` runs after `_ledger` resets to the
+     base branch, where `.ledger/confer/` does not exist on the FIRST confer in a repo — without it
+     the `>` redirect fails ("No such file or directory") and the confer's only durable write never
+     lands.
      (Then hand-fill the prose sections in `.ledger/confer/<confer-id>.md` and amend, or render to a
      temp file, fill, and stage that — either way one commit.)
    - **Standalone (no `.ledger/`):** write the filled record to `<record_dir_standalone>/<confer-id>.md`
@@ -200,9 +246,22 @@ The judge returned `ESCALATE` (looping past the grace window, two `diverging` tu
 
 ## Notes
 
-- **Many models.** `--participants a,b,c[,…]` runs an N-party round-robin (the token names exactly
-  one speaker at a time; passers are skipped). For N>2 set `--moderator <role>` so one side owns
-  declaring consensus. Default 2-party needs none of this.
+- **Many models, many CLIs — "discuss X with codex, gemini and grok".** `--participants a,b,c[,…]`
+  runs an N-party round-robin in ONE thread (the token names exactly one speaker at a time; passers
+  are skipped; a parked, never-spoken participant escalates after `foreign_timeout` so an unreachable
+  model can't hang the run). Each foreign participant maps to its OWN adapter, so the Auto loop calls
+  the **right CLI per turn**: when the token is on `codex` you run the codex adapter (reply:schema);
+  when it's on `agy` you run the agy adapter (reply:fenced-json). Map each foreign role → adapter
+  before the loop:
+  - resolve the adapter for each participant from `field.yml` adapters merged over the built-ins
+    (codex/agy/copilot); a role whose adapter is `manual_only` forces that side into the Manual
+    paste-flow even if the rest run Auto.
+  - record each side's model in `--models "claude=…, codex=<slug>, agy=<name>"` so every turn replays
+    the right model on the right CLI.
+  For N>2 set `--moderator <role>` so one side owns declaring consensus. Default 2-party needs none of
+  this. **Models the user invites by default** come from `field.yml multi_agent.confer.default_participants`
+  (default `[]` → just the 2-party `default_cli`); a `/traktor discuss X with codex and gemini`
+  invocation overrides it (gemini → the agy adapter).
 - **Never per-turn git.** The whole discussion is off-git; a 15-turn confer leaves **one** commit on
   the branch (the record). If you ever find yourself running `ledger-write --send`/`--reply` per
   turn, stop — that is the anti-pattern this design exists to avoid (`references/confer-protocol.md`).

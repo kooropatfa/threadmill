@@ -81,22 +81,36 @@ multi_agent:
     # ── read by the orchestrating agent from the runbook (NOT by the bin) ──
     review_plans: false                  # the thin Traktor hook: confer a freshly authored plan before
                                          #   executing it (Phase 4). Default OFF — purely opt-in
-    default_cli: codex                   # which foreign CLI the hook uses (codex verified-headless)
+    default_cli: codex                   # which foreign CLI the hook uses (codex | agy; both verified-headless)
+    default_participants: []             # extra foreign models invited by default (e.g. [codex, agy]);
+                                         #   [] → just the 2-party default_cli. A "/traktor discuss X with
+                                         #   codex and gemini" invocation overrides it (gemini → agy adapter)
     default_model: ""                    # pin a model slug (e.g. gpt-5.5) to SKIP the "which model?" prompt;
                                          #   blank → the agent asks the user (confer.mjs --list-models)
     default_reasoning: ""                # pin a reasoning effort (low|medium|high|xhigh) to skip that prompt;
                                          #   blank → the model's own default. Both pinned → no prompt at all
     default_mode: auto                   # auto (Claude scribes a one-shot codex call/turn) | manual (live)
+    ask_models_on_implement: true        # before implementing a feature, ASK (AskUserQuestion) whether to
+                                         #   invite a cross-model review and with whom — never fires a foreign
+                                         #   CLI without consent. false → suppress the prompt
+    live_summary: true                   # print a concise per-turn line in-session so the user watches the
+                                         #   discussion live (+ transcript path on turn 1). false → quiet
+    live_summary_detail: concise         # concise (one-line gist) | full (the foreign turn's full prose)
     record_dir_standalone: docs/confer   # where the agent writes the outcome record when there is no .ledger/
     # adapters — custom/override foreign-CLI adapters the RUNBOOK reads to drive --with (like pr_gate:
     # a YAML map the orchestrating agent consumes, NOT the bin — confer.mjs stays model-agnostic).
-    # The agent merges these OVER the built-in codex/gemini/copilot adapters; a matching key overrides.
+    # The agent merges these OVER the built-in codex/agy/copilot adapters; a matching key overrides.
     # Auto needs a non-manual_only adapter; otherwise the skill forces Manual + prints the paste-brief.
-    adapters:                            # default {} — built-ins (codex auto; gemini/copilot manual) apply
-      # codex:  { cmd: "codex exec", positional_prompt: true, manual_only: false,
-      #           args: ["--sandbox","read-only","--skip-git-repo-check"] }   # built-in default, shown to override
-      # gemini: { manual_only: true, brief: "read the transcript; comment-only; append below the marker" }
-      # myhttp: { cmd: "mycli ask", positional_prompt: true, manual_only: false, args: ["--quiet"] }
+    # Adapter fields: cmd, args, positional_prompt, model_flag, reasoning_flag (null if baked into the
+    # model name), reply (schema|fenced-json), manual_only, brief.
+    adapters:                            # default {} — built-ins (codex auto; agy auto; copilot manual) apply
+      # codex: { cmd: "codex exec", positional_prompt: true, manual_only: false, model_flag: "-m",
+      #          reasoning_flag: "-c model_reasoning_effort=", reply: "schema",
+      #          args: ["--sandbox","read-only","--skip-git-repo-check"] }   # verified Auto (codex 0.142.0)
+      # agy:   { cmd: "agy -p", positional_prompt: true, manual_only: false, model_flag: "--model",
+      #          reasoning_flag: null, reply: "fenced-json", args: ["--sandbox"] }  # Gemini surface (Antigravity)
+      # myhttp:{ cmd: "mycli ask", positional_prompt: true, manual_only: false, model_flag: "-m",
+      #          reply: "fenced-json", args: ["--quiet"] }
   timeouts:                              # the silent-peasant decision tree thresholds (peasant-comms.md → A3)
     T_step_suspect: 8m                   # step frozen this long → suspect
     T_step_hung: 15m                     # step frozen this long → confirmed hung

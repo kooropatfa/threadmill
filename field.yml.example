@@ -63,13 +63,26 @@ multi_agent:
     poll: 3                              # seconds between --wait poll ticks when no file watcher
     # read by the orchestrating agent from the runbook (NOT the bin):
     review_plans: false                  # the thin Traktor plan-review hook (Phase 4). Default OFF
-    default_cli: codex                   # which foreign CLI the hook uses
+    default_cli: codex                   # which foreign CLI the hook uses (codex | agy)
+    default_participants: []             # extra foreign models invited by default to a discussion,
+                                         #   e.g. [codex, agy]; [] → just the 2-party default_cli.
+                                         #   "/traktor discuss X with codex and gemini" overrides this
+                                         #   (gemini → the agy adapter)
     default_model: ""                    # pin a model slug (e.g. gpt-5.5) to skip the "which model?" prompt; blank → ask
     default_reasoning: ""                # pin low|medium|high|xhigh to skip that prompt; blank → model default
     default_mode: auto                   # auto | manual (manual is the default for non-codex CLIs)
+    ask_models_on_implement: true        # before implementing a feature, ASK whether to invite a
+                                         #   cross-model review and with whom (never fires a CLI without
+                                         #   consent). false → don't prompt
+    live_summary: true                   # print a concise per-turn line in-session so you watch the
+                                         #   discussion live. false → quiet (the record still tells all)
+    live_summary_detail: concise         # concise (one-line gist) | full (the foreign turn's full prose)
     record_dir_standalone: docs/confer   # where the outcome record lands when there is no .ledger/
     adapters: {}                         # custom/override foreign-CLI adapters the runbook reads for --with
-                                         #   (merged over built-in codex/gemini/copilot; shape in the schema).
-                                         #   e.g. mygem: { cmd: "gemini -p", positional_prompt: true, manual_only: false }
+                                         #   (merged over built-in codex/agy/copilot; shape in the schema).
+                                         #   built-ins: codex (reply:schema), agy (Gemini surface, reply:fenced-json),
+                                         #   copilot (manual_only). e.g. add one:
+                                         #   myhttp: { cmd: "mycli ask", positional_prompt: true, manual_only: false,
+                                         #             model_flag: "-m", reply: "fenced-json", args: ["--quiet"] }
 
 quirks: {}
