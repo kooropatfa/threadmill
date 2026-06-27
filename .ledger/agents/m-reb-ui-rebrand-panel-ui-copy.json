@@ -1,0 +1,41 @@
+{
+  "id": "m-reb-ui",
+  "name": "m-reb-ui-rebrand-panel-ui-copy",
+  "milestone": "rebrand-panel-ui-copy",
+  "worktree": null,
+  "branch": "m-reb-ui/rebrand-panel-ui-copy",
+  "scope": "Replace user-facing \"Traktor\" strings: index.html <title>, the <h1> \"Traktor Control Panel\", the subtitle; the favicon.svg identity comment; the README headline; and the styles.css brand token (--traktor -> --brand and the --glow-traktor companion, the .traktor-ic selector, the .app-logo comment). The hue #f4a259 and every rgba(244,162,89,...) literal STAY untouched — only names/copy change. Title becomes \"Threadmill Control Panel\".",
+  "owns": [
+    "skills/traktor/bin/panel/index.html",
+    "skills/traktor/bin/panel/favicon.svg",
+    "README.md",
+    "skills/traktor/bin/panel/styles.css"
+  ],
+  "depends_on": [
+    "m-flk-3",
+    "m-b1"
+  ],
+  "done_when": "\"Loading the panel shows \\\"Threadmill Control Panel\\\" in the tab title, the h1, and the subtitle; rg -i traktor over index.html and favicon.svg returns zero matches outside an intentional historical comment; the panel renders with the brand hue #f4a259 unchanged.\"",
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-06-27T23:26:57Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}

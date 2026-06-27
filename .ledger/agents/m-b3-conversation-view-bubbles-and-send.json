@@ -1,0 +1,38 @@
+{
+  "id": "m-b3",
+  "name": "m-b3-conversation-view-bubbles-and-send",
+  "milestone": "conversation-view-bubbles-and-send",
+  "worktree": null,
+  "branch": "m-b3/conversation-view-bubbles-and-send",
+  "scope": "Flesh out chat.js: sidebar lists runs grouped by run, expanding to agents + synthetic \"traktor\"/\"broadcast\" targets, from /api/runs + /api/threads. Clicking a target opens its conversation, fetching /api/thread and rendering messages as bubbles in the confer.js per-speaker-accent idiom (user vs agent vs traktor), newest at bottom, auto-scrolled. A composer posts to the EXISTING POST /api/messages/send {to, topic, message, repo} (topic = the selected thread's topic, default \"chat\") and optimistically appends the sent bubble.",
+  "owns": [
+    "skills/traktor/bin/panel/chat.js"
+  ],
+  "depends_on": [
+    "m-b1",
+    "m-b2"
+  ],
+  "done_when": "\"Selecting an agent in the sidebar shows its thread history as accented bubbles newest-at-bottom, and typing+sending posts via /api/messages/send and appends the user bubble.\"",
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-06-27T23:26:57Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}
