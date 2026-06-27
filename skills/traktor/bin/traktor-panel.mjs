@@ -837,6 +837,96 @@ async function apiLedgerRun(res, query) {
 }
 
 // ================================================================================================
+// m-b2 — Chat command-center READ routes. The chat tab needs to LIST a run's threads and READ one
+// thread's messages. Threads are the durable .ledger/threads/*.md record (written by ledger-write
+// --send/--reply and directWriteThread); these routes are READ-ONLY (sending stays on the existing
+// POST /api/messages/send). Runs resolve via the same pickRun() + ID_TRAVERSAL guard as every other
+// id-bearing route. The chat module renders these as the per-target conversation bubbles (m-b3).
+//
+//   GET /api/threads?run=<key>            → [{thread_id, addressed_to, opened_by, status, updated,
+//                                            last_from, preview}]  (one entry per thread file)
+//   GET /api/thread?run=<key>&id=<tid>    → {thread_id, frontmatter:{…}, messages:[{from, ts, message}]}
+// ================================================================================================
+
+// Parse a thread .md (the format directWriteThread / ledger-write write): YAML-ish frontmatter between
+// the first two '---', then append-only `## <author> @ <ts>` sections. Returns {fm, messages}.
+function parseThreadDoc(text) {
+  const fm = {};
+  let body = text;
+  const m = text.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
+  if (m) {
+    body = m[2];
+    m[1].split("\n").forEach((line) => {
+      const kv = line.match(/^([a-z_]+):\s*(.*)$/);
+      if (kv) fm[kv[1]] = kv[2].trim();
+    });
+  }
+  const messages = [];
+  // Walk the `## <author> @ <ts>` section headers in order; each message is the text from the end of
+  // one header up to the start of the next (or end of body).
+  const re = /^##\s+(.+?)\s+@\s+(\S+)\s*$/gm;
+  const heads = [];
+  let match;
+  while ((match = re.exec(body))) heads.push({ from: match[1].trim(), ts: match[2].trim(), bodyStart: re.lastIndex, headStart: match.index });
+  for (let i = 0; i < heads.length; i++) {
+    const end = i + 1 < heads.length ? heads[i + 1].headStart : body.length;
+    const msg = body.slice(heads[i].bodyStart, end).replace(/^\n+/, "").replace(/\n+$/, "");
+    messages.push({ from: heads[i].from, ts: heads[i].ts, message: msg });
+  }
+  return { fm, messages };
+}
+
+function threadsDirForRun(run) {
+  if (!run || !run.ledger_path) return null;
+  const dir = path.join(run.ledger_path, "threads");
+  return fs.existsSync(dir) ? dir : null;
+}
+
+function apiThreads(res, query) {
+  const key = query.get("run");
+  if (!key) return sendJSON(res, 400, { error: "missing ?run" });
+  if (ID_TRAVERSAL.test(key)) return sendJSON(res, 400, { error: "invalid run" });
+  const run = pickRun(key);
+  if (!run) return sendJSON(res, 404, { error: "unknown run", run: key });
+  const dir = threadsDirForRun(run);
+  if (!dir) return sendJSON(res, 200, []); // no threads yet — empty, not an error
+  let files = [];
+  try { files = fs.readdirSync(dir).filter((f) => f.endsWith(".md")); } catch { files = []; }
+  const list = files.map((f) => {
+    let parsed = { fm: {}, messages: [] };
+    try { parsed = parseThreadDoc(fs.readFileSync(path.join(dir, f), "utf8")); } catch { /* skip unreadable */ }
+    const last = parsed.messages[parsed.messages.length - 1] || null;
+    return {
+      thread_id: f.replace(/\.md$/, ""),
+      addressed_to: parsed.fm.addressed_to || null,
+      opened_by: parsed.fm.opened_by || null,
+      status: parsed.fm.status || null,
+      updated: parsed.fm.updated || null,
+      last_from: last ? last.from : null,
+      preview: last ? last.message.slice(0, 140) : "",
+    };
+  }).sort((a, b) => String(b.updated || "").localeCompare(String(a.updated || "")));
+  sendJSON(res, 200, list);
+}
+
+function apiThread(res, query) {
+  const key = query.get("run");
+  const id = query.get("id");
+  if (!key || !id) return sendJSON(res, 400, { error: "missing ?run or ?id" });
+  if (ID_TRAVERSAL.test(key) || ID_TRAVERSAL.test(id)) return sendJSON(res, 400, { error: "invalid run or id" });
+  const run = pickRun(key);
+  if (!run) return sendJSON(res, 404, { error: "unknown run", run: key });
+  const dir = threadsDirForRun(run);
+  if (!dir) return sendJSON(res, 404, { error: "no threads for run", run: key });
+  const file = path.join(dir, id + ".md");
+  if (!fs.existsSync(file)) return sendJSON(res, 404, { error: "unknown thread", id });
+  let parsed;
+  try { parsed = parseThreadDoc(fs.readFileSync(file, "utf8")); }
+  catch (e) { return sendJSON(res, 500, { error: "unreadable thread", detail: String(e && e.message || e) }); }
+  sendJSON(res, 200, { thread_id: id, frontmatter: parsed.fm, messages: parsed.messages });
+}
+
+// ================================================================================================
 // /api/config/dump — the whole field.yml as JSON, in ONE call (kills the ~50 /api/config/get
 // requests the config UI used to fire). Wraps `panel-config --dump --json`, run in the relevant repo
 // (?repo=<key|slug> selects the run via pickRun; else the server's own cwd repo). Tolerates the CLI's
@@ -1626,6 +1716,8 @@ async function handle(req, res) {
     if (p === "/api/stream" && method === "GET") return apiStream(req, res);
     if (p === "/api/runs" && method === "GET") return apiRuns(res);
     if (p === "/api/ledger/run" && method === "GET") return apiLedgerRun(res, q);
+    if (p === "/api/threads" && method === "GET") return apiThreads(res, q);
+    if (p === "/api/thread" && method === "GET") return apiThread(res, q);
     if (p === "/api/ledger" && method === "GET") return apiLedger(res);
     if (p === "/api/config/dump" && method === "GET") return apiConfigDump(res, q);
     if (p === "/api/confer/list" && method === "GET") return apiConferList(res);
