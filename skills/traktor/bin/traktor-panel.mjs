@@ -811,13 +811,29 @@ async function ledgerForRun(run) {
     ...summary,
   };
 }
+// m-flk-4: a short per-run TTL cache over the detail (one ledger-table spawn). The client already
+// throttles its refetch to RUN_DETAIL_TTL_MS=6s, but this also collapses concurrent reads (drawer +
+// table) and any sub-6s manual reload into ONE spawn, mirroring the _runsCache idiom. Keyed by run
+// key; an in-flight fetch is shared so two near-simultaneous requests never double-spawn.
+const RUN_DETAIL_TTL_MS = 2500;
+const _runDetailCache = new Map(); // key -> { at:<ms>, body } ; while loading: { at, promise }
 async function apiLedgerRun(res, query) {
   const key = query.get("key");
   if (!key) return sendJSON(res, 400, { error: "missing ?key" });
   if (ID_TRAVERSAL.test(key)) return sendJSON(res, 400, { error: "invalid key" });
   const run = pickRun(key);
   if (!run) return sendJSON(res, 404, { error: "unknown run", key });
-  sendJSON(res, 200, await ledgerForRun(run));
+  const now = Date.now();
+  const hit = _runDetailCache.get(key);
+  if (hit && hit.body && now - hit.at <= RUN_DETAIL_TTL_MS) return sendJSON(res, 200, hit.body);
+  if (hit && hit.promise) return sendJSON(res, 200, await hit.promise); // a fetch is already in flight — share it
+  const entry = { at: now, promise: ledgerForRun(run) };
+  _runDetailCache.set(key, entry);
+  let body;
+  try { body = await entry.promise; }
+  catch (e) { _runDetailCache.delete(key); throw e; }
+  _runDetailCache.set(key, { at: Date.now(), body });
+  sendJSON(res, 200, body);
 }
 
 // ================================================================================================
