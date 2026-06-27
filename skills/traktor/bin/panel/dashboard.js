@@ -73,6 +73,8 @@
   // Sparkline / per-agent series tuning (Faza-2). All in one place.
   var SERIES_LIMIT = 80;       // request at most this many points (the endpoint returns the last N)
   var SERIES_TTL_MS = 8000;    // a beating agent's series is refetched at most this often
+  var RUN_DETAIL_TTL_MS = 6000; // m-flk-2: an expanded run's detail (/api/ledger/run) is refetched at
+                                // most this often, so loaded agents stay put between beats (no flicker)
   var COMPACT_DROP = 0.30;     // a fall ≥ this between consecutive points = a compact happened
   var SPARK_W = 150;           // SVG viewBox width  (unitless; the SVG scales to its CSS box)
   var SPARK_H = 30;            // SVG viewBox height
@@ -2299,11 +2301,15 @@
       inFlight = false;
       if (Array.isArray(out[0])) lastRuns = out[0];
       if (Array.isArray(out[1])) lastConfers = out[1];
-      // Refresh the detail of any run that is BOTH expanded AND already loaded, so its agent table
-      // stays live across beats. Un-expanded runs are never fetched (the whole point of lazy loading).
+      // m-flk-2: keep expanded runs live WITHOUT a refetch storm. Beats arrive ~1.5s; refetching every
+      // open run on every beat is what made agents blink and reload one-by-one. Instead, only force a
+      // refetch when this run's cached detail is older than RUN_DETAIL_TTL_MS — so a loaded table STAYS
+      // loaded between TTL windows and simply patches in place. Un-expanded runs are never fetched.
+      var nowTs = Date.now();
       Object.keys(runDetailCache).forEach(function (k) {
         var ent = runDetailCache[k];
-        if (ent && ent.ok && !ent.loading && !runCollapsed(k)) fetchRunDetail(k, true);
+        if (!ent || !ent.ok || ent.loading || runCollapsed(k)) return;
+        if (nowTs - (ent.at || 0) >= RUN_DETAIL_TTL_MS) fetchRunDetail(k, true);
       });
       render();
       if (refreshPending) { refreshPending = false; scheduleRefresh(); } // catch up the dropped beat
