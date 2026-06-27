@@ -685,24 +685,26 @@
   // `runKey` is the run's stable key (m1's sha256-of-worktree-path) used for ack/series keying + the
   // compact target; `repo` is the basename, used only for confer correlation (the confer list is
   // keyed by repo basename). Threading both keeps a same-repo sibling run from sharing acks/series.
-  function buildAgentRow(runKey, repo, row, confers) {
-    row = row || {};
-    var dot = row.dot || "idle";
-    var dc = dotClass(dot);
-    var confer = conferFor(repo, row.id, confers);
-    var fill = contextFillOf(row);
+  // The five cells of an agent row are built by these per-cell child-builders. They are the SINGLE
+  // source for a cell's contents — buildAgentRow assembles them into a fresh <tr>, and patchAgentRow
+  // (the per-beat path) calls the SAME builders to regenerate ONLY the cells whose value changed,
+  // mutating the existing <td> in place rather than replacing the row node. Keeping them factored this
+  // way is what lets a beat update a row without flicker while guaranteeing identical markup.
 
-    // — cell: status dot + peasant icon + id + milestone —
-    var idCell = el("td", { class: "c-id" }, [
+  // — c-id: status dot + peasant icon + id + milestone —
+  function idCellKids(row, dc, dot) {
+    return [
       el("span", { class: "agent-id" }, [
         el("span", { class: "st " + dc, title: "dot: " + dot }),
         el("i", { class: "peasant-ic", "aria-hidden": "true" }),
         el("b", { text: row.id || "—" }),
       ]),
       row.milestone ? el("div", { class: "faint agent-ms mono", text: row.milestone }) : null,
-    ]);
+    ];
+  }
 
-    // — cell: status text + task + current step + confer membership —
+  // — c-task: status text + task + current step + confer membership —
+  function taskCellKids(row, dc, dot, confer) {
     var stepLine = row.step
       ? el("div", { class: "muted agent-step", title: row.step_since ? "since " + row.step_since : "" },
           [el("span", { class: "k", text: "step" }), el("span", { class: "ink", text: String(row.step) })])
@@ -710,24 +712,28 @@
     var conferLine = confer
       ? el("div", { class: "agent-confer" }, [el("span", { class: "tag s", text: "confer" }), el("span", { class: "mono", text: confer })])
       : null;
-    var taskCell = el("td", { class: "c-task" }, [
+    return [
       el("span", { class: "stt " + dc, text: (row.status || "—") + " · " + dotLabel(dot) }),
       el("div", { class: "agent-task", title: row.task || "", text: row.task || "—" }),
       stepLine,
       conferLine,
-    ]);
+    ];
+  }
 
-    // — cell: PR / blocked-on / attention badges —
+  // — c-meta: PR / blocked-on / attention badges —
+  function metaCellKids(row) {
     var meta = [];
     if (row.pr) meta.push(el("a", { class: "pill", href: "#", title: "PR #" + row.pr, text: "PR #" + row.pr }));
     if (row.blocked_on) meta.push(el("span", { class: "badge bad-edge", title: "blocked on", text: "⛔ " + row.blocked_on }));
     if (row.help) meta.push(el("span", { class: "badge warn-edge", text: "needs help" }));
     if (row.attn) meta.push(el("span", { class: "badge warn-edge", title: "attention", text: "⚑ " + row.attn }));
     if (row.exit != null && row.exit !== 0) meta.push(el("span", { class: "pill exit-pill", text: "exit " + row.exit }));
-    var metaCell = el("td", { class: "c-meta" }, [meta.length ? el("div", { class: "agent-meta" }, meta) : el("span", { class: "faint", text: "—" })]);
+    return [meta.length ? el("div", { class: "agent-meta" }, meta) : el("span", { class: "faint", text: "—" })];
+  }
 
-    // — cell: ETA + clocks (beat / commit / heartbeat ages, worktree size, diff) —
-    var clocksCell = el("td", { class: "agent-clocks c-clocks" }, [
+  // — c-clocks: ETA + clocks (beat / commit / heartbeat ages, worktree size, diff) —
+  function clocksCellKids(row) {
+    return [
       el("div", null, [el("span", { class: "k", text: "eta" }), el("span", { class: "mono", text: fmtUntil(row.eta_ms) + "/" + fmtUntil(row.eta_step) })]),
       el("div", { class: "muted clock-line" }, [
         el("span", { class: "k", text: "beat" }), el("span", { class: "mono", text: fmtAge(row.beat_age_ms) }),
@@ -738,9 +744,13 @@
         el("span", { class: "k", text: "wt" }), el("span", { class: "mono", text: fmtSize(row.wt_bytes) }),
         el("span", { class: "dot-sep" }), el("span", { class: "k", text: "diff" }), el("span", { class: "mono", text: row.diff_lines == null ? "—" : String(row.diff_lines) }),
       ]),
-    ]);
+    ];
+  }
 
-    // — cell: refined context meter + sparkline + the 75% compact baton (only when metrics present) —
+  // — c-ctx: refined context meter + sparkline + the 75% compact baton (only when metrics present) —
+  // Builds the cell's children AND kicks the (cached/throttled) series fetch. The baton's compact key
+  // (data-compact) is preserved across rebuilds so reapplyAcks re-marks a "signal sent ✓" baton.
+  function ctxCellKids(runKey, row, fill) {
     var ctxKids = [];
     if (fill != null) {
       ctxKids.push(buildContextMeter(runKey, row.id, fill));
@@ -759,7 +769,21 @@
     } else {
       ctxKids.push(el("span", { class: "faint ctx-none", title: STR.ctxNoneTitle, text: STR.ctxNone }));
     }
-    var ctxCell = el("td", { class: "agent-ctx c-ctx" }, ctxKids);
+    return ctxKids;
+  }
+
+  function buildAgentRow(runKey, repo, row, confers) {
+    row = row || {};
+    var dot = row.dot || "idle";
+    var dc = dotClass(dot);
+    var confer = conferFor(repo, row.id, confers);
+    var fill = contextFillOf(row);
+
+    var idCell = el("td", { class: "c-id" }, idCellKids(row, dc, dot));
+    var taskCell = el("td", { class: "c-task" }, taskCellKids(row, dc, dot, confer));
+    var metaCell = el("td", { class: "c-meta" }, metaCellKids(row));
+    var clocksCell = el("td", { class: "agent-clocks c-clocks" }, clocksCellKids(row));
+    var ctxCell = el("td", { class: "agent-ctx c-ctx" }, ctxCellKids(runKey, row, fill));
 
     var tr = el("tr", {
       class: "agent-row" + (dot === "RED" ? " row-stale" : ""),
@@ -772,6 +796,131 @@
       if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDrawer(runKey, repo, row.id); }
     });
     return tr;
+  }
+
+  // PATCH ONE EXISTING agent <tr> in place from a fresh row snapshot — the heart of the no-flicker
+  // refresh. We mutate ONLY the cells whose rendered value actually changed, leaving every other node
+  // (and the row itself, its focus, its drawer-open handler) untouched:
+  //   • c-id      — status dot CLASS (.st.work/.wait/.need…) + the milestone line, when they differ;
+  //   • c-task    — the .stt status/band text+class, the task text/title, the step + confer lines;
+  //   • c-meta    — the PR/blocked/help/attn/exit badge cluster (rebuilt only if the set changed);
+  //   • c-clocks  — the eta + beat/cmt/hb + wt/diff readouts (these tick every beat — always refreshed);
+  //   • c-ctx     — the meter sev/fill/%, the baton's presence; the sparkline is repainted by its own
+  //                 in-place path (repaintSpark) so it is NOT rebuilt here. The baton's data-compact ack
+  //                 key is identical across rebuilds, so reapplyAcks keeps a "signal sent ✓" alive.
+  // Each cell is compared by a cheap content signature; if unchanged we skip it entirely (the common
+  // case is only the clocks ticking), so the DOM churn per beat is minimal. Returns nothing; never throws.
+  function patchAgentRow(tr, runKey, repo, row, confers) {
+    if (!tr) return;
+    row = row || {};
+    var dot = row.dot || "idle";
+    var dc = dotClass(dot);
+    var confer = conferFor(repo, row.id, confers);
+    var fill = contextFillOf(row);
+
+    // row-level: the .row-stale shoulder follows the RED band.
+    var wantStale = dot === "RED";
+    if (tr.classList.contains("row-stale") !== wantStale) tr.classList.toggle("row-stale", wantStale);
+
+    // c-id — only touch the status dot class + milestone (id never changes for a given [data-agent]).
+    var idCell = tr.querySelector(".c-id");
+    if (idCell) {
+      var stDot = idCell.querySelector(".st");
+      if (stDot && stDot.className !== "st " + dc) { stDot.className = "st " + dc; stDot.title = "dot: " + dot; }
+      var msEl = idCell.querySelector(".agent-ms");
+      var msText = row.milestone || "";
+      if (msText) {
+        if (!msEl) idCell.appendChild(el("div", { class: "faint agent-ms mono", text: msText }));
+        else if (msEl.textContent !== msText) msEl.textContent = msText;
+      } else if (msEl) { msEl.parentNode.removeChild(msEl); }
+    }
+
+    // c-task — replace contents only when the composed text/class signature changed.
+    var taskCell = tr.querySelector(".c-task");
+    if (taskCell) {
+      var taskSig = dc + "\x1f" + (row.status || "—") + "\x1f" + (row.task || "—") + "\x1f" +
+        (row.step != null ? String(row.step) : "") + "\x1f" + (confer || "");
+      if (taskCell.__sig !== taskSig) { replaceChildren(taskCell, taskCellKids(row, dc, dot, confer)); taskCell.__sig = taskSig; }
+    }
+
+    // c-meta — rebuild the badge cluster only when the set of badges changed.
+    var metaCell = tr.querySelector(".c-meta");
+    if (metaCell) {
+      var metaSig = [row.pr || "", row.blocked_on || "", row.help ? "1" : "", row.attn || "",
+        (row.exit != null && row.exit !== 0) ? String(row.exit) : ""].join("\x1f");
+      if (metaCell.__sig !== metaSig) { replaceChildren(metaCell, metaCellKids(row)); metaCell.__sig = metaSig; }
+    }
+
+    // c-clocks — the live clocks; refresh whenever any age/size/diff readout changed (usually every beat).
+    var clocksCell = tr.querySelector(".c-clocks");
+    if (clocksCell) {
+      var clkSig = [fmtUntil(row.eta_ms), fmtUntil(row.eta_step), fmtAge(row.beat_age_ms),
+        fmtAge(row.commit_age_ms), fmtAge(row.heartbeat_age_ms), fmtSize(row.wt_bytes),
+        row.diff_lines == null ? "—" : String(row.diff_lines)].join("\x1f");
+      if (clocksCell.__sig !== clkSig) { replaceChildren(clocksCell, clocksCellKids(row)); clocksCell.__sig = clkSig; }
+    }
+
+    // c-ctx — update the meter (sev + fill width + %) + baton presence in place; the sparkline is left
+    // for repaintSpark. We patch the meter's DOM rather than rebuild it, so its width transition is kept;
+    // the baton is only rebuilt when it appears/disappears across the 75% / 95% bands.
+    var ctxCell = tr.querySelector(".c-ctx");
+    if (ctxCell) patchCtxCell(ctxCell, runKey, row, fill);
+  }
+
+  // Patch the context cell in place. The meter bar (.ctx-meter) is MUTATED (its data-sev, the fill
+  // width + the % text) so its CSS width transition survives — never rebuilt on a beat. The sparkline
+  // <svg.ctx-spark> is left alone here (repaintSpark owns it). The 75% baton / 95%-band emptiness is
+  // reconciled: add the baton when crossing into [75%,95%), remove it when leaving. The "no metrics"
+  // placeholder ↔ meter transition (metrics arriving / vanishing) rebuilds the cell once.
+  function patchCtxCell(ctxCell, runKey, row, fill) {
+    var hasMeterNow = !!ctxCell.querySelector(".ctx-wrap");
+    var wantMeter = fill != null;
+    if (wantMeter !== hasMeterNow) { // metrics just arrived or vanished → one structural rebuild of THIS cell
+      replaceChildren(ctxCell, ctxCellKids(runKey, row, fill));
+      return;
+    }
+    if (!wantMeter) return; // still no metrics → nothing to patch
+
+    // Mutate the meter bar in place (keeps the width transition; no flicker).
+    var sev = ctxSev(fill);
+    var meter = ctxCell.querySelector(".ctx-meter");
+    if (meter) {
+      if (meter.dataset.sev !== sev) meter.dataset.sev = sev;
+      meter.title = "context fill " + fmtPct(fill);
+      var bar = meter.querySelector(".ctx-fill");
+      var pctStr = Math.round(fill * 100) + "%";
+      if (bar && bar.style.width !== pctStr) bar.style.width = pctStr;
+      var pctEl = meter.querySelector(".ctx-pct");
+      var pctTxt = fmtPct(fill);
+      if (pctEl && pctEl.textContent !== pctTxt) pctEl.textContent = pctTxt;
+    }
+
+    // Reconcile the 75% baton (present only in [75%,95%)). repaintSpark keeps the sparkline current.
+    var wantBaton = fill >= BATON_AT && fill < BANNER_AT;
+    var baton = ctxCell.querySelector(".baton");
+    if (wantBaton && !baton) {
+      var b = el("button", {
+        class: "baton", type: "button", title: STR.batonTitle(row.id),
+        dataset: { compact: ackKey(runKey, row.id) },
+      }, [STR.batonForceCompact]);
+      b.addEventListener("click", function (e) { e.stopPropagation(); sendCompact(row.id, runKey, b); });
+      if (acked[ackKey(runKey, row.id)]) markSent(b); // survive: a previously-acked baton stays sent
+      ctxCell.appendChild(b);
+    } else if (!wantBaton && baton) {
+      baton.parentNode.removeChild(baton);
+    }
+    repaintSpark(runKey, row.id); // patch just this agent's curve from cache (no fetch, no rebuild)
+  }
+
+  // Replace a node's children with a fresh kid list (filtering nulls), without touching the node
+  // itself. The shared in-place primitive used by the cell patchers above and the header patcher.
+  function replaceChildren(node, kids) {
+    if (!node) return;
+    clear(node);
+    (kids || []).forEach(function (c) {
+      if (c == null || c === false) return;
+      node.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
+    });
   }
 
   // The ≥95% banner for an agent — rendered ABOVE its run's table, blinking & non-red, with the
@@ -797,6 +946,22 @@
       ]),
       btn,
     ]);
+  }
+
+  // Sort a run's agent rows: RED (stale/attention) first, then YELLOW, then GREEN; by id within a band.
+  // SHARED by the structural builder, the patch path and the structural signature — so a band change
+  // that does NOT change the row ORDER stays on the light patch path (no rebuild, no flicker), while a
+  // change that DOES reorder is correctly classed as structural (the signature folds in this order).
+  var BAND_ORDER = { RED: 0, YELLOW: 1, GREEN: 2 };
+  function sortRows(raw) {
+    var rows = Array.isArray(raw) ? raw.slice() : [];
+    rows.sort(function (a, b) {
+      var ba = BAND_ORDER[a && a.dot] != null ? BAND_ORDER[a.dot] : 3;
+      var bb = BAND_ORDER[b && b.dot] != null ? BAND_ORDER[b.dot] : 3;
+      if (ba !== bb) return ba - bb;
+      return String(a && a.id || "").localeCompare(String(b && b.id || ""));
+    });
+    return rows;
   }
 
   // The basename of a worktree path (last path segment), for the run-card sub-line. Null-tolerant.
@@ -966,14 +1131,7 @@
     }
 
     // Sort agents: RED (stale/attention) first, then YELLOW, then GREEN; stable-ish by id within.
-    var rows = Array.isArray(detail.rows) ? detail.rows : [];
-    var bandOrder = { RED: 0, YELLOW: 1, GREEN: 2 };
-    rows = rows.slice().sort(function (a, b) {
-      var ba = bandOrder[a && a.dot] != null ? bandOrder[a.dot] : 3;
-      var bb = bandOrder[b && b.dot] != null ? bandOrder[b.dot] : 3;
-      if (ba !== bb) return ba - bb;
-      return String(a && a.id || "").localeCompare(String(b && b.id || ""));
-    });
+    var rows = sortRows(detail.rows);
 
     if (!rows.length) {
       body.appendChild(el("p", { class: "muted run-empty", text: STR.runEmpty }));
@@ -1901,17 +2059,222 @@
     lastLedger = groups;
   }
 
+  // ----------------------------------------------------------------------------------------------
+  // STRUCTURAL vs DATA render — the no-flicker split.
+  //
+  // The OLD render() cleared rootEl and re-appended a fresh buildScene() on EVERY beat → the whole DOM
+  // tree was destroyed and recreated ~1×/sec → the cockpit shimmered, tore, and lost transient state.
+  //
+  // Now render() is a DISPATCHER. It computes a STRUCTURE SIGNATURE of the scene — everything that
+  // determines the SHAPE of the DOM (which sections exist + their open state, the legend, the ordered
+  // set of run keys per section, each run's collapsed/body kind, and for each expanded+loaded run the
+  // ORDERED agent-id list + the set of ≥95% banners). If that signature is UNCHANGED since the last
+  // paint, render() takes the light PATCH path (patchData): it walks the existing DOM by stable keys
+  // ([data-run] / [data-agent]) and updates ONLY the cells whose value changed — the DOM stays stable,
+  // nothing is destroyed, the drawer/scroll/focus survive. If the signature CHANGED (first paint, a run
+  // added/removed, a section toggled, a run expanded/collapsed, rows reordered, a banner appeared) it
+  // takes the structural path (renderStructure) — the only time a subtree is rebuilt. This mirrors the
+  // file's existing in-place idioms (repaintSpark patches one sparkline; reapplyAcks re-applies ack
+  // state) — extended to the whole header + every agent row so a beat destroys nothing.
+  // ----------------------------------------------------------------------------------------------
+  var lastStructSig = null; // the structure signature of what is CURRENTLY in the DOM (null until first paint)
+
+  // Group the runs by lifecycle state exactly as buildScene does — shared so the signature, the
+  // structural builder and the patch path all agree on section membership + ordering.
+  function groupByState(runs) {
+    var byState = { active: [], completed: [], dead: [] };
+    (Array.isArray(runs) ? runs : []).forEach(function (g) {
+      var s = runState(g);
+      (byState[s] || byState.dead).push(g);
+    });
+    return byState;
+  }
+
+  // Compute the STRUCTURE SIGNATURE — a compact string that changes IFF the DOM shape must change.
+  // Captures: legend open, the no-runs empty state, and per section (in order) its open flag + each
+  // run's key/state/collapsed flag + (for an expanded, loaded run) its body KIND and, when it's a
+  // table, the ordered agent ids + which ids carry a ≥95% banner. Data values (counts, clocks, status
+  // text, context fill, badges) are deliberately NOT in the signature — those ride the patch path.
+  function structureSig(runs, confers) {
+    var byState = groupByState(runs);
+    var parts = ["lg:" + (legendOpen ? 1 : 0), "n:" + (Array.isArray(runs) ? runs.length : 0)];
+    ["active", "completed", "dead"].forEach(function (secKey) {
+      var open = !!sectionOpen[secKey];
+      parts.push("S:" + secKey + ":" + (open ? 1 : 0) + ":" + byState[secKey].length);
+      if (!open) return; // a closed section renders no run cards → its runs don't affect structure
+      byState[secKey].forEach(function (g) {
+        var runKey = g.key || g.repo || "—";
+        var state = g.state || "dead";
+        var collapsed = runCollapsed(runKey); // pure READ (no seed) — seeding happens in the builder
+        var seg = "R:" + runKey + ":" + state + ":" + (collapsed ? "c" : "e");
+        if (!collapsed) {
+          var ent = runDetailCache[runKey];
+          var detail = ent && ent.detail ? ent.detail : null;
+          if (!detail) {
+            seg += ":" + ((ent && !ent.loading && !ent.ok) ? "err" : "load");
+          } else {
+            var rows = sortRows(detail.rows);
+            if (!rows.length) {
+              seg += ":empty";
+            } else {
+              var ids = rows.map(function (r) { return String(r && r.id || ""); });
+              var banners = rows.filter(function (r) {
+                var f = contextFillOf(r); return f != null && f >= BANNER_AT;
+              }).map(function (r) { return String(r.id); });
+              seg += ":tbl[" + ids.join(",") + "]b[" + banners.join(",") + "]";
+            }
+          }
+        }
+        parts.push(seg);
+      });
+    });
+    return parts.join("|");
+  }
+
+  // The STRUCTURAL path — full (re)build of the scene. Used for the first paint and whenever the
+  // structure signature changed. This is the ONLY place the tree is cleared + rebuilt. After it, ack
+  // state is re-applied and the open drawer re-targets — both unchanged from before.
+  function renderStructure() {
+    clear(rootEl);
+    rootEl.appendChild(buildScene(lastRuns || [], lastConfers || []));
+    reapplyAcks(rootEl);      // <- ack survives every rebuild
+    refreshDrawerIfOpen();    // <- the open drawer re-targets to the fresh snapshot (it lives in body, not rootEl)
+  }
+
+  // The DATA path — reconcile the EXISTING DOM in place from the fresh snapshot. No node is destroyed:
+  // we patch each section's count, the header counter, each run header's counts/agents/state badge, and
+  // every visible agent row's cells (via patchAgentRow). Called only when structureSig is unchanged, so
+  // every [data-run]/[data-agent] node we look up is guaranteed to already exist.
+  function patchData(runs, confers) {
+    var byState = groupByState(runs);
+
+    // header counter (N RUNS · ● A · ✓ C · ✕ D) + the three section counts — pure data, patched in place.
+    patchHeaderCounter(byState);
+    ["active", "completed", "dead"].forEach(function (secKey) {
+      patchSectionCount(secKey, byState[secKey].length);
+      if (!sectionOpen[secKey]) return;
+      byState[secKey].forEach(function (g) {
+        var runKey = g.key || g.repo || "—";
+        patchRunHeader(runKey, g);
+        if (runCollapsed(runKey)) return; // collapsed → header only; the counts above already updated it
+        var ent = runDetailCache[runKey];
+        var detail = ent && ent.detail ? ent.detail : null;
+        if (!detail) return; // loading/error note — structure unchanged, nothing to patch
+        var rows = sortRows(detail.rows);
+        var repo = g.repo || (detail && detail.repo) || runKey;
+        rows.forEach(function (r) {
+          if (!r || r.id == null) return;
+          var sel = '.run[data-run="' + cssAttr(runKey) + '"] tr[data-agent="' + cssAttr(r.id) + '"]';
+          var tr; try { tr = rootEl.querySelector(sel); } catch (e) { tr = null; }
+          patchAgentRow(tr, runKey, repo, r, confers);
+        });
+      });
+    });
+
+    // The drawer reads the freshest snapshot too (it lives in document.body, not rootEl) — re-target
+    // it in place exactly as the structural path does. reapplyAcks is unnecessary here (no node was
+    // rebuilt that could drop an ack — patchCtxCell already re-marks a re-created baton).
+    refreshDrawerIfOpen();
+  }
+
+  // Patch the header counter cluster (the N RUNS pill + the three ●/✓/✕ chips) in place from the
+  // current per-state grouping. Mutates the numbers + data-zero; never rebuilds the node.
+  function patchHeaderCounter(byState) {
+    var hc = rootEl.querySelector(".header-counter");
+    if (!hc) return;
+    var total = byState.active.length + byState.completed.length + byState.dead.length;
+    var runsEl = hc.querySelector(".hc-runs");
+    if (runsEl) { var t = STR.headerRuns(total); if (runsEl.textContent !== t) runsEl.textContent = t; }
+    [["hc-active", byState.active.length], ["hc-completed", byState.completed.length], ["hc-dead", byState.dead.length]].forEach(function (pair) {
+      var chip = hc.querySelector("." + pair[0]);
+      if (!chip) return;
+      var nEl = chip.querySelector(".hc-n"), nStr = String(pair[1]);
+      if (nEl && nEl.textContent !== nStr) nEl.textContent = nStr;
+      var zero = pair[1] ? "0" : "1";
+      if (chip.dataset.zero !== zero) chip.dataset.zero = zero;
+    });
+  }
+
+  // Patch one state section's "(n)" count in place (the run cards inside are patched per-run).
+  function patchSectionCount(secKey, n) {
+    var sec = rootEl.querySelector(".state-section.sec-" + secKey);
+    if (!sec) return;
+    var cEl = sec.querySelector(".sec-count");
+    var txt = STR.secCount(n);
+    if (cEl && cEl.textContent !== txt) cEl.textContent = txt;
+    if (sec.dataset.count !== String(n)) sec.dataset.count = String(n);
+  }
+
+  // Patch one run header's data-driven bits in place: the per-run counts (working/done/dead) + their
+  // zero-dimming + the run-counts tooltip, the "· N agents" text, and the state badge text/title (the
+  // state can only change here without a structural rebuild if the run stayed in the same section,
+  // which the signature guarantees — a section move is a structural change). The collapse toggle,
+  // project name, branch/worktree chips are stable for a given run key, so they're left untouched.
+  function patchRunHeader(runKey, g) {
+    var sec; try { sec = rootEl.querySelector('.run[data-run="' + cssAttr(runKey) + '"]'); } catch (e) { sec = null; }
+    if (!sec) return;
+    var counts = g.counts || { working: 0, done: 0, dead: 0, total: 0 };
+
+    var countsWrap = sec.querySelector(".run-counts");
+    if (countsWrap) {
+      var title = STR.runCountsTitle(counts);
+      if (countsWrap.title !== title) countsWrap.title = title;
+      patchCnt(countsWrap.querySelector(".cnt-ok"), counts.working);
+      patchCnt(countsWrap.querySelector(".cnt-merged"), counts.done);
+      patchCnt(countsWrap.querySelector(".cnt-bad"), counts.dead);
+    }
+
+    var agentsEl = sec.querySelector(".run-agents span:not(.ag-sep)");
+    if (agentsEl) {
+      var total = counts.total || 0;
+      var aTxt = total + (total === 1 ? STR.runAgentSingular : STR.runAgentPlural);
+      if (agentsEl.textContent !== aTxt) agentsEl.textContent = aTxt;
+    }
+
+    var badge = sec.querySelector(".state-badge .sb-text");
+    if (badge) { var state = g.state || "dead"; if (badge.textContent !== STR[stateBadgeStrKey(state)]) badge.textContent = STR[stateBadgeStrKey(state)]; }
+  }
+  function stateBadgeStrKey(state) { return state === "completed" ? "stateCompleted" : (state === "active" ? "stateActive" : "stateDead"); }
+  function patchCnt(cntEl, n) {
+    if (!cntEl) return;
+    var nEl = cntEl.querySelector(".cnt-n"), nStr = String(n || 0);
+    if (nEl && nEl.textContent !== nStr) nEl.textContent = nStr;
+    var zero = n ? "0" : "1";
+    if (cntEl.dataset.zero !== zero) cntEl.dataset.zero = zero;
+  }
+
+  // The render DISPATCHER (see the big comment above). Decides structural-vs-data by the signature and
+  // is the single entry point everything calls — beats, the lazy detail land, the toggles, the boot.
   function render() {
     if (!rootEl) return;
     rebuildDerivedLedger();   // keep the derived ledger (drawer/sparkline source) in sync with the cache
-    clear(rootEl);
+    // Seed each run's per-run collapse DEFAULT (active→expanded, completed/dead→collapsed) ONCE, BEFORE
+    // the signature is computed, so the first signature already reflects the seeded collapse state and
+    // the structural builder agrees with it (no spurious extra rebuild on the second beat). Idempotent:
+    // runCollapsed only seeds a key it hasn't seen, and the operator's later manual toggle still wins.
+    (Array.isArray(lastRuns) ? lastRuns : []).forEach(function (g) { runCollapsed(g.key || g.repo || "—", g.state || "dead"); });
     try {
-      rootEl.appendChild(buildScene(lastRuns || [], lastConfers || []));
-      reapplyAcks(rootEl);      // <- ack survives every rebuild
-      refreshDrawerIfOpen();    // <- the open drawer re-targets to the fresh snapshot (it lives in body, not rootEl)
+      var sig = structureSig(lastRuns || [], lastConfers || []);
+      if (sig !== lastStructSig) {
+        renderStructure();      // first paint OR a structural change → rebuild the affected scene
+        lastStructSig = sig;
+      } else {
+        patchData(lastRuns || [], lastConfers || []); // the common beat path → reconcile in place, no rebuild
+      }
     } catch (e) {
       if (window.console) console.error("[dashboard] render threw:", e);
-      rootEl.appendChild(el("div", { class: "panel", text: "dashboard render error (see console)" }));
+      // On any failure fall back to a clean structural rebuild so the cockpit is never left half-patched.
+      try {
+        clear(rootEl);
+        rootEl.appendChild(buildScene(lastRuns || [], lastConfers || []));
+        reapplyAcks(rootEl);
+        refreshDrawerIfOpen();
+        lastStructSig = structureSig(lastRuns || [], lastConfers || []);
+      } catch (e2) {
+        clear(rootEl);
+        rootEl.appendChild(el("div", { class: "panel", text: "dashboard render error (see console)" }));
+        lastStructSig = null;
+      }
     }
   }
 
