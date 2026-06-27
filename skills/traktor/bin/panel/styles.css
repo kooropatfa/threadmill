@@ -57,8 +57,11 @@
   --panel:#161b22; --panel2:#1c2230; --line:#2b3444;
   --ink:#e6edf3; --dim:#9aa7b8; --faint:#6b7888;
 
-  /* ---- semantic brand colours (ORIGINAL — DO NOT BREAK; feature JS reads these by name) -------- */
-  --traktor:#f4a259; --peasant:#5fb0e6; --sub:#8b7fd6;
+  /* ---- semantic brand colours -------------------------------------------------------------------
+     Rebrand Traktor→Threadmill: the brand HUE is unchanged (#f4a259). The canonical token is now
+     --brand; --traktor is kept as a zero-cost alias so the ~54 existing var(--traktor) refs across the
+     feature JS keep working untouched (new code uses --brand). Same for --glow-* below. ------------ */
+  --brand:#f4a259; --traktor:var(--brand); --peasant:#5fb0e6; --sub:#8b7fd6;
   --ok:#5ad19a; --warn:#f0c54a; --bad:#f06d6d; --human:#e879c4; --brain:#2bb6a6;
 
   /* ---- glassmorphic surface system ------------------------------------------------------------ */
@@ -77,7 +80,7 @@
   --shadow-pop:0 20px 50px -16px rgba(0,0,0,.7);
 
   /* ---- brand glows (the neon cockpit accents, as rgba so JS-injected CSS can reuse the hex) ---- */
-  --glow-traktor:rgba(244,162,89,.30);
+  --glow-brand:rgba(244,162,89,.30); --glow-traktor:var(--glow-brand);
   --glow-peasant:rgba(95,176,230,.30);
   --glow-brain:rgba(43,182,166,.30);
   --glow-ok:rgba(90,209,154,.28);

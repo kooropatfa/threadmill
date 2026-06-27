@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
-  <!-- Traktor Control Panel favicon — reuses the logo-mark silhouette (containment diamond +
-       glowing core + orbiting node), baked to brand traktor-orange with a soft glow so it reads
+  <!-- Threadmill Control Panel favicon — reuses the logo-mark silhouette (containment diamond +
+       glowing core + orbiting node), baked to the brand orange (#f4a259) with a soft glow so it reads
        strongly at 16px in the browser tab. Self-contained: no external refs, no CSS, no network.
        Fine spokes are dropped vs. the in-page mark for legibility at favicon scale. -->
   <defs>
