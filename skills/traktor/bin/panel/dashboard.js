@@ -1119,7 +1119,6 @@
     var body = el("div", { class: "run-body" });
     var ent = runDetailCache[runKey];
     var detail = ent && ent.detail ? ent.detail : null;
-    var loading = ent && ent.loading;
 
     if (!detail) {
       // First-time expand with nothing cached yet: kick the fetch + show a quiet loading/error line.
@@ -1139,7 +1138,9 @@
       return section;
     }
 
-    if (loading) body.appendChild(el("p", { class: "faint run-detail-note", text: STR.runDetailLoading }));
+    // m-flk-1: NO "loading…" note over an already-loaded table. The last-good rows stay visible during
+    // any refetch (ent.detail is preserved), so showing a re-loading line here only adds the per-beat
+    // flicker the user reported. A refetch is silent; rows simply patch in place when fresh data lands.
 
     // ≥95% banners hoisted above the table (highest-fill first).
     var banners = rows
@@ -2108,21 +2109,25 @@
         var collapsed = runCollapsed(runKey); // pure READ (no seed) — seeding happens in the builder
         var seg = "R:" + runKey + ":" + state + ":" + (collapsed ? "c" : "e");
         if (!collapsed) {
+          // m-flk-1: a detail-LAND is a DATA event, not a structural one. The signature for an
+          // expanded run encodes ONLY what changes the table's SHAPE: the ordered agent-id set + the
+          // ≥95% banner-id set (these add/remove/reorder rows) — NOT the loading flag and NOT the
+          // load→table transition. While detail is absent we mark `:open` (a skeleton table of the
+          // expected height renders), and patchData materializes skeleton→table IN PLACE the moment
+          // rows arrive, so the agents load once and stay put with zero section rebuild + zero reflow.
           var ent = runDetailCache[runKey];
           var detail = ent && ent.detail ? ent.detail : null;
-          if (!detail) {
-            seg += ":" + ((ent && !ent.loading && !ent.ok) ? "err" : "load");
+          var rows = detail ? sortRows(detail.rows) : null;
+          if (!rows) {
+            seg += ":open";                       // not yet loaded → skeleton; land is handled by patchData
+          } else if (!rows.length) {
+            seg += ":empty";
           } else {
-            var rows = sortRows(detail.rows);
-            if (!rows.length) {
-              seg += ":empty";
-            } else {
-              var ids = rows.map(function (r) { return String(r && r.id || ""); });
-              var banners = rows.filter(function (r) {
-                var f = contextFillOf(r); return f != null && f >= BANNER_AT;
-              }).map(function (r) { return String(r.id); });
-              seg += ":tbl[" + ids.join(",") + "]b[" + banners.join(",") + "]";
-            }
+            var ids = rows.map(function (r) { return String(r && r.id || ""); });
+            var banners = rows.filter(function (r) {
+              var f = contextFillOf(r); return f != null && f >= BANNER_AT;
+            }).map(function (r) { return String(r.id); });
+            seg += ":tbl[" + ids.join(",") + "]b[" + banners.join(",") + "]";
           }
         }
         parts.push(seg);
