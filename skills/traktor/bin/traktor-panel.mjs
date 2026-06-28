@@ -680,6 +680,22 @@ function runStaleSummary(rows, thresholds) {
   return { stale, freshest_beat_age_ms, agent_count, live_count, dead_count };
 }
 
+// m-res-2 consumer: collect a run's agent pids from their beacons (pid = the ledger-run wrapper inside
+// the agent's process tree; last_child_pid = the command currently executing). The resource sampler
+// walks each pid's ps subtree for PRECISE per-run CPU/RSS attribution (worktree-substring is the
+// fallback). Returns a deduped list of numeric pids; empty when no agent has a seeded pid yet.
+function agentPidsForRun(ledgerPath) {
+  const out = new Set();
+  const agentsDir = path.join(ledgerPath, "agents");
+  for (const f of safeReadDir(agentsDir)) {
+    if (!f.endsWith(".json")) continue;
+    const ag = readJSON(path.join(agentsDir, f));
+    const b = ag && ag.beacon;
+    if (b) { if (Number.isInteger(b.pid)) out.add(b.pid); if (Number.isInteger(b.last_child_pid)) out.add(b.last_child_pid); }
+  }
+  return [...out];
+}
+
 // Read a run's .ledger/agents/*.json directly into ledger-table-shaped rows. The BEATLESS fallback:
 // used when ledger-table.mjs yields no rows but agent files exist (no run.json, no /tmp beats). We
 // surface only the fields we can know statically — beat_age_ms is null (no beats to age).
@@ -827,13 +843,37 @@ function sampleResources() {
     runs = _resCache.runs;                           // reuse the cached expensive grouping
   } else {
     const procs = psSnapshot();                      // one ps snapshot covering all processes
+    // ppid → [child pids] index, so we can walk an agent's whole process SUBTREE from a seeded pid.
+    const byPid = new Map(), childrenOf = new Map();
+    for (const p of procs) {
+      byPid.set(p.pid, p);
+      if (!childrenOf.has(p.ppid)) childrenOf.set(p.ppid, []);
+      childrenOf.get(p.ppid).push(p.pid);
+    }
+    function subtreePids(rootPid, acc) {
+      if (rootPid == null || acc.has(rootPid) || !byPid.has(rootPid)) return acc;
+      acc.add(rootPid);
+      for (const c of (childrenOf.get(rootPid) || [])) subtreePids(c, acc);
+      return acc;
+    }
     runs = [];
     for (const run of discoverRuns()) {
       const wt = run.worktree;
       let cpu = 0, rss_kb = 0, proc_count = 0;
+      // PRECISE attribution: collect the run's agent pids (seeded into beacon.pid/last_child_pid by
+      // ledger-run, m-res-2), walk each one's ps SUBTREE, and sum. WORKTREE-SUBSTRING is the labeled
+      // FALLBACK for procs the pid-walk misses (or runs with no seeded pid yet). The union is deduped
+      // by pid so a process counted by both paths is counted once.
+      const counted = new Set();
+      const agentPids = run.ledger_path ? agentPidsForRun(run.ledger_path) : [];
+      for (const apid of agentPids) for (const pid of subtreePids(apid, new Set())) {
+        if (counted.has(pid)) continue; counted.add(pid);
+        const p = byPid.get(pid); if (p) { cpu += p.cpu; rss_kb += p.rss_kb; proc_count++; }
+      }
       if (wt) {
         for (const p of procs) {
-          if (p.cmd && p.cmd.indexOf(wt) !== -1) { cpu += p.cpu; rss_kb += p.rss_kb; proc_count++; }
+          if (counted.has(p.pid)) continue;
+          if (p.cmd && p.cmd.indexOf(wt) !== -1) { counted.add(p.pid); cpu += p.cpu; rss_kb += p.rss_kb; proc_count++; }
         }
       }
       let disk = null;
