@@ -842,7 +842,10 @@ function sampleResources() {
   if (_resCache && now - _resCache.at <= RES_TTL_MS) {
     runs = _resCache.runs;                           // reuse the cached expensive grouping
   } else {
-    const procs = psSnapshot();                      // one ps snapshot covering all processes
+    // m-heat-4: if NOTHING is live, skip the `ps` spawn ENTIRELY — a fully-dead field samples zero
+    // processes. Only spawn ps when there's at least one live run to attribute.
+    const live = liveRunKeys();
+    const procs = live.size ? psSnapshot() : [];     // one ps snapshot, only when something's live
     // ppid → [child pids] index, so we can walk an agent's whole process SUBTREE from a seeded pid.
     const byPid = new Map(), childrenOf = new Map();
     for (const p of procs) {
@@ -856,9 +859,22 @@ function sampleResources() {
       for (const c of (childrenOf.get(rootPid) || [])) subtreePids(c, acc);
       return acc;
     }
+    // m-heat-4: only LIVE runs get the expensive per-run work (ps-subtree attribution + worktree-
+    // substring scan + the disk walk). A dead/completed run is SHOWN but not ground: it emits a cheap
+    // null-resource row (the UI still renders it, just with "—" for cpu/rss/disk — it isn't burning
+    // anything, so reporting zero is honest). This is the lever: cost tracks the LIVE count, not all 22.
+    // (`live` is computed above, before the ps spawn.)
     runs = [];
     for (const run of discoverRuns()) {
       const wt = run.worktree;
+      if (!live.has(run.key)) {
+        // dead/completed → no ps grouping, no disk walk. Reuse a cached disk number if we still have a
+        // fresh one (cheap), else null. Nothing is computed for it this cycle.
+        const dc = _resDiskCache.get(run.key);
+        const disk = (dc && now - dc.at <= RES_DISK_TTL_MS) ? dc.bytes : null;
+        runs.push({ key: run.key, project: run.project || run.repo, branch: run.branch || null, cpu_pct: null, rss: null, proc_count: 0, disk_bytes: disk });
+        continue;
+      }
       let cpu = 0, rss_kb = 0, proc_count = 0;
       // PRECISE attribution: collect the run's agent pids (seeded into beacon.pid/last_child_pid by
       // ledger-run, m-res-2), walk each one's ps SUBTREE, and sum. WORKTREE-SUBSTRING is the labeled
@@ -943,12 +959,33 @@ function computeRunsList() {
   return out;
 }
 
-function apiRuns(res) {
+// The light run list, computed at most once per RUNS_TTL_MS and SHARED by /api/runs + every hot loop
+// (the resource sampler, the SSE hub) via liveRunKeys() below — so they all read ONE cheap snapshot
+// instead of each re-scanning all runs. This memo is the single seam that makes "process only live
+// runs" free: the gate costs nothing the run-list didn't already compute.
+function runsListCached() {
   const now = Date.now();
   if (!_runsCache || now - _runsCache.at > RUNS_TTL_MS) {
     _runsCache = { at: now, list: computeRunsList() };
   }
-  sendJSON(res, 200, _runsCache.list);
+  return _runsCache.list;
+}
+
+function apiRuns(res) {
+  sendJSON(res, 200, runsListCached());
+}
+
+// m-heat-3: the LIVE-run gate. The whole v8 heat fix hangs on this — the expensive per-cycle work
+// (fs.watch handles, disk walks, ps attribution, per-cycle agent-JSON re-reads) must run for LIVE
+// runs only; dead/completed runs are SHOWN (from the cached list) but never ground. "Live" = a run
+// with a working/blocked agent (state==="active"). Completed and dead runs are NOT live — neither is
+// doing work, so neither needs watching or sampling. Returns a Set of run.key, free off the shared
+// _runsCache memo (zero extra disk reads within the TTL). A dead→live transition (e.g. a run
+// resurrected via /traktor-resume starts a working agent) re-enters the live set on the next refresh.
+function liveRunKeys() {
+  const live = new Set();
+  for (const r of runsListCached()) if (r.state === "active") live.add(r.key);
+  return live;
 }
 
 // ================================================================================================
@@ -1925,7 +1962,14 @@ function hubDrainThread(absFile, runKey, repo) {
 // that appears after the hub started is picked up. fs.watch callbacks funnel through hubRescan (debounced).
 function hubScanAndDrain(seedOnly) {
   const offsets = STREAM_HUB.offsets, watchers = STREAM_HUB.watchers;
+  // m-heat-5: watch + drain only LIVE runs. The old code put fs.watch on beats+confer+threads for ALL
+  // discovered runs (~66 handles at 22 runs) — most on dead runs that emit nothing. Dead runs get NO
+  // watcher and NO drain now; their chat history still loads lazily via /api/thread on click, and a
+  // dead→live run (resurrected, a working agent appears) picks up its watcher on the next pass. With
+  // the live set small, fs.watch is reliable (a handful of handles) — which lets the safety poll be rare.
+  const live = liveRunKeys();
   for (const run of discoverRuns()) {
+    if (!live.has(run.key)) continue; // dead/completed → not watched, not drained (the heat lever)
     // m-b4: thread watching works for ANY run with a .ledger/ (no /tmp beats needed) — the durable
     // record is the threads dir, so chat live-append works for .ledger-only runs too.
     if (run.ledger_path) {
