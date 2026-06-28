@@ -40,6 +40,12 @@ const MARKER_ID = "TRAKTOR-META v1";
 const OPEN_MARKER = `<!-- ${MARKER_ID} — managed by the threadmill skill; edit via /threadmill or /threadmill-uninstall (legacy /traktor* still works) -->`;
 const CLOSE_MARKER = "<!-- /TRAKTOR-META -->";
 const DECLINE_MARKER = `<!-- ${MARKER_ID} declined-by-user — threadmill will not re-ask; run /threadmill to enable -->`;
+// Detection/stripping match on the STABLE STEM, not the full marker prose, so editing the human-
+// readable text (e.g. the Traktor→Threadmill rebrand) never makes a block installed under the OLD
+// prose undetectable. The stem `<!-- TRAKTOR-META v1` opens both the active and the decline marker;
+// the decline variant is told apart by the ` declined-by-user` discriminator. CLOSE_MARKER is stable.
+const OPEN_STEM = `<!-- ${MARKER_ID}`;                 // matches any prose after the stem
+const DECLINE_STEM = `<!-- ${MARKER_ID} declined-by-user`;
 
 const META_BLOCK = [
   OPEN_MARKER,
@@ -69,15 +75,17 @@ function readOrEmpty(file) {
 // content (e.g. an H1 above and body below) doesn't get glued together. tidy() later collapses any
 // over-insertion. Returns the cleaned text.
 function stripBlock(text) {
+  // stem-anchored: <!-- TRAKTOR-META v1 … --> … <!-- /TRAKTOR-META --> (any prose in the opener)
   const re = new RegExp(
-    "\\n*" + escapeRe(OPEN_MARKER) + "[\\s\\S]*?" + escapeRe(CLOSE_MARKER) + "\\n*",
+    "\\n*" + escapeRe(OPEN_STEM) + "[^\\n]*?-->[\\s\\S]*?" + escapeRe(CLOSE_MARKER) + "\\n*",
     "g",
   );
   return text.replace(re, "\n\n");
 }
 
 function stripDecline(text) {
-  const re = new RegExp("\\n*" + escapeRe(DECLINE_MARKER) + "\\n*", "g");
+  // stem-anchored decline sentinel (single-line comment ending in -->)
+  const re = new RegExp("\\n*" + escapeRe(DECLINE_STEM) + "[^\\n]*?-->\\n*", "g");
   return text.replace(re, "\n");
 }
 
@@ -126,8 +134,11 @@ if (!opt.path) die("missing <path> for --" + opt.mode);
 
 const file = opt.path.replace(/^~(?=$|\/)/, process.env.HOME || "~");
 const existing = readOrEmpty(file);
-const present = existing != null && existing.includes(OPEN_MARKER);
-const declined = existing != null && existing.includes(DECLINE_MARKER);
+// stem-based detection: a pre-rebrand block (old prose, same stem) is still found → install won't
+// duplicate it and uninstall still removes it. The decline sentinel shares the stem, so to test for
+// an ACTIVE block we look for the stem in the text with all decline sentinels removed.
+const declined = existing != null && existing.includes(DECLINE_STEM);
+const present = existing != null && stripDecline(existing).includes(OPEN_STEM);
 
 function emit(extra = {}) {
   if (opt.json) console.log(JSON.stringify({ path: file, exists: existing != null, present, declined, ...extra }, null, 2));
