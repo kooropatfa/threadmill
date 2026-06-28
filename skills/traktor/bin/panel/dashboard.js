@@ -1464,11 +1464,30 @@
     var m = resData.machine || {}, ps = resData.panel_self || {};
     var loadStr = (m.load_pct != null ? m.load_pct + "% load" : "—") + (m.cores ? " · " + m.cores + " cores" : "");
     var sev = m.load_pct == null ? "" : (m.load_pct >= 90 ? "crit" : m.load_pct >= 60 ? "warn" : "ok");
-    var mRow = healthEl.querySelector(".ch-machine"); if (mRow) { mRow.querySelector(".ch-v").textContent = loadStr; mRow.dataset.sev = sev; }
+    var mRow = healthEl.querySelector(".ch-machine");
+    if (mRow) {
+      mRow.querySelector(".ch-v").textContent = loadStr;
+      mRow.dataset.sev = sev;
+      // m-ui-3: plain-words explainer — load% above 100 confuses (it's not "over capacity"); it means
+      // more than one core is busy. + the heaviest processes right now (from the ps snapshot the server
+      // already took), so you can SEE what's eating the machine, not just a number.
+      var cores = m.cores || 1;
+      var busy = m.load_pct != null ? (m.load_pct / 100).toFixed(1) : "?";
+      var tip = ">100% load = more than one core busy. " + (m.load_pct || 0) + "% ≈ " + busy + " of your " + cores + " cores in use" +
+        (m.loadavg ? " (1/5/15-min avg: " + m.loadavg.one + " / " + m.loadavg.five + " / " + m.loadavg.fifteen + ")." : ".");
+      if (Array.isArray(m.top_procs) && m.top_procs.length) {
+        tip += "\nHeaviest now: " + m.top_procs.map(function (p) { return p.cmd + " " + p.cpu + "%"; }).join(" · ");
+      }
+      mRow.title = tip;
+    }
     // the dashboard's OWN cost — and whether the backend is idling cold (hub_active=false) with no client
     var panelStr = fmtSize(ps.rss) + (ps.cpu_pct != null ? " · " + ps.cpu_pct + "% cpu" : "") +
       " · " + (ps.hub_active ? (ps.sse_clients + " live") : "idle") ;
-    var pRow = healthEl.querySelector(".ch-panel"); if (pRow) pRow.querySelector(".ch-v").textContent = panelStr;
+    var pRow = healthEl.querySelector(".ch-panel");
+    if (pRow) {
+      pRow.querySelector(".ch-v").textContent = panelStr;
+      pRow.title = "This dashboard's own footprint: memory (rss) · CPU% · live SSE clients (or 'idle' = the backend is asleep, no browser open — it does ~zero work then).";
+    }
   }
 
   function pollResources() {

@@ -796,6 +796,25 @@ function psSnapshot() {
   } catch { return []; }
 }
 
+// A full `ps` command line → a short, readable label for the top-procs list. Takes the program's
+// basename (last path segment of argv[0]); for interpreted runtimes (node/python/ruby) it appends the
+// script's basename so "node …/traktor-panel.mjs" reads as "node traktor-panel.mjs", not just "node".
+function procLabel(cmd) {
+  if (!cmd) return "?";
+  // macOS app bundles carry spaces in the path (".../Google Chrome.app/.../Google Chrome Helper") —
+  // the whitespace split below would mistake the app name for argv0+args. Prefer the .app name when
+  // one is present, so "Google Chrome Helper" reads as "Google Chrome", not "Google".
+  const app = cmd.match(/\/([^/]+)\.app\//);
+  if (app) return app[1].slice(0, 32);
+  const parts = cmd.trim().split(/\s+/);
+  const base = (parts[0].split("/").pop() || parts[0]).slice(0, 24);
+  if (/^(node|python\d?|ruby|deno|bun)$/.test(base) && parts[1]) {
+    const script = parts[1].split("/").pop();
+    if (script && !script.startsWith("-")) return (base + " " + script).slice(0, 32);
+  }
+  return base;
+}
+
 // Build the resource snapshot. CRITICAL split (bugfix): only the EXPENSIVE part — the per-run `ps`
 // grouping + disk walk — is cached by RES_TTL_MS. The CHEAP, MOMENT-IN-TIME signals (machine loadavg,
 // the panel's own rss/cpu, the LIVE sse_clients/hub_active/uptime) are recomputed on EVERY call, free
@@ -808,12 +827,16 @@ function sampleResources() {
   // macOS (counts cache as used) so it's informational only; lean on loadavg + load%. ---
   const cores = os.cpus().length || 1;
   const [l1, l5, l15] = os.loadavg();
+  const load_pct = Math.round((l1 / cores) * 100);
   const machine = {
     cores,
     loadavg: { one: round2(l1), five: round2(l5), fifteen: round2(l15) },
-    load_pct: Math.round((l1 / cores) * 100),       // >100 = overloaded
+    load_pct,                                         // >100 = more than one core busy
     mem_total: os.totalmem(),
     mem_free: os.freemem(),                          // informational (see note above)
+    // top_procs filled below from the SAME cached `ps` snapshot the per-run grouping uses (m-ui-3) —
+    // never its own spawn.
+    top_procs: [],
   };
 
   // --- panel-self (stdlib + hub, free, ALWAYS fresh) — the dashboard's OWN cost + LIVE client count
@@ -838,14 +861,17 @@ function sampleResources() {
   };
 
   // --- per-run CPU/RSS/disk — the EXPENSIVE part (one ps spawn + disk walk). THIS is what's cached. ---
-  let runs;
+  let runs, top_procs;
   if (_resCache && now - _resCache.at <= RES_TTL_MS) {
     runs = _resCache.runs;                           // reuse the cached expensive grouping
+    top_procs = _resCache.top_procs || [];           // and the cached heaviest-procs list (m-ui-3)
   } else {
     // m-heat-4: if NOTHING is live, skip the `ps` spawn ENTIRELY — a fully-dead field samples zero
-    // processes. Only spawn ps when there's at least one live run to attribute.
+    // processes. Only spawn ps when there's at least one live run to attribute. (When the machine is
+    // BUSY but nothing of ours is live, we still take ONE snapshot for top_procs so the user can see
+    // what's eating it — the cost is the same single spawn either way.)
     const live = liveRunKeys();
-    const procs = live.size ? psSnapshot() : [];     // one ps snapshot, only when something's live
+    const procs = (live.size || load_pct >= 60) ? psSnapshot() : [];   // one ps snapshot, when live OR hot
     // ppid → [child pids] index, so we can walk an agent's whole process SUBTREE from a seeded pid.
     const byPid = new Map(), childrenOf = new Map();
     for (const p of procs) {
@@ -901,8 +927,17 @@ function sampleResources() {
         cpu_pct: round2(cpu), rss: rss_kb * 1024, proc_count, disk_bytes: disk,
       });
     }
-    _resCache = { at: now, runs };
+    // m-ui-3: the heaviest few processes by %cpu from the SAME snapshot — a short, plain-words list
+    // ("node 142% · Chrome 88%") so the user SEES what's eating the machine, not just the load number.
+    // cmd is trimmed to a basename-ish label; self (the ps call) and idle kernel rows fall out naturally.
+    top_procs = procs
+      .filter((p) => p.cpu >= 5)
+      .sort((a, b) => b.cpu - a.cpu)
+      .slice(0, 4)
+      .map((p) => ({ cmd: procLabel(p.cmd), cpu: Math.round(p.cpu) }));
+    _resCache = { at: now, runs, top_procs };
   }
+  machine.top_procs = top_procs;
 
   return { ts: nowISO(), machine, panel_self, runs };
 }
