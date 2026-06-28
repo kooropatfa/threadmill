@@ -1784,7 +1784,8 @@ function apiAgentDetail(res, query) {
 // ================================================================================================
 const STREAM_HUB = {
   clients: new Set(),           // Set<(type,data)=>void> — one writer per connected SSE response
-  offsets: new Map(),           // absFile -> bytes already emitted (shared across all clients)
+  offsets: new Map(),           // absFile -> bytes already emitted (append-only .jsonl beats/confer)
+  threadCounts: new Map(),      // absFile -> # of thread sections already emitted (thread .md is rewritten whole)
   watchers: [],                 // fs.watch handles (shared)
   heartbeat: null, poll: null,  // the single shared timers
   rescanQueued: false,          // debounce: coalesce a burst of fs.watch callbacks into one rescan
@@ -1819,6 +1820,7 @@ function hubStop() {
   for (const w of STREAM_HUB.watchers) { try { w.close(); } catch {} }
   STREAM_HUB.watchers = [];
   STREAM_HUB.offsets.clear();      // next start re-seeds (no stale offsets across an idle gap)
+  STREAM_HUB.threadCounts.clear(); // same for thread section counts
   STREAM_HUB.rescanQueued = false;
 }
 
@@ -1890,35 +1892,37 @@ function hubDrain(absFile, repo) {
   }
 }
 
-// m-b4: a thread .md grows by appended `## <from> @ <ts>` sections (not by lines like a .jsonl).
-// Given the newly-appended bytes, emit one thread-update per new section so the chat pane appends a
-// live bubble. `runKey` lets the client match the event to the open conversation.
-function hubDrainThread(absFile, runKey, repo) {
-  const offsets = STREAM_HUB.offsets;
-  let stat;
-  try { stat = fs.statSync(absFile); } catch { return; }
-  const prev = offsets.get(absFile);
-  if (prev === undefined) { offsets.set(absFile, stat.size); return; } // first sight → seed, no history
-  if (stat.size <= prev) { offsets.set(absFile, stat.size); return; }
-  let chunk = "";
-  try {
-    const fd = fs.openSync(absFile, "r");
-    const buf = Buffer.alloc(stat.size - prev);
-    fs.readSync(fd, buf, 0, buf.length, prev);
-    fs.closeSync(fd);
-    chunk = buf.toString("utf8");
-  } catch { return; }
-  offsets.set(absFile, prev + Buffer.byteLength(chunk, "utf8"));
-  const threadId = path.basename(absFile).replace(/\.md$/, "");
+// m-b4 (fixed): a thread .md grows by appended `## <from> @ <ts>` sections — BUT the file is REWRITTEN
+// WHOLE on every reply (directWriteThread / ledger-write rewrite the doc + mutate the `updated:`
+// frontmatter), so byte-offset tailing (used for append-only .jsonl beats) is WRONG here: a frontmatter
+// length change shifts every offset → duplicate/truncated/missed sections. Instead we track the COUNT
+// of sections already emitted per thread file: on a change, parse the WHOLE file and emit only the
+// sections beyond that count. Robust to full rewrites and frontmatter mutation. `runKey` lets the
+// client match the event to the open conversation.
+function parseThreadSections(text) {
   const re = /^##\s+(.+?)\s+@\s+(\S+)\s*$/gm;
   const heads = [];
   let m;
-  while ((m = re.exec(chunk))) heads.push({ from: m[1].trim(), ts: m[2].trim(), bodyStart: re.lastIndex, headStart: m.index });
-  for (let i = 0; i < heads.length; i++) {
-    const end = i + 1 < heads.length ? heads[i + 1].headStart : chunk.length;
-    const message = chunk.slice(heads[i].bodyStart, end).replace(/^\n+/, "").replace(/\n+$/, "");
-    hubEmit("thread-update", { run: runKey, repo, thread_id: threadId, from: heads[i].from, ts: heads[i].ts, message });
+  while ((m = re.exec(text))) heads.push({ from: m[1].trim(), ts: m[2].trim(), bodyStart: re.lastIndex, headStart: m.index });
+  return heads.map((h, i) => ({
+    from: h.from, ts: h.ts,
+    message: text.slice(h.bodyStart, i + 1 < heads.length ? heads[i + 1].headStart : text.length).replace(/^\n+/, "").replace(/\n+$/, ""),
+  }));
+}
+function hubDrainThread(absFile, runKey, repo) {
+  const counts = STREAM_HUB.threadCounts;
+  let text;
+  try { text = fs.readFileSync(absFile, "utf8"); } catch { return; }
+  const sections = parseThreadSections(text);
+  const prev = counts.get(absFile);
+  if (prev === undefined) { counts.set(absFile, sections.length); return; } // first sight → seed, no history
+  if (sections.length <= prev) { counts.set(absFile, sections.length); return; } // no new (or rewrite shrank it)
+  const threadId = path.basename(absFile).replace(/\.md$/, "");
+  for (let i = prev; i < sections.length; i++) {
+    const s = sections[i];
+    hubEmit("thread-update", { run: runKey, repo, thread_id: threadId, from: s.from, ts: s.ts, message: s.message });
   }
+  counts.set(absFile, sections.length);
 }
 
 // Seed offsets for everything currently present, then watch + poll. Re-resolve runs each pass so a run
@@ -1932,9 +1936,9 @@ function hubScanAndDrain(seedOnly) {
       const tdir = path.join(run.ledger_path, "threads");
       for (const f of safeReadDir(tdir)) {
         if (!f.endsWith(".md")) continue;
-        const abs = path.join(tdir, f);
-        if (seedOnly && !offsets.has(abs)) { offsets.set(abs, (() => { try { return fs.statSync(abs).size; } catch { return 0; } })()); continue; }
-        hubDrainThread(abs, run.key, run.repo);
+        // hubDrainThread self-seeds its section COUNT on first sight (emits no history), so we always
+        // call it — on seedOnly the first call just records the count; later calls emit only new sections.
+        hubDrainThread(path.join(tdir, f), run.key, run.repo);
       }
       if (!watchers.some((w) => w._dir === tdir)) {
         try { const w = fs.watch(tdir, hubRescan); w._dir = tdir; w.on("error", () => {}); watchers.push(w); }
