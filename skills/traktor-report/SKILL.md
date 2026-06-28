@@ -1,6 +1,6 @@
 ---
 name: traktor-report
-description: Read-only status report for a Traktor multi-agent run — renders the full Peasant status table from the Ledger, from any session with repo access, no live Traktor needed. Triggers on "/traktor-report", "show the peasants", "status table", "state of the orchestra", "how are the agents doing". Never writes to the Ledger; reviving fallen agents is traktor-resume's job.
+description: Read-only status report for a Traktor multi-agent run — renders the full Peasant status table from the Ledger, from any session with repo access, no live Traktor needed. Triggers on "/threadmill-report", "/traktor-report", "show the peasants", "status table", "state of the orchestra", "how are the agents doing". Never writes to the Seif/Ledger; reviving fallen agents is the resume skill's job.
 ---
 
 # /traktor-report — read-only state of the orchestra
