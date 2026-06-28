@@ -100,6 +100,16 @@
   var collapsedRuns = Object.create(null); // runKey -> true when that run's table is collapsed
   var collapseSeeded = Object.create(null); // runKey -> true once the default was applied
 
+  // m-ui-2: per-DEAD-run selection for "clear selected". A dead run is checked when its key maps to
+  // true here. We SEED it from the server's dead_class — "safe" runs (work merged, or continued by a
+  // live run on the same branch) start CHECKED; "attention" runs (abandoned mid-work, continued
+  // nowhere) start UNCHECKED so the operator must consciously tick them. deadSeeded guards the
+  // one-time seed so it never fights a later manual toggle, and survives the SSE rebuild like the
+  // collapse state. Clearing only ever removes /tmp beats — the .ledger/git/worktree is untouched, so
+  // even a ticked "attention" run stays resurrectable via /threadmill-resume.
+  var deadSelected = Object.create(null); // runKey -> true when this dead run is ticked for clearing
+  var deadSeeded = Object.create(null);   // runKey -> true once the dead_class default was applied
+
   // ----------------------------------------------------------------------------------------------
   // STR — the single source of truth for EVERY user-facing string in this dashboard (labels, titles,
   // aria-labels, placeholders, button text, status text, toasts, confirms, table headers, the legend
@@ -205,13 +215,35 @@
     archiveNothing: "nothing to clear",
     archiveDone: "done",
     clearAllCompleted: "Clear all completed",
-    clearAllDead: "Clear all dead",
     clearAllArmed: function (n) { return "click again to clear " + n + " ✓"; },
     clearAllCompletedTitle: function (n) { return "clear the ephemeral /tmp beats of all " + n + " completed run" + (n === 1 ? "" : "s") + " (finished — safe to clear; .ledger/git untouched)"; },
-    clearAllDeadTitle: function (n) { return "clear the ephemeral /tmp beats of all " + n + " dead run" + (n === 1 ? "" : "s") + " (.ledger/git untouched)"; },
     archiveDelRest: "🗑 clear",
     archiveDelArmed: "click again ✓",
     archiveDelTitle: "clear this run's ephemeral /tmp beats (the .ledger/git is left untouched)",
+
+    // m-ui-2: dead-run safety. "Clear all dead" never fires in one click and never clears more than the
+    // operator ticked — it clears only the SELECTED runs (safe ones pre-ticked, attention ones not).
+    clearSelectedDead: "Clear selected",
+    clearSelectedDeadNone: "Select runs to clear",
+    clearSelectedArmed: function (n) { return "click again to clear " + n + " ✓"; },
+    clearSelectedDeadTitle: function (n) { return n ? ("clear the ephemeral /tmp beats of the " + n + " ticked run" + (n === 1 ? "" : "s") + " — the .ledger / git / worktree is untouched, so each stays resurrectable with /threadmill-resume") : "tick the runs you want to clear first — safe runs are pre-ticked, the ones needing attention are not"; },
+    deadSelectAll: "select all",
+    deadSelectSafe: "only safe",
+    deadSelectNone: "none",
+    // the safe / needs-attention chip on each dead run header
+    deadSafe: "safe to clear",
+    deadAttention: "needs attention",
+    deadSafeTitleMerged: "Safe to clear — this run's work was MERGED into its base branch, so nothing is lost. Clearing removes only the /tmp beats.",
+    deadSafeTitleContinued: "Safe to clear — a live run on the same branch/worktree is carrying this work forward; this is just an old trace. Clearing removes only the /tmp beats.",
+    deadAttentionTitle: "Needs attention — this run stopped mid-work and isn't continued by any live run, so it may hold uncommitted work. It's NOT ticked by default. The work is still in its git worktree and resumable with /threadmill-resume; clearing here only removes the /tmp beats, never the worktree.",
+    deadSelectTitle: function (project) { return "tick to clear this run (" + project + ") when you click 'Clear selected'"; },
+    // a one-line "why is this run dead, and is its work safe?" tooltip on the dead run's title
+    deadWhyTitle: function (reason) {
+      var why = reason === "merged" ? "Its work was merged — nothing to lose."
+        : reason === "continued" ? "A live run on the same branch continues it."
+        : "It stopped mid-work and isn't continued anywhere — may hold uncommitted work.";
+      return "Stopped run. " + why + " The work lives in git/the worktree and is resumable with /threadmill-resume; clearing only removes the ephemeral /tmp beats.";
+    },
     runCountsTitle: function (c) {
       return (c.working || 0) + " working · " + (c.done || 0) + " done · " + (c.dead || 0) + " dead · " + (c.total || 0) + " total";
     },
@@ -1001,6 +1033,17 @@
     return !!collapsedRuns[runKey];
   }
 
+  // m-ui-2: is this DEAD run ticked for clearing? Seed once from dead_class — "safe" → pre-ticked,
+  // "attention" → not — then the operator's manual toggle owns it (never re-seeded). Module-scoped, so
+  // it survives the SSE rebuild like the collapse state.
+  function deadChecked(runKey, deadClass) {
+    if (deadClass != null && !deadSeeded[runKey]) {
+      deadSeeded[runKey] = true;
+      if (deadClass === "safe") deadSelected[runKey] = true;
+    }
+    return !!deadSelected[runKey];
+  }
+
   // The per-run STATE badge (active / completed / dead), built from the /api/runs run state.
   function stateBadge(state) {
     var map = {
@@ -1132,15 +1175,42 @@
       del.addEventListener("click", function (e) { e.stopPropagation(); }); // never bubble to header/row
     }
 
+    // m-ui-2: a DEAD run carries a safe/attention chip + a selection checkbox feeding "Clear selected".
+    var deadChip = null, deadCheck = null;
+    if (state === "dead") {
+      var dclass = group.dead_class || "attention";
+      var dreason = group.dead_reason || "abandoned";
+      var chipText = dclass === "safe" ? STR.deadSafe : STR.deadAttention;
+      var chipTitle = dclass === "safe"
+        ? (dreason === "merged" ? STR.deadSafeTitleMerged : STR.deadSafeTitleContinued)
+        : STR.deadAttentionTitle;
+      deadChip = el("span", { class: "dead-chip dead-" + dclass, title: chipTitle, text: chipText });
+
+      var checked = deadChecked(runKey, dclass);
+      var box = el("input", { type: "checkbox", class: "dead-cb-input" });
+      box.checked = checked;
+      box.title = STR.deadSelectTitle(project);
+      box.addEventListener("click", function (e) { e.stopPropagation(); }); // never bubble to header/row
+      box.addEventListener("change", function () {
+        if (box.checked) deadSelected[runKey] = true; else delete deadSelected[runKey];
+        render(); // refresh the section's "Clear selected (N)" count
+      });
+      deadCheck = el("label", { class: "dead-cb", title: STR.deadSelectTitle(project) }, [box]);
+      deadCheck.addEventListener("click", function (e) { e.stopPropagation(); });
+    }
+
+    var titleKids = [
+      el("span", { class: "tag t", text: "run" }),
+      // the PROJECT — prominent, peasant-blue, the star of the header (distinct from "N agents").
+      el("b", { class: "run-project", title: state === "dead" ? STR.deadWhyTitle(group.dead_reason || "abandoned") : STR.runProjectTitle, text: project }),
+      stateBadge(state),
+    ];
+    if (deadChip) titleKids.push(deadChip);
+
     var header = el("div", { class: "run-head" }, [
-      el("div", { class: "run-title" }, [
-        el("span", { class: "tag t", text: "run" }),
-        // the PROJECT — prominent, peasant-blue, the star of the header (distinct from "N agents").
-        el("b", { class: "run-project", title: STR.runProjectTitle, text: project }),
-        stateBadge(state),
-      ]),
+      el("div", { class: "run-title" }, titleKids),
       el("div", { class: "run-sub run-identity" }, subBits),
-      el("div", { class: "run-instruments" }, [del, toggle]),
+      el("div", { class: "run-instruments" }, [deadCheck, del, toggle]),
     ]);
 
     // The section is keyed by the stable run KEY (data-run) — repaintSpark + any future per-run
@@ -1334,6 +1404,44 @@
       );
       clearAll.title = cfg.clearAllTitle(n);
       headKids.push(el("div", { class: "sec-actions" }, [clearAll]));
+    } else if (cfg.selectClear && n) {
+      // m-ui-2: the DEAD section never clears in one blanket click. It clears ONLY the ticked runs
+      // (safe pre-ticked, attention not), with quick-select helpers + a two-click confirm showing the
+      // exact count. Selected runs → their repo slugs (archive is basename-based, see archiveRepos).
+      var selectedRepos = runs.filter(function (g) { return deadSelected[g.key || g.repo]; })
+        .map(function (g) { return g.repo; }).filter(Boolean);
+      var selN = selectedRepos.length;
+
+      function quick(label, predicate) {
+        var b = el("button", { class: "sec-quick", type: "button", text: label });
+        b.addEventListener("click", function (e) {
+          e.stopPropagation();
+          runs.forEach(function (g) {
+            var k = g.key || g.repo;
+            if (predicate(g)) deadSelected[k] = true; else delete deadSelected[k];
+          });
+          render();
+        });
+        return b;
+      }
+      var quicks = el("div", { class: "sec-quicks" }, [
+        el("span", { class: "faint sec-quick-lead", text: "tick:" }),
+        quick(STR.deadSelectAll, function () { return true; }),
+        quick(STR.deadSelectSafe, function (g) { return (g.dead_class || "attention") === "safe"; }),
+        quick(STR.deadSelectNone, function () { return false; }),
+      ]);
+
+      var clearSel = confirmButton(
+        (selN ? STR.clearSelectedDead + " (" + selN + ")" : STR.clearSelectedDeadNone),
+        STR.clearSelectedArmed(selN), "sec-clear baton" + (selN ? "" : " is-disabled"),
+        function (btn) {
+          if (!selectedRepos.length) return;
+          archiveRepos(selectedRepos, btn);
+        }
+      );
+      clearSel.title = STR.clearSelectedDeadTitle(selN);
+      if (!selN) clearSel.disabled = true;
+      headKids.push(el("div", { class: "sec-actions sec-actions-dead" }, [quicks, clearSel]));
     }
 
     var section = el("section", {
@@ -1539,6 +1647,12 @@
       (byState[s] || byState.dead).push(g);
     });
 
+    // m-ui-2: prune dead-selection state for runs that are no longer dead (cleared, resurrected, or
+    // gone) so the "Clear selected (N)" count never counts a run that isn't on screen.
+    var deadKeys = {};
+    byState.dead.forEach(function (g) { deadKeys[g.key || g.repo] = true; });
+    Object.keys(deadSelected).forEach(function (k) { if (!deadKeys[k]) delete deadSelected[k]; });
+
     // The status Legend chip rides the very top of the scene (default collapsed), then the per-run
     // header counter (always present once any run is discovered).
     root.appendChild(buildLegend());
@@ -1564,7 +1678,7 @@
 
     root.appendChild(buildStateSection({
       key: "dead", title: STR.secDeadTitle, hint: STR.secDeadHint, empty: STR.secDeadEmpty,
-      clearAll: true, clearAllRest: STR.clearAllDead, clearAllTitle: STR.clearAllDeadTitle,
+      selectClear: true, // m-ui-2: per-run checkboxes + "Clear selected", not a blanket "clear all"
     }, byState.dead, confers));
 
     return root;
@@ -2069,6 +2183,22 @@
         "background:rgba(244,162,89,.12);box-shadow:0 0 12px -2px var(--glow-traktor)}" +
       ".dash .sec-clear.sent,.dash .arch-del.sent{animation:none!important;filter:none;cursor:default;opacity:.9;" +
         "background:rgba(90,209,154,.16);border-color:rgba(90,209,154,.5);color:var(--ok)}" +
+      // m-ui-2 · dead-section select-clear: quick-select chips + the disabled-when-empty clear button.
+      ".dash .sec-actions-dead{display:inline-flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:flex-end}" +
+      ".dash .sec-quicks{display:inline-flex;align-items:center;gap:7px}" +
+      ".dash .sec-quick-lead{font-size:10.5px;text-transform:uppercase;letter-spacing:.5px}" +
+      ".dash .sec-quick{font-size:10.5px;padding:3px 8px;border-radius:var(--r-pill);cursor:pointer;" +
+        "background:transparent;border:1px solid var(--glass-edge);color:var(--dim);font-family:var(--font-ui)}" +
+      ".dash .sec-quick:hover{color:var(--ink);border-color:rgba(95,176,230,.4)}" +
+      ".dash .sec-clear.is-disabled,.dash .sec-clear:disabled{opacity:.45;cursor:not-allowed;pointer-events:none}" +
+      // the safe / needs-attention chip on a dead run header.
+      ".dash .dead-chip{font-size:9.5px;text-transform:uppercase;letter-spacing:.4px;padding:2px 8px;border-radius:var(--r-pill);" +
+        "border:1px solid transparent;white-space:nowrap;cursor:help}" +
+      ".dash .dead-safe{color:var(--ok);background:rgba(90,209,154,.1);border-color:rgba(90,209,154,.34)}" +
+      ".dash .dead-attention{color:var(--warn);background:rgba(240,197,74,.1);border-color:rgba(240,197,74,.38)}" +
+      // the per-run selection checkbox (sits in run-instruments, left of 🗑).
+      ".dash .dead-cb{display:inline-flex;align-items:center;cursor:pointer}" +
+      ".dash .dead-cb-input{width:15px;height:15px;cursor:pointer;accent-color:var(--traktor);margin:0}" +
       // m-v5-2 · per-run header COUNTER (N RUNS · ● A · ✓ C · ✕ D) -----------------------------------
       ".dash .header-counter{display:inline-flex;align-items:center;gap:11px;align-self:flex-start;padding:6px 13px;" +
         "border-radius:var(--r-pill);background:var(--glass-3);border:1px solid var(--glass-edge);box-shadow:var(--inner-hi)}" +
@@ -2274,6 +2404,12 @@
   function structureSig(runs, confers) {
     var byState = groupByState(runs);
     var parts = ["lg:" + (legendOpen ? 1 : 0), "n:" + (Array.isArray(runs) ? runs.length : 0)];
+    // m-ui-2: fold the dead-selection set into the signature so ticking a checkbox forces a structural
+    // rebuild (the only place the "Clear selected (N)" count + checkbox visuals repaint). The dead
+    // section is small and collapsed by default, so this rebuild is cheap. Count the SELECTED dead runs.
+    var selDead = 0;
+    byState.dead.forEach(function (g) { if (deadSelected[g.key || g.repo]) selDead++; });
+    parts.push("dsel:" + selDead);
     ["active", "completed", "dead"].forEach(function (secKey) {
       var open = !!sectionOpen[secKey];
       parts.push("S:" + secKey + ":" + (open ? 1 : 0) + ":" + byState[secKey].length);
