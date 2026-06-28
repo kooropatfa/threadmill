@@ -187,6 +187,10 @@
     // header counter (the dashboard renders its OWN per-run section counts here)
     headerRuns: function (n) { return n + (n === 1 ? " RUN" : " RUNS"); },
 
+    // m-res-3 resource monitoring
+    healthTitle: "Machine load + this dashboard's own cost (panel rss/cpu; 'idle' = backend asleep, no client)",
+    runResTitle: "This run's resources: CPU% + memory (from one shared ps snapshot) + disk (worktree size)",
+
     // lazy detail (per run, fetched on expand)
     runDetailLoading: "Loading agents…",
     runDetailError: "Couldn't load this run's agents — try expanding again.",
@@ -1085,6 +1089,9 @@
       cnt("cnt-merged", counts.done, "done / merged"),
       cnt("cnt-bad", counts.dead, "dead"),
     ]));
+    // m-res-3: per-run resource line (cpu / rss / disk) — filled by patchRunResources from the slow
+    // /api/resources poll. Starts as "—"; never blocks the header render.
+    subBits.push(el("span", { class: "run-res mono", title: STR.runResTitle, text: "—" }));
 
     // The COLLAPSE toggle — a real button on the right of the title line. Collapsed = header only;
     // expanded = the full table. Default seeded by run STATE (active expanded; completed/dead collapsed);
@@ -1418,6 +1425,70 @@
       chip("hc-completed", "✓", byState.completed.length, STR.stateCompleted),
       chip("hc-dead", "✕", byState.dead.length, STR.stateDead),
     ]);
+  }
+
+  // ----------------------------------------------------------------------------------------------
+  // m-res-3: the "cockpit health" widget — the user's window into resources of EVERYTHING that
+  // matters: the machine (load%), the dashboard's OWN cost (panel-self rss/cpu + whether the hub is
+  // active or idling cold), and a hint of per-run pressure. It lives in document.body (like the
+  // drawer) so it survives the SSE re-render storm, and self-updates on its OWN slow poll (default 7s)
+  // — and ONLY while the dashboard tab is visible, so it adds no heat in the background. It reads the
+  // shared /api/resources cache (no per-widget sampling). resData is also stashed for per-run lines.
+  // ----------------------------------------------------------------------------------------------
+  var resData = null;          // last /api/resources snapshot (machine + panel_self + runs[])
+  var healthEl = null;         // the body-mounted widget node
+  var resTimer = null;         // the slow poll timer (only runs while visible)
+  var RES_POLL_MS = 7000;
+
+  function fmtMB(bytes) { return bytes == null ? "—" : Math.round(bytes / 1048576) + "MB"; }
+
+  function ensureHealthWidget() {
+    if (healthEl) return healthEl;
+    healthEl = el("div", { class: "cockpit-health", id: "cockpit-health", title: STR.healthTitle }, [
+      el("span", { class: "ch-row ch-machine" }, [el("span", { class: "ch-k", text: "machine" }), el("span", { class: "ch-v mono", text: "—" })]),
+      el("span", { class: "ch-row ch-panel" }, [el("span", { class: "ch-k", text: "panel" }), el("span", { class: "ch-v mono", text: "—" })]),
+    ]);
+    document.body.appendChild(healthEl);
+    return healthEl;
+  }
+
+  function paintHealth() {
+    if (!healthEl || !resData) return;
+    var m = resData.machine || {}, ps = resData.panel_self || {};
+    var loadStr = (m.load_pct != null ? m.load_pct + "% load" : "—") + (m.cores ? " · " + m.cores + " cores" : "");
+    var sev = m.load_pct == null ? "" : (m.load_pct >= 90 ? "crit" : m.load_pct >= 60 ? "warn" : "ok");
+    var mRow = healthEl.querySelector(".ch-machine"); if (mRow) { mRow.querySelector(".ch-v").textContent = loadStr; mRow.dataset.sev = sev; }
+    // the dashboard's OWN cost — and whether the backend is idling cold (hub_active=false) with no client
+    var panelStr = fmtMB(ps.rss) + (ps.cpu_pct != null ? " · " + ps.cpu_pct + "% cpu" : "") +
+      " · " + (ps.hub_active ? (ps.sse_clients + " live") : "idle") ;
+    var pRow = healthEl.querySelector(".ch-panel"); if (pRow) pRow.querySelector(".ch-v").textContent = panelStr;
+  }
+
+  function pollResources() {
+    panel.fetchJSON("/api/resources").then(function (snap) {
+      resData = snap; ensureHealthWidget(); paintHealth();
+      // per-run resource lines patch in place if their header is present (cheap; no rebuild)
+      if (snap && Array.isArray(snap.runs)) snap.runs.forEach(patchRunResources);
+    }, function () { /* keep last good; the widget just goes stale, never errors out */ });
+  }
+
+  function startResPoll() {
+    if (resTimer) return;
+    pollResources();
+    resTimer = setInterval(function () { if (!document.hidden) pollResources(); }, RES_POLL_MS);
+  }
+
+  // patch a run header's resource line (cpu/rss/disk) in place, if that run card is rendered.
+  function patchRunResources(r) {
+    if (!r || !rootEl) return;
+    var sel, sec;
+    try { sec = rootEl.querySelector('.run[data-run="' + cssAttr(r.key) + '"] .run-res'); } catch (e) { sec = null; }
+    if (!sec) return;
+    var bits = [];
+    if (r.cpu_pct != null) bits.push(r.cpu_pct + "% cpu");
+    if (r.rss != null && r.rss > 0) bits.push(fmtMB(r.rss));
+    if (r.disk_bytes != null) bits.push(fmtMB(r.disk_bytes) + " disk");
+    sec.textContent = bits.length ? bits.join(" · ") : "—";
   }
 
   function buildScene(runsList, confers) {
@@ -1788,6 +1859,17 @@
       ".dash .run-agents{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--faint);flex:0 0 auto}" +
       ".dash .run-agents .ag-sep{opacity:.7}" +
       ".dash .run-sub{grid-area:sub;font-size:11px;min-width:0}" +
+      // m-res-3 per-run resource line + the body-mounted cockpit-health widget --------------------
+      ".dash .run-res{font-size:10.5px;color:var(--faint);flex:0 0 auto;letter-spacing:.2px}" +
+      ".cockpit-health{position:fixed;right:14px;bottom:12px;z-index:40;display:flex;flex-direction:column;gap:3px;" +
+        "padding:8px 11px;border-radius:10px;background:var(--glass-2,rgba(22,27,34,.92));border:1px solid var(--glass-edge,#2b3444);" +
+        "backdrop-filter:blur(8px);box-shadow:0 6px 20px rgba(0,0,0,.4);font-size:10.5px;pointer-events:none;opacity:.86}" +
+      ".cockpit-health .ch-row{display:flex;gap:8px;align-items:baseline;white-space:nowrap}" +
+      ".cockpit-health .ch-k{color:var(--dim);text-transform:uppercase;letter-spacing:.08em;font-size:9px;min-width:48px}" +
+      ".cockpit-health .ch-v{color:var(--ink)}" +
+      ".cockpit-health .ch-machine[data-sev='warn'] .ch-v{color:var(--warn)}" +
+      ".cockpit-health .ch-machine[data-sev='crit'] .ch-v{color:var(--bad)}" +
+      "@media(prefers-reduced-motion:reduce){.cockpit-health{backdrop-filter:none}}" +
       // run-identity sub-line: branch chip + worktree (small/dim, ONCE) + agents + counters ----------
       ".dash .run-identity{display:flex;align-items:center;gap:10px 12px;flex-wrap:wrap;min-width:0}" +
       ".dash .run-branch{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:var(--r-pill);" +
@@ -2430,6 +2512,9 @@
       if (dash) dash.classList.toggle("anim-idle", document.hidden);
     }
     document.addEventListener("visibilitychange", applyAnimIdle);
+
+    // m-res-3: the cockpit-health widget + its slow, visible-only /api/resources poll.
+    startResPoll();
 
     // Live: every beat (a new agent beat line) → flag THAT agent's series dirty (so its sparkline
     // refreshes on the next render, throttled by TTL — not a fetch per beat), then a debounced
