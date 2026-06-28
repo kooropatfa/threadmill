@@ -780,14 +780,16 @@ function psSnapshot() {
   } catch { return []; }
 }
 
-// Build the resource snapshot (cached by RES_TTL_MS). Machine + panel-self are free stdlib; per-run
-// CPU/RSS is grouped from one ps snapshot by matching the run's worktree path in a process command.
+// Build the resource snapshot. CRITICAL split (bugfix): only the EXPENSIVE part — the per-run `ps`
+// grouping + disk walk — is cached by RES_TTL_MS. The CHEAP, MOMENT-IN-TIME signals (machine loadavg,
+// the panel's own rss/cpu, the LIVE sse_clients/hub_active/uptime) are recomputed on EVERY call, free
+// from stdlib + the hub. Caching those was a bug: sse_clients/hub_active froze for 6s, so the panel
+// looked dead/stuck and the cooling proof ("clients drop to 0 → hub idles") couldn't be observed.
 function sampleResources() {
   const now = Date.now();
-  if (_resCache && now - _resCache.at <= RES_TTL_MS) return _resCache.snapshot;
 
-  // --- machine (stdlib, free) — loadavg is the honest signal; freemem is misleading on macOS so we
-  // report total/free with a note and lean on loadavg + load% for the real pressure read. ---
+  // --- machine (stdlib, free, ALWAYS fresh) — loadavg is the honest signal; freemem is misleading on
+  // macOS (counts cache as used) so it's informational only; lean on loadavg + load%. ---
   const cores = os.cpus().length || 1;
   const [l1, l5, l15] = os.loadavg();
   const machine = {
@@ -795,10 +797,11 @@ function sampleResources() {
     loadavg: { one: round2(l1), five: round2(l5), fifteen: round2(l15) },
     load_pct: Math.round((l1 / cores) * 100),       // >100 = overloaded
     mem_total: os.totalmem(),
-    mem_free: os.freemem(),                          // caveat: macOS counts cache as used; informational
+    mem_free: os.freemem(),                          // informational (see note above)
   };
 
-  // --- panel-self (stdlib, free) — the dashboard's OWN cost, so the user sees how heavy it is. ---
+  // --- panel-self (stdlib + hub, free, ALWAYS fresh) — the dashboard's OWN cost + LIVE client count
+  // so the user sees how heavy the panel is and watches the hub idle cold when the last client leaves. ---
   const cpuNow = process.cpuUsage();
   let panelCpuPct = null;
   if (_lastCpu) {
@@ -812,37 +815,40 @@ function sampleResources() {
     rss: mem.rss,
     heap_used: mem.heapUsed,
     cpu_pct: panelCpuPct,                            // null on the very first sample (no baseline yet)
-    sse_clients: STREAM_HUB.clients.size,
-    watchers: STREAM_HUB.watchers.length,
-    hub_active: !!STREAM_HUB.heartbeat,              // false = backend idle (no client → frontend on-demand)
-    uptime_s: Math.round(process.uptime()),
+    sse_clients: STREAM_HUB.clients.size,            // LIVE — never cached
+    watchers: STREAM_HUB.watchers.length,            // LIVE
+    hub_active: !!STREAM_HUB.heartbeat,              // LIVE — false = backend idle (frontend on-demand)
+    uptime_s: Math.round(process.uptime()),          // LIVE
   };
 
-  // --- per-run CPU/RSS from ONE ps snapshot, grouped by worktree-path match in the command. ---
-  const procs = psSnapshot();
-  const runs = [];
-  for (const run of discoverRuns()) {
-    const wt = run.worktree;
-    let cpu = 0, rss_kb = 0, proc_count = 0;
-    if (wt) {
-      for (const p of procs) {
-        if (p.cmd && p.cmd.indexOf(wt) !== -1) { cpu += p.cpu; rss_kb += p.rss_kb; proc_count++; }
+  // --- per-run CPU/RSS/disk — the EXPENSIVE part (one ps spawn + disk walk). THIS is what's cached. ---
+  let runs;
+  if (_resCache && now - _resCache.at <= RES_TTL_MS) {
+    runs = _resCache.runs;                           // reuse the cached expensive grouping
+  } else {
+    const procs = psSnapshot();                      // one ps snapshot covering all processes
+    runs = [];
+    for (const run of discoverRuns()) {
+      const wt = run.worktree;
+      let cpu = 0, rss_kb = 0, proc_count = 0;
+      if (wt) {
+        for (const p of procs) {
+          if (p.cmd && p.cmd.indexOf(wt) !== -1) { cpu += p.cpu; rss_kb += p.rss_kb; proc_count++; }
+        }
       }
+      let disk = null;
+      const dc = _resDiskCache.get(run.key);
+      if (dc && now - dc.at <= RES_DISK_TTL_MS) disk = dc.bytes;
+      else if (wt) { try { disk = dirSizeCapped(wt); _resDiskCache.set(run.key, { at: now, bytes: disk }); } catch { disk = null; } }
+      runs.push({
+        key: run.key, project: run.project || run.repo, branch: run.branch || null,
+        cpu_pct: round2(cpu), rss: rss_kb * 1024, proc_count, disk_bytes: disk,
+      });
     }
-    // disk on its own slow cadence (cached per run key)
-    let disk = null;
-    const dc = _resDiskCache.get(run.key);
-    if (dc && now - dc.at <= RES_DISK_TTL_MS) disk = dc.bytes;
-    else if (wt) { try { disk = dirSizeCapped(wt); _resDiskCache.set(run.key, { at: now, bytes: disk }); } catch { disk = null; } }
-    runs.push({
-      key: run.key, project: run.project || run.repo, branch: run.branch || null,
-      cpu_pct: round2(cpu), rss: rss_kb * 1024, proc_count, disk_bytes: disk,
-    });
+    _resCache = { at: now, runs };
   }
 
-  const snapshot = { ts: nowISO(), machine, panel_self, runs };
-  _resCache = { at: now, snapshot };
-  return snapshot;
+  return { ts: nowISO(), machine, panel_self, runs };
 }
 function round2(n) { return Math.round(n * 100) / 100; }
 
