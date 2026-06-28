@@ -144,6 +144,9 @@
       ".chat .chat-target.on{background:var(--peasant);color:#06121d;font-weight:600}",
       ".chat .chat-target .chat-target-ic{opacity:.7;font-size:11px}",
       ".chat .chat-target.is-broadcast,.chat .chat-target.is-traktor{font-style:italic}",
+      // m-tree-2: sub-peasants indented one level under their parent peasant (the agent tree)
+      ".chat .chat-target.is-sub{padding-left:34px;font-size:11.5px;color:var(--faint)}",
+      ".chat .chat-target.is-sub .chat-target-ic{opacity:.5}",
       // bubbles (confer.js idiom, scoped under .chat)
       ".chat .chat-bubble{max-width:78%;padding:9px 12px;border-radius:12px;font-size:13px;line-height:1.45;white-space:pre-wrap;word-break:break-word;border:1px solid var(--line);background:var(--panel2)}",
       ".chat .chat-bubble .chat-bubble-h{font-size:10.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);margin-bottom:3px;font-family:var(--font-mono)}",
@@ -169,28 +172,43 @@
   // ---------------------------------------------------------------------------------------------
   var sideListEl = null, streamEl = null, headEl = null, textareaEl = null, sendBtnEl = null;
 
-  // A run's chat targets: its agents (from /api/ledger/run rows) + the synthetic "traktor" and
-  // "broadcast" targets every run can be messaged on. Cached per run key so the sidebar doesn't refetch.
-  var runTargetsCache = Object.create(null); // key -> [to,...]
+  // m-tree-2: a run's chat targets as the full agent TREE — the parent Traktor, each peasant, and (one
+  // level deeper) each peasant's light-trace sub-peasants from beacon.subagents (m-tree-1). Each target
+  // is {to, kind:'traktor'|'peasant'|'sub'|'broadcast', parent}. A sub-peasant is addressed by routing to
+  // its PARENT's inbox tagged with the sub id (sub-peasants are light/beat-tier, not their own git file),
+  // so messaging reuses the existing transport unchanged. Cached per run key.
+  var runTargetsCache = Object.create(null); // key -> [{to,kind,parent},...]
+  function subIdsOf(row) {
+    var s = row && row.subagents;
+    if (!s) return [];
+    var arr = Array.isArray(s) ? s : [s];
+    return arr.map(function (x) { return typeof x === "string" ? x : (x && x.id); }).filter(Boolean);
+  }
   function loadRunTargets(runKey) {
     if (runTargetsCache[runKey]) return Promise.resolve(runTargetsCache[runKey]);
     return panel.fetchJSON("/api/ledger/run?key=" + encodeURIComponent(runKey)).then(function (detail) {
-      var ids = (detail && Array.isArray(detail.rows) ? detail.rows : [])
-        .map(function (r) { return r && r.id; }).filter(Boolean);
-      var targets = ["traktor"].concat(ids, ["broadcast"]);
+      var rows = (detail && Array.isArray(detail.rows)) ? detail.rows : [];
+      var targets = [{ to: "traktor", kind: "traktor" }];
+      rows.forEach(function (r) {
+        if (!r || !r.id) return;
+        targets.push({ to: r.id, kind: "peasant" });
+        subIdsOf(r).forEach(function (sid) { targets.push({ to: sid, kind: "sub", parent: r.id }); });
+      });
+      targets.push({ to: "broadcast", kind: "broadcast" });
       runTargetsCache[runKey] = targets;
       return targets;
-    }, function () { return (runTargetsCache[runKey] = ["traktor", "broadcast"]); });
+    }, function () { return (runTargetsCache[runKey] = [{ to: "traktor", kind: "traktor" }, { to: "broadcast", kind: "broadcast" }]); });
   }
 
-  function targetLabel(to) {
-    if (to === "traktor") return STR.traktorTarget;
-    if (to === "broadcast") return STR.broadcastTarget;
-    return to;
+  function targetLabel(to, kind) {
+    if (kind === "traktor") return STR.traktorTarget;
+    if (kind === "broadcast") return STR.broadcastTarget;
+    return to; // peasant id, or sub-peasant id (indented by CSS)
   }
-  function targetIcon(to) {
-    if (to === "traktor") return "🚜";
-    if (to === "broadcast") return "📢";
+  function targetIcon(kind) {
+    if (kind === "traktor") return "🚜";
+    if (kind === "broadcast") return "📢";
+    if (kind === "sub") return "↳";  // a sub-peasant under its parent
     return "•";
   }
 
@@ -215,16 +233,21 @@
       runEl.appendChild(targetsWrap);
       loadRunTargets(runKey).then(function (targets) {
         clear(targetsWrap);
-        targets.forEach(function (to) {
+        targets.forEach(function (tg) {
+          var to = tg.to, kind = tg.kind;
           var on = selected && selected.runKey === runKey && selected.to === to;
           var unseen = !!hasNew[tgKey(runKey, to)];
+          var cls = "chat-target chat-kind-" + kind + (on ? " on" : "") +
+            (kind === "broadcast" ? " is-broadcast" : kind === "traktor" ? " is-traktor" : "") +
+            (kind === "sub" ? " is-sub" : "");
           var t = el("div", {
-            class: "chat-target" + (on ? " on" : "") + (to === "broadcast" ? " is-broadcast" : to === "traktor" ? " is-traktor" : ""),
+            class: cls,
             dataset: { run: runKey, to: to },
-            onclick: function () { selectTarget(runKey, g.project || g.repo || runKey, to); },
+            // m-tree-2: a sub-peasant carries its parent so messaging can route to the parent's inbox tagged with the sub id.
+            onclick: function () { selectTarget(runKey, g.project || g.repo || runKey, to, kind, tg.parent); },
           }, [
-            el("span", { class: "chat-target-ic", text: targetIcon(to) }),
-            el("span", { class: "chat-target-name", text: targetLabel(to) }),
+            el("span", { class: "chat-target-ic", text: targetIcon(kind) }),
+            el("span", { class: "chat-target-name", text: targetLabel(to, kind) }),
             unseen ? el("span", { class: "chat-target-new", title: "new message" }) : null,
           ]);
           targetsWrap.appendChild(t);
@@ -246,14 +269,22 @@
   // ---------------------------------------------------------------------------------------------
   // Conversation — load the selected target's thread and render its messages as bubbles.
   // ---------------------------------------------------------------------------------------------
-  function selectTarget(runKey, project, to) {
-    selected = { runKey: runKey, project: project, to: to, threadId: null, topic: "chat" };
+  function selectTarget(runKey, project, to, kind, parent) {
+    // m-tree-2: a sub-peasant is light (no own thread/inbox) → route its messages to the PARENT's
+    // inbox, tagged with the sub id, so the existing thread transport carries it unchanged. The
+    // conversation still reads the parent's thread; sendTo/parent drive where a send actually lands.
+    selected = {
+      runKey: runKey, project: project, to: to, kind: kind || "peasant",
+      parent: parent || null, sendTo: (kind === "sub" && parent) ? parent : to,
+      threadId: null, topic: "chat",
+    };
     if (hasNew[tgKey(runKey, to)]) { delete hasNew[tgKey(runKey, to)]; buildSidebar(); } // clear the badge
     markViewed(runKey, to);
     markSelectedTarget();
     textareaEl.disabled = false; sendBtnEl.disabled = false;
-    headEl.textContent = ""; headEl.appendChild(document.createTextNode(targetLabel(to)));
-    headEl.appendChild(el("span", { class: "chat-conv-sub", text: project }));
+    headEl.textContent = "";
+    headEl.appendChild(document.createTextNode(targetLabel(to, kind)));
+    headEl.appendChild(el("span", { class: "chat-conv-sub", text: (kind === "sub" && parent ? "↳ under " + parent + " · " : "") + project }));
     loadConversation();
   }
 
@@ -262,7 +293,8 @@
     clear(streamEl);
     streamEl.appendChild(el("div", { class: "chat-conv-empty", text: "…" }));
     panel.fetchJSON("/api/threads?run=" + encodeURIComponent(selected.runKey)).then(function (threads) {
-      var th = pickThreadFor(threads, selected.to);
+      // a sub-peasant's conversation lives in its PARENT's thread (selected.sendTo); peasants/traktor use their own.
+      var th = pickThreadFor(threads, selected.sendTo || selected.to);
       if (!th) { selected.threadId = null; selected.topic = "chat"; renderMessages([]); return; }
       selected.threadId = th.thread_id;
       return panel.fetchJSON("/api/thread?run=" + encodeURIComponent(selected.runKey) + "&id=" + encodeURIComponent(th.thread_id))
@@ -308,9 +340,14 @@
   function send() {
     if (!selected || !textareaEl.value.trim()) return;
     var message = textareaEl.value.trim();
-    var body = { to: selected.to, topic: selected.topic || "chat", message: message, repo: selected.runKey };
+    // m-tree-2: a sub-peasant has no own inbox → route to the PARENT (selected.sendTo) and prefix the
+    // message with @<sub-id> so the parent knows it's for/about that sub-peasant. Everything else sends
+    // straight to the selected target. Reuses the existing /api/messages/send transport unchanged.
+    var isSub = selected.kind === "sub" && selected.sendTo !== selected.to;
+    var wire = isSub ? ("@" + selected.to + " " + message) : message;
+    var body = { to: selected.sendTo || selected.to, topic: selected.topic || "chat", message: wire, repo: selected.runKey };
     textareaEl.value = ""; sendBtnEl.disabled = true; sendBtnEl.textContent = STR.sending;
-    appendBubble({ from: "user", message: message }); // optimistic
+    appendBubble({ from: "user", message: message }); // optimistic (show the human's text, not the @-wire form)
     panel.fetchJSON("/api/messages/send", { method: "POST", body: body })
       .then(function () { sendBtnEl.disabled = false; sendBtnEl.textContent = STR.send; loadConversation(); },
             function (e) {

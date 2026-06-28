@@ -700,6 +700,9 @@ function rowsFromAgentFiles(ledgerPath) {
       branch: ag.branch || null,
       worktree: ag.worktree || null,
       blocked_on: ag.blocked_on ? (ag.blocked_on.ref || ag.blocked_on.type) : null,
+      // m-tree-1: a parent's light-trace sub-peasants live in beacon.subagents (beat tier, not a
+      // git file per sub-peasant) — surface them so the chat tree can show + address them.
+      subagents: ag.beacon ? ag.beacon.subagents : null,
       beat_age_ms: null,
     });
   }
