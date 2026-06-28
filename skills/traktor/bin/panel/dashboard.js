@@ -2067,6 +2067,12 @@
       ".dash .dash-empty .ph-title{font-weight:600;color:var(--ink);font-size:17px;margin:0}" +
       ".dash .empty-lead{max-width:440px;margin:0;line-height:1.55}" +
       ".dash .run-empty{margin:0;padding:14px 20px}" +
+      // m-opt-2: animate only what's VISIBLE. The infinite loops (breathe / pulse-cnt / skshimmer /
+      // baton+banner pulses) burn CPU per stale agent at 60fps even in a backgrounded tab (box-shadow
+      // blur is CPU-side) — a big heat source when the user keeps the panel open in an unfocused tab.
+      // When the page is hidden we PAUSE every animation under .dash; on re-show they resume. Cheap,
+      // zero-DOM, and orthogonal to prefers-reduced-motion (which kills them outright).
+      ".dash.anim-idle *{animation-play-state:paused!important}" +
       // reduced motion: kill the dashboard-local animations too (styles.css covers shared ones) -----
       "@media(prefers-reduced-motion:reduce){.dash .empty-orb,.dash .cnt-dot,.dash .ctx-fill,.dash .run-body{animation:none!important}.dash *{transition:none!important}}";
     var style = el("style", { id: "dashboard-css", html: css });
@@ -2412,6 +2418,14 @@
       rootEl.appendChild(el("div", { class: "panel muted", text: STR.loading }));
       refresh();
     });
+
+    // m-opt-2: pause every .dash animation while the tab is hidden (the user keeps the panel open in a
+    // background tab; those 60fps box-shadow pulses are pure wasted heat there). Toggle once, globally.
+    function applyAnimIdle() {
+      var dash = rootEl && rootEl.querySelector ? rootEl.querySelector(".dash") : null;
+      if (dash) dash.classList.toggle("anim-idle", document.hidden);
+    }
+    document.addEventListener("visibilitychange", applyAnimIdle);
 
     // Live: every beat (a new agent beat line) → flag THAT agent's series dirty (so its sparkline
     // refreshes on the next render, throttled by TTL — not a fetch per beat), then a debounced
