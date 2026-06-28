@@ -330,7 +330,7 @@ function ledgerRunRecord(ledgerPath) {
 // own shorter cadence (RUNS_TTL_MS = 3s). Keyed on the LEDGER_BEATS_DIR override (the one input that
 // changes the shape); a single pin re-derives cheaply. Callers treat the list as immutable (apiLedger /
 // computeRunsList map it to fresh objects; the LEDGER_BEATS_DIR fast path returns its own fresh record).
-const DISCOVER_TTL_MS = 15000;
+const DISCOVER_TTL_MS = 30000; // m-push-2: widened 15s→30s to match the hub's 30s backstop (the rare re-scan that catches new/resurrected runs); the live fs.watch carries real-time changes between refreshes
 let _discoverMemo = null; // { at:<ms>, key:<string>, runs:[…] }
 function discoverRuns() {
   const memoKey = process.env.LEDGER_BEATS_DIR || "";
@@ -1841,10 +1841,15 @@ function hubRescan() {
 function hubStart() {
   if (STREAM_HUB.heartbeat) return; // already running
   hubScanAndDrain(true);            // seed offsets without emitting history
-  // Heartbeat is the only fixed-cadence emit; the safety poll is SLOW (8s) because fs.watch carries the
-  // real-time signal — the poll is just a backstop for platforms where fs.watch is unreliable.
+  // m-push-2: with m-heat-5 the hub now watches only LIVE runs (a handful of fs.watch handles), so on
+  // macOS fs.watch is RELIABLE again — it carries the real-time signal. That lets the safety re-scan be
+  // RARE (30s) instead of every 8s: it's a pure backstop for a dropped fs.watch callback + the way a
+  // newly-live (or resurrected) run picks up its watcher. Heartbeat stays a tiny 5s emit (drives the
+  // client's liveness indicator + adaptive refresh). DISCOVER_TTL is widened to ~30s to match, so the
+  // backstop's discoverRuns() actually re-scans rather than hitting a stale memo. Idle field with no
+  // live run = the backstop finds nothing to watch and does ~zero work; with no client the hub is OFF.
   STREAM_HUB.heartbeat = setInterval(() => hubEmit("heartbeat", { ts: nowISO() }), 5000);
-  STREAM_HUB.poll = setInterval(() => hubScanAndDrain(false), 8000);
+  STREAM_HUB.poll = setInterval(() => hubScanAndDrain(false), 30000);
 }
 
 function hubStop() {
@@ -1922,6 +1927,13 @@ function hubDrain(absFile, repo) {
     if (!line.trim()) continue;
     let parsed; try { parsed = JSON.parse(line); } catch { parsed = { raw: line }; }
     hubEmit(type, { repo, file: path.basename(absFile), ...parsed });
+    // m-push-4: the beat protocol already carries an `attention` field (peasant-comms.md — set the
+    // instant a peasant needs the human / hits a state). It was never surfaced to the panel. Emit a
+    // dedicated `attention` SSE event so the client reacts IMMEDIATELY (light the ⚑/banner) instead of
+    // waiting for the debounced /api/runs refetch. Additive — the normal `beat` event above is unchanged.
+    if (type === "beat" && parsed && parsed.attention) {
+      hubEmit("attention", { repo, file: path.basename(absFile), id: parsed.id || null, attention: parsed.attention, ts: parsed.ts || null });
+    }
   }
 }
 

@@ -1473,10 +1473,21 @@
     }, function () { /* keep last good; the widget just goes stale, never errors out */ });
   }
 
+  var lastResPoll = 0;          // m-push-5: ts of the last actual /api/resources fetch (idle backoff)
+  var RES_IDLE_MS = 30000;      // when no run is recently active, poll resources at most this often
   function startResPoll() {
     if (resTimer) return;
-    pollResources();
-    resTimer = setInterval(function () { if (!document.hidden) pollResources(); }, RES_POLL_MS);
+    pollResources(); lastResPoll = Date.now();
+    // m-push-5: the timer still ticks at RES_POLL_MS, but the BODY is adaptive — poll every tick while a
+    // run is recently active (fresh resources matter), else back off to RES_IDLE_MS so an all-dead field
+    // hits /api/resources at most ~every 30s. Combined with m-heat-4 (a dead-only field spawns no `ps`),
+    // an idle panel does near-zero work. Still skipped entirely while the tab is hidden.
+    resTimer = setInterval(function () {
+      if (document.hidden) return;
+      var now = Date.now();
+      var recentlyActive = (now - lastBeatAt) < ACTIVE_WINDOW_MS;
+      if (recentlyActive || (now - lastResPoll) >= RES_IDLE_MS) { lastResPoll = now; pollResources(); }
+    }, RES_POLL_MS);
   }
 
   // patch a run header's resource line (cpu/rss/disk) in place, if that run card is rendered.
@@ -2534,6 +2545,10 @@
       scheduleRefresh();
     });
     panel.on("confer", scheduleRefresh);
+    // m-push-4: an `attention` event (a peasant needs the human / hit a state) is high-priority — count
+    // it as activity (so cadence stays fast) and refresh now so the ⚑ badge / 95% banner lights
+    // immediately, not after the debounce window. The actual ⚑/banner UI already renders from row.attn.
+    panel.on("attention", function () { lastBeatAt = Date.now(); scheduleRefresh(); });
     // m-opt-3: adaptive heartbeat refresh — fast while a run is actively beating, slow when quiet.
     // A beat sets `lastBeatAt`; a heartbeat triggers a full /api/runs refetch only if a beat landed
     // recently (active machine), otherwise it backs off to ~every 30s just to keep the age columns

@@ -153,7 +153,7 @@
   // out to subscribers. Updates the connection indicator. Lets the browser auto-reconnect.
   // -----------------------------------------------------------------------------------------------
   var sse = null;
-  var SSE_TYPES = ["hello", "heartbeat", "beat", "confer", "thread-update"];
+  var SSE_TYPES = ["hello", "heartbeat", "beat", "confer", "thread-update", "attention"];
 
   function setConn(state, label) {
     var box = document.getElementById("conn");
