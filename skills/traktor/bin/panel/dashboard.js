@@ -1440,7 +1440,8 @@
   var resTimer = null;         // the slow poll timer (only runs while visible)
   var RES_POLL_MS = 7000;
 
-  function fmtMB(bytes) { return bytes == null ? "—" : Math.round(bytes / 1048576) + "MB"; }
+  // /simplify(reuse): use the module's existing null-tolerant, adaptive fmtSize (B/K/M/G) instead of a
+  // second MB-only formatter — one place owns byte display, and "1.3G" reads better than "1331MB".
 
   function ensureHealthWidget() {
     if (healthEl) return healthEl;
@@ -1459,7 +1460,7 @@
     var sev = m.load_pct == null ? "" : (m.load_pct >= 90 ? "crit" : m.load_pct >= 60 ? "warn" : "ok");
     var mRow = healthEl.querySelector(".ch-machine"); if (mRow) { mRow.querySelector(".ch-v").textContent = loadStr; mRow.dataset.sev = sev; }
     // the dashboard's OWN cost — and whether the backend is idling cold (hub_active=false) with no client
-    var panelStr = fmtMB(ps.rss) + (ps.cpu_pct != null ? " · " + ps.cpu_pct + "% cpu" : "") +
+    var panelStr = fmtSize(ps.rss) + (ps.cpu_pct != null ? " · " + ps.cpu_pct + "% cpu" : "") +
       " · " + (ps.hub_active ? (ps.sse_clients + " live") : "idle") ;
     var pRow = healthEl.querySelector(".ch-panel"); if (pRow) pRow.querySelector(".ch-v").textContent = panelStr;
   }
@@ -1486,8 +1487,8 @@
     if (!sec) return;
     var bits = [];
     if (r.cpu_pct != null) bits.push(r.cpu_pct + "% cpu");
-    if (r.rss != null && r.rss > 0) bits.push(fmtMB(r.rss));
-    if (r.disk_bytes != null) bits.push(fmtMB(r.disk_bytes) + " disk");
+    if (r.rss != null && r.rss > 0) bits.push(fmtSize(r.rss));
+    if (r.disk_bytes != null) bits.push(fmtSize(r.disk_bytes) + " disk");
     sec.textContent = bits.length ? bits.join(" · ") : "—";
   }
 

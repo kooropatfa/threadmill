@@ -348,12 +348,25 @@
     var body = { to: selected.sendTo || selected.to, topic: selected.topic || "chat", message: wire, repo: selected.runKey };
     textareaEl.value = ""; sendBtnEl.disabled = true; sendBtnEl.textContent = STR.sending;
     appendBubble({ from: "user", message: message }); // optimistic (show the human's text, not the @-wire form)
+    var hadThread = !!selected.threadId;
     panel.fetchJSON("/api/messages/send", { method: "POST", body: body })
-      .then(function () { sendBtnEl.disabled = false; sendBtnEl.textContent = STR.send; loadConversation(); },
-            function (e) {
-              sendBtnEl.disabled = false; sendBtnEl.textContent = STR.send;
-              streamEl.appendChild(el("div", { class: "chat-err", text: STR.sendFailed + (e && e.message || e) }));
-            });
+      .then(function () {
+        sendBtnEl.disabled = false; sendBtnEl.textContent = STR.send;
+        // /simplify(efficiency): the optimistic bubble already shows the user's line and the agent's
+        // reply will arrive via the thread-update SSE (m-b4) — so DON'T full-reload (2 fetches +
+        // parse every .md). Only when this send OPENED a new thread do we do one light /api/threads
+        // to learn its id (so live-appends match), and we do NOT re-render the messages.
+        if (!hadThread) {
+          panel.fetchJSON("/api/threads?run=" + encodeURIComponent(selected.runKey)).then(function (threads) {
+            var th = pickThreadFor(threads, selected.sendTo || selected.to);
+            if (th) selected.threadId = th.thread_id;
+          }, function () { /* the next select reconciles */ });
+        }
+      },
+      function (e) {
+        sendBtnEl.disabled = false; sendBtnEl.textContent = STR.send;
+        streamEl.appendChild(el("div", { class: "chat-err", text: STR.sendFailed + (e && e.message || e) }));
+      });
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -414,9 +427,24 @@
         : (ev.thread_id && ev.thread_id.indexOf("-asks-" + selected.to + "-") !== -1));
     if (open) { appendBubble({ from: ev.from, message: ev.message }); return; }
     // m-b5: not the open conversation → light a has-new badge on that (run, target) in the sidebar.
+    // /simplify(efficiency): flip JUST the one badge node, never rebuild the whole sidebar — a full
+    // teardown (O(runs×agents) DOM + rebound handlers) on every incoming reply scales badly with
+    // message-rate. Only fall back to a rebuild if that target row isn't on screen yet.
     var to = targetOfThreadId(ev.thread_id);
-    if (to) { hasNew[tgKey(ev.run, to)] = true; buildSidebar(); }
+    if (!to) return;
+    hasNew[tgKey(ev.run, to)] = true;
+    addNewBadge(ev.run, to);
   });
+
+  // Add the has-new dot to a single sidebar target in place (no rebuild). If the row isn't rendered
+  // yet (its run's targets haven't loaded), the next buildSidebar/selection will pick up hasNew[].
+  function addNewBadge(runKey, to) {
+    if (!sideListEl) return;
+    var t; try { t = sideListEl.querySelector('.chat-target[data-run="' + cssEsc(runKey) + '"][data-to="' + cssEsc(to) + '"]'); } catch (e) { t = null; }
+    if (!t || t.querySelector(".chat-target-new")) return;
+    t.appendChild(el("span", { class: "chat-target-new", title: "new message" }));
+  }
+  function cssEsc(s) { return String(s).replace(/["\\]/g, "\\$&"); }
 
   panel.mount("chat", render);
 })();
