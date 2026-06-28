@@ -69,6 +69,10 @@
   var BATON_AT = 0.75;
   var BANNER_AT = 0.95;
   var REFRESH_DEBOUNCE_MS = 500; // coalesce SSE beats into at most one re-fetch per ~500ms
+  var ACTIVE_WINDOW_MS = 20000;  // m-opt-3: "recently active" = a beat within this window → heartbeats refetch
+  var IDLE_REFRESH_MS = 30000;   // m-opt-3: when quiet, a heartbeat refetches at most this often (age columns)
+  var lastBeatAt = 0;            // ms of the last real agent beat (drives the adaptive heartbeat backoff)
+  var lastHeartbeatRefresh = 0;  // ms of the last heartbeat-driven refetch
 
   // Sparkline / per-agent series tuning (Faza-2). All in one place.
   var SERIES_LIMIT = 80;       // request at most this many points (the endpoint returns the last N)
@@ -2435,6 +2439,7 @@
     // the repo BASENAME, but series are keyed by the run KEY — so resolve the basename to the run
     // key(s) via the last snapshot and flag each (a basename can host two worktrees of one repo).
     panel.on("beat", function (data) {
+      lastBeatAt = Date.now(); // m-opt-3: mark activity so heartbeats refetch fast while work happens
       try {
         var d = data || {};
         var id = d.id != null ? d.id : (d.file ? String(d.file).replace(/\.jsonl$/, "") : null);
@@ -2443,8 +2448,19 @@
       scheduleRefresh();
     });
     panel.on("confer", scheduleRefresh);
-    // Heartbeats are frequent (~3s); use them only to keep age columns ticking, still debounced.
-    panel.on("heartbeat", scheduleRefresh);
+    // m-opt-3: adaptive heartbeat refresh — fast while a run is actively beating, slow when quiet.
+    // A beat sets `lastBeatAt`; a heartbeat triggers a full /api/runs refetch only if a beat landed
+    // recently (active machine), otherwise it backs off to ~every 30s just to keep the age columns
+    // roughly current. On a quiet machine this stops the per-heartbeat refetch that ran even when
+    // nothing changed — less server work, less heat, with no loss of liveness while work is happening.
+    panel.on("heartbeat", function () {
+      var now = Date.now();
+      var recentlyActive = (now - lastBeatAt) < ACTIVE_WINDOW_MS;
+      if (recentlyActive || (now - lastHeartbeatRefresh) >= IDLE_REFRESH_MS) {
+        lastHeartbeatRefresh = now;
+        scheduleRefresh();
+      }
+    });
   }
 
   var panel = window.panel; // local alias; resolved again in start() defensively
