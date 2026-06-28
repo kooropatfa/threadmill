@@ -950,7 +950,10 @@ function apiResources(res) {
 // Tally a run's agents/*.json statuses into {working, done, dead, total} WITHOUT building full rows
 // or spawning ledger-table. Cheap fs reads only. A run with no .ledger/agents dir → all-zero tally.
 function countAgentStatuses(ledgerPath) {
-  const counts = { working: 0, done: 0, dead: 0, total: 0 };
+  // `done` stays INCLUSIVE of merged (the run-state machine treats them together); `merged` is tracked
+  // separately so the dead-run safety classifier (m-ui-2) can tell "work landed in main" from "finished
+  // but maybe unmerged". `done` always ≥ `merged`.
+  const counts = { working: 0, done: 0, merged: 0, dead: 0, total: 0 };
   if (!ledgerPath) return counts;
   const agentsDir = path.join(ledgerPath, "agents");
   for (const f of safeReadDir(agentsDir)) {
@@ -960,7 +963,7 @@ function countAgentStatuses(ledgerPath) {
     counts.total++;
     const status = typeof ag.status === "string" ? ag.status.toLowerCase() : "";
     if (status === "working" || status === "blocked" || status === "pr_open") counts.working++;
-    else if (status === "done" || status === "merged") counts.done++;
+    else if (status === "done" || status === "merged") { counts.done++; if (status === "merged") counts.merged++; }
     else counts.dead++; // idle / abandoned / RED / stale / unknown
   }
   return counts;
@@ -991,7 +994,33 @@ function computeRunsList() {
       counts,
     });
   }
+  classifyDeadRuns(out);
   return out;
+}
+
+// m-ui-2: tag every DEAD run "safe" or "attention" so "clear all dead" can default to clearing only
+// what's safe and warn before touching the rest. A dead run is SAFE when its work is not at risk:
+//   - it has a MERGED agent (work already landed in the base branch), OR
+//   - a LIVE run continues it on the SAME branch/worktree (the dead entry is just an old trace —
+//     a run = a worktree/branch, so the same project can show a dead AND an active run; here the
+//     active one carries the work forward).
+// Otherwise it NEEDS ATTENTION: abandoned mid-work, continued nowhere, possibly holding uncommitted
+// work. Clearing only ever removes the /tmp beats — never .ledger/git/worktree — so even an
+// "attention" run stays resurrectable; the flag just decides what's ticked by default in the UI.
+function classifyDeadRuns(runs) {
+  const liveBranches = new Set(), liveWorktrees = new Set();
+  for (const r of runs) {
+    if (r.state !== "active") continue;
+    if (r.branch) liveBranches.add(r.branch);
+    if (r.worktree) liveWorktrees.add(r.worktree);
+  }
+  for (const r of runs) {
+    if (r.state !== "dead") continue;
+    const continuedByLive = (r.branch && liveBranches.has(r.branch)) || (r.worktree && liveWorktrees.has(r.worktree));
+    const hasMerged = (r.counts && r.counts.merged > 0);
+    r.dead_class = (hasMerged || continuedByLive) ? "safe" : "attention";
+    r.dead_reason = hasMerged ? "merged" : continuedByLive ? "continued" : "abandoned";
+  }
 }
 
 // The light run list, computed at most once per RUNS_TTL_MS and SHARED by /api/runs + every hot loop
