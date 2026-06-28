@@ -1603,6 +1603,59 @@ function apiAgentDetail(res, query) {
 // with a periodic poll as the universal fallback (fs.watch is unreliable across platforms).
 // Event shape: `event: <type>\ndata: <json>\n\n`, types heartbeat | beat | confer.
 // ================================================================================================
+// ================================================================================================
+// m-opt-1 — ONE machine-wide shared tailer/sampler, NOT one per SSE connection. The old apiStream
+// created a private offsets map + watcher set + 1.5s poll + 3s heartbeat FOR EVERY browser tab, so K
+// tabs did K× the file I/O, K× discoverRuns(), K× fs.watch (the multiplicative heat that cooked the
+// MacBook). Now: a single STREAM_HUB owns the offsets/watchers/timers and fans every event out to a
+// Set of connected clients. The hub starts on the FIRST client and FULLY STOPS (clears timers, closes
+// watchers) when the LAST client disconnects — so with no browser open, the backend does ZERO periodic
+// work (the frontend is on-demand; the panel server idles cold). This is the core cooling change.
+// ================================================================================================
+const STREAM_HUB = {
+  clients: new Set(),           // Set<(type,data)=>void> — one writer per connected SSE response
+  offsets: new Map(),           // absFile -> bytes already emitted (shared across all clients)
+  watchers: [],                 // fs.watch handles (shared)
+  heartbeat: null, poll: null,  // the single shared timers
+  rescanQueued: false,          // debounce: coalesce a burst of fs.watch callbacks into one rescan
+};
+
+function hubEmit(type, data) {
+  const payload = `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`;
+  for (const write of STREAM_HUB.clients) { try { write(payload); } catch { /* client gone; its close handler prunes it */ } }
+}
+
+// Debounced rescan: many fs.watch callbacks (and the safety poll) funnel here; we run the actual scan
+// at most once per ~250ms so a flurry of file writes is one pass, not N. This + the single safety poll
+// replaces the old per-connection 1.5s poll that fired in lockstep with redundant fs.watch callbacks.
+function hubRescan() {
+  if (STREAM_HUB.rescanQueued) return;
+  STREAM_HUB.rescanQueued = true;
+  setTimeout(() => { STREAM_HUB.rescanQueued = false; try { hubScanAndDrain(false); } catch { /* keep the hub alive */ } }, 250);
+}
+
+function hubStart() {
+  if (STREAM_HUB.heartbeat) return; // already running
+  hubScanAndDrain(true);            // seed offsets without emitting history
+  // Heartbeat is the only fixed-cadence emit; the safety poll is SLOW (8s) because fs.watch carries the
+  // real-time signal — the poll is just a backstop for platforms where fs.watch is unreliable.
+  STREAM_HUB.heartbeat = setInterval(() => hubEmit("heartbeat", { ts: nowISO() }), 5000);
+  STREAM_HUB.poll = setInterval(() => hubScanAndDrain(false), 8000);
+}
+
+function hubStop() {
+  if (STREAM_HUB.heartbeat) { clearInterval(STREAM_HUB.heartbeat); STREAM_HUB.heartbeat = null; }
+  if (STREAM_HUB.poll) { clearInterval(STREAM_HUB.poll); STREAM_HUB.poll = null; }
+  for (const w of STREAM_HUB.watchers) { try { w.close(); } catch {} }
+  STREAM_HUB.watchers = [];
+  STREAM_HUB.offsets.clear();      // next start re-seeds (no stale offsets across an idle gap)
+  STREAM_HUB.rescanQueued = false;
+}
+
+function fileType(absFile) {
+  return absFile.includes(`${path.sep}confer${path.sep}`) && absFile.endsWith(".jsonl") ? "confer" : "beat";
+}
+
 function apiStream(req, res) {
   res.writeHead(200, {
     "Content-Type": "text/event-stream; charset=utf-8",
@@ -1612,138 +1665,132 @@ function apiStream(req, res) {
   });
   res.write(`event: hello\ndata: ${JSON.stringify({ ts: nowISO(), server: "traktor-panel" })}\n\n`);
 
-  // Track byte offsets per file so we only emit lines appended after we started watching.
-  const offsets = new Map();      // absFile -> bytes already emitted
-  const watchers = [];
+  // This connection is just a writer registered with the shared hub. All scanning/watching is the
+  // hub's job (shared across every client), so a second/third tab adds a writer, NOT another scan loop.
   let closed = false;
-
-  function fileType(absFile) {
-    return absFile.includes(`${path.sep}confer${path.sep}`) && absFile.endsWith(".jsonl") ? "confer" : "beat";
-  }
-  function emit(type, data) {
-    if (closed) return;
-    try { res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`); } catch { /* client gone */ }
-  }
-  // Read whatever has been appended to a *.jsonl since our last offset and emit one event per line.
-  function drain(absFile, repo, isInitial) {
-    let stat;
-    try { stat = fs.statSync(absFile); } catch { return; }
-    const prev = offsets.get(absFile);
-    if (prev === undefined) {
-      // First sight: record the current size WITHOUT emitting history (we only stream new lines).
-      offsets.set(absFile, stat.size);
-      return;
-    }
-    if (stat.size <= prev) { offsets.set(absFile, stat.size); return; }
-    let chunk = "";
-    try {
-      const fd = fs.openSync(absFile, "r");
-      const buf = Buffer.alloc(stat.size - prev);
-      fs.readSync(fd, buf, 0, buf.length, prev);
-      fs.closeSync(fd);
-      chunk = buf.toString("utf8");
-    } catch { return; }
-    const nl = chunk.lastIndexOf("\n");
-    if (nl === -1) return;                 // only a partial line so far — leave offset at prev, re-read next poll
-    const complete = chunk.slice(0, nl + 1);
-    offsets.set(absFile, prev + Buffer.byteLength(complete, "utf8"));
-    const type = fileType(absFile);
-    for (const line of complete.split("\n")) {
-      if (!line.trim()) continue;
-      let parsed; try { parsed = JSON.parse(line); } catch { parsed = { raw: line }; }
-      emit(type, { repo, file: path.basename(absFile), ...parsed });
-    }
-  }
-
-  // m-b4: a thread .md grows by appended `## <from> @ <ts>` sections (not by lines like a .jsonl).
-  // Given the newly-appended bytes, emit one thread-update per new section so the chat pane appends a
-  // live bubble. `runKey` lets the client match the event to the open conversation.
-  function drainThread(absFile, runKey, repo) {
-    let stat;
-    try { stat = fs.statSync(absFile); } catch { return; }
-    const prev = offsets.get(absFile);
-    if (prev === undefined) { offsets.set(absFile, stat.size); return; } // first sight → seed, no history
-    if (stat.size <= prev) { offsets.set(absFile, stat.size); return; }
-    let chunk = "";
-    try {
-      const fd = fs.openSync(absFile, "r");
-      const buf = Buffer.alloc(stat.size - prev);
-      fs.readSync(fd, buf, 0, buf.length, prev);
-      fs.closeSync(fd);
-      chunk = buf.toString("utf8");
-    } catch { return; }
-    offsets.set(absFile, prev + Buffer.byteLength(chunk, "utf8"));
-    const threadId = path.basename(absFile).replace(/\.md$/, "");
-    const re = /^##\s+(.+?)\s+@\s+(\S+)\s*$/gm;
-    const heads = [];
-    let m;
-    while ((m = re.exec(chunk))) heads.push({ from: m[1].trim(), ts: m[2].trim(), bodyStart: re.lastIndex, headStart: m.index });
-    for (let i = 0; i < heads.length; i++) {
-      const end = i + 1 < heads.length ? heads[i + 1].headStart : chunk.length;
-      const message = chunk.slice(heads[i].bodyStart, end).replace(/^\n+/, "").replace(/\n+$/, "");
-      emit("thread-update", { run: runKey, repo, thread_id: threadId, from: heads[i].from, ts: heads[i].ts, message });
-    }
-  }
-
-  // Seed offsets for everything currently present, then watch + poll. Re-resolve runs on each poll
-  // so a run that appears after the stream opened is picked up.
-  function scanAndDrain(seedOnly) {
-    for (const run of discoverRuns()) {
-      // m-b4: thread watching works for ANY run with a .ledger/ (no /tmp beats needed) — the durable
-      // record is the threads dir, so chat live-append works for .ledger-only runs too.
-      if (run.ledger_path) {
-        const tdir = path.join(run.ledger_path, "threads");
-        for (const f of safeReadDir(tdir)) {
-          if (!f.endsWith(".md")) continue;
-          const abs = path.join(tdir, f);
-          if (seedOnly && !offsets.has(abs)) { offsets.set(abs, (() => { try { return fs.statSync(abs).size; } catch { return 0; } })()); continue; }
-          drainThread(abs, run.key, run.repo);
-        }
-        if (!watchers.some((w) => w._dir === tdir)) {
-          try { const w = fs.watch(tdir, () => { if (!closed) scanAndDrain(false); }); w._dir = tdir; w.on("error", () => {}); watchers.push(w); }
-          catch { /* threads dir may not exist yet — the poll re-tries */ }
-        }
-      }
-      if (!run.beats_dir) continue; // the beat/confer tailer only follows /tmp beat files; a .ledger-only run has none
-      const files = [];
-      for (const f of safeReadDir(run.beats_dir)) if (f.endsWith(".jsonl")) files.push(path.join(run.beats_dir, f));
-      const cdir = path.join(run.beats_dir, "confer");
-      for (const f of safeReadDir(cdir)) if (f.endsWith(".jsonl")) files.push(path.join(cdir, f));
-      for (const abs of files) {
-        if (seedOnly && !offsets.has(abs)) { offsets.set(abs, (() => { try { return fs.statSync(abs).size; } catch { return 0; } })()); continue; }
-        drain(abs, run.repo, false);
-      }
-      // Best-effort fs.watch on the dirs (deduped); the poll below is the real guarantee.
-      for (const dir of [run.beats_dir, cdir]) {
-        if (watchers.some((w) => w._dir === dir)) continue;
-        try {
-          const w = fs.watch(dir, () => { if (!closed) scanAndDrain(false); });
-          w._dir = dir;
-          w.on("error", () => {});
-          watchers.push(w);
-        } catch { /* dir may not exist yet — the poll re-tries */ }
-      }
-    }
-  }
-  scanAndDrain(true);
-
-  const heartbeat = setInterval(() => emit("heartbeat", { ts: nowISO() }), 3000);
-  const poll = setInterval(() => scanAndDrain(false), 1500);
-  // Fire one heartbeat almost immediately so a client (and our verification) sees an event fast.
-  const firstHb = setTimeout(() => emit("heartbeat", { ts: nowISO() }), 200);
+  const write = (payload) => { if (!closed) { try { res.write(payload); } catch { /* gone */ } } };
+  STREAM_HUB.clients.add(write);
+  if (STREAM_HUB.clients.size === 1) hubStart(); // first client → wake the hub (frontend on-demand)
+  // a near-immediate heartbeat just for this client (so it/our verification sees an event fast)
+  const firstHb = setTimeout(() => write(`event: heartbeat\ndata: ${JSON.stringify({ ts: nowISO() })}\n\n`), 200);
 
   function cleanup() {
     if (closed) return;
     closed = true;
-    clearInterval(heartbeat);
-    clearInterval(poll);
     clearTimeout(firstHb);
-    for (const w of watchers) { try { w.close(); } catch {} }
-    STREAMS.delete(cleanup);   // drop our entry so STREAMS does not grow without bound
+    STREAM_HUB.clients.delete(write);
+    if (STREAM_HUB.clients.size === 0) hubStop(); // last client left → hub sleeps (zero periodic work)
+    STREAMS.delete(cleanup);
   }
   req.on("close", cleanup);
   res.on("close", cleanup);
   STREAMS.add(cleanup);
+}
+
+// ---- the shared tailer internals (operate on STREAM_HUB, emit via hubEmit to all clients) ----------
+// Read whatever has been appended to a *.jsonl since our last offset and emit one event per line.
+function hubDrain(absFile, repo) {
+  const offsets = STREAM_HUB.offsets;
+  let stat;
+  try { stat = fs.statSync(absFile); } catch { return; }
+  const prev = offsets.get(absFile);
+  if (prev === undefined) {
+    // First sight: record the current size WITHOUT emitting history (we only stream new lines).
+    offsets.set(absFile, stat.size);
+    return;
+  }
+  if (stat.size <= prev) { offsets.set(absFile, stat.size); return; }
+  let chunk = "";
+  try {
+    const fd = fs.openSync(absFile, "r");
+    const buf = Buffer.alloc(stat.size - prev);
+    fs.readSync(fd, buf, 0, buf.length, prev);
+    fs.closeSync(fd);
+    chunk = buf.toString("utf8");
+  } catch { return; }
+  const nl = chunk.lastIndexOf("\n");
+  if (nl === -1) return;                 // only a partial line so far — leave offset at prev, re-read next poll
+  const complete = chunk.slice(0, nl + 1);
+  offsets.set(absFile, prev + Buffer.byteLength(complete, "utf8"));
+  const type = fileType(absFile);
+  for (const line of complete.split("\n")) {
+    if (!line.trim()) continue;
+    let parsed; try { parsed = JSON.parse(line); } catch { parsed = { raw: line }; }
+    hubEmit(type, { repo, file: path.basename(absFile), ...parsed });
+  }
+}
+
+// m-b4: a thread .md grows by appended `## <from> @ <ts>` sections (not by lines like a .jsonl).
+// Given the newly-appended bytes, emit one thread-update per new section so the chat pane appends a
+// live bubble. `runKey` lets the client match the event to the open conversation.
+function hubDrainThread(absFile, runKey, repo) {
+  const offsets = STREAM_HUB.offsets;
+  let stat;
+  try { stat = fs.statSync(absFile); } catch { return; }
+  const prev = offsets.get(absFile);
+  if (prev === undefined) { offsets.set(absFile, stat.size); return; } // first sight → seed, no history
+  if (stat.size <= prev) { offsets.set(absFile, stat.size); return; }
+  let chunk = "";
+  try {
+    const fd = fs.openSync(absFile, "r");
+    const buf = Buffer.alloc(stat.size - prev);
+    fs.readSync(fd, buf, 0, buf.length, prev);
+    fs.closeSync(fd);
+    chunk = buf.toString("utf8");
+  } catch { return; }
+  offsets.set(absFile, prev + Buffer.byteLength(chunk, "utf8"));
+  const threadId = path.basename(absFile).replace(/\.md$/, "");
+  const re = /^##\s+(.+?)\s+@\s+(\S+)\s*$/gm;
+  const heads = [];
+  let m;
+  while ((m = re.exec(chunk))) heads.push({ from: m[1].trim(), ts: m[2].trim(), bodyStart: re.lastIndex, headStart: m.index });
+  for (let i = 0; i < heads.length; i++) {
+    const end = i + 1 < heads.length ? heads[i + 1].headStart : chunk.length;
+    const message = chunk.slice(heads[i].bodyStart, end).replace(/^\n+/, "").replace(/\n+$/, "");
+    hubEmit("thread-update", { run: runKey, repo, thread_id: threadId, from: heads[i].from, ts: heads[i].ts, message });
+  }
+}
+
+// Seed offsets for everything currently present, then watch + poll. Re-resolve runs each pass so a run
+// that appears after the hub started is picked up. fs.watch callbacks funnel through hubRescan (debounced).
+function hubScanAndDrain(seedOnly) {
+  const offsets = STREAM_HUB.offsets, watchers = STREAM_HUB.watchers;
+  for (const run of discoverRuns()) {
+    // m-b4: thread watching works for ANY run with a .ledger/ (no /tmp beats needed) — the durable
+    // record is the threads dir, so chat live-append works for .ledger-only runs too.
+    if (run.ledger_path) {
+      const tdir = path.join(run.ledger_path, "threads");
+      for (const f of safeReadDir(tdir)) {
+        if (!f.endsWith(".md")) continue;
+        const abs = path.join(tdir, f);
+        if (seedOnly && !offsets.has(abs)) { offsets.set(abs, (() => { try { return fs.statSync(abs).size; } catch { return 0; } })()); continue; }
+        hubDrainThread(abs, run.key, run.repo);
+      }
+      if (!watchers.some((w) => w._dir === tdir)) {
+        try { const w = fs.watch(tdir, hubRescan); w._dir = tdir; w.on("error", () => {}); watchers.push(w); }
+        catch { /* threads dir may not exist yet — the safety poll re-tries */ }
+      }
+    }
+    if (!run.beats_dir) continue; // the beat/confer tailer only follows /tmp beat files; a .ledger-only run has none
+    const files = [];
+    for (const f of safeReadDir(run.beats_dir)) if (f.endsWith(".jsonl")) files.push(path.join(run.beats_dir, f));
+    const cdir = path.join(run.beats_dir, "confer");
+    for (const f of safeReadDir(cdir)) if (f.endsWith(".jsonl")) files.push(path.join(cdir, f));
+    for (const abs of files) {
+      if (seedOnly && !offsets.has(abs)) { offsets.set(abs, (() => { try { return fs.statSync(abs).size; } catch { return 0; } })()); continue; }
+      hubDrain(abs, run.repo);
+    }
+    // Best-effort fs.watch on the dirs (deduped, shared across all clients); the slow safety poll backstops it.
+    for (const dir of [run.beats_dir, cdir]) {
+      if (watchers.some((w) => w._dir === dir)) continue;
+      try {
+        const w = fs.watch(dir, hubRescan);
+        w._dir = dir;
+        w.on("error", () => {});
+        watchers.push(w);
+      } catch { /* dir may not exist yet — the safety poll re-tries */ }
+    }
+  }
 }
 
 // ---- request router ----------------------------------------------------------------------------
