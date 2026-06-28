@@ -1033,16 +1033,9 @@
     return !!collapsedRuns[runKey];
   }
 
-  // m-ui-2: is this DEAD run ticked for clearing? Seed once from dead_class — "safe" → pre-ticked,
-  // "attention" → not — then the operator's manual toggle owns it (never re-seeded). Module-scoped, so
-  // it survives the SSE rebuild like the collapse state.
-  function deadChecked(runKey, deadClass) {
-    if (deadClass != null && !deadSeeded[runKey]) {
-      deadSeeded[runKey] = true;
-      if (deadClass === "safe") deadSelected[runKey] = true;
-    }
-    return !!deadSelected[runKey];
-  }
+  // m-ui-2: is this DEAD run ticked for clearing? Pure READ — the one-time seed (safe → pre-ticked)
+  // happens in buildScene where the run list arrives, alongside the prune; here we only reflect it.
+  function deadChecked(runKey) { return !!deadSelected[runKey]; }
 
   // The per-run STATE badge (active / completed / dead), built from the /api/runs run state.
   function stateBadge(state) {
@@ -1186,7 +1179,7 @@
         : STR.deadAttentionTitle;
       deadChip = el("span", { class: "dead-chip dead-" + dclass, title: chipTitle, text: chipText });
 
-      var checked = deadChecked(runKey, dclass);
+      var checked = deadChecked(runKey);
       var box = el("input", { type: "checkbox", class: "dead-cb-input" });
       box.checked = checked;
       box.title = STR.deadSelectTitle(project);
@@ -1607,19 +1600,18 @@
   }
 
   var lastResPoll = 0;          // m-push-5: ts of the last actual /api/resources fetch (idle backoff)
-  var RES_IDLE_MS = 30000;      // when no run is recently active, poll resources at most this often
   function startResPoll() {
     if (resTimer) return;
     pollResources(); lastResPoll = Date.now();
     // m-push-5: the timer still ticks at RES_POLL_MS, but the BODY is adaptive — poll every tick while a
-    // run is recently active (fresh resources matter), else back off to RES_IDLE_MS so an all-dead field
+    // run is recently active (fresh resources matter), else back off to IDLE_REFRESH_MS so an all-dead field
     // hits /api/resources at most ~every 30s. Combined with m-heat-4 (a dead-only field spawns no `ps`),
     // an idle panel does near-zero work. Still skipped entirely while the tab is hidden.
     resTimer = setInterval(function () {
       if (document.hidden) return;
       var now = Date.now();
       var recentlyActive = (now - lastBeatAt) < ACTIVE_WINDOW_MS;
-      if (recentlyActive || (now - lastResPoll) >= RES_IDLE_MS) { lastResPoll = now; pollResources(); }
+      if (recentlyActive || (now - lastResPoll) >= IDLE_REFRESH_MS) { lastResPoll = now; pollResources(); }
     }, RES_POLL_MS);
   }
 
@@ -1647,10 +1639,16 @@
       (byState[s] || byState.dead).push(g);
     });
 
-    // m-ui-2: prune dead-selection state for runs that are no longer dead (cleared, resurrected, or
-    // gone) so the "Clear selected (N)" count never counts a run that isn't on screen.
+    // m-ui-2: the whole dead-selection lifecycle lives HERE, where the run list arrives — SEED each
+    // dead run's default tick once from its dead_class (safe → pre-ticked), then PRUNE selections for
+    // runs that are no longer dead (cleared, resurrected, gone) so the "Clear selected (N)" count never
+    // counts a run that isn't on screen. The per-row builder then just READS deadSelected.
     var deadKeys = {};
-    byState.dead.forEach(function (g) { deadKeys[g.key || g.repo] = true; });
+    byState.dead.forEach(function (g) {
+      var k = g.key || g.repo;
+      deadKeys[k] = true;
+      if (!deadSeeded[k]) { deadSeeded[k] = true; if ((g.dead_class || "attention") === "safe") deadSelected[k] = true; }
+    });
     Object.keys(deadSelected).forEach(function (k) { if (!deadKeys[k]) delete deadSelected[k]; });
 
     // The status Legend chip rides the very top of the scene (default collapsed), then the per-run

@@ -680,21 +680,8 @@ function runStaleSummary(rows, thresholds) {
   return { stale, freshest_beat_age_ms, agent_count, live_count, dead_count };
 }
 
-// m-res-2 consumer: collect a run's agent pids from their beacons (pid = the ledger-run wrapper inside
-// the agent's process tree; last_child_pid = the command currently executing). The resource sampler
-// walks each pid's ps subtree for PRECISE per-run CPU/RSS attribution (worktree-substring is the
-// fallback). Returns a deduped list of numeric pids; empty when no agent has a seeded pid yet.
-function agentPidsForRun(ledgerPath) {
-  const out = new Set();
-  const agentsDir = path.join(ledgerPath, "agents");
-  for (const f of safeReadDir(agentsDir)) {
-    if (!f.endsWith(".json")) continue;
-    const ag = readJSON(path.join(agentsDir, f));
-    const b = ag && ag.beacon;
-    if (b) { if (Number.isInteger(b.pid)) out.add(b.pid); if (Number.isInteger(b.last_child_pid)) out.add(b.last_child_pid); }
-  }
-  return [...out];
-}
+// (m-res-2 pid collection is now folded into scanAgents() below — one pass produces both the status
+// tally and the resource-attribution pids, carried on the cached run record. No separate re-read.)
 
 // Read a run's .ledger/agents/*.json directly into ledger-table-shaped rows. The BEATLESS fallback:
 // used when ledger-table.mjs yields no rows but agent files exist (no run.json, no /tmp beats). We
@@ -890,8 +877,11 @@ function sampleResources() {
     // null-resource row (the UI still renders it, just with "—" for cpu/rss/disk — it isn't burning
     // anything, so reporting zero is honest). This is the lever: cost tracks the LIVE count, not all 22.
     // (`live` is computed above, before the ps spawn.)
+    // Iterate the SHARED cached run list (not discoverRuns() again): it already carries each run's
+    // state, branch, worktree, project AND its agent_pids — collected in scanAgents' single pass — so
+    // the sampler never re-reads the agent JSONs the run list already parsed this cycle.
     runs = [];
-    for (const run of discoverRuns()) {
+    for (const run of runsListCached()) {
       const wt = run.worktree;
       if (!live.has(run.key)) {
         // dead/completed → no ps grouping, no disk walk. Reuse a cached disk number if we still have a
@@ -902,12 +892,12 @@ function sampleResources() {
         continue;
       }
       let cpu = 0, rss_kb = 0, proc_count = 0;
-      // PRECISE attribution: collect the run's agent pids (seeded into beacon.pid/last_child_pid by
-      // ledger-run, m-res-2), walk each one's ps SUBTREE, and sum. WORKTREE-SUBSTRING is the labeled
-      // FALLBACK for procs the pid-walk misses (or runs with no seeded pid yet). The union is deduped
-      // by pid so a process counted by both paths is counted once.
+      // PRECISE attribution: the run's agent pids (beacon.pid/last_child_pid, seeded by ledger-run,
+      // m-res-2) come straight off the cached record — walk each one's ps SUBTREE and sum.
+      // WORKTREE-SUBSTRING is the labeled FALLBACK for procs the pid-walk misses (or runs with no
+      // seeded pid yet). The union is deduped by pid so a process counted by both paths is counted once.
       const counted = new Set();
-      const agentPids = run.ledger_path ? agentPidsForRun(run.ledger_path) : [];
+      const agentPids = run.agent_pids || [];
       for (const apid of agentPids) for (const pid of subtreePids(apid, new Set())) {
         if (counted.has(pid)) continue; counted.add(pid);
         const p = byPid.get(pid); if (p) { cpu += p.cpu; rss_kb += p.rss_kb; proc_count++; }
@@ -949,24 +939,32 @@ function apiResources(res) {
 
 // Tally a run's agents/*.json statuses into {working, done, dead, total} WITHOUT building full rows
 // or spawning ledger-table. Cheap fs reads only. A run with no .ledger/agents dir → all-zero tally.
-function countAgentStatuses(ledgerPath) {
-  // `done` stays INCLUSIVE of merged (the run-state machine treats them together); `merged` is tracked
-  // separately so the dead-run safety classifier (m-ui-2) can tell "work landed in main" from "finished
-  // but maybe unmerged". `done` always ≥ `merged`.
+// ONE pass over a run's agents/*.json producing BOTH the status tally AND the resource-attribution
+// pids — so the run list and the resource sampler never read+parse the same files twice in a cycle
+// (the doubled I/O was a /simplify finding, squarely on the heat-fix hot path). `done` stays INCLUSIVE
+// of merged (the run-state machine treats them together); `merged` is tracked separately so the
+// dead-run safety classifier (m-ui-2) can tell "work landed in main" from "finished but maybe
+// unmerged". `done` always ≥ `merged`. pids = the beacon.pid (ledger-run wrapper) + last_child_pid
+// (currently-executing command) the sampler walks for precise per-run CPU/RSS (m-res-2).
+function scanAgents(ledgerPath) {
   const counts = { working: 0, done: 0, merged: 0, dead: 0, total: 0 };
-  if (!ledgerPath) return counts;
-  const agentsDir = path.join(ledgerPath, "agents");
-  for (const f of safeReadDir(agentsDir)) {
-    if (!f.endsWith(".json")) continue;
-    const ag = readJSON(path.join(agentsDir, f));
-    if (!ag || !ag.id) continue;
-    counts.total++;
-    const status = typeof ag.status === "string" ? ag.status.toLowerCase() : "";
-    if (status === "working" || status === "blocked" || status === "pr_open") counts.working++;
-    else if (status === "done" || status === "merged") { counts.done++; if (status === "merged") counts.merged++; }
-    else counts.dead++; // idle / abandoned / RED / stale / unknown
+  const pidSet = new Set();
+  if (ledgerPath) {
+    const agentsDir = path.join(ledgerPath, "agents");
+    for (const f of safeReadDir(agentsDir)) {
+      if (!f.endsWith(".json")) continue;
+      const ag = readJSON(path.join(agentsDir, f));
+      if (!ag || !ag.id) continue;
+      counts.total++;
+      const status = typeof ag.status === "string" ? ag.status.toLowerCase() : "";
+      if (status === "working" || status === "blocked" || status === "pr_open") counts.working++;
+      else if (status === "done" || status === "merged") { counts.done++; if (status === "merged") counts.merged++; }
+      else counts.dead++; // idle / abandoned / RED / stale / unknown
+      const b = ag.beacon;
+      if (b) { if (Number.isInteger(b.pid)) pidSet.add(b.pid); if (Number.isInteger(b.last_child_pid)) pidSet.add(b.last_child_pid); }
+    }
   }
-  return counts;
+  return { counts, pids: [...pidSet] };
 }
 
 // Run-level state from a status tally (FINAL definitions, see header):
@@ -982,7 +980,7 @@ function runStateFromCounts(counts) {
 function computeRunsList() {
   const out = [];
   for (const run of discoverRuns()) {
-    const counts = countAgentStatuses(run.ledger_path);
+    const { counts, pids } = scanAgents(run.ledger_path);
     out.push({
       key: run.key,
       project: run.project || run.repo, // real project name (familyhub, hooper-api, …); beats-only → slug
@@ -992,9 +990,9 @@ function computeRunsList() {
       origin: run.origin,
       state: runStateFromCounts(counts),
       counts,
+      agent_pids: pids,     // for the resource sampler — collected in the SAME pass (no re-read)
     });
   }
-  classifyDeadRuns(out);
   return out;
 }
 
@@ -1036,7 +1034,16 @@ function runsListCached() {
 }
 
 function apiRuns(res) {
-  sendJSON(res, 200, runsListCached());
+  // The dead-run safe/attention tags (m-ui-2) feed ONLY this client-facing list — the live-run gate
+  // and the resource sampler that share runsListCached() never read them. So classify here, lazily,
+  // not inside the shared memo (a /simplify finding: don't make the hottest path recompute UI-only
+  // metadata). Idempotent + cached: tag the memo's list once per TTL, keyed on the cache timestamp.
+  const list = runsListCached();
+  if (_runsCache && _runsCache.deadClassifiedAt !== _runsCache.at) {
+    classifyDeadRuns(list);
+    _runsCache.deadClassifiedAt = _runsCache.at;
+  }
+  sendJSON(res, 200, list);
 }
 
 // m-heat-3: the LIVE-run gate. The whole v8 heat fix hangs on this — the expensive per-cycle work
