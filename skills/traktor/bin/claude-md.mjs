@@ -33,18 +33,21 @@ const die = (m, code = 1) => { console.error("claude-md: " + m); process.exit(co
 
 // ── the marker block: ONE source of truth ───────────────────────────────────
 // The OPEN_MARKER substring is how every mode detects presence — keep it stable across versions
-// (bump the version suffix only, never the `TRAKTOR-META` stem, or old blocks become undetectable).
+// (bump the version suffix only, NEVER the `TRAKTOR-META` stem, or blocks installed before the
+// Threadmill rebrand become undetectable). The stem is a backward-compat invariant; only the
+// human-readable text + the skill/command names in it move to Threadmill.
 const MARKER_ID = "TRAKTOR-META v1";
-const OPEN_MARKER = `<!-- ${MARKER_ID} — managed by the traktor skill; edit via /traktor or /traktor-uninstall -->`;
+const OPEN_MARKER = `<!-- ${MARKER_ID} — managed by the threadmill skill; edit via /threadmill or /threadmill-uninstall (legacy /traktor* still works) -->`;
 const CLOSE_MARKER = "<!-- /TRAKTOR-META -->";
-const DECLINE_MARKER = `<!-- ${MARKER_ID} declined-by-user — traktor will not re-ask; run /traktor to enable -->`;
+const DECLINE_MARKER = `<!-- ${MARKER_ID} declined-by-user — threadmill will not re-ask; run /threadmill to enable -->`;
 
 const META_BLOCK = [
   OPEN_MARKER,
   "> ⚠️ **VERY IMPORTANT META-FRAMEWORK INSTRUCTION.** For any non-trivial build/dev work on a repo,",
-  "> use the **`traktor`** skill — read how it's built and follow it. It forces a persistent &",
-  "> shareable workflow (the git-backed Ledger → peasants-by-wave → PR, handoffs, atomic commits),",
-  "> so work survives restarts and reaches teammates instead of being stranded in one chat.",
+  "> use the **`threadmill`** skill (formerly `traktor` — both invocations still work) — read how",
+  "> it's built and follow it. It forces a persistent & shareable workflow (the git-backed Seif →",
+  "> peasants-by-wave → PR, handoffs, atomic commits), so work survives restarts and reaches",
+  "> teammates instead of being stranded in one chat.",
   CLOSE_MARKER,
 ].join("\n");
 
