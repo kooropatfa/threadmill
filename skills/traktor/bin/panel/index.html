@@ -46,13 +46,13 @@
       <span class="conn-label" id="conn-label">connecting…</span>
     </div>
 
-    <!-- global counter cluster — glowing stat chips (mono numerals). Structure is ready for the
-         runtime to fill #stat-runs / #stat-live / #stat-warn / #stat-dead; until then, em dashes. -->
+    <!-- global counter cluster — glowing stat chips (mono numerals). app.js fills these from the cheap
+         /api/runs list, counting RUNS BY STATE: runs · active · completed · dead; until then, em dashes. -->
     <div class="app-stats" id="app-stats" aria-label="Run counters">
       <span class="stat runs" data-zero="1"><span class="stat-n" id="stat-runs">—</span><span class="stat-k">runs</span></span>
-      <span class="stat live" data-zero="1"><span class="stat-n" id="stat-live">—</span><span class="stat-k">live</span></span>
-      <span class="stat warn" data-zero="1"><span class="stat-n" id="stat-warn">—</span><span class="stat-k">warn</span></span>
-      <span class="stat dead" data-zero="1"><span class="stat-n" id="stat-dead">—</span><span class="stat-k">dead</span></span>
+      <span class="stat live" data-zero="1" title="Runs with a working or blocked agent right now"><span class="stat-n" id="stat-live">—</span><span class="stat-k">active</span></span>
+      <span class="stat warn" data-zero="1" title="Runs where every agent finished (done/merged)"><span class="stat-n" id="stat-warn">—</span><span class="stat-k">completed</span></span>
+      <span class="stat dead" data-zero="1" title="Runs that stopped — crashed, slept, hit a usage limit, or were abandoned. Work is still safe in git; resurrect with /traktor-resume."><span class="stat-n" id="stat-dead">—</span><span class="stat-k">dead</span></span>
     </div>
   </header>
 

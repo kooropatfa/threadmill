@@ -185,23 +185,24 @@
   }
 
   // -----------------------------------------------------------------------------------------------
-  // Header stat chips — the global counter cluster (#stat-runs / #stat-live / #stat-warn / #stat-dead)
-  // in the Mission-Control header is MY chrome. The feature dashboard renders its own per-run tables,
-  // but the four header counters are part of the shell, so app.js drives them independently and
-  // cheaply off /api/ledger:
+  // Header stat chips — the global counter cluster in the Mission-Control header is MY chrome. They
+  // now count RUNS BY LIFECYCLE STATE, read from the CHEAP /api/runs light list (one header per run,
+  // NO ledger-table spawn) — the SAME source + semantics the dashboard's own counter uses, so the two
+  // headers agree (this kills the old "100 LIVE vs 9 active" contradiction). The chips:
   //
   //   #stat-runs  = number of runs            (the array length)
-  //   #stat-live  = total GREEN agents        (sum of each run's live_count; row-counted as fallback)
-  //   #stat-warn  = total YELLOW agents        (no server field — we count YELLOW rows ourselves)
-  //   #stat-dead  = total RED agents           (sum of each run's dead_count; row-counted as fallback)
+  //   #stat-live  → ACTIVE runs               (state==="active": has a working/blocked agent)
+  //   #stat-warn  → COMPLETED runs            (state==="completed": all agents done/merged)
+  //   #stat-dead  → DEAD runs                 (state==="dead": abandoned / stale / nobody working)
   //
-  // The dashboard already polls /api/ledger; to stay cheap we THROTTLE the header refetch to at most
-  // once every HEADER_REFRESH_MS, with a trailing call so the latest beat is never dropped. On any
-  // failure or an empty ledger we write real zeros (NOT the em-dash placeholders, which read as
-  // "broken / awaiting telemetry") and dim the chip via its existing data-zero hook.
+  // (The chip element IDs keep their historical names; the index.html labels are relabeled to
+  // active/completed/dead.) CRITICAL: we no longer touch /api/ledger — that deprecated full-snapshot
+  // route spawned one ledger-table CHILD PROCESS PER RUN on every header refresh (22 spawns/3s = the
+  // panel's worst heat source). /api/runs is a cheap fs-read list. Throttled to HEADER_REFRESH_MS with
+  // a trailing call; any failure → real zeros (not the em-dash, which reads as "broken").
   // -----------------------------------------------------------------------------------------------
   var HEADER_REFRESH_MS = 3000; // header counters refetch at most this often (dashboard owns its own poll)
-  var headerLastFetch = 0;      // ts of the last /api/ledger fetch we kicked off for the header
+  var headerLastFetch = 0;      // ts of the last /api/runs fetch we kicked off for the header
   var headerTimer = null;       // pending trailing-refresh timer (debounce/throttle tail)
   var headerInFlight = false;   // a fetch is currently outstanding — coalesce concurrent triggers
 
@@ -217,49 +218,42 @@
     if (chip && chip.setAttribute) chip.setAttribute("data-zero", val === 0 ? "1" : "0");
   }
 
-  // Fold an /api/ledger snapshot into the four header counts. Null-tolerant: trusts the server's
-  // live_count/dead_count when present, falls back to counting GREEN/RED rows, and always counts
-  // YELLOW rows for the (server-less) warn total.
-  function computeHeaderCounts(groups) {
-    var runs = 0, live = 0, warn = 0, dead = 0;
-    if (Array.isArray(groups)) {
-      runs = groups.length;
-      groups.forEach(function (g) {
+  // Fold the /api/runs light list into the four header counts: total runs + runs by state. Null-
+  // tolerant. One source of truth with the dashboard's own counter (both read /api/runs state).
+  function computeHeaderCounts(runsList) {
+    var runs = 0, active = 0, completed = 0, dead = 0;
+    if (Array.isArray(runsList)) {
+      runs = runsList.length;
+      runsList.forEach(function (g) {
         if (!g || typeof g !== "object") return;
-        var rows = Array.isArray(g.rows) ? g.rows : [];
-        var green = 0, red = 0;
-        rows.forEach(function (r) {
-          var dot = (r && typeof r.dot === "string") ? r.dot.toUpperCase() : "";
-          if (dot === "GREEN") green++;
-          else if (dot === "YELLOW") warn++;
-          else if (dot === "RED") red++;
-        });
-        // Prefer the server's aggregate when it's a finite number, else the row tally.
-        live += (typeof g.live_count === "number" && Number.isFinite(g.live_count)) ? g.live_count : green;
-        dead += (typeof g.dead_count === "number" && Number.isFinite(g.dead_count)) ? g.dead_count : red;
+        var s = g.state;
+        if (s === "active") active++;
+        else if (s === "completed") completed++;
+        else dead++; // "dead" or anything unexpected → dead bucket
       });
     }
-    return { runs: runs, live: live, warn: warn, dead: dead };
+    return { runs: runs, active: active, completed: completed, dead: dead };
   }
 
   function writeHeaderCounts(c) {
     setStat("stat-runs", c.runs);
-    setStat("stat-live", c.live);
-    setStat("stat-warn", c.warn);
+    setStat("stat-live", c.active);     // chip relabeled "active" in index.html
+    setStat("stat-warn", c.completed);  // chip relabeled "completed"
     setStat("stat-dead", c.dead);
   }
 
-  // Fetch /api/ledger and repaint the header chips. Any failure → real zeros (never a fabricated dash).
+  // Fetch the CHEAP /api/runs list and repaint the header chips (NO ledger-table spawn — see the note
+  // above). Any failure → real zeros (never a fabricated dash).
   function fetchHeaderCounts() {
     headerLastFetch = Date.now();
     headerInFlight = true;
-    fetchJSON("/api/ledger").then(function (groups) {
+    fetchJSON("/api/runs").then(function (runsList) {
       headerInFlight = false;
-      writeHeaderCounts(computeHeaderCounts(groups));
+      writeHeaderCounts(computeHeaderCounts(runsList));
     }, function (err) {
       headerInFlight = false;
-      if (window.console && console.info) console.info("[panel] header counters: /api/ledger fetch failed —", err && err.message || err);
-      writeHeaderCounts({ runs: 0, live: 0, warn: 0, dead: 0 });
+      if (window.console && console.info) console.info("[panel] header counters: /api/runs fetch failed —", err && err.message || err);
+      writeHeaderCounts({ runs: 0, active: 0, completed: 0, dead: 0 });
     });
   }
 
@@ -332,7 +326,7 @@
     var hash = (location.hash || "").replace(/^#/, "");
     showTab(TAB_NAMES.indexOf(hash) !== -1 ? hash : DEFAULT_TAB);
     connectSSE();
-    wireHeaderCounts(); // drive the header stat chips off /api/ledger (initial paint + throttled on SSE)
+    wireHeaderCounts(); // drive the header stat chips off /api/runs (initial paint + throttled on SSE)
     // window.panel is already published (assigned at module top level, before boot runs), the tab
     // chrome is wired and placeholders are in — now it is safe to load the optional feature modules.
     loadFeatureModules();

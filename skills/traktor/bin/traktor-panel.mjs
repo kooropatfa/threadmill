@@ -554,7 +554,7 @@ const PLACEHOLDER_HTML = `<!-- placeholder shell — panel/index.html not built 
   <p>The server is up. The UI shell (<code>panel/index.html</code>) has not been built yet — milestone m2 owns it.</p>
   <p>Live API endpoints:</p>
   <ul>
-    <li><a href="/api/ledger">/api/ledger</a> — multi-run snapshot</li>
+    <li><a href="/api/runs">/api/runs</a> — light run list (state + counts; ledger-table-free)</li>
     <li><a href="/api/confer/list">/api/confer/list</a> — active confers</li>
     <li><a href="/api/plan">/api/plan</a> — plan + decisions</li>
     <li><a href="/api/stream">/api/stream</a> — SSE event stream</li>
@@ -1118,20 +1118,16 @@ async function apiConfigDump(res, query) {
 }
 
 // ================================================================================================
-// /api/ledger — multi-run snapshot. KEPT for back-compat (app.js header counters still hit it today)
-// but it is NO LONGER the hot path: the dashboard (m-v5-2) moves to /api/runs (fast, ledger-table-free)
-// + /api/ledger/run?key= (one run, lazy on expand). This route still returns the full
-// [{key, project, branch, worktree, origin, run, rows, …summary}] shape via the SAME per-run helper
-// the lazy route uses — so callers that still depend on the full shape keep working. It IS the slow
-// one (one ledger-table spawn per run); treat it as deprecated and prefer /api/runs.
+// /api/ledger — RETIRED (v8 m-heat-2). This full multi-run snapshot spawned ONE ledger-table child
+// process PER RUN on every call (Promise.all(discoverRuns().map(ledgerForRun))) — at 22 runs that was
+// 22 spawns every ~3s from the header poll, the panel's single worst heat source AND the "100 LIVE"
+// counter-inconsistency source. The header now reads the cheap /api/runs list (run-state counts); the
+// dashboard + chat use /api/runs + the lazy /api/ledger/run?key= (one run on expand). Nothing needs the
+// full snapshot anymore. We return 410 Gone (not 404) so any stale client gets a clear signal instead of
+// silently re-summoning the spawn bomb. The per-run helper ledgerForRun stays — /api/ledger/run uses it.
 // ================================================================================================
-async function apiLedger(res) {
-  // Per-run logic lives in ledgerForRun (the same helper /api/ledger/run uses). For a beats-only run
-  // (no worktree, no .ledger/ on disk) it points cwd at the beats dir — NOT process.cwd() — so
-  // ledger-table can't read the SERVER's own .ledger/agents and misattribute them to the ghost.
-  // ledgerForRun is async (spawn-based, non-blocking); run the per-run spawns concurrently.
-  const out = await Promise.all(discoverRuns().map(ledgerForRun));
-  sendJSON(res, 200, out);
+function apiLedger(res) {
+  sendJSON(res, 410, { error: "gone", detail: "/api/ledger (full snapshot) is retired — it spawned a ledger-table per run. Use /api/runs (light list) + /api/ledger/run?key=<key> (one run, lazy)." });
 }
 
 // ================================================================================================
