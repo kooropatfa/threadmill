@@ -726,6 +726,127 @@ function rowsFromAgentFiles(ledgerPath) {
 const RUNS_TTL_MS = 3000;
 let _runsCache = null; // { at:<ms>, list:[…] }
 
+// ================================================================================================
+// m-res-1 — RESOURCE SAMPLER (the anti-heat way). The user wants to SEE resources (CPU/RAM/disk) per
+// run + per agent + the whole machine + how heavy the dashboard ITSELF is — but sampling must not
+// itself become a heat source. So: ONE shared, TTL-cached sample, computed lazily on /api/resources
+// (request-driven, never a background timer — nothing samples when no one asks). Within the TTL the
+// cached snapshot is returned with ZERO work. Machine + panel-self come from Node stdlib for free
+// (os.loadavg / process.cpuUsage / process.memoryUsage — no spawn). Per-process CPU/RSS comes from a
+// SINGLE `ps -axo pid,ppid,rss,%cpu,%mem,command` snapshot per tick (one cheap spawn covering all
+// processes), grouped to a run by matching its worktree path in the process command. Disk is the
+// slowest, so it's sampled on its own longer cadence and cached separately.
+// ================================================================================================
+const RES_TTL_MS = 6000;        // resource snapshot freshness (machine + per-process)
+const RES_DISK_TTL_MS = 60000;  // disk is expensive (tree walk) → much slower cadence
+let _resCache = null;           // { at, snapshot }
+let _resDiskCache = new Map();  // runKey -> { at, bytes }
+let _lastCpu = null;            // process.cpuUsage() baseline for the panel-self CPU% diff
+let _lastCpuAt = 0;
+
+// portable directory size for the sampler (du -s equivalent; never follows symlinks). Distinct from
+// the existing recursive dirSizeBytes() — this is iterative + soft-capped so a giant worktree can't
+// stall the resource sampler (it reports a partial size rather than walking forever).
+function dirSizeCapped(absDir, cap = 200000) {
+  let total = 0, seen = 0;
+  const stack = [absDir];
+  while (stack.length) {
+    const dir = stack.pop();
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
+    for (const e of entries) {
+      if (++seen > cap) return total; // soft cap: stop walking an enormous tree (report partial)
+      const child = path.join(dir, e.name);
+      if (e.isDirectory()) stack.push(child);
+      else if (e.isFile()) { try { total += fs.lstatSync(child).size; } catch { /* vanished */ } }
+    }
+  }
+  return total;
+}
+
+// ONE ps snapshot → array of {pid, ppid, rss_kb, cpu, mem, cmd}. One cheap spawn covering ALL procs.
+function psSnapshot() {
+  try {
+    const r = spawnSync("ps", ["-axo", "pid=,ppid=,rss=,%cpu=,%mem=,command="], { encoding: "utf8", maxBuffer: 8 * 1024 * 1024, timeout: 4000 });
+    if (r.status !== 0 || !r.stdout) return [];
+    return r.stdout.split("\n").map((line) => {
+      const m = line.match(/^\s*(\d+)\s+(\d+)\s+(\d+)\s+([\d.]+)\s+([\d.]+)\s+(.*)$/);
+      if (!m) return null;
+      return { pid: +m[1], ppid: +m[2], rss_kb: +m[3], cpu: +m[4], mem: +m[5], cmd: m[6] };
+    }).filter(Boolean);
+  } catch { return []; }
+}
+
+// Build the resource snapshot (cached by RES_TTL_MS). Machine + panel-self are free stdlib; per-run
+// CPU/RSS is grouped from one ps snapshot by matching the run's worktree path in a process command.
+function sampleResources() {
+  const now = Date.now();
+  if (_resCache && now - _resCache.at <= RES_TTL_MS) return _resCache.snapshot;
+
+  // --- machine (stdlib, free) — loadavg is the honest signal; freemem is misleading on macOS so we
+  // report total/free with a note and lean on loadavg + load% for the real pressure read. ---
+  const cores = os.cpus().length || 1;
+  const [l1, l5, l15] = os.loadavg();
+  const machine = {
+    cores,
+    loadavg: { one: round2(l1), five: round2(l5), fifteen: round2(l15) },
+    load_pct: Math.round((l1 / cores) * 100),       // >100 = overloaded
+    mem_total: os.totalmem(),
+    mem_free: os.freemem(),                          // caveat: macOS counts cache as used; informational
+  };
+
+  // --- panel-self (stdlib, free) — the dashboard's OWN cost, so the user sees how heavy it is. ---
+  const cpuNow = process.cpuUsage();
+  let panelCpuPct = null;
+  if (_lastCpu) {
+    const elapsedUs = (now - _lastCpuAt) * 1000;
+    const usedUs = (cpuNow.user - _lastCpu.user) + (cpuNow.system - _lastCpu.system);
+    if (elapsedUs > 0) panelCpuPct = Math.round((usedUs / elapsedUs) * 100);
+  }
+  _lastCpu = cpuNow; _lastCpuAt = now;
+  const mem = process.memoryUsage();
+  const panel_self = {
+    rss: mem.rss,
+    heap_used: mem.heapUsed,
+    cpu_pct: panelCpuPct,                            // null on the very first sample (no baseline yet)
+    sse_clients: STREAM_HUB.clients.size,
+    watchers: STREAM_HUB.watchers.length,
+    hub_active: !!STREAM_HUB.heartbeat,              // false = backend idle (no client → frontend on-demand)
+    uptime_s: Math.round(process.uptime()),
+  };
+
+  // --- per-run CPU/RSS from ONE ps snapshot, grouped by worktree-path match in the command. ---
+  const procs = psSnapshot();
+  const runs = [];
+  for (const run of discoverRuns()) {
+    const wt = run.worktree;
+    let cpu = 0, rss_kb = 0, proc_count = 0;
+    if (wt) {
+      for (const p of procs) {
+        if (p.cmd && p.cmd.indexOf(wt) !== -1) { cpu += p.cpu; rss_kb += p.rss_kb; proc_count++; }
+      }
+    }
+    // disk on its own slow cadence (cached per run key)
+    let disk = null;
+    const dc = _resDiskCache.get(run.key);
+    if (dc && now - dc.at <= RES_DISK_TTL_MS) disk = dc.bytes;
+    else if (wt) { try { disk = dirSizeCapped(wt); _resDiskCache.set(run.key, { at: now, bytes: disk }); } catch { disk = null; } }
+    runs.push({
+      key: run.key, project: run.project || run.repo, branch: run.branch || null,
+      cpu_pct: round2(cpu), rss: rss_kb * 1024, proc_count, disk_bytes: disk,
+    });
+  }
+
+  const snapshot = { ts: nowISO(), machine, panel_self, runs };
+  _resCache = { at: now, snapshot };
+  return snapshot;
+}
+function round2(n) { return Math.round(n * 100) / 100; }
+
+function apiResources(res) {
+  sendJSON(res, 200, sampleResources());
+}
+
 // Tally a run's agents/*.json statuses into {working, done, dead, total} WITHOUT building full rows
 // or spawning ledger-table. Cheap fs reads only. A run with no .ledger/agents dir → all-zero tally.
 function countAgentStatuses(ledgerPath) {
@@ -1807,6 +1928,7 @@ async function handle(req, res) {
     // ---- API routes ----
     if (p === "/api/stream" && method === "GET") return apiStream(req, res);
     if (p === "/api/runs" && method === "GET") return apiRuns(res);
+    if (p === "/api/resources" && method === "GET") return apiResources(res);
     if (p === "/api/ledger/run" && method === "GET") return apiLedgerRun(res, q);
     if (p === "/api/threads" && method === "GET") return apiThreads(res, q);
     if (p === "/api/thread" && method === "GET") return apiThread(res, q);
