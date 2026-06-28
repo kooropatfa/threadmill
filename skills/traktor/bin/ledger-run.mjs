@@ -101,6 +101,16 @@ const cmdStr = [cmd, ...cmdArgs].join(" ");
 // ---- run: stdin ignored (kills C3), wall-clock bounded (kills C4/C11) ----
 const child = spawn(cmd, cmdArgs, { stdio: ["ignore", "inherit", "inherit"], shell: false });
 
+// m-res-2: seed the running command's pid + this wrapper's own pid into the beacon, so the panel's
+// resource sampler can attribute CPU/RAM precisely (the sampler's worktree-path match is the robust
+// fallback; the pid pins the currently-running command). Cleared on finish. Telemetry only — never fatal.
+try {
+  const b = readBeacon();
+  b.pid = process.pid;          // the ledger-run wrapper (sits inside the agent's process tree)
+  b.last_child_pid = child.pid; // the command currently executing
+  writeBeacon(b);
+} catch { /* telemetry must never break the command */ }
+
 let timedOut = false;
 const timer = setTimeout(() => {
   timedOut = true;
@@ -116,6 +126,7 @@ function finish(code) {
   b.last_exit_code = exitCode;
   b.progress_counter = (b.progress_counter || 0) + 1;
   b.last_heartbeat = nowISO();
+  b.last_child_pid = null;       // m-res-2: command finished — no live child to attribute now
   writeBeacon(b);
   touchHeartbeat();
   appendBeat(b, exitCode);                   // close beat: the REAL exit code, wrapper-stamped
