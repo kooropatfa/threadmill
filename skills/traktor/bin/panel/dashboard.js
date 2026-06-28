@@ -178,12 +178,15 @@
     secCompletedEmpty: "No completed runs.",
     secDeadEmpty: "No dead runs.",
     // the per-run STATE badge on each run header
+    // Variant A: RUN-level words are Active / Done / Stopped (no collision with the agent-level dots,
+    // which are working/done/idle/stale). The internal state keys stay active|completed|dead (server
+    // contract) — only the DISPLAY label changes. "Stopped" reads truer + calmer than "dead" for a run.
     stateActive: "active",
-    stateCompleted: "completed",
-    stateDead: "dead",
-    stateActiveTitle: "active — has a working/blocked agent",
-    stateCompletedTitle: "completed — all agents done or merged",
-    stateDeadTitle: "dead — abandoned (clocks stale) or mixed with nobody working",
+    stateCompleted: "done",
+    stateDead: "stopped",
+    stateActiveTitle: "Active — an agent is working in this run right now.",
+    stateCompletedTitle: "Done — every agent in this run finished (done / merged).",
+    stateDeadTitle: "Stopped — no longer running (crashed, slept, hit a usage limit, or was abandoned). The work is safe in git; resume it any time with /threadmill-resume.",
     // header counter (the dashboard renders its OWN per-run section counts here)
     headerRuns: function (n) { return n + (n === 1 ? " RUN" : " RUNS"); },
 
@@ -213,26 +216,28 @@
       return (c.working || 0) + " working · " + (c.done || 0) + " done · " + (c.dead || 0) + " dead · " + (c.total || 0) + " total";
     },
 
-    // legend
+    // legend — Variant A: two clearly-separated levels, no shared word.
     legendToggle: "Legend",
     legendTitle: "What the cockpit shows",
-    // run-state definitions (the user's explicit ask — they must understand the three sections).
-    legendStatesLead: "Run states:",
+    // RUN level (the three sections): Active / Done / Stopped.
+    legendStatesLead: "A RUN (a whole worktree / branch):",
     legendStateActive: "Active",
-    legendStateActiveDesc: "has a working/blocked agent.",
-    legendStateCompleted: "Completed",
-    legendStateCompletedDesc: "all agents done or merged.",
-    legendStateDead: "Dead",
-    legendStateDeadDesc: "abandoned (clocks stale) or mixed with nobody working.",
-    legendBandLiveTip: "green = live: beating recently, healthy.",
-    legendBandLive: "live",
+    legendStateActiveDesc: "an agent is working right now.",
+    legendStateCompleted: "Done",
+    legendStateCompletedDesc: "every agent finished (done / merged).",
+    legendStateDead: "Stopped",
+    legendStateDeadDesc: "no longer running — crashed, slept, hit a limit, or abandoned. Work is safe in git; resumable.",
+    // AGENT level (a row's dot): working / idle / stale.
+    legendBandsLead: "AN AGENT (a row's dot):",
+    legendBandLiveTip: "green = working: beating recently, healthy.",
+    legendBandLive: "working",
     legendBandLiveDesc: "beating recently — green dot.",
-    legendBandLagTip: "yellow = lagging: slow / late beats, not yet a dead candidate.",
-    legendBandLag: "lagging / slow",
+    legendBandLagTip: "yellow = idle: slow / late beats, not yet stale.",
+    legendBandLag: "idle / slow",
     legendBandLagDesc: "late beats — yellow dot.",
-    legendBandDeadTip: "amber pulse = dead candidate: by design these pulse amber, NOT red.",
-    legendBandDead: "dead candidate",
-    legendBandDeadDesc: "stale — pulses amber, not red, by design.",
+    legendBandDeadTip: "amber pulse = stale: stopped beating; pulses amber, NOT red, by design.",
+    legendBandDead: "stale",
+    legendBandDeadDesc: "stopped beating — pulses amber, not red, by design.",
     legendTermsLead: "Columns:",
     legendStep: "Step",
     legendStepDesc: "the agent's current step in its task.",
@@ -1388,6 +1393,7 @@
           el("span", { class: "lg-state" }, [stateBadge("dead"), el("span", { class: "muted lg-state-desc", text: STR.legendStateDeadDesc })]),
         ]),
         el("div", { class: "lg-bands" }, [
+          el("span", { class: "lg-states-lead faint", text: STR.legendBandsLead }),
           // dot bands — in the ACTUAL rendered .st classes (work=green, wait=yellow, need=amber-pulse).
           legendBand("work", STR.legendBandLive, STR.legendBandLiveDesc, STR.legendBandLiveTip),
           legendBand("wait", STR.legendBandLag, STR.legendBandLagDesc, STR.legendBandLagTip),
