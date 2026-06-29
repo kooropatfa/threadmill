@@ -51,18 +51,18 @@ Two side duties ride every beat, in the same cheap shell step: glance at your lo
 `ledger-protocol.md`), and check `traktor.jsonl` age for the Threadmill-staleness protocol (below).
 
 **Report your context fill (drives the panel's per-Peasant fill chart + the 75%/95% save baton).**
-Every few beats — and **immediately whenever your fill crosses ~75% or ~95%** — report your
-context-window fill so the panel can draw your rising fill curve and warn before you run out:
+Fold the report into your beat: pass **`--report-fill`** on your `ledger-beat.mjs` call every few
+beats — and **immediately whenever your fill crosses ~75% or ~95%**:
 
 ```
-node ~/.claude/skills/traktor/bin/panel-metrics.mjs --report
+node ~/.claude/skills/traktor/bin/ledger-beat.mjs <id> "<step>" --report-fill
 ```
 
-It is **cheap and ~free of model tokens**: it sources the number OFF-model — env
+It is **cheap and ~free of model tokens**: it sources the fill OFF-model — env
 `CONTEXT_TOKENS_USED`/`CONTEXT_WINDOW` (or `CONTEXT_FILL`) the harness may expose → else an honest
-`fill: 0` placeholder marked `estimated` (we do NOT guess from the transcript's file size: it grows
-with the whole session, so it over-states the live window and fires false alarms). Do NOT burn model
-tokens self-estimating; pass `--fill <0..1>` when you hold a real measurement. Reporting only every few beats (not every beat) keeps IO small at scale. When you
+`estimated` placeholder (we do NOT guess from the transcript's file size: it grows with the whole
+session, so it over-states the live window and fires false alarms). Do NOT burn model tokens
+self-estimating. Reporting only every few beats (not every beat) keeps IO small at scale. When you
 cross ~75% (and especially ~95%), the disciplined move is **`/threadmill-scr`** (the `traktor-save`
 skill): save a resume-ready handoff to the safe → `/clear` → resume — so the next start is cheap and
 lossless. The panel surfaces a save baton at those thresholds that delivers exactly that command.
