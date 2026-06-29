@@ -1,6 +1,6 @@
 ---
 name: traktor-parallel-planning
-description: Use to turn a large, unstructured goal into a Ledger-ready plan (the milestone documents the traktor skill's bootstrap consumes) when the PLANNING ITSELF should run as parallel cooperating agents — one Plan/Explore planner per research AREA (auth, payments, data, UI…), each drafting its milestones inside its own slice of the repo. This is the traktor skill's "Regime 2 → Regime 3" path made parallel. Product decisions are recorded async to a durable queue (a recommended option + "to confirm") and never block a planner; the user reviews them in BATCH. Every decision, sketch and milestone is a committed file under .ledger/planning/ from the first moment — survives restart/sleep/crash/branch-switch. Triggers on "/threadmill-parallel-planning", "/traktor-parallel-planning", "/threadmill-pp", "/traktor-pp", "parallel planning", "plan this in parallel", "zaplanuj równolegle", "rozpisz plan", "rozpisz to na milestone'y", "przygotuj plan dla threadmilla", "przygotuj plan dla traktora", "plan the milestones", "decompose this goal", "make this Seif-ready", "make this Ledger-ready", or a large goal handed to the threadmill/traktor skill that classifies as Regime 2 (large + unstructured). Hands off to the traktor skill for execution.
+description: Use to turn a large, unstructured goal into a Ledger-ready plan (the milestone documents the traktor skill's bootstrap consumes) when the PLANNING ITSELF should run as parallel cooperating agents — one Plan/Explore planner per research AREA (auth, payments, data, UI…), each drafting its milestones inside its own slice of the repo. This is the traktor skill's "Regime 2 → Regime 3" path made parallel. Product decisions are recorded async to a durable queue (a recommended option + "to confirm") and never block a planner; the user reviews them in BATCH. Every decision, sketch and milestone is a committed file under <SAFE>/planning/ from the first moment — survives restart/sleep/crash/branch-switch. Triggers on "/threadmill-parallel-planning", "/traktor-parallel-planning", "/threadmill-pp", "/traktor-pp", "parallel planning", "plan this in parallel", "zaplanuj równolegle", "rozpisz plan", "rozpisz to na milestone'y", "przygotuj plan dla threadmilla", "przygotuj plan dla traktora", "plan the milestones", "decompose this goal", "make this Seif-ready", "make this Ledger-ready", or a large goal handed to the threadmill/traktor skill that classifies as Regime 2 (large + unstructured). Hands off to the traktor skill for execution.
 ---
 
 # Traktor parallel planning
@@ -11,7 +11,7 @@ parallel cooperating agents, not just the build. This is the `traktor` skill's *
 documents `bin/bootstrap-agents.mjs` consumes, then hands off to `traktor` for execution. **This
 file is the runbook only;** every mechanic — `.ledger/` writes, git threads, escalations, the
 Phase 0 boot ritual, the milestone contract + sanity gate — lives in the `traktor` skill's
-`references/`. The one thing this skill owns and defines is the `.ledger/planning/` subtree →
+`references/`. The one thing this skill owns and defines is the `<SAFE>/planning/` subtree →
 `references/planning-ledger.md`. Tools are invoked from the skill install path
 (`~/.claude/skills/traktor/bin/ledger-write.mjs`), never assumed to exist in the project repo.
 
@@ -24,15 +24,20 @@ member):
 - **Area planner** (`AGENT_ID=plan-<area>`) — an in-session agent (like a sub-peasant), one per
   area, that explores its slice of the repo and drafts its milestones. Owns its own
   `areas/<area>/` subtree. **Not** a Ledger member: no worktree, no execution boot ritual, no
-  `agents/<id>.json`, no beats. Its durable output is files under `.ledger/planning/`.
+  `agents/<id>.json`, no beats. Its durable output is files under `<SAFE>/planning/`.
 
 ## Hard boundary — read first
 
-- This skill **plans; it does not execute.** It writes ONLY under `.ledger/planning/`. It never
+- This skill **plans; it does not execute.** It writes ONLY under `<SAFE>/planning/`. It never
   creates a worktree, never launches a Peasant, never writes `agents/<id>.json` or `run.json` —
   that is the `traktor` skill's job (Regime 3), invoked at handoff (P7).
+- **Resolve the record dir once.** Before staging anything, determine the dir name: `.safe/` if it
+  exists, else `.ledger/`, else `.agents-hub/`, else (fresh planning) create `.safe/`. Call it
+  `<SAFE>`. All planning files live under `<SAFE>/planning/`. This matches the resolver the bins
+  use (`ledger-write.mjs`/`bootstrap-agents.mjs`). Fallback `.ledger/` is kept for repos that have
+  not yet migrated.
 - **Durability is mandatory.** Every decision, sketch and milestone is a file under
-  `.ledger/planning/`, committed via `ledger-write.mjs --stage` the moment it exists — not `/tmp`,
+  `<SAFE>/planning/`, committed via `ledger-write.mjs --stage` the moment it exists — not `/tmp`,
   not chat memory, not a `waiting_for_human` status. The file is the source of truth; any UI
   (`AskUserQuestion`) is a convenience over it.
 - **Planners never block on the user.** A product decision is recorded with a recommended option
@@ -54,7 +59,7 @@ P3b Agent↔agent threads   → interface questions via --send/--reply, never --
 P4  Async decisions       → decisions/*.md + artifacts/ + milestone drafts, each --stage'd at once
 P5  Batch review          → AskUserQuestion + preview; click → patch status:confirmed back to file
 P6  Synthesis             → final milestones/<id>-<slug>.md; 7-point sanity gate; bootstrap-parser lint
-P7  Handoff to /traktor   → bootstrap-agents.mjs .ledger/planning/milestones, then load traktor (Regime 3)
+P7  Handoff to /traktor   → bootstrap-agents.mjs <SAFE>/planning/milestones, then load traktor (Regime 3)
 ```
 
 ## The runbook
@@ -68,7 +73,7 @@ FIRST so you read committed state, not a stale feature branch. Identities: the o
 `AGENT_ID=planner`, each planner `AGENT_ID=plan-<area>` — these are **planning-tier** identities,
 not `agents/` members.
 
-**Resume check.** If `.ledger/planning/index.md` already exists on the default branch, this is a
+**Resume check.** If `<SAFE>/planning/index.md` already exists on the default branch, this is a
 **planning resume — do NOT re-plan.** Jump to the resume logic (below): read `index.md` →
 `decisions/*.md` → each area's drafts, then continue where it stopped.
 
@@ -78,7 +83,7 @@ A light inline Q&A (no `superpowers:brainstorming` — the family doesn't use it
 goal, hard constraints, explicit non-goals, a seed area decomposition, and confirm the async-batch
 mode (planners proceed under a recommended option; the user reviews later). This is the **one**
 upfront confirmation; everything after is autonomous. Write the distilled intent durably to
-`.ledger/planning/index.md` via `ledger-write.mjs --stage` **before launching anyone** — the
+`<SAFE>/planning/index.md` via `ledger-write.mjs --stage` **before launching anyone** — the
 analog of the Traktor's wave-0 handoff. `index.md` is STATUS-first (schema in
 `references/planning-ledger.md`).
 
@@ -89,7 +94,7 @@ typical). Areas are the unit of parallelism for *planning*; milestones are an *o
 input. For each area record, in `index.md`: a one-line charter + an `owns` hint (the directory or
 glob the planner should explore) → its **primary owns prefix**. Tell the planner to flag any glob
 *outside* its prefix as a cross-area thread (so collisions surface early, not at synthesis). Write
-each planner's brief to `.ledger/planning/areas/<area>/brief.md` (orchestrator is sole writer; it
+each planner's brief to `<SAFE>/planning/areas/<area>/brief.md` (orchestrator is sole writer; it
 is durable input, re-dispatchable verbatim on resume). This is **not** the milestone DAG — one
 area may yield several milestones, and cross-area milestones are reconciled in synthesis (P6).
 
@@ -99,7 +104,7 @@ Fan out with **`superpowers:subagent-driven-development`** (the family's fan-out
 dispatch an `Explore` agent (repo reconnaissance) feeding a `Plan` agent (drafts milestones) — or
 a single `Plan` agent that explores-then-drafts for a small area. These are **in-session** planner
 agents: no worktree, no execution boot ritual, not `agents/` members; their durable output is
-files under `.ledger/planning/`.
+files under `<SAFE>/planning/`.
 
 Each planner gets a **brief** (template below) carrying: its charter + owns prefix; the distilled
 intent + locked constraints from `index.md`; the **output contract** (milestone drafts under
@@ -115,7 +120,7 @@ out_of_scope, optional expected_coordination) + the "Planners must NOT" rules; t
 
 ```
 You are the area planner `plan-<area>` in a parallel planning run. You are NOT a Ledger member —
-no worktree, no agents/<id>.json, no beats. Your durable output is FILES under .ledger/planning/.
+no worktree, no agents/<id>.json, no beats. Your durable output is FILES under <SAFE>/planning/.
 
 AREA CHARTER: <one line>
 PRIMARY OWNS PREFIX: <glob, e.g. app/auth/**>  — explore here first; flag any glob OUTSIDE this
@@ -129,19 +134,20 @@ YOUR JOB:
    non-empty line under it — the bootstrap parser reads that line), owns globs disjoint WITHIN your
    area, depends_on (DAG), one-sentence testable done_when, ≥3 out_of_scope bullets, optional
    expected_coordination. Write each to:
-     .ledger/planning/areas/<area>/milestones/<id>-<slug>.md
+     <SAFE>/planning/areas/<area>/milestones/<id>-<slug>.md
 3. For EVERY product decision (a choice that changes behavior / picks between incompatible
    approaches / needs the human): do NOT block, do NOT ping. Write ONE decision file (schema:
    references/planning-ledger.md), pick a `recommended` option, set status: to-confirm, and KEEP
    PLANNING under that recommendation. The user reviews in batch later.
 4. Sketches/mockups/diagrams a decision needs for review go to:
-     .ledger/planning/areas/<area>/artifacts/<slug>.md  (referenced by the decision's `artifact:`)
+     <SAFE>/planning/areas/<area>/artifacts/<slug>.md  (referenced by the decision's `artifact:`)
 5. Interface questions to a peer area → a git thread (P3b), NEVER --block.
 
 DURABILITY (do this for EVERY file the moment it exists — write it locally, then):
+  SAFE=$(test -d .safe && echo .safe || (test -d .ledger && echo .ledger || echo .safe))
   AGENT_ID=plan-<area> node ~/.claude/skills/traktor/bin/ledger-write.mjs \
-    --stage ".ledger/planning/<path>" \
-    --edit-cmd 'mkdir -p .ledger/planning/<dir> && cp "$CALLER_CWD/<localfile>" .ledger/planning/<path>' \
+    --stage "$SAFE/planning/<path>" \
+    --edit-cmd "mkdir -p $SAFE/planning/<dir> && cp \"\$CALLER_CWD/<localfile>\" $SAFE/planning/<path>" \
     --message "planning(plan-<area>): <what>"
 
 ALLOWED ledger-write modes: --stage, --send, --reply, --inbox. NOTHING else.
@@ -174,9 +180,10 @@ writer = the raising planner → no shared `decisions.md`, no write contention).
 `$CALLER_CWD` pointing back to the planner's cwd):
 
 ```sh
+SAFE=$(test -d .safe && echo .safe || (test -d .ledger && echo .ledger || echo .safe))
 AGENT_ID=plan-auth node ~/.claude/skills/traktor/bin/ledger-write.mjs \
-  --stage ".ledger/planning/decisions/0007-auth-session-store.md" \
-  --edit-cmd 'mkdir -p .ledger/planning/decisions && cp "$CALLER_CWD/dec-0007.md" .ledger/planning/decisions/0007-auth-session-store.md' \
+  --stage "$SAFE/planning/decisions/0007-auth-session-store.md" \
+  --edit-cmd "mkdir -p $SAFE/planning/decisions && cp \"\$CALLER_CWD/dec-0007.md\" $SAFE/planning/decisions/0007-auth-session-store.md" \
   --message "planning(plan-auth): decision 0007 — session store (recommend: Redis; to confirm)"
 ```
 
@@ -207,7 +214,7 @@ milestones a decision invalidated. Run the **7-point sanity gate** from the `tra
 planners" section — **cite it, do not restate it.** Then **lint against the real
 `bootstrap-agents.mjs` parser**: flat YAML frontmatter only (scalars, `- ` lists, inline `[...]`);
 scope = the first non-empty line under `## Scope`. Write the final, gate-passing documents to
-`.ledger/planning/milestones/<id>-<slug>.md`. **This directory holds ONLY the final milestones** —
+`<SAFE>/planning/milestones/<id>-<slug>.md`. **This directory holds ONLY the final milestones** —
 `bootstrap-agents.mjs` parses the whole directory, so the area drafts under
 `areas/*/milestones/` must stay out of it.
 
@@ -218,7 +225,8 @@ Announce "plan is Ledger-ready," print the bootstrap command, and load the `trak
 handoff, and launches Peasants by wave):
 
 ```sh
-node ~/.claude/skills/traktor/bin/bootstrap-agents.mjs .ledger/planning/milestones
+SAFE=$(test -d .safe && echo .safe || echo .ledger)
+node ~/.claude/skills/traktor/bin/bootstrap-agents.mjs "$SAFE/planning/milestones"
 ```
 
 This skill stops here. It creates no worktree, launches no Peasant, writes no `agents/<id>.json`
@@ -226,7 +234,7 @@ or `run.json`.
 
 ## Resume (planning, not execution)
 
-A fresh session that finds `.ledger/planning/index.md` is a **planning resume** — read the Ledger,
+A fresh session that finds `<SAFE>/planning/index.md` is a **planning resume** — read the Ledger,
 never a dead session's memory; resume, never re-plan. Read in order: `index.md` (STATUS, area
 states, next step) → every `decisions/*.md` (raised / to-confirm / confirmed) → each area's
 `milestones/` drafts and `artifacts/`. From that committed state, reconstruct which areas are
@@ -237,7 +245,7 @@ decisions in batch review, or proceed to synthesis. The boot ritual's `git fetch
 the latest committed state; branch-switch/sleep/crash lose nothing.
 
 **Distinction:** `/traktor-resume` resumes *execution* (it keys off `agents/*.json` + `run.json`);
-re-invoking this skill resumes *planning* (it keys off `.ledger/planning/index.md`). They don't
+re-invoking this skill resumes *planning* (it keys off `<SAFE>/planning/index.md`). They don't
 collide — one revives Peasants, the other revives planners.
 
 ## What this skill does NOT do
@@ -247,7 +255,7 @@ collide — one revives Peasants, the other revives planners.
 - **Does not block on the user** — a planner never sits in `waiting_for_human` as its primary
   record of a decision; the file is the record.
 - **Does not keep decisions in chat or `/tmp`** — every decision, sketch and milestone is a
-  committed file under `.ledger/planning/`. `AskUserQuestion` is a convenience over the files.
+  committed file under `<SAFE>/planning/`. `AskUserQuestion` is a convenience over the files.
 - **Does not redefine the milestone contract or the sanity gate** — it cites the `traktor` "For
   planners" section. One source of truth.
 - **Does not reimplement** the Ledger write path, git threads, escalations, or the boot ritual —
