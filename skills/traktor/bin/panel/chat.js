@@ -56,12 +56,13 @@
   // English UI strings (work + UI are always English).
   var STR = {
     sidebarTitle: "Runs & agents",
-    sidebarEmpty: "No runs discovered yet — start a Traktor run and its agents appear here to talk to.",
+    sidebarEmpty: "No runs discovered yet — start a Threadmill run and its agents appear here to talk to.",
     convEmptyTitle: "Pick someone to talk to",
-    convEmpty: "Choose a run's agent, its Traktor, or broadcast on the left — your conversation streams here.",
+    convEmpty: "Choose a run's agent, its Threadmill, or broadcast on the left — your conversation streams here.",
     composerPlaceholder: "Message… (Enter to send)",
     send: "Send",
-    traktorTarget: "Traktor",
+    traktorTarget: "Threadmill",
+    peasantKind: "Peasant",
     broadcastTarget: "broadcast",
     threadEmpty: "No messages yet — say something to start the conversation.",
     sending: "Sending…",
@@ -82,6 +83,25 @@
   // run.key+to so it works unchanged for a future origin:"remote" run.
   var hasNew = Object.create(null);            // "<runKey>\x1f<to>" -> true (a live update arrived unseen)
   function tgKey(runKey, to) { return runKey + "\x1f" + to; }
+
+  // Sidebar PROJECT grouping (mirrors dashboard.js's per-run collapse idiom). Runs share a `project`
+  // (the /api/runs project field), so ~9 hooper-api runs fold into ONE expandable "hooper-api" group
+  // instead of piling up flat. State is module-scoped so it SURVIVES every SSE-driven re-render:
+  //  - `collapsedProjects` holds the project keys whose group is collapsed (its runs hidden).
+  //  - `collapseSeeded` tracks projects we've already applied the DEFAULT to, so a later manual
+  //    toggle is never overwritten by a re-seed. DEFAULT: a group with any still-alive run (active or
+  //    completed) starts EXPANDED; a fully-dead group starts COLLAPSED.
+  var collapsedProjects = Object.create(null); // projectKey -> true when the group is collapsed
+  var collapseSeeded = Object.create(null);    // projectKey -> true once the default was applied
+  // Apply the collapse DEFAULT once per project, keyed on whether the group has any non-dead run;
+  // after the one-time seed the operator's manual toggle owns the state. `anyAlive` omitted → READ.
+  function projectCollapsed(projectKey, anyAlive) {
+    if (anyAlive != null && !collapseSeeded[projectKey]) {
+      collapseSeeded[projectKey] = true;
+      if (!anyAlive) collapsedProjects[projectKey] = true; // fully-dead group defaults collapsed
+    }
+    return !!collapsedProjects[projectKey];
+  }
   var LS_KEY = "traktor-chat-viewed";
   function loadViewed() {
     try { return JSON.parse(window.localStorage.getItem(LS_KEY) || "{}") || {}; } catch { return {}; }
@@ -203,7 +223,17 @@
   function targetLabel(to, kind) {
     if (kind === "traktor") return STR.traktorTarget;
     if (kind === "broadcast") return STR.broadcastTarget;
-    return to; // peasant id, or sub-peasant id (indented by CSS)
+    // A worker entry reads as a "Peasant", keeping its addressable id so it's still identifiable.
+    // (sub-peasant rows are indented by CSS; the parent prefix lives in the conversation head.)
+    return STR.peasantKind + " · " + to;
+  }
+  // Bubble-header label: the orchestrator reads "Threadmill" (never the internal "traktor" id);
+  // a worker line reads as a Peasant; the human is "you". Keeps user-visible copy free of "Traktor".
+  function fromLabel(from) {
+    if (from === "user") return STR.you;
+    if (from === "traktor") return STR.traktorTarget;
+    if (from === "broadcast") return STR.broadcastTarget;
+    return STR.peasantKind + " · " + from;
   }
   function targetIcon(kind) {
     if (kind === "traktor") return "🚜";
@@ -213,48 +243,99 @@
   }
 
   // ---------------------------------------------------------------------------------------------
-  // Sidebar — runs grouped, each expandable to its targets. Clicking a target selects it.
+  // Sidebar — runs grouped by PROJECT (collapsible), each run expandable to its targets. Clicking a
+  // target selects it. Dead-only groups collapse by default; the collapse state survives SSE rebuilds.
   // ---------------------------------------------------------------------------------------------
+  // Group the flat /api/runs list by project, preserving first-seen order both for groups and the runs
+  // within each. project key falls back to repo/key so a project-less run still gets its own group.
+  function groupRunsByProject(runs) {
+    var byKey = Object.create(null), order = [];
+    runs.forEach(function (g) {
+      var runKey = g.key || g.repo;
+      var projectKey = g.project || g.repo || runKey;
+      if (!byKey[projectKey]) { byKey[projectKey] = { key: projectKey, label: projectKey, runs: [] }; order.push(projectKey); }
+      byKey[projectKey].runs.push(g);
+    });
+    return order.map(function (k) { return byKey[k]; });
+  }
+
   function buildSidebar() {
     clear(sideListEl);
     if (!lastRuns.length) {
       sideListEl.appendChild(el("div", { class: "chat-side-empty", text: STR.sidebarEmpty }));
       return;
     }
-    lastRuns.forEach(function (g) {
-      var runKey = g.key || g.repo;
-      var runEl = el("div", { class: "chat-run", dataset: { state: g.state || "dead" } }, [
-        el("div", { class: "chat-run-h" }, [
-          el("span", { class: "chat-run-state" }),
-          el("span", { text: g.project || g.repo || runKey }),
-        ]),
+    groupRunsByProject(lastRuns).forEach(function (grp) {
+      var anyAlive = grp.runs.some(function (g) { return g.state !== "dead"; });
+      var collapsed = projectCollapsed(grp.key, anyAlive);
+      var groupState = anyAlive ? "active" : "dead";
+
+      var runsWrap = el("div", { class: "chat-project-runs" });
+      var caret = el("span", { class: "chat-project-caret", "aria-hidden": "true", text: collapsed ? "▸" : "▾" });
+      var header = el("div", {
+        class: "chat-project-h",
+        role: "button", tabindex: "0",
+        "aria-expanded": collapsed ? "false" : "true",
+        title: (collapsed ? "expand" : "collapse") + " project " + grp.label,
+        onclick: function () { toggleProject(grp.key); },
+        onkeydown: function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleProject(grp.key); } },
+      }, [
+        caret,
+        el("span", { class: "chat-project-state" }),
+        el("span", { class: "chat-project-name", text: grp.label }),
+        el("span", { class: "chat-project-count", text: String(grp.runs.length) }),
       ]);
-      var targetsWrap = el("div", { class: "chat-run-targets" });
-      runEl.appendChild(targetsWrap);
-      loadRunTargets(runKey).then(function (targets) {
-        clear(targetsWrap);
-        targets.forEach(function (tg) {
-          var to = tg.to, kind = tg.kind;
-          var on = selected && selected.runKey === runKey && selected.to === to;
-          var unseen = !!hasNew[tgKey(runKey, to)];
-          var cls = "chat-target chat-kind-" + kind + (on ? " on" : "") +
-            (kind === "broadcast" ? " is-broadcast" : kind === "traktor" ? " is-traktor" : "") +
-            (kind === "sub" ? " is-sub" : "");
-          var t = el("div", {
-            class: cls,
-            dataset: { run: runKey, to: to },
-            // m-tree-2: a sub-peasant carries its parent so messaging can route to the parent's inbox tagged with the sub id.
-            onclick: function () { selectTarget(runKey, g.project || g.repo || runKey, to, kind, tg.parent); },
-          }, [
-            el("span", { class: "chat-target-ic", text: targetIcon(kind) }),
-            el("span", { class: "chat-target-name", text: targetLabel(to, kind) }),
-            unseen ? el("span", { class: "chat-target-new", title: "new message" }) : null,
-          ]);
-          targetsWrap.appendChild(t);
-        });
-      });
-      sideListEl.appendChild(runEl);
+
+      var groupEl = el("div", { class: "chat-project", dataset: { state: groupState, project: grp.key } }, [header, runsWrap]);
+      // Render the group's runs only when expanded (lazy — collapsed dead groups don't fetch targets).
+      if (!collapsed) grp.runs.forEach(function (g) { runsWrap.appendChild(buildRunBlock(g)); });
+      sideListEl.appendChild(groupEl);
     });
+  }
+
+  // Toggle a project group open/closed and re-render the sidebar. The module-scoped collapsedProjects
+  // map carries the new state through the rebuild (and through any later SSE-driven buildSidebar).
+  function toggleProject(projectKey) {
+    collapsedProjects[projectKey] = !collapsedProjects[projectKey];
+    buildSidebar();
+  }
+
+  // One run block: the run header (state dot + run label) + its lazily-loaded target tree (the parent
+  // Threadmill, each peasant, its sub-peasants, and broadcast). Unchanged per-run behaviour, now nested
+  // under its project group.
+  function buildRunBlock(g) {
+    var runKey = g.key || g.repo;
+    var runEl = el("div", { class: "chat-run", dataset: { state: g.state || "dead" } }, [
+      el("div", { class: "chat-run-h" }, [
+        el("span", { class: "chat-run-state" }),
+        el("span", { text: g.project || g.repo || runKey }),
+      ]),
+    ]);
+    var targetsWrap = el("div", { class: "chat-run-targets" });
+    runEl.appendChild(targetsWrap);
+    loadRunTargets(runKey).then(function (targets) {
+      clear(targetsWrap);
+      targets.forEach(function (tg) {
+        var to = tg.to, kind = tg.kind;
+        var on = selected && selected.runKey === runKey && selected.to === to;
+        var unseen = !!hasNew[tgKey(runKey, to)];
+        var cls = "chat-target chat-kind-" + kind + (on ? " on" : "") +
+          (kind === "broadcast" ? " is-broadcast" : kind === "traktor" ? " is-traktor" : "") +
+          (kind === "sub" ? " is-sub" : "");
+        var t = el("div", {
+          class: cls,
+          dataset: { run: runKey, to: to },
+          // m-tree-2: a sub-peasant carries its parent so messaging can route to the parent's inbox tagged with the sub id.
+          onclick: function () { selectTarget(runKey, g.project || g.repo || runKey, to, kind, tg.parent); },
+        }, [
+          el("span", { class: "chat-target-ic", text: targetIcon(kind) }),
+          el("span", { class: "chat-target-name", text: targetLabel(to, kind) }),
+          unseen ? el("span", { class: "chat-target-new", title: "new message" }) : null,
+        ]);
+        targetsWrap.appendChild(t);
+      });
+    });
+    return runEl;
   }
 
   function markSelectedTarget() {
@@ -321,7 +402,7 @@
   }
   function buildBubble(m) {
     return el("div", { class: "chat-bubble " + bubbleClass(m.from) }, [
-      el("div", { class: "chat-bubble-h", text: m.from === "user" ? STR.you : m.from }),
+      el("div", { class: "chat-bubble-h", text: fromLabel(m.from) }),
       el("div", { text: m.message || "" }),
     ]);
   }
