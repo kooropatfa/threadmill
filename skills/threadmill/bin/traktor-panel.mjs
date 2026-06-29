@@ -1799,17 +1799,73 @@ function readMdDir(dir) {
   out.sort((a, b) => a.name.localeCompare(b.name));
   return out;
 }
-function conferVerdictFromLedger(ledgerPath) {
-  const cdir = path.join(ledgerPath, "confer");
-  for (const f of safeReadDir(cdir)) {
-    if (!f.endsWith(".md")) continue;
-    let text = "";
-    try { text = fs.readFileSync(path.join(cdir, f), "utf8"); } catch { continue; }
-    const status = (text.match(/^status:\s*(\S+)/m) || [])[1] || null;
-    const conferId = (text.match(/^confer_id:\s*(\S+)/m) || [])[1] || f.replace(/\.md$/, "");
-    return { verdict: status, confer_id: conferId };
+// Resolve THIS plan's own confer verdict — scoped to the run, never an arbitrary first .md.
+//
+// Confers physically live in TWO places: a confer's live back-and-forth sits in the off-git beat
+// tier (<beats_dir>/confer/<id>.md|.jsonl), and only the staged verdict copy lands in the durable
+// <ledger_path>/confer/<id>.md. The old code returned the FIRST .md in <ledger_path>/confer/ with
+// no scoping at all — so a plan could surface (and the client's single-item auto-select then opened)
+// a confer that belongs to a COMPLETELY DIFFERENT run/project. The fix: only ever consider confers
+// that belong to THIS run, and among those pick deterministically (newest by mtime).
+//
+// Belonging is decided by the confer .md frontmatter `repo_root:` — it names the repo the confer was
+// opened in. We accept a confer iff its repo_root resolves to this run's worktree (or the parent of
+// its ledger_path). We scan both the durable ledger confer dir and the run's own beats confer dir;
+// confers from OTHER runs' dirs are never reachable here because we only read this run's two dirs AND
+// re-check repo_root. Returns {verdict?, confer_id?} for the chosen confer, or {} when this run has
+// none — which is the correct answer (no spurious cross-project link).
+// Canonicalize a path for comparison: realpath (follows symlinks like macOS /tmp→/private/tmp, so
+// a confer's repo_root recorded as the canonical path still matches a run worktree kept as the
+// symlinked path) and fall back to a plain resolve when the path doesn't exist on disk.
+function canonPath(p) {
+  if (!p) return null;
+  try { return fs.realpathSync(p); } catch { /* not on disk */ }
+  try { return path.resolve(p); } catch { return null; }
+}
+function conferVerdictForRun(run) {
+  if (!run) return {};
+  const ownRoots = new Set();
+  for (const p of [run.worktree, run.ledger_path && path.dirname(run.ledger_path)]) {
+    const c = canonPath(p);
+    if (c) ownRoots.add(c);
   }
-  return {};
+  const dirs = [];
+  if (run.ledger_path) dirs.push(path.join(run.ledger_path, "confer"));
+  if (run.beats_dir) dirs.push(path.join(run.beats_dir, "confer"));
+
+  const seen = new Set(); // de-dupe the same confer id staged into both tiers
+  const candidates = [];
+  for (const cdir of dirs) {
+    for (const f of safeReadDir(cdir)) {
+      if (!f.endsWith(".md")) continue;
+      const full = path.join(cdir, f);
+      let text = "";
+      try { text = fs.readFileSync(full, "utf8"); } catch { continue; }
+      const status = (text.match(/^status:\s*(\S+)/m) || [])[1] || null;
+      const conferId = (text.match(/^confer_id:\s*(\S+)/m) || [])[1] || f.replace(/\.md$/, "");
+      const repoRoot = (text.match(/^repo_root:\s*(\S+)/m) || [])[1] || null;
+      // Scope to THIS run: if the confer names a repo_root, it must resolve to one of the run's own
+      // roots. A confer with NO repo_root is only trusted when it lives in the run's OWN ledger dir
+      // (the durable, run-local tier) — never when found loose in a shared beats dir.
+      let belongs = false;
+      if (repoRoot) {
+        const c = canonPath(repoRoot);
+        belongs = c != null && ownRoots.has(c);
+      } else {
+        belongs = run.ledger_path != null && cdir.startsWith(path.join(run.ledger_path, "confer"));
+      }
+      if (!belongs) continue;
+      if (seen.has(conferId)) continue;
+      seen.add(conferId);
+      let mtime = 0;
+      try { mtime = fs.statSync(full).mtimeMs; } catch { /* keep 0 */ }
+      candidates.push({ verdict: status, confer_id: conferId, mtime });
+    }
+  }
+  if (!candidates.length) return {};
+  candidates.sort((a, b) => b.mtime - a.mtime); // deterministic: newest first
+  const pick = candidates[0];
+  return { verdict: pick.verdict, confer_id: pick.confer_id };
 }
 function apiPlan(res, query) {
   const run = pickRun(query.get("repo"));
@@ -1819,7 +1875,7 @@ function apiPlan(res, query) {
     const planning = path.join(run.ledger_path, "planning");
     result.milestones = readMdDir(path.join(planning, "milestones"));
     result.decisions = readMdDir(path.join(planning, "decisions"));
-    result.confer = conferVerdictFromLedger(run.ledger_path);
+    result.confer = conferVerdictForRun(run);
   }
   sendJSON(res, 200, result);
 }

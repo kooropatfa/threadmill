@@ -856,7 +856,19 @@
 
     var link = el("button", {
       class: "btn cm-confer-link", title: "Open the discussion in the Confer tab",
-      onclick: function () { if (window.panel && window.panel.showTab) window.panel.showTab("confer"); },
+      onclick: function () {
+        if (!(window.panel && window.panel.showTab)) return;
+        // Switch to the confer tab first (this also normalizes the hash to "#confer" via
+        // showTab's replaceState), THEN — if we know which confer THIS plan belongs to — set the
+        // deep-link hash the confer tab honors (#confer:<id>). Setting location.hash fires a
+        // 'hashchange' that confer.js consumes to select that exact confer, instead of letting it
+        // fall through to auto-picking the first/only confer in the GLOBAL list (the old mismatch
+        // bug: a plan opened an unrelated project's confer). With no id we just open the tab.
+        window.panel.showTab("confer");
+        if (conferId) {
+          try { location.hash = "confer:" + encodeURIComponent(conferId); } catch (e) { /* file:// — ignore */ }
+        }
+      },
     }, [
       el("span", { text: "See discussion" }),
       el("span", { class: "cm-confer-arrow", "aria-hidden": "true", text: "→" }),
