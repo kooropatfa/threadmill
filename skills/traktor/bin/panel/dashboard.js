@@ -126,8 +126,8 @@
     sparkNow: "now ",
 
     // compact baton / banner / acks
-    batonForceCompact: "⚠ force compact",
-    batonTitle: function (id) { return "send a compact signal to " + id; },
+    batonForceCompact: "🔒 save to safe",
+    batonTitle: function (id) { return "Deliver /threadmill-scr to " + id + ": save a resume-ready handoff to the Seif → /clear → resume (lossless). Use it as context fills."; },
     signalSending: "sending…",
     signalSent: "signal sent ✓",
     signalError: "error — try again",
@@ -821,13 +821,15 @@
       ctxKids.push(buildContextMeter(runKey, row.id, fill));
       // Kick a (cached/throttled) fetch of this agent's series; it repaints the seam in place on land.
       ensureSeries(runKey, row.id);
-      // 75% (and < 95%) → the blinking non-red baton beside the agent.
-      if (fill >= BATON_AT && fill < BANNER_AT) {
+      // m-ctx-baton: the SAVE-TO-SAFE baton beside the fill chart — yellow at ≥75%, red alarm at ≥95%.
+      // Clicking delivers /threadmill-scr to the agent (save→/clear→resume), one path, the command.
+      if (fill >= BATON_AT) {
+        var batonCrit = fill >= BANNER_AT;
         var baton = el("button", {
-          class: "baton", type: "button", title: STR.batonTitle(row.id),
+          class: "baton" + (batonCrit ? " baton-crit" : ""), type: "button", title: STR.batonTitle(row.id),
           dataset: { compact: ackKey(runKey, row.id) },
         }, [STR.batonForceCompact]);
-        // stopPropagation so clicking the baton fires the compact signal WITHOUT opening the drawer.
+        // stopPropagation so clicking the baton delivers the command WITHOUT opening the drawer.
         baton.addEventListener("click", function (e) { e.stopPropagation(); sendCompact(row.id, runKey, baton); });
         ctxKids.push(baton);
       }
@@ -2222,6 +2224,9 @@
       ".dash .ctx-pct{position:absolute;right:9px;top:50%;transform:translateY(-50%);font-size:10px;font-weight:600;" +
         "color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.85);font-variant-numeric:tabular-nums}" +
       ".dash .c-ctx .baton{margin-top:9px;padding:7px 13px;font-size:12px}" +
+      // m-ctx-baton: ≥95% → red alarm variant (the base .baton is yellow/non-red from styles.css).
+      ".dash .baton.baton-crit{color:var(--bad);border-color:rgba(240,109,109,.55);" +
+        "background:rgba(240,109,109,.14);box-shadow:0 0 14px -2px var(--glow-bad)}" +
       ".dash .ctx-none{font-size:11px;font-family:var(--font-mono)}" +
       ".dash .baton.sent{animation:none!important;filter:none;opacity:.85;cursor:default;" +
         "background:rgba(90,209,154,.16);border-color:rgba(90,209,154,.5);color:var(--ok)}" +

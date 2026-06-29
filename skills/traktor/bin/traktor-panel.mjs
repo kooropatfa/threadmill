@@ -1592,12 +1592,15 @@ async function apiMessagesSend(req, res) {
 }
 
 // ================================================================================================
-// /api/compact — send an agent a compact-when-ready signal (wraps ledger-write.mjs --send <id>
-// --topic compact). Body {id, repo?}.
+// /api/compact — DELIVER the /threadmill-scr command to an agent (wraps ledger-write.mjs --send <id>
+// --topic compact). Body {id, repo?}. m-ctx-baton: this is no longer a soft "compact-when-ready"
+// nudge an agent can read loosely — it delivers the exact command, the one path, so the agent runs
+// the save→/clear→resume contract (the traktor-save skill) at its next clean step boundary.
 // ================================================================================================
 const COMPACT_MESSAGE =
-  "compact-when-ready: dump to Ledger + handoff + compact at the next clean step boundary, " +
-  "then tell the user the continuation command";
+  "Your context is filling up. At your next clean step boundary, run /threadmill-scr — it saves a " +
+  "resume-ready handoff to the Seif (exactly what /threadmill-resume reads), then /clear, then " +
+  "resumes from next_step. Do it the way Threadmill prescribes so the next start is cheap and lossless.";
 async function apiCompact(req, res) {
   const body = parseJSONBody(await readBody(req));
   if (!body) return sendJSON(res, 400, { error: "invalid JSON body" });
