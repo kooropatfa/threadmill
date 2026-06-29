@@ -830,6 +830,52 @@ await check("S61 ledger-beat --report-fill: appends <id>.metrics.jsonl with cont
   eq(tail.context_fill, 0.42, "context_fill sourced off CONTEXT_FILL env");
 });
 
+// S62 — traktor-panel run-state: status:"working" alone is NOT "active" — a run is active ONLY if a
+// working-ish agent still has a FRESH beat (mtime within DEFAULT_STALE_MS). Drives computeRunsList()
+// hermetically via the panel's --print-runs surface (no HTTP server), pinned at a scratch repo +
+// beats dir. Three states: stale beat → dead, fresh beat → active, missing beat file → dead.
+await check("S62 panel: stale status:'working' (old beat) is DEAD, not active; fresh beat is active", () => {
+  // scratch repo with one status:"working" agent (id m1) + a dedicated, isolated beats dir
+  const pr = path.join(tmp, "panel-run");
+  fs.mkdirSync(path.join(pr, ".ledger", "agents"), { recursive: true });
+  mustGit(["init", "-q", pr], tmp);
+  configRepo(pr);
+  writeJSON(path.join(pr, ".ledger", "agents", "m1-alpha.json"),
+    { id: "m1", name: "m1-alpha", status: "working", beacon: {} });
+  mustGit(["add", "-A"], pr);
+  mustGit(["commit", "-q", "-m", "panel-run seed"], pr);
+  const pbeats = path.join(tmp, "panel-beats");
+  fs.mkdirSync(pbeats, { recursive: true });
+  const printRuns = (beatsDir) => {
+    const r = run("traktor-panel.mjs", ["--print-runs"], { cwd: pr, agent: "", env: { LEDGER_BEATS_DIR: beatsDir } });
+    eq(r.code, 0, "--print-runs exits 0: " + r.err);
+    return JSON.parse(r.out);
+  };
+  const beatFile = path.join(pbeats, "m1.jsonl");
+
+  // 1) STALE beat: a status:"working" agent whose newest beat is 45m old → run must NOT be active.
+  fs.writeFileSync(beatFile, JSON.stringify({ ts: isoAgo(45 * 60), id: "m1", step: "left running" }) + "\n");
+  const old = new Date(Date.now() - 45 * 60000);
+  fs.utimesSync(beatFile, old, old);
+  let runsOut = printRuns(pbeats);
+  ok(runsOut.length === 1, "exactly one run discovered");
+  ok(runsOut[0].state !== "active", "stale status:'working' must NOT be active (got " + runsOut[0].state + ")");
+  eq(runsOut[0].state, "dead", "stale 'working' classifies dead");
+  eq(runsOut[0].counts.working, 0, "stale agent does not count as working");
+
+  // 2) FRESH beat: same agent, beat now → the run IS active (the working tally is restored).
+  fs.writeFileSync(beatFile, JSON.stringify({ ts: nowISO(), id: "m1", step: "alive" }) + "\n");
+  runsOut = printRuns(pbeats);
+  eq(runsOut[0].state, "active", "fresh beat → active");
+  eq(runsOut[0].counts.working, 1, "fresh agent counts as working");
+
+  // 3) NO beat file at all (e.g. a /tmp wipe after reboot) → no fresh beat → NOT active.
+  const empty = path.join(tmp, "panel-beats-empty");
+  fs.mkdirSync(empty, { recursive: true });
+  runsOut = printRuns(empty);
+  ok(runsOut[0].state !== "active", "no beat file → not active (got " + runsOut[0].state + ")");
+});
+
 // S30 — ledger-table: all columns render, attention surfaces, --dead lists exactly the killed peasant
 await check("S30 ledger-table: columns + attn + --dead exactly the dead peasant", () => {
   // fixture: m1 alive (fresh beat from S29, fresh heartbeat, real worktree + uncommitted diff);

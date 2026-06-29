@@ -954,6 +954,20 @@ function apiResources(res) {
   sendJSON(res, 200, sampleResources());
 }
 
+// An agent's status:"working" only means it's ALIVE if it is still beating. A run whose agents are
+// stamped "working" in `.ledger/agents/<id>.json` but whose beats are a week old is dead, not active —
+// the status field never expires on its own. Freshness signal: the mtime of the agent's beat file
+// `<beats_dir>/<id>.jsonl` (the same coldness clock lastBeatIfRecent uses), within DEFAULT_STALE_MS.
+// A null beats_dir (e.g. a /tmp wipe after reboot) means NO fresh beats → no agent is fresh, so a
+// status:"working" run is NOT active-by-default. Returns false on any unreadable / absent / old file.
+function agentBeatFresh(beatsDir, id) {
+  if (!beatsDir || !id) return false;
+  try {
+    const st = fs.statSync(path.join(beatsDir, `${id}.jsonl`));
+    return Date.now() - st.mtimeMs <= DEFAULT_STALE_MS;
+  } catch { return false; }
+}
+
 // Tally a run's agents/*.json statuses into {working, done, dead, total} WITHOUT building full rows
 // or spawning ledger-table. Cheap fs reads only. A run with no .ledger/agents dir → all-zero tally.
 // ONE pass over a run's agents/*.json producing BOTH the status tally AND the resource-attribution
@@ -963,7 +977,10 @@ function apiResources(res) {
 // dead-run safety classifier (m-ui-2) can tell "work landed in main" from "finished but maybe
 // unmerged". `done` always ≥ `merged`. pids = the beacon.pid (ledger-run wrapper) + last_child_pid
 // (currently-executing command) the sampler walks for precise per-run CPU/RSS (m-res-2).
-function scanAgents(ledgerPath) {
+// `beatsDir` (from the run record) gates the working tally: a working-ish status only counts toward
+// `working` when that agent has a FRESH beat (agentBeatFresh) — a stale status:"working" with no
+// recent beat counts as `dead`, so a week-old run no longer masquerades as active.
+function scanAgents(ledgerPath, beatsDir = null) {
   const counts = { working: 0, done: 0, merged: 0, dead: 0, total: 0 };
   const pidSet = new Set();
   if (ledgerPath) {
@@ -974,7 +991,12 @@ function scanAgents(ledgerPath) {
       if (!ag || !ag.id) continue;
       counts.total++;
       const status = typeof ag.status === "string" ? ag.status.toLowerCase() : "";
-      if (status === "working" || status === "blocked" || status === "pr_open") counts.working++;
+      if (status === "working" || status === "blocked" || status === "pr_open") {
+        // A working-ish status is only "working" if the agent is still beating. No fresh beat
+        // (stale beat file, or a null/wiped beats_dir) → the status is stale → count it dead.
+        if (agentBeatFresh(beatsDir, ag.id)) counts.working++;
+        else counts.dead++;
+      }
       else if (status === "done" || status === "merged") { counts.done++; if (status === "merged") counts.merged++; }
       else counts.dead++; // idle / abandoned / RED / stale / unknown
       const b = ag.beacon;
@@ -997,7 +1019,7 @@ function runStateFromCounts(counts) {
 function computeRunsList() {
   const out = [];
   for (const run of discoverRuns()) {
-    const { counts, pids } = scanAgents(run.ledger_path);
+    const { counts, pids } = scanAgents(run.ledger_path, run.beats_dir);
     out.push({
       key: run.key,
       project: run.project || run.repo, // real project name (familyhub, hooper-api, …); beats-only → slug
@@ -2319,6 +2341,15 @@ async function handle(req, res) {
     // Never let a route throw the process down.
     try { sendJSON(res, 500, { error: "internal", detail: String(e && e.message || e) }); } catch { /* headers sent */ }
   }
+}
+
+// ---- test surface ------------------------------------------------------------------------------
+// --print-runs: compute the run list (computeRunsList → scanAgents → runStateFromCounts) and print it
+// as JSON, then exit WITHOUT booting the HTTP server. Lets the selftest drive the run-state classifier
+// hermetically (pin LEDGER_BEATS_DIR + cwd at a scratch repo) — no server, no port, no race.
+if (argv.includes("--print-runs")) {
+  process.stdout.write(JSON.stringify(computeRunsList()) + "\n");
+  process.exit(0);
 }
 
 // ---- server lifecycle --------------------------------------------------------------------------
