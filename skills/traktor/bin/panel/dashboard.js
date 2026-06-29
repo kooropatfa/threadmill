@@ -1185,7 +1185,15 @@
       box.title = STR.deadSelectTitle(project);
       box.addEventListener("click", function (e) { e.stopPropagation(); }); // never bubble to header/row
       box.addEventListener("change", function () {
-        if (box.checked) deadSelected[runKey] = true; else delete deadSelected[runKey];
+        // The /tmp beats dir is shared by repo basename, so all same-slug dead runs clear together —
+        // toggle them as a GROUP so what's ticked matches what clears (no surprise sibling wipe).
+        var on = box.checked;
+        (Array.isArray(lastRuns) ? lastRuns : []).forEach(function (g) {
+          if ((g.state || "dead") !== "dead" || g.repo !== repo) return;
+          var gk = g.key || g.repo;
+          if (on) deadSelected[gk] = true; else delete deadSelected[gk];
+        });
+        if (on) deadSelected[runKey] = true; else delete deadSelected[runKey];
         render(); // refresh the section's "Clear selected (N)" count
       });
       deadCheck = el("label", { class: "dead-cb", title: STR.deadSelectTitle(project) }, [box]);
@@ -1400,10 +1408,20 @@
     } else if (cfg.selectClear && n) {
       // m-ui-2: the DEAD section never clears in one blanket click. It clears ONLY the ticked runs
       // (safe pre-ticked, attention not), with quick-select helpers + a two-click confirm showing the
-      // exact count. Selected runs → their repo slugs (archive is basename-based, see archiveRepos).
-      var selectedRepos = runs.filter(function (g) { return deadSelected[g.key || g.repo]; })
-        .map(function (g) { return g.repo; }).filter(Boolean);
-      var selN = selectedRepos.length;
+      // exact count.
+      var selectedRuns = runs.filter(function (g) { return deadSelected[g.key || g.repo]; });
+      var selN = selectedRuns.length;
+      // SAFETY (code-review): the /tmp beats dir is keyed by repo BASENAME, so two dead runs of one
+      // repo on different worktrees SHARE one beats dir — clearing it clears BOTH. So only hand a slug
+      // to archiveRepos when EVERY on-screen dead run with that slug is ticked; a slug with an unticked
+      // sibling is held back (the user would otherwise wipe a run they didn't select). Deduped.
+      var tickedBySlug = {}, totalBySlug = {};
+      runs.forEach(function (g) {
+        if (!g.repo) return;
+        totalBySlug[g.repo] = (totalBySlug[g.repo] || 0) + 1;
+        if (deadSelected[g.key || g.repo]) tickedBySlug[g.repo] = (tickedBySlug[g.repo] || 0) + 1;
+      });
+      var selectedRepos = Object.keys(tickedBySlug).filter(function (slug) { return tickedBySlug[slug] === totalBySlug[slug]; });
 
       function quick(label, predicate) {
         var b = el("button", { class: "sec-quick", type: "button", text: label });
@@ -1649,7 +1667,11 @@
       deadKeys[k] = true;
       if (!deadSeeded[k]) { deadSeeded[k] = true; if ((g.dead_class || "attention") === "safe") deadSelected[k] = true; }
     });
+    // Prune BOTH the selection and the seed flag for keys no longer dead. Pruning deadSeeded matters:
+    // a run that went dead→active→dead must RE-seed from its (possibly changed) dead_class on the second
+    // death — without this, the permanent seed flag would leave a now-safe run un-pre-ticked.
     Object.keys(deadSelected).forEach(function (k) { if (!deadKeys[k]) delete deadSelected[k]; });
+    Object.keys(deadSeeded).forEach(function (k) { if (!deadKeys[k]) delete deadSeeded[k]; });
 
     // The status Legend chip rides the very top of the scene (default collapsed), then the per-run
     // header counter (always present once any run is discovered).
@@ -2402,12 +2424,13 @@
   function structureSig(runs, confers) {
     var byState = groupByState(runs);
     var parts = ["lg:" + (legendOpen ? 1 : 0), "n:" + (Array.isArray(runs) ? runs.length : 0)];
-    // m-ui-2: fold the dead-selection set into the signature so ticking a checkbox forces a structural
-    // rebuild (the only place the "Clear selected (N)" count + checkbox visuals repaint). The dead
-    // section is small and collapsed by default, so this rebuild is cheap. Count the SELECTED dead runs.
-    var selDead = 0;
-    byState.dead.forEach(function (g) { if (deadSelected[g.key || g.repo]) selDead++; });
-    parts.push("dsel:" + selDead);
+    // m-ui-2: fold the dead-selection SET (which keys, not just how many) into the signature so any
+    // tick — including a quick-select that swaps WHICH runs are selected without changing the count —
+    // forces a structural rebuild (the only place the "Clear selected (N)" count + checkbox visuals +
+    // the clear button's captured repo list repaint). The dead section is small and collapsed by
+    // default, so this rebuild is cheap.
+    var selKeys = byState.dead.map(function (g) { return g.key || g.repo; }).filter(function (k) { return deadSelected[k]; }).sort();
+    parts.push("dsel:" + selKeys.join(","));
     ["active", "completed", "dead"].forEach(function (secKey) {
       var open = !!sectionOpen[secKey];
       parts.push("S:" + secKey + ":" + (open ? 1 : 0) + ":" + byState[secKey].length);
@@ -2704,10 +2727,13 @@
       scheduleRefresh();
     });
     panel.on("confer", scheduleRefresh);
-    // m-push-4: an `attention` event (a peasant needs the human / hit a state) is high-priority — count
-    // it as activity (so cadence stays fast) and refresh now so the ⚑ badge / 95% banner lights
-    // immediately, not after the debounce window. The actual ⚑/banner UI already renders from row.attn.
-    panel.on("attention", function () { lastBeatAt = Date.now(); scheduleRefresh(); });
+    // m-push-4: an `attention` event (a peasant needs the human / hit a state) is high-priority —
+    // refresh NOW so the ⚑ badge / 95% banner lights immediately, not after the debounce window.
+    // It deliberately does NOT set lastBeatAt: attention is often a STALL signal (TRAKTOR-STALE is
+    // appended on every beat while a run is going stale, peasant-comms.md), and treating a stall as
+    // "recent activity" would pin the resource poller in fast-cadence and fight the v8 idle backoff.
+    // Real WORK is signalled by the `beat` handler above; that's what keeps the cadence fast.
+    panel.on("attention", function () { scheduleRefresh(); });
     // m-opt-3: adaptive heartbeat refresh — fast while a run is actively beating, slow when quiet.
     // A beat sets `lastBeatAt`; a heartbeat triggers a full /api/runs refetch only if a beat landed
     // recently (active machine), otherwise it backs off to ~every 30s just to keep the age columns

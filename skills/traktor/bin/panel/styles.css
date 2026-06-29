@@ -199,10 +199,14 @@ code,.mono,.pill{font-family:var(--font-mono)}
 .stat.runs::before{background:var(--peasant);box-shadow:0 0 9px var(--glow-peasant),0 0 0 3px rgba(95,176,230,.14)}
 .stat.live::before{background:var(--ok);box-shadow:0 0 9px var(--glow-ok),0 0 0 3px rgba(90,209,154,.16);animation:breathe 2.6s ease-in-out infinite}
 .stat.live .stat-n{color:var(--ok)}
-.stat.warn::before{background:var(--warn);box-shadow:0 0 9px var(--glow-warn),0 0 0 3px rgba(240,197,74,.16)}
-.stat.warn .stat-n{color:var(--warn)}
-.stat.dead::before{background:var(--bad);box-shadow:0 0 9px var(--glow-bad),0 0 0 3px rgba(240,109,109,.16)}
-.stat.dead .stat-n{color:var(--bad)}
+/* The header chips track RUN LIFECYCLE (active / done / stopped), NOT agent health — so they use the
+   calm lifecycle palette, matching the dashboard's own state badges, not severity colours. "done" is
+   peasant-blue (a finished run is good, not a warning); "stopped" is faint grey (its work is safe in
+   git — calm, not an alarm). Class names .warn/.dead are kept for back-compat; only the colour moved. */
+.stat.warn::before{background:var(--peasant);box-shadow:0 0 9px var(--glow-peasant),0 0 0 3px rgba(95,176,230,.16)}
+.stat.warn .stat-n{color:var(--peasant)}
+.stat.dead::before{background:var(--faint);box-shadow:0 0 0 3px rgba(255,255,255,.06)}
+.stat.dead .stat-n{color:var(--dim)}
 /* zero-count chips fade back so the cluster reads at a glance */
 .stat[data-zero="1"]{opacity:.45}
 

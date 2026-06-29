@@ -788,17 +788,19 @@ function psSnapshot() {
 // script's basename so "node …/traktor-panel.mjs" reads as "node traktor-panel.mjs", not just "node".
 function procLabel(cmd) {
   if (!cmd) return "?";
-  // macOS app bundles carry spaces in the path (".../Google Chrome.app/.../Google Chrome Helper") —
-  // the whitespace split below would mistake the app name for argv0+args. Prefer the .app name when
-  // one is present, so "Google Chrome Helper" reads as "Google Chrome", not "Google".
-  const app = cmd.match(/\/([^/]+)\.app\//);
-  if (app) return app[1].slice(0, 32);
   const parts = cmd.trim().split(/\s+/);
   const base = (parts[0].split("/").pop() || parts[0]).slice(0, 24);
+  // Interpreted runtimes FIRST (before the .app heuristic): "node /x/Foo.app/run.mjs" should read as
+  // "node run.mjs", not be mislabeled "Foo" by an incidental .app/ in the script path.
   if (/^(node|python\d?|ruby|deno|bun)$/.test(base) && parts[1]) {
     const script = parts[1].split("/").pop();
     if (script && !script.startsWith("-")) return (base + " " + script).slice(0, 32);
   }
+  // macOS app bundles carry spaces in the path (".../Google Chrome.app/.../Google Chrome Helper") — the
+  // whitespace split above mistakes the app name for argv0+args, so recover the .app bundle name when
+  // argv0 wasn't a known runtime: "Google Chrome Helper" reads as "Google Chrome", not "Google".
+  const app = cmd.match(/\/([^/]+)\.app\//);
+  if (app) return app[1].slice(0, 32);
   return base;
 }
 
@@ -1005,6 +1007,10 @@ function computeRunsList() {
 // Otherwise it NEEDS ATTENTION: abandoned mid-work, continued nowhere, possibly holding uncommitted
 // work. Clearing only ever removes the /tmp beats — never .ledger/git/worktree — so even an
 // "attention" run stays resurrectable; the flag just decides what's ticked by default in the UI.
+// Base/shared branch names are NOT evidence that a dead run is "continued" — many unrelated runs sit on
+// main/master, so a branch-name match against one of these is meaningless (a false "safe" that would
+// pre-tick the run for clearing). For these we fall back to the unambiguous worktree match only.
+const SHARED_BRANCHES = new Set(["main", "master", "develop", "trunk"]);
 function classifyDeadRuns(runs) {
   const liveBranches = new Set(), liveWorktrees = new Set();
   for (const r of runs) {
@@ -1014,7 +1020,11 @@ function classifyDeadRuns(runs) {
   }
   for (const r of runs) {
     if (r.state !== "dead") continue;
-    const continuedByLive = (r.branch && liveBranches.has(r.branch)) || (r.worktree && liveWorktrees.has(r.worktree));
+    // worktree match is unambiguous (one run per worktree); branch match counts only for a NON-shared
+    // (feature) branch, so a dead run abandoned on main/master is never falsely tagged "continued".
+    const branchContinued = !!(r.branch && !SHARED_BRANCHES.has(r.branch) && liveBranches.has(r.branch));
+    const worktreeContinued = !!(r.worktree && liveWorktrees.has(r.worktree));
+    const continuedByLive = branchContinued || worktreeContinued;
     const hasMerged = (r.counts && r.counts.merged > 0);
     r.dead_class = (hasMerged || continuedByLive) ? "safe" : "attention";
     r.dead_reason = hasMerged ? "merged" : continuedByLive ? "continued" : "abandoned";
@@ -2044,13 +2054,33 @@ function hubDrainThread(absFile, runKey, repo) {
 // Seed offsets for everything currently present, then watch + poll. Re-resolve runs each pass so a run
 // that appears after the hub started is picked up. fs.watch callbacks funnel through hubRescan (debounced).
 function hubScanAndDrain(seedOnly) {
-  const offsets = STREAM_HUB.offsets, watchers = STREAM_HUB.watchers;
+  const offsets = STREAM_HUB.offsets;
   // m-heat-5: watch + drain only LIVE runs. The old code put fs.watch on beats+confer+threads for ALL
   // discovered runs (~66 handles at 22 runs) — most on dead runs that emit nothing. Dead runs get NO
   // watcher and NO drain now; their chat history still loads lazily via /api/thread on click, and a
   // dead→live run (resurrected, a working agent appears) picks up its watcher on the next pass. With
   // the live set small, fs.watch is reliable (a handful of handles) — which lets the safety poll be rare.
   const live = liveRunKeys();
+
+  // PRUNE first: close any watcher whose dir no longer belongs to a LIVE run. Without this, a run that
+  // was live (so it got beats/confer/threads fs.watch handles) and then died kept its handles open for
+  // the hub's whole lifetime — every fs event in that dead run's dir still fired hubRescan, and the
+  // watcher count grew unbounded across live→dead→live churn. Both defeat the heat lever ("dead runs do
+  // zero work") and the "few handles → fs.watch reliable" premise behind the rare safety poll. We
+  // rebuild the set of dirs the live runs legitimately need this pass, then drop the rest.
+  const liveDirs = new Set();
+  for (const run of discoverRuns()) {
+    if (!live.has(run.key)) continue;
+    if (run.ledger_path) liveDirs.add(path.join(run.ledger_path, "threads"));
+    if (run.beats_dir) { liveDirs.add(run.beats_dir); liveDirs.add(path.join(run.beats_dir, "confer")); }
+  }
+  STREAM_HUB.watchers = STREAM_HUB.watchers.filter((w) => {
+    if (liveDirs.has(w._dir)) return true;
+    try { w.close(); } catch {}
+    return false;
+  });
+  const watchers = STREAM_HUB.watchers; // rebind AFTER the prune (the line above replaced the array)
+
   for (const run of discoverRuns()) {
     if (!live.has(run.key)) continue; // dead/completed → not watched, not drained (the heat lever)
     // m-b4: thread watching works for ANY run with a .ledger/ (no /tmp beats needed) — the durable
