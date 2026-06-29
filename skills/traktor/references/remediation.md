@@ -1,6 +1,6 @@
 # Remediation loop — fix what you detect → ticket → escalate (section 4d)
 
-By default, an agent (Traktor or Peasant) **fixes everything it detects** — bugs, errors, problems in
+By default, an agent (Threadmill or Peasant) **fixes everything it detects** — bugs, errors, problems in
 any role, not only its own workflow. Everything it finds is, by default, its to fix. The only
 exceptions are the stop-and-ask boundary below. Self-improvement (fixing a flaw in the agent's own
 workflow so it can't recur) is **one branch** of this loop, not the whole of it.
@@ -36,7 +36,7 @@ If yes:
 **The orchestration loop itself is not exempt.** A flaw detected in the loop that runs the run — e.g.
 minute-cadence commits landing on the default branch, a monitor that wakes only on events (and so
 never notices silence), bin tooling silently assumed to exist in the consumer repo — is a category-1
-workflow flaw like any other. Fix forward via the Ledger protocol: move minute-grade telemetry to the
+workflow flaw like any other. Fix forward via the safe protocol: move minute-grade telemetry to the
 beat tier, run the tooling preflight before relying on bin scripts (`ledger-protocol.md`), and file
 the skill-gap escalation as usual ("proposing a workflow fix", step 3 above).
 
@@ -52,7 +52,7 @@ whether it **blocks finishing the current task**:
 - **Out of scope BUT it blocks finishing the current task** → the fix becomes part of the (shared)
   task: fix now, on the same branch / in the same commits, and note in the PR that it was necessary to
   finish. Do not spin a separate ticket for something you had to fix to ship the current one.
-- **Out of scope AND non-blocking** → **file a new Ledger-ready ticket** (template below) instead of
+- **Out of scope AND non-blocking** → **file a new safe-ready ticket** (template below) instead of
   quietly folding it into the current commit. This protects atomic commits and scope cleanliness.
 
 **The deterministic blocks-vs-not test** (so the boundary isn't fuzzy — and to prevent scope-creep):
@@ -124,7 +124,7 @@ Every remediation leaves a trail, sized by durability:
 
 ## The discovered-ticket template (`.ledger/backlog/<ts>-<slug>.md`)
 
-Ledger-ready so this or a future agent can pick it up cold (same shape as a planner's milestone document,
+safe-ready so this or a future agent can pick it up cold (same shape as a planner's milestone document,
 `SKILL.md` → "For planners", plus mandatory **Repro** and **Proposed fix**). **A ticket requires a real,
 reproducible bug — the `## Repro` section is mandatory.** Cosmetic nitpicks with no repro → a note in
 the PR or a `quirks` entry, **not** a backlog ticket (this is the threshold that prevents a flood of
@@ -157,14 +157,14 @@ done_when: <one testable sentence>
 - <bullet>
 ```
 
-The Traktor sees `backlog/` during triage and can launch a peasant on a ticket in a future wave, or
+The Threadmill sees `backlog/` during triage and can launch a peasant on a ticket in a future wave, or
 fold it into roadmap planning.
 
 ---
 
-## Traktor-specific: the fleet learns
+## Threadmill-specific: the fleet learns
 
-When the Traktor sees a **repeated** pattern across peasants (e.g. three different peasants caught on
+When the Threadmill sees a **repeated** pattern across peasants (e.g. three different peasants caught on
 the same cause — say all three ran an interactive command in the foreground, catalogue C3), it treats
 that as a flaw in the **brief it issues to peasants**, not three isolated incidents. It:
 1. fixes the brief for the next wave (e.g. adds "never run interactive commands in the foreground; use

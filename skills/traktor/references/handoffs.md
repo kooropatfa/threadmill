@@ -2,7 +2,7 @@
 
 A **run handoff** is the one document a successor agent needs to take over a run cold — after a
 restart, a context reset, an account switch, a machine change, or a human deciding to continue
-tomorrow. The Ledger answers "what is every agent doing *right now*"; the handoff answers "what is this
+tomorrow. The safe answers "what is every agent doing *right now*"; the handoff answers "what is this
 whole run *about*, where does it stand, and what happens next." Both must exist; neither substitutes
 for the other. A successor reads the handoff FIRST, then `.ledger/run.json` — the story before the
 state.
@@ -20,24 +20,24 @@ boot ritual can continue the run without asking the user a single re-discovery q
 
 - **Always in the repo the run works on** — the handoff must travel with the project, so any future
   agent opening that repo finds it. Never in a user-home folder, never in a scratch dir, never only
-  in the chat. Traktor deliberately keeps **no local state outside the repo**: the profile is
+  in the chat. Threadmill deliberately keeps **no local state outside the repo**: the profile is
   `field.yml` (repo root), coordination is `.ledger/` (default branch), worktrees are siblings
   (`../<project>-worktrees/`), and the handoff is `docs/handoffs/` — all of it in or beside the repo,
   nothing in `~`. (When the traktor skill repo is itself the project being worked on, the same rule
   puts its handoffs in its own `docs/handoffs/` — that is the rule applying, not an exception.)
 - **Multi-agent run:** the handoff lives **on the default branch**, written via `bin/ledger-write.mjs`
   (`--stage docs/handoffs/<file> --edit-cmd … --message "ledger(traktor): handoff — <what changed>"`),
-  same as every Ledger write — so a successor sees it regardless of any feature branch's state.
-- **Single-agent run (single-member Ledger, no multi-agent protocol):** the handoff lives in the
+  same as every safe write — so a successor sees it regardless of any feature branch's state.
+- **Single-agent run (single-member safe, no multi-agent protocol):** the handoff lives in the
   agent's worktree on the feature branch, committed with normal atomic commits (the agent created it,
   the agent owns it) — alongside the agent's own `agents/<id>.json`. The durable record is always
   written; only the multi-agent coordination protocol (threads, locks, monitoring) stays off.
 
 ## Who writes it (single writer)
 
-- **Multi-agent run → the Traktor, only the Traktor.** Peasants never edit the run handoff; their
-  state flows through beats + Ledger folds + threads, and the Traktor distills it. (A peasant that
-  wants something recorded for a successor says so in a thread; the Traktor folds it in.)
+- **Multi-agent run → the Threadmill, only the Threadmill.** Peasants never edit the run handoff; their
+  state flows through beats + safe folds + threads, and the Threadmill distills it. (A peasant that
+  wants something recorded for a successor says so in a thread; the Threadmill folds it in.)
 - **Single-agent run → the agent itself.** You are your own orchestrator.
 
 ## What it contains (shape)
@@ -67,29 +67,29 @@ STATUS first — a successor must get the picture from the first screen:
 <gotchas, out-of-scope files, where non-obvious things live, what NOT to touch>
 ```
 
-- The **Orchestra** line duplicates nothing: it is the Traktor's *distillation* (one line per
-  milestone), not the raw table — the live table comes from the Ledger on demand.
+- The **Orchestra** line duplicates nothing: it is the Threadmill's *distillation* (one line per
+  milestone), not the raw table — the live table comes from the safe on demand.
 - Link, don't restate: threads, escalations, backlog tickets, `checklist.md` carry their own detail.
 - Keep it under ~2 screens. A handoff that needs scrolling to find "next step" has failed its test.
 
-## Update cadence (Traktor duty)
+## Update cadence (Threadmill duty)
 
 Update + commit the handoff on **every material transition**: run start (create it — wave 0, the
 same setup step that creates `.ledger/run.json`, before launching anyone), a wave launched, a
 milestone flipping `done`, a deadlock broken / lock taken over, a `human-escalations/` entry, a
 decision made with the user, a change of plan, run end. Between material transitions monitor
-wakeups do NOT rewrite the handoff (that's the Ledger's and the beat tier's job) — but if a wakeup
+wakeups do NOT rewrite the handoff (that's the safe's and the beat tier's job) — but if a wakeup
 changes your *understanding* of the run ("m4 is hung, restarting it"), that is material: fold it in.
 
-**This session-you also obeys it.** The Traktor's own context can reset like anyone's; write the
+**This session-you also obeys it.** The Threadmill's own context can reset like anyone's; write the
 handoff as if the next reader knows nothing you haven't committed.
 
 ## Relationship to the other state files
 
 | File | Question it answers | Writer | Lifetime |
 |---|---|---|---|
-| `docs/handoffs/<date>-<slug>.md` | what is this run, where does it stand, what's next | Traktor (or solo agent) | until work done → cleanup |
-| `.ledger/run.json` | what run is this — mode, waves, Traktor liveness | Traktor (single writer) | the run |
+| `docs/handoffs/<date>-<slug>.md` | what is this run, where does it stand, what's next | Threadmill (or solo agent) | until work done → cleanup |
+| `.ledger/run.json` | what run is this — mode, waves, Threadmill liveness | Threadmill (single writer) | the run |
 | `.ledger/agents/<id>.json` | what is agent X doing right now | each agent | the run |
 | `.ledger/checklist.md` | which roadmap boxes are ticked | each agent, own section | the run |
 | `.agent-session.md` | who am I, my worktree/branch/db facts | each agent, own worktree | the worktree |
@@ -113,8 +113,8 @@ reader. Rules:
    the user. This is how stale handoffs actually get removed: every boot is a sweep.
 
 **End-of-run: ONE combined ask.** When the run this handoff describes ends green, the handoff
-cleanup and the Ledger cleanup are the SAME question, asked once by the Traktor: *"Run <run_id> is
-verifiably green. Clean the Ledger and remove the finished handoff?"* (`ledger-protocol.md` →
+cleanup and the safe cleanup are the SAME question, asked once by the Threadmill: *"Run <run_id> is
+verifiably green. Clean the safe and remove the finished handoff?"* (`ledger-protocol.md` →
 End-of-run ritual — the handoff removal is its own commit inside that ritual, per rule 3). Rules
 1–4 govern stale handoffs found *outside* a run end, e.g. at the boot-time scan.
 
@@ -125,7 +125,7 @@ End-of-run ritual — the handoff removal is its own commit inside that ritual, 
   crash. Create at run start, update at every material transition.
 - **Status only in chat.** Chat dies with the session. If it matters for a successor, it goes in the
   handoff (or a thread the handoff links).
-- **A handoff per agent.** One run = one handoff (the Traktor's). Per-agent facts live in
+- **A handoff per agent.** One run = one handoff (the Threadmill's). Per-agent facts live in
   `.agent-session.md` and `agents/<id>.json`.
-- **Putting the live status table in it.** The table is regenerated every monitor pass from the Ledger;
+- **Putting the live status table in it.** The table is regenerated every monitor pass from the safe;
   the handoff carries the distilled Orchestra line + next step, not a snapshot that's stale in a minute.

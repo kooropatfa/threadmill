@@ -1,9 +1,9 @@
-# `field.yml` schema + the Ledger data shapes
+# `field.yml` schema + the safe data shapes
 
 The single project profile. Lives at **`field.yml` in the repo root**, committable, replaces the
 old `.claude/parallel-work.json`. Written on first run, read on every later run so the skill stays
 generic and the user isn't re-asked. Delete a field to force a re-ask. This file documents every
-field; a real `field.yml` copies only what applies. It also documents the Ledger data shapes:
+field; a real `field.yml` copies only what applies. It also documents the safe data shapes:
 `agents/<id>.json` (`beacon`, `blocked_since`, `epoch`, `resume`), `run.json`, the beat-tier files,
 and the lock file (the `fence` + liveness fields).
 
@@ -55,7 +55,7 @@ project:
 notifications:
   channels: [agent-session-file]         # slack | macos | push | agent-session-file | none
 
-# ── multi_agent: Ledger behavior. auto-on when .ledger/ exists on the default branch ──
+# ── multi_agent: safe behavior. auto-on when .ledger/ exists on the default branch ──
 multi_agent:
   enabled: auto                          # auto (true when .ledger/ exists) | true | false
   deadlock_policy: auto-break            # auto-break | escalate   (see ledger-protocol.md → Deadlock)
@@ -79,7 +79,7 @@ multi_agent:
     foreign_timeout: 600                 # seconds of foreign-side silence before --wait exit 5 (CONFER_FOREIGN_SILENT)
     poll: 3                              # seconds between --wait poll ticks when no file watcher (CONFER_POLL)
     # ── read by the orchestrating agent from the runbook (NOT by the bin) ──
-    review_plans: false                  # the thin Traktor hook: confer a freshly authored plan before
+    review_plans: false                  # the thin Threadmill hook: confer a freshly authored plan before
                                          #   executing it (Phase 4). Default OFF — purely opt-in
     default_cli: codex                   # which foreign CLI the hook uses (codex | agy; both verified-headless)
     default_participants: []             # extra foreign models invited by default (e.g. [codex, agy]);
@@ -118,7 +118,7 @@ multi_agent:
     T_block_window: 10m                  # a legitimate block older than this → escalate the thread/lock (not the peasant)
     T_nudge_grace: 5m                    # after a nudge, wait this long for movement before escalating
     T_traktor_dead: 15m                  # traktor.jsonl tail (same-machine) / run.json last_monitor_pass
-                                         #   (cross-machine) older than this → Traktor presumed dead
+                                         #   (cross-machine) older than this → Threadmill presumed dead
   beacon_cmd_timeout: 900s               # default wall-clock cap on one foreground command (bin/ledger-run.mjs)
 
 # ── quirks: non-obvious gotchas discovered during a session, recorded so the next
@@ -141,7 +141,7 @@ quirks: {}
 
 ---
 
-## No `field.yml` yet → the Traktor asks the user (3 paths)
+## No `field.yml` yet → the Threadmill asks the user (3 paths)
 
 On first run with no `field.yml`, auto-detect everything the repo already knows (remote, base branch,
 stack markers, branch-naming history — see SKILL.md Phase 1), then ask which path:
@@ -149,7 +149,7 @@ stack markers, branch-naming history — see SKILL.md Phase 1), then ask which p
 1. **Make a default** — auto-detect the maximum; ask ONLY the policies invisible from the repo
    (push? promote? shared DB?). Write `field.yml`.
 2. **Modify the default** — show the detected default; the user changes selected fields, the rest stays.
-3. **Custom workflow** — the Traktor prints EXACTLY the schema slots and asks about each in turn,
+3. **Custom workflow** — the Threadmill prints EXACTLY the schema slots and asks about each in turn,
    nothing unrelated ("doesn't pester about things that don't matter"); assembles `field.yml` from the answers.
 
 Ask once whether to commit `field.yml` (team convention → `profile_committed: true`) or gitignore it
@@ -236,7 +236,7 @@ Field meanings (the ones that matter for coordination):
   of committing.** This is what makes a zombie predecessor's folds bounce (machine wakes, the old
   session resumes next to its replacement) and closes the double-claim race.
 - **`status`** — `idle | working | waiting_for_agent | waiting_for_human | broadcasting_help | blocked_on_lock | done`.
-- **`owns`** — glob patterns; other agents read this to figure out who to ask, and the Traktor reads it for `owns`-collision checks in self-remediation. Be generous but honest.
+- **`owns`** — glob patterns; other agents read this to figure out who to ask, and the Threadmill reads it for `owns`-collision checks in self-remediation. Be generous but honest.
 - **`depends_on`** — agent ids whose `done` is required before this one starts; used to compute waves.
 - **`blocked_on`** — `null` or `{ "type": "agent"|"lock"|"human", "ref": "<thread-id>|<lock-name>|<escalation-id>" }`.
 - **`blocked_since`** — UTC ISO of the moment `blocked_on` was set. Written in the **same** `ledger-write.mjs` commit as `blocked_on`, cleared to `null` together with it. This is the deterministic key for deadlock victim selection (`ledger-protocol.md` → Deadlock) — never an observation-time clock.
@@ -276,9 +276,9 @@ unless `phase == subagents` (rollup shape in `peasant-comms.md` → A4).
 
 ---
 
-## `run.json` — run metadata (one writer = the Traktor)
+## `run.json` — run metadata (one writer = the Threadmill)
 
-One Ledger = one run. Protocol rules — lifecycle, `--run` mode, CAS takeover, reconstruction — in
+One safe = one run. Protocol rules — lifecycle, `--run` mode, CAS takeover, reconstruction — in
 `ledger-protocol.md` → Run metadata. The shape:
 
 ```json
@@ -318,11 +318,11 @@ One Ledger = one run. Protocol rules — lifecycle, `--run` mode, CAS takeover, 
 - **`waves.members` is a CACHE** — the agents' `depends_on` DAG is the truth. On mismatch,
   recompute from the DAG; never trust `members` over it. `waves.launched` stamps the dispatch UTC
   per agent.
-- **`traktor.session_label`** — the current Traktor incarnation; `--run` refuses to fold when the
+- **`traktor.session_label`** — the current Threadmill incarnation; `--run` refuses to fold when the
   committed label isn't yours (unless the CAS takeover).
 - **`traktor.last_monitor_pass`** — folded on material transitions + the `safety_fold` cadence
-  (the minute-grade Traktor clock is `traktor.jsonl`, Beat tier below). This (with `takeover_at`)
-  older than `timeouts.T_traktor_dead` → Traktor presumed dead; cross-machine observers judge by
+  (the minute-grade Threadmill clock is `traktor.jsonl`, Beat tier below). This (with `takeover_at`)
+  older than `timeouts.T_traktor_dead` → Threadmill presumed dead; cross-machine observers judge by
   this file, same-machine by `traktor.jsonl`.
 - **`traktor.takeover_at` / `traktor.predecessor`** — audit of the last CAS takeover.
 
@@ -350,11 +350,11 @@ design — never committed, dies with the machine; durability lives in the git t
   ```
 
   Enums/ranges as in `beacon` above. `attention` is `null` or a short reason —
-  `"TRAKTOR-STALE"`, `"blocked: <why>"`, `"ack:<line-hash>"`, `"done"` — the Traktor's watcher
+  `"TRAKTOR-STALE"`, `"blocked: <why>"`, `"ack:<line-hash>"`, `"done"` — the Threadmill's watcher
   greps it and wakes immediately.
-- **`traktor.jsonl`** — the Traktor's own beats, appended on every wakeup/pass; its tail age is the
-  same-machine Traktor-liveness clock (`timeouts.T_traktor_dead`).
-- **`inbox-<id>.md`** — the Traktor→Peasant fast lane; polled by the Peasant at every beat, each
+- **`traktor.jsonl`** — the Threadmill's own beats, appended on every wakeup/pass; its tail age is the
+  same-machine Threadmill-liveness clock (`timeouts.T_traktor_dead`).
+- **`inbox-<id>.md`** — the Threadmill→Peasant fast lane; polled by the Peasant at every beat, each
   consumed line acked with `ack: <line-hash>` in its `<id>.jsonl`.
 - **`confer/<confer-id>.{md,jsonl,lock}`** — a cross-model discussion's off-git transcript, signal
   lane, and turn-token guard (the `traktor-confer` skill; `confer-protocol.md`). Like the rest of
@@ -402,11 +402,11 @@ corruption-safe takeover (`ledger-protocol.md` → Lock recovery):
   future acquire's fence. A fresh `--acquire-lock` reads the tombstone's fence and bumps it again.
 - **`suspect_since` / `suspect_by`** — stamped by `--suspect-lock <name>` (allowed for ANY agent;
   requires the lock `held` and the holder not yourself; idempotent). They gate the reclaim:
-  `--reclaim-lock` (Traktor-only) refuses unless `state == suspect` AND `now − suspect_since ≥
+  `--reclaim-lock` (Threadmill-only) refuses unless `state == suspect` AND `now − suspect_since ≥
   multi_agent.lock_takeover_grace`.
 - **`expires`** — **REQUIRED, never null**: `acquired + multi_agent.lock_ttl` (30m default;
   `--ttl` / `LEDGER_LOCK_TTL_MIN` to tune). The backstop only — liveness does the real detection.
-  TTL expired AND no live Traktor → run `/traktor-resume`; a claimant never seizes the lock itself.
+  TTL expired AND no live Threadmill → run `/traktor-resume`; a claimant never seizes the lock itself.
 - **`holder_branch` / `holder_last_commit`** — let an observer cross-check liveness via `git log -1 holder_branch` (the most-trusted liveness signal).
 - **`holder_last_heartbeat`** — copy of the holder's liveness clock, refreshed on every git fold while held (`--beacon` updates held locks in the same commit), so a claimant doesn't have to open the holder's whole agent file.
 - **`holder_beacon`** — snapshot of the holder's beacon (`phase`/`step`/`expected_done_by`); what distinguishes "a migration legitimately taking a while" from "hung."

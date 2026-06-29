@@ -1,7 +1,7 @@
 # Peasant comms — the three clocks, the hang catalogue, the silent-peasant decision tree
 
 This is the heart of section 4c: how a Peasant (and its sub-peasants) makes its state legible from the
-outside, and how the Traktor tells a peasant that is **legitimately taking a long time** from one that
+outside, and how the Threadmill tells a peasant that is **legitimately taking a long time** from one that
 is **actually stuck and needs a nudge**. The canonical case to defeat: *a peasant waiting for the
 result of a command that already failed, which it didn't notice, so it waits forever.*
 
@@ -12,7 +12,7 @@ clocks, the exhaustive catalogue, the status table, the decision tree, and sub-p
 A note that drives several decisions: **`PushNotification` has no addressee — it surfaces in the
 session that calls it.** Manual mode: a peasant is its own session with its own remote-control
 endpoint, so its push reaches the user's phone directly. Auto mode: a peasant is a background `Agent`
-task owned by the Traktor, so a peasant's push surfaces under the Traktor, not as an independent phone
+task owned by the Threadmill, so a peasant's push surfaces under the Threadmill, not as an independent phone
 alert. This asymmetry shapes the nudge semantics (`launch-modes.md`).
 
 ---
@@ -48,7 +48,7 @@ and clock 2.
 
 Two side duties ride every beat, in the same cheap shell step: glance at your local inbox
 `inbox-<id>.md` in `local_beats_dir` and ack what you act on (messaging section of
-`ledger-protocol.md`), and check `traktor.jsonl` age for the Traktor-staleness protocol (below).
+`ledger-protocol.md`), and check `traktor.jsonl` age for the Threadmill-staleness protocol (below).
 
 **Report your context fill (drives the panel's per-Peasant fill chart + the 75%/95% save baton).**
 Every few beats — and **immediately whenever your fill crosses ~75% or ~95%** — report your
@@ -71,7 +71,7 @@ lossless. The panel surfaces a save baton at those thresholds that delivers exac
 
 A structured `beacon` object inside `agents/<id>.json` (schema + enum in `field-yml-schema.md`).
 Updated **locally every step** — the gitignored `.agent-beacon.local.json` mirror, refreshed by
-`ledger-run.mjs`/`ledger-beat.mjs` alongside each beat — but **folded to the git Ledger
+`ledger-run.mjs`/`ledger-beat.mjs` alongside each beat — but **folded to the git safe
 (`node bin/ledger-write.mjs --beacon`) only at material transitions plus a slow safety fold**:
 
 - **Material transitions — fold immediately:** status change, milestone done, blocked/unblocked,
@@ -81,7 +81,7 @@ Updated **locally every step** — the gitignored `.agent-beacon.local.json` mir
   cross-machine view is never more than ~10 min stale through a long quiet stretch.
 
 **There is NO minute-cadence git fold.** Field-proven: publishing the beacon every ~60s is
-default-branch spam — fatal where the Ledger rides an API that commits every write — and it buys
+default-branch spam — fatal where the safe rides an API that commits every write — and it buys
 nothing on the same machine, where the beat tier already carries `step`/`last_exit_code`/
 `progress_counter`/`attention` live. Minute-grade legibility = beat tier; durable, transferable
 state = git tier. Never emulate the minute cadence with default-branch commits (git or API).
@@ -91,16 +91,16 @@ you and open broadcasts (fleet-fixes especially): **the fold cadence is your git
 cadence** (plus the slow scan, at least every ~5 min). Your **every-beat (≤60s) triage is the local
 inbox** `inbox-<id>.md` — both lanes and the full read-cadence contract are in the messaging
 section of `ledger-protocol.md`. The committed beacon may lag local reality by up to `safety_fold`;
-the Traktor combines it with the beat tail and `last_commit` rather than trusting any one signal.
+the Threadmill combines it with the beat tail and `last_commit` rather than trusting any one signal.
 
 The fields and what each is *for* (the beat line carries the live subset of the same names —
 schemas for both in `field-yml-schema.md`):
-- **`phase`** — coarse lifecycle; drives the Traktor's expectation of whether commits/quiet are normal now.
-- **`step`** — the human-legible "what I'm literally doing"; what the Traktor surfaces in a state report.
+- **`phase`** — coarse lifecycle; drives the Threadmill's expectation of whether commits/quiet are normal now.
+- **`step`** — the human-legible "what I'm literally doing"; what the Threadmill surfaces in a state report.
 - **`last_tool`** / **`last_cmd`** — the last tool and (for Bash) command string; makes a hang legible
   to a human reading the report ("waiting on `npm test` which exited 1").
 - **`last_exit_code`** — the crux. Integer exit status of the last shell command; `null` while in-flight.
-- **`last_step_started`** — when the current `step` began; the Traktor measures "how long frozen" against this.
+- **`last_step_started`** — when the current `step` began; the Threadmill measures "how long frozen" against this.
 - **`expected_done_by`** — honest ETA for this step; overshoot makes the peasant *suspect*, not dead.
 - **`quiet_until`** — suppresses dead-peasant alarms until its time; set before any A-class long op.
 - **`progress_counter`** — monotonic, bumped on every forward step; the single most reliable "real work
@@ -132,8 +132,8 @@ What this buys, mapped to the catalogue:
    the command is killed at the cap (exit 124) instead of wedging the session. Legitimate long ops
    (A1–A4) raise `BEACON_CMD_TIMEOUT` and set `quiet_until` first.
 3. **The exit code is stamped by the wrapper, not the model.** Even if the model concludes "still
-   running," the beat line already says `last_exit_code: 1` — and the Traktor's watcher reads it
-   live. The Traktor reads truth → the canonical C1 is defeated.
+   running," the beat line already says `last_exit_code: 1` — and the Threadmill's watcher reads it
+   live. The Threadmill reads truth → the canonical C1 is defeated.
 4. **Pure Node** — no external tool to be missing; it runs wherever Claude Code runs.
 
 SKILL.md rule the peasant follows: *"Run every shell command through
@@ -141,16 +141,16 @@ SKILL.md rule the peasant follows: *"Run every shell command through
 long-running or interactive command in the foreground; for a server/watcher use a background task,
 never a bare foreground call. Before any op you expect to exceed ~3 min, set `quiet_until` +
 `expected_done_by` and raise `BEACON_CMD_TIMEOUT`."*
-Fold the local mirror into the Ledger (`node bin/ledger-write.mjs --beacon`) immediately on any
+Fold the local mirror into the safe (`node bin/ledger-write.mjs --beacon`) immediately on any
 material transition and at least every `safety_fold` — never on a minute cadence (clock-2 rule
 above).
 
 ### 3. Attention ("I need the user") — instant, event-driven
 
 The instant a peasant enters `waiting_for_human` (or self-diagnoses an unrecoverable error): in one
-motion `PushNotification` + set Ledger `status` + (Manual) set the `⏸` tab title + file a
+motion `PushNotification` + set safe `status` + (Manual) set the `⏸` tab title + file a
 `human-escalations/` entry if no agent can help. Never waits for a clock. Mode caveat above: in Auto
-mode the peasant's push reaches the Traktor, which re-emits to the user (its watcher over
+mode the peasant's push reaches the Threadmill, which re-emits to the user (its watcher over
 `local_beats_dir` also catches the same event via the beat `attention` field).
 
 ---
@@ -170,7 +170,7 @@ outside, the beacon is missing a field.** Four categories. Each maps to a decisi
 ### B — Blocked but NOT hung (escalate on a *window*, never restart)
 - **B1** waiting on a thread reply from a live agent (`waiting_for_agent`) · **B2** waiting on a lock
   held by a live agent (`blocked_on_lock`) · **B3** waiting on a human (`waiting_for_human` — the clock
-  is on the *user*) · **B4** waiting on an upstream milestone not yet `done` (wave dep; the Traktor's
+  is on the *user*) · **B4** waiting on an upstream milestone not yet `done` (wave dep; the Threadmill's
   own scheduling, not a hang) · **B5** transitive blockage (the counterparty is itself blocked) — becomes
   C-class only if the chain closes into a cycle (bridge to deadlock, `ledger-protocol.md`).
 
@@ -190,18 +190,18 @@ outside, the beacon is missing a field.** Four categories. Each maps to a decisi
 - **C8** a sub-peasant hung and silently hung the parent (user called this out) — the parent looks
   frozen; the cause is one level down, visible only via the subagent rollup.
 - **C9** deadlock between peasants (`ledger-protocol.md` → 4a) — each looks like B1/B2 individually; only
-  the Traktor's global wait-for graph reveals the cycle.
+  the Threadmill's global wait-for graph reveals the cycle.
 - **C10** beats fresh but loop dead — only possible if the beats were emitted by a detached toucher;
   **forbidden by the clock-1 rule**, which is why that rule is hard.
 - **C11** a tool call wedged at the harness level (MCP/LSP/`gh` with no deadline) — `last_tool` set,
   never clears, no exit code.
-- **C12** `flock` starvation on the Ledger itself (a dead agent never released `.write-lock`, or
+- **C12** `flock` starvation on the safe itself (a dead agent never released `.write-lock`, or
   rebase-retry exhausted) — looks frozen; cause is the plumbing.
 
 ### D — Dead (process or machine gone)
 - **D1** process killed (Ctrl-C / closed terminal) · **D2** machine slept / lid closed (tell-tale:
   *every* peasant's beats go stale at the same timestamp) · **D3** OOM/crash · **D4** Auto-mode
-  background task ended (the Traktor sees it via `TaskOutput`/task list — no beat needed) ·
+  background task ended (the Threadmill sees it via `TaskOutput`/task list — no beat needed) ·
   **D5** dead while holding a lock (`ledger-protocol.md` → 4b) · **D6** worktree/branch destroyed under it.
 
 **Compact view:** A = self-terminating + announced (`quiet_until`); B = blocked on a named live ref;
@@ -210,16 +210,16 @@ tick; D = beats dead (or task handle dead in Auto).
 
 ---
 
-## The Traktor's monitor — event-driven first, the table on EVERY wakeup
+## The Threadmill's monitor — event-driven first, the table on EVERY wakeup
 
-While the run has live peasants, monitoring is the Traktor's **default activity** — not something it
+While the run has live peasants, monitoring is the Threadmill's **default activity** — not something it
 does "when it wakes up anyway." Two wake sources, in this order of preference:
 
 **1. Event-driven (FIRST choice): a file watcher over `local_beats_dir`.** Arm the harness
 file-watch facility (e.g. `Monitor`) on the beats directory. Wake conditions: any appended beat
 with `attention != null` (a peasant raising its hand — including `TRAKTOR-STALE`), beat staleness
 (an agent past its expected cadence band), a new `human-escalations/` entry, an inbox change. The
-Traktor is awake **≤60s after the triggering change**, at zero polling cost.
+Threadmill is awake **≤60s after the triggering change**, at zero polling cost.
 
 **2. Time-based (FALLBACK): periodic wakeups ≈ 60s** — only where the harness allows free timed
 wakeups. **Named caveat: some harnesses reserve `ScheduleWakeup` for `/loop`**, making a 60-second
@@ -228,8 +228,8 @@ preflight establishes which mode this run gets; never discover it mid-run.
 
 Every wakeup, whatever woke it:
 
-1. **Append one line to `traktor.jsonl`** in `local_beats_dir` — the Traktor's own beat. Peasants
-   judge Traktor liveness from its age (staleness protocol below).
+1. **Append one line to `traktor.jsonl`** in `local_beats_dir` — the Threadmill's own beat. Peasants
+   judge Threadmill liveness from its age (staleness protocol below).
 2. `git fetch <remote> <base>` + fast-forward `_ledger` — at a **≥60s floor**, never tighter
    (cross-machine state only moves at fold cadence anyway).
 3. Read every `agents/*.json` + every beat tail; run the decision tree below.
@@ -241,7 +241,7 @@ Every wakeup, whatever woke it:
 Only a more urgent supervisory task in flight (an active deadlock break, a lock takeover, a wave
 launch, answering the user, relaying an escalation) defers a pass — finish it and resume; never sit
 idle with neither watcher nor fallback armed. `run.json`'s `traktor.last_monitor_pass` is folded at
-material transitions + the safety-fold cadence, NOT per wakeup — minute-grade Traktor liveness
+material transitions + the safety-fold cadence, NOT per wakeup — minute-grade Threadmill liveness
 lives in `traktor.jsonl`.
 
 ### Status table v2 (rendered by `bin/ledger-table.mjs`)
@@ -301,7 +301,7 @@ dot never changes it:
 The table is regenerated each time; it is NOT copied into the run handoff (`handoffs.md`).
 `/traktor-report` renders the identical table on demand from any session.
 
-## The Traktor's "peasant is silent" decision tree
+## The Threadmill's "peasant is silent" decision tree
 
 Evaluated **in order, first match wins**, on every wakeup (watcher event or fallback pass). Inputs
 per peasant `p`: `beat_age` (now − the last line's `ts` in `<local_beats_dir>/<p>.jsonl`, falling
@@ -388,35 +388,35 @@ D4→R0; D5→R7. Every catalogue entry has a leaf.
 5. Re-dispatch once into the same worktree/branch (restart-once rule); it re-runs the merged
    Phase-0 boot ritual and continues. Dies/hangs again → `PushNotification` +
    `human-escalations/` — no restart loops.
-6. Manual: the Traktor can't resurrect a user-owned process → escalate with the paste-block:
+6. Manual: the Threadmill can't resurrect a user-owned process → escalate with the paste-block:
    `cd <worktree> && claude`, then "type: `/traktor-resume`". Symmetric on purpose — the same
    command revives either side.
 
 Nudge semantics per mode are in `launch-modes.md`; the full revival runbook is `/traktor-resume`.
 
-**The other direction — Traktor staleness (both sides self-heal):** every peasant beat checks
+**The other direction — Threadmill staleness (both sides self-heal):** every peasant beat checks
 `traktor.jsonl` age. Older than `T_traktor_dead` (default 15m, a `field.yml multi_agent.timeouts`
 knob) → the peasant appends a beat with `attention: "TRAKTOR-STALE"`, fires `PushNotification`, and
-files a `human-escalations/` entry — a stale Traktor must be visible without anyone being asked.
+files a `human-escalations/` entry — a stale Threadmill must be visible without anyone being asked.
 Cross-machine peasants judge by `run.json`'s `traktor.last_monitor_pass` instead. The returning (or
-successor — `/traktor-resume`, CAS takeover) Traktor clears the flag and logs the cause in its
+successor — `/traktor-resume`, CAS takeover) Threadmill clears the flag and logs the cause in its
 first wakeup beat.
 
 ---
 
 ## Sub-peasant aggregation (catalogue C8)
 
-A sub-peasant is a `Task`/subagent **inside** a peasant's session: not a Ledger member, no
+A sub-peasant is a `Task`/subagent **inside** a peasant's session: not a safe member, no
 `agents/<id>.json`. The parent peasant is the **sole** representative of everything under it.
 
 **Sub-peasant → parent (in-session, structured):** each gets a slot id (`s1`, `s2`…); the parent
 instructs it (in its brief) to run commands through the same `ledger-run.mjs` pattern writing to
 `.agent-beacon.s<n>.json`, and to return a terminal line `result: ok|failed|blocked|need-parent`.
 Because subagents return their result to the parent's context anyway, the parent always learns the
-outcome; the per-slot beacon file is what gives the parent (and via rollup, the Traktor) liveness
+outcome; the per-slot beacon file is what gives the parent (and via rollup, the Threadmill) liveness
 **mid-flight**.
 
-**Parent aggregation → one Ledger state.** While `phase: subagents`, the parent populates
+**Parent aggregation → one safe state.** While `phase: subagents`, the parent populates
 `beacon.subagents` and folds the worst-case child into its own beacon:
 
 ```json
@@ -438,5 +438,5 @@ it sets a per-subagent deadline and keeps appending its own beats + refreshing t
 checks; a child showing a frozen non-zero exit or a frozen `progress_counter` past `T_step_hung` → the
 parent applies a mini decision tree to it (nudge in-context, or abandon with partial results, recording
 `worst.result: failed`). (2) Backstop: if the parent IS fully wedged by a child (its loop blocked in a
-subagent call that never returns), the parent's beats freeze (clock-1 rule) → the Traktor catches
+subagent call that never returns), the parent's beats freeze (clock-1 rule) → the Threadmill catches
 it via R4, and the last committed `subagents.worst` tells the successor's brief what to warn about.

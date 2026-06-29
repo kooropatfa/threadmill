@@ -1,12 +1,12 @@
-# Ledger protocol — `.ledger/`, threads, locks, escalations, deadlock + lock recovery
+# safe protocol — `.ledger/`, threads, locks, escalations, deadlock + lock recovery
 
 The multi-agent coordination layer. Loaded on demand when a run has more than one agent (a
 `.ledger/` directory exists on the default branch). The per-agent isolation/autonomy layer
 (Phases 0–6) and the three status clocks are in `SKILL.md` and `peasant-comms.md`; this file is the
-**social** layer: how agents present state, talk, share serialized resources, and how the Traktor
+**social** layer: how agents present state, talk, share serialized resources, and how the Threadmill
 detects + recovers from deadlocks and dead-held locks.
 
-**Invariant (the foundation of section 4):** only the **Traktor** does cross-agent reasoning and the
+**Invariant (the foundation of section 4):** only the **Threadmill** does cross-agent reasoning and the
 irreversible acts (breaking a cycle, taking over a lock). Peasants only (a) write their own
 `blocked_on`/`beacon` truthfully and (b) **flag** suspicions. One writer per irreversible act, plus
 re-validation against fresh `<remote>/main` inside the ledger-write.mjs write-lock right before committing →
@@ -16,7 +16,7 @@ deterministic and corruption-safe even though every reader may see slightly-stal
 
 ## Two tiers — where state lives
 
-The Ledger is two tiers, split by the cost of a write:
+The safe is two tiers, split by the cost of a write:
 
 **Beat tier — local, off-git, minute-grade.** Lives in `local_beats_dir` (`field.yml
 multi_agent.local_beats_dir`, default `/tmp/claude/ledger/<repo-slug>/`):
@@ -24,8 +24,8 @@ multi_agent.local_beats_dir`, default `/tmp/claude/ledger/<repo-slug>/`):
 - `<id>.jsonl` — append-only, one line per beat, written by the agent's OWN loop at step
   boundaries targeting ≤60s (detached `while sleep` touchers stay forbidden — they mask hangs).
   Line schema in `field-yml-schema.md` → Beat tier.
-- `traktor.jsonl` — the Traktor's own beats, appended on every wakeup/pass.
-- `inbox-<id>.md` — the Traktor→Peasant fast lane (see Messaging below).
+- `traktor.jsonl` — the Threadmill's own beats, appended on every wakeup/pass.
+- `inbox-<id>.md` — the Threadmill→Peasant fast lane (see Messaging below).
 
 Ephemeral by design: it dies with the machine — a dead machine means everything on it is dead
 anyway. Durability lives in the git tier. Beat-tier content is **never committed**.
@@ -41,21 +41,21 @@ distilled **outcome** folds to `.ledger/confer/`, as ONE commit. Routing per-tur
 the git tier would be exactly the per-minute default-branch spam this rule forbids.
 
 **This replaces the old "publish a beacon every ~60s" rule.** Field-proven: minute-cadence folds
-are default-branch spam — fatal where the Ledger rides an API that commits every write — and they
+are default-branch spam — fatal where the safe rides an API that commits every write — and they
 buy nothing the beat tier doesn't provide cheaper. The liveness clocks re-base accordingly:
 same-machine = beat-file tail/mtime; cross-machine = branch commits + safety folds + material
 transitions (full clock semantics: `peasant-comms.md`).
 
 ---
 
-## What the Ledger is
+## What the safe is
 
 ```
 <repo>/
   .ledger/                                # lives on the default branch
     README.md                             # protocol summary, links to this skill
     checklist.md                          # roadmap progress (edits via ledger-write)
-    run.json                              # run metadata, single writer = the Traktor (see Run metadata)
+    run.json                              # run metadata, single writer = the Threadmill (see Run metadata)
     field-defaults.yml                    # optional: push/promote/notif defaults for all peasants
     agents/
       m1-<slug>.json                      # one file per agent, sole writer = that agent
@@ -73,13 +73,13 @@ transitions (full clock semantics: `peasant-comms.md`).
       <ts>-<from>-<topic>.md              # user-visible; created when no agent can help
 ```
 
-The Ledger lives on the default branch (check `git symbolic-ref refs/remotes/<remote>/HEAD`). Every
-agent has read-only awareness of the whole Ledger and write access only to its own files plus shared
+The safe lives on the default branch (check `git symbolic-ref refs/remotes/<remote>/HEAD`). Every
+agent has read-only awareness of the whole safe and write access only to its own files plus shared
 locks (acquired/released through the helper). A `_ledger` worktree (always on the default branch) lets
-agents read the latest Ledger state without disturbing their own branch.
+agents read the latest safe state without disturbing their own branch.
 
 **Legacy migration (`.agents-hub/` → `.ledger/`).** Older runs used `.agents-hub/` for this same
-directory. On detecting a `.agents-hub/` (and no `.ledger/`), the tooling warns and the Traktor
+directory. On detecting a `.agents-hub/` (and no `.ledger/`), the tooling warns and the Threadmill
 **offers** the one-time rename — `node bin/ledger-write.mjs --migrate-legacy` (a `git mv` under the
 write-lock, so blobs and lock fences survive) — never migrates silently, and never mid-run unless the
 user explicitly confirms. Both directories present = a corrupted half-migration: stop and escalate to
@@ -89,8 +89,8 @@ the user; never guess which one is live.
 
 ## Run metadata (run.json)
 
-**One Ledger = one run.** `.ledger/run.json` is the run's identity card on the default branch —
-**single writer: the Traktor.** Shape (schema-level field docs in `field-yml-schema.md` → run.json):
+**One safe = one run.** `.ledger/run.json` is the run's identity card on the default branch —
+**single writer: the Threadmill.** Shape (schema-level field docs in `field-yml-schema.md` → run.json):
 
 ```json
 { "schema_version": 1, "run_id": "<date-slug>", "title": "…", "created": "…", "updated": "…",
@@ -103,10 +103,10 @@ the user; never guess which one is live.
 
 - **Lifecycle.** Created at wave 0, in the same ritual step that creates the run handoff. `updated`
   and `traktor.last_monitor_pass` are folded on material transitions plus the `safety_fold` cadence —
-  NOT every minute (the minute-grade Traktor liveness clock is `traktor.jsonl` in the beat tier).
+  NOT every minute (the minute-grade Threadmill liveness clock is `traktor.jsonl` in the beat tier).
   Deleted by the end-of-run ritual (below). `waves.members` is a **cache** — the agents' `depends_on`
   DAG is the truth.
-- **Traktor deadness.** The Traktor is presumed dead when the committed `last_monitor_pass` (and
+- **Threadmill deadness.** The Threadmill is presumed dead when the committed `last_monitor_pass` (and
   `takeover_at`) are older than **`T_traktor_dead`** (default 15m,
   `field.yml multi_agent.timeouts.T_traktor_dead`). Cross-machine observers judge by `run.json`;
   same-machine observers judge by `traktor.jsonl` tail age.
@@ -118,12 +118,12 @@ the user; never guess which one is live.
   helper's in-lock fetch+reset it DIES if the committed `session_label != <predecessor>` OR if the
   committed `last_monitor_pass`/`takeover_at` is fresher than `T_traktor_dead` (override: `--force`
   plus explicit user confirmation). Deadness is re-validated inside the write-lock, so two
-  concurrent resumers cannot both become Traktor.
-- **Takeover is the act of becoming Traktor, not a command feature.** ANY Traktor session adopting
+  concurrent resumers cannot both become Threadmill.
+- **Takeover is the act of becoming Threadmill, not a command feature.** ANY Threadmill session adopting
   an in-flight run — via `/traktor-resume`, the cold-boot "continue" path, or any other route —
-  performs this CAS write as its **FIRST git-Ledger write**. Command or no command, no exceptions.
-- **Reconstruction.** `run.json` absent but `agents/*.json` exist (a pre-run.json Ledger) → the
-  Traktor reconstructs it once from the newest handoff + the agent files, asking the user only for
+  performs this CAS write as its **FIRST git-safe write**. Command or no command, no exceptions.
+- **Reconstruction.** `run.json` absent but `agents/*.json` exist (a pre-run.json safe) → the
+  Threadmill reconstructs it once from the newest handoff + the agent files, asking the user only for
   `launch_mode`.
 
 ---
@@ -146,19 +146,19 @@ Every step is cheap and idempotent. Before any feature work or any response to t
    2b. **Read the run handoff** (`docs/handoffs/<date>-<slug>.md`, on the default branch — read via
    `_ledger` after step 4's fetch; full contract in `references/handoffs.md`). It is the resume
    contract: STATUS, decisions already locked, next step. Read it before acting, *especially* if
-   this session is a restart/takeover. **Traktor only:** you are its single writer — update it via
+   this session is a restart/takeover. **Threadmill only:** you are its single writer — update it via
    `ledger-write.mjs` on every material transition. While sweeping, flag any handoff describing
    verifiably-finished work as a cleanup proposal to the user (never delete silently).
 3. **Duplicate guard + epoch claim.** Is another session already live as you? Your own beat tail
    fresher than 2×`status_cadence`, OR `progress_counter` advanced past your brief's value →
    **Manual:** ask the user ONE question ("another session looks live as <id> — is it still
-   running, or did you just restart it?"); **Auto:** hard stop — the Traktor must have `TaskStop`ped
+   running, or did you just restart it?"); **Auto:** hard stop — the Threadmill must have `TaskStop`ped
    the old handle before dispatching you. Clear → claim the identity with the **in-lock epoch CAS**:
    bump the top-level `epoch` in `agents/<id>.json` (the helper refuses if it moved past your
    brief's value) and rewrite `.agent-session.md` with the new epoch. From here, every git fold
    compares your epoch against the committed one; mismatch → stop and escalate instead of
    committing (the zombie fence — see `field-yml-schema.md`).
-4. **Refresh the Ledger view — FETCH FIRST — then load compact state.** Other agents publish their
+4. **Refresh the safe view — FETCH FIRST — then load compact state.** Other agents publish their
    status by committing `agents/<id>.json` to the default branch and pushing. Your local view is
    frozen until you pull their commits, so **always `git fetch <remote> <base>` before you read.**
    Then read agent files from the `_ledger` worktree *after* fast-forwarding it to the
@@ -198,7 +198,7 @@ Every step is cheap and idempotent. Before any feature work or any response to t
 8. **Start the beat loop, check the gate, go.** Beats via `ledger-run.mjs`/`ledger-beat.mjs` at
    step boundaries, targeting ≤60s; every beat also (a) polls your local inbox and (b) checks
    `traktor.jsonl` age — older than `T_traktor_dead` → append `attention: "TRAKTOR-STALE"`,
-   `PushNotification` the user, and write a `human-escalations/` entry (a stale Traktor must be
+   `PushNotification` the user, and write a `human-escalations/` entry (a stale Threadmill must be
    visible without being asked). Before feature work, check your **`depends_on` gate**: re-read
    (per step 4, post-fetch) the `agents/<id>.json` of every id you depend on; start **only** when
    *all* are `status: done`. Gate unmet → set `status: waiting_for_agent`, open/keep a thread to
@@ -268,21 +268,21 @@ each is one atomic commit:
 
 **Lane 2 — local fast lane (same machine, minute-grade, off-git).**
 
-- **Traktor→Peasant:** the Traktor writes lines into `local_beats_dir/inbox-<id>.md`; the Peasant
+- **Threadmill→Peasant:** the Threadmill writes lines into `local_beats_dir/inbox-<id>.md`; the Peasant
   polls it at EVERY beat (≤60s) and acks each consumed line with `ack: <line-hash>` in its
   `<id>.jsonl`.
-- **Peasant→Traktor:** the beat `attention` field — the Traktor's watcher greps it and wakes
+- **Peasant→Threadmill:** the beat `attention` field — the Threadmill's watcher greps it and wakes
   immediately.
 - Human matters never ride the fast lane: anything for the user → `human-escalations/`.
 
 **User→Peasant is direct:** `AGENT_ID=user node ~/.claude/skills/traktor/bin/ledger-write.mjs
 --send m3 --topic … --message …` from any session; Peasants treat `from: user` threads as
-top-of-triage. `--on-behalf-of user` survives as optional provenance when the Traktor relays for
+top-of-triage. `--on-behalf-of user` survives as optional provenance when the Threadmill relays for
 the user. In Manual mode, typing in the Peasant's own terminal stays the zero-latency path.
 
 **Read cadence (the contract):** local inbox — every beat, ≤60s, ack required; git threads —
 scanned at every material fold AND at least every ~5 min (slow scan); SLA: same-machine ≤ ~1 min,
-cross-machine ≤ ~5 min (urgent cross-machine: the Traktor relays into local inboxes).
+cross-machine ≤ ~5 min (urgent cross-machine: the Threadmill relays into local inboxes).
 
 ---
 
@@ -315,9 +315,9 @@ poll the user; record the resolution in the file even if the answer comes via ch
 
 ---
 
-## Writing to the Ledger — `bin/ledger-write.mjs`
+## Writing to the safe — `bin/ledger-write.mjs`
 
-All Ledger writes go through this helper (run it with `node ~/.claude/skills/traktor/bin/ledger-write.mjs …`
+All safe writes go through this helper (run it with `node ~/.claude/skills/traktor/bin/ledger-write.mjs …`
 — the skill install path, never assumed in the project repo; it ships as a portable Node script so
 it works on macOS, Linux, and Windows). The only race in the design is two agents pushing to the
 default branch at the same millisecond; the helper closes it. It: acquires a **cross-OS
@@ -335,11 +335,11 @@ fine; **all writing must go through the helper.** Modes:
 mutates the named paths); `--beacon` (fold the local `.agent-beacon.local.json` +
 `.agent-resume.local.json` into your `agents/<id>.json`; enforces the epoch fence, refreshes holder
 fields of locks you hold in the same commit); `--run [--takeover --predecessor <label>] [--force]`
-(Traktor-only: fold `.traktor-run.local.json` into `run.json`, see Run metadata above);
+(Threadmill-only: fold `.traktor-run.local.json` into `run.json`, see Run metadata above);
 `--send`/`--reply`/`--inbox` (see Messaging above); `--acquire-lock <name> --reason <text>
 [--ttl <min>]`, `--release-lock <name>`, `--suspect-lock <name>`,
 `--check-lock <name> [--fence <n>]` (read-only), `--reclaim-lock <name> --dead-holder <id>
-[--grace <s>] [--force]` (Traktor-only takeover, see Lock recovery below); `--migrate-legacy`. The
+[--grace <s>] [--force]` (Threadmill-only takeover, see Lock recovery below); `--migrate-legacy`. The
 real implementation is in `bin/ledger-write.mjs`.
 
 ---
@@ -358,7 +358,7 @@ When the project uses ONE shared database (or any globally-serialized resource),
    one-liner; ask for the ETA or work on something that doesn't touch migrations. While you hold
    it, your git folds refresh `holder_last_heartbeat`/`holder_beacon` automatically (`--beacon`
    updates held locks in the same commit).
-2. **Write + apply** the migration locally; commit the migration file on YOUR branch (not in the Ledger).
+2. **Write + apply** the migration locally; commit the migration file on YOUR branch (not in the safe).
 3. **Before the irreversible step (DDL / `--release-lock`): re-check the fence** with
    `node ~/.claude/skills/traktor/bin/ledger-write.mjs --check-lock migration --fence <your recorded fence>`
    (read-only, lock-free; exit 0 `HELD-BY-YOU` / exit 3 `LOST`). `LOST` — live `fence` moved,
@@ -395,7 +395,7 @@ Resolve each blocked agent's `blocked_on`:
 ### Detect
 
 Iterative DFS with WHITE/GRAY/BLACK marks; a back-edge to a GRAY node = a cycle; walk the GRAY stack
-to print the exact path. Advisory + idempotent (read-only) — run it on every Traktor monitor pass
+to print the exact path. Advisory + idempotent (read-only) — run it on every Threadmill monitor pass
 (watcher wakeups + fetch passes) and on-demand whenever any peasant transitions to
 `waiting_for_agent`/`blocked_on_lock`. Catches both
 shapes: mutual-thread (2-cycle A→B, B→A) and mixed thread+lock.
@@ -408,13 +408,13 @@ detect_cycle() {
   #    emit "<from> <to>" edges (jq over agent files; thread/lock lookups to resolve the ref).
   # 2. Iterative DFS over the edge set with WHITE/GRAY/BLACK colouring; a GRAY target is a
   #    back-edge => cycle. On a back-edge, walk the GRAY stack to print the cycle path.
-  : # reference implementation; the Traktor may also reason over the JSON directly.
+  : # reference implementation; the Threadmill may also reason over the JSON directly.
 }
 ```
 
 ### Deterministic victim (two observers → same victim)
 
-The choice must be a pure function of committed data so observers never fight (the Traktor is normally
+The choice must be a pure function of committed data so observers never fight (the Threadmill is normally
 the sole observer, but a peasant may independently *flag* a cycle):
 
 1. **Primary — newest block wins (becomes victim):** the agent in the cycle with the **maximum
@@ -423,15 +423,15 @@ the sole observer, but a peasant may independently *flag* a cycle):
 2. **Tie-break — highest `id` lexicographically.**
 
 Both keys are functions of the cycle membership only → identical for any observer. The irreversible
-act is still gated through the single Traktor writer inside the write-lock, which re-reads fresh
+act is still gated through the single Threadmill writer inside the write-lock, which re-reads fresh
 `<remote>/<base>` before acting — so a stale flag can never cause a wrong break.
 
-### Break (Traktor-only, `deadlock_policy: auto-break`)
+### Break (Threadmill-only, `deadlock_policy: auto-break`)
 
 1. **Re-validate inside the write-lock.** `ledger-write.mjs` resets `_ledger` to fresh `<remote>/<base>`; re-run
    `detect_cycle`. Cycle gone (someone replied) → abort, commit nothing.
 2. **Don't delete the victim's `blocked_on`** (you never edit another agent's file). Instead append a
-   Traktor message to the victim's **blocking thread** (an orchestration write, the same allowance the
+   Threadmill message to the victim's **blocking thread** (an orchestration write, the same allowance the
    escalation ladder uses): *"Deadlock `m9 → m3 → m9`. You (m9) are the deterministically-chosen
    victim (newest block; tie-break by id). Stop waiting on this thread. Either (a) proceed with a
    reasonable default and note the assumption, (b) re-scope so you no longer need m3, or (c) re-block
@@ -462,9 +462,9 @@ Victim m9 told to stop waiting and proceed/re-scope. m3 left intact; cycle unwin
 ```
 
 Under `deadlock_policy: escalate` (the alternative knob): steps 1 and 4 are identical, but instead of
-step 2 the Traktor fires `PushNotification` + writes the same entry with `action: escalated-to-user`
+step 2 the Threadmill fires `PushNotification` + writes the same entry with `action: escalated-to-user`
 and the **proposed** (same-rule) victim, then waits. The determinism still matters — the proposal is
-reproducible across Traktor restarts.
+reproducible across Threadmill restarts.
 
 ### Prevention (peasant-facing rules)
 
@@ -487,7 +487,7 @@ reproducible across Traktor restarts.
 Liveness-based takeover with a fencing token. Lock state is a three-value enum —
 **`state ∈ {held, suspect, released}`** (a takeover ends in a `released` tombstone, not a fourth
 state). The TTL is only a backstop, and even then nobody seizes a lock directly: "TTL expired AND
-no live Traktor" routes through `/traktor-resume` (below).
+no live Threadmill" routes through `/traktor-resume` (below).
 
 ### Detect — who, and what proves death (not slowness)
 
@@ -513,14 +513,14 @@ is NOT declared dead until that time — the "a migration can take a while" guar
 mark `state: suspect`; takeover additionally requires the **grace gate** — `now − suspect_since ≥
 lock_takeover_grace` (default 5m / 300s).
 
-Both detect; **only the Traktor acts.** A claimant that probes SUSPECT/DEAD runs
+Both detect; **only the Threadmill acts.** A claimant that probes SUSPECT/DEAD runs
 `--suspect-lock <name>` (allowed for ANY agent; requires the lock `held` and the holder not
 yourself; sets `state: suspect` + `suspect_since`/`suspect_by`; idempotent — re-validates the
-holder still looks dead inside the write-lock), notifies the Traktor (thread
+holder still looks dead inside the write-lock), notifies the Threadmill (thread
 `addressed_to: traktor` or a `human-escalations`-style note), and goes to work on something else.
 It NEVER seizes the lock itself.
 
-### Safe takeover (Traktor-only, one atomic ledger-write)
+### Safe takeover (Threadmill-only, one atomic ledger-write)
 
 `node bin/ledger-write.mjs --reclaim-lock <name> --dead-holder <id>` does the following, after the helper
 acquires the write-lock and resets `_ledger` to fresh `<remote>/<base>`:
@@ -548,8 +548,8 @@ on a `released` tombstone, and aborts.
 ### TTL × liveness × revival
 
 - **Liveness is the real signal** (~10–15 min); **TTL (30m) is the backstop.** `expires` is
-  REQUIRED on every lock (`acquired + lock_ttl`). **TTL expired AND no live Traktor → run
-  `/traktor-resume`** — it revives or replaces the Traktor, which then reclaims through the same
+  REQUIRED on every lock (`acquired + lock_ttl`). **TTL expired AND no live Threadmill → run
+  `/traktor-resume`** — it revives or replaces the Threadmill, which then reclaims through the same
   suspect → grace → fence-bump path. A claimant never takes a lock over itself: self-takeover was
   the one un-audited irreversible write in the system, and it is gone.
 - **Revival safety = fencing (keystone).** Step 3 of "Migration lock" above is mandatory: immediately
@@ -559,9 +559,9 @@ on a `released` tombstone, and aborts.
 
 ---
 
-## End-of-run ritual — cleaning the Ledger
+## End-of-run ritual — cleaning the safe
 
-Trigger: on the monitor pass where the LAST milestone flips `done`, the Traktor runs the green
+Trigger: on the monitor pass where the LAST milestone flips `done`, the Threadmill runs the green
 check, then asks. Never cleans automatically.
 
 **Green preconditions — ALL must hold, on freshly-fetched state:**
@@ -580,7 +580,7 @@ check, then asks. Never cleans automatically.
 Any precondition false → report what is outstanding and stop; do NOT ask. All green → ask the user,
 verbatim:
 
-> Run <run_id> is verifiably green. Clean the Ledger and remove the finished handoff?
+> Run <run_id> is verifiably green. Clean the safe and remove the finished handoff?
 > Surviving: backlog/ (N tickets), field-defaults.yml, lock tombstones.
 
 On yes, five ordered steps:
@@ -609,8 +609,8 @@ each agent owns its own section, edits via `bin/ledger-write.mjs`. This is the f
 
 ## Bootstrap (`bin/bootstrap-agents.mjs`)
 
-Reads Ledger-ready milestone documents (the "For planners" shape in `SKILL.md`) from the build-plan
+Reads safe-ready milestone documents (the "For planners" shape in `SKILL.md`) from the build-plan
 location and prefills `agents/*.json` (`id`, `scope`, `owns`, `depends_on`, `done_when`, seeding
 `"epoch": 0` and `"resume": null`) so a peasant started against the roadmap has everything from the
-moment it loads. Optional convenience; the Traktor
+moment it loads. Optional convenience; the Threadmill
 can also write the agent files directly via `ledger-write.mjs`.

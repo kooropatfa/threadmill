@@ -1,18 +1,18 @@
 # Launch modes — Manual vs Auto, the wave runbook, nudge semantics, external launchers
 
-How peasants get started, how the Traktor drives the waves, what a "nudge" concretely is in each
-mode, and how Traktor coexists with external launchers and the built-in Agent Teams. The coordination
-protocol (Ledger files, threads, locks, recovery) is the same regardless of who pressed start — only
+How peasants get started, how the Threadmill drives the waves, what a "nudge" concretely is in each
+mode, and how Threadmill coexists with external launchers and the built-in Agent Teams. The coordination
+protocol (safe files, threads, locks, recovery) is the same regardless of who pressed start — only
 *launching* and *reaching* a peasant differ by mode.
 
 There is **no default launch mode** — it's a per-run choice about *this orchestra session*, not a
-project setting. The Traktor asks once at the start of a wave.
+project setting. The Threadmill asks once at the start of a wave.
 
 ---
 
 ## Manual mode — the user queues the agents
 
-The user opens `claude` in each worktree terminal themselves. The Traktor prints the exact
+The user opens `claude` in each worktree terminal themselves. The Threadmill prints the exact
 paste-commands, one per peasant:
 
 ```
@@ -23,35 +23,35 @@ cd ../<project>-worktrees/m3-<slug> && claude
 
 Each peasant is a FULL independent session with its **own remote-control endpoint** → the user can
 talk to it directly from a phone, and its own `PushNotification` reaches the phone directly. The
-Traktor coordinates through the Ledger but **cannot resurrect** a dead peasant (it's the user's process) —
+Threadmill coordinates through the safe but **cannot resurrect** a dead peasant (it's the user's process) —
 it escalates "restart window m3".
 
-## Auto mode — the Traktor queues the agents
+## Auto mode — the Threadmill queues the agents
 
-The Traktor launches peasants itself as background sessions (`Agent` tool, `run_in_background: true`,
+The Threadmill launches peasants itself as background sessions (`Agent` tool, `run_in_background: true`,
 `isolation: "worktree"`). **Verified limit:** a background session does NOT get its own mobile
-remote-control — it's a task owned by the Traktor; the user sees only the Traktor on the phone and
-reaches peasants only through the Ledger. So a peasant's `PushNotification` surfaces under the Traktor,
-which re-emits to the user. Upside: the Traktor can `TaskStop` + re-dispatch a hung peasant. Trade-off:
+remote-control — it's a task owned by the Threadmill; the user sees only the Threadmill on the phone and
+reaches peasants only through the safe. So a peasant's `PushNotification` surfaces under the Threadmill,
+which re-emits to the user. Upside: the Threadmill can `TaskStop` + re-dispatch a hung peasant. Trade-off:
 lazier, less interactive (no direct phone-to-peasant chat).
 
-Whichever mode: the Traktor never becomes a peasant, and **no peasant ever launches another peasant**
-(in-session sub-peasants via `superpowers:subagent-driven-development` don't count — not Ledger members).
+Whichever mode: the Threadmill never becomes a peasant, and **no peasant ever launches another peasant**
+(in-session sub-peasants via `superpowers:subagent-driven-development` don't count — not safe members).
 A launched agent comes up through Phases 0–2.5 (worktree, branch, DB scope, env), then runs the Phase-0
 boot ritual (`ledger-protocol.md`).
 
 ---
 
-## The wave runbook (Traktor)
+## The wave runbook (Threadmill)
 
 Drive waves off the `depends_on` DAG:
 
 0. **Wave 0 — open the run handoff + `run.json`** *before launching anyone*: create the handoff
    (`docs/handoffs/<date>-<slug>.md` in the working repo, via `ledger-write.mjs` —
    `references/handoffs.md`) AND `.ledger/run.json` (run metadata: run id, launch mode, base branch,
-   waves — single writer: the Traktor; shape in `ledger-protocol.md`) in the same wave-0 setup. Then
+   waves — single writer: the Threadmill; shape in `ledger-protocol.md`) in the same wave-0 setup. Then
    update the handoff at every wave launch, milestone `done`, escalation, plan change, and at run
-   end (then propose the combined handoff + Ledger cleanup).
+   end (then propose the combined handoff + safe cleanup).
 1. **Wave 1:** launch agents whose `depends_on` is empty (typically the foundational milestone, `m1`).
 2. When a milestone flips `status: done`, **launch the next wave** (agents whose `depends_on` ⊆ {done})
    and **update `run.json.waves`** (`current`, `members`, `launched`) on every wave launch — the
@@ -59,16 +59,16 @@ Drive waves off the `depends_on` DAG:
 3. Continue until all done.
 
 How "launch" happens:
-- **Manual:** the Traktor does NOT spawn anyone — it prints paste-commands; the human opens terminals.
-  Wave timing is the human's call, informed by the Traktor's state reports.
-- **Auto:** the Traktor spawns the wave itself, watches `agents/*.json` for `done`, spawns the next wave
+- **Manual:** the Threadmill does NOT spawn anyone — it prints paste-commands; the human opens terminals.
+  Wave timing is the human's call, informed by the Threadmill's state reports.
+- **Auto:** the Threadmill spawns the wave itself, watches `agents/*.json` for `done`, spawns the next wave
   automatically, and surfaces each transition via `PushNotification` so the user is never surprised.
 
 Between wave events, monitoring is **watcher-first**: arm a file watcher (the harness Monitor
 facility where available) over `local_beats_dir` — beat staleness and `attention` flags wake the
-Traktor ≤60s after a change. Time-based wakeup-polling is the FALLBACK, used only where the harness
+Threadmill ≤60s after a change. Time-based wakeup-polling is the FALLBACK, used only where the harness
 allows free wakeups (some reserve `ScheduleWakeup` for `/loop` — check before relying on it). On
-EVERY wakeup: render the table via `ledger-table.mjs`, append the Traktor's own beat to
+EVERY wakeup: render the table via `ledger-table.mjs`, append the Threadmill's own beat to
 `traktor.jsonl`, run the silent-peasant decision tree (`peasant-comms.md`), plus the deadlock /
 lock-recovery procedures (`ledger-protocol.md`) as needed. Cross-machine view: `git fetch` at a
 ≥60s floor. Monitoring is the default activity, not a side effect of happening to wake up.
@@ -82,31 +82,31 @@ attached** (the failed `last_cmd` + code, or the frozen `step` + age). It is esc
 first, restart only if the nudge doesn't move the needle (decision-tree R8→R9). The mechanism differs
 by who owns the process.
 
-**Manual mode (user owns the process).** The Traktor can't inject input into a peasant it didn't spawn
+**Manual mode (user owns the process).** The Threadmill can't inject input into a peasant it didn't spawn
 and can't restart it. A nudge therefore is:
-- A Ledger-thread one-liner — `ledger-write.mjs --send m3 --topic nudge --message "nudge: your last
+- A safe-thread one-liner — `ledger-write.mjs --send m3 --topic nudge --message "nudge: your last
   command exited 1, are you still waiting on it?"` — durable and cross-machine; the live peasant's
   thread scan picks it up within ~5 min.
 - Same machine, faster: append the same line to `inbox-m3.md` in `local_beats_dir` — the local fast
   lane. Manual peasants poll their inbox at EVERY beat (≤60s) and ack in their beat file, so this is
   the ≤1 min channel.
-- Simultaneously raise an attention signal to the **user** (who owns the terminal): the Traktor (the
+- Simultaneously raise an attention signal to the **user** (who owns the terminal): the Threadmill (the
   user's session in Manual mode) fires `PushNotification` + a light `human-escalations/` note "m3 looks
   stuck on a failed `<cmd>`; nudged via thread; if it doesn't move, restart window m3."
-- Past R9 (confirmed hung/dead): the Traktor cannot resurrect → escalate "restart window m3" with the
+- Past R9 (confirmed hung/dead): the Threadmill cannot resurrect → escalate "restart window m3" with the
   paste-block from "Reviving a fallen run" below.
 
-**Auto mode (Traktor owns the task).** The Traktor has the task handle and acts directly:
+**Auto mode (Threadmill owns the task).** The Threadmill has the task handle and acts directly:
 - **Soft nudge (R3, R8):** deliver the nudge text into the running task via the same channel used to
   brief it, evidence included verbatim. **If the harness does not support steering a live background
-  task** (the open technical question in the plan, A8), fall back to the Ledger-thread nudge like Manual
+  task** (the open technical question in the plan, A8), fall back to the safe-thread nudge like Manual
   and wait one grace window.
 - **Hard nudge / restart (R9, R4 dead, R0):** `TaskStop` the task, then re-dispatch the *same* brief in
-  the *same* worktree/branch. The restarted peasant re-runs Phase 0 and resumes from branch + Ledger.
+  the *same* worktree/branch. The restarted peasant re-runs Phase 0 and resumes from branch + safe.
   Restart-once: dies/hangs again → `PushNotification` + `human-escalations/`, no loop-restart.
-- Arm a **Monitor** over the Ledger (`agents/*.json` staleness + `last_exit_code` flips) so the Traktor
+- Arm a **Monitor** over the safe (`agents/*.json` staleness + `last_exit_code` flips) so the Threadmill
   reacts to a peasant going non-zero-and-frozen in seconds, not only on its ~60s monitor pass. Because an Auto
-  peasant's own push only reaches the Traktor, this Monitor + re-emit is what gets its distress to the
+  peasant's own push only reaches the Threadmill, this Monitor + re-emit is what gets its distress to the
   phone.
 
 **Mitigation for the steering unknown:** if steering a live Auto task isn't available, instruct Auto
@@ -120,30 +120,30 @@ nothing. This makes the whole design robust to the open question either way.
 Machine restart, usage-limit logout, a killed terminal — sessions die; the run state doesn't. In BOTH
 modes: **diagnose first from the dead peasant's beat tail** (`<id>.jsonl` in `local_beats_dir` —
 last step, last_cmd, exit code, `attention`), build the successor **from commit state only** (the
-resume brief comes from the Ledger — see the `traktor-resume` skill), and **never wipe a worktree**:
+resume brief comes from the safe — see the `traktor-resume` skill), and **never wipe a worktree**:
 uncommitted work in it is salvage, not garbage.
 
 - **Auto:** `TaskStop` the old task handle FIRST (no zombie next to its replacement), then
-  re-dispatch the resume brief built from the Ledger into the *same* worktree/branch.
+  re-dispatch the resume brief built from the safe into the *same* worktree/branch.
 - **Manual:** print one paste-block per dead peasant — `cd <worktree> && claude`, then type
-  `/traktor-resume` — the command rebuilds identity, epoch claim, and next step from the Ledger.
+  `/traktor-resume` — the command rebuilds identity, epoch claim, and next step from the safe.
 
-Full runbook (agent classification, Traktor takeover, edge cases): the `traktor-resume` skill.
+Full runbook (agent classification, Threadmill takeover, edge cases): the `traktor-resume` skill.
 
 ---
 
 ## External launchers (paseo.sh, conductor.build, etc.)
 
-The Ledger is a coordination **protocol**, agnostic to how sessions are launched and surfaced. With an
+The safe is a coordination **protocol**, agnostic to how sessions are launched and surfaced. With an
 external launcher present:
 - **Launcher owns:** spawning sessions, worktree-per-session plumbing, cross-device/mobile UI, the
   visual dashboard.
-- **Traktor + Ledger own:** what each agent works on (`scope`/`owns`/`depends_on`), how they talk
+- **Threadmill + safe own:** what each agent works on (`scope`/`owns`/`depends_on`), how they talk
   (threads), shared-resource locks, escalations, recovery, the autonomy contract.
 
-When such a launcher is present the Traktor **delegates Manual-mode launching and mobile to it** instead
+When such a launcher is present the Threadmill **delegates Manual-mode launching and mobile to it** instead
 of printing paste-commands: the user spawns worktree sessions from the launcher's UI, each loads this
-skill and runs Phase 0, and the launcher's mobile view replaces/augments the Traktor's `PushNotification`
+skill and runs Phase 0, and the launcher's mobile view replaces/augments the Threadmill's `PushNotification`
 channel. Detect from the environment or just ask once: *"Launching through paseo/conductor, or should I
 print paste-commands (Manual) / spawn them myself (Auto)?"* Nothing else in the protocol changes.
 
@@ -151,22 +151,22 @@ print paste-commands (Manual) / spawn them myself (Auto)?"* Nothing else in the 
 
 ## Relationship to Claude Code Agent Teams
 
-Claude Code ships a native **Agent Teams** feature (experimental). It overlaps this Ledger: a team lead,
+Claude Code ships a native **Agent Teams** feature (experimental). It overlaps this safe: a team lead,
 teammates as independent sessions, a shared task list with dependency tracking + file-lock claiming, a
 mailbox for direct messaging. Where each fits:
 
 - **Prefer Agent Teams** for short, in-session parallel work that finishes in one sitting — research,
   multi-angle review, competing-hypothesis debugging, a feature split across a few files for an hour.
   Lighter to start, messaging built in.
-- **Prefer this git-backed Ledger** when the work spans **days/weeks** (peasants restart, sessions die,
-  context compacts — the Ledger survives because state is in commits); needs an **audit trail** (every
+- **Prefer this git-backed safe** when the work spans **days/weeks** (peasants restart, sessions die,
+  context compacts — the safe survives because state is in commits); needs an **audit trail** (every
   status change is a commit); needs **true worktree isolation** (Agent Teams teammates share one
   workspace and can overwrite each other); touches a **shared DB / serialized resource** (Agent Teams
-  has no migration lock — this Ledger does, with liveness-based recovery); or must be **driven from a
+  has no migration lock — this safe does, with liveness-based recovery); or must be **driven from a
   phone over time**.
 
-Not mutually exclusive: a Traktor running this Ledger can let an individual peasant use Agent Teams (or
-in-session sub-peasants) *inside* its own worktree for a short burst of parallel exploration. The Ledger
+Not mutually exclusive: a Threadmill running this safe can let an individual peasant use Agent Teams (or
+in-session sub-peasants) *inside* its own worktree for a short burst of parallel exploration. The safe
 coordinates across the long-lived orchestra; Agent Teams / sub-peasants handle short bursts within one
 peasant.
 

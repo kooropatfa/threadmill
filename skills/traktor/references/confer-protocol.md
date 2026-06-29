@@ -3,15 +3,15 @@
 The coordination layer for a **confer**: a threaded conversation in which two or more AI CLIs
 (Claude + a foreign model — `codex` first, `gemini`/`copilot`/custom later) discuss a plan or
 solution **until they reach consensus on the best approach**, politely, in turn, and fast. It works
-**standalone** (a single worktree, no Ledger run) and as an **optional plan-review hook** inside a
-Traktor run. The runbook (how the `/traktor-confer` skill drives it) is in
+**standalone** (a single worktree, no safe run) and as an **optional plan-review hook** inside a
+Threadmill run. The runbook (how the `/traktor-confer` skill drives it) is in
 `skills/traktor-confer/SKILL.md`; this file is the **protocol**: file formats, the turn handshake,
 the termination math, N-party turn discipline, and the durable outcome.
 
 **The load-bearing rule (why confer mirrors the beat tier).** The rapid back-and-forth — which may
 run 20+ turns on a hard problem — lives **entirely in the off-git beat tier**
 (`local_beats_dir/confer/`). Routing it through the durable git tier would mean one commit on the
-default branch *per turn* — exactly the per-minute default-branch spam the Ledger forbids
+default branch *per turn* — exactly the per-minute default-branch spam the safe forbids
 (`ledger-protocol.md` → Two tiers). Confer therefore commits to git **exactly once**, at the end:
 the distilled outcome, as a single material transition. Minute-grade chatter = beat tier; durable,
 transferable state = git tier. `bin/confer.mjs` enforces this — it **never touches git**.
@@ -110,7 +110,7 @@ One line per turn, schema parallel to the beat line (`field-yml-schema.md` → B
 ## The turn handshake & watcher
 
 **Watcher (first choice).** Arm the harness `Monitor` facility over `local_beats_dir/confer/<id>.jsonl`
-— the same watcher-first mechanism Traktor mandates (`peasant-comms.md` → monitor). Wake when a new
+— the same watcher-first mechanism Threadmill mandates (`peasant-comms.md` → monitor). Wake when a new
 line has `next == my-role` or `attention != null`.
 
 **Poll fallback (no Monitor).** `confer.mjs --wait <id> --as <role>` blocks (tail-poll every
@@ -269,7 +269,7 @@ not a guessed one:
   the Manual paste-brief tells the user to launch `codex -m <model>`.
 - **Skipping the prompt:** `field.yml multi_agent.confer.default_model` + `default_reasoning` pin the
   choice (no prompt); blank → ask. This applies both to standalone `/traktor-confer` and to the
-  Traktor plan-review hook.
+  Threadmill plan-review hook.
 
 ---
 
@@ -357,8 +357,8 @@ A record that just says "we agreed on X" with empty tradeoffs/unresolved section
 fill them.
 
 **Link back.** When the subject is a writable plan/RFC, append one line to it:
-`> Reviewed via confer <confer-id> — see .ledger/confer/<confer-id>.md (status: …).` In a Traktor
-run the Traktor also notes it in the handoff "Decisions made".
+`> Reviewed via confer <confer-id> — see .ledger/confer/<confer-id>.md (status: …).` In a Threadmill
+run the Threadmill also notes it in the handoff "Decisions made".
 
 **Standalone degradation (no `.ledger/`).** The common single-worktree case has no git tier to fold
 into. `confer.mjs --render-record` always emits the record to stdout (it does no path detection); the
