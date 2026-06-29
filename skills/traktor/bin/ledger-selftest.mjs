@@ -816,6 +816,20 @@ await check("S29 ledger-beat: beat append + mtime, mirror refresh, ack roundtrip
   eq(freshCheck.code, 0, "fresh traktor → exit 0: " + freshCheck.err);
 });
 
+// S61 — ledger-beat --report-fill: the opt-in flag fires panel-metrics --report so the panel's
+// per-agent context-fill series grows on the beat loop. Off-model (CONTEXT_FILL env) + non-fatal.
+await check("S61 ledger-beat --report-fill: appends <id>.metrics.jsonl with context_fill", () => {
+  const id = "ctxfill-test";
+  const r = run("ledger-beat.mjs", [id, "writing", "--report-fill"],
+    { cwd: m1, agent: id, env: { CONTEXT_FILL: "0.42" } });
+  eq(r.code, 0, "beat with --report-fill exits 0: " + r.err);
+  const seriesFile = path.join(beats, id + ".metrics.jsonl");
+  ok(fs.existsSync(seriesFile), "metrics series file created");
+  const lines = fs.readFileSync(seriesFile, "utf8").trim().split("\n").filter(Boolean);
+  const tail = JSON.parse(lines[lines.length - 1]);
+  eq(tail.context_fill, 0.42, "context_fill sourced off CONTEXT_FILL env");
+});
+
 // S30 — ledger-table: all columns render, attention surfaces, --dead lists exactly the killed peasant
 await check("S30 ledger-table: columns + attn + --dead exactly the dead peasant", () => {
   // fixture: m1 alive (fresh beat from S29, fresh heartbeat, real worktree + uncommitted diff);

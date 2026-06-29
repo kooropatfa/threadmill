@@ -28,7 +28,9 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
+const BIN = path.dirname(fileURLToPath(import.meta.url));
 const die = (m, code = 2) => { console.error("ledger-beat: " + m); process.exit(code); };
 const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 
@@ -52,6 +54,7 @@ for (let i = 0; i < a.length; i++) {
   else if (k === "--attention") opt.attention = a[++i];
   else if (k === "--ack") opt.ack = a[++i];
   else if (k === "--check-traktor") opt.checkTraktor = true;
+  else if (k === "--report-fill") opt.reportFill = true;
   else if (k.startsWith("--")) die("unknown arg: " + k);
   else pos.push(k);
 }
@@ -130,3 +133,13 @@ appendBeat(id, {
   last_exit_code: opt.exit ?? null, attention: opt.attention ?? null,
   ack: opt.ack,
 });
+
+// --report-fill: also fire an off-model context-fill report so the panel's series grows
+// automatically on the beat loop. Off-model + non-fatal — the heartbeat must never fail on it.
+if (opt.reportFill) {
+  try {
+    spawnSync(process.execPath,
+      [path.join(BIN, "panel-metrics.mjs"), "--report", "--id", id],
+      { stdio: "ignore", env: process.env });
+  } catch { /* non-fatal */ }
+}
