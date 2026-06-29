@@ -227,16 +227,18 @@ function scanLedgerDirs(root, depth, acc) {
   if (depth > DISCOVERY_MAX_DEPTH) return;
   let ents;
   try { ents = fs.readdirSync(root, { withFileTypes: true }); } catch { return; }
-  for (const e of ents) {
-    if (!e.isDirectory()) continue;
-    const name = e.name;
-    // Discover BOTH the new .safe/ record and the legacy .ledger/ so old + new runs both surface
-    // through the rename transition (read-both, write-new). A repo with both is half-migrated — push
-    // both; the per-run resolver picks .safe.
-    if (name === ".safe" || name === ".ledger") { acc.push(path.join(root, name)); continue; }
+  const dirs = new Set();
+  for (const e of ents) if (e.isDirectory()) dirs.add(e.name);
+  // Read-both, PREFER .safe: discover the new .safe/ and the legacy .ledger/ so old + new runs both
+  // surface through the transition. A worktree with BOTH is half-migrated — push ONLY .safe (the
+  // per-run resolver + writers prefer it), so the panel doesn't bind a run to the stale .ledger/ (both
+  // dirs share the same runKey = hash of this parent, and the discovery dedup keeps the first pushed).
+  if (dirs.has(".safe")) acc.push(path.join(root, ".safe"));
+  else if (dirs.has(".ledger")) acc.push(path.join(root, ".ledger"));
+  for (const name of dirs) {
+    if (name === ".safe" || name === ".ledger") continue; // handled above (preferred one pushed)
     if (DISCOVERY_SKIP.has(name)) continue;
-    // Skip dotdirs (except the worktree roots we explicitly start from) — .safe/.ledger handled above.
-    if (name.startsWith(".")) continue;
+    if (name.startsWith(".")) continue; // skip other dotdirs
     try { scanLedgerDirs(path.join(root, name), depth + 1, acc); } catch { /* unreadable subtree */ }
   }
 }
@@ -1021,7 +1023,11 @@ function computeRunsList() {
 // attention): a beat file untouched longer than this is cold — skipped after a single statSync, no
 // content read. (/simplify: was two identical constants NEEDS_YOU_MAX_AGE_MS + DEAD_ATTN_MAX_AGE_MS.)
 const BEAT_COLD_MS = 10 * 60 * 1000;
-const WAITING_STEP_RE = /await|sign-?off|blocked|waiting|need|your (call|input|review)/i;
+// Tight, INTENT-bearing phrases only — not any occurrence of "need"/"blocked"/"await" (those match
+// ordinary working steps like "awaiting CI", "unblocked the build", "needed deps", firing false
+// needs_you on healthy live runs). We want "the run is waiting ON THE HUMAN": explicit sign-off /
+// approval / your-call asks, or a beat that announced it is blocked-on / waiting-for the user.
+const WAITING_STEP_RE = /sign-?off|awaiting (?:the )?(?:user|human|your|approval|review|decision)|waiting (?:for|on) (?:the )?(?:user|human|you|your|approval|review)|needs? (?:the )?(?:user|human|your|a human)|your (?:call|input|review|decision|sign-?off|go-?ahead)|blocked on (?:the )?(?:user|human|you)|need(?:s)? (?:human|your) (?:input|review|decision|sign-?off)/i;
 const BEAT_TAIL_BYTES = 16 * 1024; // read only the last ~16KB of a jsonl — cost is O(1) in file size
 
 // Read just the LAST JSON beat line of one <id>.jsonl, gated on recent mtime so a cold file costs a
@@ -1031,19 +1037,28 @@ const BEAT_TAIL_BYTES = 16 * 1024; // read only the last ~16KB of a jsonl — co
 function lastBeatIfRecent(absJsonl, maxAgeMs = BEAT_COLD_MS) {
   let st; try { st = fs.statSync(absJsonl); } catch { return null; }
   if (Date.now() - st.mtimeMs > maxAgeMs) return null; // cold → no content read at all
-  let text;
+  // Read the last BEAT_TAIL_BYTES only — cost is O(1) in beat-log size. Use the actual bytesRead (a
+  // concurrent truncation can short-read) and slice to it, so we never decode uninitialized buffer tail.
+  let text, truncated;
   try {
     const start = Math.max(0, st.size - BEAT_TAIL_BYTES);
+    truncated = start > 0; // we did NOT read from byte 0 → the first partial line is intentionally dropped
+    const want = st.size - start;
+    if (want <= 0) return null;             // empty file
     const fd = fs.openSync(absJsonl, "r");
-    try {
-      const len = st.size - start;
-      const buf = Buffer.allocUnsafe(len);
-      fs.readSync(fd, buf, 0, len, start);
-      text = buf.toString("utf8");
-    } finally { fs.closeSync(fd); }
+    let got;
+    try { const buf = Buffer.allocUnsafe(want); got = fs.readSync(fd, buf, 0, want, start); text = buf.toString("utf8", 0, got); }
+    finally { fs.closeSync(fd); }
   } catch { return null; }
   const nl = text.trimEnd();
   const cut = nl.lastIndexOf("\n");
+  if (cut < 0 && truncated) {
+    // No newline in the tail AND we started mid-file → the final beat line is itself > BEAT_TAIL_BYTES,
+    // so the tail is a fragment. Rare (a huge single beat). Fall back to a full read to get the real
+    // last line rather than dropping the (possibly attention-bearing) signal.
+    try { const full = fs.readFileSync(absJsonl, "utf8").trimEnd(); const c = full.lastIndexOf("\n"); const ll = (c >= 0 ? full.slice(c + 1) : full).trim(); return ll ? JSON.parse(ll) : null; }
+    catch { return null; }
+  }
   const lastLine = (cut >= 0 ? nl.slice(cut + 1) : nl).trim();
   if (!lastLine) return null;
   try { return JSON.parse(lastLine); } catch { return null; }
@@ -1100,20 +1115,18 @@ function classifyDeadRuns(runs) {
     const worktreeContinued = !!(r.worktree && liveWorktrees.has(r.worktree));
     const continuedByLive = branchContinued || worktreeContinued;
     const hasMerged = (r.counts && r.counts.merged > 0);
-    // m-ux-needsyou-server: refine the dead reason into finished|continued|waiting|abandoned.
-    //   finished — work is done: a MERGED agent landed it, OR every agent reached done (a
-    //              "finished-unmerged" dead run — done but the PR never merged).
-    //   continued — a LIVE run carries the same branch/worktree forward.
-    //   waiting   — the run still needs a human (needs_you, set on this entry before we classify):
-    //               a fresh TRAKTOR-STALE / "awaiting sign-off" beat that outlived the run.
-    //   abandoned — none of the above; dropped mid-work with no successor and no human signal.
-    // `finished` and `continued` are SAFE (work isn't at risk); `waiting` and `abandoned` need
-    // attention, with `waiting` flagged precisely because a human was asked for.
-    const allDone = !!(r.counts && r.counts.total > 0 && r.counts.done === r.counts.total);
-    const finished = hasMerged || allDone;
-    if (finished) { r.dead_class = "safe"; r.dead_reason = "finished"; }
+    // m-ux-needsyou-server: refine the dead reason into waiting|finished|continued|abandoned.
+    //   waiting   — the run still needs a human (needs_you: a fresh TRAKTOR-STALE / "awaiting sign-off"
+    //               beat that outlived the run). Tested FIRST and overrides finished/continued: a human
+    //               request must NOT be masked just because one agent merged or a sibling continues the
+    //               branch — clearing such a run would silently swallow the ask. ATTENTION.
+    //   finished  — a MERGED agent landed the work. (A done-but-unmerged run is state "completed", not
+    //               "dead", so it never reaches here — `finished` means merged.) SAFE.
+    //   continued — a LIVE run carries the same feature branch/worktree forward. SAFE.
+    //   abandoned — none of the above; dropped mid-work, no successor, no human signal. ATTENTION.
+    if (r.needs_you) { r.dead_class = "attention"; r.dead_reason = "waiting"; }
+    else if (hasMerged) { r.dead_class = "safe"; r.dead_reason = "finished"; }
     else if (continuedByLive) { r.dead_class = "safe"; r.dead_reason = "continued"; }
-    else if (r.needs_you) { r.dead_class = "attention"; r.dead_reason = "waiting"; }
     else { r.dead_class = "attention"; r.dead_reason = "abandoned"; }
   }
 }
@@ -1517,15 +1530,18 @@ async function apiCommentsPost(req, res) {
 function ledgerWorktreeExists(run) {
   // ledger-write resolves its worktree at <repoParent>/<repoName>-worktrees/_ledger with .ledger/
   // (or LEDGER_WORKTREE). Mirror that probe so we only delegate when --send can actually work.
+  // Read-both: a _ledger worktree counts if it holds the new .safe/ OR a legacy .ledger/ / .agents-hub/.
+  // (Bug: this probe was missed in the rename — a .safe-based run with a real _ledger worktree would
+  // fail it and silently fall through to the uncommitted Layer-2 local write, so the message never
+  // reached the branch the peasants read.)
+  const hasRecordDir = (dir) => fs.existsSync(path.join(dir, ".safe")) ||
+    fs.existsSync(path.join(dir, ".ledger")) || fs.existsSync(path.join(dir, ".agents-hub"));
   try {
-    if (process.env.LEDGER_WORKTREE) {
-      return fs.existsSync(path.join(process.env.LEDGER_WORKTREE, ".ledger")) ||
-             fs.existsSync(path.join(process.env.LEDGER_WORKTREE, ".agents-hub"));
-    }
+    if (process.env.LEDGER_WORKTREE) return hasRecordDir(process.env.LEDGER_WORKTREE);
     if (!run || !run.ledger_path) return false;
     const repoRoot = path.dirname(run.ledger_path);
     const wt = path.join(path.dirname(repoRoot), `${path.basename(repoRoot)}-worktrees`, "_ledger");
-    return fs.existsSync(path.join(wt, ".ledger")) || fs.existsSync(path.join(wt, ".agents-hub"));
+    return hasRecordDir(wt);
   } catch { return false; }
 }
 

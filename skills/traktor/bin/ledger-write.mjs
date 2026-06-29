@@ -158,15 +158,19 @@ function runJsonBaseBranch() {
   const wtRootGuess = path.join(path.dirname(topRes.out), `${repoName}-worktrees`);
   const ledgerWtGuess = process.env.SAFE_WORKTREE || process.env.LEDGER_WORKTREE || process.env.HUB_WORKTREE
     || path.join(wtRootGuess, "_ledger");
-  for (const rj of [path.join(ledgerWtGuess, ".safe", "run.json"),
-                    path.join(ledgerWtGuess, ".ledger", "run.json"),
-                    path.join(ledgerWtGuess, ".agents-hub", "run.json")]) {
-    try {
-      const b = JSON.parse(fs.readFileSync(rj, "utf8")).base_branch;
-      if (b) return b;
-    } catch { /* no run.json here — try the next location */ }
-  }
-  return null;
+  // Base-branch resolution is catastrophic if wrong (a wrong base_branch can land work on master).
+  // Read .safe and .ledger run.json BOTH; if both carry a base_branch and they DISAGREE, that's a
+  // half-migrated / stale-leftover ambiguity — refuse rather than let a stale .safe/run.json silently
+  // win over the live .ledger/run.json. Otherwise prefer .safe, then .ledger, then legacy.
+  const readBase = (dir) => {
+    try { const b = JSON.parse(fs.readFileSync(path.join(ledgerWtGuess, dir, "run.json"), "utf8")).base_branch; return b || null; }
+    catch { return null; }
+  };
+  const safeBase = readBase(".safe"), ledgerBase = readBase(".ledger");
+  if (safeBase && ledgerBase && safeBase !== ledgerBase)
+    die(`run.json base_branch disagrees between .safe ('${safeBase}') and .ledger ('${ledgerBase}') — `
+      + `half-migrated/stale record. Resolve manually (finish the migration or remove the stale dir).`);
+  return safeBase || ledgerBase || readBase(".agents-hub");
 }
 const runBase = runJsonBaseBranch();
 if (base) {
@@ -258,9 +262,15 @@ function refLedgerDirName(ref) {
   const ls = git(["ls-tree", "--name-only", ref], callerCwd);
   if (ls.code !== 0) return null;
   const names = ls.out.split("\n");
-  // Read-both, write-new precedence: prefer .safe, then .ledger, then a legacy .agents-hub.
-  if (names.includes(".safe")) return ".safe";
-  if (names.includes(".ledger")) return ".ledger";
+  // Read-both, write-new precedence: prefer .safe, then .ledger, then a legacy .agents-hub. SAME
+  // half-migrated guard as the write resolver (resolveLedgerDir): if BOTH .safe and .ledger are
+  // committed, REFUSE rather than silently pick one — otherwise a read (--inbox/--check) could serve
+  // from .safe while a writer on another machine still resolves .ledger (a read/write split-brain the
+  // write path explicitly dies on). Read-only modes never migrate, so this always refuses.
+  const hasSafe = names.includes(".safe"), hasLedger = names.includes(".ledger");
+  if (hasSafe && hasLedger) die(`both .safe and .ledger committed on ${ref} (half-migrated) — resolve manually`);
+  if (hasSafe) return ".safe";
+  if (hasLedger) return ".ledger";
   if (names.includes(".agents-hub")) return ".agents-hub";
   return null;
 }

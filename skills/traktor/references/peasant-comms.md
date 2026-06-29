@@ -58,11 +58,11 @@ context-window fill so the panel can draw your rising fill curve and warn before
 node ~/.claude/skills/traktor/bin/panel-metrics.mjs --report
 ```
 
-It is **cheap and ~free of model tokens**: it sources the number OFF-model via a cascade —
-env `CONTEXT_TOKENS_USED`/`CONTEXT_WINDOW` (or `CONTEXT_FILL`) the harness may expose → counted from
-the session transcript on disk (`CLAUDE_TRANSCRIPT`) → a coarse estimate as a last resort (marked
-`estimated`). Do NOT burn model tokens self-estimating; pass `--fill <0..1>` only if you already hold
-a real measurement. Reporting only every few beats (not every beat) keeps IO small at scale. When you
+It is **cheap and ~free of model tokens**: it sources the number OFF-model — env
+`CONTEXT_TOKENS_USED`/`CONTEXT_WINDOW` (or `CONTEXT_FILL`) the harness may expose → else an honest
+`fill: 0` placeholder marked `estimated` (we do NOT guess from the transcript's file size: it grows
+with the whole session, so it over-states the live window and fires false alarms). Do NOT burn model
+tokens self-estimating; pass `--fill <0..1>` when you hold a real measurement. Reporting only every few beats (not every beat) keeps IO small at scale. When you
 cross ~75% (and especially ~95%), the disciplined move is **`/threadmill-scr`** (the `traktor-save`
 skill): save a resume-ready handoff to the Seif → `/clear` → resume — so the next start is cheap and
 lossless. The panel surfaces a save baton at those thresholds that delivers exactly that command.

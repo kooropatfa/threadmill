@@ -110,6 +110,11 @@
   var deadSelected = Object.create(null); // runKey -> true when this dead run is ticked for clearing
   var deadSeeded = Object.create(null);   // runKey -> true once the dead_class default was applied
 
+  // m-ux-resume: which stopped runs have their Resume command box OPEN. Module-scoped so it SURVIVES
+  // the SSE rebuild (the whole scene is rebuilt on every beat) — otherwise a box the operator opened to
+  // copy the command would snap shut within ~500ms when any live run beats.
+  var resumeOpen = Object.create(null);   // runKey -> true when the resume command box is expanded
+
   // ----------------------------------------------------------------------------------------------
   // STR — the single source of truth for EVERY user-facing string in this dashboard (labels, titles,
   // aria-labels, placeholders, button text, status text, toasts, confirms, table headers, the legend
@@ -131,11 +136,12 @@
     signalSending: "sending…",
     signalSent: "signal sent ✓",
     signalError: "error — try again",
-    bannerBtn: "compact now",
-    bannerBtnTitle: "send compact signal + handoff",
+    bannerBtn: "🔒 save to safe",
+    bannerBtnTitle: "deliver /threadmill-scr — the agent saves a resume-ready handoff to the Seif, then /clear, then resumes",
     bannerCtx: " context ",
-    // the rest of the 95% banner sentence (after the agent id + fill %)
-    bannerSentence: " — time to compact. Once pressed, the agent dumps state to the Ledger + writes a handoff + compacts; then run:",
+    // the rest of the 95% banner sentence (after the agent id + fill %). Matches the baton + the
+    // delivered /threadmill-scr command: save→/clear→resume (NOT a model /compact).
+    bannerSentence: " — time to save to the Seif. Once pressed, the agent writes a resume-ready handoff to the Seif, then /clear, then resumes from next_step; or run:",
 
     // run section
     runEmpty: "This run has no Peasants in the Seif yet.",
@@ -233,7 +239,7 @@
     // the safe / needs-attention chip on each dead run header
     deadSafe: "safe to clear",
     deadAttention: "needs attention",
-    deadSafeTitleMerged: "Safe to clear — this run's work was MERGED into its base branch, so nothing is lost. Clearing removes only the /tmp beats.",
+    deadSafeTitleMerged: "Safe to clear — this run finished (its agents reached done / merged), so the work landed in git. Clearing removes only the /tmp beats.",
     deadSafeTitleContinued: "Safe to clear — a live run on the same branch/worktree is carrying this work forward; this is just an old trace. Clearing removes only the /tmp beats.",
     deadAttentionTitle: "Needs attention — this run stopped mid-work and isn't continued by any live run, so it may hold uncommitted work. It's NOT ticked by default. The work is still in its git worktree and resumable with /threadmill-resume; clearing here only removes the /tmp beats, never the worktree.",
     deadSelectTitle: function (project) { return "tick to clear this run (" + project + ") when you click 'Clear selected'"; },
@@ -1230,9 +1236,10 @@
     if (deadChip) titleKids.push(deadChip);
 
     // m-ux-needsyou-ui: the ⚑ "needs you" flag — on ANY run (live or dead) whose server-side
-    // needs_you is set. Clicking opens the drill-in drawer (what stopped it + an Open-chat button).
-    // We open the drawer on the run's most-relevant Peasant: prefer one already loaded in the detail
-    // cache, else open run-level (openDrawer tolerates a null id and shows what it can).
+    // needs_you is set. Clicking opens the drill-in drawer on the run's first Peasant when its detail
+    // is already cached; otherwise it EXPANDS the run (kicking the lazy detail fetch) so its Peasant
+    // rows appear and the operator can drill into the one that stopped. (openDrawer needs a real id —
+    // it early-returns on null — so we never call it with a null id.)
     if (group.needs_you) {
       var nyChip = el("button", {
         class: "needs-you-chip", type: "button",
@@ -1242,7 +1249,11 @@
         e.stopPropagation();
         var ent = runDetailCache[runKey];
         var firstId = ent && ent.detail && Array.isArray(ent.detail.rows) && ent.detail.rows[0] ? ent.detail.rows[0].id : null;
-        openDrawer(runKey, repo, firstId);
+        if (firstId != null) { openDrawer(runKey, repo, firstId); return; }
+        // detail not loaded yet → expand the run (shows its Peasants, kicks the fetch) instead of a no-op
+        delete collapsedRuns[runKey];
+        fetchRunDetail(runKey);
+        render();
       });
       titleKids.push(nyChip);
     }
@@ -1251,14 +1262,16 @@
     // revive it from where it died (show-the-command; no auto-launch this pass). Toggles an inline box.
     var resumeBtn = null, resumeBox = null;
     if (state === "dead") {
-      resumeBox = el("div", { class: "run-resume-box", style: "display:none" }, [
+      var rOpen = !!resumeOpen[runKey]; // module-scoped → survives the SSE rebuild
+      resumeBox = el("div", { class: "run-resume-box", style: "display:" + (rOpen ? "block" : "none") }, [
         el("p", { class: "faint run-resume-hint", text: STR.resumeHint }),
         el("pre", { class: "run-resume-cmd mono", text: resumeCommand(worktree, branch) }),
       ]);
       resumeBtn = el("button", { class: "run-resume-btn baton", type: "button", title: STR.resumeBtnTitle, text: STR.resumeBtn });
       resumeBtn.addEventListener("click", function (e) {
         e.stopPropagation();
-        resumeBox.style.display = resumeBox.style.display === "none" ? "block" : "none";
+        if (resumeOpen[runKey]) { delete resumeOpen[runKey]; resumeBox.style.display = "none"; }
+        else { resumeOpen[runKey] = true; resumeBox.style.display = "block"; }
       });
     }
 
@@ -1944,8 +1957,11 @@
     // reads it on switch + hashchange. showTab does the actual tab switch.
     var openChatBtn = el("button", { class: "dd-open-chat btn", type: "button", text: STR.drawerOpenChat });
     openChatBtn.addEventListener("click", function () {
-      try { location.hash = "chat:" + encodeURIComponent(runKey) + (id ? ":" + encodeURIComponent(id) : ""); } catch (e) { /* ignore */ }
+      // showTab FIRST — it does history.replaceState(null,"","#chat"), which would clobber a
+      // parametrized hash if we set it before. Set the deep-link hash AFTER, so chat.js's hashchange
+      // (and its on-mount read) see "#chat:<runKey>:<id>", not the bare "#chat" showTab leaves.
       if (window.panel && typeof window.panel.showTab === "function") window.panel.showTab("chat");
+      try { location.hash = "chat:" + encodeURIComponent(runKey) + (id ? ":" + encodeURIComponent(id) : ""); } catch (e) { /* ignore */ }
     });
     body.appendChild(openChatBtn);
 
