@@ -82,6 +82,16 @@ the Seif write-lock). If `--beacon` reports the epoch fence rejected your write,
 live holder of this id — stop and resolve that first; do NOT `/clear`. A failed save means there
 is nothing safe to clear back into.
 
+## Plan-mode guard (check BEFORE Step 1's writes)
+
+If you are in **plan mode**, the only file you can write is the plan file — `ledger-write.mjs --stage`
+to the safe will fail or be blocked. The save→`/clear`→resume contract REQUIRES a durable handoff in
+the safe; a handoff stranded in `~/.claude/plans/` is **not** durable and `/threadmill-resume` will not
+find it. So in plan mode: do NOT `/clear`. Either (a) exit plan mode first, then run this skill, or
+(b) tell the user plainly: "I'm in plan mode — the handoff can only go to the plan file, which is not
+the durable safe; clearing now would risk the run." Only proceed to Step 2 once the Step-1 writes are
+confirmed committed+pushed to the safe (the existing "Verify before clearing" check).
+
 ## Step 2 — /clear
 
 Run `/clear`. The context is gone, for free. Nothing of value was in it that you did not just
