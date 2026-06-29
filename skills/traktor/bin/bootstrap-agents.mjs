@@ -20,10 +20,15 @@ const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 const msDir = process.argv[2];
 if (!msDir || !fs.existsSync(msDir) || !fs.statSync(msDir).isDirectory()) die("usage: bootstrap-agents.mjs <milestones-dir>");
 
-// Prefer .ledger; accept a legacy .agents-hub with one warning; both present → manual resolution.
+// Read-both, write-new: prefer .safe, then .ledger, then a legacy .agents-hub (one warning).
+// A half-migrated repo (both .safe and .ledger present) → manual resolution, same discipline as
+// the older .ledger/.agents-hub both-exist guard. Mirrors ledger-write.mjs's resolveLedgerDir.
 function resolveLedgerDir(rootAbs) {
+  const hasSafe = fs.existsSync(path.join(rootAbs, ".safe"));
   const hasLedger = fs.existsSync(path.join(rootAbs, ".ledger"));
   const hasLegacy = fs.existsSync(path.join(rootAbs, ".agents-hub"));
+  if (hasSafe && hasLedger) die("both .safe and .ledger exist (half-migrated) — resolve manually");
+  if (hasSafe) return ".safe";
   if (hasLedger && hasLegacy) die("both .ledger and .agents-hub exist — resolve manually");
   if (hasLedger) return ".ledger";
   if (hasLegacy) {
