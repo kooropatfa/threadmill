@@ -139,7 +139,12 @@
   function injectStyles() {
     if (document.getElementById(STYLE_ID)) return;
     var css = [
-      ".chat{display:grid;grid-template-columns:280px 1fr;gap:14px;height:100%;min-height:0}",
+      // Bound the chat to one screen. The ancestors (.wrap/.scenes/.scene) have no resolved height, so
+      // height:100% had nothing to measure against and the grid grew past the viewport — you saw EITHER
+      // the conversation head OR the Send composer, never both. A viewport-relative height (offset for
+      // the page header + tab bar + .wrap padding, with a little slack) gives the grid a real ceiling, so
+      // .chat-side-list and .chat-stream scroll INSIDE and .chat-composer stays pinned at the bottom.
+      ".chat{display:grid;grid-template-columns:280px 1fr;gap:14px;height:calc(100vh - 230px);max-height:calc(100vh - 230px);min-height:0;overflow:hidden}",
       ".chat .chat-side{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line);padding-right:14px}",
       ".chat .chat-side-h{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin:0 0 10px;font-family:var(--font-mono)}",
       ".chat .chat-side-list{overflow-y:auto;min-height:0;flex:1;display:flex;flex-direction:column;gap:2px}",
@@ -153,6 +158,18 @@
       ".chat .chat-composer button{background:var(--peasant);color:#06121d;border:0;border-radius:8px;padding:0 16px;font-weight:600;cursor:pointer}",
       ".chat .chat-composer button:disabled{opacity:.5;cursor:not-allowed}",
       ".chat .chat-soon{font-size:11px;color:var(--dim);font-style:italic;padding:4px 2px}",
+      // PROJECT groups — a collapsible header that wraps a project's runs (its target trees nest under it).
+      ".chat .chat-project{margin-bottom:6px}",
+      ".chat .chat-project-h{display:flex;align-items:center;gap:7px;padding:6px 6px;border-radius:7px;cursor:pointer;font-size:12.5px;font-weight:600;color:var(--ink);user-select:none;transition:background .15s var(--ease)}",
+      ".chat .chat-project-h:hover{background:rgba(255,255,255,.04)}",
+      ".chat .chat-project-h:focus-visible{outline:2px solid var(--peasant);outline-offset:-2px}",
+      ".chat .chat-project-caret{font-size:10px;color:var(--dim);flex:0 0 auto;width:10px;text-align:center}",
+      ".chat .chat-project-state{width:7px;height:7px;border-radius:50%;flex:0 0 auto;background:var(--dim)}",
+      ".chat .chat-project[data-state='active'] .chat-project-state{background:var(--ok)}",
+      ".chat .chat-project[data-state='dead'] .chat-project-state{background:var(--bad)}",
+      ".chat .chat-project-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+      ".chat .chat-project-count{flex:0 0 auto;font-family:var(--font-mono);font-size:10.5px;font-weight:500;color:var(--dim);background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:0 7px;line-height:16px}",
+      ".chat .chat-project-runs{padding-left:8px}",
       // sidebar tree
       ".chat .chat-run{margin-bottom:8px}",
       ".chat .chat-run-h{font-size:12px;font-weight:600;color:var(--ink);padding:5px 6px;display:flex;align-items:center;gap:6px}",
