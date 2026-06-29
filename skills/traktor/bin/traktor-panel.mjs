@@ -1199,7 +1199,7 @@ function liveRunKeys() {
 async function ledgerForRun(run) {
   const cwd = run.worktree || (run.ledger_path ? path.dirname(run.ledger_path) : (run.beats_dir || process.cwd()));
   const env = run.beats_dir ? { LEDGER_BEATS_DIR: run.beats_dir } : {};
-  const r = await runBinAsync("ledger-table", ["--json"], { cwd, env });
+  const r = await runBinAsync("safe-table", ["--json"], { cwd, env });
   let parsed = null;
   if (r.ok) { try { parsed = JSON.parse(r.stdout); } catch { parsed = null; } }
   let rows = parsed && Array.isArray(parsed.rows) ? parsed.rows : [];
@@ -1599,7 +1599,7 @@ async function sendThread(repo, to, topic, message) {
   // Layer 1: a real _ledger worktree → delegate to ledger-write (unchanged full behaviour).
   if (ledgerWorktreeExists(run)) {
     const base = resolveBase(run);
-    const r = await runBinAsync("ledger-write", [
+    const r = await runBinAsync("safe-write", [
       "--send", to, "--topic", topic, "--message", message, "--on-behalf-of", "user",
     ], { cwd: path.dirname(run.ledger_path), env: { AGENT_ID: "user", LEDGER_BASE: base || "main" } });
     if (r.missing) return { ok: false, error: "ledger-write.mjs not found" };
