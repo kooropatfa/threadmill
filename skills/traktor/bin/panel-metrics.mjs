@@ -190,7 +190,24 @@ function estimateFill(tokensUsed, tokensRemaining) {
   const win = Number(process.env.CONTEXT_WINDOW);
   if (Number.isFinite(used) && Number.isFinite(win) && win > 0)
     return { fill: clamp01(used / win), estimated: true };
-  return { fill: 0, estimated: true };          // conservative placeholder, clearly marked estimated
+  // (3) the session TRANSCRIPT on disk — the figure the harness shows ("130.4k tokens") is computed
+  // OFF-model from this file, so counting it here burns ~zero MODEL tokens (just a file read). Path
+  // from CLAUDE_TRANSCRIPT / TRANSCRIPT_FILE if the harness exposes it; size/4 ≈ tokens vs CONTEXT_WINDOW
+  // (default 200k). A rough-but-free estimate, far better than the 0 placeholder. Marked estimated.
+  const tf = transcriptFill(win);
+  if (tf != null) return { fill: clamp01(tf), estimated: true };
+  return { fill: 0, estimated: true };          // last-resort placeholder, clearly marked estimated
+}
+
+// Estimate fill from the session transcript file (off-model, free). ~4 bytes/token is the usual rough
+// ratio; window defaults to 200k tokens when not given. Returns null when no transcript is reachable.
+function transcriptFill(win) {
+  const p = process.env.CLAUDE_TRANSCRIPT || process.env.TRANSCRIPT_FILE;
+  if (!p) return null;
+  let bytes;
+  try { bytes = fs.statSync(p).size; } catch { return null; }
+  const windowTokens = (Number.isFinite(win) && win > 0) ? win : 200000;
+  return (bytes / 4) / windowTokens;
 }
 
 // ---- --get ----

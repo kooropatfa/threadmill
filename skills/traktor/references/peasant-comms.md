@@ -50,6 +50,23 @@ Two side duties ride every beat, in the same cheap shell step: glance at your lo
 `inbox-<id>.md` in `local_beats_dir` and ack what you act on (messaging section of
 `ledger-protocol.md`), and check `traktor.jsonl` age for the Traktor-staleness protocol (below).
 
+**Report your context fill (drives the panel's per-Peasant fill chart + the 75%/95% save baton).**
+Every few beats — and **immediately whenever your fill crosses ~75% or ~95%** — report your
+context-window fill so the panel can draw your rising fill curve and warn before you run out:
+
+```
+node ~/.claude/skills/traktor/bin/panel-metrics.mjs --report
+```
+
+It is **cheap and ~free of model tokens**: it sources the number OFF-model via a cascade —
+env `CONTEXT_TOKENS_USED`/`CONTEXT_WINDOW` (or `CONTEXT_FILL`) the harness may expose → counted from
+the session transcript on disk (`CLAUDE_TRANSCRIPT`) → a coarse estimate as a last resort (marked
+`estimated`). Do NOT burn model tokens self-estimating; pass `--fill <0..1>` only if you already hold
+a real measurement. Reporting only every few beats (not every beat) keeps IO small at scale. When you
+cross ~75% (and especially ~95%), the disciplined move is **`/threadmill-scr`** (the `traktor-save`
+skill): save a resume-ready handoff to the Seif → `/clear` → resume — so the next start is cheap and
+lossless. The panel surfaces a save baton at those thresholds that delivers exactly that command.
+
 ### 2. Progress beacon ("what am I doing right now") — the deciding clock
 
 A structured `beacon` object inside `agents/<id>.json` (schema + enum in `field-yml-schema.md`).
