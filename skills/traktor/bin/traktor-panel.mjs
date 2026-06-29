@@ -229,6 +229,12 @@ function scanLedgerDirs(root, depth, acc) {
   try { ents = fs.readdirSync(root, { withFileTypes: true }); } catch { return; }
   const dirs = new Set();
   for (const e of ents) if (e.isDirectory()) dirs.add(e.name);
+  // Skip the Sejf's own COORDINATION worktree — `<project>-worktrees/_ledger` (or legacy `_hub`) holds
+  // a .safe/.ledger only because ledger-write folds the record there; it is NOT a run with work. Without
+  // this it surfaced as a phantom run (e.g. "familyhub > _ledger · 9 peasants"), confusing the hierarchy
+  // and showing empty chats. Real runs live in worktrees named after their branch/slug, never _ledger/_hub.
+  var base = path.basename(root);
+  if (base === "_ledger" || base === "_hub") return;
   // Read-both, PREFER .safe: discover the new .safe/ and the legacy .ledger/ so old + new runs both
   // surface through the transition. A worktree with BOTH is half-migrated — push ONLY .safe (the
   // per-run resolver + writers prefer it), so the panel doesn't bind a run to the stale .ledger/ (both

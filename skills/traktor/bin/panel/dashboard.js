@@ -1465,6 +1465,22 @@
     toggle.addEventListener("click", function () { sectionOpen[cfg.key] = !sectionOpen[cfg.key]; render(); });
 
     var headKids = [toggle];
+    // "collapse all / expand all" the RUNS within this section — collapses each run's Peasant table
+    // (header-only) WITHOUT collapsing the section itself, so you keep seeing the run list. Shown only
+    // when the section is open and has >1 run. Toggles based on whether any run is currently expanded.
+    if (open && n > 1) {
+      var keys = runs.map(function (g) { return g.key || g.repo; });
+      var anyExpanded = keys.some(function (k) { return !collapsedRuns[k]; });
+      var collapseAll = el("button", { class: "sec-collapse-all", type: "button",
+        title: anyExpanded ? "collapse all runs (hide their Peasants)" : "expand all runs",
+        text: anyExpanded ? "▴ collapse all" : "▾ expand all" });
+      collapseAll.addEventListener("click", function (e) {
+        e.stopPropagation();
+        keys.forEach(function (k) { if (anyExpanded) collapsedRuns[k] = true; else delete collapsedRuns[k]; });
+        render();
+      });
+      headKids.push(collapseAll);
+    }
     if (cfg.clearAll && n) {
       var repos = runs.map(function (g) { return g.repo; }).filter(Boolean);
       var clearAll = confirmButton(
@@ -2283,6 +2299,9 @@
       ".dash .sec-count{font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums}" +
       ".dash .sec-hint{font-size:11px}" +
       ".dash .sec-actions{flex:0 0 auto}" +
+      ".dash .sec-collapse-all{flex:0 0 auto;margin-left:auto;font-size:10.5px;padding:4px 10px;border-radius:var(--r-pill);cursor:pointer;" +
+        "background:transparent;border:1px solid var(--glass-edge);color:var(--dim);font-family:var(--font-ui)}" +
+      ".dash .sec-collapse-all:hover{color:var(--ink);border-color:rgba(95,176,230,.4)}" +
       ".dash .sec-body{display:flex;flex-direction:column;gap:14px;padding:4px 16px 16px;border-top:1px solid var(--glass-edge)}" +
       ".dash .sec-empty{margin:6px 4px;font-size:12.5px}" +
       // the dead section dims its run cards a touch so the eye reads it as the parking lane.
