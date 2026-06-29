@@ -1,38 +1,41 @@
 ---
 name: traktor-resume
-description: Use to revive a Traktor run after a machine restart, sleep, crash, or a usage-limit re-login — one command that reads the Ledger (.ledger/ on the default branch) plus the local beat tier, classifies every agent LIVE/SUSPECT/DEAD, and resumes whatever fell — a successor Traktor takes over via the CAS takeover, dead Peasants are re-dispatched (Auto) or given paste-commands (Manual), and when invoked inside a Peasant worktree it resumes AS that Peasant. Triggers on "/threadmill-resume", "/traktor-resume", "resume the run", "resume from seif", "resume from ledger", "revive the agents", "the machine restarted", "I hit the usage limit", "continue the orchestra", or stale beats in a repo with .safe/ or .ledger/. Idempotent — when nothing is dead it just renders the status table.
+description: Use to revive a Traktor run after a machine restart, sleep, crash, or a usage-limit re-login — one command that reads the safe (`.safe/` on the default branch, falling back to legacy `.ledger/`/`.agents-hub/`) plus the local beat tier, classifies every agent LIVE/SUSPECT/DEAD, and resumes whatever fell — a successor Traktor takes over via the CAS takeover, dead Peasants are re-dispatched (Auto) or given paste-commands (Manual), and when invoked inside a Peasant worktree it resumes AS that Peasant. Triggers on "/threadmill-resume", "/traktor-resume", "resume the run", "resume from seif", "resume from ledger", "revive the agents", "the machine restarted", "I hit the usage limit", "continue the orchestra", or stale beats in a repo with .safe/ or .ledger/. Idempotent — when nothing is dead it just renders the status table.
 ---
 
 # Traktor resume
 
-One command that brings a fallen run back. It reads the git Ledger (`.ledger/` on the default
-branch), the local beat tier, and `docs/handoffs/` — never the memory of a dead session — and
+One command that brings a fallen run back. It reads the **safe** — `.safe/` on the default
+branch, falling back to a legacy `.ledger/` (or `.agents-hub/`) when a run predates the rename —
+plus the local beat tier and `docs/handoffs/` — never the memory of a dead session — and
 revives exactly what died. **Resume, never re-plan: a run with a handoff is never re-planned.**
 This file is the runbook only; all protocol mechanics (merged Phase 0 boot ritual, clocks, epoch
 CAS, locks, messaging) live in the `traktor` skill — `references/ledger-protocol.md`. Tools are
 invoked from the skill install path — `~/.claude/skills/traktor/bin/ledger-write.mjs` and
 `~/.claude/skills/traktor/bin/ledger-table.mjs` — never assumed to exist in the project repo.
 
-## Locate the Ledger
+## Locate the safe
 
 1. `git fetch <remote> <base>` FIRST — read committed state only after the fetch.
-2. `.ledger/` on the default branch → continue. Legacy `.agents-hub/` only → offer the one-time
-   migration (`node ~/.claude/skills/traktor/bin/ledger-write.mjs --migrate-legacy`), then continue.
-3. Neither → "no Ledger here — nothing to resume; to start a run, load the `traktor` skill." Stop.
-4. **Branch-ownership guard (run before any classification or takeover).** A Ledger is
+2. **The safe dir on the default branch** (`.safe/`, else legacy `.ledger/` → `.agents-hub/`) →
+   continue. Legacy-only keeps working via fallback — do NOT auto-migrate (the user keeps
+   `.ledger/` as a backup). To manually migrate: `node ~/.claude/skills/traktor/bin/ledger-write.mjs --migrate-legacy`.
+3. None of `.safe/`/`.ledger/`/`.agents-hub/` → "no safe here — nothing to resume; to start a
+   run, load the `traktor` skill." Stop.
+4. **Branch-ownership guard (run before any classification or takeover).** A safe dir is
    coordination-only and belongs to ONE run branch; if it was committed on a shared branch it
-   leaks into every branch forked from there, so a `.ledger/` being *present* does NOT mean it is
-   *this* context's run. Read `run.json.base_branch` and compare to the current branch
-   (`git rev-parse --abbrev-ref HEAD`):
+   leaks into every branch forked from there, so a safe dir (`.safe/` or legacy `.ledger/`) being
+   *present* does NOT mean it is *this* context's run. Read `run.json.base_branch` and compare to
+   the current branch (`git rev-parse --abbrev-ref HEAD`):
    - **match** (or you are inside one of this run's Peasant worktrees — see "Detect who you are")
      → this run owns this checkout; continue.
-   - **mismatch** → the Ledger was *inherited* via branch history, not authored here. Do NOT take
-     over, do NOT write. Report: "Found `.ledger/` for run `<run_id>` whose base_branch is
-     `<base>`, but you are on `<current>` — this Ledger was inherited, it is not this context's
-     run. To resume that run, switch to `<base>` (or its Peasant worktree) and re-run
-     `/traktor-resume`. To stop the leak, gitignore `.ledger/` on feature branches and commit it
-     only on the run branch." Then stop (report-only). Override only on explicit user confirmation
-     that they really mean to drive `<run_id>` from here.
+   - **mismatch** → the safe was *inherited* via branch history, not authored here. Do NOT take
+     over, do NOT write. Report: "Found `.safe/` (or `.ledger/`) for run `<run_id>` whose
+     base_branch is `<base>`, but you are on `<current>` — this safe was inherited, it is not
+     this context's run. To resume that run, switch to `<base>` (or its Peasant worktree) and
+     re-run `/traktor-resume`. To stop the leak, gitignore `.safe/` on feature branches and commit
+     it only on the run branch." Then stop (report-only). Override only on explicit user
+     confirmation that they really mean to drive `<run_id>` from here.
 5. `.ledger/run.json` missing (run predates it) → reconstruct it once from the newest handoff +
    the agent files; ask the user only `launch_mode`.
 
@@ -65,7 +68,7 @@ worktrees and branches intact → full takeover, no per-agent debugging.
 
 1. **Read the newest `docs/handoffs/*.md` FIRST** — STATUS, locked decisions, next step.
 2. Read `run.json` — launch mode, remote/base, wave state, worktrees root.
-3. **CAS takeover, as your FIRST git-Ledger write** (takeover IS the act of becoming Traktor):
+3. **CAS takeover, as your FIRST git-safe write** (takeover IS the act of becoming Traktor):
    `AGENT_ID=traktor node ~/.claude/skills/traktor/bin/ledger-write.mjs --run --takeover
    --predecessor "<old session_label>"` — it dies if the committed `session_label` ≠ the
    predecessor, or if the committed `last_monitor_pass`/`takeover_at` is fresher than
