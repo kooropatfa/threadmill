@@ -138,9 +138,9 @@
     bannerSentence: " — time to compact. Once pressed, the agent dumps state to the Ledger + writes a handoff + compacts; then run:",
 
     // run section
-    runEmpty: "This run has no agents in the Ledger yet.",
-    runAgentSingular: " agent",
-    runAgentPlural: " agents",
+    runEmpty: "This run has no Peasants in the Seif yet.",
+    runAgentSingular: " peasant",
+    runAgentPlural: " peasants",
     // the PROJECT is the run's primary identity (familyhub / hooper-api / ejajowanie — the real repo),
     // shown prominent + peasant-blue, distinct from the branch/worktree and the agent count.
     runProjectTitle: "project (repo)",
@@ -151,28 +151,28 @@
     runWorktreeTitle: function (wt) { return "worktree: " + wt; },
     runBeatsOnlyTip: "legacy beats-only run — no .ledger/ on disk (no branch/worktree)",
     // per-run collapse toggle
-    runCollapseTitle: "collapse this run (hide its agents)",
-    runExpandTitle: "expand this run (show its agents)",
+    runCollapseTitle: "collapse this run (hide its peasants)",
+    runExpandTitle: "expand this run (show its peasants)",
     runCollapseAria: function (project) { return "collapse run " + project; },
     runExpandAria: function (project) { return "expand run " + project; },
     ctxNone: "— no metrics",
     ctxNoneTitle: "no beacon.metrics yet (m8)",
 
     // table headers (clearer, unambiguous) + per-th explanations
-    thAgent: "Agent",
-    thAgentTip: "The agent: its status dot, id and milestone.",
+    thAgent: "Peasant",
+    thAgentTip: "The Peasant: its status dot, id and milestone.",
     thStatus: "Status · Task · Step · Confer",
-    thStatusTip: "Status = the agent's reported state and live/lagging/stale band. Task = what it's building. Step = the agent's current step. Confer = which cross-model discussion it's currently in (if any).",
+    thStatusTip: "Status = the Peasant's reported state and live/lagging/stale band. Task = what it's building. Step = its current step. Confer = which cross-model discussion it's currently in (if any).",
     thMeta: "PR / Blocked / Attn",
-    thMetaTip: "PR = open pull request. Blocked = what it's blocked on. Attn = an attention flag the agent raised.",
+    thMetaTip: "PR = open pull request. Blocked = what it's blocked on. Attn = an attention flag the Peasant raised.",
     thClocks: "ETA · Clocks",
     thClocksTip: "ETA = estimated time to milestone / current step. Clocks = ages of the last beat, last commit and last heartbeat (plus worktree size and diff size).",
     thContext: "Context",
-    thContextTip: "Context = the agent's context-window fill %, with a sparkline of its history. At 75% a force-compact baton appears; at 95% a compact banner.",
+    thContextTip: "Context = the Peasant's context-window fill %, with a sparkline of its history. At 75% a save baton appears; at 95% a save-now banner.",
 
     // empty state
-    emptyIdle: "No active Traktor runs detected on this machine. " +
-      "When a run starts beating, its agents will appear here live.",
+    emptyIdle: "No active Threadmill runs detected on this machine. " +
+      "When a run starts beating, its peasants will appear here live.",
     emptyTitleIdle: "Cockpit on standby",
     emptyScanning: "scanning /tmp/claude/ledger/*",
 
@@ -181,8 +181,8 @@
     secCompletedTitle: "Completed",
     secDeadTitle: "Dead",
     secCount: function (n) { return "(" + n + ")"; },
-    secActiveHint: " — has a working agent",
-    secCompletedHint: " — all agents done / merged",
+    secActiveHint: " — has a working peasant",
+    secCompletedHint: " — all peasants done / merged",
     secDeadHint: " — abandoned / mixed (clocks stale)",
     secActiveEmpty: "No active runs.",
     secCompletedEmpty: "No completed runs.",
@@ -194,8 +194,8 @@
     stateActive: "active",
     stateCompleted: "done",
     stateDead: "stopped",
-    stateActiveTitle: "Active — an agent is working in this run right now.",
-    stateCompletedTitle: "Done — every agent in this run finished (done / merged).",
+    stateActiveTitle: "Active — a Peasant is working in this run right now.",
+    stateCompletedTitle: "Done — every Peasant in this run finished (done / merged).",
     stateDeadTitle: "Stopped — no longer running (crashed, slept, hit a usage limit, or was abandoned). The work is safe in git; resume it any time with /threadmill-resume.",
     // header counter (the dashboard renders its OWN per-run section counts here)
     headerRuns: function (n) { return n + (n === 1 ? " RUN" : " RUNS"); },
@@ -205,8 +205,8 @@
     runResTitle: "This run's resources: CPU% + memory (from one shared ps snapshot) + disk (worktree size)",
 
     // lazy detail (per run, fetched on expand)
-    runDetailLoading: "Loading agents…",
-    runDetailError: "Couldn't load this run's agents — try expanding again.",
+    runDetailLoading: "Loading peasants…",
+    runDetailError: "Couldn't load this run's peasants — try expanding again.",
 
     // cleanup — clear-all (per section) + per-run 🗑. Clears the EPHEMERAL /tmp beats only; never the
     // durable .ledger/git. Two-click confirm (no native confirm(), which a host can block).
@@ -244,6 +244,13 @@
         : "It stopped mid-work and isn't continued anywhere — may hold uncommitted work.";
       return "Stopped run. " + why + " The work lives in git/the worktree and is resumable with /threadmill-resume; clearing only removes the ephemeral /tmp beats.";
     },
+    // m-ux-needsyou-ui: a run (live OR dead) whose last beat asks for the human. A calm-but-noticeable
+    // flag; the reason rides the tooltip. Clicking it opens the Peasant's drill-in drawer.
+    needsYou: "⚑ needs you",
+    needsYouTitle: function (reason) {
+      return "This run needs you" + (reason ? ": " + reason : "") + ". Click to see what stopped it (last step, command, what it's blocked on) and open a chat with the Peasant.";
+    },
+    drawerOpenChat: "Open chat with this Peasant →",
     runCountsTitle: function (c) {
       return (c.working || 0) + " working · " + (c.done || 0) + " done · " + (c.dead || 0) + " dead · " + (c.total || 0) + " total";
     },
@@ -254,9 +261,9 @@
     // RUN level (the three sections): Active / Done / Stopped.
     legendStatesLead: "A RUN (a whole worktree / branch):",
     legendStateActive: "Active",
-    legendStateActiveDesc: "an agent is working right now.",
+    legendStateActiveDesc: "a Peasant is working right now.",
     legendStateCompleted: "Done",
-    legendStateCompletedDesc: "every agent finished (done / merged).",
+    legendStateCompletedDesc: "every Peasant finished (done / merged).",
     legendStateDead: "Stopped",
     legendStateDeadDesc: "no longer running — crashed, slept, hit a limit, or abandoned. Work is safe in git; resumable.",
     // AGENT level (a row's dot): working / idle / stale.
@@ -1208,6 +1215,24 @@
     ];
     if (deadChip) titleKids.push(deadChip);
 
+    // m-ux-needsyou-ui: the ⚑ "needs you" flag — on ANY run (live or dead) whose server-side
+    // needs_you is set. Clicking opens the drill-in drawer (what stopped it + an Open-chat button).
+    // We open the drawer on the run's most-relevant Peasant: prefer one already loaded in the detail
+    // cache, else open run-level (openDrawer tolerates a null id and shows what it can).
+    if (group.needs_you) {
+      var nyChip = el("button", {
+        class: "needs-you-chip", type: "button",
+        title: STR.needsYouTitle(group.needs_you_reason || ""), text: STR.needsYou,
+      });
+      nyChip.addEventListener("click", function (e) {
+        e.stopPropagation();
+        var ent = runDetailCache[runKey];
+        var firstId = ent && ent.detail && Array.isArray(ent.detail.rows) && ent.detail.rows[0] ? ent.detail.rows[0].id : null;
+        openDrawer(runKey, repo, firstId);
+      });
+      titleKids.push(nyChip);
+    }
+
     var header = el("div", { class: "run-head" }, [
       el("div", { class: "run-title" }, titleKids),
       el("div", { class: "run-sub run-identity" }, subBits),
@@ -1883,6 +1908,17 @@
     if (loading && !detail) body.appendChild(el("p", { class: "muted dd-note", text: STR.drawerLoading }));
     if (degraded) body.appendChild(el("p", { class: "dd-note dd-warn", text: STR.drawerUnavailable }));
 
+    // m-ux-needsyou-ui: jump straight to the Chat tab pre-selected on THIS Peasant. We stash the target
+    // in localStorage (a chat deep-link the chat tab reads on switch) then showTab — so "what stopped
+    // it" (this drawer) flows directly into talking to it. Falls back to just opening Chat if the chat
+    // tab ignores the hint.
+    var openChatBtn = el("button", { class: "dd-open-chat btn", type: "button", text: STR.drawerOpenChat });
+    openChatBtn.addEventListener("click", function () {
+      try { localStorage.setItem("chat-deeplink", JSON.stringify({ runKey: runKey, repo: repo, id: id, at: Date.now() })); } catch (e) { /* private mode */ }
+      if (window.panel && typeof window.panel.showTab === "function") window.panel.showTab("chat");
+    });
+    body.appendChild(openChatBtn);
+
     // — Context-fill history: a larger sparkline via the SAME drawSparkline + series cache —
     var spark = svgEl("svg", { class: "sparkline dd-spark", preserveAspectRatio: "none", "aria-hidden": "true" }, []);
     var sEnt = seriesCache[seriesKey(runKey, id)];
@@ -2216,6 +2252,14 @@
         "border:1px solid transparent;white-space:nowrap;cursor:help}" +
       ".dash .dead-safe{color:var(--ok);background:rgba(90,209,154,.1);border-color:rgba(90,209,154,.34)}" +
       ".dash .dead-attention{color:var(--warn);background:rgba(240,197,74,.1);border-color:rgba(240,197,74,.38)}" +
+      // m-ux-needsyou-ui: the ⚑ needs-you chip (any run) + the drawer's Open-chat button.
+      ".dash .needs-you-chip{font-size:9.5px;text-transform:uppercase;letter-spacing:.4px;padding:2px 9px;border-radius:var(--r-pill);" +
+        "cursor:pointer;white-space:nowrap;color:var(--warn);background:rgba(240,197,74,.12);border:1px solid rgba(240,197,74,.42);" +
+        "font-family:var(--font-ui);transition:background .15s var(--ease),border-color .15s var(--ease)}" +
+      ".dash .needs-you-chip:hover{background:rgba(240,197,74,.2);border-color:var(--warn);color:var(--ink)}" +
+      ".dash .dd-open-chat{align-self:flex-start;margin:0 0 4px;font-size:12px;padding:6px 13px;" +
+        "background:var(--peasant);color:#06121d;border:0;border-radius:8px;font-weight:600;cursor:pointer}" +
+      ".dash .dd-open-chat:hover{filter:brightness(1.08)}" +
       // the per-run selection checkbox (sits in run-instruments, left of 🗑).
       ".dash .dead-cb{display:inline-flex;align-items:center;cursor:pointer}" +
       ".dash .dead-cb-input{width:15px;height:15px;cursor:pointer;accent-color:var(--traktor);margin:0}" +
