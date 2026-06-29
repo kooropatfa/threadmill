@@ -110,6 +110,25 @@
     }
     return !!collapsedProjects[projectKey];
   }
+
+  // Per-RUN collapse: each run (a worktree/branch under a project) hides its Peasants when collapsed,
+  // because a run can have a LOT of them. Default COLLAPSED (the list is long); the operator expands
+  // the run they want. Module-scoped, survives the SSE rebuild. runSeeded guards the one-time default.
+  var collapsedRuns = Object.create(null);
+  var runSeeded = Object.create(null);
+  function runCollapsed(runKey) {
+    if (!runSeeded[runKey]) { runSeeded[runKey] = true; collapsedRuns[runKey] = true; } // default collapsed
+    return !!collapsedRuns[runKey];
+  }
+  function toggleRun(runKey) { if (collapsedRuns[runKey]) delete collapsedRuns[runKey]; else collapsedRuns[runKey] = true; buildSidebar(); }
+
+  // A run's display identity = its branch (or worktree basename), NOT the project name (which is
+  // already the group header above it). So "familyhub > familyhub" becomes "familyhub > ai-copy-rework".
+  function runLabel(g) {
+    if (g.branch) return g.branch;
+    if (g.worktree) { var s = String(g.worktree).replace(/[\\/]+$/, ""); var i = Math.max(s.lastIndexOf("/"), s.lastIndexOf("\\")); return i >= 0 ? s.slice(i + 1) : s; }
+    return g.key || g.repo || "run";
+  }
   var LS_KEY = "traktor-chat-viewed";
   function loadViewed() {
     try { return JSON.parse(window.localStorage.getItem(LS_KEY) || "{}") || {}; } catch { return {}; }
@@ -200,11 +219,19 @@
       ".chat .chat-project-count{flex:0 0 auto;font-family:var(--font-mono);font-size:10.5px;font-weight:500;color:var(--dim);background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:0 7px;line-height:16px}",
       ".chat .chat-project-runs{padding-left:8px}",
       // sidebar tree
-      ".chat .chat-run{margin-bottom:8px}",
-      ".chat .chat-run-h{font-size:12px;font-weight:600;color:var(--ink);padding:5px 6px;display:flex;align-items:center;gap:6px}",
+      ".chat .chat-run{margin-bottom:6px}",
+      // run header = clickable collapse toggle; identity is the branch/worktree (not the project name).
+      ".chat .chat-run-h{font-size:12px;font-weight:600;color:var(--ink);padding:5px 6px 5px 14px;display:flex;align-items:center;gap:6px;cursor:pointer;border-radius:6px}",
+      ".chat .chat-run-h:hover{background:rgba(255,255,255,.04)}",
+      ".chat .chat-run-caret{font-size:9px;color:var(--faint);width:9px;flex:0 0 auto}",
       ".chat .chat-run-h .chat-run-state{width:7px;height:7px;border-radius:50%;flex:0 0 auto;background:var(--dim)}",
+      ".chat .chat-run-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-mono);font-weight:500}",
       ".chat .chat-run[data-state='active'] .chat-run-state{background:var(--ok)}",
       ".chat .chat-run[data-state='dead'] .chat-run-state{background:var(--bad)}",
+      // a run waiting on you: amber accent + a ⚑ flag, so it stands out in a long list.
+      ".chat .chat-run.needs-you > .chat-run-h{color:var(--traktor)}",
+      ".chat .chat-run.needs-you > .chat-run-h .chat-run-state{background:var(--traktor);box-shadow:0 0 8px var(--glow-traktor)}",
+      ".chat .chat-run-flag{margin-left:auto;color:var(--traktor);font-size:12px}",
       ".chat .chat-target{display:flex;align-items:center;gap:7px;padding:5px 6px 5px 18px;border-radius:7px;cursor:pointer;font-size:12.5px;color:var(--dim);transition:background .15s var(--ease),color .15s var(--ease)}",
       ".chat .chat-target:hover{background:rgba(255,255,255,.04);color:var(--ink)}",
       ".chat .chat-target.on{background:var(--peasant);color:#06121d;font-weight:600}",
@@ -295,7 +322,7 @@
     return STR.peasantKind + " · " + from;
   }
   function targetIcon(kind) {
-    if (kind === "traktor") return "🚜";
+    if (kind === "traktor") return "🧵⚙️";  // Threadmill = thread (🧵) + mill (⚙️), no longer the 🚜 tractor
     if (kind === "broadcast") return "📢";
     if (kind === "sub") return "↳";  // a sub-peasant under its parent
     return "•";
@@ -376,12 +403,26 @@
   // under its project group.
   function buildRunBlock(g) {
     var runKey = g.key || g.repo;
-    var runEl = el("div", { class: "chat-run", dataset: { state: g.state || "dead" } }, [
-      el("div", { class: "chat-run-h" }, [
+    var collapsed = runCollapsed(runKey);
+    var needsYou = !!g.needs_you;
+    var runEl = el("div", {
+      class: "chat-run" + (needsYou ? " needs-you" : ""),
+      dataset: { state: g.state || "dead" },
+    }, [
+      el("div", {
+        class: "chat-run-h", role: "button", tabindex: "0",
+        "aria-expanded": collapsed ? "false" : "true",
+        title: (collapsed ? "expand" : "collapse") + " run " + runLabel(g) + (needsYou ? " — needs you" : ""),
+        onclick: function () { toggleRun(runKey); },
+        onkeydown: function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleRun(runKey); } },
+      }, [
+        el("span", { class: "chat-run-caret", "aria-hidden": "true", text: collapsed ? "▸" : "▾" }),
         el("span", { class: "chat-run-state" }),
-        el("span", { text: g.project || g.repo || runKey }),
+        el("span", { class: "chat-run-name", text: runLabel(g) }),
+        needsYou ? el("span", { class: "chat-run-flag", title: g.needs_you_reason || "needs you", text: "⚑" }) : null,
       ]),
     ]);
+    if (collapsed) return runEl; // header only — its Peasants are hidden until expanded
     var targetsWrap = el("div", { class: "chat-run-targets" });
     runEl.appendChild(targetsWrap);
     loadRunTargets(runKey).then(function (targets) {
