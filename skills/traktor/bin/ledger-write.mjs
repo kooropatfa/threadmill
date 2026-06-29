@@ -137,7 +137,7 @@ const callerCwd = process.cwd();
 const topRes = git(["rev-parse", "--show-toplevel"], callerCwd);
 if (topRes.code !== 0) die("not in a git repo");
 const repoName = path.basename(topRes.out);
-const remote = process.env.LEDGER_REMOTE || process.env.HUB_REMOTE || git(["remote"], callerCwd).out.split("\n")[0];
+const remote = process.env.SAFE_REMOTE || process.env.LEDGER_REMOTE || process.env.HUB_REMOTE || git(["remote"], callerCwd).out.split("\n")[0];
 if (!remote) die("no git remote (set LEDGER_REMOTE)");
 // Base-branch resolution. Choosing the WRONG base here is catastrophic: a Ledger write lands on
 // the wrong branch (e.g. master instead of the run branch). So the base is NEVER guessed silently
@@ -149,12 +149,13 @@ if (!remote) die("no git remote (set LEDGER_REMOTE)");
 //   3. unset, no run.json         -> DIE asking for LEDGER_BASE. Do NOT fall back to the remote
 //                                    default branch (gh/HEAD) — that silent fallback is exactly
 //                                    what made peasants clobber master on hooper-api §B.
-let base = process.env.LEDGER_BASE || process.env.HUB_BASE;
+let base = process.env.SAFE_BASE || process.env.LEDGER_BASE || process.env.HUB_BASE;
 function runJsonBaseBranch() {
   const wtRootGuess = path.join(path.dirname(topRes.out), `${repoName}-worktrees`);
-  const ledgerWtGuess = process.env.LEDGER_WORKTREE || process.env.HUB_WORKTREE
+  const ledgerWtGuess = process.env.SAFE_WORKTREE || process.env.LEDGER_WORKTREE || process.env.HUB_WORKTREE
     || path.join(wtRootGuess, "_ledger");
-  for (const rj of [path.join(ledgerWtGuess, ".ledger", "run.json"),
+  for (const rj of [path.join(ledgerWtGuess, ".safe", "run.json"),
+                    path.join(ledgerWtGuess, ".ledger", "run.json"),
                     path.join(ledgerWtGuess, ".agents-hub", "run.json")]) {
     try {
       const b = JSON.parse(fs.readFileSync(rj, "utf8")).base_branch;
@@ -253,6 +254,8 @@ function refLedgerDirName(ref) {
   const ls = git(["ls-tree", "--name-only", ref], callerCwd);
   if (ls.code !== 0) return null;
   const names = ls.out.split("\n");
+  // Read-both, write-new precedence: prefer .safe, then .ledger, then a legacy .agents-hub.
+  if (names.includes(".safe")) return ".safe";
   if (names.includes(".ledger")) return ".ledger";
   if (names.includes(".agents-hub")) return ".agents-hub";
   return null;
@@ -319,13 +322,21 @@ function defaultLedgerWorktree() {
   }
   return ledger;
 }
-const ledgerWt = process.env.LEDGER_WORKTREE || process.env.HUB_WORKTREE || defaultLedgerWorktree();
+const ledgerWt = process.env.SAFE_WORKTREE || process.env.LEDGER_WORKTREE || process.env.HUB_WORKTREE || defaultLedgerWorktree();
 
-// Prefer .ledger; accept a legacy .agents-hub with ONE warning; both present → manual resolution.
-// --migrate-legacy is the one mode allowed to see both (it re-checks fresh state under the write-lock).
+// Read-both, write-new: prefer .safe, then .ledger, then a legacy .agents-hub (ONE warning).
+// A half-migrated repo (both .safe and .ledger present) → manual resolution, same discipline as the
+// older .ledger/.agents-hub both-exist guard. --migrate-* is the one mode allowed to see both (it
+// re-checks fresh state under the write-lock).
 function resolveLedgerDir(rootAbs) {
+  const hasSafe = fs.existsSync(path.join(rootAbs, ".safe"));
   const hasLedger = fs.existsSync(path.join(rootAbs, ".ledger"));
   const hasLegacy = fs.existsSync(path.join(rootAbs, ".agents-hub"));
+  if (hasSafe && hasLedger) {
+    if (opt.mode !== "migrate") die("both .safe and .ledger exist (half-migrated) — resolve manually");
+    return ".safe";     // lock placement only; the migrate branch dies "half-migrated" on fresh state
+  }
+  if (hasSafe) return ".safe";
   if (hasLedger && hasLegacy) {
     if (opt.mode !== "migrate") die("both .ledger and .agents-hub exist — resolve manually");
     return ".ledger";   // lock placement only; the migrate branch dies "half-migrated" on fresh state
@@ -527,7 +538,7 @@ function mutAcquire() {
   fence += 1;
   const t = nowISO();
   // G1: expires = acquired + TTL — the orchestrator-down backstop (never the primary detector).
-  const ttlMin = Number(opt.ttl ?? process.env.LEDGER_LOCK_TTL_MIN ?? 30);
+  const ttlMin = Number(opt.ttl ?? process.env.SAFE_LOCK_TTL_MIN ?? process.env.LEDGER_LOCK_TTL_MIN ?? process.env.HUB_LOCK_TTL_MIN ?? 30);
   const expires = new Date(Date.now() + ttlMin * 60000).toISOString().replace(/\.\d{3}Z$/, "Z");
   // G2: holder_branch / holder_last_commit from the caller's repo — the most-trusted liveness probe
   // (`git log -1 <holder_branch>`) must have something to probe.
@@ -591,7 +602,7 @@ function mutReclaim() {
   if (!fs.existsSync(lf)) die(`lock '${opt.lock}' not present`);
   const cur = readJSON(lf);
   if (cur.holder !== opt.dead) die(`lock '${opt.lock}' holder is ${cur.holder}, not the claimed dead holder ${opt.dead} — aborting (race)`);
-  const graceS = Number(opt.grace ?? process.env.LEDGER_TAKEOVER_GRACE ?? 300);
+  const graceS = Number(opt.grace ?? process.env.SAFE_TAKEOVER_GRACE ?? process.env.LEDGER_TAKEOVER_GRACE ?? process.env.HUB_TAKEOVER_GRACE ?? 300);
   const claimant = agentId || "traktor";
   if (!opt.force) {
     // G4: structural backstops, re-validated on the freshest committed state (and re-run on every
@@ -822,7 +833,7 @@ function mutRun() {
     // still be the predecessor we observed, and the predecessor must still look dead.
     if (committedLabel !== opt.predecessor)
       die(`takeover CAS failed — committed session_label is '${committedLabel}', not your --predecessor '${opt.predecessor}' (another successor won the race?)`);
-    const deadMin = Number(process.env.LEDGER_TRAKTOR_DEAD_MIN || 15);
+    const deadMin = Number(process.env.SAFE_TRAKTOR_DEAD_MIN || process.env.LEDGER_TRAKTOR_DEAD_MIN || process.env.HUB_TRAKTOR_DEAD_MIN || 15);
     const freshest = Math.max(
       Date.parse((committed.traktor && committed.traktor.last_monitor_pass) || "") || 0,
       Date.parse((committed.traktor && committed.traktor.takeover_at) || "") || 0,
