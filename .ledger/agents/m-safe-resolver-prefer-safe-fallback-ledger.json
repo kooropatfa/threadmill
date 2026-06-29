@@ -1,0 +1,36 @@
+{
+  "id": "m-safe-resolver",
+  "name": "m-safe-resolver-prefer-safe-fallback-ledger",
+  "milestone": "prefer-safe-fallback-ledger",
+  "worktree": null,
+  "branch": "m-safe-resolver/prefer-safe-fallback-ledger",
+  "scope": "Teach the canonical resolver `resolveLedgerDirName()` (ledger-write.mjs:256) and its mirror in bootstrap-agents.mjs (:24-34) the new precedence **prefer `.safe`, fallback `.ledger`, then `.agents-hub`** — so NEW runs adopt `.safe/` while EVERY existing `.ledger/` run keeps resolving unchanged (no live run of any project breaks). Add `SAFE_*` env precedence (`SAFE_*||LEDGER_*||HUB_*`) at the enumerated LEDGER_* read sites in ledger-write.mjs (REMOTE/BASE/WORKTREE/BEATS_DIR/LOCK_TTL_MIN/TAKEOVER_GRACE/TRAKTOR_DEAD_MIN). This is the safety foundation the whole rename rests on.",
+  "owns": [
+    "\"skills/traktor/bin/ledger-write.mjs\"",
+    "\"skills/traktor/bin/bootstrap-agents.mjs\""
+  ],
+  "depends_on": [],
+  "done_when": "\"With only .ledger/ present the resolver still returns it (old runs unbroken); with .safe/ present it is preferred; the .agents-hub legacy fallback still works; SAFE_BASE overrides LEDGER_BASE (SAFE_*||LEDGER_*||HUB_* precedence) at the enumerated read sites; node --check passes on both files.\"",
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-06-29T09:41:56Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}

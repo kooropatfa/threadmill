@@ -1,0 +1,37 @@
+{
+  "id": "m-safe-migrate",
+  "name": "m-safe-migrate-migrate-ledger-to-safe-command",
+  "milestone": "migrate-ledger-to-safe-command",
+  "worktree": null,
+  "branch": "m-safe-migrate/migrate-ledger-to-safe-command",
+  "scope": "Add an explicit, idempotent `--migrate-ledger` mode mirroring the existing `--migrate-legacy` (ledger-write.mjs:871-919): `git mv .ledger .safe` (preserve blobs/history) + literal-substring `.ledger/`→`.safe/` sweep over threads/, human-escalations/, backlog/, checklist.md, README.md + one commit with the standard trailer + push. Opt-in ONLY — never auto-runs; a half-finished old run is never forced to migrate (the user runs it when convenient). Same guard discipline as the legacy migrator: both-exist → manual resolution; only-new → idempotent no-op.",
+  "owns": [
+    "\"skills/traktor/bin/ledger-write.mjs\""
+  ],
+  "depends_on": [
+    "\"m-safe-resolver\""
+  ],
+  "done_when": "\"In a repo with only .ledger/, `node ledger-write.mjs --migrate-ledger` renames it to .safe/ preserving git history, sweeps the literal .ledger/→.safe/ refs in threads/escalations/checklist/README, commits once with a trailer; idempotent no-op when .safe/ already exists; refuses when BOTH exist; node --check passes.\"",
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-06-29T09:41:56Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}
