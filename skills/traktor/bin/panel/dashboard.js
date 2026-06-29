@@ -251,6 +251,10 @@
       return "This run needs you" + (reason ? ": " + reason : "") + ". Click to see what stopped it (last step, command, what it's blocked on) and open a chat with the Peasant.";
     },
     drawerOpenChat: "Open chat with this Peasant →",
+    // m-ux-resume: revive a stopped run from where it died (show the command — no auto-launch).
+    resumeBtn: "↻ Resume",
+    resumeBtnTitle: "Show the command to resume this stopped run from where it died — nothing is lost, the work is in git/the worktree.",
+    resumeHint: "Run this in a terminal to continue from where it died — nothing is lost (the work is in git):",
     runCountsTitle: function (c) {
       return (c.working || 0) + " working · " + (c.done || 0) + " done · " + (c.dead || 0) + " dead · " + (c.total || 0) + " total";
     },
@@ -335,7 +339,14 @@
 
   // The continuation command shown in the 95% banner (English; surfaces both spellings).
   function continuationCommand(repo) {
-    return "traktor resume" + (repo ? "   #  (or: traktor continue) — run: " + repo : "   (or: traktor continue)");
+    return "/threadmill-resume" + (repo ? "   #  run: " + repo : "");
+  }
+  // m-ux-resume: the exact copyable command to revive a stopped run from where it died — cd into its
+  // worktree, start claude, then /threadmill-resume (reads the Seif + branch/worktree). Nothing is lost
+  // (work is in git). Degrades to a plain /threadmill-resume line when worktree/branch are unknown.
+  function resumeCommand(worktree, branch) {
+    if (worktree) return "cd " + worktree + " && claude\n# then: /threadmill-resume" + (branch ? "   (branch " + branch + ")" : "");
+    return "/threadmill-resume" + (branch ? "   # branch " + branch : "");
   }
 
   // ----------------------------------------------------------------------------------------------
@@ -1233,11 +1244,27 @@
       titleKids.push(nyChip);
     }
 
+    // m-ux-resume: a stopped run gets a Resume affordance that reveals the exact copyable command to
+    // revive it from where it died (show-the-command; no auto-launch this pass). Toggles an inline box.
+    var resumeBtn = null, resumeBox = null;
+    if (state === "dead") {
+      resumeBox = el("div", { class: "run-resume-box", style: "display:none" }, [
+        el("p", { class: "faint run-resume-hint", text: STR.resumeHint }),
+        el("pre", { class: "run-resume-cmd mono", text: resumeCommand(worktree, branch) }),
+      ]);
+      resumeBtn = el("button", { class: "run-resume-btn baton", type: "button", title: STR.resumeBtnTitle, text: STR.resumeBtn });
+      resumeBtn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        resumeBox.style.display = resumeBox.style.display === "none" ? "block" : "none";
+      });
+    }
+
     var header = el("div", { class: "run-head" }, [
       el("div", { class: "run-title" }, titleKids),
       el("div", { class: "run-sub run-identity" }, subBits),
-      el("div", { class: "run-instruments" }, [deadCheck, del, toggle]),
+      el("div", { class: "run-instruments" }, [deadCheck, resumeBtn, del, toggle]),
     ]);
+    if (resumeBox) header.appendChild(resumeBox);
 
     // The section is keyed by the stable run KEY (data-run) — repaintSpark + any future per-run
     // selector target this so a same-repo sibling never collides. data-repo stays alongside for
@@ -2260,6 +2287,15 @@
       ".dash .dd-open-chat{align-self:flex-start;margin:0 0 4px;font-size:12px;padding:6px 13px;" +
         "background:var(--peasant);color:#06121d;border:0;border-radius:8px;font-weight:600;cursor:pointer}" +
       ".dash .dd-open-chat:hover{filter:brightness(1.08)}" +
+      // m-ux-resume: the stopped-run Resume button + its inline copyable command box.
+      ".dash .run-resume-btn{font-size:10.5px;padding:4px 9px;animation:none!important;" +
+        "background:var(--glass-2);border-color:var(--glass-edge);color:var(--peasant)}" +
+      ".dash .run-resume-btn:hover{color:var(--ink);border-color:rgba(95,176,230,.45)}" +
+      ".dash .run-resume-box{margin:8px 16px 4px;padding:10px 12px;border-radius:8px;" +
+        "background:var(--glass-3);border:1px solid var(--glass-edge)}" +
+      ".dash .run-resume-hint{margin:0 0 6px;font-size:11px}" +
+      ".dash .run-resume-cmd{margin:0;font-size:12px;color:var(--ink);white-space:pre-wrap;word-break:break-all;" +
+        "user-select:all;cursor:text}" +
       // the per-run selection checkbox (sits in run-instruments, left of 🗑).
       ".dash .dead-cb{display:inline-flex;align-items:center;cursor:pointer}" +
       ".dash .dead-cb-input{width:15px;height:15px;cursor:pointer;accent-color:var(--traktor);margin:0}" +
