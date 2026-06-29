@@ -1017,15 +1017,31 @@ function computeRunsList() {
 // (NEEDS_YOU_MAX_AGE_MS). So a COLD dead run costs one statSync per Peasant and zero content reads;
 // a live run costs one last-line read per Peasant and nothing more. We read the LAST line of the
 // jsonl tail only — not the whole series.
-const NEEDS_YOU_MAX_AGE_MS = 10 * 60 * 1000; // mirror DEAD_ATTN_MAX_AGE_MS: skip files cold >10 min
+// ONE cold-file threshold shared by every "read the last recent beat" path (needs_you + dead
+// attention): a beat file untouched longer than this is cold — skipped after a single statSync, no
+// content read. (/simplify: was two identical constants NEEDS_YOU_MAX_AGE_MS + DEAD_ATTN_MAX_AGE_MS.)
+const BEAT_COLD_MS = 10 * 60 * 1000;
 const WAITING_STEP_RE = /await|sign-?off|blocked|waiting|need|your (call|input|review)/i;
+const BEAT_TAIL_BYTES = 16 * 1024; // read only the last ~16KB of a jsonl — cost is O(1) in file size
 
 // Read just the LAST JSON beat line of one <id>.jsonl, gated on recent mtime so a cold file costs a
-// single statSync and no content read. Returns the parsed last beat, or null (cold / empty / absent).
-function lastBeatIfRecent(absJsonl, maxAgeMs = NEEDS_YOU_MAX_AGE_MS) {
-  let mtime; try { mtime = fs.statSync(absJsonl).mtimeMs; } catch { return null; }
-  if (Date.now() - mtime > maxAgeMs) return null; // cold → no content read at all
-  let text; try { text = fs.readFileSync(absJsonl, "utf8"); } catch { return null; }
+// single statSync and no content read. A warm file is read as a BOUNDED TAIL (the last BEAT_TAIL_BYTES
+// only) — so a long-running Peasant's huge beat log costs the same as a short one (/simplify: was a
+// whole-file readFileSync). Returns the parsed last beat, or null (cold / empty / absent / unreadable).
+function lastBeatIfRecent(absJsonl, maxAgeMs = BEAT_COLD_MS) {
+  let st; try { st = fs.statSync(absJsonl); } catch { return null; }
+  if (Date.now() - st.mtimeMs > maxAgeMs) return null; // cold → no content read at all
+  let text;
+  try {
+    const start = Math.max(0, st.size - BEAT_TAIL_BYTES);
+    const fd = fs.openSync(absJsonl, "r");
+    try {
+      const len = st.size - start;
+      const buf = Buffer.allocUnsafe(len);
+      fs.readSync(fd, buf, 0, len, start);
+      text = buf.toString("utf8");
+    } finally { fs.closeSync(fd); }
+  } catch { return null; }
   const nl = text.trimEnd();
   const cut = nl.lastIndexOf("\n");
   const lastLine = (cut >= 0 ? nl.slice(cut + 1) : nl).trim();
@@ -1124,8 +1140,12 @@ function apiRuns(res) {
   if (_runsCache && _runsCache.deadClassifiedAt !== _runsCache.at) {
     // needs_you FIRST: classifyDeadRuns reads r.needs_you to mark a dead run "waiting". beats_dir
     // isn't on the run-list entry (it stays /tmp-private), so map it from the cached discoverRuns().
+    // SKIP completed runs (every agent done/merged — they can't be "waiting on you"), so the only
+    // beat reads are for live + dead runs, and the mtime gate inside computeNeedsYou drops cold ones
+    // to a single statSync. A finished field's a no-op read avoided. (/simplify: don't read all runs.)
     const beatsByKey = new Map(discoverRuns().map((r) => [r.key, r.beats_dir]));
     for (const r of list) {
+      if (r.state === "completed") { r.needs_you = false; r.needs_you_reason = null; continue; }
       const ny = computeNeedsYou(beatsByKey.get(r.key));
       r.needs_you = ny.needs_you;
       r.needs_you_reason = ny.needs_you_reason;
@@ -2145,17 +2165,13 @@ function hubDrainThread(absFile, runKey, repo) {
 // tail, and emits the attention ONCE per (run, reason) via the STREAM_HUB.deadAttn dedup map — so a
 // repeated TRAKTOR-STALE on every rescan fires a single event, not a stream. seedOnly only records the
 // current reason without emitting (no history replay on hub start). Runs on the rare 30s backstop only.
-const DEAD_ATTN_MAX_AGE_MS = 10 * 60 * 1000; // only inspect beat files touched within the last 10 min
 function drainDeadAttention(run, seedOnly) {
   if (!run.beats_dir) return; // attention lives in the /tmp beat tier; a .ledger-only run has none here
   let reason = null;
   for (const f of safeReadDir(run.beats_dir)) {
     if (!f.endsWith(".jsonl")) continue;
-    const abs = path.join(run.beats_dir, f);
-    let mtime; try { mtime = fs.statSync(abs).mtimeMs; } catch { continue; }
-    if (Date.now() - mtime > DEAD_ATTN_MAX_AGE_MS) continue; // cold file → no content read at all
-    const beats = readTurns(abs);
-    const last = beats.length ? beats[beats.length - 1] : null;
+    // shared last-recent-beat reader (statSync gate + bounded tail) — same path computeNeedsYou uses
+    const last = lastBeatIfRecent(path.join(run.beats_dir, f));
     if (last && last.attention) { reason = last.attention; break; } // first recent agent with attention wins
   }
   const prev = STREAM_HUB.deadAttn.get(run.key);

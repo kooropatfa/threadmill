@@ -239,8 +239,9 @@
     deadSelectTitle: function (project) { return "tick to clear this run (" + project + ") when you click 'Clear selected'"; },
     // a one-line "why is this run dead, and is its work safe?" tooltip on the dead run's title
     deadWhyTitle: function (reason) {
-      var why = reason === "merged" ? "Its work was merged — nothing to lose."
+      var why = reason === "finished" ? "Its work finished (done / merged) — nothing to lose."
         : reason === "continued" ? "A live run on the same branch continues it."
+        : reason === "waiting" ? "It stopped but its last beat asks for you — see what it needs."
         : "It stopped mid-work and isn't continued anywhere — may hold uncommitted work.";
       return "Stopped run. " + why + " The work lives in git/the worktree and is resumable with /threadmill-resume; clearing only removes the ephemeral /tmp beats.";
     },
@@ -1195,7 +1196,7 @@
       var dreason = group.dead_reason || "abandoned";
       var chipText = dclass === "safe" ? STR.deadSafe : STR.deadAttention;
       var chipTitle = dclass === "safe"
-        ? (dreason === "merged" ? STR.deadSafeTitleMerged : STR.deadSafeTitleContinued)
+        ? (dreason === "finished" ? STR.deadSafeTitleMerged : STR.deadSafeTitleContinued)
         : STR.deadAttentionTitle;
       deadChip = el("span", { class: "dead-chip dead-" + dclass, title: chipTitle, text: chipText });
 
@@ -1937,13 +1938,13 @@
     if (loading && !detail) body.appendChild(el("p", { class: "muted dd-note", text: STR.drawerLoading }));
     if (degraded) body.appendChild(el("p", { class: "dd-note dd-warn", text: STR.drawerUnavailable }));
 
-    // m-ux-needsyou-ui: jump straight to the Chat tab pre-selected on THIS Peasant. We stash the target
-    // in localStorage (a chat deep-link the chat tab reads on switch) then showTab — so "what stopped
-    // it" (this drawer) flows directly into talking to it. Falls back to just opening Chat if the chat
-    // tab ignores the hint.
+    // m-ux-needsyou-ui: jump straight to the Chat tab pre-selected on THIS Peasant. We use the SAME
+    // deep-link idiom confer already uses (location.hash = "#confer:<id>") — here "#chat:<runKey>:<id>"
+    // — so the target rides the navigation itself (no side-channel, no staleness window) and chat.js
+    // reads it on switch + hashchange. showTab does the actual tab switch.
     var openChatBtn = el("button", { class: "dd-open-chat btn", type: "button", text: STR.drawerOpenChat });
     openChatBtn.addEventListener("click", function () {
-      try { localStorage.setItem("chat-deeplink", JSON.stringify({ runKey: runKey, repo: repo, id: id, at: Date.now() })); } catch (e) { /* private mode */ }
+      try { location.hash = "chat:" + encodeURIComponent(runKey) + (id ? ":" + encodeURIComponent(id) : ""); } catch (e) { /* ignore */ }
       if (window.panel && typeof window.panel.showTab === "function") window.panel.showTab("chat");
     });
     body.appendChild(openChatBtn);

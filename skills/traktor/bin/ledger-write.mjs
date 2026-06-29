@@ -888,8 +888,7 @@ await withLock(async () => {
     // have migrated already. Direction set by the flag: --migrate-legacy (.agents-hub -> .ledger) or
     // --migrate-ledger (.ledger -> .safe). Both share this block; only the dir names differ. OPT-IN
     // only — never auto-runs, so a half-finished old run is never forced to migrate mid-flight.
-    const from = opt.migrateFrom || ".agents-hub";
-    const to = opt.migrateTo || ".ledger";
+    const from = opt.migrateFrom, to = opt.migrateTo; // always set by --migrate-legacy / --migrate-ledger
     refreshToBase();
     const fromAbs = path.join(ledgerWt, from);
     const toAbs = path.join(ledgerWt, to);

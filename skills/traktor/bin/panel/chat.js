@@ -508,21 +508,22 @@
     }, function () { buildSidebar(); });
   }
 
-  // m-ux-needsyou-ui: the dashboard's drawer "Open chat with this Peasant →" stashes a chat-deeplink in
-  // localStorage then switches here. If it's fresh, expand that run's group and select its Peasant (or
-  // the run's Threadmill if the id isn't a known target). One-shot — cleared after use.
+  // m-ux-needsyou-ui: the dashboard's drawer "Open chat with this Peasant →" sets the location hash
+  // "#chat:<runKey>[:<id>]" (the SAME deep-link idiom confer uses) then switches here. We read it on
+  // load and on hashchange: expand that run's group and select its Peasant (or the run's Threadmill if
+  // no id). The target rides the navigation, so there's no side-channel and no staleness window.
   function consumeDeeplink() {
-    var raw; try { raw = localStorage.getItem("chat-deeplink"); } catch (e) { return; }
-    if (!raw) return;
-    try { localStorage.removeItem("chat-deeplink"); } catch (e) { /* ignore */ }
-    var dl; try { dl = JSON.parse(raw); } catch (e) { return; }
-    if (!dl || !dl.runKey || (dl.at && Date.now() - dl.at > 60000)) return;  // stale (>60s) → ignore
-    var run = lastRuns.filter(function (g) { return (g.key || g.repo) === dl.runKey; })[0];
+    var hash = (location.hash || "").replace(/^#/, "");
+    var m = hash.match(/^chat:([^:]+)(?::(.+))?$/);
+    if (!m) return;
+    var runKey = decodeURIComponent(m[1]);
+    var id = m[2] ? decodeURIComponent(m[2]) : null;
+    var run = lastRuns.filter(function (g) { return (g.key || g.repo) === runKey; })[0];
     if (!run) return;
-    var project = run.project || run.repo || dl.runKey;
+    var project = run.project || run.repo || runKey;
     if (collapsedProjects && project in collapsedProjects) delete collapsedProjects[project]; // expand its group
     buildSidebar();
-    selectTarget(dl.runKey, project, dl.id || "traktor", dl.id ? "peasant" : "traktor", null);
+    selectTarget(runKey, project, id || "traktor", id ? "peasant" : "traktor", null);
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -561,6 +562,13 @@
     t.appendChild(el("span", { class: "chat-target-new", title: "new message" }));
   }
   function cssEsc(s) { return String(s).replace(/["\\]/g, "\\$&"); }
+
+  // m-ux-needsyou-ui: honor a #chat:<runKey>[:<id>] deep-link set AFTER the tab is already mounted
+  // (dashboard's Open-chat sets the hash + showTab). Mirrors confer's hashchange handler. Only acts on
+  // a chat: hash, and only when the run list is loaded.
+  window.addEventListener("hashchange", function () {
+    if (/^#chat:/.test(location.hash || "") && lastRuns.length) consumeDeeplink();
+  });
 
   panel.mount("chat", render);
 })();
