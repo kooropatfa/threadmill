@@ -1,5 +1,5 @@
 ---
-name: traktor-report
+name: threadmill-report
 description: Read-only status report for a Traktor multi-agent run — renders the full Peasant status table from the safe, from any session with repo access, no live Traktor needed. Triggers on "/threadmill-report", "/traktor-report", "show the peasants", "status table", "state of the orchestra", "how are the agents doing". Never writes to the safe; reviving fallen agents is the resume skill's job.
 ---
 

@@ -1,5 +1,5 @@
 ---
-name: traktor-resume
+name: threadmill-resume
 description: Use to revive a Traktor run after a machine restart, sleep, crash, or a usage-limit re-login — one command that reads the safe (`.safe/` on the default branch, falling back to legacy `.ledger/`/`.agents-hub/`) plus the local beat tier, classifies every agent LIVE/SUSPECT/DEAD, and resumes whatever fell — a successor Traktor takes over via the CAS takeover, dead Peasants are re-dispatched (Auto) or given paste-commands (Manual), and when invoked inside a Peasant worktree it resumes AS that Peasant. Triggers on "/threadmill-resume", "/traktor-resume", "resume the run", "resume from seif", "resume from ledger", "revive the agents", "the machine restarted", "I hit the usage limit", "continue the orchestra", or stale beats in a repo with .safe/ or .ledger/. Idempotent — when nothing is dead it just renders the status table.
 ---
 

@@ -1,5 +1,5 @@
 ---
-name: traktor-save
+name: threadmill-save
 description: Use to safely shed a bloated context WITHOUT losing the run — the save→/clear→resume move. While the agent still holds full context it writes a complete, resume-ready handoff to the safe in EXACTLY the shape /threadmill-resume consumes (docs/handoffs/<date>-<slug>.md + agents/<id>.json resume.next_step + its checklist section), then runs /clear (the free, lossless context wipe — NOT /compact), then the SAME agent re-reads its own fresh handoff and continues from next_step. Triggers on "/threadmill-save", "/threadmill-scr", "/traktor-save", "/traktor-scr", "save and clear", "checkpoint and clear", "I'm running low on context", "context is getting full", "save the run before I clear". Writes only the invoking agent's own safe files; never another agent's.
 ---
 
