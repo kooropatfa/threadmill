@@ -132,19 +132,19 @@
 
     // compact baton / banner / acks
     batonForceCompact: "🔒 save to safe",
-    batonTitle: function (id) { return "Deliver /threadmill-scr to " + id + ": save a resume-ready handoff to the Seif → /clear → resume (lossless). Use it as context fills."; },
+    batonTitle: function (id) { return "Deliver /threadmill-scr to " + id + ": save a resume-ready handoff to the safe → /clear → resume (lossless). Use it as context fills."; },
     signalSending: "sending…",
     signalSent: "signal sent ✓",
     signalError: "error — try again",
     bannerBtn: "🔒 save to safe",
-    bannerBtnTitle: "deliver /threadmill-scr — the agent saves a resume-ready handoff to the Seif, then /clear, then resumes",
+    bannerBtnTitle: "deliver /threadmill-scr — the agent saves a resume-ready handoff to the safe, then /clear, then resumes",
     bannerCtx: " context ",
     // the rest of the 95% banner sentence (after the agent id + fill %). Matches the baton + the
     // delivered /threadmill-scr command: save→/clear→resume (NOT a model /compact).
-    bannerSentence: " — time to save to the Seif. Once pressed, the agent writes a resume-ready handoff to the Seif, then /clear, then resumes from next_step; or run:",
+    bannerSentence: " — time to save to the safe. Once pressed, the agent writes a resume-ready handoff to the safe, then /clear, then resumes from next_step; or run:",
 
     // run section
-    runEmpty: "This run has no Peasants in the Seif yet.",
+    runEmpty: "This run has no Peasants in the safe yet.",
     runAgentSingular: " peasant",
     runAgentPlural: " peasants",
     // the PROJECT is the run's primary identity (familyhub / hooper-api / ejajowanie — the real repo),
@@ -349,7 +349,7 @@
     return "/threadmill-resume" + (repo ? "   #  run: " + repo : "");
   }
   // m-ux-resume: the exact copyable command to revive a stopped run from where it died — cd into its
-  // worktree, start claude, then /threadmill-resume (reads the Seif + branch/worktree). Nothing is lost
+  // worktree, start claude, then /threadmill-resume (reads the safe + branch/worktree). Nothing is lost
   // (work is in git). Degrades to a plain /threadmill-resume line when worktree/branch are unknown.
   function resumeCommand(worktree, branch) {
     if (worktree) return "cd " + worktree + " && claude\n# then: /threadmill-resume" + (branch ? "   (branch " + branch + ")" : "");

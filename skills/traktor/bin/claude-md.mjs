@@ -51,7 +51,7 @@ const META_BLOCK = [
   OPEN_MARKER,
   "> ⚠️ **VERY IMPORTANT META-FRAMEWORK INSTRUCTION.** For any non-trivial build/dev work on a repo,",
   "> use the **`threadmill`** skill (formerly `traktor` — both invocations still work) — read how",
-  "> it's built and follow it. It forces a persistent & shareable workflow (the git-backed Seif →",
+  "> it's built and follow it. It forces a persistent & shareable workflow (the git-backed safe →",
   "> peasants-by-wave → PR, handoffs, atomic commits), so work survives restarts and reaches",
   "> teammates instead of being stranded in one chat.",
   CLOSE_MARKER,

@@ -64,7 +64,7 @@ It is **cheap and ~free of model tokens**: it sources the number OFF-model — e
 with the whole session, so it over-states the live window and fires false alarms). Do NOT burn model
 tokens self-estimating; pass `--fill <0..1>` when you hold a real measurement. Reporting only every few beats (not every beat) keeps IO small at scale. When you
 cross ~75% (and especially ~95%), the disciplined move is **`/threadmill-scr`** (the `traktor-save`
-skill): save a resume-ready handoff to the Seif → `/clear` → resume — so the next start is cheap and
+skill): save a resume-ready handoff to the safe → `/clear` → resume — so the next start is cheap and
 lossless. The panel surfaces a save baton at those thresholds that delivers exactly that command.
 
 ### 2. Progress beacon ("what am I doing right now") — the deciding clock

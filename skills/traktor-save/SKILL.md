@@ -1,20 +1,20 @@
 ---
 name: traktor-save
-description: Use to safely shed a bloated context WITHOUT losing the run — the save→/clear→resume move. While the agent still holds full context it writes a complete, resume-ready handoff to the Seif in EXACTLY the shape /threadmill-resume consumes (docs/handoffs/<date>-<slug>.md + agents/<id>.json resume.next_step + its checklist section), then runs /clear (the free, lossless context wipe — NOT /compact), then the SAME agent re-reads its own fresh handoff and continues from next_step. Triggers on "/threadmill-save", "/threadmill-scr", "/traktor-save", "/traktor-scr", "save and clear", "checkpoint and clear", "I'm running low on context", "context is getting full", "save the run before I clear". Writes only the invoking agent's own Seif files; never another agent's.
+description: Use to safely shed a bloated context WITHOUT losing the run — the save→/clear→resume move. While the agent still holds full context it writes a complete, resume-ready handoff to the safe in EXACTLY the shape /threadmill-resume consumes (docs/handoffs/<date>-<slug>.md + agents/<id>.json resume.next_step + its checklist section), then runs /clear (the free, lossless context wipe — NOT /compact), then the SAME agent re-reads its own fresh handoff and continues from next_step. Triggers on "/threadmill-save", "/threadmill-scr", "/traktor-save", "/traktor-scr", "save and clear", "checkpoint and clear", "I'm running low on context", "context is getting full", "save the run before I clear". Writes only the invoking agent's own safe files; never another agent's.
 ---
 
 # /traktor-save — save → /clear → resume (the safe context shed)
 
 A long session bloats. The honest fix is to **drop the context entirely** — but only after the
 run is written down somewhere durable, or you have just thrown the work away. This skill is that
-move, done safely: **while you still hold full context**, write a complete handoff to the Seif in
+move, done safely: **while you still hold full context**, write a complete handoff to the safe in
 the exact shape `/threadmill-resume` reads; then `/clear`; then re-read your own fresh handoff and
 carry on from where you left off. One agent, no context loss, a fraction of the tokens.
 
 This is a **hard contract**, not a suggestion. Run the three steps in order. Skipping step 1 and
 clearing first is the one unrecoverable mistake — `/clear` is irreversible, so the handoff MUST
-land first. (Seif = the run record formerly called the Ledger; on disk it is still `.ledger/` on
-the default branch and the writer is still `bin/ledger-write.mjs` — the rebrand is in progress.)
+land first. (The safe is the run record; on disk it is still `.ledger/` on
+the default branch and the writer is still `bin/ledger-write.mjs` — the rename is in progress.)
 
 ## Why /clear, not /compact
 
@@ -24,8 +24,8 @@ you trusting a machine paraphrase of your own work.
 
 `/clear` zeroes the context for free — no summarization pass, nothing to pay for. It is only safe
 because **step 1 has already written a better summary than `/compact` ever could**: a hand-made,
-resume-ready handoff in the Seif, authored while you still remembered everything, in the precise
-shape the resume runbook knows how to consume. The Seif handoff **replaces** the model summary, so
+resume-ready handoff in the safe, authored while you still remembered everything, in the precise
+shape the resume runbook knows how to consume. The safe handoff **replaces** the model summary, so
 the restart is cheap *and* lossless. That is the whole trick: you are not compacting context, you
 are externalizing it to the same durable record a successor would read, then reloading only the
 part you need.
@@ -33,7 +33,7 @@ part you need.
 ## Step 1 — save (while you STILL hold full context)
 
 Write everything `/threadmill-resume` will look for, so the next start needs **zero re-analysis**.
-All Seif writes go through the install-path helper — `node ~/.claude/skills/traktor/bin/ledger-write.mjs …`
+All safe writes go through the install-path helper — `node ~/.claude/skills/traktor/bin/ledger-write.mjs …`
 (never assumed to exist in the project repo). Three writes, exactly the files the resume runbook
 reads:
 
@@ -55,7 +55,7 @@ reads:
      document; a Peasant does NOT fork a second run handoff. A Peasant shedding context records its
      own state in step 2 + step 3 below (its `resume` block and checklist section — that is what
      *its* resume reads), and asks the Traktor (via a thread) to fold anything a successor needs
-     into the run handoff. **Single-agent run (single-member Seif):** you are your own orchestrator
+     into the run handoff. **Single-agent run (single-member safe):** you are your own orchestrator
      — you write the handoff, on your branch, exactly as above.
 
 2. **Your resume block** — fold your local `.agent-resume.local.json` into `agents/<id>.json` so
@@ -78,7 +78,7 @@ reads:
    at the next step.
 
 **Verify before clearing.** Confirm the three writes pushed (the helper commits + pushes through
-the Seif write-lock). If `--beacon` reports the epoch fence rejected your write, you are not the
+the safe write-lock). If `--beacon` reports the epoch fence rejected your write, you are not the
 live holder of this id — stop and resolve that first; do NOT `/clear`. A failed save means there
 is nothing safe to clear back into.
 
@@ -95,11 +95,11 @@ confirmed committed+pushed to the safe (the existing "Verify before clearing" ch
 ## Step 2 — /clear
 
 Run `/clear`. The context is gone, for free. Nothing of value was in it that you did not just
-write to the Seif. (Do not run `/compact` — see "Why /clear, not /compact" above.)
+write to the safe. (Do not run `/compact` — see "Why /clear, not /compact" above.)
 
 ## Step 3 — resume (same agent, fresh context)
 
-The same agent now re-reads its **own** fresh handoff from the Seif and continues. This is exactly
+The same agent now re-reads its **own** fresh handoff from the safe and continues. This is exactly
 what `/threadmill-resume` does when invoked inside a Peasant worktree — so the cleanest move is to
 **run `/threadmill-resume` right after `/clear`**: it detects the worktree (`.agent-session.md`
 `agent-id`), runs the merged Phase 0 boot ritual (`traktor` skill, `references/ledger-protocol.md`)
@@ -125,7 +125,7 @@ write all four and the restart is genuinely zero-loss.
 
 ## What this skill does NOT do
 
-- Never runs `/compact` — the whole design is `/clear` + a hand-written Seif handoff instead.
+- Never runs `/compact` — the whole design is `/clear` + a hand-written safe handoff instead.
 - Never clears before the save is written and verified pushed — that order is the only thing
   keeping the move safe.
 - Never edits another agent's files — only your own handoff (solo run), your `agents/<id>.json`,
@@ -134,4 +134,4 @@ write all four and the restart is genuinely zero-loss.
 - Never launches a successor agent — the **same** agent resumes. Reviving a *different*, fallen
   agent is `/threadmill-resume`'s job.
 - Duplicates no protocol mechanics — the handoff shape lives in `references/handoffs.md`, the boot
-  ritual and the Seif write helper in `references/ledger-protocol.md`.
+  ritual and the safe write helper in `references/ledger-protocol.md`.

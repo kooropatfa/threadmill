@@ -1641,7 +1641,7 @@ async function apiMessagesSend(req, res) {
 // ================================================================================================
 const COMPACT_MESSAGE =
   "Your context is filling up. At your next clean step boundary, run /threadmill-scr — it saves a " +
-  "resume-ready handoff to the Seif (exactly what /threadmill-resume reads), then /clear, then " +
+  "resume-ready handoff to the safe (exactly what /threadmill-resume reads), then /clear, then " +
   "resumes from next_step. Do it the way Threadmill prescribes so the next start is cheap and lossless.";
 async function apiCompact(req, res) {
   const body = parseJSONBody(await readBody(req));
