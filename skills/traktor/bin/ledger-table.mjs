@@ -43,7 +43,7 @@ const repoName = path.basename(top);
 
 function resolveLedger() {
   for (const root of [top, path.join(path.dirname(top), `${repoName}-worktrees`, "_ledger"), path.join(path.dirname(top), `${repoName}-worktrees`, "_hub")]) {
-    for (const d of [".ledger", ".agents-hub"]) {
+    for (const d of [".safe", ".ledger", ".agents-hub"]) {       // prefer .safe; .ledger + legacy still resolve
       const abs = path.join(root, d);
       if (fs.existsSync(abs)) {
         if (d === ".agents-hub") console.error("ledger-table: legacy .agents-hub — run ledger-write.mjs --migrate-legacy");

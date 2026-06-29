@@ -230,9 +230,12 @@ function scanLedgerDirs(root, depth, acc) {
   for (const e of ents) {
     if (!e.isDirectory()) continue;
     const name = e.name;
-    if (name === ".ledger") { acc.push(path.join(root, name)); continue; }
+    // Discover BOTH the new .safe/ record and the legacy .ledger/ so old + new runs both surface
+    // through the rename transition (read-both, write-new). A repo with both is half-migrated — push
+    // both; the per-run resolver picks .safe.
+    if (name === ".safe" || name === ".ledger") { acc.push(path.join(root, name)); continue; }
     if (DISCOVERY_SKIP.has(name)) continue;
-    // Skip dotdirs (except the worktree roots we explicitly start from) — .ledger is handled above.
+    // Skip dotdirs (except the worktree roots we explicitly start from) — .safe/.ledger handled above.
     if (name.startsWith(".")) continue;
     try { scanLedgerDirs(path.join(root, name), depth + 1, acc); } catch { /* unreadable subtree */ }
   }
@@ -347,13 +350,17 @@ function discoverRunsUncached() {
   // FAST PATH: a single-run pin via the shared override env (used by single-ticket sessions).
   if (process.env.LEDGER_BEATS_DIR) {
     const beats_dir = process.env.LEDGER_BEATS_DIR;
-    // Prefer a real .ledger/ next to the pinned beats' repo so we still get key/branch/worktree.
+    // Prefer a real .safe/ (then legacy .ledger/) next to the pinned beats' repo so we still get
+    // key/branch/worktree (read-both, .safe wins).
     const self = process.cwd();
     const ledgerPath = (() => {
       try {
         const top = gitOut(self, ["rev-parse", "--show-toplevel"]) || self;
-        const lp = path.join(top, ".ledger");
-        return fs.existsSync(lp) ? lp : null;
+        for (const d of [".safe", ".ledger"]) {
+          const lp = path.join(top, d);
+          if (fs.existsSync(lp)) return lp;
+        }
+        return null;
       } catch { return null; }
     })();
     if (ledgerPath) {

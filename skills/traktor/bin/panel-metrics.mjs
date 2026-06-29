@@ -151,7 +151,7 @@ function resolveLedger() {
     path.join(path.dirname(top), `${repoName}-worktrees`, "_ledger"),
     path.join(path.dirname(top), `${repoName}-worktrees`, "_hub"),
   ]) {
-    for (const d of [".ledger", ".agents-hub"]) {
+    for (const d of [".safe", ".ledger", ".agents-hub"]) {       // prefer .safe; .ledger + legacy still resolve
       const abs = path.join(root, d);
       if (fs.existsSync(abs)) return { root, dir: abs, name: d };
     }
