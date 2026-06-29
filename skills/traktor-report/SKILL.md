@@ -1,12 +1,12 @@
 ---
 name: traktor-report
-description: Read-only status report for a Traktor multi-agent run — renders the full Peasant status table from the Ledger, from any session with repo access, no live Traktor needed. Triggers on "/threadmill-report", "/traktor-report", "show the peasants", "status table", "state of the orchestra", "how are the agents doing". Never writes to the Seif/Ledger; reviving fallen agents is the resume skill's job.
+description: Read-only status report for a Traktor multi-agent run — renders the full Peasant status table from the safe, from any session with repo access, no live Traktor needed. Triggers on "/threadmill-report", "/traktor-report", "show the peasants", "status table", "state of the orchestra", "how are the agents doing". Never writes to the safe; reviving fallen agents is the resume skill's job.
 ---
 
 # /traktor-report — read-only state of the orchestra
 
 One-shot, read-only pass. Works from ANY session with repo access — the Traktor may be dead, you
-may be a fresh terminal, or a Peasant mid-milestone. **Zero Ledger writes:** never fold, never
+may be a fresh terminal, or a Peasant mid-milestone. **Zero safe writes:** never fold, never
 commit, never touch `run.json`, locks, threads, or agent files. Fetch, render, print, stop.
 
 ## The pass
@@ -24,7 +24,7 @@ commit, never touch `run.json`, locks, threads, or agent files. Fetch, render, p
    exists for machine consumption. No model work to render — print what the tool emits.
 3. **Print, in order:**
    - **Run header** — `run <run_id> · wave <n>/<total> · mode <auto|manual> · pass <utc> ·
-     ledger @ <sha>` (from `.ledger/run.json`; absent → say "no run.json — partial view" and
+     safe @ <sha>` (from the safe's `run.json` (`.safe/run.json`, fallback `.ledger/run.json`); absent → say "no run.json — partial view" and
      continue from agent files).
    - **The status table** verbatim (columns: dot, id, task, pr/ms, status, help, eta ms/step,
      beat, commit, wt, diff, exit, attn, blocked_on + per-row step lines + sub-peasant rollups).
@@ -44,7 +44,7 @@ commit, never touch `run.json`, locks, threads, or agent files. Fetch, render, p
 
 ## Edge cases
 
-- **No `.ledger/`** → say "no Ledger in this repo — nothing to report" and point at the `traktor`
+- **No safe dir (`.safe/`/`.ledger/`/`.agents-hub/`)** → say "no safe in this repo — nothing to report" and point at the `traktor`
   skill (it bootstraps runs). Legacy `.agents-hub/` only → report from it read-only, note that the
   `traktor` skill offers `--migrate-legacy`. Never migrate from here.
 - **Invoked inside a Peasant worktree** → still report-only. Do NOT claim an identity, bump an
