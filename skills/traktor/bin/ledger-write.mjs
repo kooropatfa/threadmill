@@ -62,7 +62,10 @@
 //                     addressed to <id> (+ redirected), open broadcasts, own threads waiting >10m
 //   --migrate-legacy  one-time rename of a legacy .agents-hub/ to .ledger/ (idempotent; git mv, so
 //                     blobs — and with them lock fences — survive), plus a literal-substring sweep
-//                     of .agents-hub/ -> .ledger/ inside the Ledger's own text files
+//                     of .agents-hub/ -> .ledger/ inside the record's own text files
+//   --migrate-ledger  one-time rename of .ledger/ to .safe/ — the same mechanism, opt-in only (never
+//                     auto-runs). New runs already write .safe/ via the resolver; this migrates an
+//                     existing .ledger/ run to .safe/ when the owner chooses. git mv + literal sweep.
 //
 // TTL expired and no Traktor around? Run /traktor-resume — there is no self-service steal mode.
 //
@@ -103,7 +106,8 @@ for (let i = 0; i < a.length; i++) {
   else if (k === "--suspect-lock") { opt.mode = "suspect"; opt.lock = a[++i]; }
   else if (k === "--reclaim-lock") { opt.mode = "reclaim"; opt.lock = a[++i]; }
   else if (k === "--check-lock") { opt.mode = "check"; opt.lock = a[++i]; }
-  else if (k === "--migrate-legacy") opt.mode = "migrate";
+  else if (k === "--migrate-legacy") { opt.mode = "migrate"; opt.migrateFrom = ".agents-hub"; opt.migrateTo = ".ledger"; }
+  else if (k === "--migrate-ledger") { opt.mode = "migrate"; opt.migrateFrom = ".ledger"; opt.migrateTo = ".safe"; }
   else if (k === "--edit-cmd") opt.editCmd = a[++i];
   else if (k === "--message") opt.message = a[++i];
   else if (k === "--reason") opt.reason = a[++i];
@@ -129,7 +133,7 @@ for (let i = 0; i < a.length; i++) {
   else if (k === "--predecessor") opt.predecessor = a[++i];
   else die("unknown arg: " + k);
 }
-if (!opt.mode) die("no mode (--stage/--beacon/--acquire-lock/--release-lock/--suspect-lock/--reclaim-lock/--check-lock/--send/--reply/--inbox/--migrate-legacy)");
+if (!opt.mode) die("no mode (--stage/--beacon/--acquire-lock/--release-lock/--suspect-lock/--reclaim-lock/--check-lock/--send/--reply/--inbox/--migrate-legacy/--migrate-ledger)");
 if (opt.message === "-") opt.message = fs.readFileSync(0, "utf8").replace(/\s+$/, "");  // stdin body, read once (re-runs can't re-read)
 
 // ---- resolve remote / base / _ledger worktree ----
@@ -880,30 +884,35 @@ await withLock(async () => {
   }
 
   if (opt.mode === "migrate") {
-    // One-time .agents-hub -> .ledger rename, decided on FRESH state (post fetch/reset) —
-    // another machine may have migrated already.
+    // One-time directional rename, decided on FRESH state (post fetch/reset) — another machine may
+    // have migrated already. Direction set by the flag: --migrate-legacy (.agents-hub -> .ledger) or
+    // --migrate-ledger (.ledger -> .safe). Both share this block; only the dir names differ. OPT-IN
+    // only — never auto-runs, so a half-finished old run is never forced to migrate mid-flight.
+    const from = opt.migrateFrom || ".agents-hub";
+    const to = opt.migrateTo || ".ledger";
     refreshToBase();
-    const legacyAbs = path.join(ledgerWt, ".agents-hub");
-    const newAbs = path.join(ledgerWt, ".ledger");
-    const hasLegacy = fs.existsSync(legacyAbs);
-    const hasNew = fs.existsSync(newAbs);
-    if (hasLegacy && hasNew) die("half-migrated — both .ledger and .agents-hub exist; resolve manually");
-    if (!hasLegacy && hasNew) { console.log("ledger-write: already migrated (.ledger/ present) — nothing to do"); return; }
-    if (!hasLegacy) die(`nothing to migrate — no .agents-hub in ${ledgerWt}`);
+    const fromAbs = path.join(ledgerWt, from);
+    const toAbs = path.join(ledgerWt, to);
+    const hasFrom = fs.existsSync(fromAbs);
+    const hasTo = fs.existsSync(toAbs);
+    if (hasFrom && hasTo) die(`half-migrated — both ${to} and ${from} exist; resolve manually`);
+    if (!hasFrom && hasTo) { console.log(`ledger-write: already migrated (${to}/ present) — nothing to do`); return; }
+    if (!hasFrom) die(`nothing to migrate — no ${from} in ${ledgerWt}`);
 
     // git mv preserves blobs — lock fences and thread history survive the rename.
-    const mv = git(["mv", ".agents-hub", ".ledger"], ledgerWt);
-    if (mv.code !== 0) die("git mv .agents-hub .ledger failed: " + mv.err);
+    const mv = git(["mv", from, to], ledgerWt);
+    if (mv.code !== 0) die(`git mv ${from} ${to} failed: ` + mv.err);
     // Our held write-lock directory travelled with the rename; release the right path on exit.
-    writeLockDir = path.join(newAbs, ".write-lock");
+    writeLockDir = path.join(toAbs, ".write-lock");
 
-    // Literal-substring sweep `.agents-hub/` -> `.ledger/` over the Ledger's own text files.
+    // Literal-substring sweep `<from>/` -> `<to>/` over the record's own text files.
+    const fromSlash = from + "/", toSlash = to + "/";
     const changed = [];
     const sweepFile = (abs) => {
       let text;
       try { text = fs.readFileSync(abs, "utf8"); } catch { return; }
-      if (!text.includes(".agents-hub/")) return;
-      fs.writeFileSync(abs, text.split(".agents-hub/").join(".ledger/"));
+      if (!text.includes(fromSlash)) return;
+      fs.writeFileSync(abs, text.split(fromSlash).join(toSlash));
       changed.push(path.relative(ledgerWt, abs));
     };
     const sweepTree = (abs) => {
@@ -916,18 +925,18 @@ await withLock(async () => {
       }
     };
     for (const t of ["threads", "human-escalations", "backlog", "checklist.md", "README.md"])
-      sweepTree(path.join(newAbs, t));
+      sweepTree(path.join(toAbs, t));
     if (changed.length) {
       const add = git(["add", ...changed], ledgerWt);   // stage by name — never -A
       if (add.code !== 0) die("git add failed: " + add.err);
     }
 
-    const msg = `ledger(${agentId || "traktor"}): migrate .agents-hub -> .ledger (one-time rename)`;
+    const msg = `ledger(${agentId || "traktor"}): migrate ${from} -> ${to} (one-time rename)`;
     const ci = git(["commit", "-q", "-m", msg, "-m", TRAILER], ledgerWt);
     if (ci.code !== 0) die("commit failed: " + ci.err);
     pushWithRetry();
-    console.log(`MIGRATED .agents-hub -> .ledger${changed.length ? ` (swept ${changed.length} file(s))` : ""}`);
-    console.log("NOT done here: docs/handoffs and field.yml comments may still say .agents-hub — the Traktor sweeps those.");
+    console.log(`MIGRATED ${from} -> ${to}${changed.length ? ` (swept ${changed.length} file(s))` : ""}`);
+    console.log(`NOT done here: docs/handoffs and field.yml comments may still say ${from} — the Traktor sweeps those.`);
     return;
   }
 
