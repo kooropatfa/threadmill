@@ -1903,6 +1903,7 @@ const STREAM_HUB = {
   watchers: [],                 // fs.watch handles (shared)
   heartbeat: null, poll: null,  // the single shared timers
   rescanQueued: false,          // debounce: coalesce a burst of fs.watch callbacks into one rescan
+  deadAttn: new Map(),          // run.key -> last attention reason already emitted for a DEAD run (dedup)
 };
 
 function hubEmit(type, data) {
@@ -1940,6 +1941,7 @@ function hubStop() {
   STREAM_HUB.watchers = [];
   STREAM_HUB.offsets.clear();      // next start re-seeds (no stale offsets across an idle gap)
   STREAM_HUB.threadCounts.clear(); // same for thread section counts
+  STREAM_HUB.deadAttn.clear();     // re-announce a dead run's pending attention to a fresh session
   STREAM_HUB.rescanQueued = false;
 }
 
@@ -2052,6 +2054,34 @@ function hubDrainThread(absFile, runKey, repo) {
 }
 
 // Seed offsets for everything currently present, then watch + poll. Re-resolve runs each pass so a run
+// A DEAD run is never watched or drained (the heat lever) — but its peasants may have appended a final
+// `attention` beat (TRAKTOR-STALE: "the traktor died, a human is needed") right as the run went dead, so
+// the instant-attention SSE (m-push-4) would otherwise MISS exactly the case it exists for. This closes
+// that gap WITHOUT re-introducing dead-run grinding: it only looks at a beat file whose mtime is RECENT
+// (a long-cold dead run is skipped with one cheap statSync, no content read), reads just that file's
+// tail, and emits the attention ONCE per (run, reason) via the STREAM_HUB.deadAttn dedup map — so a
+// repeated TRAKTOR-STALE on every rescan fires a single event, not a stream. seedOnly only records the
+// current reason without emitting (no history replay on hub start). Runs on the rare 30s backstop only.
+const DEAD_ATTN_MAX_AGE_MS = 10 * 60 * 1000; // only inspect beat files touched within the last 10 min
+function drainDeadAttention(run, seedOnly) {
+  if (!run.beats_dir) return; // attention lives in the /tmp beat tier; a .ledger-only run has none here
+  let reason = null;
+  for (const f of safeReadDir(run.beats_dir)) {
+    if (!f.endsWith(".jsonl")) continue;
+    const abs = path.join(run.beats_dir, f);
+    let mtime; try { mtime = fs.statSync(abs).mtimeMs; } catch { continue; }
+    if (Date.now() - mtime > DEAD_ATTN_MAX_AGE_MS) continue; // cold file → no content read at all
+    const beats = readTurns(abs);
+    const last = beats.length ? beats[beats.length - 1] : null;
+    if (last && last.attention) { reason = last.attention; break; } // first recent agent with attention wins
+  }
+  const prev = STREAM_HUB.deadAttn.get(run.key);
+  if (!reason) { if (prev !== undefined) STREAM_HUB.deadAttn.delete(run.key); return; } // cleared → re-armable
+  if (seedOnly || prev === reason) { STREAM_HUB.deadAttn.set(run.key, reason); return; } // dedup / seed
+  STREAM_HUB.deadAttn.set(run.key, reason);
+  hubEmit("attention", { repo: run.repo, run: run.key, id: null, attention: reason, ts: null, dead: true });
+}
+
 // that appears after the hub started is picked up. fs.watch callbacks funnel through hubRescan (debounced).
 function hubScanAndDrain(seedOnly) {
   const offsets = STREAM_HUB.offsets;
@@ -2082,7 +2112,12 @@ function hubScanAndDrain(seedOnly) {
   const watchers = STREAM_HUB.watchers; // rebind AFTER the prune (the line above replaced the array)
 
   for (const run of discoverRuns()) {
-    if (!live.has(run.key)) continue; // dead/completed → not watched, not drained (the heat lever)
+    if (!live.has(run.key)) {
+      // dead/completed → not watched, not drained (the heat lever). The ONE cheap exception: surface a
+      // recent TRAKTOR-STALE/attention beat once, so a stalled run that needs a human still lights up.
+      try { drainDeadAttention(run, seedOnly); } catch { /* never let one run break the pass */ }
+      continue;
+    }
     // m-b4: thread watching works for ANY run with a .ledger/ (no /tmp beats needed) — the durable
     // record is the threads dir, so chat live-append works for .ledger-only runs too.
     if (run.ledger_path) {
