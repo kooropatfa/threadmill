@@ -52,6 +52,19 @@ Every element gets a new Threadmill/safe name, but the old name never disappears
 survives as a **symlink** (files/dirs) or a **detected fallback** (marker/env/on-disk `.ledger/`).
 A live process calling an old name always hits its target.
 
+## Hard constraints (user-set)
+
+- **Nothing is deleted from existing `.ledger/` dirs.** They are the user's backup until he
+  explicitly confirms git is fixed. So this plan does NOT run `--migrate-ledger` (git mv
+  `.ledger`→`.safe`), does NOT remove the symlink shims, and removes no `.ledger/` file. Only
+  read-both/write-new + add-new-names-beside-old. Shim removal + on-disk migration = a separate
+  later pass, gated on the user's confirmation.
+- **One plan, end-to-end, maximally parallel + autonomous.** Not split per phase. The two human
+  gates remain: L4 waits for the user's "można"; Group C's Peasant fan-out needs a fresh heat OK at
+  launch. Between gates the run proceeds autonomously.
+- **On finish, ASK before launching the dashboard** so the user can verify it works — do not
+  auto-launch the panel.
+
 ## Four layers, by risk
 
 | Layer | What | Risk | Backward shim |
@@ -114,8 +127,9 @@ resolves the old name.
 
 Every old name — file, skill dir, repo path, GitHub URL — has a live shim/redirect. A live process
 calling `~/.claude/skills/traktor`, `node …/ledger-table.mjs`, or `projects/traktor/…` resolves
-through the symlink chain. Shims live for one transition; a later, separate pass removes them once
-nothing calls the old names.
+through the symlink chain. **Shims and the existing `.ledger/` content stay in place — this plan
+removes neither.** Shim removal and on-disk `.ledger/→.safe/` migration are a separate later pass,
+gated on the user's explicit confirmation that git is fixed (hard constraint above).
 
 ## Components & boundaries (each independently testable)
 
@@ -150,8 +164,9 @@ nothing calls the old names.
 
 - D1 per-milestone model & tested-QA economy · D2 panel auto-resume (`/api/resume`) · D4 coupled-Brain
   Threadmill · D5 full eyes-on browser verification · D6 demo refresh for v8/v9 · D7 per-Peasant
-  needs-you in chat. Also out: removing the shims (a later pass once nothing calls old names);
-  the global `~/.claude/CLAUDE.md` prose edit (mentions "traktor").
+  needs-you in chat. Also out (gated on user confirmation, NOT this plan): `--migrate-ledger`
+  (`.ledger/→.safe/` on disk), removing the shims, deleting any `.ledger/` file; the global
+  `~/.claude/CLAUDE.md` prose edit (mentions "traktor").
 
 ## Open dependency
 
