@@ -504,7 +504,25 @@
     panel.fetchJSON("/api/runs").then(function (out) {
       lastRuns = Array.isArray(out) ? out : (out && Array.isArray(out.runs) ? out.runs : []);
       buildSidebar();
+      consumeDeeplink();   // m-ux-needsyou-ui: honor a "Open chat with this Peasant" jump from the dashboard
     }, function () { buildSidebar(); });
+  }
+
+  // m-ux-needsyou-ui: the dashboard's drawer "Open chat with this Peasant →" stashes a chat-deeplink in
+  // localStorage then switches here. If it's fresh, expand that run's group and select its Peasant (or
+  // the run's Threadmill if the id isn't a known target). One-shot — cleared after use.
+  function consumeDeeplink() {
+    var raw; try { raw = localStorage.getItem("chat-deeplink"); } catch (e) { return; }
+    if (!raw) return;
+    try { localStorage.removeItem("chat-deeplink"); } catch (e) { /* ignore */ }
+    var dl; try { dl = JSON.parse(raw); } catch (e) { return; }
+    if (!dl || !dl.runKey || (dl.at && Date.now() - dl.at > 60000)) return;  // stale (>60s) → ignore
+    var run = lastRuns.filter(function (g) { return (g.key || g.repo) === dl.runKey; })[0];
+    if (!run) return;
+    var project = run.project || run.repo || dl.runKey;
+    if (collapsedProjects && project in collapsedProjects) delete collapsedProjects[project]; // expand its group
+    buildSidebar();
+    selectTarget(dl.runKey, project, dl.id || "traktor", dl.id ? "peasant" : "traktor", null);
   }
 
   // ---------------------------------------------------------------------------------------------
