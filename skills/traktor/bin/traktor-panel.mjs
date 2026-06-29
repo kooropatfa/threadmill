@@ -998,6 +998,57 @@ function computeRunsList() {
   return out;
 }
 
+// m-ux-needsyou-server: a cheap per-run "needs you" signal, derived from each Peasant's LAST beat
+// line. A run needs a human when any Peasant's freshest beat either carries an `attention` field
+// (e.g. TRAKTOR-STALE / "blocked: …" / NEED-USER) OR its `step` text reads as "waiting on a human"
+// (awaiting sign-off, blocked, needs your review/input/call). The reason is the attention string
+// when present, else the matched step text (trimmed short for a badge).
+//
+// COST: this is UI-only metadata, so it runs LAZILY off /api/runs (alongside classifyDeadRuns) and
+// NEVER inside the shared run-list memo the hot loops read — see apiRuns. Per beat file we reuse the
+// drainDeadAttention recipe: one statSync, and a content read ONLY when the file's mtime is recent
+// (NEEDS_YOU_MAX_AGE_MS). So a COLD dead run costs one statSync per Peasant and zero content reads;
+// a live run costs one last-line read per Peasant and nothing more. We read the LAST line of the
+// jsonl tail only — not the whole series.
+const NEEDS_YOU_MAX_AGE_MS = 10 * 60 * 1000; // mirror DEAD_ATTN_MAX_AGE_MS: skip files cold >10 min
+const WAITING_STEP_RE = /await|sign-?off|blocked|waiting|need|your (call|input|review)/i;
+
+// Read just the LAST JSON beat line of one <id>.jsonl, gated on recent mtime so a cold file costs a
+// single statSync and no content read. Returns the parsed last beat, or null (cold / empty / absent).
+function lastBeatIfRecent(absJsonl, maxAgeMs = NEEDS_YOU_MAX_AGE_MS) {
+  let mtime; try { mtime = fs.statSync(absJsonl).mtimeMs; } catch { return null; }
+  if (Date.now() - mtime > maxAgeMs) return null; // cold → no content read at all
+  let text; try { text = fs.readFileSync(absJsonl, "utf8"); } catch { return null; }
+  const nl = text.trimEnd();
+  const cut = nl.lastIndexOf("\n");
+  const lastLine = (cut >= 0 ? nl.slice(cut + 1) : nl).trim();
+  if (!lastLine) return null;
+  try { return JSON.parse(lastLine); } catch { return null; }
+}
+
+// Derive { needs_you, needs_you_reason } for one run from its Peasants' last beats. beats_dir comes
+// from the discovered run record (the run-list entry deliberately doesn't carry it). A .ledger-only
+// run with no /tmp beats has no beats to read → never needs_you on this signal.
+function computeNeedsYou(beatsDir) {
+  if (!beatsDir) return { needs_you: false, needs_you_reason: null };
+  for (const f of safeReadDir(beatsDir)) {
+    if (!f.endsWith(".jsonl")) continue;
+    const last = lastBeatIfRecent(path.join(beatsDir, f));
+    if (!last) continue; // cold or unreadable — costs only the statSync inside lastBeatIfRecent
+    if (last.attention) {
+      return { needs_you: true, needs_you_reason: shortReason(String(last.attention)) };
+    }
+    if (typeof last.step === "string" && WAITING_STEP_RE.test(last.step)) {
+      return { needs_you: true, needs_you_reason: shortReason(last.step) };
+    }
+  }
+  return { needs_you: false, needs_you_reason: null };
+}
+function shortReason(s) {
+  const t = s.trim().replace(/\s+/g, " ");
+  return t.length > 80 ? t.slice(0, 77) + "…" : t;
+}
+
 // m-ui-2: tag every DEAD run "safe" or "attention" so "clear all dead" can default to clearing only
 // what's safe and warn before touching the rest. A dead run is SAFE when its work is not at risk:
 //   - it has a MERGED agent (work already landed in the base branch), OR
@@ -1026,8 +1077,21 @@ function classifyDeadRuns(runs) {
     const worktreeContinued = !!(r.worktree && liveWorktrees.has(r.worktree));
     const continuedByLive = branchContinued || worktreeContinued;
     const hasMerged = (r.counts && r.counts.merged > 0);
-    r.dead_class = (hasMerged || continuedByLive) ? "safe" : "attention";
-    r.dead_reason = hasMerged ? "merged" : continuedByLive ? "continued" : "abandoned";
+    // m-ux-needsyou-server: refine the dead reason into finished|continued|waiting|abandoned.
+    //   finished — work is done: a MERGED agent landed it, OR every agent reached done (a
+    //              "finished-unmerged" dead run — done but the PR never merged).
+    //   continued — a LIVE run carries the same branch/worktree forward.
+    //   waiting   — the run still needs a human (needs_you, set on this entry before we classify):
+    //               a fresh TRAKTOR-STALE / "awaiting sign-off" beat that outlived the run.
+    //   abandoned — none of the above; dropped mid-work with no successor and no human signal.
+    // `finished` and `continued` are SAFE (work isn't at risk); `waiting` and `abandoned` need
+    // attention, with `waiting` flagged precisely because a human was asked for.
+    const allDone = !!(r.counts && r.counts.total > 0 && r.counts.done === r.counts.total);
+    const finished = hasMerged || allDone;
+    if (finished) { r.dead_class = "safe"; r.dead_reason = "finished"; }
+    else if (continuedByLive) { r.dead_class = "safe"; r.dead_reason = "continued"; }
+    else if (r.needs_you) { r.dead_class = "attention"; r.dead_reason = "waiting"; }
+    else { r.dead_class = "attention"; r.dead_reason = "abandoned"; }
   }
 }
 
@@ -1044,12 +1108,21 @@ function runsListCached() {
 }
 
 function apiRuns(res) {
-  // The dead-run safe/attention tags (m-ui-2) feed ONLY this client-facing list — the live-run gate
-  // and the resource sampler that share runsListCached() never read them. So classify here, lazily,
-  // not inside the shared memo (a /simplify finding: don't make the hottest path recompute UI-only
-  // metadata). Idempotent + cached: tag the memo's list once per TTL, keyed on the cache timestamp.
+  // The dead-run safe/attention tags (m-ui-2) and the needs_you signal (m-ux-needsyou-server) feed
+  // ONLY this client-facing list — the live-run gate and the resource sampler that share
+  // runsListCached() never read them. So compute here, lazily, not inside the shared memo (a
+  // /simplify finding: don't make the hottest path recompute UI-only metadata). Idempotent + cached:
+  // tag the memo's list once per TTL, keyed on the cache timestamp.
   const list = runsListCached();
   if (_runsCache && _runsCache.deadClassifiedAt !== _runsCache.at) {
+    // needs_you FIRST: classifyDeadRuns reads r.needs_you to mark a dead run "waiting". beats_dir
+    // isn't on the run-list entry (it stays /tmp-private), so map it from the cached discoverRuns().
+    const beatsByKey = new Map(discoverRuns().map((r) => [r.key, r.beats_dir]));
+    for (const r of list) {
+      const ny = computeNeedsYou(beatsByKey.get(r.key));
+      r.needs_you = ny.needs_you;
+      r.needs_you_reason = ny.needs_you_reason;
+    }
     classifyDeadRuns(list);
     _runsCache.deadClassifiedAt = _runsCache.at;
   }
