@@ -70,12 +70,20 @@
     loadFailed: "Couldn't load this conversation.",
     you: "you",
     horizon: "<b>Local now.</b> Live two-way works for runs on this machine with an agent running to reply. Remote runs (other machines, the cloud Treadmill) are the next horizon — they'll appear here unchanged once a remote resolver lands.",
+    // context header (shown above the thread for a Peasant) — what it's doing + any help-request to you
+    ctxHelp: "⚑ needs you",
+    ctxStep: "doing",
+    ctxCmd: "last command",
+    ctxBlocked: "blocked on",
+    ctxStatus: "status",
+    ctxNote: "This is what the Peasant was doing and why it pinged you — reply below.",
   };
 
   // The selected conversation target: { runKey, project, to } where `to` is an agent id / "traktor" /
   // "broadcast". A conversation maps to a thread (topic-keyed); a fresh target starts topic "chat".
   var selected = null;
   var lastRuns = [];
+  var awaitingOnly = false; // "Show awaiting" filter: show only runs flagged needs_you (waiting on you)
 
   // m-b5: per-target unread state. We remember (in localStorage) the last timestamp the user VIEWED a
   // (run, to) conversation; a thread-update newer than that lights a has-new dot until the user opens
@@ -140,21 +148,42 @@
     if (document.getElementById(STYLE_ID)) return;
     var css = [
       // Bound the chat to one screen. The ancestors (.wrap/.scenes/.scene) have no resolved height, so
-      // height:100% had nothing to measure against and the grid grew past the viewport — you saw EITHER
-      // the conversation head OR the Send composer, never both. A viewport-relative height (offset for
-      // the page header + tab bar + .wrap padding, with a little slack) gives the grid a real ceiling, so
-      // .chat-side-list and .chat-stream scroll INSIDE and .chat-composer stays pinned at the bottom.
-      ".chat{display:grid;grid-template-columns:280px 1fr;gap:14px;height:calc(100vh - 230px);max-height:calc(100vh - 230px);min-height:0;overflow:hidden}",
+      // height:100% has nothing to measure and the grid grew past the viewport (Send pushed below the
+      // fold). A hand-counted calc(100vh - 230px) under-counted the real chrome (variable header height
+      // + .wrap's 96px bottom padding). Instead we set --chat-h in JS from the element's REAL distance
+      // from the viewport top (measureChatHeight, on mount + resize), so the ceiling is always exact:
+      // .chat-side-list and .chat-stream scroll INSIDE and .chat-composer stays pinned. Fallback to a
+      // viewport calc until JS measures.
+      ".chat{display:grid;grid-template-columns:280px 1fr;gap:14px;height:var(--chat-h,calc(100vh - 260px));min-height:0;overflow:hidden}",
       ".chat .chat-side{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line);padding-right:14px}",
       ".chat .chat-side-h{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin:0 0 10px;font-family:var(--font-mono)}",
+      // "Show awaiting" filter toggle — cut the list to runs that pinged you and wait for a reply.
+      ".chat .chat-awaiting{display:flex;align-items:center;gap:7px;margin:0 0 8px;padding:6px 8px;border-radius:7px;cursor:pointer;" +
+        "font-size:11.5px;color:var(--dim);border:1px solid var(--glass-edge);background:transparent;user-select:none}",
+      ".chat .chat-awaiting:hover{color:var(--ink)}",
+      ".chat .chat-awaiting.on{color:var(--traktor);border-color:rgba(244,162,89,.42);background:rgba(244,162,89,.1)}",
+      ".chat .chat-awaiting-cb{margin:0;accent-color:var(--traktor);cursor:pointer}",
+      ".chat .chat-awaiting-n{margin-left:auto;font-variant-numeric:tabular-nums;opacity:.8}",
       ".chat .chat-side-list{overflow-y:auto;min-height:0;flex:1;display:flex;flex-direction:column;gap:2px}",
       ".chat .chat-side-empty,.chat .chat-conv-empty{color:var(--dim);font-size:13px;line-height:1.5;padding:18px 4px}",
-      ".chat .chat-conv{display:flex;flex-direction:column;min-height:0}",
+      ".chat .chat-conv{display:flex;flex-direction:column;min-height:0;overflow:hidden}",
       ".chat .chat-conv-empty-wrap{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px;color:var(--dim)}",
       ".chat .chat-conv-empty-title{font-size:15px;color:var(--ink);font-weight:600}",
+      // needs-you / "what it's doing" context header above the thread (filled by loadContext).
+      ".chat .chat-ctx{flex:0 0 auto;margin:0 0 10px;padding:10px 12px;border-radius:8px;background:var(--panel2);border:1px solid var(--line);font-size:12.5px;line-height:1.5}",
+      ".chat .chat-ctx-row{color:var(--dim)}",
+      ".chat .chat-ctx-row b{color:var(--ink);font-weight:600}",
+      ".chat .chat-ctx-row .mono{font-family:var(--font-mono);color:var(--ink)}",
+      ".chat .chat-ctx-attn{color:var(--traktor)}.chat .chat-ctx-attn b{color:var(--traktor)}",
+      ".chat .chat-ctx-blocked{color:var(--bad)}.chat .chat-ctx-blocked b{color:var(--bad)}",
+      ".chat .chat-ctx-note{margin-top:6px;color:var(--dim);font-size:11px;font-style:italic}",
       ".chat .chat-stream{flex:1;overflow-y:auto;min-height:0;display:flex;flex-direction:column;gap:10px;padding:4px 2px}",
-      ".chat .chat-composer{display:flex;gap:8px;padding-top:10px;border-top:1px solid var(--line)}",
-      ".chat .chat-composer textarea{flex:1;resize:none;height:38px;background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px 11px;font:inherit;font-size:13px}",
+      // padding-right reserves the ~4px the focus ring (outline 2px + offset 2px) draws OUTSIDE the
+      // textarea border-box, so the ring no longer pokes past the panel edge. (border-box can't include
+      // an outline.) The textarea also gets an inset focus ring so it never overflows regardless.
+      ".chat .chat-composer{display:flex;gap:8px;padding:10px 4px 0 0;border-top:1px solid var(--line)}",
+      ".chat .chat-composer textarea:focus-visible{outline-offset:-2px}",
+      ".chat .chat-composer textarea{flex:1;min-width:0;resize:none;height:38px;background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px 11px;font:inherit;font-size:13px}",
       ".chat .chat-composer button{background:var(--peasant);color:#06121d;border:0;border-radius:8px;padding:0 16px;font-weight:600;cursor:pointer}",
       ".chat .chat-composer button:disabled{opacity:.5;cursor:not-allowed}",
       ".chat .chat-soon{font-size:11px;color:var(--dim);font-style:italic;padding:4px 2px}",
@@ -207,7 +236,20 @@
   // ---------------------------------------------------------------------------------------------
   // Live DOM handles (set on render so live events / async loads can patch in place).
   // ---------------------------------------------------------------------------------------------
-  var sideListEl = null, streamEl = null, headEl = null, textareaEl = null, sendBtnEl = null;
+  var sideListEl = null, streamEl = null, headEl = null, textareaEl = null, sendBtnEl = null, chatRootEl = null, ctxEl = null;
+
+  // Give .chat an EXACT ceiling: its real distance from the viewport top (offsetTop accounts for the
+  // variable header + tabs + .wrap padding) minus a small bottom gutter — no magic number, no missing
+  // .wrap bottom padding. Set as a CSS var so the grid resolves it; re-run on resize. Guarded for the
+  // chat tab not being mounted/visible (rect.top 0 when hidden → skip, keep the CSS fallback).
+  function measureChatHeight() {
+    if (!chatRootEl || !chatRootEl.isConnected) return;
+    var top = chatRootEl.getBoundingClientRect().top;
+    if (top <= 0) return; // tab hidden / not laid out yet → leave the calc() fallback
+    var h = Math.max(240, Math.round(window.innerHeight - top - 24)); // 24px bottom breathing room
+    chatRootEl.style.setProperty("--chat-h", h + "px");
+  }
+  window.addEventListener("resize", measureChatHeight);
 
   // m-tree-2: a run's chat targets as the full agent TREE — the parent Traktor, each peasant, and (one
   // level deeper) each peasant's light-trace sub-peasants from beacon.subagents (m-tree-1). Each target
@@ -278,11 +320,23 @@
 
   function buildSidebar() {
     clear(sideListEl);
-    if (!lastRuns.length) {
-      sideListEl.appendChild(el("div", { class: "chat-side-empty", text: STR.sidebarEmpty }));
+    // "Show awaiting" filter: only runs that pinged you and wait for a reply (server's needs_you). Lets
+    // you cut the long list down to "who actually needs me right now". The toggle rides the top of the list.
+    var awaitingCount = lastRuns.filter(function (g) { return g.needs_you; }).length;
+    var toggle = el("label", { class: "chat-awaiting" + (awaitingOnly ? " on" : "") }, [
+      (function () { var cb = el("input", { type: "checkbox", class: "chat-awaiting-cb" }); cb.checked = awaitingOnly;
+        cb.addEventListener("change", function () { awaitingOnly = cb.checked; buildSidebar(); }); return cb; })(),
+      el("span", { text: "Show awaiting" }),
+      el("span", { class: "chat-awaiting-n mono", text: String(awaitingCount) }),
+    ]);
+    sideListEl.appendChild(toggle);
+
+    var runs = awaitingOnly ? lastRuns.filter(function (g) { return g.needs_you; }) : lastRuns;
+    if (!runs.length) {
+      sideListEl.appendChild(el("div", { class: "chat-side-empty", text: awaitingOnly ? "No runs are awaiting your reply right now." : STR.sidebarEmpty }));
       return;
     }
-    groupRunsByProject(lastRuns).forEach(function (grp) {
+    groupRunsByProject(runs).forEach(function (grp) {
       var anyAlive = grp.runs.some(function (g) { return g.state !== "dead"; });
       var collapsed = projectCollapsed(grp.key, anyAlive);
       var groupState = anyAlive ? "active" : "dead";
@@ -383,7 +437,44 @@
     headEl.textContent = "";
     headEl.appendChild(document.createTextNode(targetLabel(to, kind)));
     headEl.appendChild(el("span", { class: "chat-conv-sub", text: (kind === "sub" && parent ? "↳ under " + parent + " · " : "") + project }));
+    loadContext();        // what this Peasant is doing + any help-request to you (above the thread)
     loadConversation();
+  }
+
+  // Fetch /api/agent/detail for the selected Peasant and render a context header above the thread, so
+  // a "needs you" run isn't an empty conversation — you see WHAT it was doing and WHY it pinged you.
+  // (The needs-you signal lives in the last beat, not in a thread.) Only for real peasants/subs, not
+  // the synthetic traktor/broadcast targets. Cleared/hidden when there's nothing to show.
+  function loadContext() {
+    if (!ctxEl) return;
+    ctxEl.style.display = "none"; clear(ctxEl);
+    if (!selected || selected.kind === "broadcast" || selected.kind === "traktor") return;
+    var id = selected.sendTo || selected.to;
+    panel.fetchJSON("/api/agent/detail?run=" + encodeURIComponent(selected.runKey) + "&id=" + encodeURIComponent(id))
+      .then(function (d) {
+        if (!d || (selected.sendTo || selected.to) !== id) return; // selection moved on while loading
+        var aj = d.agent_json || {};
+        var beats = Array.isArray(d.beats) ? d.beats : [];
+        var last = beats.length ? beats[beats.length - 1] : null;
+        var attn = (last && last.attention) || null;
+        var step = (last && last.step) || (aj.beacon && aj.beacon.step) || null;
+        var status = aj.status || null;
+        var blocked = aj.blocked_on ? (aj.blocked_on.ref || aj.blocked_on.type || String(aj.blocked_on)) : null;
+        var lc = d.last_cmd || null;
+        var rows = [];
+        if (attn) rows.push(el("div", { class: "chat-ctx-row chat-ctx-attn" }, [el("b", { text: STR.ctxHelp + ": " }), el("span", { text: String(attn) })]));
+        if (status) rows.push(ctxRow(STR.ctxStatus, String(status)));
+        if (step) rows.push(ctxRow(STR.ctxStep, String(step)));
+        if (blocked) rows.push(el("div", { class: "chat-ctx-row chat-ctx-blocked" }, [el("b", { text: STR.ctxBlocked + ": " }), el("span", { text: String(blocked) })]));
+        if (lc && lc.cmd != null) rows.push(ctxRow(STR.ctxCmd, String(lc.cmd) + (lc.exit != null ? "  (exit " + lc.exit + ")" : "")));
+        if (!rows.length) return; // nothing useful → keep it hidden (a fresh chat with no beats)
+        rows.push(el("div", { class: "chat-ctx-note", text: STR.ctxNote }));
+        rows.forEach(function (r) { ctxEl.appendChild(r); });
+        ctxEl.style.display = "block";
+      }, function () { /* detail unavailable → just show the thread, no header */ });
+  }
+  function ctxRow(k, v) {
+    return el("div", { class: "chat-ctx-row" }, [el("b", { text: k + ": " }), el("span", { class: "mono", text: v })]);
   }
 
   function loadConversation() {
@@ -485,6 +576,7 @@
     headEl = el("div", { class: "chat-conv-head" }, [
       el("span", { class: "chat-conv-empty-title", text: STR.convEmptyTitle }),
     ]);
+    ctxEl = el("div", { class: "chat-ctx", style: "display:none" }); // needs-you / "what it's doing" context header
     streamEl = el("div", { class: "chat-stream" }, [
       el("div", { class: "chat-conv-empty", text: STR.convEmpty }),
     ]);
@@ -494,11 +586,17 @@
     });
     sendBtnEl = el("button", { type: "button", disabled: "", onclick: send }, [STR.send]);
     var conv = el("div", { class: "chat-conv" }, [
-      headEl, streamEl,
+      headEl, ctxEl, streamEl,
       el("div", { class: "chat-composer" }, [textareaEl, sendBtnEl]),
     ]);
 
-    root.appendChild(el("div", { class: "chat" }, [side, conv]));
+    chatRootEl = el("div", { class: "chat" }, [side, conv]);
+    root.appendChild(chatRootEl);
+    measureChatHeight(); // set --chat-h from the element's real top offset (exact, not a magic number)
+    // re-measure after layout settles + once more shortly after (the tab may mount while hidden, so the
+    // first measure can read top<=0; these catch it once it's visible).
+    requestAnimationFrame(measureChatHeight);
+    setTimeout(measureChatHeight, 120);
 
     // Load the run list for the sidebar; re-render the sidebar when it lands.
     panel.fetchJSON("/api/runs").then(function (out) {

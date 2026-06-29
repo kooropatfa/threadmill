@@ -1646,8 +1646,19 @@
     return healthEl;
   }
 
+  // The cockpit-health widget is position:fixed bottom-right, body-mounted. Show it ONLY while the
+  // Dashboard tab is active — otherwise it floats over Chat/Config/Confer content (it was overlapping
+  // the chat composer / Send). The dashboard scene carries .on when active (app.js showTab toggles it).
+  function syncHealthVisibility() {
+    if (!healthEl) return;
+    var scene = document.querySelector('.scene[data-scene="dashboard"]');
+    var onDash = !!(scene && scene.classList.contains("on"));
+    healthEl.style.display = onDash ? "flex" : "none";
+  }
+
   function paintHealth() {
     if (!healthEl || !resData) return;
+    syncHealthVisibility();
     var m = resData.machine || {}, ps = resData.panel_self || {};
     var loadStr = (m.load_pct != null ? m.load_pct + "% load" : "—") + (m.cores ? " · " + m.cores + " cores" : "");
     var sev = m.load_pct == null ? "" : (m.load_pct >= 90 ? "crit" : m.load_pct >= 60 ? "warn" : "ok");
@@ -2104,7 +2115,7 @@
         "align-items:center;gap:5px 18px;padding:15px 18px 14px 20px;" +
         "background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,0));border-bottom:1px solid var(--glass-edge)}" +
       ".dash .run.collapsed .run-head{border-bottom:0}" +
-      ".dash .run-title{grid-area:title;display:inline-flex;align-items:center;gap:10px;min-width:0}" +
+      ".dash .run-title{grid-area:title;display:flex;flex-wrap:wrap;align-items:center;gap:7px 10px;min-width:0}" +
       // the PROJECT — the run's primary identity: prominent (larger + bold) + peasant-blue, so it
       // clearly reads as "the project" and never blends with the quiet "N agents" on the sub-line.
       ".dash .run-project{font-size:17px;font-weight:700;letter-spacing:-.3px;color:var(--peasant);" +
@@ -2313,7 +2324,9 @@
       ".dash .run-resume-btn{font-size:10.5px;padding:4px 9px;animation:none!important;" +
         "background:var(--glass-2);border-color:var(--glass-edge);color:var(--peasant)}" +
       ".dash .run-resume-btn:hover{color:var(--ink);border-color:rgba(95,176,230,.45)}" +
-      ".dash .run-resume-box{margin:8px 16px 4px;padding:10px 12px;border-radius:8px;" +
+      // span BOTH grid columns (it's a child of the .run-head named-area grid; without this it
+      // auto-places into the 1fr title column only and renders at ~half width).
+      ".dash .run-resume-box{grid-column:1/-1;margin:8px 0 4px;padding:10px 12px;border-radius:8px;" +
         "background:var(--glass-3);border:1px solid var(--glass-edge)}" +
       ".dash .run-resume-hint{margin:0 0 6px;font-size:11px}" +
       ".dash .run-resume-cmd{margin:0;font-size:12px;color:var(--ink);white-space:pre-wrap;word-break:break-all;" +
@@ -2808,6 +2821,12 @@
       if (dash) dash.classList.toggle("anim-idle", document.hidden);
     }
     document.addEventListener("visibilitychange", applyAnimIdle);
+
+    // Hide the body-fixed cockpit-health widget the instant a non-Dashboard tab is clicked (it was
+    // floating over Chat's composer). The poll's paintHealth also syncs it, but a click is immediate.
+    (document.querySelectorAll(".tab") || []).forEach(function (t) {
+      t.addEventListener("click", function () { setTimeout(syncHealthVisibility, 0); });
+    });
 
     // m-res-3: the cockpit-health widget + its slow, visible-only /api/resources poll.
     startResPoll();
