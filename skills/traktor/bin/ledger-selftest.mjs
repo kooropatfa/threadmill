@@ -698,6 +698,88 @@ await check("S28 migrate-legacy: fence preserved, idempotent, both-dirs die", ()
   ok(r3.err.includes("half-migrated"), "half-migrated named: " + r3.err);
 });
 
+// S59 — migrate-ledger (.ledger -> .safe): same mechanism as S28, the new direction. git mv preserves
+// the lock fence + sweeps literal .ledger/ -> .safe/ refs; idempotent; both-dirs refuses. This is the
+// proof the user's safe rename does not lose work — history + fences travel with the rename.
+await check("S59 migrate-ledger: .ledger -> .safe, fence preserved, idempotent, both-dirs die", () => {
+  const remote3 = path.join(tmp, "remote3.git");
+  mustGit(["init", "-q", "--bare", remote3], tmp);
+  mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], remote3);
+  const seed = path.join(tmp, "seed-mlsafe");
+  mustGit(["clone", "-q", remote3, seed], tmp);
+  configRepo(seed);
+  mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], seed);
+  fs.mkdirSync(path.join(seed, ".ledger", "locks"), { recursive: true });
+  fs.mkdirSync(path.join(seed, ".ledger", "threads"), { recursive: true });
+  writeJSON(path.join(seed, ".ledger", "locks", "migration.lock.json"),
+    { holder: null, state: "released", fence: 7, acquired: isoAgo(9000), expires: null });
+  fs.writeFileSync(path.join(seed, ".ledger", "threads", "t.md"),
+    "---\nid: t\nstatus: resolved\n---\n\nsee .ledger/checklist.md for the list\n");
+  fs.writeFileSync(path.join(seed, ".ledger", "checklist.md"), "# Roadmap\n");
+  mustGit(["add", ".ledger"], seed);
+  mustGit(["commit", "-q", "-m", "ledger seed"], seed);
+  mustGit(["push", "-q", "origin", "main"], seed);
+  const wt = path.join(tmp, "mlsafe-wt");
+  mustGit(["clone", "-q", remote3, wt], tmp);
+  configRepo(wt);
+  const env = { LEDGER_WORKTREE: wt };
+  const r = lw(["--migrate-ledger"], { cwd: wt, agent: "traktor", env });
+  eq(r.code, 0, "migrate-ledger: " + r.err);
+  eq(remoteJSON(".safe/locks/migration.lock.json", remote3).fence, 7, "fence survived .ledger->.safe mv");
+  ok(!remoteHas(".ledger/checklist.md", remote3), "no .ledger left");
+  ok(remoteShow(".safe/threads/t.md", remote3).includes(".safe/checklist.md"), "literal .ledger->.safe sweep applied");
+  const r2 = lw(["--migrate-ledger"], { cwd: wt, agent: "traktor", env });
+  eq(r2.code, 0, "second run idempotent: " + r2.err);
+  ok(r2.out.includes("already migrated"), "says so: " + r2.out);
+  // both .safe and .ledger present on fresh state → refuse to guess
+  fs.mkdirSync(path.join(wt, ".ledger"), { recursive: true });
+  fs.writeFileSync(path.join(wt, ".ledger", "zombie.md"), "left behind\n");
+  mustGit(["add", ".ledger/zombie.md"], wt);
+  mustGit(["commit", "-q", "-m", "fixture: zombie .ledger dir"], wt);
+  mustGit(["push", "-q", "origin", "HEAD:main"], wt);
+  const r3 = lw(["--migrate-ledger"], { cwd: wt, agent: "traktor", env });
+  ok(r3.code !== 0, "both-dirs refused");
+  ok(r3.err.includes("half-migrated"), "half-migrated named: " + r3.err);
+});
+
+// S60 — resolver precedence (read-both, write-new): a .ledger-only repo still resolves (old runs
+// unbroken), and once a .safe/ sits alongside the resolver SEES it first (the half-migrated guard
+// fires — proving .safe is checked before .ledger). Driven via a real --send write, which goes
+// through the same resolveLedgerDir() the whole tool uses.
+await check("S60 resolver: .ledger-only resolves (old runs unbroken); .safe is seen first", () => {
+  const remote4 = path.join(tmp, "remote4.git");
+  mustGit(["init", "-q", "--bare", remote4], tmp);
+  mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], remote4);
+  const seed = path.join(tmp, "seed-resolve");
+  mustGit(["clone", "-q", remote4, seed], tmp);
+  configRepo(seed);
+  mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], seed);
+  // .ledger-only world (no .safe yet)
+  fs.mkdirSync(path.join(seed, ".ledger", "threads"), { recursive: true });
+  fs.writeFileSync(path.join(seed, ".ledger", ".keep"), "");
+  mustGit(["add", ".ledger"], seed);
+  mustGit(["commit", "-q", "-m", "ledger-only seed"], seed);
+  mustGit(["push", "-q", "origin", "main"], seed);
+  const wt = path.join(tmp, "resolve-wt");
+  mustGit(["clone", "-q", remote4, wt], tmp);
+  configRepo(wt);
+  const env = { LEDGER_WORKTREE: wt };
+  // a --send write resolves against the .ledger-only repo (old runs unbroken) and lands in .ledger/threads
+  const r = lw(["--send", "broadcast", "--topic", "ping", "--message", "hi"], { cwd: wt, agent: "user", env });
+  eq(r.code, 0, ".ledger-only send should resolve: " + r.err);
+  ok(git(["show", "main:.ledger/threads"], remote4).code === 0, "wrote into .ledger/threads (fallback) — old run unbroken");
+  // add a .safe/ alongside on fresh state → the resolver must SEE .safe (half-migrated guard fires)
+  mustGit(["fetch", "-q", "origin", "main"], wt);
+  mustGit(["reset", "--hard", "origin/main"], wt);
+  fs.mkdirSync(path.join(wt, ".safe"), { recursive: true });
+  fs.writeFileSync(path.join(wt, ".safe", ".keep"), "");
+  mustGit(["add", ".safe/.keep"], wt);
+  mustGit(["commit", "-q", "-m", "fixture: .safe alongside .ledger"], wt);
+  mustGit(["push", "-q", "origin", "HEAD:main"], wt);
+  const r2 = lw(["--send", "broadcast", "--topic", "ping", "--message", "hi2"], { cwd: wt, agent: "user", env });
+  ok(r2.code !== 0 && /half-migrated|both/.test(r2.err), "both .safe+.ledger present → resolver refuses (sees .safe first): " + r2.err);
+});
+
 // S29 — ledger-beat: append + mirror refresh + inbox-ack roundtrip + TRAKTOR-STALE (exit 5)
 await check("S29 ledger-beat: beat append + mtime, mirror refresh, ack roundtrip, TRAKTOR-STALE", () => {
   const lb = (args, env = {}) => run("ledger-beat.mjs", args, { cwd: m1, agent: "m1", env });
