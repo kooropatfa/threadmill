@@ -6,7 +6,7 @@
 //
 // Portable: macOS + Linux + Windows (pure Node — no jq, no bash). **NEVER touches git.** The rapid
 // back-and-forth lives entirely in the off-git beat tier (under local_beats_dir/confer/); only the
-// distilled OUTCOME is folded to the durable git tier, once, by `ledger-write.mjs --stage`
+// distilled OUTCOME is folded to the durable git tier, once, by `safe-write.mjs --stage`
 // (rendered by `--render-record` here). This is the iron two-tier rule (references/ledger-protocol.md):
 // minute-grade chatter = beat tier; durable, transferable state = git tier.
 //
@@ -43,11 +43,12 @@
 //         (on LOOPING) the summarize-and-decide directive. Appends an attention line on a verdict.
 //     --render-record <id>
 //         read the off-git transcript; emit the condensed durable record to stdout (the body
-//         `ledger-write.mjs --stage --edit-cmd` redirects into .ledger/confer/<id>.md).
+//         `safe-write.mjs --stage --edit-cmd` redirects into .safe/confer/<id>.md).
 //     --status <id> [--json]
 //         one-line state (turns, status, whose turn, unresolved count) for a human / the table.
 //
-//   Env: LEDGER_BEATS_DIR (default /tmp/claude/ledger/<repo-basename>/), AGENT_ID (fallback for --as).
+//   Env: SAFE_BEATS_DIR (preferred) / LEDGER_BEATS_DIR (fallback) — default /tmp/claude/safe/<repo>/,
+//   read-both with /tmp/claude/ledger/<repo>/ (CLAUDE_TMP_ROOT overrides /tmp/claude); AGENT_ID (--as).
 //   Tunable knobs resolve env CONFER_* → field.yml multi_agent.confer.<key> → default:
 //   CONFER_LOOP_WINDOW/loop_window (6), CONFER_LOOP_SIMILARITY/loop_similarity (0.8),
 //   CONFER_LOOP_GRACE/loop_grace (2), CONFER_WAIT_TIMEOUT/wait_timeout (s, 1800),
@@ -67,11 +68,19 @@ const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function beatsDir() {
+  // Env override, highest precedence: SAFE_BEATS_DIR preferred, LEDGER_BEATS_DIR kept as fallback.
+  if (process.env.SAFE_BEATS_DIR) return process.env.SAFE_BEATS_DIR;
   if (process.env.LEDGER_BEATS_DIR) return process.env.LEDGER_BEATS_DIR;
   const top = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" });
   const repo = path.basename(((top.stdout || "").trim()) || process.cwd());
   const root = process.platform === "win32" ? path.join(os.tmpdir(), "claude") : "/tmp/claude";
-  return path.join(root, "ledger", repo);
+  const base = process.env.CLAUDE_TMP_ROOT || root;
+  const safeDir = path.join(base, "safe", repo);
+  const ledgerDir = path.join(base, "ledger", repo);
+  // READ-BOTH: an in-flight confer already living under <root>/ledger/<repo>/confer keeps appending
+  // THERE (never orphaned mid-discussion); only when neither exists do new confers write /safe.
+  if (!fs.existsSync(safeDir) && fs.existsSync(ledgerDir)) return ledgerDir;
+  return safeDir;
 }
 const conferDir = () => path.join(beatsDir(), "confer");
 const mdPath = (id) => path.join(conferDir(), id + ".md");
@@ -86,7 +95,7 @@ function writeAtomic(file, text) {
 const bodyHash = (s) => crypto.createHash("sha256").update(s).digest("hex").slice(0, 8);
 const splitList = (s) => (s ? s.split(",").map((x) => x.trim()).filter(Boolean) : []);
 
-// ---- per-confer local lock: the same atomic-mkdir discipline ledger-write.mjs uses, but LOCAL ----
+// ---- per-confer local lock: the same atomic-mkdir discipline safe-write.mjs uses, but LOCAL ----
 const LOCK_TIMEOUT_MS = 30000;
 const STALE_LOCK_MS = 120000;
 async function withLock(id, fn) {

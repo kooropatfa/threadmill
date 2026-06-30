@@ -83,7 +83,7 @@ import path from "node:path";
 
 // Generic trailer on purpose — arbitrary models run this tool at runtime.
 const TRAILER = "Co-Authored-By: Claude <noreply@anthropic.com>";
-const die = (m, code = 1) => { console.error("ledger-write: " + m); process.exit(code); };
+const die = (m, code = 1) => { console.error("safe-write: " + m); process.exit(code); };
 const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -168,14 +168,18 @@ if (!remote) die("no git remote (set LEDGER_REMOTE)");
 let base = process.env.SAFE_BASE || process.env.LEDGER_BASE || process.env.HUB_BASE;
 function runJsonBaseBranch() {
   const wtRootGuess = path.join(path.dirname(mainCloneDir), `${mainRepoName}-worktrees`);
-  const ledgerWtGuess = process.env.SAFE_WORKTREE || process.env.LEDGER_WORKTREE || process.env.HUB_WORKTREE
-    || path.join(wtRootGuess, "_ledger");
+  // Read-both worktree guess: prefer an existing _safe, else _ledger, else default to _safe.
+  const guessWt = () => {
+    for (const n of ["_safe", "_ledger"]) { const p = path.join(wtRootGuess, n); if (fs.existsSync(p)) return p; }
+    return path.join(wtRootGuess, "_safe");
+  };
+  const safeWtGuess = process.env.SAFE_WORKTREE || process.env.LEDGER_WORKTREE || process.env.HUB_WORKTREE || guessWt();
   // Base-branch resolution is catastrophic if wrong (a wrong base_branch can land work on master).
   // Read .safe and .ledger run.json BOTH; if both carry a base_branch and they DISAGREE, that's a
   // half-migrated / stale-leftover ambiguity — refuse rather than let a stale .safe/run.json silently
   // win over the live .ledger/run.json. Otherwise prefer .safe, then .ledger, then legacy.
   const readBase = (dir) => {
-    try { const b = JSON.parse(fs.readFileSync(path.join(ledgerWtGuess, dir, "run.json"), "utf8")).base_branch; return b || null; }
+    try { const b = JSON.parse(fs.readFileSync(path.join(safeWtGuess, dir, "run.json"), "utf8")).base_branch; return b || null; }
     catch { return null; }
   };
   const safeBase = readBase(".safe"), ledgerBase = readBase(".ledger");
@@ -193,7 +197,7 @@ if (base) {
       + `branch the run does not own. Unset LEDGER_BASE to use the run's branch, or fix run.json.`);
 } else if (runBase) {
   base = runBase;
-  console.error(`ledger-write: LEDGER_BASE unset — using run.json base_branch '${base}'. `
+  console.error(`safe-write: LEDGER_BASE unset — using run.json base_branch '${base}'. `
     + `(Set LEDGER_BASE='${base}' explicitly to silence this.)`);
 } else {
   die("cannot determine base branch: LEDGER_BASE is unset and no run.json was found. "
@@ -275,7 +279,7 @@ function refLedgerDirName(ref) {
   if (ls.code !== 0) return null;
   const names = ls.out.split("\n");
   // Read-both, write-new precedence: prefer .safe, then .ledger, then a legacy .agents-hub. SAME
-  // half-migrated guard as the write resolver (resolveLedgerDir): if BOTH .safe and .ledger are
+  // half-migrated guard as the write resolver (resolveSafeDir): if BOTH .safe and .ledger are
   // committed, REFUSE rather than silently pick one — otherwise a read (--inbox/--check) could serve
   // from .safe while a writer on another machine still resolves .ledger (a read/write split-brain the
   // write path explicitly dies on). Read-only modes never migrate, so this always refuses.
@@ -336,25 +340,31 @@ if (opt.mode === "check") {
   process.exit(3);
 }
 
-// Default worktree: `_ledger`; a legacy `_hub` sibling is accepted with a warning.
-function defaultLedgerWorktree() {
+// Default coordination worktree: prefer `_safe` (new), then read-both with the existing `_ledger`,
+// then the legacy `_hub` — each accepted with a warning. A brand-new worktree defaults to `_safe`.
+function defaultSafeWorktree() {
   const wtRoot = path.join(path.dirname(mainCloneDir), `${mainRepoName}-worktrees`);
+  const safe = path.join(wtRoot, "_safe");
+  if (fs.existsSync(safe)) return safe;
   const ledger = path.join(wtRoot, "_ledger");
-  if (fs.existsSync(ledger)) return ledger;
+  if (fs.existsSync(ledger)) {
+    console.error("safe-write: _ledger worktree detected — rename it to _safe when convenient");
+    return ledger;
+  }
   const legacy = path.join(wtRoot, "_hub");
   if (fs.existsSync(legacy)) {
-    console.error("ledger-write: legacy _hub worktree detected — rename it to _ledger when convenient");
+    console.error("safe-write: legacy _hub worktree detected — rename it to _safe when convenient");
     return legacy;
   }
-  return ledger;
+  return safe;   // new worktrees → _safe
 }
-const ledgerWt = process.env.SAFE_WORKTREE || process.env.LEDGER_WORKTREE || process.env.HUB_WORKTREE || defaultLedgerWorktree();
+const safeWt = process.env.SAFE_WORKTREE || process.env.LEDGER_WORKTREE || process.env.HUB_WORKTREE || defaultSafeWorktree();
 
 // Read-both, write-new: prefer .safe, then .ledger, then a legacy .agents-hub (ONE warning).
 // A half-migrated repo (both .safe and .ledger present) → manual resolution, same discipline as the
 // older .ledger/.agents-hub both-exist guard. --migrate-* is the one mode allowed to see both (it
 // re-checks fresh state under the write-lock).
-function resolveLedgerDir(rootAbs) {
+function resolveSafeDir(rootAbs) {
   const hasSafe = fs.existsSync(path.join(rootAbs, ".safe"));
   const hasLedger = fs.existsSync(path.join(rootAbs, ".ledger"));
   const hasLegacy = fs.existsSync(path.join(rootAbs, ".agents-hub"));
@@ -370,16 +380,16 @@ function resolveLedgerDir(rootAbs) {
   if (hasLedger) return ".ledger";
   if (hasLegacy) {
     if (opt.mode !== "migrate")
-      console.error("ledger-write: legacy .agents-hub detected — run `node bin/ledger-write.mjs --migrate-legacy`");
+      console.error("safe-write: legacy .agents-hub detected — run `node bin/ledger-write.mjs --migrate-legacy`");
     return ".agents-hub";
   }
   return null;
 }
-const ledgerDirName = resolveLedgerDir(ledgerWt);
-if (!ledgerDirName) die(`_ledger worktree not found at ${ledgerWt} (no .ledger/ inside)`);
+const safeDirName = resolveSafeDir(safeWt);
+if (!safeDirName) die(`_ledger worktree not found at ${safeWt} (no .ledger/ inside)`);
 
 const lockTimeoutMs = Number(process.env.LOCK_TIMEOUT || 30) * 1000;
-let writeLockDir = path.join(ledgerWt, ledgerDirName, ".write-lock");   // a DIRECTORY (atomic mkdir)
+let writeLockDir = path.join(safeWt, safeDirName, ".write-lock");   // a DIRECTORY (atomic mkdir)
 const STALE_LOCK_MS = 120000;                                          // a lock older than 2 min is presumed orphaned
 
 // ---- cross-OS lock via atomic mkdir (no flock dependency) ----
@@ -414,16 +424,16 @@ async function withLock(fn) {
   finally { releaseLock(); }
 }
 
-const ledgerDir = path.join(ledgerWt, ledgerDirName);
+const safeDir = path.join(safeWt, safeDirName);
 const agentFile = (id) => {
-  const dir = path.join(ledgerDir, "agents");
+  const dir = path.join(safeDir, "agents");
   const hit = fs.existsSync(dir) ? fs.readdirSync(dir).find((f) => f.startsWith(id + "-") && f.endsWith(".json")) : null;
   return hit ? path.join(dir, hit) : null;
 };
 
 function refreshToBase() {
-  git(["fetch", remote, base], ledgerWt);
-  if (git(["reset", "--hard", `${remote}/${base}`], ledgerWt).code !== 0) git(["reset", "--hard", base], ledgerWt);
+  git(["fetch", remote, base], safeWt);
+  if (git(["reset", "--hard", `${remote}/${base}`], safeWt).code !== 0) git(["reset", "--hard", base], safeWt);
 }
 
 // Rebase-replay push — ONLY for --stage content merges (and the one-time migrate rename, which
@@ -431,9 +441,9 @@ function refreshToBase() {
 function pushWithRetry() {
   let delay = 1000;
   for (let i = 0; i < 5; i++) {
-    if (git(["push", remote, `HEAD:${base}`], ledgerWt).code === 0) return;
-    git(["fetch", remote, base], ledgerWt);
-    if (git(["rebase", `${remote}/${base}`], ledgerWt).code !== 0) git(["rebase", "--abort"], ledgerWt);
+    if (git(["push", remote, `HEAD:${base}`], safeWt).code === 0) return;
+    git(["fetch", remote, base], safeWt);
+    if (git(["rebase", `${remote}/${base}`], safeWt).code !== 0) git(["rebase", "--abort"], safeWt);
     spawnSync("node", ["-e", `setTimeout(()=>{},${delay})`]);  // portable sleep
     delay *= 2;
   }
@@ -446,16 +456,16 @@ function pushWithRetry() {
 function stageAndCommit(paths, message) {
   if (!paths.length) die("nothing to stage");
   if (!message) die("no commit message");
-  const add = git(["add", ...paths], ledgerWt);
+  const add = git(["add", ...paths], safeWt);
   if (add.code !== 0) die("git add failed: " + add.err);
-  if (git(["diff", "--cached", "--quiet"], ledgerWt).code === 0) return false;  // genuinely nothing staged
-  const ci = git(["commit", "-q", "-m", message, "-m", TRAILER], ledgerWt);
+  if (git(["diff", "--cached", "--quiet"], safeWt).code === 0) return false;  // genuinely nothing staged
+  const ci = git(["commit", "-q", "-m", message, "-m", TRAILER], safeWt);
   if (ci.code !== 0) die("git commit failed: " + (ci.err || ci.out));
   return true;
 }
 
 function commitAndPush(paths, message) {
-  if (!stageAndCommit(paths, message)) { console.log("ledger-write: nothing to commit"); return; }
+  if (!stageAndCommit(paths, message)) { console.log("safe-write: nothing to commit"); return; }
   pushWithRetry();
 }
 
@@ -475,9 +485,9 @@ function localBeaconSnapshot() {
   } catch { return null; }
 }
 
-const lockPath = (name) => path.join(ledgerDir, "locks", `${name}.lock.json`);
+const lockPath = (name) => path.join(safeDir, "locks", `${name}.lock.json`);
 function listLocks() {
-  const dir = path.join(ledgerDir, "locks");
+  const dir = path.join(safeDir, "locks");
   if (!fs.existsSync(dir)) return [];
   return fs.readdirSync(dir).filter((f) => f.endsWith(".lock.json")).map((f) => path.join(dir, f));
 }
@@ -490,7 +500,7 @@ const resumeMirrorPath = () => {
 function mutBeacon() {
   if (!agentId) die("--beacon needs AGENT_ID");
   const af = agentFile(agentId);
-  if (!af) die(`agent file for ${agentId} not found in ${ledgerDir}/agents/`);
+  if (!af) die(`agent file for ${agentId} not found in ${safeDir}/agents/`);
   const localBeaconName = process.env.BEACON_FILE || ".agent-beacon.local.json";
   const src = path.isAbsolute(localBeaconName) ? localBeaconName : path.join(callerCwd, localBeaconName);
   if (!fs.existsSync(src)) die(`local beacon ${localBeaconName} not found at ${src}`);
@@ -541,7 +551,7 @@ function mutBeacon() {
 }
 
 function localInboxSummary(id) {
-  const tdir = path.join(ledgerDir, "threads");
+  const tdir = path.join(safeDir, "threads");
   const { summary } = scanInbox(id,
     () => (fs.existsSync(tdir) ? fs.readdirSync(tdir) : []),
     (f) => fs.readFileSync(path.join(tdir, f), "utf8"));
@@ -550,7 +560,7 @@ function localInboxSummary(id) {
 
 function mutAcquire() {
   if (!agentId) die("--acquire-lock needs AGENT_ID");
-  const locksDir = path.join(ledgerDir, "locks");
+  const locksDir = path.join(safeDir, "locks");
   fs.mkdirSync(locksDir, { recursive: true });
   const lf = lockPath(opt.lock);
   let fence = 0;
@@ -671,7 +681,7 @@ function mutReclaim() {
 }
 
 // ---- messaging (durable git threads, D7) ----
-const threadsDir = () => path.join(ledgerDir, "threads");
+const threadsDir = () => path.join(safeDir, "threads");
 const fmtTs = (d) => {
   const p = (n) => String(n).padStart(2, "0");
   return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}-${p(d.getUTCHours())}${p(d.getUTCMinutes())}`;
@@ -821,7 +831,7 @@ function mutReply() {
 function mutClaim() {
   if (opt.epoch === undefined) die("--claim needs --epoch <expected>");
   const af = agentFile(opt.claim);
-  if (!af) die(`agent file for ${opt.claim} not found in ${ledgerDir}/agents/`);
+  if (!af) die(`agent file for ${opt.claim} not found in ${safeDir}/agents/`);
   const agent = readJSON(af);
   const committed = Number(agent.epoch ?? 0);
   if (committed !== Number(opt.epoch))
@@ -846,7 +856,7 @@ function mutRun() {
   const mirror = readJSON(src);
   const myLabel = mirror.traktor && mirror.traktor.session_label;
   if (!myLabel) die("run mirror has no traktor.session_label");
-  const rj = path.join(ledgerDir, "run.json");
+  const rj = path.join(safeDir, "run.json");
   const committed = fs.existsSync(rj) ? readJSON(rj) : null;
   const committedLabel = committed && committed.traktor && committed.traktor.session_label;
   const out = { ...mirror, updated: nowISO(), traktor: { ...mirror.traktor } };
@@ -859,7 +869,7 @@ function mutRun() {
     // still be the predecessor we observed, and the predecessor must still look dead.
     if (committedLabel !== opt.predecessor)
       die(`takeover CAS failed — committed session_label is '${committedLabel}', not your --predecessor '${opt.predecessor}' (another successor won the race?)`);
-    const deadMin = Number(process.env.SAFE_TRAKTOR_DEAD_MIN || process.env.LEDGER_TRAKTOR_DEAD_MIN || process.env.HUB_TRAKTOR_DEAD_MIN || 15);
+    const deadMin = Number(process.env.SAFE_THREADMILL_DEAD_MIN || process.env.SAFE_TRAKTOR_DEAD_MIN || process.env.LEDGER_TRAKTOR_DEAD_MIN || process.env.HUB_TRAKTOR_DEAD_MIN || 15);
     const freshest = Math.max(
       Date.parse((committed.traktor && committed.traktor.last_monitor_pass) || "") || 0,
       Date.parse((committed.traktor && committed.traktor.takeover_at) || "") || 0,
@@ -898,7 +908,7 @@ await withLock(async () => {
     refreshToBase();
     if (!opt.editCmd) die("--stage needs --edit-cmd");
     if (!opt.stage) die("--stage needs paths");
-    const r = spawnSync(opt.editCmd, { cwd: ledgerWt, shell: true, stdio: "inherit", env: { ...process.env, CALLER_CWD: callerCwd } });
+    const r = spawnSync(opt.editCmd, { cwd: safeWt, shell: true, stdio: "inherit", env: { ...process.env, CALLER_CWD: callerCwd } });
     if ((r.status ?? 1) !== 0) die("edit-cmd failed");
     const paths = opt.stage.split(",").map((s) => s.trim()).filter(Boolean);
     commitAndPush(paths, opt.message);
@@ -912,16 +922,16 @@ await withLock(async () => {
     // only — never auto-runs, so a half-finished old run is never forced to migrate mid-flight.
     const from = opt.migrateFrom, to = opt.migrateTo; // always set by --migrate-legacy / --migrate-ledger
     refreshToBase();
-    const fromAbs = path.join(ledgerWt, from);
-    const toAbs = path.join(ledgerWt, to);
+    const fromAbs = path.join(safeWt, from);
+    const toAbs = path.join(safeWt, to);
     const hasFrom = fs.existsSync(fromAbs);
     const hasTo = fs.existsSync(toAbs);
     if (hasFrom && hasTo) die(`half-migrated — both ${to} and ${from} exist; resolve manually`);
-    if (!hasFrom && hasTo) { console.log(`ledger-write: already migrated (${to}/ present) — nothing to do`); return; }
-    if (!hasFrom) die(`nothing to migrate — no ${from} in ${ledgerWt}`);
+    if (!hasFrom && hasTo) { console.log(`safe-write: already migrated (${to}/ present) — nothing to do`); return; }
+    if (!hasFrom) die(`nothing to migrate — no ${from} in ${safeWt}`);
 
     // git mv preserves blobs — lock fences and thread history survive the rename.
-    const mv = git(["mv", from, to], ledgerWt);
+    const mv = git(["mv", from, to], safeWt);
     if (mv.code !== 0) die(`git mv ${from} ${to} failed: ` + mv.err);
     // Our held write-lock directory travelled with the rename; release the right path on exit.
     writeLockDir = path.join(toAbs, ".write-lock");
@@ -934,7 +944,7 @@ await withLock(async () => {
       try { text = fs.readFileSync(abs, "utf8"); } catch { return; }
       if (!text.includes(fromSlash)) return;
       fs.writeFileSync(abs, text.split(fromSlash).join(toSlash));
-      changed.push(path.relative(ledgerWt, abs));
+      changed.push(path.relative(safeWt, abs));
     };
     const sweepTree = (abs) => {
       if (!fs.existsSync(abs)) return;
@@ -948,12 +958,12 @@ await withLock(async () => {
     for (const t of ["threads", "human-escalations", "backlog", "checklist.md", "README.md"])
       sweepTree(path.join(toAbs, t));
     if (changed.length) {
-      const add = git(["add", ...changed], ledgerWt);   // stage by name — never -A
+      const add = git(["add", ...changed], safeWt);   // stage by name — never -A
       if (add.code !== 0) die("git add failed: " + add.err);
     }
 
     const msg = `ledger(${agentId || "traktor"}): migrate ${from} -> ${to} (one-time rename)`;
-    const ci = git(["commit", "-q", "-m", msg, "-m", TRAILER], ledgerWt);
+    const ci = git(["commit", "-q", "-m", msg, "-m", TRAILER], safeWt);
     if (ci.code !== 0) die("commit failed: " + ci.err);
     pushWithRetry();
     console.log(`MIGRATED ${from} -> ${to}${changed.length ? ` (swept ${changed.length} file(s))` : ""}`);
@@ -973,15 +983,15 @@ await withLock(async () => {
     const m = runMutation();                       // dies on refusal; null = validated no-op
     if (!m) return;
     if (!stageAndCommit(m.paths, m.message)) {
-      console.log("ledger-write: nothing to commit");
+      console.log("safe-write: nothing to commit");
       if (m.success) m.success();
       return;
     }
-    if (git(["push", remote, `HEAD:${base}`], ledgerWt).code === 0) {
+    if (git(["push", remote, `HEAD:${base}`], safeWt).code === 0) {
       if (m.success) m.success();
       return;
     }
-    console.error(`ledger-write: push rejected (attempt ${attempt}/${MAX_ATTEMPTS}) — remote advanced; resetting and re-running the mutation`);
+    console.error(`safe-write: push rejected (attempt ${attempt}/${MAX_ATTEMPTS}) — remote advanced; resetting and re-running the mutation`);
     await sleep(delay);
     delay *= 2;
   }

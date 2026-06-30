@@ -1424,6 +1424,65 @@ await check("S58 field-config --schema (well-formed; covers all sections)", () =
   ok(s.every((k) => k.path && k.type && "default" in k && k.reader), "every knob has path/type/default/reader");
 });
 
+// S59 — READ-BOTH beats root: /tmp/claude/ledger → /tmp/claude/safe, never orphan an in-flight run.
+// The critical safety property of the rename. Three sub-cases, all run WITHOUT LEDGER_BEATS_DIR (so
+// the writer's beatsDir() resolution is exercised) but with CLAUDE_TMP_ROOT pinned at a scratch root
+// so the <root>/safe vs <root>/ledger choice is hermetic and never touches the real /tmp/claude.
+//   (A) a repo whose beats live ONLY under <root>/ledger/<repo> (an in-flight run) → a writer beat
+//       MUST append to that existing ledger dir, NOT mint a parallel <root>/safe/<repo> (orphaning it).
+//   (B) a fresh repo with NEITHER dir → the writer creates <root>/safe/<repo> (new runs write /safe).
+//   (C) the panel's beats scan merges BOTH roots — a run present under /safe OR /ledger is surfaced.
+await check("S59 read-both beats root: in-flight /ledger keeps appending, fresh → /safe, panel scans both", () => {
+  const sroot = fs.mkdtempSync(path.join(tmp, "s59-root-"));
+  // a scratch git repo gives beatsDir() a stable repo basename via `git rev-parse --show-toplevel`
+  const mkRepo = (name) => {
+    const d = path.join(tmp, name);
+    fs.mkdirSync(d, { recursive: true });
+    mustGit(["init", "-q", d], tmp);
+    configRepo(d);
+    return d;
+  };
+  // a runner that DELETES LEDGER_BEATS_DIR (so beatsDir() resolves) and pins CLAUDE_TMP_ROOT
+  const beatNoPin = (repoDir, args) => {
+    const env = { ...process.env, AGENT_ID: "", CLAUDE_TMP_ROOT: sroot };
+    delete env.LEDGER_BEATS_DIR;
+    const r = spawnSync(NODE, [path.join(BIN, "safe-beat.mjs"), ...args], { cwd: repoDir, encoding: "utf8", env });
+    return { code: r.status ?? 1, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() };
+  };
+
+  // (A) in-flight run: only <root>/ledger/<repo> exists, pre-seeded with one beat line.
+  const repoA = mkRepo("s59a");
+  const ledgerA = path.join(sroot, "ledger", "s59a");
+  fs.mkdirSync(ledgerA, { recursive: true });
+  fs.writeFileSync(path.join(ledgerA, "wa.jsonl"), JSON.stringify({ ts: isoAgo(30), id: "wa", step: "pre-existing" }) + "\n");
+  const ra = beatNoPin(repoA, ["wa", "S59 in-flight step"]);
+  eq(ra.code, 0, "beat into in-flight run exits 0: " + ra.err);
+  const linesA = fs.readFileSync(path.join(ledgerA, "wa.jsonl"), "utf8").trim().split("\n");
+  eq(linesA.length, 2, "writer APPENDED to the existing /ledger dir (in-flight run not orphaned)");
+  ok(!fs.existsSync(path.join(sroot, "safe", "s59a")), "writer did NOT mint a parallel /safe dir for the in-flight run");
+
+  // (B) fresh run: neither dir exists → the writer creates <root>/safe/<repo>.
+  const repoB = mkRepo("s59b");
+  const rb = beatNoPin(repoB, ["wb", "S59 fresh step"]);
+  eq(rb.code, 0, "beat into fresh run exits 0: " + rb.err);
+  ok(fs.existsSync(path.join(sroot, "safe", "s59b", "wb.jsonl")), "fresh run wrote to /safe");
+  ok(!fs.existsSync(path.join(sroot, "ledger", "s59b")), "fresh run did NOT write /ledger");
+
+  // (C) panel beats scan merges both roots — one orphan beats dir under /safe, one under /ledger.
+  fs.mkdirSync(path.join(sroot, "safe", "s59panelsafe"), { recursive: true });
+  fs.writeFileSync(path.join(sroot, "safe", "s59panelsafe", "p.jsonl"), JSON.stringify({ ts: nowISO(), id: "p", step: "x" }) + "\n");
+  fs.mkdirSync(path.join(sroot, "ledger", "s59panelledger"), { recursive: true });
+  fs.writeFileSync(path.join(sroot, "ledger", "s59panelledger", "p.jsonl"), JSON.stringify({ ts: nowISO(), id: "p", step: "x" }) + "\n");
+  const env = { ...process.env, CLAUDE_TMP_ROOT: sroot };
+  delete env.LEDGER_BEATS_DIR;
+  const rp = spawnSync(NODE, [path.join(BIN, "traktor-panel.mjs"), "--print-runs"], { cwd: tmp, encoding: "utf8", env });
+  eq(rp.status ?? 1, 0, "panel --print-runs exits 0: " + (rp.stderr || "").trim());
+  const runs = JSON.parse(rp.stdout || "[]");
+  const repos = new Set(runs.map((r) => r.repo));
+  ok(repos.has("s59panelsafe"), "panel scan surfaced the /safe-rooted run");
+  ok(repos.has("s59panelledger"), "panel scan surfaced the /ledger-rooted run");
+});
+
 // ---- summary ----
 const total = pass + fail + skip;
 console.log(`ledger-selftest: ${pass}/${total} PASS, ${fail} FAIL, ${skip} SKIP`);
