@@ -244,6 +244,18 @@ The Threadmill runs an ordered **"peasant is silent" decision tree** over these 
 
 ---
 
+## Going down — broadcast-save the fleet (full mechanics: `references/ledger-protocol.md` → Broadcast-save)
+
+When the **Threadmill itself** is going down — a `/threadmill-scr` save→`/clear`→resume, a usage-limit re-login, or a manual checkpoint — it must shed its own context, but every **live Peasant** mid-step is holding unsaved context too. Before it clears, the Threadmill **broadcasts the save signal** so a restart re-enters the whole fleet cheaply and losslessly, not just the orchestrator. The wire (f8, `ledger-write.mjs --broadcast-save`) fans the signal; the **Threadmill owns the wait loop and the fallback** (decisions 0401-0404):
+
+1. **Fan the signal.** `AGENT_ID=traktor node ~/.claude/skills/traktor/bin/ledger-write.mjs --broadcast-save` — it enumerates the **live Peasants** (decision 0403: beat-fresh AND status non-terminal, excluding ephemeral in-session subagents), opens one durable `save` thread per target carrying the exact `/threadmill-scr` command, drops the same line into each `inbox-<id>.md` fast lane (≤60s pickup via the attention/file-watcher path), and writes the durable record `broadcast-save/<ts>-broadcast-save.json`. It returns `BROADCAST-SAVE <id> targets=<id,…>`. **No live Peasant → a no-op:** clear immediately, nobody to wait for.
+2. **Bounded-block wait (decision 0401).** Poll acks for **one beat window (~60-90s)** — a target is **acked** when its `save` thread is `resolved` OR its beat carries `ack: <its inbox_hash>`. Do **NOT** block unbounded: the orchestrator is going down precisely because it is already constrained (context full / usage limit), so a single wedged Peasant must never hang it forever.
+3. **No-ack fallback (decision 0404).** On timeout, update the broadcast record (`status: "timed-out"`, `unacked: [<still-unacked ids>]`), write `human-escalations/<ts>-broadcast-save-unacked.md` so the miss is visible, **then clear regardless** — never silently lose context, never hang. On the next **`/threadmill-resume`** the revived Threadmill re-issues `--broadcast-save --targets <unacked>` for those Peasants from the newest record (idempotent — it appends to the still-open `save` threads). The panel's fleet baton (f2) is the UI trigger for the same fan.
+
+A Peasant's side of this — receive → run `/threadmill-scr` → ack both lanes — is the **broadcast-save receive contract** in `references/peasant-comms.md`.
+
+---
+
 ## Deadlock & dead-held-lock recovery (full mechanics: `references/ledger-protocol.md`)
 
 **Invariant:** only the **Threadmill** does cross-agent reasoning and irreversible acts (breaking a cycle, taking over a lock). Peasants only write their own `blocked_on`/beacon truthfully and **flag** suspicions. One writer per irreversible act + re-validation against fresh `<remote>/main` inside the flock → deterministic and corruption-safe despite the eventually-consistent safe.
