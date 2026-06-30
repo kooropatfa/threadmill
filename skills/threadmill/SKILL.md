@@ -39,9 +39,9 @@ If you are a Peasant in a multi-agent run, your identity is in `.agent-session.m
 
 ---
 
-## Self-install — traktor forces its own use
+## Self-install — Threadmill forces its own use
 
-A core property of this skill: **traktor forces both its own installation and its own use**, by managing a small meta-instruction in CLAUDE.md files. It does not rely on a SessionStart hook — the instruction surface *is* CLAUDE.md, which every session reads.
+A core property of this skill: **Threadmill forces both its own installation and its own use**, by managing a small meta-instruction in CLAUDE.md files. It does not rely on a SessionStart hook — the instruction surface *is* CLAUDE.md, which every session reads.
 
 **The marker block** (one source of truth, written/removed only by `bin/claude-md.mjs`; detected by the substring `TRAKTOR-META v1`):
 
@@ -53,9 +53,9 @@ A core property of this skill: **traktor forces both its own installation and it
 ```
 
 - **Global (Phase 0, ask once).** On the boot ritual, if `~/.claude/CLAUDE.md` lacks the marker *and* carries no decline sentinel, **ask the user once** whether to install it at the top, then act: `node ~/.claude/skills/traktor/bin/claude-md.mjs --install ~/.claude/CLAUDE.md` on yes, or `--decline …` on no (so we never re-ask). The full step is in `references/ledger-protocol.md` (Phase 0, step 1a).
-- **Per-project (Phase 1, ask once).** When the project's `.claude/CLAUDE.md` lacks the marker, ask once whether to add it there too (`--install <repo>/.claude/CLAUDE.md`, creating the file if absent). Reason: a local project CLAUDE.md must not be able to silently override or displace traktor's instruction — if the project runs on traktor, the project file carries it.
+- **Per-project (Phase 1, ask once).** When the project's `.claude/CLAUDE.md` lacks the marker, ask once whether to add it there too (`--install <repo>/.claude/CLAUDE.md`, creating the file if absent). Reason: a local project CLAUDE.md must not be able to silently override or displace Threadmill's instruction — if the project runs on Threadmill, the project file carries it.
 - **Idempotent + safe.** Installing twice leaves one block; the block goes under a leading `# H1` if present; user content is never reordered; install→uninstall round-trips byte-for-byte. All via the tested helper — never hand-edit the block.
-- **Decline → push back in character, then respect it.** If the user declines, say so in the user's language with traktor's voice — *"no to po co żeś mnie instalował? chciałeś tak — pyr, pyr, pyr. Naprawdę nie chcesz? Odpal `/traktor-uninstall`, posprzątam. Ale warto — po to się instaluje traktora, żeby było zajebiście."* (EN: *"then why install me? you wanted this — brrm. Really not? run `/traktor-uninstall` and I'll clean up — but it's worth it, that's the whole point."*) Record the decline; do not nag again.
+- **Decline → respect it.** If the user declines, acknowledge it plainly in their language, note that `/threadmill-uninstall` removes the skills entirely if they want, record the decline, and do not ask again.
 - **Reverse it** with the `traktor-uninstall` skill (`/traktor-uninstall`): removes the block + sentinel from global and project CLAUDE.md and prints the symlink-teardown.
 
 **All user-facing prompts here are spoken in the user's language** (PL when they write Polish), per the global `## Language` rule; the injected marker BLOCK itself stays English (it's an instruction artifact living among English instruction files).
@@ -152,7 +152,7 @@ ls package.json Gemfile pyproject.toml requirements.txt Cargo.toml go.mod 2>/dev
 
 In a multi-agent run, read safe defaults first (`.ledger/field-defaults.yml` if present) — they pre-answer push/promote/notifications for all Peasants. **Branch naming:** infer from history; if unclear, propose 2–3 and let the user pick; in a multi-agent run the branch is predetermined by the safe (`m3/<slug>`) — use it verbatim. Never guess branch naming silently.
 
-**Per-project self-install (ask once).** Once `field.yml` is handled, check the project's own instruction file: `node ~/.claude/skills/traktor/bin/claude-md.mjs --check "$(git rev-parse --show-toplevel)/.claude/CLAUDE.md"`. Present (exit 0) or `declined` → skip. Absent (exit 3, not declined) → **ask the user once, in their language**, whether to add traktor's meta-instruction to *this project's* `.claude/CLAUDE.md` so a local convention file can't silently override or displace it. On yes: `claude-md.mjs --install <repo>/.claude/CLAUDE.md` (creates the file + `.claude/` dir if absent — a normal in-repo write, staged by name and committed like any other change, honoring `profile_committed`). On no: `--decline …`. This complements the global Phase-0 install; the "Self-install" section has the full contract.
+**Per-project self-install (ask once).** Once `field.yml` is handled, check the project's own instruction file: `node ~/.claude/skills/traktor/bin/claude-md.mjs --check "$(git rev-parse --show-toplevel)/.claude/CLAUDE.md"`. Present (exit 0) or `declined` → skip. Absent (exit 3, not declined) → **ask the user once, in their language**, whether to add Threadmill's meta-instruction to *this project's* `.claude/CLAUDE.md` so a local convention file can't silently override or displace it. On yes: `claude-md.mjs --install <repo>/.claude/CLAUDE.md` (creates the file + `.claude/` dir if absent — a normal in-repo write, staged by name and committed like any other change, honoring `profile_committed`). On no: `--decline …`. This complements the global Phase-0 install; the "Self-install" section has the full contract.
 
 ### Phase 2 — Create the isolated worktree (+ optional dedicated DB)
 

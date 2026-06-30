@@ -3,21 +3,18 @@ name: threadmill-uninstall
 description: Reverse traktor's self-install — remove the TRAKTOR-META meta-instruction block (and any decline sentinel) from the user's global ~/.claude/CLAUDE.md and from the current project's .claude/CLAUDE.md, then print the symlink-teardown commands that fully remove the skills. Triggers on "/threadmill-uninstall", "/traktor-uninstall", "uninstall threadmill", "uninstall traktor", "remove the threadmill instruction", "remove the traktor instruction", "turn threadmill off", "turn traktor off", or the Polish "odinstaluj threadmilla", "odinstaluj traktora", "wyłącz traktora", "usuń instrukcję traktora". Idempotent and read-back-verified; never deletes anything else. Speaks in the user's language.
 ---
 
-# /traktor-uninstall — take traktor's meta-instruction back out
+# /traktor-uninstall — take Threadmill's meta-instruction back out
 
-Reverses what the `traktor` skill's "Self-install" puts in. Two parts: the **meta-instruction**
-(text traktor manages in CLAUDE.md files — this skill removes it) and the **skills themselves**
+Reverses what the `threadmill` skill's "Self-install" puts in. Two parts: the **meta-instruction**
+(text Threadmill manages in CLAUDE.md files — this skill removes it) and the **skills themselves**
 (symlinks the user created — this skill prints the exact teardown commands for the user to run,
 because removing files the user installed is a filesystem action they own).
 
-**All messages in the user's language** (PL when they write Polish), with traktor's voice — a little
-reluctant, never obstructive. The user asked; respect it.
+**All messages in the user's language** (PL when they write Polish). The user asked; respect it.
 
 ## The pass
 
-1. **Confirm intent, briefly + in character.** One line, e.g. (PL) *"No dobra — odpinam się.
-   Pyr… pyr… Na pewno? Mogę zostawić samą mechanikę, a wyłączyć tylko wymuszanie."* / (EN) *"Alright,
-   powering down — brrm. Sure? I can keep the skills and only drop the forced instruction."* If the
+1. **Confirm intent, briefly.** One line in the user's language, e.g. (PL) *"No dobra — odpinam się. Na pewno? Mogę zostawić samą mechanikę, a wyłączyć tylko wymuszanie."* / (EN) *"Alright. Sure? I can keep the skills and only drop the forced instruction."* If the
    user only wants to stop the *forcing* (not remove the skills), do steps 2–3 and skip step 4.
 
 2. **Remove the meta-instruction from the GLOBAL CLAUDE.md.** Idempotent, via the same tested helper
@@ -50,9 +47,7 @@ reluctant, never obstructive. The user asked; respect it.
    subset, only those symlinks exist. The source repo is untouched — re-symlink any time to reinstall.
 
 5. **Read back + confirm.** Re-run `claude-md.mjs --check` on both files (expect exit 3 / `ABSENT`)
-   and report what was removed, in the user's language. One last in-character line is fine —
-   *"…ucichłem. Pyr. Gdybyś chciał z powrotem: `/traktor` mnie z powrotem podepnie."* — but keep it
-   short.
+   and report what was removed, in the user's language.
 
 ## Edge cases
 
@@ -60,7 +55,7 @@ reluctant, never obstructive. The user asked; respect it.
   symlink teardown if the user wants the skills gone too.
 - **`bin/claude-md.mjs` missing** (skills already partly removed) → the meta-block is plain Markdown
   fenced by `<!-- TRAKTOR-META v1 … -->` / `<!-- /TRAKTOR-META -->`; tell the user they can delete
-  those lines by hand, or re-symlink the `traktor` skill first and re-run this.
+  those lines by hand, or re-symlink the `threadmill` skill first and re-run this.
 - **Mid-run Ledger present** (`.ledger/` with live agents) → uninstalling the *instruction* doesn't
   touch a running Ledger; warn that removing the skill symlinks would strip the `bin/` tools the run
   depends on, and suggest finishing or `/traktor-resume`-ing the run first.
@@ -69,6 +64,6 @@ reluctant, never obstructive. The user asked; respect it.
 
 ## Cite, don't re-derive
 
-The marker shape, the install behavior, and the home-write exception are defined in the `traktor`
+The marker shape, the install behavior, and the home-write exception are defined in the `threadmill`
 skill's "Self-install" section and `references/ledger-protocol.md` (Phase 0, step 1a). This skill
 only reverses them via `bin/claude-md.mjs --uninstall`; it duplicates no mechanics.
