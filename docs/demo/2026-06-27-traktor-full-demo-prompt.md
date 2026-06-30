@@ -55,7 +55,7 @@ Start the panel first (once): `node ~/.claude/skills/threadmill/bin/threadmill-p
 > safe**; at least **two agents taking a lock** on a shared resource (e.g. a shared `schema`/
 > `migration` lock) and **coordinating via a git thread** ("waiting on the migration lock — ping me
 > when released"); a couple reaching `working`/`blocked`/`done` so all three run-states (Active /
-> Completed / Dead) are visible. Have each Peasant emit `ledger-beat.mjs --report-fill` as it goes
+> Completed / Dead) are visible. Have each Peasant emit `safe-beat.mjs --report-fill` as it goes
 > so the per-Peasant **context-fill chart** (sparklines) populates in the Dashboard. The panel shows
 > a **save baton** indicator when any Peasant's fill crosses 75% or 95% — prompt at least one agent
 > to approach that threshold so the baton lights up. The **dead-run-safety** classifier also runs
@@ -103,7 +103,7 @@ Start the panel first (once): `node ~/.claude/skills/threadmill/bin/threadmill-p
   re-render on each SSE refresh → the views **flicker** while agents tick. That's the next fix
   (patch-in-place instead of rebuild). The demo still works; just expect the flicker until that lands.
 - The save baton (75%/95%) only lights up once agents actually report a high `context_fill` via
-  `ledger-beat.mjs --report-fill` — the prompt asks them to, but on a short demo they may not reach 75%.
+  `safe-beat.mjs --report-fill` — the prompt asks them to, but on a short demo they may not reach 75%.
 - `/api/messages/send` + plan-approval write durably to `.safe/threads/` + `.safe/planning/`
   even without a `run.json`, so the approval loop works for this Auto-in-session run.
 - **Dead-run-safety:** if a Peasant stops beating (crash, idle, abandoned), the run classifier flips

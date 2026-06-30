@@ -610,7 +610,7 @@
           </div>
           <p class="arcBody">Today you watch the panel and steer from the terminal or your phone. The next thing we <b>want</b>: open a <b>chat pane right inside the Control Panel</b> and talk to a running Threadmill there — read its reasoning, nudge a Peasant, approve a plan, all in one window. No context-switch between the dashboard and a separate terminal.</p>
           <div class="arcFix"><b>The direction:</b> an in-panel conversational surface to the live orchestrator — the dashboard stops being read-mostly and becomes a cockpit you talk into.</div>
-          <div class="proof vis"><div class="pk">Proof · honest status</div><div class="pv">The plumbing exists (the panel already writes durably to <code>.ledger/threads/</code> and surfaces plan-approval), so this is a near-term build on shipped foundations — but the chat pane itself is <b>not built yet</b>. Marked Want, not Shipped.</div></div>
+          <div class="proof vis"><div class="pk">Proof · honest status</div><div class="pv">The plumbing exists (the panel already writes durably to <code>.safe/threads/</code> and surfaces plan-approval), so this is a near-term build on shipped foundations — but the chat pane itself is <b>not built yet</b>. Marked Want, not Shipped.</div></div>
         </div>
         <div class="arcNav"><button class="prev">&larr; Prev</button><button class="next">The full vision &rarr;</button></div>
       </div>
@@ -875,7 +875,7 @@
       <span><span class="dot" style="background:var(--faint)"></span> a turn — off-git, instant, as many as it takes</span>
       <span><span class="dot" style="background:var(--bad)"></span> the judge's verdict — consensus, loop-nudge, or escalate</span>
     </div>
-    <p class="note">Simple questions settle in 2–3 turns; a genuinely hard one can run 20+ — as long as there's real progress, the discussion isn't cut short. <b>The whole exchange lives off-git</b> (the fast local tier), so a 20-turn debate costs <b>zero</b> commits on your main branch. Only the distilled outcome — the decision, the tradeoffs weighed, anything left open — is committed, <b>once</b>, to <span class="pill">.ledger/confer/&lt;id&gt;.md</span>. The chatter is disposable; the conclusion is durable.</p>
+    <p class="note">Simple questions settle in 2–3 turns; a genuinely hard one can run 20+ — as long as there's real progress, the discussion isn't cut short. <b>The whole exchange lives off-git</b> (the fast local tier), so a 20-turn debate costs <b>zero</b> commits on your main branch. Only the distilled outcome — the decision, the tradeoffs weighed, anything left open — is committed, <b>once</b>, to <span class="pill">.safe/confer/&lt;id&gt;.md</span>. The chatter is disposable; the conclusion is durable.</p>
   </div>
 </section>
 
