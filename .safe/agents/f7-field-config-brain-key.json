@@ -1,0 +1,38 @@
+{
+  "id": "f7",
+  "name": "f7-field-config-brain-key",
+  "milestone": "field-config-brain-key",
+  "worktree": null,
+  "branch": "f7/field-config-brain-key",
+  "scope": "Add a `brain:` key to the `field.yml` profile recording the once-asked choice as a scalar `brain.choice` (solo | <name>) (0301). Seed `brain.choice: solo` into the field.yml template/Phase-1 writer so new profiles carry the parent and `--set brain.choice` works after. A legacy field.yml lacking the block is treated as absent → the Phase-1 question writes the block as a normal in-repo edit. Do NOT change `--set` to invent a missing parent. Add one SCHEMA row so it surfaces in the panel.",
+  "owns": [
+    "skills/threadmill/bin/field-config.mjs"
+  ],
+  "depends_on": [],
+  "done_when": "`field.yml` profiles carry a `brain.choice` scalar (solo | <name>) seeded in the template, `--get brain.choice` works, and a legacy profile lacking the block is handled as \"absent → ask once\" without a `--set`-creates-parent change.",
+  "epoch": 0,
+  "resume": {
+    "pr": null,
+    "note": "DONE 29ce059. SEED for f5: field.yml brain: template goes in references/field-yml-schema.md (NOT field-config.mjs), after multi_agent block before quirks. Selftest 61/61."
+  },
+  "status": "done",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-06-30T22:51:17Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}
