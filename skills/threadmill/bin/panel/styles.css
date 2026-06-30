@@ -1,0 +1,580 @@
+/* =================================================================================================
+   TRAKTOR CONTROL PANEL — "MISSION CONTROL" stylesheet (v2 redesign).
+
+   The masterpiece dark Command Center surface over every Traktor run on this machine. One cohesive
+   language fusing three directions: COCKPIT DEPTH + NEON GLOW (layered panels, glowing accents,
+   atmosphere) · GLASSMORPHISM (frosted/blurred surfaces, gradient-mesh background, breathing room)
+   · BRUTALIST DATA DENSITY (sharp 1px lines, Geist Mono for data, high information density, taste).
+
+   ZERO dependencies · ZERO CDN · ZERO network. Fonts are vendored locally at /fonts/*.woff2.
+   Atmosphere (grain) is an inline SVG turbulence data-URI — no external image.
+
+   -------------------------------------------------------------------------------------------------
+   REUSABLE CLASS CONTRACT (m4–m7 feature tabs consume these — names are STABLE, this is the API).
+   Selectors are preserved EXACTLY; only the look is rebuilt. The semantic colour vars are kept and
+   the palette EXTENDED (never broken).
+   -------------------------------------------------------------------------------------------------
+   Layout / chrome (owned by the shell):
+     .wrap .app-header .tabs .scenes .scene(.on) .conn .conn-dot
+   Tabs:
+     .tab  pill/segment tab (idle) · .tab.on  active — traktor-orange energy, text #1a1205
+   Surfaces:
+     .panel  glass card · .panel2  recessed inner surface · .node  small tile
+     .muted  dim helper · .placeholder  the "module not built yet" mount filler
+   Status dots (the dashboard agent rail) — glow aura:
+     .st  base · .st.work .st.wait .st.need(pulse, NON-RED warn) .st.done .st.idle
+     .stt.work/.wait/.need/.done/.idle   matching status TEXT colours
+   Chat bubbles (confer / comments):
+     .bub · .bub.you(human, right) · .bub.ag(agent, left) · .bub.viahub(routed via hub) · .bub .lbl
+   Table idiom:
+     table th td · td .y/.n/.m  ok/bad/warn cells · tr.us  "this is you" row
+   Form controls (m5 config), all dark-themed:
+     .field .field-label · input[type=range].range · .toggle (.toggle-knob) · select.select
+     input.text/textarea.text · .chips .chip (.chip-x) · .kv .kv-row .kv-k .kv-v
+     PLUS premium input[type=checkbox] / input[type=radio] · .dial supporting classes
+   Buttons & attention idioms (explicitly NON-RED — warn/traktor, never bad):
+     .btn .btn.primary .btn.ghost · .baton · .banner-attention
+   Misc:
+     .pill  mono code chip · .tag(.t/.p/.s)  category tag · .badge · .dim .ink  colour helpers
+   Charting hooks (dashboard sparklines / context bars inherit these):
+     --chart-ok/--chart-warn/--chart-bad gradient stops · .sparkline container
+   ================================================================================================= */
+
+/* ---- vendored fonts (served at /fonts/*.woff2, no network) ------------------------------------- */
+@font-face{font-family:"Geist";src:url("/fonts/GeistSans-Regular.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"Geist";src:url("/fonts/GeistSans-Medium.woff2") format("woff2");font-weight:500;font-style:normal;font-display:swap}
+@font-face{font-family:"Geist";src:url("/fonts/GeistSans-SemiBold.woff2") format("woff2");font-weight:600;font-style:normal;font-display:swap}
+@font-face{font-family:"Geist Mono";src:url("/fonts/GeistMono-Regular.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"Geist Mono";src:url("/fonts/GeistMono-Medium.woff2") format("woff2");font-weight:500;font-style:normal;font-display:swap}
+
+/* ================================================================================================
+   TOKENS — a richer system layered ON TOP of the original semantic palette (kept verbatim).
+   ================================================================================================ */
+:root{
+  /* ---- base surfaces (original) + extended depth ladder ---------------------------------------- */
+  --bg:#0a0c11;                 /* deepened the void a touch for more atmosphere */
+  --bg-raw:#0e1116;             /* the original --bg, kept for any consumer that wants the flat tone */
+  --panel:#161b22; --panel2:#1c2230; --line:#2b3444;
+  --ink:#e6edf3; --dim:#9aa7b8; --faint:#6b7888;
+
+  /* ---- semantic brand colours -------------------------------------------------------------------
+     Rebrand Traktor→Threadmill: the brand HUE is unchanged (#f4a259). The canonical token is now
+     --brand; --traktor is kept as a zero-cost alias so the ~54 existing var(--traktor) refs across the
+     feature JS keep working untouched (new code uses --brand). Same for --glow-* below. ------------ */
+  --brand:#f4a259; --traktor:var(--brand); --peasant:#5fb0e6; --sub:#8b7fd6;
+  --ok:#5ad19a; --warn:#f0c54a; --bad:#f06d6d; --human:#e879c4; --brain:#2bb6a6;
+
+  /* ---- glassmorphic surface system ------------------------------------------------------------ */
+  --glass-1:rgba(28,34,48,.62);     /* primary card glass */
+  --glass-2:rgba(18,22,32,.55);     /* recessed inner glass */
+  --glass-3:rgba(12,15,21,.72);     /* deepest inset (inputs) */
+  --glass-edge:rgba(255,255,255,.07);   /* the crisp 1px translucent border */
+  --glass-edge-hi:rgba(255,255,255,.14);
+  --inner-hi:inset 0 1px 0 rgba(255,255,255,.06);   /* top inner-highlight bevel */
+  --blur:14px; --blur-lg:22px;
+
+  /* ---- shadows / depth ------------------------------------------------------------------------ */
+  --shadow-sm:0 2px 8px rgba(0,0,0,.30);
+  --shadow:0 12px 34px -12px rgba(0,0,0,.55), 0 2px 8px rgba(0,0,0,.30);
+  --shadow-lg:0 30px 70px -24px rgba(0,0,0,.66), 0 8px 24px -10px rgba(0,0,0,.45);
+  --shadow-pop:0 20px 50px -16px rgba(0,0,0,.7);
+
+  /* ---- brand glows (the neon cockpit accents, as rgba so JS-injected CSS can reuse the hex) ---- */
+  --glow-brand:rgba(244,162,89,.30); --glow-traktor:var(--glow-brand);
+  --glow-peasant:rgba(95,176,230,.30);
+  --glow-brain:rgba(43,182,166,.30);
+  --glow-ok:rgba(90,209,154,.28);
+  --glow-warn:rgba(240,197,74,.28);
+  --glow-bad:rgba(240,109,109,.26);
+  --glow-human:rgba(232,121,196,.28);
+
+  /* ---- radii ---------------------------------------------------------------------------------- */
+  --r:14px; --r-lg:18px; --r-sm:9px; --r-pill:999px;
+
+  /* ---- charting hooks (dashboard sparklines + context bars inherit these) ---------------------- */
+  --chart-ok:var(--ok); --chart-warn:var(--warn); --chart-bad:var(--bad);
+  --chart-grid:rgba(255,255,255,.05);
+  --chart-area-ok:rgba(90,209,154,.18);
+  --chart-area-warn:rgba(240,197,74,.18);
+  --chart-area-bad:rgba(244,162,89,.20);
+
+  /* ---- type stacks (Geist primary, graceful system fallback) ---------------------------------- */
+  --font-ui:"Geist",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --font-mono:"Geist Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+
+  /* ---- motion --------------------------------------------------------------------------------- */
+  --ease:cubic-bezier(.22,.61,.36,1);
+  --ease-out:cubic-bezier(.16,1,.3,1);
+}
+
+/* ================================================================================================
+   RESET + ATMOSPHERE — the layered dark backdrop: gradient-mesh radial glows bleeding from the
+   edges in the three brand hues, plus a fine CSS-only grain (inline SVG turbulence data-URI).
+   ================================================================================================ */
+*{box-sizing:border-box}
+
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);
+  font:15px/1.55 var(--font-ui);font-weight:400}
+body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;position:relative;overflow-x:hidden}
+
+/* Layer 1 — the gradient mesh: large soft radial glows anchored to the corners. Fixed so it stays
+   put while content scrolls (the "cockpit canopy" feeling). */
+body::before{
+  content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;
+  background:
+    radial-gradient(60% 50% at 8% -6%,  rgba(244,162,89,.16), transparent 60%),  /* traktor, top-left */
+    radial-gradient(55% 50% at 100% 0%, rgba(43,182,166,.15), transparent 58%),   /* brain, top-right */
+    radial-gradient(70% 60% at 50% 112%, rgba(95,176,230,.13), transparent 60%),  /* peasant, bottom */
+    radial-gradient(40% 40% at 88% 88%, rgba(139,127,214,.10), transparent 60%),  /* sub, lower-right */
+    linear-gradient(180deg,#0b0e14 0%, #0a0c11 55%, #090b10 100%);
+}
+/* Layer 2 — fine grain/noise so the flat darkness has texture. Inline SVG turbulence, no network. */
+body::after{
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.5;mix-blend-mode:overlay;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size:160px 160px;
+}
+
+a{color:var(--peasant);text-decoration:none}
+a:hover{text-decoration:underline}
+code,.mono,.pill{font-family:var(--font-mono)}
+
+/* refined text selection + focus ring in brand hue */
+::selection{background:rgba(244,162,89,.30);color:#fff}
+:focus-visible{outline:2px solid var(--traktor);outline-offset:2px;border-radius:4px}
+
+/* custom scrollbars (thin, glass, brand-tinted on hover) */
+*{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.16) transparent}
+::-webkit-scrollbar{width:11px;height:11px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:rgba(255,255,255,.13);border:3px solid transparent;
+  background-clip:padding-box;border-radius:999px}
+::-webkit-scrollbar-thumb:hover{background:rgba(244,162,89,.45);background-clip:padding-box}
+
+.wrap{max-width:1220px;margin:0 auto;padding:30px 26px 96px;position:relative}
+
+/* ================================================================================================
+   MISSION-CONTROL HEADER — title as a command banner, a live cluster of global counters, the SSE
+   connection indicator as a living pulse. The shell injects counts into the stat chips.
+   ================================================================================================ */
+.app-header{position:relative;margin:0 0 26px;padding:22px 24px;border-radius:var(--r-lg);
+  background:linear-gradient(180deg, rgba(28,34,48,.55), rgba(14,17,24,.45));
+  border:1px solid var(--glass-edge);
+  -webkit-backdrop-filter:blur(var(--blur-lg)) saturate(140%);backdrop-filter:blur(var(--blur-lg)) saturate(140%);
+  box-shadow:var(--shadow), var(--inner-hi);
+  display:grid;grid-template-columns:1fr auto;grid-template-areas:"title conn" "sub stats";
+  gap:6px 20px;align-items:start;
+  animation:reveal .6s var(--ease-out) both}
+/* a thin glowing scanline at the top edge — the cockpit readout strip */
+.app-header::before{content:"";position:absolute;left:18px;right:18px;top:0;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(244,162,89,.55),rgba(43,182,166,.45),transparent)}
+
+.app-header h1{grid-area:title;font-size:25px;margin:0;letter-spacing:-.4px;font-weight:600;
+  display:flex;align-items:center;gap:11px;line-height:1.1}
+.app-header h1 b{color:var(--traktor);font-weight:600;
+  text-shadow:0 0 22px rgba(244,162,89,.45)}
+/* the cockpit "reactor" mark before the wordmark is now a real inline-SVG logo (.app-logo, first
+   child of <h1> in index.html). The old gradient pseudo-element is neutralized — kept as a no-op
+   selector so any consumer referencing it doesn't break. */
+.app-header h1::before{content:none}
+/* ---- LOGO MARK ------------------------------------------------------------------------------
+   The swappable inline-SVG brand mark at the head of <h1>. Tinted via currentColor in traktor-
+   orange with the cockpit drop-glow. Sized to sit with the 25px wordmark; flex-fixed so it never
+   shrinks. The mark's own spokes/orbit are static (no per-element animation), so prefers-reduced-
+   motion needs nothing extra here. */
+.app-logo{width:24px;height:24px;flex:0 0 auto;color:var(--traktor);
+  filter:drop-shadow(0 0 14px rgba(244,162,89,.55))}
+
+.app-sub{grid-area:sub;color:var(--dim);margin:0;max-width:780px;font-size:13.5px;line-height:1.55}
+
+/* live global counter cluster — glowing stat chips with mono numbers. The shell fills the values. */
+.app-stats{grid-area:stats;display:flex;flex-wrap:wrap;gap:8px;justify-self:end;align-self:center;margin-top:2px}
+.stat{display:inline-flex;align-items:baseline;gap:7px;padding:6px 12px;border-radius:var(--r-pill);
+  background:var(--glass-3);border:1px solid var(--glass-edge);box-shadow:var(--inner-hi);
+  font-family:var(--font-mono);font-size:11px;letter-spacing:.3px}
+.stat .stat-n{font-size:14px;font-weight:500;color:var(--ink);font-variant-numeric:tabular-nums}
+.stat .stat-k{color:var(--faint);text-transform:uppercase;letter-spacing:.7px;font-size:9.5px}
+.stat::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--faint);align-self:center;
+  box-shadow:0 0 0 3px rgba(107,120,136,.14)}
+.stat.runs::before{background:var(--peasant);box-shadow:0 0 9px var(--glow-peasant),0 0 0 3px rgba(95,176,230,.14)}
+.stat.live::before{background:var(--ok);box-shadow:0 0 9px var(--glow-ok),0 0 0 3px rgba(90,209,154,.16);animation:breathe 2.6s ease-in-out infinite}
+.stat.live .stat-n{color:var(--ok)}
+/* The header chips track RUN LIFECYCLE (active / done / stopped), NOT agent health — so they use the
+   calm lifecycle palette, matching the dashboard's own state badges, not severity colours. "done" is
+   peasant-blue (a finished run is good, not a warning); "stopped" is faint grey (its work is safe in
+   git — calm, not an alarm). Class names .warn/.dead are kept for back-compat; only the colour moved. */
+.stat.warn::before{background:var(--peasant);box-shadow:0 0 9px var(--glow-peasant),0 0 0 3px rgba(95,176,230,.16)}
+.stat.warn .stat-n{color:var(--peasant)}
+.stat.dead::before{background:var(--faint);box-shadow:0 0 0 3px rgba(255,255,255,.06)}
+.stat.dead .stat-n{color:var(--dim)}
+/* zero-count chips fade back so the cluster reads at a glance */
+.stat[data-zero="1"]{opacity:.45}
+
+/* live SSE connection indicator — a living pulse (runtime drives data-state) */
+.conn{grid-area:conn;justify-self:end;align-self:start;display:inline-flex;align-items:center;gap:8px;
+  font-size:11px;font-family:var(--font-mono);letter-spacing:.3px;color:var(--dim);
+  background:var(--glass-3);border:1px solid var(--glass-edge);border-radius:var(--r-pill);
+  padding:6px 13px 6px 11px;box-shadow:var(--inner-hi)}
+.conn-dot{width:9px;height:9px;border-radius:50%;background:var(--faint);flex:0 0 auto;transition:.25s var(--ease)}
+.conn[data-state="connecting"] .conn-dot{background:var(--warn);box-shadow:0 0 10px var(--glow-warn),0 0 0 3px rgba(240,197,74,.16);animation:pulse-conn 1.4s infinite}
+.conn[data-state="open"]       .conn-dot{background:var(--ok);box-shadow:0 0 12px var(--glow-ok),0 0 0 3px rgba(90,209,154,.16);animation:breathe 2.6s ease-in-out infinite}
+.conn[data-state="closed"]     .conn-dot{background:var(--bad);box-shadow:0 0 10px var(--glow-bad),0 0 0 3px rgba(240,109,109,.16)}
+.conn[data-state="connecting"] .conn-label{color:var(--warn)}
+.conn[data-state="open"]   .conn-label{color:var(--ok)}
+.conn[data-state="closed"] .conn-label{color:var(--bad)}
+
+/* ================================================================================================
+   TABS — a refined segmented control: a glass track with a glowing active segment + animated
+   underline. Smooth transitions; not old pills.
+   ================================================================================================ */
+.tabs{display:inline-flex;flex-wrap:wrap;gap:4px;margin:0 0 26px;padding:5px;
+  background:var(--glass-2);border:1px solid var(--glass-edge);border-radius:14px;
+  -webkit-backdrop-filter:blur(var(--blur));backdrop-filter:blur(var(--blur));box-shadow:var(--inner-hi),var(--shadow-sm);
+  animation:reveal .6s var(--ease-out) .08s both}
+.tab{position:relative;background:transparent;border:1px solid transparent;color:var(--dim);white-space:nowrap;
+  padding:8px 16px;border-radius:10px;cursor:pointer;font-size:13px;font-weight:500;font-family:var(--font-ui);
+  letter-spacing:-.1px;transition:color .2s var(--ease), background .2s var(--ease), border-color .2s var(--ease)}
+.tab:hover{color:var(--ink);background:rgba(255,255,255,.04)}
+.tab:focus-visible{outline:2px solid var(--traktor);outline-offset:2px}
+.tab.on{color:#1a1205;font-weight:600;
+  background:linear-gradient(180deg, #f7b574, var(--traktor));
+  border-color:rgba(244,162,89,.7);
+  box-shadow:0 6px 18px -6px rgba(244,162,89,.55), 0 0 0 1px rgba(244,162,89,.25), inset 0 1px 0 rgba(255,255,255,.35)}
+/* the glowing underline accent under the active segment */
+.tab.on::after{content:"";position:absolute;left:14px;right:14px;bottom:-6px;height:2px;border-radius:2px;
+  background:linear-gradient(90deg,transparent,var(--traktor),transparent);
+  box-shadow:0 0 10px rgba(244,162,89,.7);animation:underline-in .35s var(--ease-out) both}
+
+/* ================================================================================================
+   SCENES — one per tab; only the active one shows. Smooth cross-fade reveal.
+   ================================================================================================ */
+.scenes{position:relative;animation:reveal .6s var(--ease-out) .16s both}
+.scene{display:none}
+.scene.on{display:block;animation:scene-in .42s var(--ease-out)}
+@keyframes scene-in{from{opacity:0;transform:translateY(8px) scale(.995);filter:blur(2px)}
+  to{opacity:1;transform:none;filter:none}}
+
+/* the "module not built yet" placeholder the runtime injects */
+.placeholder{background:var(--glass-2);border:1px dashed var(--glass-edge-hi);border-radius:var(--r);
+  padding:36px 24px;color:var(--dim);text-align:center;
+  -webkit-backdrop-filter:blur(var(--blur));backdrop-filter:blur(var(--blur))}
+.placeholder .ph-title{font-weight:600;color:var(--ink);margin:0 0 4px;font-size:15px}
+.placeholder .ph-note{font-size:13px;color:var(--faint);margin:0}
+.placeholder .pill{margin-top:12px}
+
+/* ================================================================================================
+   SURFACES — frosted glass cards with depth, inner-highlight bevel, soft long shadow, hover lift.
+   ================================================================================================ */
+.panel{position:relative;background:var(--glass-1);border:1px solid var(--glass-edge);border-radius:var(--r);
+  padding:20px 22px;margin:0 0 16px;box-shadow:var(--shadow), var(--inner-hi);
+  -webkit-backdrop-filter:blur(var(--blur)) saturate(130%);backdrop-filter:blur(var(--blur)) saturate(130%);
+  transition:border-color .25s var(--ease), box-shadow .25s var(--ease), transform .25s var(--ease)}
+.panel:hover{border-color:var(--glass-edge-hi);box-shadow:var(--shadow-lg), var(--inner-hi);transform:translateY(-1px)}
+.panel2{background:var(--glass-2);border:1px solid var(--glass-edge);border-radius:12px;padding:14px 16px;
+  box-shadow:var(--inner-hi)}
+.node{border:1px solid var(--glass-edge);background:var(--glass-2);border-radius:12px;padding:12px 14px;
+  box-shadow:var(--inner-hi);transition:border-color .2s var(--ease), transform .2s var(--ease)}
+.node:hover{border-color:var(--glass-edge-hi);transform:translateY(-1px)}
+.muted,.dim{color:var(--dim)} .ink{color:var(--ink)} .faint{color:var(--faint)}
+
+/* ================================================================================================
+   CODE CHIPS / CATEGORY TAGS / BADGES
+   ================================================================================================ */
+.pill{display:inline-block;font-size:11.5px;font-family:var(--font-mono);background:var(--glass-3);
+  border:1px solid var(--glass-edge);border-radius:7px;padding:2px 8px;color:var(--dim);letter-spacing:.2px}
+.tag{font-size:10px;font-family:var(--font-mono);text-transform:uppercase;letter-spacing:.7px;
+  padding:2px 8px;border-radius:6px;font-weight:500}
+.tag.t{background:rgba(244,162,89,.14);color:var(--traktor);box-shadow:inset 0 0 0 1px rgba(244,162,89,.22)}
+.tag.p{background:rgba(95,176,230,.14);color:var(--peasant);box-shadow:inset 0 0 0 1px rgba(95,176,230,.22)}
+.tag.s{background:rgba(139,127,214,.14);color:var(--sub);box-shadow:inset 0 0 0 1px rgba(139,127,214,.22)}
+.badge{display:inline-block;font-size:11px;font-weight:500;letter-spacing:.3px;padding:3px 10px;
+  border-radius:var(--r-pill);border:1px solid var(--glass-edge);background:var(--glass-2);color:var(--dim);
+  box-shadow:var(--inner-hi)}
+
+/* ================================================================================================
+   STATUS DOTS (the dashboard agent rail) — tight glowing auras. `.need` is a CONTROLLED, NON-RED
+   warn pulse (and stays distinct from `.conn` connecting pulse — separate keyframes preserved).
+   ================================================================================================ */
+.st{display:inline-block;width:9px;height:9px;border-radius:50%;flex:0 0 auto;background:var(--faint);
+  box-shadow:0 0 0 3px rgba(107,120,136,.12)}
+.st.work{background:var(--ok);box-shadow:0 0 10px var(--glow-ok),0 0 0 3px rgba(90,209,154,.16)}
+.st.wait{background:var(--warn);box-shadow:0 0 10px var(--glow-warn),0 0 0 3px rgba(240,197,74,.16)}
+.st.need{background:var(--warn);box-shadow:0 0 12px var(--glow-warn),0 0 0 3px rgba(240,197,74,.16);animation:pulse 1.5s infinite}
+.st.done{background:var(--peasant);box-shadow:0 0 10px var(--glow-peasant),0 0 0 3px rgba(95,176,230,.16)}
+.st.idle{background:var(--faint);box-shadow:0 0 0 3px rgba(107,120,136,.10)}
+/* `.need` = "needs you" — a warm warn pulse, deliberately NON-RED (own rgba, distinct from conn). */
+@keyframes pulse{0%,100%{box-shadow:0 0 12px var(--glow-warn),0 0 0 3px rgba(240,197,74,.18)}
+  50%{box-shadow:0 0 16px var(--glow-warn),0 0 0 7px rgba(240,197,74,.04)}}
+/* yellow-aura pulse for the `connecting` conn-dot (kept separate — must not borrow pulse's values). */
+@keyframes pulse-conn{0%,100%{box-shadow:0 0 10px var(--glow-warn),0 0 0 3px rgba(240,197,74,.16)}
+  50%{box-shadow:0 0 14px var(--glow-warn),0 0 0 7px rgba(240,197,74,.04)}}
+/* matching status TEXT colours */
+.stt{font-family:var(--font-mono);font-size:10.5px;letter-spacing:.3px}
+.stt.work{color:var(--ok)}.stt.wait{color:var(--warn)}.stt.need{color:var(--warn)}
+.stt.done{color:var(--peasant)}.stt.idle{color:var(--faint)}
+
+/* ================================================================================================
+   REUSABLE BRAND ICON HOOKS (.traktor-ic / .peasant-ic) — tintable, glow-capable inline glyphs.
+
+   Both are mask-image data-URIs (zero network): the SVG silhouette is the alpha mask and the box's
+   `background` paints through it, so the glyph takes the brand colour and an optional drop-glow —
+   exactly like an icon font, but self-contained and recolourable per-instance via `background`.
+
+   .traktor-ic  — minimal side-profile tractor, ~1em, traktor-orange. Sits inline with text.
+   .peasant-ic  — minimal field-worker bust in a wide-brim straw hat, 14px, peasant-blue + glow.
+                  Sized & vertically-centred to sit beside the 9px `.st` status dot in agent rows.
+
+   USAGE SNIPPET for m6 (dashboard.js) — drop a .peasant-ic into each agent row, next to the dot:
+       <span class="st work"></span>
+       <i class="peasant-ic" aria-hidden="true"></i>
+       <span class="agent-name">peasant-3</span>
+   (purely decorative — keep aria-hidden; the name carries the meaning). To recolour a single
+   instance, set its own `background` (e.g. style="background:var(--ok)"); the glow follows currentColor-free.
+   ================================================================================================ */
+.traktor-ic,.peasant-ic{display:inline-block;flex:0 0 auto;vertical-align:-0.15em;
+  background-repeat:no-repeat;background-position:center;background-size:contain;
+  -webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center;
+  -webkit-mask-size:contain;mask-size:contain}
+
+/* minimal side-profile tractor — big rear wheel, small front wheel, cab + body */
+.traktor-ic{width:1em;height:1em;background:var(--traktor);
+  -webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23000' d='M6.5 4h3.4l1.5 4H15V6h4v2.2c1 .3 1.7 1 1.7 2.1V13H8.6l-.5-1.4A5.5 5.5 0 0 0 7 11.2V8H4V6.4C4 5.1 5.1 4 6.5 4Z'/%3E%3Ccircle cx='7' cy='16.5' r='4.5' fill='none' stroke='%23000' stroke-width='2'/%3E%3Ccircle cx='7' cy='16.5' r='1.3' fill='%23000'/%3E%3Ccircle cx='18' cy='17.5' r='3' fill='none' stroke='%23000' stroke-width='2'/%3E%3C/svg%3E");
+  mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23000' d='M6.5 4h3.4l1.5 4H15V6h4v2.2c1 .3 1.7 1 1.7 2.1V13H8.6l-.5-1.4A5.5 5.5 0 0 0 7 11.2V8H4V6.4C4 5.1 5.1 4 6.5 4Z'/%3E%3Ccircle cx='7' cy='16.5' r='4.5' fill='none' stroke='%23000' stroke-width='2'/%3E%3Ccircle cx='7' cy='16.5' r='1.3' fill='%23000'/%3E%3Ccircle cx='18' cy='17.5' r='3' fill='none' stroke='%23000' stroke-width='2'/%3E%3C/svg%3E")}
+
+/* minimal field-worker bust in a wide-brim straw hat — head + shoulders under a broad hat brim */
+.peasant-ic{width:14px;height:14px;background:var(--peasant);
+  filter:drop-shadow(0 0 6px var(--glow-peasant));
+  -webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23000' d='M3 9.2c0-.7.6-1.2 1.3-1l7.7 2 7.7-2c.7-.2 1.3.3 1.3 1 0 .6-.4 1.1-1 1.3l-8 2.1-8-2.1c-.6-.2-1-.7-1-1.3Z'/%3E%3Ccircle cx='12' cy='6.4' r='3' fill='%23000'/%3E%3Cpath fill='%23000' d='M5.5 21a6.5 6.5 0 0 1 13 0Z'/%3E%3C/svg%3E");
+  mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23000' d='M3 9.2c0-.7.6-1.2 1.3-1l7.7 2 7.7-2c.7-.2 1.3.3 1.3 1 0 .6-.4 1.1-1 1.3l-8 2.1-8-2.1c-.6-.2-1-.7-1-1.3Z'/%3E%3Ccircle cx='12' cy='6.4' r='3' fill='%23000'/%3E%3Cpath fill='%23000' d='M5.5 21a6.5 6.5 0 0 1 13 0Z'/%3E%3C/svg%3E")}
+
+/* ================================================================================================
+   CHAT BUBBLES (confer / comments) — frosted, speaker-accent glow, refined.
+   ================================================================================================ */
+.bub{position:relative;max-width:84%;padding:9px 13px;border-radius:14px;font-size:13.5px;line-height:1.5;
+  margin:0 0 9px;background:var(--glass-2);border:1px solid var(--glass-edge);box-shadow:var(--shadow-sm),var(--inner-hi);
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.bub.you{margin-left:auto;background:linear-gradient(180deg,rgba(31,42,58,.85),rgba(26,34,48,.8));
+  border-color:rgba(232,121,196,.28);box-shadow:0 6px 18px -10px rgba(232,121,196,.35),var(--inner-hi)}  /* human, right */
+.bub.ag{margin-right:auto;background:var(--glass-2);border-color:var(--glass-edge)}                       /* agent, left */
+.bub.viahub{border-style:dashed;border-color:rgba(244,162,89,.55);
+  box-shadow:0 6px 18px -10px rgba(244,162,89,.35),var(--inner-hi)}                                       /* routed via hub */
+.bub .lbl{font-family:var(--font-mono);font-size:10.5px;color:var(--faint);margin-bottom:3px;letter-spacing:.3px}
+.bub.viahub .lbl{color:var(--traktor)}
+.bub.you .lbl{color:var(--human)}
+
+/* ================================================================================================
+   TABLE IDIOM — thin lines, mono numerics, uppercase dim headers, the "this is you" row.
+   ================================================================================================ */
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:9px 11px;border-bottom:1px solid var(--glass-edge);vertical-align:top}
+th{color:var(--dim);font-weight:500;font-size:11px;text-transform:uppercase;letter-spacing:.6px;font-family:var(--font-mono)}
+tbody tr{transition:background .15s var(--ease)}
+tbody tr:hover{background:rgba(255,255,255,.025)}
+td .y{color:var(--ok);font-weight:500} td .n{color:var(--bad);font-weight:500} td .m{color:var(--warn)}
+tr.us{background:rgba(244,162,89,.08);box-shadow:inset 2px 0 0 var(--traktor)}   /* "this is you" highlight */
+
+/* ================================================================================================
+   FORM CONTROLS (m5 config consumes these) — all dark, all PREMIUM. No OS chrome anywhere.
+   ================================================================================================ */
+.field{margin:0 0 16px}
+.field-label{display:block;font-size:11.5px;font-weight:500;color:var(--dim);margin:0 0 7px;
+  text-transform:uppercase;letter-spacing:.5px;font-family:var(--font-mono)}
+.field-hint{font-size:12px;color:var(--faint);margin:5px 0 0;line-height:1.5}
+
+/* text inputs + textarea — recessed glass well, brand focus ring */
+input.text,textarea.text,.text{width:100%;background:var(--glass-3);border:1px solid var(--glass-edge);
+  border-radius:var(--r-sm);padding:9px 12px;color:var(--ink);font-size:13.5px;font-family:var(--font-ui);
+  box-shadow:var(--inner-hi);transition:border-color .18s var(--ease), box-shadow .18s var(--ease), background .18s var(--ease)}
+input.text:hover,textarea.text:hover,.text:hover{border-color:var(--glass-edge-hi)}
+input.text:focus,textarea.text:focus,.text:focus{outline:none;border-color:var(--peasant);background:rgba(12,15,21,.85);
+  box-shadow:0 0 0 3px rgba(95,176,230,.16), var(--inner-hi)}
+textarea.text{min-height:74px;resize:vertical;line-height:1.55}
+input.text::placeholder,textarea.text::placeholder{color:var(--faint)}
+
+/* dropdown — heavily restyled native select: dark, custom chevron, zero OS chrome */
+select.select{appearance:none;-webkit-appearance:none;-moz-appearance:none;width:100%;
+  background:var(--glass-3);border:1px solid var(--glass-edge);border-radius:var(--r-sm);
+  padding:9px 38px 9px 12px;color:var(--ink);font-size:13.5px;font-family:var(--font-ui);cursor:pointer;
+  box-shadow:var(--inner-hi);transition:border-color .18s var(--ease), box-shadow .18s var(--ease), background .18s var(--ease);
+  background-image:
+    linear-gradient(45deg,transparent 50%,var(--dim) 50%),
+    linear-gradient(135deg,var(--dim) 50%,transparent 50%);
+  background-position:calc(100% - 19px) center,calc(100% - 14px) center;
+  background-size:5px 5px,5px 5px;background-repeat:no-repeat}
+select.select:hover{border-color:var(--glass-edge-hi)}
+select.select:focus{outline:none;border-color:var(--peasant);background-color:rgba(12,15,21,.85);
+  box-shadow:0 0 0 3px rgba(95,176,230,.16), var(--inner-hi)}
+/* style the popped option list as far as engines allow (dark, not white OS default) */
+select.select option{background:#11151c;color:var(--ink)}
+
+/* range slider — glow-fill track + custom thumb. The fill side reads as a brand-lit progress. */
+input[type=range].range{-webkit-appearance:none;appearance:none;width:100%;height:6px;border-radius:999px;
+  background:linear-gradient(90deg, rgba(244,162,89,.55), rgba(244,162,89,.18));   /* lit fill feel */
+  outline:none;cursor:pointer;box-shadow:inset 0 0 0 1px var(--glass-edge)}
+input[type=range].range::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:18px;height:18px;
+  border-radius:50%;background:radial-gradient(circle at 35% 30%, #ffd9ad, var(--traktor));
+  border:2px solid #1a1205;cursor:pointer;
+  box-shadow:0 0 0 4px rgba(244,162,89,.16), 0 0 12px rgba(244,162,89,.5);transition:box-shadow .14s var(--ease)}
+input[type=range].range::-webkit-slider-thumb:hover{box-shadow:0 0 0 6px rgba(244,162,89,.12), 0 0 16px rgba(244,162,89,.6)}
+input[type=range].range:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 4px rgba(244,162,89,.28), 0 0 16px rgba(244,162,89,.6)}
+input[type=range].range::-moz-range-thumb{width:18px;height:18px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%, #ffd9ad, var(--traktor));border:2px solid #1a1205;cursor:pointer;
+  box-shadow:0 0 0 4px rgba(244,162,89,.16), 0 0 12px rgba(244,162,89,.5)}
+input[type=range].range::-moz-range-track{height:6px;border-radius:999px;background:var(--line)}
+
+/* toggle switch — animated knob + glow track. button.toggle, aria-checked="true" => on */
+.toggle{position:relative;display:inline-flex;align-items:center;width:46px;height:25px;padding:0;
+  border:1px solid var(--glass-edge);border-radius:999px;background:var(--glass-3);cursor:pointer;
+  box-shadow:var(--inner-hi);transition:background .22s var(--ease), border-color .22s var(--ease), box-shadow .22s var(--ease);flex:0 0 auto}
+.toggle .toggle-knob{position:absolute;left:2px;top:50%;transform:translateY(-50%);
+  width:19px;height:19px;border-radius:50%;background:radial-gradient(circle at 35% 30%, #c3ced9, var(--faint));
+  box-shadow:0 2px 5px rgba(0,0,0,.45);transition:left .22s var(--ease), background .22s var(--ease)}
+.toggle:hover{border-color:var(--glass-edge-hi)}
+.toggle[aria-checked="true"]{background:linear-gradient(180deg, rgba(90,209,154,.30), rgba(90,209,154,.18));
+  border-color:rgba(90,209,154,.6);box-shadow:0 0 12px rgba(90,209,154,.28), var(--inner-hi)}
+.toggle[aria-checked="true"] .toggle-knob{left:23px;background:radial-gradient(circle at 35% 30%, #b6f0d4, var(--ok))}
+.toggle:focus-visible{outline:2px solid var(--peasant);outline-offset:2px}
+
+/* premium native checkbox + radio (config redesign uses these) — custom accent, glow on check */
+input[type=checkbox],input[type=radio]{appearance:none;-webkit-appearance:none;-moz-appearance:none;
+  width:18px;height:18px;flex:0 0 auto;margin:0;cursor:pointer;position:relative;
+  background:var(--glass-3);border:1px solid var(--glass-edge-hi);box-shadow:var(--inner-hi);
+  transition:background .15s var(--ease), border-color .15s var(--ease), box-shadow .15s var(--ease)}
+input[type=checkbox]{border-radius:5px}
+input[type=radio]{border-radius:50%}
+input[type=checkbox]:hover,input[type=radio]:hover{border-color:var(--glass-edge-hi);background:rgba(255,255,255,.05)}
+input[type=checkbox]:focus-visible,input[type=radio]:focus-visible{outline:2px solid var(--peasant);outline-offset:2px}
+input[type=checkbox]:checked{background:linear-gradient(180deg,#f7b574,var(--traktor));border-color:var(--traktor);
+  box-shadow:0 0 10px rgba(244,162,89,.45), var(--inner-hi)}
+/* the checkmark, drawn with borders (no glyph font dependency) */
+input[type=checkbox]:checked::after{content:"";position:absolute;left:5px;top:1.5px;width:5px;height:9px;
+  border:solid #1a1205;border-width:0 2px 2px 0;transform:rotate(43deg)}
+input[type=radio]:checked{border-color:var(--traktor);box-shadow:0 0 10px rgba(244,162,89,.4), var(--inner-hi)}
+input[type=radio]:checked::after{content:"";position:absolute;inset:3px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%, #ffd9ad, var(--traktor))}
+
+/* a brand caret colour for all text entry */
+input,textarea,select{caret-color:var(--traktor)}
+/* an accent-color fallback for any native controls a feature module leaves un-restyled */
+input,select,textarea,progress{accent-color:var(--traktor)}
+
+/* chips (tag editor) */
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-family:var(--font-mono);
+  background:var(--glass-2);border:1px solid var(--glass-edge);border-radius:999px;padding:3px 6px 3px 11px;
+  color:var(--ink);box-shadow:var(--inner-hi);transition:border-color .15s var(--ease)}
+.chip:hover{border-color:var(--glass-edge-hi)}
+.chip-x{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;
+  background:transparent;border:0;color:var(--faint);cursor:pointer;font-size:13px;line-height:1;padding:0;transition:.15s}
+.chip-x:hover{color:var(--bad);background:rgba(240,109,109,.12)}
+
+/* key/value editor */
+.kv{display:flex;flex-direction:column;gap:6px}
+.kv-row{display:grid;grid-template-columns:minmax(120px,1fr) minmax(120px,2fr) auto;gap:8px;align-items:center}
+.kv-k,.kv-v{background:var(--glass-3);border:1px solid var(--glass-edge);border-radius:8px;padding:7px 10px;
+  color:var(--ink);font-size:12.5px;font-family:var(--font-mono);box-shadow:var(--inner-hi)}
+.kv-k{color:var(--peasant)}
+
+/* ---- DIAL supporting classes (the config peasant builds the SVG knob; here are its colours) ----
+   It'll mount an <svg> with classes .dial / .knob-path (already referenced in config-ui.js). These
+   give the SVG a brand-lit arc + a glowing readout without the peasant re-deriving the palette. */
+.dial{display:inline-flex;align-items:center;justify-content:center;position:relative;
+  filter:drop-shadow(0 6px 14px rgba(0,0,0,.4))}
+.dial .dial-track{stroke:var(--line);fill:none}
+.dial .dial-fill,.dial .knob-path{stroke:var(--traktor);fill:none;stroke-linecap:round;
+  filter:drop-shadow(0 0 6px rgba(244,162,89,.6));transition:stroke-dashoffset .3s var(--ease)}
+.dial .dial-val{font-family:var(--font-mono);font-weight:500;fill:var(--ink)}
+.dial .dial-cap{font-family:var(--font-mono);fill:var(--faint)}
+
+/* ================================================================================================
+   CHARTING HOOKS — the dashboard draws inline-SVG context_fill sparklines. A container style +
+   the gradient stops it can paint with. (We provide the look; the peasant draws the geometry.)
+   ================================================================================================ */
+.sparkline{display:block;width:100%;height:34px;border-radius:8px;overflow:visible}
+.sparkline .spark-grid{stroke:var(--chart-grid);stroke-width:1}
+.sparkline .spark-line{fill:none;stroke:var(--chart-ok);stroke-width:1.75;stroke-linejoin:round;stroke-linecap:round;
+  filter:drop-shadow(0 0 4px rgba(90,209,154,.45))}
+.sparkline .spark-area{fill:var(--chart-area-ok);stroke:none}
+.sparkline[data-sev="warn"] .spark-line{stroke:var(--chart-warn);filter:drop-shadow(0 0 4px rgba(240,197,74,.45))}
+.sparkline[data-sev="warn"] .spark-area{fill:var(--chart-area-warn)}
+.sparkline[data-sev="crit"] .spark-line{stroke:var(--traktor);filter:drop-shadow(0 0 5px rgba(244,162,89,.55))}
+.sparkline[data-sev="crit"] .spark-area{fill:var(--chart-area-bad)}
+.sparkline .spark-dot{fill:var(--ink);filter:drop-shadow(0 0 4px rgba(255,255,255,.4))}
+
+/* ================================================================================================
+   BUTTONS & ATTENTION IDIOMS — explicitly NON-RED (contract: warn/traktor, never --bad).
+   ================================================================================================ */
+.btn{font-family:var(--font-ui);font-size:13px;font-weight:500;border-radius:var(--r-sm);padding:9px 15px;cursor:pointer;
+  border:1px solid var(--glass-edge);background:var(--glass-2);color:var(--ink);box-shadow:var(--inner-hi);
+  transition:border-color .16s var(--ease), background .16s var(--ease), transform .12s var(--ease), box-shadow .16s var(--ease)}
+.btn:hover{border-color:var(--glass-edge-hi);background:rgba(255,255,255,.05);transform:translateY(-1px)}
+.btn:active{transform:translateY(0)}
+.btn:focus-visible{outline:2px solid var(--peasant);outline-offset:2px}
+.btn.primary{background:linear-gradient(180deg, #79c0ec, var(--peasant));border-color:rgba(95,176,230,.7);color:#04121d;
+  font-weight:600;box-shadow:0 6px 18px -8px rgba(95,176,230,.6), inset 0 1px 0 rgba(255,255,255,.3)}
+.btn.primary:hover{filter:brightness(1.06);box-shadow:0 10px 24px -8px rgba(95,176,230,.7), inset 0 1px 0 rgba(255,255,255,.3)}
+.btn.ghost{background:transparent;box-shadow:none}
+.btn.ghost:hover{background:rgba(255,255,255,.045)}
+.btn:disabled{opacity:.5;cursor:not-allowed;transform:none}
+
+/* .baton — m4's compact "your turn" CTA: warn-yellow → traktor-orange, striking but NON-RED. */
+.baton{font-family:var(--font-ui);font-size:13px;font-weight:600;border-radius:var(--r-sm);padding:9px 17px;cursor:pointer;
+  color:#1a1205;border:1px solid var(--traktor);letter-spacing:-.1px;
+  background:linear-gradient(180deg,var(--warn),var(--traktor));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.3);
+  animation:baton-blink 1.6s ease-in-out infinite}
+.baton:hover{filter:brightness(1.06);transform:translateY(-1px)}
+.baton:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+@keyframes baton-blink{
+  0%,100%{box-shadow:0 0 0 0 rgba(244,162,89,0), inset 0 1px 0 rgba(255,255,255,.3);transform:translateY(0)}
+  50%{box-shadow:0 0 22px 1px rgba(244,162,89,.5), 0 0 0 5px rgba(244,162,89,.16), inset 0 1px 0 rgba(255,255,255,.3);transform:translateY(-1px)}
+}
+
+/* .banner-attention — the 95% banner: striking, impossible-to-miss, still NON-RED (warn→traktor). */
+.banner-attention{position:relative;display:flex;align-items:center;gap:11px;border-radius:12px;padding:12px 16px;
+  margin:0 0 14px;font-size:13px;line-height:1.5;color:#f0dca0;overflow:hidden;
+  background:linear-gradient(180deg, rgba(240,197,74,.12), rgba(244,162,89,.08));
+  border:1px solid var(--warn);box-shadow:var(--inner-hi);
+  animation:banner-pulse 1.9s ease-in-out infinite}
+/* a sweeping highlight bar so it visibly "lives" */
+.banner-attention::before{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(100deg,transparent 30%, rgba(255,255,255,.10) 50%, transparent 70%);
+  background-size:220% 100%;animation:banner-sweep 2.8s linear infinite}
+.banner-attention b{color:var(--warn)}
+.banner-attention .baton{animation-duration:1.6s;flex:0 0 auto;margin-left:auto;position:relative}
+@keyframes banner-pulse{
+  0%,100%{border-color:var(--warn);box-shadow:0 0 0 0 rgba(240,197,74,0), var(--inner-hi)}
+  50%{border-color:var(--traktor);box-shadow:0 0 0 4px rgba(244,162,89,.12), 0 0 24px -4px rgba(244,162,89,.4), var(--inner-hi)}
+}
+@keyframes banner-sweep{0%{background-position:120% 0}100%{background-position:-120% 0}}
+
+/* ================================================================================================
+   THE ORCHESTRATED PAGE-LOAD REVEAL + shared keyframes.
+   ================================================================================================ */
+@keyframes reveal{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes underline-in{from{opacity:0;transform:scaleX(.4)}to{opacity:1;transform:none}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes breathe{0%,100%{opacity:1}50%{opacity:.55}}
+
+/* ================================================================================================
+   REDUCED MOTION — kill every animation/transition, KEEP the full look (colours, glows, depth).
+   ================================================================================================ */
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  .app-header,.tabs,.scenes,.scene.on{opacity:1!important;transform:none!important;filter:none!important}
+}
+
+/* ================================================================================================
+   RESPONSIVE — collapse the mission-control header grid gracefully on narrow viewports.
+   ================================================================================================ */
+@media(max-width:780px){
+  .wrap{padding:22px 16px 80px}
+  .app-header{grid-template-columns:1fr;grid-template-areas:"title" "conn" "sub" "stats";gap:12px 0}
+  .conn,.app-stats{justify-self:start}
+  .app-stats{margin-top:0}
+}
+@media(max-width:620px){
+  .app-header h1{font-size:22px}
+  .tabs{display:flex;width:100%}
+  .tab{flex:1 1 auto;text-align:center}
+}

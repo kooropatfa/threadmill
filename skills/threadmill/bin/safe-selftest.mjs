@@ -1,0 +1,1432 @@
+#!/usr/bin/env node
+// ledger-selftest.mjs — a repeatable PASS/FAIL drill proving the whole Ledger toolchain on THIS
+// machine: ledger-write (folds, epoch CAS, locks, messaging, run.json, migration, the
+// reset-and-rerun push), ledger-run, ledger-beat, ledger-table, bootstrap-agents, confer. Zero
+// deps, portable Node. Run it before a run, after any bin/ edit, or from CI.
+//
+//   Usage:  node ledger-selftest.mjs            (KEEP_TMP=1 keeps the fixture dir for inspection)
+//
+// Fixture: a temp dir with a bare `remote.git`, a seed clone, two agent clones (m1, m2), a Traktor
+// clone (trk), a shared `_ledger` clone (hub) and a SECOND hub clone (hub2) that simulates another
+// machine — hub2 advances the remote mid-write (via a one-shot pre-push hook on hub) to force the
+// cross-machine race deterministically. Agents are faked purely via env (AGENT_ID, LEDGER_*).
+// Scenarios S1–S47 (Ledger + confer) + S48–S54 (claude-md self-install) + S55 (confer id guard) +
+// S56–S58 (field-config). Exit 0 iff zero FAILs.
+
+import { spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const BIN = path.dirname(fileURLToPath(import.meta.url));
+const NODE = process.execPath;
+const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+const isoAgo = (s) => new Date(Date.now() - s * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---- fixture root + git isolation (no user/global config, no hooks, no gpg) ----
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ledger-selftest-"));
+const emptyCfg = path.join(tmp, "gitconfig-empty");
+fs.writeFileSync(emptyCfg, "");
+const emptyHooks = path.join(tmp, "hooks-empty");
+fs.mkdirSync(emptyHooks);
+process.env.GIT_CONFIG_GLOBAL = emptyCfg;
+process.env.GIT_CONFIG_NOSYSTEM = "1";
+
+function git(args, cwd) {
+  const r = spawnSync("git", args, { cwd, encoding: "utf8" });
+  return { code: r.status ?? 1, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() };
+}
+function mustGit(args, cwd) {
+  const r = git(args, cwd);
+  if (r.code !== 0) throw new Error(`git ${args.join(" ")} failed in ${cwd}: ${r.err}`);
+  return r.out;
+}
+function configRepo(dir) {
+  for (const [k, v] of [["user.name", "Ledger Selftest"], ["user.email", "selftest@example.invalid"],
+                        ["commit.gpgsign", "false"], ["core.hooksPath", emptyHooks]])
+    mustGit(["config", k, v], dir);
+}
+function clone(remoteDir, dir) {
+  mustGit(["clone", "-q", remoteDir, dir], tmp);
+  configRepo(dir);
+  return dir;
+}
+const writeJSON = (f, o) => fs.writeFileSync(f, JSON.stringify(o, null, 2));
+const readJSON = (f) => JSON.parse(fs.readFileSync(f, "utf8"));
+
+// ---- the main fixture ----
+const remoteGit = path.join(tmp, "remote.git");
+mustGit(["init", "-q", "--bare", remoteGit], tmp);
+mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], remoteGit);
+
+const seed = path.join(tmp, "seed");
+mustGit(["clone", "-q", remoteGit, seed], tmp);   // empty clone (warning is fine)
+configRepo(seed);
+mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], seed);
+
+const agentSeed = (id, slug) => ({
+  id, name: `${id}-${slug}`, milestone: slug, worktree: null, branch: `${id}/${slug}`,
+  scope: `${slug} milestone scope`, owns: [], depends_on: [], done_when: null,
+  epoch: 0, resume: null,
+  status: "idle", current_task: `${slug} milestone`, blocked_on: null, blocked_since: null,
+  open_threads: [], last_heartbeat: null, last_commit_on_branch: null, notes_for_other_agents: null,
+  beacon: { phase: "booting", step: null, last_tool: null, last_cmd: null, last_exit_code: null,
+            last_step_started: nowISO(), expected_done_by: null, quiet_until: null, progress_counter: 0, subagents: null },
+});
+{
+  fs.mkdirSync(path.join(seed, ".ledger", "agents"), { recursive: true });
+  for (const d of ["threads", "locks", "human-escalations", "backlog"]) {
+    fs.mkdirSync(path.join(seed, ".ledger", d), { recursive: true });
+    fs.writeFileSync(path.join(seed, ".ledger", d, ".gitkeep"), "");
+  }
+  writeJSON(path.join(seed, ".ledger", "agents", "m1-alpha.json"), agentSeed("m1", "alpha"));
+  writeJSON(path.join(seed, ".ledger", "agents", "m2-beta.json"), agentSeed("m2", "beta"));
+  fs.writeFileSync(path.join(seed, ".ledger", "checklist.md"), "# Roadmap\n\n- [ ] m1 alpha\n- [ ] m2 beta\n");
+  fs.writeFileSync(path.join(seed, "README.md"), "selftest fixture\n");
+  mustGit(["add", ".ledger", "README.md"], seed);
+  mustGit(["commit", "-q", "-m", "seed the Ledger"], seed);
+  mustGit(["push", "-q", "origin", "main"], seed);
+}
+
+const m1 = clone(remoteGit, path.join(tmp, "m1"));
+const m2 = clone(remoteGit, path.join(tmp, "m2"));
+const trk = clone(remoteGit, path.join(tmp, "trk"));
+const hub = clone(remoteGit, path.join(tmp, "hub"));
+const hub2 = clone(remoteGit, path.join(tmp, "hub2"));
+const beats = path.join(tmp, "beats");
+
+// ---- runners + assertions ----
+function run(bin, args, { cwd, agent, env = {}, input } = {}) {
+  const r = spawnSync(NODE, [path.join(BIN, bin), ...args], {
+    cwd: cwd || m1, encoding: "utf8", input,
+    env: {
+      ...process.env, AGENT_ID: agent ?? "", LEDGER_REMOTE: "origin", LEDGER_BASE: "main",
+      LEDGER_WORKTREE: hub, LOCK_TIMEOUT: "20", LEDGER_BEATS_DIR: beats, ...env,
+    },
+  });
+  return { code: r.status ?? 1, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() };
+}
+const lw = (args, o) => run("safe-write.mjs", args, o);
+
+const remoteShow = (p, rg = remoteGit) => {
+  const r = git(["show", `main:${p}`], rg);
+  if (r.code !== 0) throw new Error(`remote has no ${p}`);
+  return r.out;
+};
+const remoteJSON = (p, rg = remoteGit) => JSON.parse(remoteShow(p, rg));
+const remoteHas = (p, rg = remoteGit) => git(["show", `main:${p}`], rg).code === 0;
+const commitCount = (rg = remoteGit) => Number(git(["rev-list", "--count", "main"], rg).out);
+const remoteTreeHash = (rg = remoteGit) => git(["rev-parse", "main^{tree}"], rg).out;
+const lastCommitFiles = (rg = remoteGit) => git(["show", "--name-only", "--format="], rg).out.split("\n").filter(Boolean);
+
+// Fixture-side direct edit "from another machine": hub2 commits straight to the remote.
+function hub2Edit(message, fn) {
+  mustGit(["fetch", "-q", "origin", "main"], hub2);
+  mustGit(["reset", "-q", "--hard", "origin/main"], hub2);
+  const paths = fn(hub2);
+  mustGit(["add", ...paths], hub2);
+  mustGit(["commit", "-q", "-m", message], hub2);
+  mustGit(["push", "-q", "origin", "HEAD:main"], hub2);
+}
+
+// One-shot pre-push hook on hub: the FIRST push of the next helper invocation triggers `jsBody`
+// (executed in node, with HUB2 pointing at the second machine's clone), advancing the remote AFTER
+// the helper's in-lock reset and BEFORE its push — forcing the non-fast-forward + re-run path
+// deterministically every time.
+const raceDir = path.join(tmp, "hooks-race");
+function armPushRace(jsBody, addPaths) {
+  fs.rmSync(raceDir, { recursive: true, force: true });
+  fs.mkdirSync(raceDir, { recursive: true });
+  const flag = path.join(raceDir, "armed");
+  fs.writeFileSync(flag, "1");
+  const adv = path.join(raceDir, "advance.mjs");
+  fs.writeFileSync(adv, `
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+const flag = ${JSON.stringify(flag)};
+if (!fs.existsSync(flag)) process.exit(0);
+fs.unlinkSync(flag);
+const HUB2 = ${JSON.stringify(hub2)};
+const git = (args) => {
+  const r = spawnSync("git", args, { cwd: HUB2, encoding: "utf8" });
+  if ((r.status ?? 1) !== 0) { console.error("advance: git " + args.join(" ") + ": " + r.stderr); process.exit(1); }
+};
+git(["fetch", "-q", "origin", "main"]);
+git(["reset", "-q", "--hard", "origin/main"]);
+${jsBody}
+git(["add", ${JSON.stringify(addPaths)}].flat());
+git(["commit", "-q", "-m", "race: remote advance"]);
+git(["push", "-q", "origin", "HEAD:main"]);
+process.exit(0);
+`);
+  fs.writeFileSync(path.join(raceDir, "pre-push"), `#!/bin/sh\nexec "${NODE}" "${adv}"\n`);
+  fs.chmodSync(path.join(raceDir, "pre-push"), 0o755);
+  mustGit(["config", "core.hooksPath", raceDir], hub);
+}
+function disarmPushRace() { mustGit(["config", "core.hooksPath", emptyHooks], hub); }
+
+let pass = 0, fail = 0, skip = 0;
+async function check(name, fn) {
+  try { await fn(); pass++; console.log("PASS " + name); }
+  catch (e) { fail++; console.log("FAIL " + name + ": " + e.message); }
+}
+const ok = (cond, msg) => { if (!cond) throw new Error(msg); };
+const eq = (got, want, msg) => { if (got !== want) throw new Error(`${msg} (got ${JSON.stringify(got)}, want ${JSON.stringify(want)})`); };
+
+// ════════════════════════════════════════════════════════════════════════════════════════════
+// S1 — seed visibility + bootstrap seeds epoch/resume
+await check("S1 seed visibility + bootstrap seeds epoch 0 / resume null", () => {
+  const a1 = remoteJSON(".ledger/agents/m1-alpha.json");
+  eq(a1.id, "m1", "m1 agent file on remote");
+  eq(a1.epoch, 0, "seeded epoch");
+  eq(a1.resume, null, "seeded resume");
+  ok(remoteHas(".ledger/agents/m2-beta.json"), "m2 agent file on remote");
+  // bootstrap-agents.mjs in a scratch repo dir with one milestone doc
+  const bs = path.join(tmp, "bsroot");
+  fs.mkdirSync(path.join(bs, "milestones"), { recursive: true });
+  fs.mkdirSync(path.join(bs, ".ledger"), { recursive: true });
+  fs.writeFileSync(path.join(bs, "milestones", "m9.md"),
+    "---\nid: m9\nslug: gamma\ndepends_on: []\nowns: []\ndone_when: tests green\n---\n\n## Scope\n\nGamma milestone.\n");
+  const r = run("bootstrap-agents.mjs", [path.join(bs, "milestones")], { cwd: bs });
+  eq(r.code, 0, "bootstrap exits 0: " + r.err);
+  const g = readJSON(path.join(bs, ".ledger", "agents", "m9-gamma.json"));
+  eq(g.epoch, 0, "bootstrap seeds epoch");
+  eq(g.resume, null, "bootstrap seeds resume");
+});
+
+// S2 — ledger-run honesty (ok) + beat start/close lines
+await check("S2 ledger-run ok: exit 0, mirror updated, beat opened+closed", () => {
+  const r = run("safe-run.mjs", ["S2 ok step", "--", NODE, "-e", "process.exit(0)"], { cwd: m1, agent: "m1" });
+  eq(r.code, 0, "wrapper exit");
+  const b = readJSON(path.join(m1, ".agent-beacon.local.json"));
+  eq(b.step, "S2 ok step", "mirror step");
+  eq(b.last_exit_code, 0, "mirror exit");
+  eq(b.progress_counter, 1, "progress bumped");
+  const lines = fs.readFileSync(path.join(beats, "m1.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  ok(lines.length >= 2, "start + close beats");
+  eq(lines[lines.length - 2].last_exit_code, null, "start beat has exit null");
+  eq(lines[lines.length - 1].last_exit_code, 0, "close beat has real exit");
+  eq(lines[lines.length - 1].id, "m1", "beat id from AGENT_ID");
+  ok(lines[lines.length - 1].last_cmd.includes("process.exit(0)"), "beat carries the command");
+});
+
+// S3 — ledger-run honesty (fail): the wrapper, not the model, stamps the exit
+await check("S3 ledger-run failure: exit 3 stamped in mirror + beat", () => {
+  const r = run("safe-run.mjs", ["S3 fail step", "--", NODE, "-e", "process.exit(3)"], { cwd: m1, agent: "m1" });
+  eq(r.code, 3, "wrapper propagates exit");
+  eq(readJSON(path.join(m1, ".agent-beacon.local.json")).last_exit_code, 3, "mirror exit");
+  const lines = fs.readFileSync(path.join(beats, "m1.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  eq(lines[lines.length - 1].last_exit_code, 3, "close beat exit 3");
+});
+
+// S4 — ledger-run timeout: wall-clock cap → 124
+await check("S4 ledger-run timeout: exit 124 within the cap", () => {
+  const r = run("safe-run.mjs", ["S4 hang step", "--", NODE, "-e", "setTimeout(()=>{},10000)"],
+    { cwd: m1, agent: "m1", env: { BEACON_CMD_TIMEOUT: "1" } });
+  eq(r.code, 124, "timeout exit");
+  eq(readJSON(path.join(m1, ".agent-beacon.local.json")).last_exit_code, 124, "mirror 124");
+  const lines = fs.readFileSync(path.join(beats, "m1.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  eq(lines[lines.length - 1].last_exit_code, 124, "close beat 124");
+});
+
+// S5 — beacon fold: mirror + resume mirror in ONE commit; G10 strip of embedded last_heartbeat
+await check("S5 beacon fold: beacon + resume folded, G10 strip, single commit", () => {
+  const hb = nowISO();
+  writeJSON(path.join(m1, ".agent-beacon.local.json"), {
+    phase: "implement", step: "S5 fold", last_tool: "Bash", last_cmd: "node -e 1", last_exit_code: 0,
+    last_step_started: nowISO(), expected_done_by: null, quiet_until: null, progress_counter: 3,
+    subagents: null, last_heartbeat: hb,
+  });
+  writeJSON(path.join(m1, ".agent-resume.local.json"), {
+    updated: nowISO(), pr: { number: 7, url: "https://example.invalid/pr/7", state: "open" },
+    milestone_eta: isoAgo(-7200), next_step: "wire the parser", locks_held: [], assumptions: [],
+  });
+  const before = commitCount();
+  const r = lw(["--beacon"], { cwd: m1, agent: "m1" });
+  eq(r.code, 0, "fold exits 0: " + r.err);
+  eq(commitCount(), before + 1, "exactly one commit");
+  const ag = remoteJSON(".ledger/agents/m1-alpha.json");
+  eq(ag.beacon.step, "S5 fold", "beacon folded");
+  eq(ag.last_heartbeat, hb, "heartbeat lifted to top level");
+  ok(!("last_heartbeat" in ag.beacon), "G10: no embedded last_heartbeat");
+  eq(ag.resume.pr.number, 7, "resume mirror folded same commit");
+  eq(ag.resume.next_step, "wire the parser", "resume next_step");
+  ok(/ledger\(m1\): beacon update/.test(git(["log", "-1", "--format=%s", "main"], remoteGit).out), "commit message");
+});
+
+// S6 — I2 epoch CAS claim bumps + sets booting
+await check("S6 --claim CAS: epoch 0 -> 1, status booting, CLAIMED printed", () => {
+  const r = lw(["--claim", "m1", "--epoch", "0"], { cwd: m1, agent: "m1" });
+  eq(r.code, 0, "claim exits 0: " + r.err);
+  ok(r.out.includes("CLAIMED epoch=1"), "CLAIMED printed: " + r.out);
+  const ag = remoteJSON(".ledger/agents/m1-alpha.json");
+  eq(ag.epoch, 1, "epoch bumped");
+  eq(ag.status, "booting", "status booting");
+  eq(ag.beacon.phase, "booting", "phase booting");
+});
+
+// S7 — a second claim with the old epoch is refused (the double-claim race)
+await check("S7 second --claim with stale epoch: EPOCH-MOVED exit 4, no commit", () => {
+  const before = commitCount();
+  const r = lw(["--claim", "m1", "--epoch", "0"], { cwd: m1, agent: "m1" });
+  eq(r.code, 4, "exit 4");
+  ok(r.err.includes("EPOCH-MOVED"), "EPOCH-MOVED named: " + r.err);
+  eq(commitCount(), before, "nothing committed");
+  eq(remoteJSON(".ledger/agents/m1-alpha.json").epoch, 1, "epoch unchanged");
+});
+
+// S8 — a stale-epoch fold is refused WITHOUT committing (zombie session guard)
+await check("S8 stale-epoch fold refused (EPOCH-MISMATCH exit 4); current epoch folds fine", () => {
+  const before = commitCount();
+  const r = lw(["--beacon", "--epoch", "0"], { cwd: m1, agent: "m1" });
+  eq(r.code, 4, "exit 4");
+  ok(r.err.includes("EPOCH-MISMATCH"), "EPOCH-MISMATCH named: " + r.err);
+  eq(commitCount(), before, "nothing committed");
+  const r2 = lw(["--beacon", "--epoch", "1"], { cwd: m1, agent: "m1" });
+  eq(r2.code, 0, "fresh-epoch fold ok: " + r2.err);
+});
+
+// S9 — send: thread file + sender's open_threads in EXACTLY one commit
+let threadId = null;
+await check("S9 --send: one commit creates thread + updates open_threads", () => {
+  const before = commitCount();
+  const r = lw(["--send", "m2", "--topic", "event-shape", "--message", "what shape do you emit for events?"],
+    { cwd: m1, agent: "m1" });
+  eq(r.code, 0, "send exits 0: " + r.err);
+  const m = r.out.match(/SENT (\S+)/);
+  ok(m, "SENT <id> printed: " + r.out);
+  threadId = m[1];
+  eq(commitCount(), before + 1, "exactly one commit");
+  const text = remoteShow(`.ledger/threads/${threadId}.md`);
+  ok(/^opened_by: m1$/m.test(text), "opened_by m1");
+  ok(/^addressed_to: m2$/m.test(text), "addressed_to m2");
+  ok(/^status: open$/m.test(text), "status open");
+  ok(text.includes("what shape do you emit"), "body present");
+  ok(remoteJSON(".ledger/agents/m1-alpha.json").open_threads.includes(threadId), "open_threads tracks it (same commit)");
+});
+
+// S10 — inbox lists the thread; the next fold prints the INBOX summary (read cadence hook)
+await check("S10 --inbox lists the thread; fold prints INBOX summary", () => {
+  const r = lw(["--inbox"], { cwd: m2, agent: "m2" });
+  eq(r.code, 0, "inbox exits 0: " + r.err);
+  ok(r.out.includes(threadId), "thread listed: " + r.out);
+  ok(r.out.includes("INBOX: 1 open addressed to you"), "summary line: " + r.out);
+  writeJSON(path.join(m2, ".agent-beacon.local.json"), { phase: "implement", step: "S10 fold", progress_counter: 1, last_heartbeat: nowISO() });
+  const f = lw(["--beacon"], { cwd: m2, agent: "m2" });
+  eq(f.code, 0, "m2 fold ok: " + f.err);
+  ok(f.out.includes("INBOX: 1 open addressed to you"), "INBOX summary after fold: " + f.out);
+});
+
+// S11 — reply appends (original body verbatim) + --resolve flips status
+await check("S11 --reply --resolve: append-only, status resolved, updated bumped", () => {
+  const r = lw(["--reply", threadId, "--message", "events carry {ts, id, payload}", "--resolve"], { cwd: m2, agent: "m2" });
+  eq(r.code, 0, "reply exits 0: " + r.err);
+  const text = remoteShow(`.ledger/threads/${threadId}.md`);
+  ok(text.includes("what shape do you emit"), "original body preserved verbatim");
+  ok(/^## m2 @ /m.test(text), "m2 section appended");
+  ok(/^status: resolved$/m.test(text), "resolved");
+});
+
+// S12 — permission set: a stranger is refused (tree unchanged); traktor allowance passes;
+//        `user` is a sender (no agent file touched) and never an addressee
+await check("S12 permission set + user lane (sender yes, addressee no, traktor allowance)", () => {
+  const s = lw(["--send", "m1", "--topic", "perm-check", "--message", "ping"], { cwd: m2, agent: "m2" });
+  eq(s.code, 0, "m2 opens thread: " + s.err);
+  const tid2 = s.out.match(/SENT (\S+)/)[1];
+  const treeBefore = remoteTreeHash();
+  const r9 = lw(["--reply", tid2, "--message", "intruding"], { cwd: m1, agent: "m9" });
+  ok(r9.code !== 0, "stranger refused");
+  ok(r9.err.includes("neither opener nor addressee"), "permission message: " + r9.err);
+  eq(remoteTreeHash(), treeBefore, "remote tree unchanged after refusal");
+  const rt = lw(["--reply", tid2, "--message", "deadlock-break note"], { cwd: trk, agent: "traktor" });
+  eq(rt.code, 0, "traktor allowance: " + rt.err);
+  ok(/^## traktor @ /m.test(remoteShow(`.ledger/threads/${tid2}.md`)), "traktor section appended");
+  const us = lw(["--send", "m1", "--topic", "user-direct", "--message", "please prioritize the parser"], { cwd: trk, agent: "user" });
+  eq(us.code, 0, "user sends directly: " + us.err);
+  ok(!remoteHas(".ledger/agents/user.json") && !remoteHas(".ledger/agents/user-user.json"), "no agent file invented for user");
+  const ua = lw(["--send", "user", "--topic", "status-ping", "--message", "hi"], { cwd: m1, agent: "m1" });
+  ok(ua.code !== 0, "user as addressee refused");
+  ok(ua.err.includes("sender, not an addressee"), "explains the user lane: " + ua.err);
+});
+
+// S13 — --block bundle lands in the SAME commit; the opener's --resolve clears it
+await check("S13 --block bundle same-commit; opener --resolve clears it", () => {
+  const before = commitCount();
+  const r = lw(["--send", "m2", "--topic", "block-test", "--message", "need your schema before I can continue", "--block"],
+    { cwd: m1, agent: "m1" });
+  eq(r.code, 0, "blocking send: " + r.err);
+  const tid = r.out.match(/SENT (\S+)/)[1];
+  eq(commitCount(), before + 1, "one commit for thread + block bundle");
+  const ag = remoteJSON(".ledger/agents/m1-alpha.json");
+  eq(ag.status, "waiting_for_agent", "status");
+  eq(ag.blocked_on.ref, tid, "blocked_on ref");
+  ok(ag.blocked_since != null, "blocked_since set");
+  const rr = lw(["--reply", tid, "--message", "got it elsewhere, never mind", "--resolve"], { cwd: m1, agent: "m1" });
+  eq(rr.code, 0, "opener resolve: " + rr.err);
+  const ag2 = remoteJSON(".ledger/agents/m1-alpha.json");
+  eq(ag2.blocked_on, null, "blocked_on cleared");
+  eq(ag2.blocked_since, null, "blocked_since cleared");
+  eq(ag2.status, "working", "status back to working");
+  ok(!ag2.open_threads.includes(tid), "open_threads cleared");
+});
+
+// S14 — acquire: fence 1, expires = acquired + TTL, holder fields filled; --check-lock positive
+await check("S14 acquire: fence 1, expires=acquired+TTL, holder fields, HELD-BY-YOU", () => {
+  const r = lw(["--acquire-lock", "migration", "--reason", "schema change", "--ttl", "30"], { cwd: m1, agent: "m1" });
+  eq(r.code, 0, "acquire: " + r.err);
+  ok(r.out.includes("ACQUIRED fence=1"), "fence printed: " + r.out);
+  const lock = remoteJSON(".ledger/locks/migration.lock.json");
+  eq(lock.holder, "m1", "holder");
+  eq(lock.state, "held", "state");
+  eq(lock.fence, 1, "fence");
+  eq(Date.parse(lock.expires) - Date.parse(lock.acquired), 30 * 60000, "G1: expires = acquired + 30m");
+  ok(lock.holder_branch != null, "G2: holder_branch filled");
+  ok(lock.holder_last_commit != null, "G2: holder_last_commit filled");
+  ok(!("taken_over_reason" in lock), "G5: no legacy field name");
+  const c = lw(["--check-lock", "migration", "--fence", "1"], { cwd: m1, agent: "m1" });
+  eq(c.code, 0, "check-lock exit 0: " + c.err);
+  ok(c.out.includes("HELD-BY-YOU fence=1"), "HELD-BY-YOU: " + c.out);
+});
+
+// S15 — acquire conflict refused, with the ready-made negotiation one-liner
+await check("S15 conflict refused + negotiation one-liner printed", () => {
+  const before = remoteTreeHash();
+  const r = lw(["--acquire-lock", "migration", "--reason", "me too"], { cwd: m2, agent: "m2" });
+  ok(r.code !== 0, "conflict refused");
+  ok(r.err.includes("already held by m1"), "names the holder: " + r.err);
+  ok(r.err.includes("--send m1 --topic lock-eta"), "negotiation one-liner: " + r.err);
+  eq(remoteTreeHash(), before, "remote unchanged");
+});
+
+// S16 — --block is structurally refused while the sender holds any lock
+await check("S16 --block refused while holding a lock", () => {
+  const before = remoteTreeHash();
+  const r = lw(["--send", "m2", "--topic", "eta-question", "--message", "when?", "--block"], { cwd: m1, agent: "m1" });
+  ok(r.code !== 0, "refused");
+  ok(r.err.includes("migration"), "names the held lock: " + r.err);
+  ok(r.err.includes("never block"), "states the rule: " + r.err);
+  eq(remoteTreeHash(), before, "remote unchanged");
+});
+
+// S17 — release writes a tombstone PRESERVING the fence
+await check("S17 release tombstone preserves fence", () => {
+  const r = lw(["--release-lock", "migration"], { cwd: m1, agent: "m1" });
+  eq(r.code, 0, "release: " + r.err);
+  const lock = remoteJSON(".ledger/locks/migration.lock.json");
+  eq(lock.state, "released", "tombstone state");
+  eq(lock.holder, null, "holder cleared");
+  eq(lock.fence, 1, "fence preserved");
+});
+
+// S18 — re-acquire bumps the fence (monotonic across the resource's life)
+await check("S18 re-acquire bumps fence to 2", () => {
+  const r = lw(["--acquire-lock", "migration", "--reason", "my turn"], { cwd: m2, agent: "m2" });
+  eq(r.code, 0, "acquire: " + r.err);
+  ok(r.out.includes("ACQUIRED fence=2"), "fence 2: " + r.out);
+  eq(remoteJSON(".ledger/locks/migration.lock.json").holder, "m2", "holder m2");
+});
+
+// S19 — G6: a fold refreshes the holder fields of the holder's own held locks, same commit
+await check("S19 G6: fold refreshes held-lock heartbeat in the same commit", async () => {
+  const before = remoteJSON(".ledger/locks/migration.lock.json").holder_last_heartbeat;
+  await sleep(1100);                       // ISO timestamps are second-resolution
+  writeJSON(path.join(m2, ".agent-beacon.local.json"), { phase: "apply-migration", step: "running DDL", progress_counter: 2, last_heartbeat: nowISO() });
+  const r = lw(["--beacon"], { cwd: m2, agent: "m2" });
+  eq(r.code, 0, "fold: " + r.err);
+  const lock = remoteJSON(".ledger/locks/migration.lock.json");
+  ok(lock.holder_last_heartbeat !== before, "holder_last_heartbeat refreshed");
+  eq(lock.holder_beacon.step, "running DDL", "holder_beacon snapshot");
+  ok(lastCommitFiles().some((f) => f.endsWith("locks/migration.lock.json")), "lock staged in the fold commit");
+  ok(lastCommitFiles().some((f) => f.endsWith("agents/m2-beta.json")), "agent file in the same commit");
+});
+
+// S20 — suspect: claimant marks it; idempotent second call preserves the FIRST suspect_since
+await check("S20 --suspect-lock sets state+since; idempotent (no new commit)", () => {
+  const r = lw(["--suspect-lock", "migration"], { cwd: trk, agent: "traktor" });
+  eq(r.code, 0, "suspect: " + r.err);
+  const lock = remoteJSON(".ledger/locks/migration.lock.json");
+  eq(lock.state, "suspect", "state");
+  ok(lock.suspect_since != null, "suspect_since set");
+  eq(lock.suspect_by, "traktor", "suspect_by");
+  const before = commitCount();
+  const r2 = lw(["--suspect-lock", "migration"], { cwd: trk, agent: "traktor" });
+  eq(r2.code, 0, "idempotent call exits 0: " + r2.err);
+  ok(r2.out.includes("already suspect since " + lock.suspect_since), "first suspect_since preserved: " + r2.out);
+  eq(commitCount(), before, "no new commit");
+});
+
+// S21 — reclaim guards: grace gate + wrong-dead-holder race check
+await check("S21 reclaim guards: grace not elapsed; wrong dead holder refused", () => {
+  const r = lw(["--reclaim-lock", "migration", "--dead-holder", "m2"], { cwd: trk, agent: "traktor" });
+  ok(r.code !== 0, "grace gate refuses immediate reclaim");
+  ok(r.err.includes("grace not elapsed"), "grace named: " + r.err);
+  const r2 = lw(["--reclaim-lock", "migration", "--dead-holder", "m1", "--grace", "0"], { cwd: trk, agent: "traktor" });
+  ok(r2.code !== 0, "wrong holder refused");
+  ok(r2.err.includes("holder is m2"), "race guard message: " + r2.err);
+  const lock = remoteJSON(".ledger/locks/migration.lock.json");
+  eq(lock.state, "suspect", "lock untouched");
+  eq(lock.fence, 2, "fence untouched");
+});
+
+// S22 — false-alarm restore: grace elapsed but the holder heartbeat is FRESH → state back to held
+await check("S22 false-alarm restore on fresh holder heartbeat", () => {
+  hub2Edit("fixture: age the suspicion, fresh heartbeat", (wt) => {
+    const p = path.join(wt, ".ledger", "locks", "migration.lock.json");
+    const l = readJSON(p);
+    l.suspect_since = isoAgo(600);
+    l.holder_last_heartbeat = nowISO();      // m2 is actually alive
+    writeJSON(p, l);
+    return [".ledger/locks/migration.lock.json"];
+  });
+  const r = lw(["--reclaim-lock", "migration", "--dead-holder", "m2"], { cwd: trk, agent: "traktor" });
+  ok(r.code !== 0, "takeover aborted");
+  ok(r.err.includes("false alarm"), "false alarm named: " + r.err);
+  const lock = remoteJSON(".ledger/locks/migration.lock.json");
+  eq(lock.state, "held", "restored to held (own commit)");
+  eq(lock.suspect_since, null, "suspicion cleared");
+  eq(lock.holder, "m2", "holder intact");
+  eq(lock.fence, 2, "fence untouched");
+});
+
+// S23 — reclaim succeeds after suspect+grace with a dead heartbeat; revived holder loses
+await check("S23 reclaim fence 3 + audit; revived holder: --check-lock LOST exit 3, release refused", () => {
+  hub2Edit("fixture: suspect again, holder heartbeat dead", (wt) => {
+    const p = path.join(wt, ".ledger", "locks", "migration.lock.json");
+    const l = readJSON(p);
+    l.state = "suspect";
+    l.suspect_since = isoAgo(600);
+    l.suspect_by = "traktor";
+    l.holder_last_heartbeat = isoAgo(3600);
+    writeJSON(p, l);
+    return [".ledger/locks/migration.lock.json"];
+  });
+  const r = lw(["--reclaim-lock", "migration", "--dead-holder", "m2", "--reason", "machine dead"], { cwd: trk, agent: "traktor" });
+  eq(r.code, 0, "reclaim: " + r.err);
+  ok(r.out.includes("RECLAIMED fence=3"), "fence printed: " + r.out);
+  const lock = remoteJSON(".ledger/locks/migration.lock.json");
+  eq(lock.state, "released", "tombstone");
+  eq(lock.fence, 3, "fence bumped exactly +1");
+  eq(lock.taken_over_from, "m2", "audit: from");
+  eq(lock.taken_over_by, "traktor", "audit: by");
+  eq(lock.takeover_reason, "machine dead", "audit: takeover_reason (G5 name)");
+  ok(lock.takeover_at != null, "audit: at");
+  // the revived stale holder (recorded fence 2) must discover the loss BEFORE any DDL/release
+  const c = lw(["--check-lock", "migration", "--fence", "2"], { cwd: m2, agent: "m2" });
+  eq(c.code, 3, "LOST exit 3");
+  ok(c.out.includes("LOST"), "LOST printed: " + c.out);
+  const rel = lw(["--release-lock", "migration"], { cwd: m2, agent: "m2" });
+  ok(rel.code !== 0, "release refused for non-holder");
+});
+
+// S24 — fence history is non-decreasing across the whole life of the lock
+await check("S24 fence history non-decreasing (1,2,3 across acquire/reacquire/reclaim)", () => {
+  const log = git(["log", "-p", "--reverse", "main", "--", ".ledger/locks/migration.lock.json"], remoteGit).out;
+  const fences = [...log.matchAll(/^\+\s*"fence": (\d+)/gm)].map((m) => Number(m[1]));
+  ok(fences.length >= 3, `enough fence writes (got ${fences.length})`);
+  for (let i = 1; i < fences.length; i++) ok(fences[i] >= fences[i - 1], `non-decreasing at ${i}: ${fences.join(",")}`);
+  eq(fences[fences.length - 1], 3, "ends at 3");
+});
+
+// S25 — run.json: fold, single-writer label guard, I1 CAS takeover
+await check("S25 --run fold + label guard + I1 CAS takeover", () => {
+  const mirror = {
+    schema_version: 1, run_id: "2026-06-12-selftest", title: "selftest run", created: nowISO(), updated: nowISO(),
+    status: "running", launch_mode: "manual", remote: "origin", base_branch: "main",
+    worktrees_root: "../selftest-worktrees", handoff: "docs/handoffs/selftest.md", plan_source: null,
+    waves: { current: 1, total: 1, members: { 1: ["m1", "m2"] }, launched: {} },
+    traktor: { session_label: "alpha", last_monitor_pass: nowISO(), takeover_at: null, predecessor: null },
+  };
+  writeJSON(path.join(trk, ".traktor-run.local.json"), mirror);
+  const notTraktor = lw(["--run"], { cwd: trk, agent: "m1" });
+  ok(notTraktor.code !== 0, "--run requires AGENT_ID=traktor");
+  const r = lw(["--run"], { cwd: trk, agent: "traktor" });
+  eq(r.code, 0, "fold: " + r.err);
+  eq(remoteJSON(".ledger/run.json").traktor.session_label, "alpha", "run.json created");
+  // a different session without takeover → die
+  mirror.traktor = { session_label: "beta", last_monitor_pass: nowISO(), takeover_at: null, predecessor: null };
+  writeJSON(path.join(trk, ".traktor-run.local.json"), mirror);
+  const guard = lw(["--run"], { cwd: trk, agent: "traktor" });
+  ok(guard.code !== 0, "label mismatch refused");
+  ok(guard.err.includes("alpha"), "names the owner: " + guard.err);
+  // wrong predecessor → CAS dies
+  const wrongPred = lw(["--run", "--takeover", "--predecessor", "gamma"], { cwd: trk, agent: "traktor" });
+  ok(wrongPred.code !== 0, "wrong predecessor refused");
+  ok(wrongPred.err.includes("CAS failed"), "CAS named: " + wrongPred.err);
+  // right predecessor but alpha is FRESH → deadness gate refuses
+  const fresh = lw(["--run", "--takeover", "--predecessor", "alpha"], { cwd: trk, agent: "traktor" });
+  ok(fresh.code !== 0, "fresh predecessor refused");
+  ok(fresh.err.includes("T_traktor_dead"), "deadness gate named: " + fresh.err);
+  // dead predecessor (threshold 0 for determinism) → takeover lands, stamped
+  const take = lw(["--run", "--takeover", "--predecessor", "alpha"], { cwd: trk, agent: "traktor", env: { LEDGER_TRAKTOR_DEAD_MIN: "0" } });
+  eq(take.code, 0, "takeover: " + take.err);
+  const rj = remoteJSON(".ledger/run.json");
+  eq(rj.traktor.session_label, "beta", "new session label");
+  eq(rj.traktor.predecessor, "alpha", "predecessor stamped");
+  ok(rj.traktor.takeover_at != null, "takeover_at stamped");
+});
+
+// S26 — the cross-machine race, forced deterministically with a one-shot pre-push hook on hub:
+// hub2 advances the remote AFTER the helper's in-lock reset → non-fast-forward → the helper must
+// reset and RE-RUN the mutation + validation. Benign advances land both writes; a stale
+// takeover/reclaim must NOT land.
+await check("S26 cross-machine race: re-run lands benign; stale takeover + revived-holder reclaim do NOT land", () => {
+  // (a) benign: a checklist line lands mid-fold → both the line and the fold reach the remote
+  armPushRace(
+    `fs.appendFileSync(path.join(HUB2, ".ledger", "checklist.md"), "race line S26a\\n");`,
+    [".ledger/checklist.md"]);
+  writeJSON(path.join(m1, ".agent-beacon.local.json"), { phase: "implement", step: "S26a fold", progress_counter: 9, last_heartbeat: nowISO() });
+  const r = lw(["--beacon", "--epoch", "1"], { cwd: m1, agent: "m1" });
+  disarmPushRace();
+  eq(r.code, 0, "fold survives the race: " + r.err);
+  ok(r.err.includes("push rejected"), "race actually happened (re-run path taken): " + r.err);
+  ok(remoteShow(".ledger/checklist.md").includes("race line S26a"), "other machine's write survived");
+  eq(remoteJSON(".ledger/agents/m1-alpha.json").beacon.step, "S26a fold", "fold landed after re-run");
+
+  // (b) stale takeover: another successor wins mid-write → the re-run CAS must refuse
+  const mirror = readJSON(path.join(trk, ".traktor-run.local.json"));
+  mirror.traktor = { session_label: "gamma", last_monitor_pass: nowISO(), takeover_at: null, predecessor: null };
+  writeJSON(path.join(trk, ".traktor-run.local.json"), mirror);
+  armPushRace(`
+const p = path.join(HUB2, ".ledger", "run.json");
+const r = JSON.parse(fs.readFileSync(p, "utf8"));
+r.traktor.session_label = "delta";
+r.traktor.last_monitor_pass = new Date().toISOString();
+fs.writeFileSync(p, JSON.stringify(r, null, 2));`,
+    [".ledger/run.json"]);
+  const t = lw(["--run", "--takeover", "--predecessor", "beta"], { cwd: trk, agent: "traktor", env: { LEDGER_TRAKTOR_DEAD_MIN: "0" } });
+  disarmPushRace();
+  ok(t.code !== 0, "stale takeover refused on re-run");
+  ok(t.err.includes("CAS failed"), "CAS failure named: " + t.err);
+  const rj = remoteJSON(".ledger/run.json");
+  eq(rj.traktor.session_label, "delta", "the racing successor's write stands");
+  ok(!JSON.stringify(rj).includes("gamma"), "nothing of the stale takeover landed");
+
+  // (c) stale reclaim: the holder revives mid-write → the re-run state check must refuse
+  hub2Edit("fixture: m2 holds again, suspect + grace elapsed, heartbeat dead", (wt) => {
+    const p = path.join(wt, ".ledger", "locks", "migration.lock.json");
+    const l = readJSON(p);
+    Object.assign(l, { holder: "m2", state: "suspect", suspect_since: isoAgo(600), suspect_by: "traktor", holder_last_heartbeat: isoAgo(3600) });
+    writeJSON(p, l);
+    return [".ledger/locks/migration.lock.json"];
+  });
+  armPushRace(`
+const p = path.join(HUB2, ".ledger", "locks", "migration.lock.json");
+const l = JSON.parse(fs.readFileSync(p, "utf8"));
+l.state = "held"; l.suspect_since = null; l.suspect_by = null;
+l.holder_last_heartbeat = new Date().toISOString();
+fs.writeFileSync(p, JSON.stringify(l, null, 2));`,
+    [".ledger/locks/migration.lock.json"]);
+  const rec = lw(["--reclaim-lock", "migration", "--dead-holder", "m2"], { cwd: trk, agent: "traktor" });
+  disarmPushRace();
+  ok(rec.code !== 0, "stale reclaim refused on re-run");
+  const lock = remoteJSON(".ledger/locks/migration.lock.json");
+  eq(lock.state, "held", "revived holder keeps the lock");
+  eq(lock.holder, "m2", "holder intact");
+  eq(lock.fence, 3, "no fence bump from the stale reclaim");
+});
+
+// S27 — same-machine serialization (two simultaneous folds through one hub) + stale write-lock break
+await check("S27 concurrent folds both land (write-lock serializes); stale write-lock broken", async () => {
+  writeJSON(path.join(m1, ".agent-beacon.local.json"), { phase: "implement", step: "S27 m1", progress_counter: 10, last_heartbeat: nowISO() });
+  writeJSON(path.join(m2, ".agent-beacon.local.json"), { phase: "implement", step: "S27 m2", progress_counter: 3, last_heartbeat: nowISO() });
+  const spawnFold = (cwd, agent, extra) => new Promise((resolve) => {
+    const c = spawn(NODE, [path.join(BIN, "ledger-write.mjs"), "--beacon", ...extra], {
+      cwd, stdio: ["ignore", "pipe", "pipe"],
+      env: { ...process.env, AGENT_ID: agent, LEDGER_REMOTE: "origin", LEDGER_BASE: "main", LEDGER_WORKTREE: hub, LOCK_TIMEOUT: "30", LEDGER_BEATS_DIR: beats },
+    });
+    let err = "";
+    c.stderr.on("data", (d) => (err += d));
+    c.on("close", (code) => resolve({ code, err }));
+  });
+  const [a, b] = await Promise.all([spawnFold(m1, "m1", ["--epoch", "1"]), spawnFold(m2, "m2", [])]);
+  eq(a.code, 0, "m1 fold: " + a.err);
+  eq(b.code, 0, "m2 fold: " + b.err);
+  eq(remoteJSON(".ledger/agents/m1-alpha.json").beacon.step, "S27 m1", "m1 update on remote");
+  eq(remoteJSON(".ledger/agents/m2-beta.json").beacon.step, "S27 m2", "m2 update on remote (no lost write)");
+  // stale write-lock: an orphaned .write-lock older than 2 min must be broken, not waited out
+  const stale = path.join(hub, ".ledger", ".write-lock");
+  fs.mkdirSync(stale, { recursive: true });
+  fs.writeFileSync(path.join(stale, "owner"), "dead 2026-01-01T00:00:00Z\n");
+  const old = new Date(Date.now() - 180000);
+  fs.utimesSync(stale, old, old);
+  const r = lw(["--beacon", "--epoch", "1"], { cwd: m1, agent: "m1" });
+  eq(r.code, 0, "write proceeds through a stale lock: " + r.err);
+});
+
+// S28 — migrate-legacy: git mv preserves fences; idempotent; both-dirs refuses
+await check("S28 migrate-legacy: fence preserved, idempotent, both-dirs die", () => {
+  const remote2 = path.join(tmp, "remote2.git");
+  mustGit(["init", "-q", "--bare", remote2], tmp);
+  mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], remote2);
+  const seedb = path.join(tmp, "seedb");
+  mustGit(["clone", "-q", remote2, seedb], tmp);
+  configRepo(seedb);
+  mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], seedb);
+  fs.mkdirSync(path.join(seedb, ".agents-hub", "locks"), { recursive: true });
+  fs.mkdirSync(path.join(seedb, ".agents-hub", "threads"), { recursive: true });
+  writeJSON(path.join(seedb, ".agents-hub", "locks", "migration.lock.json"),
+    { holder: null, state: "released", fence: 5, acquired: isoAgo(9000), expires: null });
+  fs.writeFileSync(path.join(seedb, ".agents-hub", "threads", "old-thread.md"),
+    "---\nid: old-thread\nstatus: resolved\n---\n\nsee .agents-hub/checklist.md for the list\n");
+  fs.writeFileSync(path.join(seedb, ".agents-hub", "checklist.md"), "# Roadmap\n");
+  mustGit(["add", ".agents-hub"], seedb);
+  mustGit(["commit", "-q", "-m", "legacy seed"], seedb);
+  mustGit(["push", "-q", "origin", "main"], seedb);
+  const hubm = path.join(tmp, "hubm");
+  mustGit(["clone", "-q", remote2, hubm], tmp);
+  configRepo(hubm);
+  const envm = { LEDGER_WORKTREE: hubm };
+  const r = lw(["--migrate-legacy"], { cwd: hubm, agent: "traktor", env: envm });
+  eq(r.code, 0, "migrate: " + r.err);
+  eq(remoteJSON(".ledger/locks/migration.lock.json", remote2).fence, 5, "fence survived the git mv");
+  ok(!remoteHas(".agents-hub/checklist.md", remote2), "no .agents-hub left");
+  ok(remoteShow(".ledger/threads/old-thread.md", remote2).includes(".ledger/checklist.md"), "literal sweep applied");
+  const r2 = lw(["--migrate-legacy"], { cwd: hubm, agent: "traktor", env: envm });
+  eq(r2.code, 0, "second run idempotent: " + r2.err);
+  ok(r2.out.includes("already migrated"), "says so: " + r2.out);
+  // both dirs present on fresh state → refuse to guess
+  fs.mkdirSync(path.join(hubm, ".agents-hub"), { recursive: true });
+  fs.writeFileSync(path.join(hubm, ".agents-hub", "zombie.md"), "left behind\n");
+  mustGit(["add", ".agents-hub/zombie.md"], hubm);
+  mustGit(["commit", "-q", "-m", "fixture: zombie legacy dir"], hubm);
+  mustGit(["push", "-q", "origin", "HEAD:main"], hubm);
+  const r3 = lw(["--migrate-legacy"], { cwd: hubm, agent: "traktor", env: envm });
+  ok(r3.code !== 0, "both-dirs refused");
+  ok(r3.err.includes("half-migrated"), "half-migrated named: " + r3.err);
+});
+
+// S59 — migrate-ledger (.ledger -> .safe): same mechanism as S28, the new direction. git mv preserves
+// the lock fence + sweeps literal .ledger/ -> .safe/ refs; idempotent; both-dirs refuses. This is the
+// proof the user's safe rename does not lose work — history + fences travel with the rename.
+await check("S59 migrate-ledger: .ledger -> .safe, fence preserved, idempotent, both-dirs die", () => {
+  const remote3 = path.join(tmp, "remote3.git");
+  mustGit(["init", "-q", "--bare", remote3], tmp);
+  mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], remote3);
+  const seed = path.join(tmp, "seed-mlsafe");
+  mustGit(["clone", "-q", remote3, seed], tmp);
+  configRepo(seed);
+  mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], seed);
+  fs.mkdirSync(path.join(seed, ".ledger", "locks"), { recursive: true });
+  fs.mkdirSync(path.join(seed, ".ledger", "threads"), { recursive: true });
+  writeJSON(path.join(seed, ".ledger", "locks", "migration.lock.json"),
+    { holder: null, state: "released", fence: 7, acquired: isoAgo(9000), expires: null });
+  fs.writeFileSync(path.join(seed, ".ledger", "threads", "t.md"),
+    "---\nid: t\nstatus: resolved\n---\n\nsee .ledger/checklist.md for the list\n");
+  fs.writeFileSync(path.join(seed, ".ledger", "checklist.md"), "# Roadmap\n");
+  mustGit(["add", ".ledger"], seed);
+  mustGit(["commit", "-q", "-m", "ledger seed"], seed);
+  mustGit(["push", "-q", "origin", "main"], seed);
+  const wt = path.join(tmp, "mlsafe-wt");
+  mustGit(["clone", "-q", remote3, wt], tmp);
+  configRepo(wt);
+  const env = { LEDGER_WORKTREE: wt };
+  const r = lw(["--migrate-ledger"], { cwd: wt, agent: "traktor", env });
+  eq(r.code, 0, "migrate-ledger: " + r.err);
+  eq(remoteJSON(".safe/locks/migration.lock.json", remote3).fence, 7, "fence survived .ledger->.safe mv");
+  ok(!remoteHas(".ledger/checklist.md", remote3), "no .ledger left");
+  ok(remoteShow(".safe/threads/t.md", remote3).includes(".safe/checklist.md"), "literal .ledger->.safe sweep applied");
+  const r2 = lw(["--migrate-ledger"], { cwd: wt, agent: "traktor", env });
+  eq(r2.code, 0, "second run idempotent: " + r2.err);
+  ok(r2.out.includes("already migrated"), "says so: " + r2.out);
+  // both .safe and .ledger present on fresh state → refuse to guess
+  fs.mkdirSync(path.join(wt, ".ledger"), { recursive: true });
+  fs.writeFileSync(path.join(wt, ".ledger", "zombie.md"), "left behind\n");
+  mustGit(["add", ".ledger/zombie.md"], wt);
+  mustGit(["commit", "-q", "-m", "fixture: zombie .ledger dir"], wt);
+  mustGit(["push", "-q", "origin", "HEAD:main"], wt);
+  const r3 = lw(["--migrate-ledger"], { cwd: wt, agent: "traktor", env });
+  ok(r3.code !== 0, "both-dirs refused");
+  ok(r3.err.includes("half-migrated"), "half-migrated named: " + r3.err);
+});
+
+// S60 — resolver precedence (read-both, write-new): a .ledger-only repo still resolves (old runs
+// unbroken), and once a .safe/ sits alongside the resolver SEES it first (the half-migrated guard
+// fires — proving .safe is checked before .ledger). Driven via a real --send write, which goes
+// through the same resolveLedgerDir() the whole tool uses.
+await check("S60 resolver: .ledger-only resolves (old runs unbroken); .safe is seen first", () => {
+  const remote4 = path.join(tmp, "remote4.git");
+  mustGit(["init", "-q", "--bare", remote4], tmp);
+  mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], remote4);
+  const seed = path.join(tmp, "seed-resolve");
+  mustGit(["clone", "-q", remote4, seed], tmp);
+  configRepo(seed);
+  mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], seed);
+  // .ledger-only world (no .safe yet)
+  fs.mkdirSync(path.join(seed, ".ledger", "threads"), { recursive: true });
+  fs.writeFileSync(path.join(seed, ".ledger", ".keep"), "");
+  mustGit(["add", ".ledger"], seed);
+  mustGit(["commit", "-q", "-m", "ledger-only seed"], seed);
+  mustGit(["push", "-q", "origin", "main"], seed);
+  const wt = path.join(tmp, "resolve-wt");
+  mustGit(["clone", "-q", remote4, wt], tmp);
+  configRepo(wt);
+  const env = { LEDGER_WORKTREE: wt };
+  // a --send write resolves against the .ledger-only repo (old runs unbroken) and lands in .ledger/threads
+  const r = lw(["--send", "broadcast", "--topic", "ping", "--message", "hi"], { cwd: wt, agent: "user", env });
+  eq(r.code, 0, ".ledger-only send should resolve: " + r.err);
+  ok(git(["show", "main:.ledger/threads"], remote4).code === 0, "wrote into .ledger/threads (fallback) — old run unbroken");
+  // add a .safe/ alongside on fresh state → the resolver must SEE .safe (half-migrated guard fires)
+  mustGit(["fetch", "-q", "origin", "main"], wt);
+  mustGit(["reset", "--hard", "origin/main"], wt);
+  fs.mkdirSync(path.join(wt, ".safe"), { recursive: true });
+  fs.writeFileSync(path.join(wt, ".safe", ".keep"), "");
+  mustGit(["add", ".safe/.keep"], wt);
+  mustGit(["commit", "-q", "-m", "fixture: .safe alongside .ledger"], wt);
+  mustGit(["push", "-q", "origin", "HEAD:main"], wt);
+  const r2 = lw(["--send", "broadcast", "--topic", "ping", "--message", "hi2"], { cwd: wt, agent: "user", env });
+  ok(r2.code !== 0 && /half-migrated|both/.test(r2.err), "both .safe+.ledger present → resolver refuses (sees .safe first): " + r2.err);
+});
+
+// S63 — worktree-root resolution: a write invoked FROM A GIT WORKTREE (not the main clone), with NO
+// SAFE_WORKTREE/LEDGER_WORKTREE override, must locate the _ledger worktree at
+// <mainclone>/../<repo>-worktrees/_ledger — NOT <worktree>-worktrees/_ledger. The worktrees-root is
+// derived from `git --git-common-dir` (the shared .git → main clone), so it is stable from any
+// worktree. REGRESSION: the old code used `git rev-parse --show-toplevel`, which from a worktree is
+// the worktree path, making the guess <worktree>-worktrees/_ledger (nonexistent) → the write died
+// "_ledger worktree not found", blocking --migrate-ledger and every worktree-based orchestrator.
+await check("S63 worktree-root: write from a worktree resolves _ledger via the main clone (not --show-toplevel)", () => {
+  const remote5 = path.join(tmp, "remote5.git");
+  mustGit(["init", "-q", "--bare", remote5], tmp);
+  mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], remote5);
+  // The layout under test: a parent dir holding the main clone and its sibling `<repo>-worktrees/`.
+  const parent = path.join(tmp, "wtfix");
+  fs.mkdirSync(parent, { recursive: true });
+  const repoName = "wtfix-repo";
+  const mainClone = path.join(parent, repoName);                 // <parent>/wtfix-repo  (the main clone)
+  mustGit(["clone", "-q", remote5, mainClone], tmp);
+  configRepo(mainClone);
+  mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], mainClone);
+  // Seed a .ledger/ so the resolved worktree actually has a record dir inside it (resolveLedgerDir).
+  fs.mkdirSync(path.join(mainClone, ".ledger", "locks"), { recursive: true });
+  fs.writeFileSync(path.join(mainClone, ".ledger", "locks", ".gitkeep"), "");
+  mustGit(["add", ".ledger"], mainClone);
+  mustGit(["commit", "-q", "-m", "seed .ledger"], mainClone);
+  mustGit(["push", "-q", "origin", "main"], mainClone);
+  // Sibling worktrees-root with BOTH the _ledger worktree and a peasant worktree we will run FROM.
+  const wtRoot = path.join(parent, `${repoName}-worktrees`);      // <parent>/wtfix-repo-worktrees  (the CORRECT root)
+  const ledgerWt = path.join(wtRoot, "_ledger");
+  const peasantWt = path.join(wtRoot, "m1-feature");
+  mustGit(["worktree", "add", "-q", "--detach", ledgerWt, "main"], mainClone);
+  mustGit(["worktree", "add", "-q", "-b", "m1/feature", peasantWt, "main"], mainClone);
+  configRepo(ledgerWt);
+  configRepo(peasantWt);
+  // Sanity: the BUGGY guess (<worktree>-worktrees/_ledger) must NOT exist, so a pass can only come
+  // from deriving the root via the main clone — never by accident.
+  const buggyGuess = path.join(path.dirname(peasantWt), `${path.basename(peasantWt)}-worktrees`, "_ledger");
+  ok(!fs.existsSync(buggyGuess), "the --show-toplevel-based guess does not exist (so a pass is meaningful)");
+  // Invoke a WRITE that resolves + uses the _ledger worktree, FROM the peasant worktree cwd, with NO
+  // worktree override (LEDGER_WORKTREE: "" so the run() default is cleared and the derivation runs).
+  const r = lw(["--acquire-lock", "schema", "--reason", "regression S63", "--ttl", "30"],
+    { cwd: peasantWt, agent: "m1", env: { LEDGER_WORKTREE: "", LEDGER_REMOTE: "origin", LEDGER_BASE: "main" } });
+  ok(!/_ledger worktree not found/.test(r.err), "did NOT die '_ledger worktree not found' (root derived from the main clone): " + r.err);
+  eq(r.code, 0, "acquire from the worktree resolves and lands: " + r.err);
+  ok(fs.existsSync(path.join(ledgerWt, ".ledger", "locks", "schema.lock.json")), "lock landed in the CORRECT _ledger worktree");
+});
+
+// S29 — ledger-beat: append + mirror refresh + inbox-ack roundtrip + TRAKTOR-STALE (exit 5)
+await check("S29 ledger-beat: beat append + mtime, mirror refresh, ack roundtrip, TRAKTOR-STALE", () => {
+  const lb = (args, env = {}) => run("safe-beat.mjs", args, { cwd: m1, agent: "m1", env });
+  const beatFile = path.join(beats, "m1.jsonl");
+  const r = lb(["m1", "S29 step", "--phase", "verify", "--cmd", "node -e 1", "--exit", "0"]);
+  eq(r.code, 0, "beat: " + r.err);
+  let lines = fs.readFileSync(beatFile, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  let tail = lines[lines.length - 1];
+  eq(tail.step, "S29 step", "beat step");
+  eq(tail.phase, "verify", "beat phase");
+  eq(tail.last_exit_code, 0, "beat exit");
+  eq(tail.attention, null, "no attention");
+  ok(Date.now() - fs.statSync(beatFile).mtimeMs < 10000, "beat file mtime fresh");
+  const mirror = readJSON(path.join(m1, ".agent-beacon.local.json"));
+  eq(mirror.step, "S29 step", "mirror refreshed");
+  // inbox-ack roundtrip: Traktor drops a line in the local fast lane; the peasant acks by hash
+  fs.writeFileSync(path.join(beats, "inbox-m1.md"), "- prioritize the parser fix (hash: 4f2a91)\n");
+  const ack = lb(["m1", "ack inbox", "--ack", "4f2a91"]);
+  eq(ack.code, 0, "ack beat: " + ack.err);
+  lines = fs.readFileSync(beatFile, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  eq(lines[lines.length - 1].ack, "4f2a91", "ack recorded in jsonl");
+  // TRAKTOR-STALE: old traktor.jsonl → attention beat + exit 5; fresh → exit 0
+  const tf = path.join(beats, "traktor.jsonl");
+  fs.writeFileSync(tf, JSON.stringify({ ts: isoAgo(30 * 60), id: "traktor", step: "monitor pass", attention: null }) + "\n");
+  const old = new Date(Date.now() - 30 * 60000);
+  fs.utimesSync(tf, old, old);
+  const stale = lb(["m1", "--check-traktor"]);
+  eq(stale.code, 5, "TRAKTOR-STALE exits 5");
+  ok(stale.err.includes("TRAKTOR-STALE"), "names it: " + stale.err);
+  lines = fs.readFileSync(beatFile, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  eq(lines[lines.length - 1].attention, "TRAKTOR-STALE", "attention beat appended");
+  fs.appendFileSync(tf, JSON.stringify({ ts: nowISO(), id: "traktor", step: "monitor pass", attention: null }) + "\n");
+  const freshCheck = lb(["m1", "--check-traktor"]);
+  eq(freshCheck.code, 0, "fresh traktor → exit 0: " + freshCheck.err);
+});
+
+// S61 — ledger-beat --report-fill: the opt-in flag fires panel-metrics --report so the panel's
+// per-agent context-fill series grows on the beat loop. Off-model (CONTEXT_FILL env) + non-fatal.
+await check("S61 ledger-beat --report-fill: appends <id>.metrics.jsonl with context_fill", () => {
+  const id = "ctxfill-test";
+  const r = run("safe-beat.mjs", [id, "writing", "--report-fill"],
+    { cwd: m1, agent: id, env: { CONTEXT_FILL: "0.42" } });
+  eq(r.code, 0, "beat with --report-fill exits 0: " + r.err);
+  const seriesFile = path.join(beats, id + ".metrics.jsonl");
+  ok(fs.existsSync(seriesFile), "metrics series file created");
+  const lines = fs.readFileSync(seriesFile, "utf8").trim().split("\n").filter(Boolean);
+  const tail = JSON.parse(lines[lines.length - 1]);
+  eq(tail.context_fill, 0.42, "context_fill sourced off CONTEXT_FILL env");
+});
+
+// S62 — traktor-panel run-state: status:"working" alone is NOT "active" — a run is active ONLY if a
+// working-ish agent still has a FRESH beat (mtime within DEFAULT_STALE_MS). Drives computeRunsList()
+// hermetically via the panel's --print-runs surface (no HTTP server), pinned at a scratch repo +
+// beats dir. Three states: stale beat → dead, fresh beat → active, missing beat file → dead.
+await check("S62 panel: stale status:'working' (old beat) is DEAD, not active; fresh beat is active", () => {
+  // scratch repo with one status:"working" agent (id m1) + a dedicated, isolated beats dir
+  const pr = path.join(tmp, "panel-run");
+  fs.mkdirSync(path.join(pr, ".ledger", "agents"), { recursive: true });
+  mustGit(["init", "-q", pr], tmp);
+  configRepo(pr);
+  writeJSON(path.join(pr, ".ledger", "agents", "m1-alpha.json"),
+    { id: "m1", name: "m1-alpha", status: "working", beacon: {} });
+  mustGit(["add", "-A"], pr);
+  mustGit(["commit", "-q", "-m", "panel-run seed"], pr);
+  const pbeats = path.join(tmp, "panel-beats");
+  fs.mkdirSync(pbeats, { recursive: true });
+  const printRuns = (beatsDir) => {
+    const r = run("traktor-panel.mjs", ["--print-runs"], { cwd: pr, agent: "", env: { LEDGER_BEATS_DIR: beatsDir } });
+    eq(r.code, 0, "--print-runs exits 0: " + r.err);
+    return JSON.parse(r.out);
+  };
+  const beatFile = path.join(pbeats, "m1.jsonl");
+
+  // 1) STALE beat: a status:"working" agent whose newest beat is 45m old → run must NOT be active.
+  fs.writeFileSync(beatFile, JSON.stringify({ ts: isoAgo(45 * 60), id: "m1", step: "left running" }) + "\n");
+  const old = new Date(Date.now() - 45 * 60000);
+  fs.utimesSync(beatFile, old, old);
+  let runsOut = printRuns(pbeats);
+  ok(runsOut.length === 1, "exactly one run discovered");
+  ok(runsOut[0].state !== "active", "stale status:'working' must NOT be active (got " + runsOut[0].state + ")");
+  eq(runsOut[0].state, "dead", "stale 'working' classifies dead");
+  eq(runsOut[0].counts.working, 0, "stale agent does not count as working");
+
+  // 2) FRESH beat: same agent, beat now → the run IS active (the working tally is restored).
+  fs.writeFileSync(beatFile, JSON.stringify({ ts: nowISO(), id: "m1", step: "alive" }) + "\n");
+  runsOut = printRuns(pbeats);
+  eq(runsOut[0].state, "active", "fresh beat → active");
+  eq(runsOut[0].counts.working, 1, "fresh agent counts as working");
+
+  // 3) NO beat file at all (e.g. a /tmp wipe after reboot) → no fresh beat → NOT active.
+  const empty = path.join(tmp, "panel-beats-empty");
+  fs.mkdirSync(empty, { recursive: true });
+  runsOut = printRuns(empty);
+  ok(runsOut[0].state !== "active", "no beat file → not active (got " + runsOut[0].state + ")");
+});
+
+// S30 — ledger-table: all columns render, attention surfaces, --dead lists exactly the killed peasant
+await check("S30 ledger-table: columns + attn + --dead exactly the dead peasant", () => {
+  // fixture: m1 alive (fresh beat from S29, fresh heartbeat, real worktree + uncommitted diff);
+  // m2 dead (no beats, heartbeat 30m old, branch never pushed → all three clocks stale)
+  hub2Edit("fixture: m1 alive with worktree, m2 stale", (wt) => {
+    const p1 = path.join(wt, ".ledger", "agents", "m1-alpha.json");
+    const a1 = readJSON(p1);
+    a1.worktree = m1; a1.last_heartbeat = nowISO(); a1.status = "working";
+    writeJSON(p1, a1);
+    const p2 = path.join(wt, ".ledger", "agents", "m2-beta.json");
+    const a2 = readJSON(p2);
+    a2.last_heartbeat = isoAgo(30 * 60); a2.status = "working";
+    writeJSON(p2, a2);
+    return [".ledger/agents/m1-alpha.json", ".ledger/agents/m2-beta.json"];
+  });
+  mustGit(["fetch", "-q", "origin", "main"], m1);
+  mustGit(["reset", "-q", "--hard", "origin/main"], m1);
+  fs.appendFileSync(path.join(m1, "README.md"), "uncommitted line for the diff column\n");
+  const r = run("safe-table.mjs", [], { cwd: m1, agent: "" });
+  eq(r.code, 0, "table renders: " + r.err);
+  for (const col of ["dot", "id", "task", "pr/ms", "status", "help", "eta ms/step", "beat", "commit", "wt", "diff", "exit", "attn", "blocked_on"])
+    ok(r.out.includes(col), `column '${col}' present`);
+  ok(r.out.includes("TRAKTOR-STALE"), "attention surfaces in the table");
+  ok(r.out.includes("legend:"), "legend printed");
+  ok(r.out.includes("step:"), "step line printed");
+  const j = JSON.parse(run("safe-table.mjs", ["--json"], { cwd: m1, agent: "" }).out);
+  const r1 = j.rows.find((x) => x.id === "m1");
+  const r2 = j.rows.find((x) => x.id === "m2");
+  ok(r1 && r2, "both agents in rows");
+  ok(r1.dot !== "RED", "m1 not RED (fresh beat)");
+  eq(r2.dot, "RED", "m2 RED (all three clocks stale)");
+  eq(r1.attn, "TRAKTOR-STALE", "attn carried in json");
+  ok(r1.wt_bytes > 0, "wt size from fs walk");
+  ok(r1.diff_lines > 0, "uncommitted diff lines counted");
+  eq(r1.pr, 7, "pr from resume.pr.number");
+  const d = run("safe-table.mjs", ["--dead"], { cwd: m1, agent: "" });
+  eq(d.code, 0, "--dead renders: " + d.err);
+  ok(/^m2/m.test(d.out), "--dead lists m2");
+  ok(!/^m1[\s(:]/m.test(d.out), "--dead does NOT list m1");
+  ok(d.out.includes("all three clocks stale"), "three-clock evidence printed");
+});
+
+// ════════════════════════════════════════════════════════════════════════════════════════════
+// CONFER scenarios (bin/confer.mjs) — the beat-tier cross-model discussion helper. All off-git;
+// the ONLY git write is the final --stage outcome (S35). The confer dir lives under LEDGER_BEATS_DIR
+// (= `beats`), so confer files never collide with the agent beat files. The foreign model is faked
+// by writing turn-body files directly — no real codex needed (hermetic).
+const cf = (args, env = {}) => run("confer.mjs", args, { cwd: m1, agent: "", env });
+const conferBody = (text) => { const f = path.join(beats, "confer-body.txt"); fs.writeFileSync(f, text); return f; };
+const conferTurns = (id) => {
+  const f = path.join(beats, "confer", id + ".jsonl");
+  return fs.existsSync(f) ? fs.readFileSync(f, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
+};
+const conferFm = (id, key) => {
+  const md = fs.readFileSync(path.join(beats, "confer", id + ".md"), "utf8");
+  const m = md.match(new RegExp(`^${key}:\\s*(.*)$`, "m"));
+  return m ? m[1].trim() : null;
+};
+
+// S31 — open + append flips the turn token; the round-robin successor is correct (2-party)
+await check("S31 confer open + append flips turn_token (claude↔codex)", () => {
+  const id = "2026-06-23-1000-event-bus";
+  const o = cf(["--open", id, "--subject", "docs/plans/event-bus.md", "--participants", "claude,codex",
+    "--models", "claude=opus-4-8, codex=gpt-5-codex", "--mode", "auto", "--repo-root", m1]);
+  eq(o.code, 0, "open: " + o.err);
+  eq(conferFm(id, "turn_token"), "claude", "token starts at opener");
+  eq(conferFm(id, "status"), "open", "status open");
+  const a = cf(["--append", id, "--as", "claude", "--turn-body-file", conferBody("At-least-once bus, idempotent consumers."),
+    "--convergence", "converging", "--resolved", "false", "--unresolved", "retry,ordering"]);
+  eq(a.code, 0, "append: " + a.err);
+  eq(conferFm(id, "turn_token"), "codex", "token flipped to codex");
+  const t = conferTurns(id);
+  eq(t.length, 1, "one turn line");
+  eq(t[0].from, "claude", "from"); eq(t[0].next, "codex", "round-robin next");
+  ok(t[0].hash && t[0].hash.length === 8, "body hash present");
+});
+
+// S32 — the turn-token guard: appending out of turn is refused, nothing written
+await check("S32 confer turn guard: out-of-turn append refused (exit 2)", () => {
+  const id = "2026-06-23-1000-event-bus";   // token is codex now (from S31)
+  const before = conferTurns(id).length;
+  const r = cf(["--append", id, "--as", "claude", "--turn-body-file", conferBody("jumping the queue"),
+    "--convergence", "converging", "--resolved", "false"]);
+  eq(r.code, 2, "refused exit 2");
+  ok(r.err.includes("not your turn"), "names the rule: " + r.err);
+  eq(conferTurns(id).length, before, "no turn appended");
+});
+
+// S33 — consensus: latest turn from BOTH sides resolved + union(unresolved) empty → CONSENSUS,
+//        status flipped; the judge line never counts as a turn
+await check("S33 confer judge CONSENSUS: both sides resolved, no open items", () => {
+  const id = "2026-06-23-1000-event-bus";   // token codex, 1 turn so far
+  cf(["--append", id, "--as", "codex", "--turn-body-file", conferBody("Agree; partition by key for ordering."),
+    "--convergence", "converging", "--resolved", "false", "--unresolved", "ordering"]);
+  // still open: codex has an unresolved item
+  let j = cf(["--judge", id, "--json"]);
+  eq(JSON.parse(j.out).verdict, "CONTINUE", "not yet consensus");
+  cf(["--append", id, "--as", "claude", "--turn-body-file", conferBody("Per-key partitioning settles it."),
+    "--convergence", "converging", "--resolved", "true", "--unresolved", ""]);
+  cf(["--append", id, "--as", "codex", "--turn-body-file", conferBody("Concur. Final."),
+    "--convergence", "converging", "--resolved", "true", "--unresolved", ""]);
+  j = cf(["--judge", id, "--json"]);
+  eq(JSON.parse(j.out).verdict, "CONSENSUS", "consensus: " + j.out);
+  eq(conferFm(id, "status"), "consensus", "status flipped to consensus");
+  // the judge attention line must not inflate the turn count in --status
+  const s = JSON.parse(cf(["--status", id, "--json"]).out);
+  eq(s.turns, 4, "4 real turns (judge line excluded)");
+  eq(s.unresolved, 0, "no open items");
+});
+
+// S34 — the loop judge: repeating, non-shrinking, non-improving turns → LOOPING, then ESCALATE
+await check("S34 confer judge LOOPING→ESCALATE on repeating argument", () => {
+  const id = "2026-06-23-1100-locking";
+  cf(["--open", id, "--subject", "docs/x.md", "--participants", "claude,codex", "--mode", "auto", "--repo-root", m1]);
+  const SAME = "We must use locks for the shared counter because concurrency causes races and races corrupt data.";
+  const roles = ["claude", "codex"];
+  for (let n = 0; n < 6; n++)
+    cf(["--append", id, "--as", roles[n % 2], "--turn-body-file", conferBody(SAME),
+      "--convergence", "stuck", "--resolved", "false", "--unresolved", "counter-strategy"]);
+  let j = cf(["--judge", id, "--json"]);
+  eq(JSON.parse(j.out).verdict, "LOOPING", "LOOPING after 6 flat repeats: " + j.out);
+  ok(JSON.parse(j.out).directive.includes("summarize"), "summarize-and-decide directive returned");
+  // REGRESSION GUARD: the judge appended a from:"judge" attention line. Re-judging with NO new
+  // participant turns must NOT flip to CONTINUE (the judge line must not poison the loop window).
+  for (let k = 0; k < 2; k++) {
+    const re = JSON.parse(cf(["--judge", id, "--json"]).out).verdict;
+    ok(re === "LOOPING" || re === "ESCALATE", `re-judge stays looping (not CONTINUE), got ${re}`);
+  }
+  // two MORE participant turns past the nudge → ESCALATE (grace counts participant turns, not judge lines)
+  for (let n = 0; n < 2; n++)
+    cf(["--append", id, "--as", roles[n % 2], "--turn-body-file", conferBody(SAME),
+      "--convergence", "stuck", "--resolved", "false", "--unresolved", "counter-strategy"]);
+  j = cf(["--judge", id, "--json"]);
+  eq(JSON.parse(j.out).verdict, "ESCALATE", "ESCALATE after the grace window: " + j.out);
+  eq(JSON.parse(j.out).reason, "still looping after nudge", "escalate via the nudge-grace path, not two-diverging");
+  eq(conferFm(id, "status"), "escalated", "status escalated");
+});
+
+// S35 — Manual reconciler (--sync) + the SINGLE durable git write via ledger-write --stage.
+//        --sync ingests a foreign-edited .md block; --render-record distills it; --stage commits
+//        it to .ledger/confer/ as exactly ONE commit (the iron two-tier rule).
+await check("S35 confer --sync reconciler + ONE --stage commit to .ledger/confer/", () => {
+  const id = "2026-06-23-1200-api-shape";
+  cf(["--open", id, "--subject", "docs/api.md", "--participants", "claude,codex", "--mode", "manual", "--repo-root", m1]);
+  cf(["--append", id, "--as", "claude", "--turn-body-file", conferBody("Proposing a REST surface."),
+    "--convergence", "converging", "--resolved", "true", "--unresolved", ""]);
+  // a FOREIGN session edits the .md directly (no jsonl line) — simulate codex appending its block
+  const md = path.join(beats, "confer", id + ".md");
+  fs.appendFileSync(md,
+    "\n## codex @ 2026-06-23T12:05:00Z · turn 2\nconvergence: converging\nresolved: true\nunresolved: []\n\n" +
+    "Reviewed the repo, REST is fine, no blockers.\n\n" +
+    "<!-- END-TURN turn=2 from=codex next=claude token=claude hash=cafe1234 -->\n");
+  const before = conferTurns(id).length;
+  const sy = cf(["--sync", id]);
+  eq(sy.code, 0, "sync: " + sy.err);
+  eq(conferTurns(id).length, before + 1, "sync registered the foreign turn");
+  eq(conferFm(id, "turn_token"), "claude", "token flipped by sync");
+  const sy2 = cf(["--sync", id]);                       // idempotent
+  ok(sy2.out.includes("synced 0"), "second sync adds nothing: " + sy2.out);
+  // both sides resolved, no open items → consensus
+  eq(JSON.parse(cf(["--judge", id, "--json"]).out).verdict, "CONSENSUS", "manual confer reaches consensus");
+
+  // --render-record emits a valid record skeleton
+  const rec = cf(["--render-record", id]);
+  eq(rec.code, 0, "render: " + rec.err);
+  ok(rec.out.includes("status: consensus"), "record carries status");
+  ok(rec.out.includes("docs/api.md"), "record links the subject");
+
+  // the ONE durable git write: ledger-write --stage runs --render-record inside _ledger and commits
+  const before2 = commitCount();
+  const edit = `${JSON.stringify(NODE)} ${JSON.stringify(path.join(BIN, "confer.mjs"))} --render-record ${id} > .ledger/confer/${id}.md`;
+  const st = lw(["--stage", `.ledger/confer/${id}.md`, "--edit-cmd",
+    `mkdir -p .ledger/confer && ${edit}`, "--message", `ledger(confer): outcome — api-shape (consensus)`],
+    { cwd: m1, agent: "confer", env: { LEDGER_BEATS_DIR: beats } });
+  eq(st.code, 0, "stage commit: " + st.err);
+  eq(commitCount(), before2 + 1, "EXACTLY one git commit for the whole discussion");
+  ok(remoteHas(`.ledger/confer/${id}.md`), "record landed in .ledger/confer/");
+  ok(remoteShow(`.ledger/confer/${id}.md`).includes("status: consensus"), "committed record carries the outcome");
+});
+
+// S36 — field.yml multi_agent.confer knobs are actually READ by confer.mjs (not a silent no-op).
+// loop_window:4 in field.yml must make the judge LOOP at 4 flat turns where the default (6) would not.
+await check("S36 confer reads field.yml loop_window (judge LOOPs at the configured threshold)", () => {
+  const id = "2026-06-23-1300-fy-knob";
+  fs.writeFileSync(path.join(m1, "field.yml"), "multi_agent:\n  confer:\n    loop_window: 4\n    loop_similarity: 0.5\n");
+  cf(["--open", id, "--subject", "docs/x.md", "--participants", "claude,codex", "--mode", "auto", "--repo-root", m1]);
+  const SAME = "identical repeating argument body that never advances the discussion at all";
+  const roles = ["claude", "codex"];
+  for (let n = 0; n < 4; n++)
+    cf(["--append", id, "--as", roles[n % 2], "--turn-body-file", conferBody(SAME),
+      "--convergence", "stuck", "--resolved", "false", "--unresolved", "x"]);
+  // 4 flat turns: with the default window (6) this is "too few / CONTINUE"; with field.yml's 4 → LOOPING
+  const v = JSON.parse(cf(["--judge", id, "--json"]).out).verdict;
+  eq(v, "LOOPING", `field.yml loop_window:4 honored (got ${v}; default 6 would be CONTINUE)`);
+  fs.rmSync(path.join(m1, "field.yml"), { force: true });   // don't leak into later scenarios
+});
+
+// S37 — N-party (>2) consensus requires ALL declared participants to have spoken, not just any two.
+await check("S37 confer N-party: no CONSENSUS while a declared participant is silent", () => {
+  const id = "2026-06-23-1400-nparty";
+  cf(["--open", id, "--subject", "docs/x.md", "--participants", "claude,codex,gemini", "--mode", "manual", "--repo-root", m1]);
+  // claude and codex each resolve; gemini never speaks. Default round-robin order is claude→codex→gemini,
+  // so after claude+codex the token sits at gemini — append as the token holder each time.
+  cf(["--append", id, "--as", "claude", "--turn-body-file", conferBody("LGTM"), "--convergence", "converging", "--resolved", "true", "--unresolved", ""]);
+  cf(["--append", id, "--as", "codex", "--turn-body-file", conferBody("Agree"), "--convergence", "converging", "--resolved", "true", "--unresolved", ""]);
+  const v1 = JSON.parse(cf(["--judge", id, "--json"]).out).verdict;
+  ok(v1 !== "CONSENSUS", `no consensus while gemini silent (got ${v1})`);
+  // now gemini weighs in resolved → consensus
+  cf(["--append", id, "--as", "gemini", "--turn-body-file", conferBody("Concur"), "--convergence", "converging", "--resolved", "true", "--unresolved", ""]);
+  const v2 = JSON.parse(cf(["--judge", id, "--json"]).out).verdict;
+  eq(v2, "CONSENSUS", "consensus once every declared participant resolved: " + v2);
+});
+
+// S44 — sync dedups by RECOMPUTED body hash (not the foreign marker), validates next=, and
+// round-robin actually skips a passer. Covers confer fixes #3 (next ∈ participants), #4 (body-hash
+// dedup — the `hash=anything` silent-drop), #5 (real per-round pass-skip).
+await check("S44 confer --sync body-hash dedup + next validation + pass-skip", () => {
+  const id = "2026-06-23-1700-syncfix";
+  cf(["--open", id, "--subject", "docs/x.md", "--participants", "claude,codex", "--mode", "manual", "--repo-root", m1]);
+  cf(["--append", id, "--as", "claude", "--turn-body-file", conferBody("Opening."), "--convergence", "converging", "--resolved", "false", "--unresolved", "topic"]);
+  const md = path.join(beats, "confer", id + ".md");
+  // TWO distinct foreign turns, BOTH with the literal `hash=anything` the paste-brief used to
+  // prescribe. Old code deduped on that string and dropped the 2nd; body-hash dedup keeps both.
+  fs.appendFileSync(md,
+    "\n## codex @ 2026-06-23T17:05:00Z · turn 2\nconvergence: converging\nresolved: false\nunresolved: [topic]\n\n" +
+    "First foreign reply, distinct content A.\n\n<!-- END-TURN turn=2 from=codex next=claude token=claude hash=anything -->\n");
+  eq(cf(["--sync", id]).code, 0, "first sync ok");
+  cf(["--append", id, "--as", "claude", "--turn-body-file", conferBody("Reply."), "--convergence", "converging", "--resolved", "false", "--unresolved", "topic"]);
+  fs.appendFileSync(md,
+    "\n## codex @ 2026-06-23T17:10:00Z · turn 4\nconvergence: converging\nresolved: true\nunresolved: []\n\n" +
+    "Second foreign reply, DIFFERENT content B.\n\n<!-- END-TURN turn=4 from=codex next=claude token=claude hash=anything -->\n");
+  const before = conferTurns(id).length;
+  eq(cf(["--sync", id]).code, 0, "second sync ok");
+  eq(conferTurns(id).length, before + 1, "second foreign turn (same literal hash) is NOT dropped");
+  // a foreign next= naming a non-participant is rejected, not propagated into turn_token
+  fs.appendFileSync(md,
+    "\n## codex @ 2026-06-23T17:15:00Z · turn 6\nconvergence: converging\nresolved: true\nunresolved: []\n\n" +
+    "Ghost successor.\n\n<!-- END-TURN turn=6 from=codex next=ghostmodel token=ghostmodel hash=anything -->\n");
+  ok(cf(["--sync", id]).code === 2, "--sync rejects a foreign next= that isn't a participant");
+
+  // pass-skip: in a 3-party confer, a passer is skipped on the next round.
+  const pid = "2026-06-23-1700-passskip";
+  cf(["--open", pid, "--subject", "docs/x.md", "--participants", "claude,codex,gemini", "--mode", "manual", "--repo-root", m1]);
+  cf(["--append", pid, "--as", "claude", "--turn-body-file", conferBody("a"), "--convergence", "converging", "--resolved", "false", "--unresolved", "t"]);
+  // codex passes → the token should skip codex next round and land on gemini, then back to claude
+  cf(["--append", pid, "--as", "codex", "--turn-body-file", conferBody(""), "--pass", "--resolved", "true", "--unresolved", ""]);
+  eq(conferFm(pid, "turn_token"), "gemini", "after codex passes, token advances to gemini");
+  cf(["--append", pid, "--as", "gemini", "--turn-body-file", conferBody("g"), "--convergence", "converging", "--resolved", "false", "--unresolved", "t"]);
+  // claude speaks again; next should SKIP the still-passed codex and go to gemini
+  cf(["--append", pid, "--as", "claude", "--turn-body-file", conferBody("a2"), "--convergence", "converging", "--resolved", "false", "--unresolved", "t"]);
+  eq(conferFm(pid, "turn_token"), "gemini", "round-robin skips the passer (codex), token → gemini");
+});
+
+// S45 — parked-on-silent-participant escalation (confer fix #6). With N≥3, if the token lands on a
+// declared participant who never speaks, the run must ESCALATE once past the foreign-silent window
+// instead of sitting at CONTINUE forever — so "discuss X with codex, gemini, …" fails safe when an
+// invited model is unreachable.
+await check("S45 confer judge escalates on a parked silent participant", () => {
+  const id = "2026-06-23-1800-parked";
+  cf(["--open", id, "--subject", "docs/x.md", "--participants", "claude,codex,gemini", "--mode", "manual", "--repo-root", m1]);
+  cf(["--append", id, "--as", "claude", "--turn-body-file", conferBody("hi"), "--convergence", "converging", "--resolved", "true", "--unresolved", ""]);
+  cf(["--append", id, "--as", "codex", "--turn-body-file", conferBody("ok"), "--convergence", "converging", "--resolved", "true", "--unresolved", ""]);
+  eq(conferFm(id, "turn_token"), "gemini", "token parked on the never-spoken gemini");
+  // not stale yet → CONTINUE (must not escalate the instant a model is silent)
+  eq(JSON.parse(cf(["--judge", id, "--json"]).out).verdict, "CONTINUE", "fresh: still CONTINUE, not premature escalate");
+  // past the foreign-silent window → ESCALATE (knob honored via env mirror)
+  const v = JSON.parse(run("confer.mjs", ["--judge", id, "--json"], { cwd: m1, agent: "", env: { LEDGER_BEATS_DIR: beats, CONFER_FOREIGN_SILENT: "0" } }).out);
+  eq(v.verdict, "ESCALATE", "parked + stale → ESCALATE: " + v.reason);
+  eq(conferFm(id, "status"), "escalated", "status flipped to escalated");
+});
+
+// S46 — NEED-USER is a first-class immediate escalation: a side asking for the human bails to them
+// regardless of looping or turn count (it used to be checked only inside the looping branch).
+await check("S46 confer NEED-USER escalates immediately (no looping needed)", () => {
+  const id = "2026-06-23-1900-needuser";
+  cf(["--open", id, "--subject", "docs/x.md", "--participants", "claude,codex", "--mode", "auto", "--repo-root", m1]);
+  cf(["--append", id, "--as", "claude", "--turn-body-file", conferBody("Need the user to pick A or B."), "--convergence", "stuck", "--resolved", "false", "--unresolved", "AvsB", "--attention", "NEED-USER"]);
+  cf(["--append", id, "--as", "codex", "--turn-body-file", conferBody("Agreed, ask the user."), "--convergence", "stuck", "--resolved", "false", "--unresolved", "AvsB"]);
+  const v = JSON.parse(cf(["--judge", id, "--json"]).out);
+  eq(v.verdict, "ESCALATE", "NEED-USER → ESCALATE on 2 turns, no looping: " + v.reason);
+  eq(conferFm(id, "status"), "escalated", "status flipped to escalated");
+});
+
+// S38 — --list-models: reads the codex cache when present, falls back to a static list when absent;
+//        --reasoning is recorded in the open frontmatter for the Auto loop to replay.
+await check("S38 confer --list-models (cache + static fallback) and --reasoning frontmatter", () => {
+  // (a) a fake codex models cache → confer lists exactly those models with their reasoning levels
+  const cache = path.join(tmp, "models_cache.json");
+  writeJSON(cache, { models: [
+    { slug: "gpt-test-5", display_name: "GPT-Test-5", supported_in_api: true, priority: 9,
+      supported_reasoning_levels: [{ effort: "low" }, { effort: "high" }], default_reasoning_level: "high" },
+    { slug: "hidden-one", display_name: "Hidden", visibility: "hidden", supported_in_api: true },
+  ] });
+  const j = JSON.parse(run("confer.mjs", ["--list-models", "--json"], { cwd: m1, agent: "", env: { CODEX_MODELS_CACHE: cache } }).out);
+  eq(j.source, cache, "lists from the provided cache");
+  eq(j.models.length, 1, "hidden / unsupported models filtered out");
+  eq(j.models[0].slug, "gpt-test-5", "model slug surfaced");
+  eq(j.models[0].reasoning.join("/"), "low/high", "reasoning levels surfaced");
+  // (b) missing cache → static fallback (never empty, so the prompt always has options)
+  const jf = JSON.parse(run("confer.mjs", ["--list-models", "--json"], { cwd: m1, agent: "", env: { CODEX_MODELS_CACHE: path.join(tmp, "nope.json") } }).out);
+  eq(jf.source, "static-fallback", "falls back when cache absent");
+  ok(jf.models.length >= 1 && jf.models.some((m) => m.slug === "gpt-5.5"), "static list non-empty");
+  // (c) --open --reasoning lands in the frontmatter the Auto loop replays
+  const id = "2026-06-23-1500-model-pick";
+  cf(["--open", id, "--subject", "docs/x.md", "--participants", "claude,codex",
+    "--models", "codex=gpt-test-5", "--reasoning", "high", "--mode", "auto", "--repo-root", m1]);
+  const md = fs.readFileSync(path.join(beats, "confer", id + ".md"), "utf8");
+  ok(/^reasoning: high$/m.test(md), "reasoning recorded in frontmatter");
+  ok(/^models: \{ codex=gpt-test-5 \}$/m.test(md), "models recorded in frontmatter");
+});
+
+// S47 — --list-models --cli agy parses `agy models` output (Name (Reasoning) per line) into
+// slug/name/reasoning, so the runbook can offer real agy (Gemini surface) choices. Faked via AGY_BIN.
+await check("S47 confer --list-models --cli agy (parses `agy models`)", () => {
+  const fakeAgy = path.join(tmp, "fake-agy");
+  // a stub that prints a realistic `agy models` listing on `models`
+  fs.writeFileSync(fakeAgy, `#!/bin/sh\nif [ "$1" = "models" ]; then\n  printf '%s\\n' 'Gemini 3.5 Flash (Medium)' 'Gemini 3.1 Pro (High)' 'GPT-OSS 120B (Low)'\nfi\n`);
+  fs.chmodSync(fakeAgy, 0o755);
+  const j = JSON.parse(run("confer.mjs", ["--list-models", "--cli", "agy", "--json"], { cwd: m1, agent: "", env: { AGY_BIN: fakeAgy } }).out);
+  eq(j.cli, "agy", "reports cli=agy");
+  eq(j.models.length, 3, "all three agy models parsed");
+  eq(j.models[0].slug, "Gemini 3.5 Flash (Medium)", "full display string is the slug you pass to --model");
+  eq(j.models[0].name, "Gemini 3.5 Flash", "name strips the reasoning suffix");
+  eq(j.models[0].reasoning.join(","), "medium", "reasoning parsed from the (…) suffix");
+  eq(j.models[1].reasoning.join(","), "high", "second model's reasoning parsed");
+});
+
+// S39 — --emit-schema is the single source of truth for the reply contract, and its convergence
+// enum matches exactly what --append accepts (so the schema can't drift from the judge's inputs).
+await check("S39 confer --emit-schema (valid contract; enum matches --append)", () => {
+  const r = run("confer.mjs", ["--emit-schema"], { cwd: m1, agent: "" });
+  eq(r.code, 0, "emit-schema exits 0: " + r.err);
+  const schema = JSON.parse(r.out);   // must be valid JSON
+  eq(schema.required.sort().join(","), "convergence,prose,resolved,unresolved", "required fields");
+  const enums = schema.properties.convergence.enum.slice().sort().join(",");
+  eq(enums, "converging,diverging,stuck", "convergence enum");
+  // the enum the schema forces on the model must equal the values --append validates: each enum
+  // value is accepted by --append, and a value outside it is rejected (contract ↔ validator agree).
+  const id = "2026-06-23-1600-schema";
+  cf(["--open", id, "--subject", "docs/x.md", "--participants", "claude,codex", "--mode", "auto", "--repo-root", m1]);
+  for (const conv of schema.properties.convergence.enum) {
+    // each value tried as the FIRST turn of a fresh confer so the token is always on claude
+    const tid = id + "-" + conv;
+    cf(["--open", tid, "--subject", "docs/x.md", "--participants", "claude,codex", "--mode", "auto", "--repo-root", m1]);
+    const a = cf(["--append", tid, "--as", "claude", "--turn-body-file", conferBody("body " + conv), "--convergence", conv, "--resolved", "false"]);
+    eq(a.code, 0, `--append accepts convergence=${conv}`);
+  }
+  const bad = cf(["--append", id, "--as", "claude", "--turn-body-file", conferBody("x"), "--convergence", "wishywashy", "--resolved", "false"]);
+  ok(bad.code !== 0, "--append rejects a convergence value outside the schema enum");
+});
+
+// ════════════════════════════════════════════════════════════════════════════════════════════
+// S48–S54 — claude-md.mjs: the idempotent self-install of traktor's meta-instruction into a
+// CLAUDE.md. Pure file mechanics (no git), so these run against scratch files under `tmp`.
+const cmDir = path.join(tmp, "claude-md");
+fs.mkdirSync(cmDir, { recursive: true });
+const cm = (args) => run("claude-md.mjs", args, { cwd: m1, agent: "" });
+const MARK = "TRAKTOR-META v1 —";
+const countMark = (f) => (fs.readFileSync(f, "utf8").match(/TRAKTOR-META v1 —/g) || []).length;
+
+// S48 — --check on a missing file reports ABSENT with exit code 3 (never creates the file).
+await check("S48 claude-md --check absent → exit 3, no file created", () => {
+  const f = path.join(cmDir, "missing.md");
+  const r = cm(["--check", f]);
+  eq(r.code, 3, "exit 3 for absent: " + r.out);
+  ok(!fs.existsSync(f), "--check did not create the file");
+});
+
+// S49 — --install into a new file inserts exactly one fenced block at the very top; --check → 0.
+await check("S49 claude-md --install new file → one block at top, --check exit 0", () => {
+  const f = path.join(cmDir, "new.md");
+  eq(cm(["--install", f]).code, 0, "install exits 0");
+  eq(countMark(f), 1, "exactly one block");
+  ok(fs.readFileSync(f, "utf8").startsWith("<!-- " + MARK), "block sits at the top");
+  eq(cm(["--check", f]).code, 0, "check reports present");
+});
+
+// S50 — install is idempotent: a second install leaves exactly one block.
+await check("S50 claude-md --install idempotent (twice = one block)", () => {
+  const f = path.join(cmDir, "idem.md");
+  cm(["--install", f]); cm(["--install", f]);
+  eq(countMark(f), 1, "still one block after two installs");
+});
+
+// S51 — install under a leading H1 puts the block UNDER the title and preserves user content.
+await check("S51 claude-md --install preserves H1 + body, block under the title", () => {
+  const f = path.join(cmDir, "h1.md");
+  fs.writeFileSync(f, "# My Project\n\nIntro paragraph.\n\n## Section\nbody\n");
+  cm(["--install", f]);
+  const t = fs.readFileSync(f, "utf8");
+  ok(t.startsWith("# My Project\n"), "H1 still first");
+  ok(t.includes("Intro paragraph."), "body preserved");
+  ok(t.includes("## Section"), "section preserved");
+  ok(t.indexOf("# My Project") < t.indexOf(MARK), "block comes after the H1");
+});
+
+// S52 — install→uninstall round-trips a user file BYTE-FOR-BYTE (no clobbering, no drift).
+await check("S52 claude-md install→uninstall round-trips byte-for-byte", () => {
+  const f = path.join(cmDir, "rt.md");
+  const original = "# Title\n\nLine one.\n\nLine two.\n";
+  fs.writeFileSync(f, original);
+  cm(["--install", f]); cm(["--uninstall", f]);
+  eq(fs.readFileSync(f, "utf8"), original, "restored to the original bytes");
+});
+
+// S53 — uninstall is idempotent (a second uninstall, or one on a clean file, is a harmless no-op).
+await check("S53 claude-md --uninstall idempotent", () => {
+  const f = path.join(cmDir, "clean.md");
+  fs.writeFileSync(f, "# Clean\n\nno marker here\n");
+  eq(cm(["--uninstall", f]).code, 0, "uninstall on clean file exits 0");
+  eq(fs.readFileSync(f, "utf8"), "# Clean\n\nno marker here\n", "clean file untouched");
+});
+
+// S54 — --decline records a sentinel (so the skill won't re-ask); --check still ABSENT(3); a later
+// --install both installs the block AND clears the decline sentinel.
+await check("S54 claude-md --decline sentinel, then --install clears it", () => {
+  const f = path.join(cmDir, "decline.md");
+  eq(cm(["--decline", f]).code, 0, "decline exits 0");
+  ok(fs.readFileSync(f, "utf8").includes("declined-by-user"), "decline sentinel written");
+  eq(cm(["--check", f]).code, 3, "check still ABSENT after decline");
+  cm(["--install", f]);
+  const t = fs.readFileSync(f, "utf8");
+  ok(!t.includes("declined-by-user"), "install cleared the decline sentinel");
+  eq(countMark(f), 1, "block now present");
+});
+
+// ════════════════════════════════════════════════════════════════════════════════════════════
+// S55 — confer guards bad ids and a phantom --judge. The id is minted from a free-text subject, so
+// a `/`/`..` must be rejected before it reaches path.join (no escape, no raw ENOENT crash); and
+// --judge on a missing id must die not-found (exit 3), never return CONTINUE/exit 0.
+await check("S55 confer id validation + --judge existence-check", () => {
+  ok(cf(["--open", "../escape", "--subject", "x", "--participants", "claude,codex", "--mode", "auto", "--repo-root", m1]).code === 2, "../escape rejected (exit 2)");
+  ok(cf(["--open", "/tmp/abs/PWNED", "--subject", "x", "--participants", "claude,codex", "--mode", "auto", "--repo-root", m1]).code === 2, "absolute-path id rejected (exit 2)");
+  ok(!fs.existsSync(path.join(beats, "escape.md")) && !fs.existsSync(path.join(path.dirname(beats), "escape.md")), "no file escaped the confer dir");
+  const j = cf(["--judge", "totally-absent-confer", "--json"]);
+  eq(j.code, 3, "--judge on a missing id → exit 3 (not CONTINUE/0)");
+  ok(!/CONTINUE/.test(j.out), "--judge missing id prints no verdict");
+});
+
+// CONFIG scenarios (bin/field-config.mjs) — the comment-preserving read/write helper the Control
+// Panel renders from and writes through. The load-bearing guarantee is that --set NEVER reformats
+// the file beyond the one value it changes (comments, blank lines, key order, column alignment).
+const fc = (args, env = {}) => run("field-config.mjs", args, { cwd: m1, agent: "", env: { FIELD_YML: path.join(m1, "field.yml"), ...env } });
+
+// S56 — --dump parses the nested map with typed scalars; --get resolves dotted paths; missing → 3.
+await check("S56 field-config --dump/--get (typed, nested, missing→3)", () => {
+  const fy = path.join(m1, "field.yml");
+  fs.writeFileSync(fy,
+    "schema_version: 1\n\n" +
+    "workflow:\n  push:    auto-after-local-green   # aligned + trailing comment\n  ci_monitoring: true\n\n" +
+    "multi_agent:\n  confer:\n    loop_window: 6\n    loop_similarity: 0.8\n    default_cli: codex\n    review_plans: false\n    adapters: {}\n\n" +
+    "notifications:\n  channels: [agent-session-file]\n");
+  const d = JSON.parse(fc(["--dump", "--json"]).out);
+  eq(d.workflow.ci_monitoring, true, "boolean coerced");
+  eq(d.multi_agent.confer.loop_window, 6, "number coerced (nested)");
+  eq(d.multi_agent.confer.loop_similarity, 0.8, "float coerced");
+  ok(Array.isArray(d.notifications.channels) && d.notifications.channels[0] === "agent-session-file", "inline list parsed");
+  eq(fc(["--get", "multi_agent.confer.default_cli"]).out, "codex", "--get nested scalar");
+  eq(fc(["--get", "nope.nope"]).code, 3, "--get missing path → exit 3");
+  fs.rmSync(fy, { force: true });
+});
+
+// S57 — --set rewrites ONLY the target value: comments, order, blank lines, AND column alignment
+// are byte-for-byte preserved. This is the panel's no-clobber contract.
+await check("S57 field-config --set is surgical (comments + alignment preserved)", () => {
+  const fy = path.join(m1, "field.yml");
+  const original =
+    "workflow:\n" +
+    "  push:    auto-after-local-green   # auto-after-local-green | explicit-command | never\n" +
+    "  ci_monitoring: true              # poll CI\n" +
+    "multi_agent:\n" +
+    "  confer:\n" +
+    "    loop_window: 6                 # the window\n" +
+    "    review_plans: false\n";
+  fs.writeFileSync(fy, original);
+  eq(fc(["--set", "multi_agent.confer.loop_window", "8"]).out, "8", "--set echoes new value");
+  eq(fc(["--get", "multi_agent.confer.loop_window"]).out, "8", "--set persisted");
+  const after = fs.readFileSync(fy, "utf8");
+  ok(/^  push:    auto-after-local-green   # auto/m.test(after), "untouched aligned line preserved byte-for-byte");
+  ok(/^    loop_window: 8                 # the window$/m.test(after), "edited line keeps alignment + comment");
+  // round-trip back to the original value reproduces the file exactly
+  fc(["--set", "multi_agent.confer.loop_window", "6"]);
+  fc(["--set", "workflow.ci_monitoring", "true"]);   // already true; must be a no-op shape-wise
+  eq(fs.readFileSync(fy, "utf8"), original, "round-trip reproduces the file byte-for-byte");
+  fs.rmSync(fy, { force: true });
+});
+
+// S58 — the schema is well-formed and covers every section the panel must render (and stays in
+// sync with the documented knobs: confer knobs present, durations/enums typed).
+await check("S58 field-config --schema (well-formed; covers all sections)", () => {
+  const s = JSON.parse(fc(["--schema", "--json"]).out);
+  ok(Array.isArray(s) && s.length >= 40, "schema is a non-trivial array");
+  const groups = new Set(s.map((k) => k.group));
+  for (const g of ["workflow", "project", "notifications", "multi_agent", "multi_agent.timeouts", "multi_agent.confer", "quirks"])
+    ok(groups.has(g), `schema covers group ${g}`);
+  const byPath = Object.fromEntries(s.map((k) => [k.path, k]));
+  eq(byPath["multi_agent.confer.loop_window"].type, "number", "loop_window typed number");
+  eq(byPath["multi_agent.confer.default_mode"].type, "enum", "default_mode typed enum");
+  ok(byPath["multi_agent.confer.default_mode"].enum.includes("manual"), "enum carries allowed values");
+  ok(s.every((k) => k.path && k.type && "default" in k && k.reader), "every knob has path/type/default/reader");
+});
+
+// ---- summary ----
+const total = pass + fail + skip;
+console.log(`ledger-selftest: ${pass}/${total} PASS, ${fail} FAIL, ${skip} SKIP`);
+if (process.env.KEEP_TMP === "1") console.log("fixture kept: " + tmp);
+else fs.rmSync(tmp, { recursive: true, force: true });
+process.exit(fail ? 1 : 0);

@@ -73,4 +73,7 @@ multi_agent:
     record_dir_standalone: docs/confer
     adapters: {}                         # built-in codex/agy adapters apply; override/add here
 
+traktor:
+  user_language: pl                      # language the Threadmill converses in with you (work stays English)
+
 quirks: {}

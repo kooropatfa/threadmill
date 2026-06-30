@@ -1,0 +1,40 @@
+{
+  "id": "m-b4",
+  "name": "m-b4-thread-update-sse-live-append",
+  "milestone": "thread-update-sse-live-append",
+  "worktree": null,
+  "branch": "m-b4/thread-update-sse-live-append",
+  "scope": "Close the one-way gap. Extend the apiStream tailer in traktor-panel.mjs to ALSO watch each run's .ledger/threads/ dir; when a thread file gains a new \"## <from> @ <ts>\" section, emit SSE event {event:'thread-update', run, thread_id, from, message, ts}. Track per-file section offsets so only newly-appended sections fire. Add 'thread-update' to SSE_TYPES in app.js; subscribe via panel.on('thread-update') in chat.js and append the bubble live to the open conversation (or set a has-new marker otherwise). Keep the threads-watch as an ADDITIVE block inside apiStream (disjoint from m-flk-4 caching hunk).",
+  "owns": [
+    "skills/traktor/bin/panel/chat.js",
+    "skills/traktor/bin/traktor-panel.mjs",
+    "skills/traktor/bin/panel/app.js"
+  ],
+  "depends_on": [
+    "m-b2",
+    "m-b3"
+  ],
+  "done_when": "\"With the chat pane open on a thread, an agent reply appended to that thread .md file appears as a new bubble within one poll cycle without a manual refresh.\"",
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-06-27T23:26:57Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}

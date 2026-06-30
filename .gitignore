@@ -3,8 +3,11 @@
 docs/TODO.md
 .superpowers/
 
-# Traktor run-time state (per-session; never tracked on feature branches)
+# Traktor per-session scratch (truly ephemeral; nothing restarts from these)
 .agent-session.md
 .agent-*.local.json
 .agent-heartbeat
-.ledger/
+# NOTE: .ledger/ (the Safe) is INTENTIONALLY tracked — Traktor's core invariant is that
+# everything is committed + restartable from the central Safe at any moment. Cross-branch
+# leak of an inherited Ledger is handled by the resume branch-ownership guard (run.json
+# base_branch check), NOT by gitignoring the durable record.

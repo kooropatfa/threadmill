@@ -1,0 +1,38 @@
+{
+  "id": "m-safe-selftest",
+  "name": "m-safe-selftest-selftest-covers-both-paths",
+  "milestone": "selftest-covers-both-paths",
+  "worktree": null,
+  "branch": "m-safe-selftest/selftest-covers-both-paths",
+  "scope": "Rename `ledger-selftest.mjs` → `safe-selftest.mjs` (thin shim kept) and update it to invoke the renamed `safe-*.mjs` bins, and to exercise BOTH the new `.safe/` path AND the `.ledger/` fallback — proving the rename is non-breaking. Add cases: (1) a `.ledger/`-only repo resolves via fallback; (2) a `--migrate-ledger` round-trip renames `.ledger/`→`.safe/` preserving git history and sweeping refs. Renumber/extend without colliding the existing S-numbers (currently up to S58).",
+  "owns": [
+    "\"skills/traktor/bin/ledger-selftest.mjs\""
+  ],
+  "depends_on": [
+    "\"m-safe-resolver\"",
+    "\"m-safe-binmv\""
+  ],
+  "done_when": "\"The selftest (invoked as its renamed self, safe-selftest.mjs, with a thin ledger-selftest shim) passes 100% — including NEW cases: a .ledger/-only repo still resolves (fallback), and a --migrate-ledger round-trip lands on .safe/ preserving history. No existing S-number collisions.\"",
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-06-29T09:41:56Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}

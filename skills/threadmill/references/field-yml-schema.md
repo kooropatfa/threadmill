@@ -1,0 +1,416 @@
+# `field.yml` schema + the safe data shapes
+
+The single project profile. Lives at **`field.yml` in the repo root**, committable, replaces the
+old `.claude/parallel-work.json`. Written on first run, read on every later run so the skill stays
+generic and the user isn't re-asked. Delete a field to force a re-ask. This file documents every
+field; a real `field.yml` copies only what applies. It also documents the safe data shapes:
+`agents/<id>.json` (`beacon`, `blocked_since`, `epoch`, `resume`), `run.json`, the beat-tier files,
+and the lock file (the `fence` + liveness fields).
+
+---
+
+## `field.yml` — the project profile
+
+```yaml
+schema_version: 1
+
+# ── workflow: policies captured in Phase 1; in a multi-agent run usually inherited
+#    from .ledger/field-defaults.yml instead of re-asked per peasant ──
+workflow:
+  push:    auto-after-local-green        # auto-after-local-green | explicit-command | never
+  promote: ask-each-time                 # merge-pr-to-base | merge-to-deploy-branch |
+                                         #   platform-promote | none | ask-each-time
+  promote_command: null                  # exact command for platform-promote, e.g. "<deploy-cli> promote <target>"
+  worktree: always
+  ci_monitoring: true
+  pr_gate: []                            # optional pre-PR checks, e.g. ["/simplify", "/code-review"]
+  profile_committed: true                # true = field.yml committed (team); false = gitignored (personal)
+
+# ── project: auto-detected on first run; recorded so later runs skip detection ──
+project:
+  remote: gh                             # 1 remote → use it; many → ask
+  base_branch: main                      # git symbolic-ref of remote HEAD
+  deploy_branch: null                    # e.g. staging — only if a deploy branch exists
+  branch_naming: "<type>/<kebab-desc>"   # inferred from history; ask if unclear; NEVER guess silently
+                                         #   seen in the wild: "<initials>/<kebab>", "<type>/<kebab>", "<ticket>-<kebab>"
+  stack:
+    language: node                       # node | ruby | python | rust | go | other
+    package_manager: npm                 # npm | pnpm | yarn | bundler | uv | poetry | pip | cargo | go
+    version_manager: null                # mise | nvm | rbenv | asdf | null
+    install: npm ci
+    smoke_test: npm run build            # smallest thing that proves the app boots with deps (+DB)
+    lint: npm run lint
+    test: npm test
+  database:
+    kind: none                           # local-per-worktree | shared | none
+    engine: null                         # postgres | mysql | other
+    dev_db_name_pattern: null            # local-per-worktree only, e.g. "<repo>_dev_<slug>"
+    migrations_serialized: false         # true when shared; the migration lock guards DDL
+  secrets:
+    method: env_example                  # env_example | gitignored_file | env_loader |
+                                         #   secrets_manager_cli | platform_env_pull | shell_export | script | none
+    detail: ".env.example -> .env.local"
+
+# ── notifications: channels the user opted into (multi-select) ──
+notifications:
+  channels: [agent-session-file]         # slack | macos | push | agent-session-file | none
+
+# ── multi_agent: safe behavior. auto-on when .ledger/ exists on the default branch ──
+multi_agent:
+  enabled: auto                          # auto (true when .ledger/ exists) | true | false
+  deadlock_policy: auto-break            # auto-break | escalate   (see ledger-protocol.md → Deadlock)
+  lock_ttl: 30m                          # REQUIRED expiry on every lock (expires = acquired + lock_ttl);
+                                         #   backstop only — liveness does the real detection
+  lock_takeover_grace: 5m                # reclaim gate: state == suspect AND now − suspect_since ≥ this
+  local_beats_dir: /tmp/claude/ledger/<repo-slug>/
+                                         # beat tier (local, off-git, ephemeral): <id>.jsonl beats,
+                                         #   traktor.jsonl, inbox-<id>.md — never committed
+  status_cadence: 60s                    # BEAT cadence — local beat lines at step boundaries, ≤60s
+                                         #   target. Git folds are NOT on this clock: material
+                                         #   transitions only, plus the safety fold below
+  safety_fold: 10m                       # max gap between git folds while working — bounds the
+                                         #   cross-machine staleness of agents/<id>.json + run.json
+  confer:                                # cross-model design discussion (traktor-confer skill; confer-protocol.md)
+    # ── read by bin/confer.mjs directly (env CONFER_* overrides field.yml overrides the default) ──
+    loop_window: 6                       # participant turns the unresolved set must stay flat to suspect looping (CONFER_LOOP_WINDOW)
+    loop_similarity: 0.8                 # mean pairwise Jaccard over turn bodies → repeating arguments (CONFER_LOOP_SIMILARITY)
+    loop_grace: 2                        # post-LOOPING-nudge participant turns still looping → escalate (CONFER_LOOP_GRACE)
+    wait_timeout: 1800                   # seconds --wait blocks before exit 4 (CONFER_WAIT_TIMEOUT)
+    foreign_timeout: 600                 # seconds of foreign-side silence before --wait exit 5 (CONFER_FOREIGN_SILENT)
+    poll: 3                              # seconds between --wait poll ticks when no file watcher (CONFER_POLL)
+    # ── read by the orchestrating agent from the runbook (NOT by the bin) ──
+    review_plans: false                  # the thin Threadmill hook: confer a freshly authored plan before
+                                         #   executing it (Phase 4). Default OFF — purely opt-in
+    default_cli: codex                   # which foreign CLI the hook uses (codex | agy; both verified-headless)
+    default_participants: []             # extra foreign models invited by default (e.g. [codex, agy]);
+                                         #   [] → just the 2-party default_cli. A "/traktor discuss X with
+                                         #   codex and gemini" invocation overrides it (gemini → agy adapter)
+    default_model: ""                    # pin a model slug (e.g. gpt-5.5) to SKIP the "which model?" prompt;
+                                         #   blank → the agent asks the user (confer.mjs --list-models)
+    default_reasoning: ""                # pin a reasoning effort (low|medium|high|xhigh) to skip that prompt;
+                                         #   blank → the model's own default. Both pinned → no prompt at all
+    default_mode: auto                   # auto (Claude scribes a one-shot codex call/turn) | manual (live)
+    ask_models_on_implement: true        # before implementing a feature, ASK (AskUserQuestion) whether to
+                                         #   invite a cross-model review and with whom — never fires a foreign
+                                         #   CLI without consent. false → suppress the prompt
+    live_summary: true                   # print a concise per-turn line in-session so the user watches the
+                                         #   discussion live (+ transcript path on turn 1). false → quiet
+    live_summary_detail: concise         # concise (one-line gist) | full (the foreign turn's full prose)
+    record_dir_standalone: docs/confer   # where the agent writes the outcome record when there is no .ledger/
+    # adapters — custom/override foreign-CLI adapters the RUNBOOK reads to drive --with (like pr_gate:
+    # a YAML map the orchestrating agent consumes, NOT the bin — confer.mjs stays model-agnostic).
+    # The agent merges these OVER the built-in codex/agy/copilot adapters; a matching key overrides.
+    # Auto needs a non-manual_only adapter; otherwise the skill forces Manual + prints the paste-brief.
+    # Adapter fields: cmd, args, positional_prompt, model_flag, reasoning_flag (null if baked into the
+    # model name), reply (schema|fenced-json), manual_only, brief.
+    adapters:                            # default {} — built-ins (codex auto; agy auto; copilot manual) apply
+      # codex: { cmd: "codex exec", positional_prompt: true, manual_only: false, model_flag: "-m",
+      #          reasoning_flag: "-c model_reasoning_effort=", reply: "schema",
+      #          args: ["--sandbox","read-only","--skip-git-repo-check"] }   # verified Auto (codex 0.142.0)
+      # agy:   { cmd: "agy -p", positional_prompt: true, manual_only: false, model_flag: "--model",
+      #          reasoning_flag: null, reply: "fenced-json", args: ["--sandbox"] }  # Gemini surface (Antigravity)
+      # myhttp:{ cmd: "mycli ask", positional_prompt: true, manual_only: false, model_flag: "-m",
+      #          reply: "fenced-json", args: ["--quiet"] }
+  timeouts:                              # the silent-peasant decision tree thresholds (peasant-comms.md → A3)
+    T_step_suspect: 8m                   # step frozen this long → suspect
+    T_step_hung: 15m                     # step frozen this long → confirmed hung
+    T_liveness: 10m                      # no heartbeat this long (beats are ~1 min) → presumed not-alive
+    T_block_window: 10m                  # a legitimate block older than this → escalate the thread/lock (not the peasant)
+    T_nudge_grace: 5m                    # after a nudge, wait this long for movement before escalating
+    T_traktor_dead: 15m                  # traktor.jsonl tail (same-machine) / run.json last_monitor_pass
+                                         #   (cross-machine) older than this → Threadmill presumed dead
+  beacon_cmd_timeout: 900s               # default wall-clock cap on one foreground command (bin/ledger-run.mjs)
+
+# ── quirks: non-obvious gotchas discovered during a session, recorded so the next
+#    session handles them without rediscovery. Free-form keyed notes. ──
+quirks: {}
+  # pre_push_runtime: "pre-push hook resolves the wrong runtime; wrap pushes in the version manager,
+  #                    e.g. '<version-manager> exec -- git push'"
+  # post_write_hook:  "a post-write lint hook can eat newly-created source files before deps install;
+  #                    run install first, verify with ls"
+```
+
+### Example profiles
+
+- **Per-worktree DB + a deploy branch:** `project.base_branch=<base>`, `project.deploy_branch=<deploy>`,
+  `database.kind=local-per-worktree`, `database.dev_db_name_pattern="<repo>_dev_<slug>"`,
+  `secrets.method=gitignored_file`, `workflow.promote=merge-to-deploy-branch`, plus discovered `quirks`.
+- **Single shared DB:** `database.kind=shared`, `database.migrations_serialized=true`,
+  `secrets.method=platform_env_pull`, `workflow.push=auto-after-local-green`,
+  `workflow.promote=merge-pr-to-base`, optionally `workflow.pr_gate=["/simplify","/code-review"]`.
+
+---
+
+## No `field.yml` yet → the Threadmill asks the user (3 paths)
+
+On first run with no `field.yml`, auto-detect everything the repo already knows (remote, base branch,
+stack markers, branch-naming history — see SKILL.md Phase 1), then ask which path:
+
+1. **Make a default** — auto-detect the maximum; ask ONLY the policies invisible from the repo
+   (push? promote? shared DB?). Write `field.yml`.
+2. **Modify the default** — show the detected default; the user changes selected fields, the rest stays.
+3. **Custom workflow** — the Threadmill prints EXACTLY the schema slots and asks about each in turn,
+   nothing unrelated ("doesn't pester about things that don't matter"); assembles `field.yml` from the answers.
+
+Ask once whether to commit `field.yml` (team convention → `profile_committed: true`) or gitignore it
+(personal → `false`). Default for a shared repo: commit.
+
+### Stack detection table (Phase 2.5)
+
+| Marker | Stack | Install | Smoke test (examples) |
+|---|---|---|---|
+| `package.json` | Node/TS | `npm ci` / `pnpm i` / `yarn` (match lockfile) | `npm run build` / dev server boots / `npm test` |
+| `Gemfile` | Ruby | `bundle install` | a tiny spec / `rails runner` that loads the app |
+| `pyproject.toml` / `requirements.txt` | Python | `uv sync` / `poetry install` / `pip install -r` | smallest `pytest` / import-the-app |
+| `Cargo.toml` | Rust | `cargo build` | `cargo check` / smallest `cargo test` |
+| `go.mod` | Go | `go mod download` | `go build ./...` |
+
+Honor a version manager if present (`.tool-versions`/`.mise.toml` → `mise exec --`; `.nvmrc` → `nvm use`;
+`.ruby-version` → matching ruby). Install pinned-but-missing toolchains first. On a network timeout,
+retry once, then surface verbatim and stop — never silently switch versions; lockfiles are pinned.
+
+### Secrets sourcing
+
+If the app needs secrets to boot and there's an env example, copy it. If secrets come from somewhere
+non-obvious (a gitignored config, an env-loader, a secrets-manager CLI, a platform pull command, a
+script), ask once how the user normally does it and record it as `secrets.method`/`secrets.detail`.
+Confirm any secret file is gitignored before committing anything.
+
+---
+
+## `agents/<id>.json` — per-agent presence file (one writer = that agent)
+
+Keep it small (≤4KB). Existing fields plus the section-4 additions (`beacon`, `blocked_since`) and
+the resume contract (`epoch`, `resume`):
+
+```json
+{
+  "id": "m3",
+  "epoch": 3,
+  "name": "m3-chat-api",
+  "milestone": "3-chat-api",
+  "worktree": "../<project>-worktrees/m3-chat-api",
+  "branch": "m3/chat-api",
+  "scope": "Short paragraph: what this agent owns, in human terms.",
+  "owns": ["<dir>/<feature>/**", "<dir>/<shared-lib>/**", "<migrations-dir>/*_<feature>_*"],
+  "depends_on": ["m1", "m2"],
+  "status": "working",
+  "current_task": "Implementing the <feature> module",
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": ["2026-06-05-1430-m3-asks-m2-event-bus"],
+  "last_heartbeat": "2026-06-05T14:32:11Z",
+  "last_commit_on_branch": "abc1234",
+  "notes_for_other_agents": null,
+
+  "beacon": {
+    "phase": "implementing",
+    "step": "writing failing test for event subscription",
+    "last_tool": "Bash",
+    "last_cmd": "npm test -- event-bus.spec",
+    "last_exit_code": 0,
+    "last_step_started": "2026-06-05T14:31:50Z",
+    "expected_done_by": "2026-06-05T14:40:00Z",
+    "quiet_until": null,
+    "progress_counter": 47,
+    "subagents": null
+  },
+
+  "resume": {
+    "updated": "2026-06-05T14:31:50Z",
+    "pr": { "number": 42, "url": "<url>", "state": "open" },
+    "milestone_eta": "2026-06-05T16:00:00Z",
+    "next_step": "wire event-bus retries; then green the spec",
+    "locks_held": [ { "name": "migration", "fence": 7 } ],
+    "assumptions": [ "event ids are ULIDs — per thread 2026-06-05-1430-m3-asks-m2-event-bus" ]
+  }
+}
+```
+
+Field meanings (the ones that matter for coordination):
+
+- **`epoch`** — top-level int, the **incarnation fence**. Seeded `0` by bootstrap. A session claims
+  the identity by an in-lock CAS that bumps `epoch` (the helper refuses if it already moved past
+  the value in the session's brief) and rewrites `.agent-session.md` with the new value. Every git
+  fold compares its local epoch against the committed one; **mismatch → stop and escalate instead
+  of committing.** This is what makes a zombie predecessor's folds bounce (machine wakes, the old
+  session resumes next to its replacement) and closes the double-claim race.
+- **`status`** — `idle | working | waiting_for_agent | waiting_for_human | broadcasting_help | blocked_on_lock | done`.
+- **`owns`** — glob patterns; other agents read this to figure out who to ask, and the Threadmill reads it for `owns`-collision checks in self-remediation. Be generous but honest.
+- **`depends_on`** — agent ids whose `done` is required before this one starts; used to compute waves.
+- **`blocked_on`** — `null` or `{ "type": "agent"|"lock"|"human", "ref": "<thread-id>|<lock-name>|<escalation-id>" }`.
+- **`blocked_since`** — UTC ISO of the moment `blocked_on` was set. Written in the **same** `ledger-write.mjs` commit as `blocked_on`, cleared to `null` together with it. This is the deterministic key for deadlock victim selection (`ledger-protocol.md` → Deadlock) — never an observation-time clock.
+- **`last_heartbeat`** — stamped into the JSON on every git fold (material transitions + the
+  `safety_fold` cadence), so on the default branch it is at most ~`safety_fold` stale. The
+  minute-grade liveness clock is the agent's beat file in `local_beats_dir` (tail/mtime — see Beat
+  tier below); the old `.agent-heartbeat` file is superseded by it. Other agents still trust
+  `last_commit_on_branch` (via `git log -1 <branch>`) more than this for cross-machine liveness.
+- **`beacon`** — the structured progress clock. Full semantics in `peasant-comms.md`; the deciding
+  facts: it lives **inside this file** (one writer, one atomic write), is mirrored locally at every
+  step boundary (the beat tier carries the minute-grade copy), folded to the git tier on every
+  **material** phase/step transition (entering/leaving a build, finishing a sub-task, a non-zero
+  exit, opening/closing a thread) plus the `safety_fold` cadence — NOT every minute — and its
+  `last_exit_code` is stamped by `bin/ledger-run.mjs` as a shell side-effect so it stays honest
+  even if the model misreads a command's output.
+- **`resume`** — the **successor contract**: only what is NOT derivable elsewhere
+  (branch/worktree/owns/scope sit above; the last commit is in git; the live step is in the beat
+  tier; the milestone decomposition lives in the agent's `checklist.md` section — not duplicated
+  here). Seeded `null` by bootstrap. Subfields: `updated` (UTC of the last edit);
+  `pr {number, url, state: open|merged|closed}`; `milestone_eta` (UTC); `next_step` (≤120 chars,
+  imperative); `locks_held [{name, fence}]` — **the fence source whenever `.agent-session.md` is
+  absent**; `assumptions` (≤3 bullets, link threads). Maintained in the local gitignored mirror
+  `.agent-resume.local.json` (env `RESUME_FILE`), edited at every material transition (PR
+  opened/merged, lock acquired/released, ETA moved >30 min, `next_step` changed) and folded into
+  this file by `--beacon` in the same commit (which enforces the `epoch` fence).
+  - **The successor test:** a successor reading ONLY `agents/<id>.json`, its `checklist.md`
+    section, `.agent-session.md`, and `git log -5 <branch>` can produce its first correct commit.
+  - **Git is truth; `resume` is a hint:** commits on the branch newer than `resume.updated` mean
+    `next_step` is stale — re-derive it from the commits.
+
+`beacon` enum and ranges: `phase ∈ {booting, planning, implementing, testing, building, installing,
+ci-wait, reviewing, subagents, committing, blocked, done}`; `step` free-text ≤120 chars;
+`last_exit_code` integer or `null` (null while a command is in-flight); `progress_counter` monotonic
+int bumped on every genuinely forward step; `quiet_until` suppresses dead-peasant alarms until its
+UTC time; `expected_done_by` only informs (overshoot → suspect, not dead); `subagents` is `null`
+unless `phase == subagents` (rollup shape in `peasant-comms.md` → A4).
+
+---
+
+## `run.json` — run metadata (one writer = the Threadmill)
+
+One safe = one run. Protocol rules — lifecycle, `--run` mode, CAS takeover, reconstruction — in
+`ledger-protocol.md` → Run metadata. The shape:
+
+```json
+{
+  "schema_version": 1,
+  "run_id": "2026-06-12-chat-platform",
+  "title": "Chat platform build-out",
+  "created": "2026-06-12T09:00:00Z",
+  "updated": "2026-06-12T14:32:00Z",
+  "status": "running",
+  "launch_mode": "auto",
+  "remote": "origin",
+  "base_branch": "main",
+  "worktrees_root": "../<project>-worktrees",
+  "handoff": "docs/handoffs/2026-06-12-chat-platform.md",
+  "plan_source": "docs/plans/chat-platform/",
+  "waves": {
+    "current": 2,
+    "total": 3,
+    "members": { "1": ["m1"], "2": ["m2", "m3", "m4"] },
+    "launched": { "m1": "2026-06-12T09:05:00Z", "m2": "2026-06-12T11:02:00Z" }
+  },
+  "traktor": {
+    "session_label": "traktor-2026-06-12-a",
+    "last_monitor_pass": "2026-06-12T14:32:00Z",
+    "takeover_at": null,
+    "predecessor": null
+  }
+}
+```
+
+- **`status`** — `running | winding-down | complete`. `winding-down` is written as cleanup step 1,
+  so an interrupted cleanup is detectable on the next boot.
+- **`launch_mode`** — `auto | manual` (`launch-modes.md`). The ONLY field asked of the user when
+  reconstructing a missing `run.json` from the handoff + agent files.
+- **`handoff` / `plan_source`** — bind the run to its handoff document and originating plan.
+- **`waves.members` is a CACHE** — the agents' `depends_on` DAG is the truth. On mismatch,
+  recompute from the DAG; never trust `members` over it. `waves.launched` stamps the dispatch UTC
+  per agent.
+- **`traktor.session_label`** — the current Threadmill incarnation; `--run` refuses to fold when the
+  committed label isn't yours (unless the CAS takeover).
+- **`traktor.last_monitor_pass`** — folded on material transitions + the `safety_fold` cadence
+  (the minute-grade Threadmill clock is `traktor.jsonl`, Beat tier below). This (with `takeover_at`)
+  older than `timeouts.T_traktor_dead` → Threadmill presumed dead; cross-machine observers judge by
+  this file, same-machine by `traktor.jsonl`.
+- **`traktor.takeover_at` / `traktor.predecessor`** — audit of the last CAS takeover.
+
+Written only via `ledger-write.mjs --run` (folds the local mirror `.traktor-run.local.json`, env
+`RUN_FILE`; requires `AGENT_ID=traktor`). Created at wave 0 in the same ritual step as the handoff;
+deleted by the end-of-run ritual.
+
+---
+
+## Beat tier — local telemetry files (off-git)
+
+Live in `multi_agent.local_beats_dir` (default `/tmp/claude/ledger/<repo-slug>/`). Ephemeral by
+design — never committed, dies with the machine; durability lives in the git tier
+(`ledger-protocol.md` → Two tiers). Three files:
+
+- **`<id>.jsonl`** — append-only, one JSON line per beat, written by the agent's OWN loop at step
+  boundaries targeting ≤60s (via `bin/ledger-run.mjs` / `bin/ledger-beat.mjs`; detached
+  `while sleep` touchers are forbidden — they mask hangs). The beat line:
+
+  ```json
+  {"ts": "2026-06-05T14:31:50Z", "id": "m3", "phase": "implementing",
+   "step": "writing failing test for event subscription",
+   "last_cmd": "npm test -- event-bus.spec", "last_exit_code": 0,
+   "progress_counter": 47, "attention": null}
+  ```
+
+  Enums/ranges as in `beacon` above. `attention` is `null` or a short reason —
+  `"TRAKTOR-STALE"`, `"blocked: <why>"`, `"ack:<line-hash>"`, `"done"` — the Threadmill's watcher
+  greps it and wakes immediately.
+- **`traktor.jsonl`** — the Threadmill's own beats, appended on every wakeup/pass; its tail age is the
+  same-machine Threadmill-liveness clock (`timeouts.T_traktor_dead`).
+- **`inbox-<id>.md`** — the Threadmill→Peasant fast lane; polled by the Peasant at every beat, each
+  consumed line acked with `ack: <line-hash>` in its `<id>.jsonl`.
+- **`confer/<confer-id>.{md,jsonl,lock}`** — a cross-model discussion's off-git transcript, signal
+  lane, and turn-token guard (the `traktor-confer` skill; `confer-protocol.md`). Like the rest of
+  the tier, ephemeral — only the discussion's distilled outcome is folded to git, once.
+
+The old `.agent-heartbeat` file is **superseded by the beat file's mtime** — one artifact fewer.
+Same-machine liveness = beat tail/mtime; cross-machine liveness = branch commits + git folds.
+
+---
+
+## Lock file — `locks/<resource>.lock.json` (e.g. `migration`)
+
+Held by one agent at a time, acquired/released through `bin/ledger-write.mjs`. Existing fields
+(`holder/reason/acquired/expires`) plus the section-4 additions for liveness-based recovery and
+corruption-safe takeover (`ledger-protocol.md` → Lock recovery):
+
+```json
+{
+  "holder": "m3",
+  "reason": "m3 adds <table> table",
+  "acquired": "2026-06-05T14:00:00Z",
+  "expires": "2026-06-05T14:30:00Z",
+
+  "state": "held",
+  "suspect_since": null,
+  "suspect_by": null,
+  "holder_branch": "m3/chat-api",
+  "holder_last_commit": "abc1234",
+  "holder_last_heartbeat": "2026-06-05T14:32:11Z",
+  "holder_beacon": { "phase": "apply-migration", "step": "running DDL", "expected_done_by": "2026-06-05T14:10:00Z" },
+  "fence": 7,
+
+  "taken_over_from": null,
+  "taken_over_by": null,
+  "takeover_reason": null,
+  "takeover_observer": null,
+  "takeover_at": null
+}
+```
+
+- **`state`** — `held | suspect | released` (the single source of truth for "may DDL proceed"; a
+  takeover ends in `released`, not a fourth state). Release and reclaim write a **`released`
+  tombstone that preserves the (bumped) `fence`** — the file is never deleted, so the fencing token
+  stays monotonic across the resource's whole life and a revived stale holder can never match a
+  future acquire's fence. A fresh `--acquire-lock` reads the tombstone's fence and bumps it again.
+- **`suspect_since` / `suspect_by`** — stamped by `--suspect-lock <name>` (allowed for ANY agent;
+  requires the lock `held` and the holder not yourself; idempotent). They gate the reclaim:
+  `--reclaim-lock` (Threadmill-only) refuses unless `state == suspect` AND `now − suspect_since ≥
+  multi_agent.lock_takeover_grace`.
+- **`expires`** — **REQUIRED, never null**: `acquired + multi_agent.lock_ttl` (30m default;
+  `--ttl` / `LEDGER_LOCK_TTL_MIN` to tune). The backstop only — liveness does the real detection.
+  TTL expired AND no live Threadmill → run `/traktor-resume`; a claimant never seizes the lock itself.
+- **`holder_branch` / `holder_last_commit`** — let an observer cross-check liveness via `git log -1 holder_branch` (the most-trusted liveness signal).
+- **`holder_last_heartbeat`** — copy of the holder's liveness clock, refreshed on every git fold while held (`--beacon` updates held locks in the same commit), so a claimant doesn't have to open the holder's whole agent file.
+- **`holder_beacon`** — snapshot of the holder's beacon (`phase`/`step`/`expected_done_by`); what distinguishes "a migration legitimately taking a while" from "hung."
+- **`fence`** — monotonically increasing **fencing token**, bumped on every acquire AND every takeover. The corruption-safety keystone: a revived holder re-checks before any DDL — `--check-lock <name> --fence <n>` compares the live `fence` against the value it recorded (in `.agent-session.md`, or `resume.locks_held` when that file is gone) at acquire time; `LOST` (exit 3) means it lost the lock and must abort.
+- **`taken_over_*` / `takeover_*`** — audit fields written only on a takeover
+  (`taken_over_from/by`, `takeover_reason`, `takeover_observer`, `takeover_at`), mirroring the
+  `human-escalations/` entry.

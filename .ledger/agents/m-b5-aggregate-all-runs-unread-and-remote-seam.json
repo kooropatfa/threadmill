@@ -1,0 +1,38 @@
+{
+  "id": "m-b5",
+  "name": "m-b5-aggregate-all-runs-unread-and-remote-seam",
+  "milestone": "aggregate-all-runs-unread-and-remote-seam",
+  "worktree": null,
+  "branch": "m-b5/aggregate-all-runs-unread-and-remote-seam",
+  "scope": "Make it \"one place for all\": the sidebar aggregates threads across ALL discoverRuns() entries, grouped by run, each target showing an unread/has-new indicator driven by m-b4's thread-update events vs a localStorage last-viewed timestamp (per run.key+target), so the user never juggles tabs. Everything keys off the discoverRuns {key,...,origin} shape so a future origin:\"remote\" run would render in the same chat center with no route change. Add a visible UI label distinguishing local-now from the remote horizon.",
+  "owns": [
+    "skills/traktor/bin/panel/chat.js"
+  ],
+  "depends_on": [
+    "m-b3",
+    "m-b4"
+  ],
+  "done_when": "\"The sidebar shows every discovered run grouped with its agents and a has-new badge that lights on an incoming reply and clears when the conversation is viewed, with a visible note distinguishing local-live from the remote horizon.\"",
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-06-27T23:26:57Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}
