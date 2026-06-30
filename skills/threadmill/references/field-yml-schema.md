@@ -121,6 +121,13 @@ multi_agent:
                                          #   (cross-machine) older than this → Threadmill presumed dead
   beacon_cmd_timeout: 900s               # default wall-clock cap on one foreground command (bin/ledger-run.mjs)
 
+# ── brain: the once-asked Brain bootstrap choice (decision 0301). Seeded into every new profile so
+#    `field-config.mjs --set brain.choice <name>` works thereafter (the helper won't invent a missing
+#    top-level parent). A legacy field.yml lacking this block is treated as "absent → ask once, then
+#    write the whole block as a normal in-repo edit." Read verbatim by the brain-bridge area. ──
+brain:
+  choice: solo                           # solo | <name>   (<name> = a bound Brain's clone basename under ~/.brain/)
+
 # ── quirks: non-obvious gotchas discovered during a session, recorded so the next
 #    session handles them without rediscovery. Free-form keyed notes. ──
 quirks: {}
@@ -154,6 +161,15 @@ stack markers, branch-naming history — see SKILL.md Phase 1), then ask which p
 
 Ask once whether to commit `field.yml` (team convention → `profile_committed: true`) or gitignore it
 (personal → `false`). Default for a shared repo: commit.
+
+**Then the once-asked Brain question (`brain.choice`, decision 0301).** All three paths seed
+`brain:\n  choice: solo`. After the profile is written, Phase 1 runs the **ask-once solo-vs-Brain
+question** (full flow in SKILL.md → Phase 1): it briefly explains what the Brain is and why it's worth
+it, then asks. On "solo" the seeded `choice: solo` stands and we never re-ask. On yes, it walks the
+user through the Brain install + a `.brains.yml` `use: [<name>]`, then persists the bound name with
+`field-config.mjs --set brain.choice <name>`. The question fires **once per project** and is **not a
+hard dependency** — a no/skip just leaves `choice: solo`. A legacy `field.yml` missing the `brain:`
+block is "absent → ask once, then write the whole block as a normal in-repo edit."
 
 ### Stack detection table (Phase 2.5)
 
