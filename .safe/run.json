@@ -6,11 +6,24 @@
   "remote": "gh",
   "worktrees_root": "../threadmill-worktrees",
   "waves": [
-    ["f1", "f7", "f8", "f9", "f10"],
-    ["f2", "f4", "f5", "f6"],
-    ["f3"]
+    [
+      "f1",
+      "f7",
+      "f8",
+      "f9",
+      "f10"
+    ],
+    [
+      "f2",
+      "f4",
+      "f5",
+      "f6"
+    ],
+    [
+      "f3"
+    ]
   ],
-  "current_wave": 0,
+  "current_wave": 1,
   "total_milestones": 10,
   "panel": "http://127.0.0.1:4317",
   "notes": "Raw safe local on dedicated branch (dogfooding A1). .ledger.bak kept as backup. Record committed via plain local commit, not safe-write reset/push."
