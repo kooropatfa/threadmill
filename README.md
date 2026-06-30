@@ -189,7 +189,7 @@ node ~/.claude/skills/threadmill/bin/safe-write.mjs --check-lock migration --fen
 node ~/.claude/skills/threadmill/bin/safe-table.mjs [--dead] [--json]
 
 # launch the dashboard (local web Control Panel):
-node ~/.claude/skills/threadmill/bin/traktor-panel.mjs   # then open http://127.0.0.1:4317
+node ~/.claude/skills/threadmill/bin/threadmill-panel.mjs   # then open http://127.0.0.1:4317
 ```
 
 (The bins are renamed `safe-*.mjs`; the old `ledger-*.mjs` names still resolve as symlinks during

@@ -826,8 +826,8 @@ await check("S63 worktree-root: write from a worktree resolves _ledger via the m
   ok(fs.existsSync(path.join(ledgerWt, ".ledger", "locks", "schema.lock.json")), "lock landed in the CORRECT _ledger worktree");
 });
 
-// S29 — ledger-beat: append + mirror refresh + inbox-ack roundtrip + TRAKTOR-STALE (exit 5)
-await check("S29 ledger-beat: beat append + mtime, mirror refresh, ack roundtrip, TRAKTOR-STALE", () => {
+// S29 — ledger-beat: append + mirror refresh + inbox-ack roundtrip + THREADMILL-STALE (exit 5)
+await check("S29 ledger-beat: beat append + mtime, mirror refresh, ack roundtrip, THREADMILL-STALE", () => {
   const lb = (args, env = {}) => run("safe-beat.mjs", args, { cwd: m1, agent: "m1", env });
   const beatFile = path.join(beats, "m1.jsonl");
   const r = lb(["m1", "S29 step", "--phase", "verify", "--cmd", "node -e 1", "--exit", "0"]);
@@ -847,16 +847,16 @@ await check("S29 ledger-beat: beat append + mtime, mirror refresh, ack roundtrip
   eq(ack.code, 0, "ack beat: " + ack.err);
   lines = fs.readFileSync(beatFile, "utf8").trim().split("\n").map((l) => JSON.parse(l));
   eq(lines[lines.length - 1].ack, "4f2a91", "ack recorded in jsonl");
-  // TRAKTOR-STALE: old traktor.jsonl → attention beat + exit 5; fresh → exit 0
+  // THREADMILL-STALE: old traktor.jsonl → attention beat + exit 5; fresh → exit 0
   const tf = path.join(beats, "traktor.jsonl");
   fs.writeFileSync(tf, JSON.stringify({ ts: isoAgo(30 * 60), id: "traktor", step: "monitor pass", attention: null }) + "\n");
   const old = new Date(Date.now() - 30 * 60000);
   fs.utimesSync(tf, old, old);
   const stale = lb(["m1", "--check-traktor"]);
-  eq(stale.code, 5, "TRAKTOR-STALE exits 5");
-  ok(stale.err.includes("TRAKTOR-STALE"), "names it: " + stale.err);
+  eq(stale.code, 5, "THREADMILL-STALE exits 5");
+  ok(stale.err.includes("THREADMILL-STALE"), "names it: " + stale.err);
   lines = fs.readFileSync(beatFile, "utf8").trim().split("\n").map((l) => JSON.parse(l));
-  eq(lines[lines.length - 1].attention, "TRAKTOR-STALE", "attention beat appended");
+  eq(lines[lines.length - 1].attention, "THREADMILL-STALE", "attention beat appended");
   fs.appendFileSync(tf, JSON.stringify({ ts: nowISO(), id: "traktor", step: "monitor pass", attention: null }) + "\n");
   const freshCheck = lb(["m1", "--check-traktor"]);
   eq(freshCheck.code, 0, "fresh traktor → exit 0: " + freshCheck.err);
@@ -893,7 +893,7 @@ await check("S62 panel: stale status:'working' (old beat) is DEAD, not active; f
   const pbeats = path.join(tmp, "panel-beats");
   fs.mkdirSync(pbeats, { recursive: true });
   const printRuns = (beatsDir) => {
-    const r = run("traktor-panel.mjs", ["--print-runs"], { cwd: pr, agent: "", env: { LEDGER_BEATS_DIR: beatsDir } });
+    const r = run("threadmill-panel.mjs", ["--print-runs"], { cwd: pr, agent: "", env: { LEDGER_BEATS_DIR: beatsDir } });
     eq(r.code, 0, "--print-runs exits 0: " + r.err);
     return JSON.parse(r.out);
   };
@@ -944,7 +944,7 @@ await check("S30 ledger-table: columns + attn + --dead exactly the dead peasant"
   eq(r.code, 0, "table renders: " + r.err);
   for (const col of ["dot", "id", "task", "pr/ms", "status", "help", "eta ms/step", "beat", "commit", "wt", "diff", "exit", "attn", "blocked_on"])
     ok(r.out.includes(col), `column '${col}' present`);
-  ok(r.out.includes("TRAKTOR-STALE"), "attention surfaces in the table");
+  ok(r.out.includes("THREADMILL-STALE"), "attention surfaces in the table");
   ok(r.out.includes("legend:"), "legend printed");
   ok(r.out.includes("step:"), "step line printed");
   const j = JSON.parse(run("safe-table.mjs", ["--json"], { cwd: m1, agent: "" }).out);
@@ -953,7 +953,13 @@ await check("S30 ledger-table: columns + attn + --dead exactly the dead peasant"
   ok(r1 && r2, "both agents in rows");
   ok(r1.dot !== "RED", "m1 not RED (fresh beat)");
   eq(r2.dot, "RED", "m2 RED (all three clocks stale)");
-  eq(r1.attn, "TRAKTOR-STALE", "attn carried in json");
+  eq(r1.attn, "THREADMILL-STALE", "attn carried in json");
+  // detect-both back-compat: the attn column is an opaque pass-through, so a LEGACY `TRAKTOR-STALE`
+  // value (emitted by a pre-rebrand peasant) must still be DETECTED and surfaced verbatim.
+  fs.appendFileSync(path.join(beats, "m1.jsonl"),
+    JSON.stringify({ ts: nowISO(), id: "m1", step: "legacy stale", attention: "TRAKTOR-STALE" }) + "\n");
+  const legacy = JSON.parse(run("safe-table.mjs", ["--json"], { cwd: m1, agent: "" }).out);
+  eq(legacy.rows.find((x) => x.id === "m1").attn, "TRAKTOR-STALE", "legacy TRAKTOR-STALE still detected/surfaced");
   ok(r1.wt_bytes > 0, "wt size from fs walk");
   ok(r1.diff_lines > 0, "uncommitted diff lines counted");
   eq(r1.pr, 7, "pr from resume.pr.number");
@@ -1279,8 +1285,8 @@ await check("S39 confer --emit-schema (valid contract; enum matches --append)", 
 const cmDir = path.join(tmp, "claude-md");
 fs.mkdirSync(cmDir, { recursive: true });
 const cm = (args) => run("claude-md.mjs", args, { cwd: m1, agent: "" });
-const MARK = "TRAKTOR-META v1 —";
-const countMark = (f) => (fs.readFileSync(f, "utf8").match(/TRAKTOR-META v1 —/g) || []).length;
+const MARK = "THREADMILL-META v1 —";
+const countMark = (f) => (fs.readFileSync(f, "utf8").match(/THREADMILL-META v1 —/g) || []).length;
 
 // S48 — --check on a missing file reports ABSENT with exit code 3 (never creates the file).
 await check("S48 claude-md --check absent → exit 3, no file created", () => {
@@ -1346,6 +1352,26 @@ await check("S54 claude-md --decline sentinel, then --install clears it", () => 
   const t = fs.readFileSync(f, "utf8");
   ok(!t.includes("declined-by-user"), "install cleared the decline sentinel");
   eq(countMark(f), 1, "block now present");
+});
+
+// S54b — detect-both back-compat: a CLAUDE.md carrying a LEGACY `TRAKTOR-META v1` block (installed
+// before the rebrand) is still DETECTED as present (--check exit 0), --install is a no-op (no
+// duplicate), and --uninstall removes the legacy block byte-clean. Mirrors what a real pre-rebrand
+// global ~/.claude/CLAUDE.md looks like.
+await check("S54b claude-md detect-both: legacy TRAKTOR-META block is found + removable", () => {
+  const f = path.join(cmDir, "legacy.md");
+  const legacyBlock =
+    "<!-- TRAKTOR-META v1 — managed by the traktor skill; edit via /traktor or /traktor-uninstall -->\n" +
+    "> ⚠️ legacy meta-instruction prose from a pre-rebrand install.\n" +
+    "<!-- /TRAKTOR-META -->";
+  const original = "# Global\n\nMy notes.\n";
+  fs.writeFileSync(f, "# Global\n\n" + legacyBlock + "\n\nMy notes.\n");
+  eq(cm(["--check", f]).code, 0, "legacy block detected as PRESENT (exit 0)");
+  eq(cm(["--install", f]).code, 0, "install on a legacy block is a no-op (exits 0)");
+  ok(!fs.readFileSync(f, "utf8").includes("THREADMILL-META"), "no duplicate new-stem block added");
+  eq(cm(["--uninstall", f]).code, 0, "uninstall removes the legacy block");
+  eq(fs.readFileSync(f, "utf8"), original, "legacy block stripped byte-clean");
+  eq(cm(["--check", f]).code, 3, "after uninstall: ABSENT (exit 3)");
 });
 
 // ════════════════════════════════════════════════════════════════════════════════════════════
@@ -1475,7 +1501,7 @@ await check("S59 read-both beats root: in-flight /ledger keeps appending, fresh 
   fs.writeFileSync(path.join(sroot, "ledger", "s59panelledger", "p.jsonl"), JSON.stringify({ ts: nowISO(), id: "p", step: "x" }) + "\n");
   const env = { ...process.env, CLAUDE_TMP_ROOT: sroot };
   delete env.LEDGER_BEATS_DIR;
-  const rp = spawnSync(NODE, [path.join(BIN, "traktor-panel.mjs"), "--print-runs"], { cwd: tmp, encoding: "utf8", env });
+  const rp = spawnSync(NODE, [path.join(BIN, "threadmill-panel.mjs"), "--print-runs"], { cwd: tmp, encoding: "utf8", env });
   eq(rp.status ?? 1, 0, "panel --print-runs exits 0: " + (rp.stderr || "").trim());
   const runs = JSON.parse(rp.stdout || "[]");
   const repos = new Set(runs.map((r) => r.repo));

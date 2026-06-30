@@ -81,7 +81,8 @@ worktrees and branches intact → full takeover, no per-agent debugging.
    user confirmation. Two concurrent resumers cannot both become Traktor.
 4. Arm the beat watcher over `local_beats_dir` (time-based wakeups only where the harness allows
    them — fallback, not default), render the table (`ledger-table.mjs`) immediately, append your
-   own Traktor beat, clear any `TRAKTOR-STALE` attention flags and log the cause.
+   own orchestrator beat, clear any `THREADMILL-STALE` attention flags (also recognise the legacy
+   `TRAKTOR-STALE` token from a pre-rebrand peasant) and log the cause.
 5. Locks held by dead holders: **flag them in the table — never reclaim as a resume side-effect.**
    Reclaim runs in the monitor loop via `--suspect-lock` → grace → reclaim.
 6. Revive dead Peasants (next section).

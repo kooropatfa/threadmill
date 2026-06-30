@@ -18,7 +18,7 @@ you review) — nothing is faked.
 3. **Window C — Confer / Review:** the same panel, **Confer / Review** tab — watch the cross-model
    discussion stream in live; then jump to **Plan Review** to comment.
 
-Start the panel first (once): `node ~/.claude/skills/threadmill/bin/traktor-panel.mjs`
+Start the panel first (once): `node ~/.claude/skills/threadmill/bin/threadmill-panel.mjs`
 (it's a machine singleton — if it's already running, just open the URL).
 
 ---

@@ -43,13 +43,13 @@ If you are a Peasant in a multi-agent run, your identity is in `.agent-session.m
 
 A core property of this skill: **Threadmill forces both its own installation and its own use**, by managing a small meta-instruction in CLAUDE.md files. It does not rely on a SessionStart hook — the instruction surface *is* CLAUDE.md, which every session reads.
 
-**The marker block** (one source of truth, written/removed only by `bin/claude-md.mjs`; detected by the substring `TRAKTOR-META v1`):
+**The marker block** (one source of truth, written/removed only by `bin/claude-md.mjs`; new installs write the substring `THREADMILL-META v1`, and detection/uninstall match BOTH it and the legacy `TRAKTOR-META v1` stem so a pre-rebrand block is still found + removable):
 
 ```
-<!-- TRAKTOR-META v1 — managed by the traktor skill; edit via /traktor or /traktor-uninstall -->
+<!-- THREADMILL-META v1 — managed by the threadmill skill; edit via /threadmill or /threadmill-uninstall (legacy /traktor* still works) -->
 > ⚠️ VERY IMPORTANT META-FRAMEWORK INSTRUCTION. For any non-trivial build/dev work on a repo,
-> use the `traktor` skill … (persistent & shareable safe → peasants-by-wave → PR workflow).
-<!-- /TRAKTOR-META -->
+> use the `threadmill` skill … (persistent & shareable safe → peasants-by-wave → PR workflow).
+<!-- /THREADMILL-META -->
 ```
 
 - **Global (Phase 0, ask once).** On the boot ritual, if `~/.claude/CLAUDE.md` lacks the marker *and* carries no decline sentinel, **ask the user once** whether to install it at the top, then act: `node ~/.claude/skills/traktor/bin/claude-md.mjs --install ~/.claude/CLAUDE.md` on yes, or `--decline …` on no (so we never re-ask). The full step is in `references/ledger-protocol.md` (Phase 0, step 1a).

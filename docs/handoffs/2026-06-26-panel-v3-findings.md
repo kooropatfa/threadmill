@@ -3,8 +3,8 @@
 ## STATUS: v1–v4 built & verified, committed on `main` (`/Users/m/projects/traktor`), NOT pushed. Panel live on http://127.0.0.1:4317. v4 turned the user's "see all my runs" findings into 7 milestones + a finisher; all green. NEXT: push to `gh` + PR only on explicit user go-ahead.
 
 ## How to run
-`node /Users/m/projects/traktor/skills/traktor/bin/traktor-panel.mjs` → http://127.0.0.1:4317
-(sandbox-disabled for the port bind). Stop: `pkill -f traktor-panel.mjs`.
+`node /Users/m/projects/traktor/skills/traktor/bin/threadmill-panel.mjs` → http://127.0.0.1:4317
+(sandbox-disabled for the port bind). Stop: `pkill -f threadmill-panel.mjs`.
 
 ## v4 — DONE (the user's live-review findings, all verified)
 - **R1 (core bug) ✓** — `discoverRuns()` now scans `.ledger/` roots (`~/projects`, `~/.superset/worktrees`,

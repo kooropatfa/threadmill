@@ -2869,7 +2869,7 @@
     panel.on("confer", scheduleRefresh);
     // m-push-4: an `attention` event (a peasant needs the human / hit a state) is high-priority —
     // refresh NOW so the ⚑ badge / 95% banner lights immediately, not after the debounce window.
-    // It deliberately does NOT set lastBeatAt: attention is often a STALL signal (TRAKTOR-STALE is
+    // It deliberately does NOT set lastBeatAt: attention is often a STALL signal (THREADMILL-STALE is
     // appended on every beat while a run is going stale, peasant-comms.md), and treating a stall as
     // "recent activity" would pin the resource poller in fast-cadence and fight the v8 idle backoff.
     // Real WORK is signalled by the `beat` handler above; that's what keeps the cadence fast.

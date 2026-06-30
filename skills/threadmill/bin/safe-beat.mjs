@@ -14,7 +14,7 @@
 //
 // --check-traktor: reads traktor.jsonl in the beats dir; when its newest beat is older than
 // T_traktor_dead (SAFE_THREADMILL_DEAD_MIN, falling back to SAFE_TRAKTOR_DEAD_MIN /
-// LEDGER_TRAKTOR_DEAD_MIN, default 15m) it appends an `attention: "TRAKTOR-STALE"`
+// LEDGER_TRAKTOR_DEAD_MIN, default 15m) it appends an `attention: "THREADMILL-STALE"`
 // beat and exits 5 — the caller escalates (PushNotification + human-escalations/, see
 // references/peasant-comms.md). A missing traktor.jsonl means no local Traktor beats on THIS
 // machine — cross-machine Traktor liveness is judged from .ledger/run.json instead (exit 0).
@@ -24,7 +24,7 @@
 // AGENT_ID (fallback when <id> omitted), SAFE_THREADMILL_DEAD_MIN (preferred) /
 // SAFE_TRAKTOR_DEAD_MIN / LEDGER_TRAKTOR_DEAD_MIN (default 15). CLAUDE_TMP_ROOT overrides /tmp/claude.
 //
-// Exit codes: 0 ok; 2 usage; 5 TRAKTOR-STALE.
+// Exit codes: 0 ok; 2 usage; 5 THREADMILL-STALE.
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -107,7 +107,7 @@ function appendBeat(beatId, fields) {
 if (opt.checkTraktor) {
   const tf = path.join(dir, "traktor.jsonl");
   if (!fs.existsSync(tf)) {
-    console.log("no traktor.jsonl on this machine — judge Traktor liveness from .ledger/run.json");
+    console.log("no traktor.jsonl on this machine — judge orchestrator liveness from .ledger/run.json");
     process.exit(0);
   }
   // newest of: last beat line's ts, file mtime (a truncated/garbled tail must not fake staleness)
@@ -120,11 +120,11 @@ if (opt.checkTraktor) {
   const ageMs = Date.now() - Math.max(lastTs, mtime);
   const deadMin = Number(process.env.SAFE_THREADMILL_DEAD_MIN || process.env.SAFE_TRAKTOR_DEAD_MIN || process.env.LEDGER_TRAKTOR_DEAD_MIN || 15);
   if (ageMs <= deadMin * 60000) {
-    console.log(`traktor beats fresh (${Math.round(ageMs / 1000)}s old, T_traktor_dead ${deadMin}m)`);
+    console.log(`orchestrator beats fresh (${Math.round(ageMs / 1000)}s old, T_orchestrator_dead ${deadMin}m)`);
     process.exit(0);
   }
-  appendBeat(id, { step: step ?? "traktor staleness check", attention: "TRAKTOR-STALE" });
-  console.error(`safe-beat: TRAKTOR-STALE — traktor.jsonl is ${Math.round(ageMs / 60000)}m old (> ${deadMin}m). ` +
+  appendBeat(id, { step: step ?? "orchestrator staleness check", attention: "THREADMILL-STALE" });
+  console.error(`safe-beat: THREADMILL-STALE — traktor.jsonl is ${Math.round(ageMs / 60000)}m old (> ${deadMin}m). ` +
     "Escalate: PushNotification + human-escalations/ entry.");
   process.exit(5);
 }
