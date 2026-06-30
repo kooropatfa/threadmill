@@ -38,6 +38,17 @@ All safe writes go through the install-path helper — `node ~/.claude/skills/tr
 (never assumed to exist in the project repo). Three writes, exactly the files the resume runbook
 reads:
 
+**Pre-write checklist — run this BEFORE writing anything:**
+
+1. **Enumerate every agentId + task-id you currently hold** — list them here; they are unreachable after `/clear`.
+2. **Resolve every path you will mention to an ABSOLUTE path** — `git rev-parse --show-toplevel`, then build every path from that; no `../<slug>`, no `~`.
+3. **`ls` your scratchpad / `$TMPDIR`** — identify every artifact that lives only in your local temp dir; fold any needed content verbatim into the handoff before clearing.
+4. **Dump per-PR review verdicts + open backlog** — what was found, fixed, or deferred; which items are blocking vs non-blocking. A successor who re-reviews wastes a full wave.
+
+**Verify before moving to the three writes:** Re-read your handoff as if you have zero memory of this session — could you name every worktree, every PR, the scratchpad, and the exact next action? If not, it's not done.
+
+---
+
 1. **The handoff story** — `docs/handoffs/<YYYY-MM-DD>-<slug>.md`, STATUS-first, in the canonical
    shape (`threadmill` skill, `references/handoffs.md`): `## STATUS` (last-updated, phase/wave,
    Orchestra line, blocked-on, **Next step**), `## The ask`, `## Task list`, `## Decisions made`,

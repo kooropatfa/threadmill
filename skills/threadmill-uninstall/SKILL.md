@@ -22,7 +22,8 @@ because removing files the user installed is a filesystem action they own).
    ```sh
    node ~/.claude/skills/traktor/bin/claude-md.mjs --uninstall ~/.claude/CLAUDE.md
    ```
-   This strips the `TRAKTOR-META` fenced block **and** any `declined-by-user` sentinel, leaving the
+   This strips the `THREADMILL-META` fenced block (and the legacy `TRAKTOR-META` block from a
+   pre-rebrand install — both stems are detected) **and** any `declined-by-user` sentinel, leaving the
    rest of the file byte-for-byte intact (install→uninstall round-trips exactly). Already gone → it
    prints `nothing to remove` and exits 0.
 
@@ -54,7 +55,8 @@ because removing files the user installed is a filesystem action they own).
 - **Block already absent / never installed** → say so plainly; nothing to undo. Still offer the
   symlink teardown if the user wants the skills gone too.
 - **`bin/claude-md.mjs` missing** (skills already partly removed) → the meta-block is plain Markdown
-  fenced by `<!-- TRAKTOR-META v1 … -->` / `<!-- /TRAKTOR-META -->`; tell the user they can delete
+  fenced by `<!-- THREADMILL-META v1 … -->` / `<!-- /THREADMILL-META -->` (or the legacy
+  `<!-- TRAKTOR-META v1 … -->` / `<!-- /TRAKTOR-META -->` from a pre-rebrand install); tell the user they can delete
   those lines by hand, or re-symlink the `threadmill` skill first and re-run this.
 - **Mid-run Ledger present** (`.ledger/` with live agents) → uninstalling the *instruction* doesn't
   touch a running Ledger; warn that removing the skill symlinks would strip the `bin/` tools the run

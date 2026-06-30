@@ -1,20 +1,20 @@
 #!/usr/bin/env node
-// ledger-run.mjs — run a command, stamp its REAL exit code into the local beacon AND the local beat
+// safe-run.mjs — run a command, stamp its REAL exit code into the local beacon AND the local beat
 // file, refresh the heartbeat, and exit with the same code. Never blocks on a TTY. Portable:
 // macOS + Linux + Windows (pure Node — no jq, no `timeout`, no bash).
 //
-//   Usage:  node ledger-run.mjs "<step label>" -- <command...>
+//   Usage:  node safe-run.mjs "<step label>" -- <command...>
 //
 // Why this exists (section 4c, see references/peasant-comms.md):
 //   - The exit code is stamped by THIS WRAPPER, not the model — so the beacon (folded into the
-//     Ledger via `ledger-write.mjs --beacon`) reflects reality even if the model misreads a command's
+//     safe via `safe-write.mjs --beacon`) reflects reality even if the model misreads a command's
 //     output (defeats the "waiting on a command that already failed" hang, catalogue C1).
 //   - stdin is set to 'ignore' — a hidden interactive prompt gets EOF and fails fast instead of
 //     waiting forever (catalogue C3).
 //   - a wall-clock timer kills a never-terminating foreground command like `tail -f` / a dev server
 //     (C4) and a self-inflicted wedged tool (C11); the cap is BEACON_CMD_TIMEOUT seconds (default 900).
 //     For a legitimate long op, raise BEACON_CMD_TIMEOUT and set beacon.quiet_until + expected_done_by first.
-//   - the BEAT TIER (two-tier Ledger): one JSON line appended to <local_beats_dir>/<AGENT_ID>.jsonl
+//   - the BEAT TIER (two-tier safe): one JSON line appended to <local_beats_dir>/<AGENT_ID>.jsonl
 //     at command start (exit null) and at close (real exit) — local, off-git, minute-grade liveness.
 //     The Traktor's watcher reads beats; nothing here touches the default branch.
 //
@@ -22,7 +22,9 @@
 //   BEACON_FILE        local beacon mirror   (default .agent-beacon.local.json)
 //   HEARTBEAT_FILE     liveness file         (default .agent-heartbeat)
 //   BEACON_CMD_TIMEOUT per-command cap in seconds (default 900)
-//   LEDGER_BEATS_DIR   local beats dir       (default /tmp/claude/ledger/<repo-basename>/)
+//   SAFE_BEATS_DIR     local beats dir (preferred; LEDGER_BEATS_DIR fallback)
+//                      default /tmp/claude/safe/<repo>/, read-both with /tmp/claude/ledger/<repo>/
+//                      (CLAUDE_TMP_ROOT overrides /tmp/claude)
 //   AGENT_ID           beat `id` field       (default "agent")
 //
 // Exit codes: the wrapped command's code; 124 on timeout; 2 on usage error.
@@ -41,11 +43,19 @@ const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 
 // Beat tier: ephemeral by design — dies with the machine; durability lives in the git tier.
 function beatsDir() {
+  // Env override, highest precedence: SAFE_BEATS_DIR preferred, LEDGER_BEATS_DIR kept as fallback.
+  if (process.env.SAFE_BEATS_DIR) return process.env.SAFE_BEATS_DIR;
   if (process.env.LEDGER_BEATS_DIR) return process.env.LEDGER_BEATS_DIR;
   const top = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" });
   const repo = path.basename(((top.stdout || "").trim()) || process.cwd());
   const root = process.platform === "win32" ? path.join(os.tmpdir(), "claude") : "/tmp/claude";
-  return path.join(root, "ledger", repo);
+  const base = process.env.CLAUDE_TMP_ROOT || root;
+  const safeDir = path.join(base, "safe", repo);
+  const ledgerDir = path.join(base, "ledger", repo);
+  // READ-BOTH: an in-flight run already writing under <root>/ledger/<repo> keeps appending THERE (never
+  // orphaned mid-flight); only when neither /safe nor /ledger exists do new runs write /safe.
+  if (!fs.existsSync(safeDir) && fs.existsSync(ledgerDir)) return ledgerDir;
+  return safeDir;
 }
 function appendBeat(beacon, exitCode) {
   try {
@@ -77,7 +87,7 @@ function touchHeartbeat() {
 const argv = process.argv.slice(2);
 const sep = argv.indexOf("--");
 if (sep === -1 || sep === 0 || sep === argv.length - 1) {
-  console.error('ledger-run: usage: ledger-run.mjs "<step label>" -- <command...>');
+  console.error('safe-run: usage: safe-run.mjs "<step label>" -- <command...>');
   process.exit(2);
 }
 const label = argv.slice(0, sep).join(" ");
@@ -106,7 +116,7 @@ const child = spawn(cmd, cmdArgs, { stdio: ["ignore", "inherit", "inherit"], she
 // fallback; the pid pins the currently-running command). Cleared on finish. Telemetry only — never fatal.
 try {
   const b = readBeacon();
-  b.pid = process.pid;          // the ledger-run wrapper (sits inside the agent's process tree)
+  b.pid = process.pid;          // the safe-run wrapper (sits inside the agent's process tree)
   b.last_child_pid = child.pid; // the command currently executing
   writeBeacon(b);
 } catch { /* telemetry must never break the command */ }
@@ -134,7 +144,7 @@ function finish(code) {
 }
 
 child.on("error", (err) => {
-  console.error("ledger-run: failed to spawn:", err.message);
+  console.error("safe-run: failed to spawn:", err.message);
   finish(127);
 });
 child.on("close", (code, signal) => {

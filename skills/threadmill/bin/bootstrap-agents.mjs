@@ -1,15 +1,15 @@
 #!/usr/bin/env node
-// bootstrap-agents.mjs — prefill .ledger/agents/*.json from Ledger-ready milestone documents, so a
+// bootstrap-agents.mjs — prefill .safe/agents/*.json from safe-ready milestone documents, so a
 // peasant started against the roadmap has its scope/owns/depends_on/done_when from the moment it loads.
 // Portable: macOS + Linux + Windows (pure Node). Optional convenience; the Traktor can also write the
-// agent files directly via ledger-write.mjs.
+// agent files directly via safe-write.mjs.
 //
 //   Usage:  node bootstrap-agents.mjs <milestones-dir>
 //
 // Reads each milestone document's YAML frontmatter (id, slug, depends_on, owns, done_when) and the
 // first paragraph under "## Scope" (see the "For planners" shape in SKILL.md). Writes
-// .ledger/agents/<id>-<slug>.json with planning fields filled, runtime fields blank
-// (status=idle, beacon seeded). Does NOT push — review, then commit via ledger-write.mjs.
+// .safe/agents/<id>-<slug>.json with planning fields filled, runtime fields blank
+// (status=idle, beacon seeded). Does NOT push — review, then commit via safe-write.mjs.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -22,8 +22,8 @@ if (!msDir || !fs.existsSync(msDir) || !fs.statSync(msDir).isDirectory()) die("u
 
 // Read-both, write-new: prefer .safe, then .ledger, then a legacy .agents-hub (one warning).
 // A half-migrated repo (both .safe and .ledger present) → manual resolution, same discipline as
-// the older .ledger/.agents-hub both-exist guard. Mirrors ledger-write.mjs's resolveLedgerDir.
-function resolveLedgerDir(rootAbs) {
+// the older .ledger/.agents-hub both-exist guard. Mirrors safe-write.mjs's resolveSafeDir.
+function resolveSafeDir(rootAbs) {
   const hasSafe = fs.existsSync(path.join(rootAbs, ".safe"));
   const hasLedger = fs.existsSync(path.join(rootAbs, ".ledger"));
   const hasLegacy = fs.existsSync(path.join(rootAbs, ".agents-hub"));
@@ -32,14 +32,14 @@ function resolveLedgerDir(rootAbs) {
   if (hasLedger && hasLegacy) die("both .ledger and .agents-hub exist — resolve manually");
   if (hasLedger) return ".ledger";
   if (hasLegacy) {
-    console.error("bootstrap-agents: legacy .agents-hub detected — run `node bin/ledger-write.mjs --migrate-legacy`");
+    console.error("bootstrap-agents: legacy .agents-hub detected — run `node bin/safe-write.mjs --migrate-legacy`");
     return ".agents-hub";
   }
   return null;
 }
-const ledgerDirName = resolveLedgerDir(process.cwd());
-if (!ledgerDirName) die("run from a repo with .ledger/ (or the _ledger worktree)");
-const agentsDir = path.join(ledgerDirName, "agents");
+const safeDirName = resolveSafeDir(process.cwd());
+if (!safeDirName) die("run from a repo with .safe/ (or the _safe worktree)");
+const agentsDir = path.join(safeDirName, "agents");
 fs.mkdirSync(agentsDir, { recursive: true });
 
 // minimal frontmatter parser: the YAML block between the first two '---' lines (scalars + simple lists)
@@ -91,7 +91,7 @@ for (const doc of docs) {
     id: fm.id, name: `${fm.id}-${fm.slug}`, milestone: fm.slug, worktree: null, branch: `${fm.id}/${fm.slug}`,
     scope, owns: Array.isArray(fm.owns) ? fm.owns : [], depends_on: Array.isArray(fm.depends_on) ? fm.depends_on : [],
     done_when: fm.done_when || null,
-    // epoch = the incarnation fence (I2): bumped by every `ledger-write.mjs --claim`; folds with a
+    // epoch = the incarnation fence (I2): bumped by every `safe-write.mjs --claim`; folds with a
     // stale epoch are refused. resume = the successor's compact state, folded from the local
     // resume mirror at material transitions (see references/ledger-protocol.md).
     epoch: 0, resume: null,
@@ -106,4 +106,4 @@ for (const doc of docs) {
 }
 
 if (count === 0) die(`no milestone documents found in ${msDir} (expected */prompt.md or *.md with id/slug frontmatter)`);
-console.log(`bootstrap-agents: prefilled ${count} agent file(s). Review owns/depends_on, then commit via ledger-write.mjs.`);
+console.log(`bootstrap-agents: prefilled ${count} agent file(s). Review owns/depends_on, then commit via safe-write.mjs.`);

@@ -26,7 +26,10 @@ invoked from the skill install path — `~/.claude/skills/traktor/bin/ledger-wri
    coordination-only and belongs to ONE run branch; if it was committed on a shared branch it
    leaks into every branch forked from there, so a safe dir (`.safe/` or legacy `.ledger/`) being
    *present* does NOT mean it is *this* context's run. Read `run.json.base_branch` and compare to
-   the current branch (`git rev-parse --abbrev-ref HEAD`):
+   the current branch (`git rev-parse --abbrev-ref HEAD`). The handoff's **`## Filesystem context`**
+   section (if present) also lists **sibling worktrees that MUST NOT be written** — cross-check it
+   here; a checkout named there is an old `_ledger`/`_safe` worktree or a parallel-run clone that
+   this resume must not touch.
    - **match** (or you are inside one of this run's Peasant worktrees — see "Detect who you are")
      → this run owns this checkout; continue.
    - **mismatch** → the safe was *inherited* via branch history, not authored here. Do NOT take
@@ -67,6 +70,8 @@ worktrees and branches intact → full takeover, no per-agent debugging.
 ## Successor-Traktor takeover (Traktor dead, or no live Traktor)
 
 1. **Read the newest `docs/handoffs/*.md` FIRST** — STATUS, locked decisions, next step.
+   Also surface the **`## Review & backlog`** section (per-PR verdicts + deferred tickets) so you
+   do not re-review work already assessed or silently drop deferred items.
 2. Read `run.json` — launch mode, remote/base, wave state, worktrees root.
 3. **CAS takeover, as your FIRST git-safe write** (takeover IS the act of becoming Traktor):
    `AGENT_ID=traktor node ~/.claude/skills/traktor/bin/ledger-write.mjs --run --takeover
@@ -76,7 +81,8 @@ worktrees and branches intact → full takeover, no per-agent debugging.
    user confirmation. Two concurrent resumers cannot both become Traktor.
 4. Arm the beat watcher over `local_beats_dir` (time-based wakeups only where the harness allows
    them — fallback, not default), render the table (`ledger-table.mjs`) immediately, append your
-   own Traktor beat, clear any `TRAKTOR-STALE` attention flags and log the cause.
+   own orchestrator beat, clear any `THREADMILL-STALE` attention flags (also recognise the legacy
+   `TRAKTOR-STALE` token from a pre-rebrand peasant) and log the cause.
 5. Locks held by dead holders: **flag them in the table — never reclaim as a resume side-effect.**
    Reclaim runs in the monitor loop via `--suspect-lock` → grace → reclaim.
 6. Revive dead Peasants (next section).

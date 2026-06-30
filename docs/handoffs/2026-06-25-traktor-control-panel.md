@@ -7,11 +7,11 @@ The Traktor Control Panel is built, redesigned, and finished. Two rounds:
 - **v2** — the masterpiece pass: Command Center redesign, context_fill time-series charts, run archiving. + finisher (7 fixes).
 
 ## How to run
-`node /Users/m/projects/traktor/skills/traktor/bin/traktor-panel.mjs` → open http://127.0.0.1:4317
-(needs sandbox-disabled for the port bind in this harness). Stop: `pkill -f traktor-panel.mjs`.
+`node /Users/m/projects/traktor/skills/traktor/bin/threadmill-panel.mjs` → open http://127.0.0.1:4317
+(needs sandbox-disabled for the port bind in this harness). Stop: `pkill -f threadmill-panel.mjs`.
 
 ## What exists (files, all on main)
-- `skills/traktor/bin/traktor-panel.mjs` — server: singleton (port-busy → print URL), multi-run
+- `skills/traktor/bin/threadmill-panel.mjs` — server: singleton (port-busy → print URL), multi-run
   aggregator (`/tmp/claude/ledger/*`), full /api/* table incl. `/api/agent/beats` (context_fill
   series) + `POST /api/runs/archive` (deletes ONLY the ephemeral /tmp beats dir, two-layer guard:
   slug-sanitize + resolved-path-under-beats-root). Serves /fonts/*.woff2.

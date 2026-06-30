@@ -2795,7 +2795,7 @@
       detail: ent && ent.detail ? ent.detail : null, // keep last-good rows visible during a re-fetch
       at: ent ? ent.at : 0, loading: true, ok: ent ? ent.ok : false,
     };
-    var qs = "/api/ledger/run?key=" + encodeURIComponent(runKey);
+    var qs = "/api/safe/run?key=" + encodeURIComponent(runKey);
     panel.fetchJSON(qs).then(function (out) {
       ent.loading = false; ent.at = Date.now(); ent.ok = true;
       ent.detail = (out && Array.isArray(out.rows)) ? out : { key: runKey, rows: [] };
@@ -2803,7 +2803,7 @@
     }, function (err) {
       ent.loading = false; ent.at = Date.now();
       if (!ent.detail) ent.ok = false; // keep last-good rows (ent.ok stays true) if a re-fetch failed
-      if (window.console) console.warn("[dashboard] /api/ledger/run failed for " + runKey + ":", err && err.message || err);
+      if (window.console) console.warn("[dashboard] /api/safe/run failed for " + runKey + ":", err && err.message || err);
       render();
     });
   }
@@ -2869,7 +2869,7 @@
     panel.on("confer", scheduleRefresh);
     // m-push-4: an `attention` event (a peasant needs the human / hit a state) is high-priority —
     // refresh NOW so the ⚑ badge / 95% banner lights immediately, not after the debounce window.
-    // It deliberately does NOT set lastBeatAt: attention is often a STALL signal (TRAKTOR-STALE is
+    // It deliberately does NOT set lastBeatAt: attention is often a STALL signal (THREADMILL-STALE is
     // appended on every beat while a run is going stale, peasant-comms.md), and treating a stall as
     // "recent activity" would pin the resource poller in fast-cadence and fight the v8 idle backoff.
     // Real WORK is signalled by the `beat` handler above; that's what keeps the cadence fast.

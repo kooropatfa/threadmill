@@ -350,7 +350,7 @@ design — never committed, dies with the machine; durability lives in the git t
   ```
 
   Enums/ranges as in `beacon` above. `attention` is `null` or a short reason —
-  `"TRAKTOR-STALE"`, `"blocked: <why>"`, `"ack:<line-hash>"`, `"done"` — the Threadmill's watcher
+  `"THREADMILL-STALE"` (legacy `"TRAKTOR-STALE"` still detected), `"blocked: <why>"`, `"ack:<line-hash>"`, `"done"` — the Threadmill's watcher
   greps it and wakes immediately.
 - **`traktor.jsonl`** — the Threadmill's own beats, appended on every wakeup/pass; its tail age is the
   same-machine Threadmill-liveness clock (`timeouts.T_traktor_dead`).

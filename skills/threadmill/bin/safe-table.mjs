@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// ledger-table.mjs — render the status table v2 from the beat tier + git + .ledger/ state. Pure
-// read: zero Ledger writes, no write-lock, safe from any session (the Traktor runs it every wakeup;
+// safe-table.mjs — render the status table v2 from the beat tier + git + .safe/ state. Pure
+// read: zero safe writes, no write-lock, safe from any session (the Traktor runs it every wakeup;
 // /traktor-report runs it one-shot). Portable: macOS + Linux + Windows (pure Node — no jq, no du,
 // no bash; spawnSync git only).
 //
-//   Usage:  node ledger-table.mjs [--dead] [--json]
+//   Usage:  node safe-table.mjs [--dead] [--json]
 //
 //   --dead   only RED candidates, with the three-clock evidence (beat age, last-commit age,
 //            heartbeat age) — the input to the takeover protocol, never a verdict by itself.
@@ -18,8 +18,9 @@
 //
 // Thresholds come from field.yml multi_agent (status_cadence, timeouts.T_liveness,
 // timeouts.T_traktor_dead) when present; defaults 60s / 10m / 15m.
-// Env: LEDGER_BEATS_DIR (default /tmp/claude/ledger/<repo-basename>/).
-// Tolerates a missing run.json, missing beats, even a missing .ledger/ — renders what exists.
+// Env: SAFE_BEATS_DIR (preferred) / LEDGER_BEATS_DIR (fallback) — default /tmp/claude/safe/<repo>/,
+// read-both with /tmp/claude/ledger/<repo>/ (CLAUDE_TMP_ROOT overrides /tmp/claude).
+// Tolerates a missing run.json, missing beats, even a missing .safe/ — renders what exists.
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -46,7 +47,7 @@ function resolveLedger() {
     for (const d of [".safe", ".ledger", ".agents-hub"]) {       // prefer .safe; .ledger + legacy still resolve
       const abs = path.join(root, d);
       if (fs.existsSync(abs)) {
-        if (d === ".agents-hub") console.error("ledger-table: legacy .agents-hub — run ledger-write.mjs --migrate-legacy");
+        if (d === ".agents-hub") console.error("safe-table: legacy .agents-hub — run safe-write.mjs --migrate-legacy");
         return { root, dir: abs, name: d };
       }
     }
@@ -56,9 +57,17 @@ function resolveLedger() {
 const led = resolveLedger();
 
 function beatsDir() {
+  // Env override, highest precedence: SAFE_BEATS_DIR preferred, LEDGER_BEATS_DIR kept as fallback.
+  if (process.env.SAFE_BEATS_DIR) return process.env.SAFE_BEATS_DIR;
   if (process.env.LEDGER_BEATS_DIR) return process.env.LEDGER_BEATS_DIR;
   const root = process.platform === "win32" ? path.join(os.tmpdir(), "claude") : "/tmp/claude";
-  return path.join(root, "ledger", repoName);
+  const base = process.env.CLAUDE_TMP_ROOT || root;
+  const safeDir = path.join(base, "safe", repoName);
+  const ledgerDir = path.join(base, "ledger", repoName);
+  // READ-BOTH: prefer /safe, but fall back to an in-flight run's /ledger dir so the table reads the
+  // beats where the run actually writes (a run mid-flight under /ledger is never invisible).
+  if (!fs.existsSync(safeDir) && fs.existsSync(ledgerDir)) return ledgerDir;
+  return safeDir;
 }
 const beats = beatsDir();
 
@@ -222,8 +231,8 @@ for (const f of agentFiles) {
 // ---- header ----
 const ledSha = led ? (git(["log", "-1", "--format=%h", "--", led.name], led.root).out || git(["log", "-1", "--format=%h"], led.root).out || "?") : "?";
 const header = run
-  ? `run ${run.run_id} · wave ${run.waves ? `${run.waves.current}/${run.waves.total}` : "?"} · mode ${run.launch_mode || "?"} · pass ${run.traktor && run.traktor.last_monitor_pass ? run.traktor.last_monitor_pass : "?"} · ledger @ ${ledSha}`
-  : `run ? · no run.json${led ? " (reconstruct: /traktor-resume)" : " (no .ledger/ found)"} · ledger @ ${ledSha}`;
+  ? `run ${run.run_id} · wave ${run.waves ? `${run.waves.current}/${run.waves.total}` : "?"} · mode ${run.launch_mode || "?"} · pass ${run.traktor && run.traktor.last_monitor_pass ? run.traktor.last_monitor_pass : "?"} · safe @ ${ledSha}`
+  : `run ? · no run.json${led ? " (reconstruct: /traktor-resume)" : " (no .safe/ found)"} · safe @ ${ledSha}`;
 
 // ---- output ----
 if (opt.json) {
@@ -245,7 +254,7 @@ if (opt.dead) {
 }
 
 if (!rows.length) {
-  console.log("no agents in the Ledger" + (led ? ` (${led.dir})` : ""));
+  console.log("no agents in the safe" + (led ? ` (${led.dir})` : ""));
   process.exit(0);
 }
 

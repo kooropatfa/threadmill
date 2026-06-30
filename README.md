@@ -157,6 +157,11 @@ circle to power a mill has a name: a **treadmill** (a horse-mill, *kierat*).
 
 That's the machine. That's the name. **Threadmill.**
 
+**One deliberate fossil.** The orchestrator's own heartbeat file on disk is `traktor.jsonl` — kept
+on purpose, not missed in the rename. It's the file through which the orchestrator **tracks** every
+Peasant — *track → trak → traktor*. The Threadmill watches its team through the *traktor*; the name
+is the job.
+
 ## Where it sits
 
 ```
@@ -189,7 +194,7 @@ node ~/.claude/skills/threadmill/bin/safe-write.mjs --check-lock migration --fen
 node ~/.claude/skills/threadmill/bin/safe-table.mjs [--dead] [--json]
 
 # launch the dashboard (local web Control Panel):
-node ~/.claude/skills/threadmill/bin/traktor-panel.mjs   # then open http://127.0.0.1:4317
+node ~/.claude/skills/threadmill/bin/threadmill-panel.mjs   # then open http://127.0.0.1:4317
 ```
 
 (The bins are renamed `safe-*.mjs`; the old `ledger-*.mjs` names still resolve as symlinks during

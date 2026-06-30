@@ -292,7 +292,7 @@
   }
   function loadRunTargets(runKey) {
     if (runTargetsCache[runKey]) return Promise.resolve(runTargetsCache[runKey]);
-    return panel.fetchJSON("/api/ledger/run?key=" + encodeURIComponent(runKey)).then(function (detail) {
+    return panel.fetchJSON("/api/safe/run?key=" + encodeURIComponent(runKey)).then(function (detail) {
       var rows = (detail && Array.isArray(detail.rows)) ? detail.rows : [];
       var targets = [{ to: "traktor", kind: "traktor" }];
       rows.forEach(function (r) {

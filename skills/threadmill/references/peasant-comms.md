@@ -217,7 +217,8 @@ does "when it wakes up anyway." Two wake sources, in this order of preference:
 
 **1. Event-driven (FIRST choice): a file watcher over `local_beats_dir`.** Arm the harness
 file-watch facility (e.g. `Monitor`) on the beats directory. Wake conditions: any appended beat
-with `attention != null` (a peasant raising its hand — including `TRAKTOR-STALE`), beat staleness
+with `attention != null` (a peasant raising its hand — including `THREADMILL-STALE`, or the legacy
+`TRAKTOR-STALE` from a pre-rebrand peasant), beat staleness
 (an agent past its expected cadence band), a new `human-escalations/` entry, an inbox change. The
 Threadmill is awake **≤60s after the triggering change**, at zero polling cost.
 
@@ -396,7 +397,7 @@ Nudge semantics per mode are in `launch-modes.md`; the full revival runbook is `
 
 **The other direction — Threadmill staleness (both sides self-heal):** every peasant beat checks
 `traktor.jsonl` age. Older than `T_traktor_dead` (default 15m, a `field.yml multi_agent.timeouts`
-knob) → the peasant appends a beat with `attention: "TRAKTOR-STALE"`, fires `PushNotification`, and
+knob) → the peasant appends a beat with `attention: "THREADMILL-STALE"`, fires `PushNotification`, and
 files a `human-escalations/` entry — a stale Threadmill must be visible without anyone being asked.
 Cross-machine peasants judge by `run.json`'s `traktor.last_monitor_pass` instead. The returning (or
 successor — `/traktor-resume`, CAS takeover) Threadmill clears the flag and logs the cause in its

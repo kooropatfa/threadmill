@@ -90,7 +90,7 @@ can watch live right now. Seven and eight are where we're taking it."*
 > **First:** generate a live run so the panels show good data. Paste the **/traktor** demo prompt from
 > [`docs/demo/2026-06-27-traktor-full-demo-prompt.md`](./2026-06-27-traktor-full-demo-prompt.md) into Window A and let it reach `PLAN-READY-FOR-REVIEW` before you start
 > recording the dashboard, so the cards are populated. Start the panel once:
-> `node /Users/m/projects/traktor/skills/traktor/bin/traktor-panel.mjs` → open `http://127.0.0.1:4317`.
+> `node /Users/m/projects/traktor/skills/traktor/bin/threadmill-panel.mjs` → open `http://127.0.0.1:4317`.
 
 1. **SHOT A — CLI cold/idle (Scene 1).** Window A, terminal in `/Users/m/projects/traktor`, dark, idle
    cursor. Optionally a `git status` showing many changed files (the "chaos"). 5–7s of stillness.
@@ -200,7 +200,7 @@ basketball bounces (Scene 8); a net swish + rim rattle on the dunk (Scene 8→9)
 
 ## Pre-shoot checklist
 
-- [ ] Panel running (`traktor-panel.mjs`), `http://127.0.0.1:4317` open, dark theme.
+- [ ] Panel running (`threadmill-panel.mjs`), `http://127.0.0.1:4317` open, dark theme.
 - [ ] Live run generated from the demo prompt; reached `PLAN-READY-FOR-REVIEW`; dashboard cards populated (12+ agents).
 - [ ] Confirm no stale dead run shows as Active in the panel (heartbeat check).
 - [ ] Three windows arranged and clean (no personal tabs / notifications).

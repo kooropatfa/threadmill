@@ -3,7 +3,7 @@
 // so the Control Panel dashboard (m4) can render it and enforce the compact thresholds
 // (75% baton at context_fill >= 0.75, 95% forced-compact banner at >= 0.95). Standalone, dependency
 // -free (Node stdlib only — node:fs, node:path, node:os, node:child_process; NO npm). Portable:
-// macOS + Linux + Windows. The agent calls this in its beat loop next to ledger-beat.mjs.
+// macOS + Linux + Windows. The agent calls this in its beat loop next to safe-beat.mjs.
 //
 //   Usage:
 //     node panel-metrics.mjs --report [--fill <0..1>] [--tokens-used <n>] [--tokens-remaining <n>]
@@ -14,27 +14,28 @@
 // --report writes/merges a `metrics` object
 //     { context_fill, tokens_used?, tokens_remaining?, compaction_window?, reported_at, estimated? }
 //   into the agent's LOCAL BEACON MIRROR (BEACON_FILE, default .agent-beacon.local.json, in the
-//   caller's cwd). The existing `ledger-write.mjs --beacon` fold copies the whole mirror — minus
+//   caller's cwd). The existing `safe-write.mjs --beacon` fold copies the whole mirror — minus
 //   last_heartbeat/epoch — into agents/<id>.json under `beacon`, so the merged `metrics` rides along
-//   to `beacon.metrics` at the next material transition. ledger-table.mjs --json then surfaces it.
-//   This is the PUBLIC beacon channel — we touch NO production bin (ledger-run/-write/-beat).
+//   to `beacon.metrics` at the next material transition. safe-table.mjs --json then surfaces it.
+//   This is the PUBLIC beacon channel — we touch NO production bin (safe-run/-write/-beat).
 //
 //   TIME SERIES (additive): --report ALSO appends one line to an append-only series file
 //   <beats_dir>/<id>.metrics.jsonl — each line a single JSON object
 //     { ts, context_fill, tokens_used?, tokens_remaining? }
 //   (ts = ISO now, or --ts <iso> for testing). This file is owned ENTIRELY by this metrics path —
-//   it lives parallel to the beat tier (<id>.jsonl) but is NEVER read by ledger-table.mjs or any
+//   it lives parallel to the beat tier (<id>.jsonl) but is NEVER read by safe-table.mjs or any
 //   foreign bin, so adding fields here can collide with nothing. The dashboard reads it for a
 //   per-agent context_fill sparkline; the beacon-mirror write above still carries the single LATEST
 //   value for the current-value meter + the 75/95 thresholds. <beats_dir> resolves with the same
-//   beatsDir() idiom the other bins use (LEDGER_BEATS_DIR, else /tmp/claude/ledger/<repo-basename>).
+//   beatsDir() idiom the other bins use (SAFE_BEATS_DIR / LEDGER_BEATS_DIR, else /tmp/claude/safe/<repo>
+//   read-both with /tmp/claude/ledger/<repo>).
 //
 // --series prints the series as a JSON array [{ts, context_fill, ...}] (oldest→newest), optionally
 //   filtered to entries with ts >= --since and trimmed to the last --limit. A missing series file
 //   prints []. Handy for testing and for the server to shell out to.
 //
 //   Fallback: if no local beacon mirror exists in the caller's cwd AND --id resolves to a committed
-//   agent file in the Ledger, we write `beacon.metrics` directly into agents/<id>.json (the agent is
+//   agent file in the safe, we write `beacon.metrics` directly into agents/<id>.json (the agent is
 //   the sole writer of its own file), atomically (temp-file + rename). This is reported on stderr so
 //   the path taken is never silent.
 //
@@ -45,9 +46,10 @@
 // and mark the metrics `estimated: true` — an MVP heuristic to be replaced when an exact token
 // counter exists. The metrics object is intentionally small and forward-compatible (extra keys allowed).
 //
-// Env: BEACON_FILE (default .agent-beacon.local.json), AGENT_ID, LEDGER_BEATS_DIR (default
-//   /tmp/claude/ledger/<repo-basename>/ — where the <id>.metrics.jsonl series file is written/read;
-//   parity with ledger-beat.mjs/ledger-table.mjs, though this tool does NOT write the beat tier).
+// Env: BEACON_FILE (default .agent-beacon.local.json), AGENT_ID, SAFE_BEATS_DIR (preferred) /
+//   LEDGER_BEATS_DIR (fallback) — default /tmp/claude/safe/<repo>/ (read-both with /tmp/claude/ledger/
+//   <repo>/; CLAUDE_TMP_ROOT overrides /tmp/claude) — where the <id>.metrics.jsonl series file is
+//   written/read; parity with safe-beat.mjs/safe-table.mjs, though this tool does NOT write the beat tier).
 //
 // Exit codes: 0 ok; 2 usage error; 1 other error (always with a stderr message).
 
@@ -98,13 +100,21 @@ function writeBeaconMirror(obj) {                       // atomic temp-file + re
 }
 
 // ---- beats dir + append-only metrics series (parallel to the beat tier; owned solely by this path) ----
-// Same idiom as ledger-beat.mjs/ledger-table.mjs: honor LEDGER_BEATS_DIR, else /tmp/claude/ledger/<repo>.
+// Same idiom as safe-beat.mjs/safe-table.mjs: honor SAFE_BEATS_DIR/LEDGER_BEATS_DIR, else /tmp/claude/safe/<repo> (read-both with /ledger/).
 function beatsDir() {
+  // Env override, highest precedence: SAFE_BEATS_DIR preferred, LEDGER_BEATS_DIR kept as fallback.
+  if (process.env.SAFE_BEATS_DIR) return process.env.SAFE_BEATS_DIR;
   if (process.env.LEDGER_BEATS_DIR) return process.env.LEDGER_BEATS_DIR;
   const top = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" });
   const repo = path.basename(((top.stdout || "").trim()) || process.cwd());
   const root = process.platform === "win32" ? path.join(os.tmpdir(), "claude") : "/tmp/claude";
-  return path.join(root, "ledger", repo);
+  const base = process.env.CLAUDE_TMP_ROOT || root;
+  const safeDir = path.join(base, "safe", repo);
+  const ledgerDir = path.join(base, "ledger", repo);
+  // READ-BOTH: an in-flight run already writing its series under <root>/ledger/<repo> keeps appending
+  // THERE (the sparkline stays continuous, never split); only when neither exists do we write /safe.
+  if (!fs.existsSync(safeDir) && fs.existsSync(ledgerDir)) return ledgerDir;
+  return safeDir;
 }
 // The series file for a given id: <beats_dir>/<id>.metrics.jsonl (NOT <id>.jsonl — that's the beat tier).
 function seriesFile(id) { return path.join(beatsDir(), `${id}.metrics.jsonl`); }
@@ -141,7 +151,7 @@ function readSeries(id, { since, limit } = {}) {
   return rows;
 }
 
-// ---- Ledger discovery (copied from ledger-table.mjs — keep the idiom identical) ----
+// ---- safe discovery (copied from safe-table.mjs — keep the idiom identical) ----
 function resolveLedger() {
   const topRes = git(["rev-parse", "--show-toplevel"], process.cwd());
   const top = topRes.code === 0 ? topRes.out : process.cwd();
@@ -279,7 +289,7 @@ if (opt.mode === "series") {
     beacon.metrics = { ...(beacon.metrics && typeof beacon.metrics === "object" ? beacon.metrics : {}), ...metrics };
     writeBeaconMirror(beacon);
     console.error(`panel-metrics: wrote metrics to local beacon mirror ${beaconAbs} `
-      + `(context_fill=${contextFill}${estimated ? " est" : ""}) — next \`ledger-write.mjs --beacon\` fold publishes it to beacon.metrics`);
+      + `(context_fill=${contextFill}${estimated ? " est" : ""}) — next \`safe-write.mjs --beacon\` fold publishes it to beacon.metrics`);
     console.log(JSON.stringify(metrics, null, 2));
     process.exit(0);
   }

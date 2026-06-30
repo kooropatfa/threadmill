@@ -1,28 +1,30 @@
 #!/usr/bin/env node
-// ledger-beat.mjs — append ONE beat line to the local beat tier and refresh the local beacon
+// safe-beat.mjs — append ONE beat line to the local beat tier and refresh the local beacon
 // mirror. The cheap, off-git heartbeat an agent emits at every step boundary (target ≤60s while
 // working). Portable: macOS + Linux + Windows (pure Node — no jq, no bash). Never touches git.
 //
 //   Usage:
-//     node ledger-beat.mjs <id> "<step>" [--phase <p>] [--cmd "<c>" --exit <N>] [--attention "<reason>"]
-//     node ledger-beat.mjs <id> "<step>" --ack <line-hash>     ack a local inbox-<id>.md line
-//     node ledger-beat.mjs <id> --check-traktor                Traktor-staleness probe (exit 5 = stale)
+//     node safe-beat.mjs <id> "<step>" [--phase <p>] [--cmd "<c>" --exit <N>] [--attention "<reason>"]
+//     node safe-beat.mjs <id> "<step>" --ack <line-hash>     ack a local inbox-<id>.md line
+//     node safe-beat.mjs <id> --check-traktor                Traktor-staleness probe (exit 5 = stale)
 //
 // Beat line (one JSON object per line, append-only):
 //   {ts, id, phase, step, last_cmd, last_exit_code, progress_counter, attention}
 //   plus "ack": "<line-hash>" when --ack — the durable record that an inbox line was read.
 //
 // --check-traktor: reads traktor.jsonl in the beats dir; when its newest beat is older than
-// T_traktor_dead (LEDGER_TRAKTOR_DEAD_MIN, default 15m) it appends an `attention: "TRAKTOR-STALE"`
+// T_traktor_dead (SAFE_THREADMILL_DEAD_MIN, falling back to SAFE_TRAKTOR_DEAD_MIN /
+// LEDGER_TRAKTOR_DEAD_MIN, default 15m) it appends an `attention: "THREADMILL-STALE"`
 // beat and exits 5 — the caller escalates (PushNotification + human-escalations/, see
 // references/peasant-comms.md). A missing traktor.jsonl means no local Traktor beats on THIS
 // machine — cross-machine Traktor liveness is judged from .ledger/run.json instead (exit 0).
 //
-// Env: LEDGER_BEATS_DIR (default /tmp/claude/ledger/<repo-basename>/), BEACON_FILE
-// (default .agent-beacon.local.json), AGENT_ID (fallback when <id> omitted),
-// LEDGER_TRAKTOR_DEAD_MIN (default 15).
+// Env: SAFE_BEATS_DIR (preferred) / LEDGER_BEATS_DIR (fallback) — default /tmp/claude/safe/<repo>/,
+// read-both with /tmp/claude/ledger/<repo>/; BEACON_FILE (default .agent-beacon.local.json),
+// AGENT_ID (fallback when <id> omitted), SAFE_THREADMILL_DEAD_MIN (preferred) /
+// SAFE_TRAKTOR_DEAD_MIN / LEDGER_TRAKTOR_DEAD_MIN (default 15). CLAUDE_TMP_ROOT overrides /tmp/claude.
 //
-// Exit codes: 0 ok; 2 usage; 5 TRAKTOR-STALE.
+// Exit codes: 0 ok; 2 usage; 5 THREADMILL-STALE.
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -31,15 +33,24 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const BIN = path.dirname(fileURLToPath(import.meta.url));
-const die = (m, code = 2) => { console.error("ledger-beat: " + m); process.exit(code); };
+const die = (m, code = 2) => { console.error("safe-beat: " + m); process.exit(code); };
 const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 
 function beatsDir() {
+  // Env override, highest precedence: SAFE_BEATS_DIR preferred, LEDGER_BEATS_DIR kept as fallback
+  // (a live process's env may still carry the old name).
+  if (process.env.SAFE_BEATS_DIR) return process.env.SAFE_BEATS_DIR;
   if (process.env.LEDGER_BEATS_DIR) return process.env.LEDGER_BEATS_DIR;
   const top = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" });
   const repo = path.basename(((top.stdout || "").trim()) || process.cwd());
   const root = process.platform === "win32" ? path.join(os.tmpdir(), "claude") : "/tmp/claude";
-  return path.join(root, "ledger", repo);
+  const base = process.env.CLAUDE_TMP_ROOT || root;
+  const safeDir = path.join(base, "safe", repo);
+  const ledgerDir = path.join(base, "ledger", repo);
+  // READ-BOTH: an in-flight run already writing under <root>/ledger/<repo> keeps appending THERE so it
+  // is never orphaned mid-flight; only when no /safe and no /ledger exists do new runs write /safe.
+  if (!fs.existsSync(safeDir) && fs.existsSync(ledgerDir)) return ledgerDir;
+  return safeDir;
 }
 
 // ---- args: <id> ["<step>"] + flags ----
@@ -59,7 +70,7 @@ for (let i = 0; i < a.length; i++) {
   else pos.push(k);
 }
 const id = pos[0] || process.env.AGENT_ID;
-if (!id) die('usage: ledger-beat.mjs <id> "<step>" [--phase p] [--cmd c --exit N] [--attention r] [--ack hash] | <id> --check-traktor');
+if (!id) die('usage: safe-beat.mjs <id> "<step>" [--phase p] [--cmd c --exit N] [--attention r] [--ack hash] | <id> --check-traktor');
 const step = pos[1] ?? null;
 if (!opt.checkTraktor && step === null) die("a beat needs a step label (what are you doing right now?)");
 
@@ -96,7 +107,7 @@ function appendBeat(beatId, fields) {
 if (opt.checkTraktor) {
   const tf = path.join(dir, "traktor.jsonl");
   if (!fs.existsSync(tf)) {
-    console.log("no traktor.jsonl on this machine — judge Traktor liveness from .ledger/run.json");
+    console.log("no traktor.jsonl on this machine — judge orchestrator liveness from .ledger/run.json");
     process.exit(0);
   }
   // newest of: last beat line's ts, file mtime (a truncated/garbled tail must not fake staleness)
@@ -107,13 +118,13 @@ if (opt.checkTraktor) {
   } catch { /* unreadable tail — fall back to mtime */ }
   const mtime = fs.statSync(tf).mtimeMs;
   const ageMs = Date.now() - Math.max(lastTs, mtime);
-  const deadMin = Number(process.env.LEDGER_TRAKTOR_DEAD_MIN || 15);
+  const deadMin = Number(process.env.SAFE_THREADMILL_DEAD_MIN || process.env.SAFE_TRAKTOR_DEAD_MIN || process.env.LEDGER_TRAKTOR_DEAD_MIN || 15);
   if (ageMs <= deadMin * 60000) {
-    console.log(`traktor beats fresh (${Math.round(ageMs / 1000)}s old, T_traktor_dead ${deadMin}m)`);
+    console.log(`orchestrator beats fresh (${Math.round(ageMs / 1000)}s old, T_orchestrator_dead ${deadMin}m)`);
     process.exit(0);
   }
-  appendBeat(id, { step: step ?? "traktor staleness check", attention: "TRAKTOR-STALE" });
-  console.error(`ledger-beat: TRAKTOR-STALE — traktor.jsonl is ${Math.round(ageMs / 60000)}m old (> ${deadMin}m). ` +
+  appendBeat(id, { step: step ?? "orchestrator staleness check", attention: "THREADMILL-STALE" });
+  console.error(`safe-beat: THREADMILL-STALE — traktor.jsonl is ${Math.round(ageMs / 60000)}m old (> ${deadMin}m). ` +
     "Escalate: PushNotification + human-escalations/ entry.");
   process.exit(5);
 }

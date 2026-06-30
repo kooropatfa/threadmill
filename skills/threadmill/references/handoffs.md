@@ -65,6 +65,41 @@ STATUS first — a successor must get the picture from the first screen:
 
 ## Notes for a successor
 <gotchas, out-of-scope files, where non-obvious things live, what NOT to touch>
+
+## Filesystem context
+<!-- verbatim absolute paths — resolved at save time; never relative -->
+- repo root: <!-- git rev-parse --show-toplevel -->
+- safe dir: <!-- abs path to .safe/ or .ledger/ on the default branch -->
+- peasant worktrees root: <!-- abs path, e.g. /Users/<u>/<project>-worktrees/ -->
+- main clone: <!-- abs path to the main repo checkout -->
+- base_branch: <!-- e.g. main -->
+- code_base_branch: <!-- omit if same as base_branch -->
+- **sibling worktrees that MUST NOT be written** (collision/wrong-record guard):
+  <!-- list ALL other checkouts incl. old _ledger/_safe worktrees, one abs path per line -->
+
+## Dispatched agents
+| agent | agentId | task-id | worktree abs-path | branch | PR | status |
+|---|---|---|---|---|---|---|
+| <!-- m1 --> | <!-- id --> | <!-- task-id --> | <!-- /abs/path --> | <!-- branch --> | <!-- #N / none --> | <!-- live/dead/done --> |
+
+> **Note:** agentId and task-id are reusable only within the same session lifetime. After a true
+> `/clear` they are historical; resume re-dispatches from `agents/*.json`. The durable,
+> session-independent mapping is **worktree abs-path → branch → PR** — fill those columns for every agent.
+
+## Ephemeral state folded in
+- Scratchpad abs path: <!-- e.g. $TMPDIR/traktor-m1-abc123 -->
+- What it contained: <!-- bullet list of artifacts that lived only here -->
+- Recoverable elsewhere: <!-- "yes — PR bodies on GitHub" / "no — reproduced below" -->
+
+<!-- List any artifact NOT on GitHub here, verbatim, so its post-clear absence reads as expected, not data loss. -->
+
+**HARD RULE: Any decision, verdict, or handle that exists only in this session's context MUST be written here BEFORE any /clear.**
+
+## Review & backlog
+<!-- Per-PR review verdicts so a successor does not re-review or lose deferred work. -->
+| PR | verdict | blocking? | notes / deferred tickets |
+|---|---|---|---|
+| <!-- #N --> | <!-- approved / changes-requested / nits only --> | <!-- yes/no --> | <!-- link or one-liner --> |
 ```
 
 - The **Orchestra** line duplicates nothing: it is the Threadmill's *distillation* (one line per
@@ -129,3 +164,6 @@ End-of-run ritual — the handoff removal is its own commit inside that ritual, 
   `.agent-session.md` and `agents/<id>.json`.
 - **Putting the live status table in it.** The table is regenerated every monitor pass from the safe;
   the handoff carries the distilled Orchestra line + next step, not a snapshot that's stale in a minute.
+- **A handoff that names no absolute paths, no agent handles, and assumes the reader shares this session's
+  memory — it does not. Write for a stranger.** No relative paths, no "the same worktree as before", no
+  implied session state. If a fact lives only in your context window and not in the handoff, it is gone.

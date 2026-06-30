@@ -22,7 +22,7 @@ S40–S46 claude-md self-install).
 | `traktor-resume` | `/traktor-resume` | recovery | Revive a run after restart/sleep/crash/limit: classify agents LIVE/SUSPECT/DEAD from beats+git, CAS-takeover the Traktor, re-dispatch dead peasants. |
 | `traktor-report` | `/traktor-report` | read-only | Render the full peasant status table from the Ledger, from any session, no live Traktor needed. Never writes. |
 | `traktor-confer` | `/traktor-confer` | cross-model | Run a turn-disciplined design discussion with a foreign AI CLI (codex first) to consensus; fold one outcome record to `.ledger/confer/`. |
-| `traktor-uninstall` | `/traktor-uninstall` | uninstall | **(planned, this branch)** Remove the `TRAKTOR-META` meta-instruction block from global + project CLAUDE.md and print the symlink-teardown commands. |
+| `traktor-uninstall` | `/traktor-uninstall` | uninstall | **(planned, this branch)** Remove the `THREADMILL-META` meta-instruction block (and the legacy `TRAKTOR-META` block) from global + project CLAUDE.md and print the symlink-teardown commands. |
 
 ---
 
@@ -54,7 +54,7 @@ wall-clock kill (C4/C11), one beat at start + close (beat tier liveness). Env: `
 ### `ledger-beat.mjs` — append one beat to the local beat tier + refresh beacon mirror
 `node ledger-beat.mjs <id> "<step>" [--phase --cmd --exit --attention]` · `--ack <hash>` (ack an
 inbox line) · `--check-traktor` (Traktor-staleness probe, exit 5 = stale). Env: `LEDGER_BEATS_DIR`,
-`BEACON_FILE`, `AGENT_ID`, `LEDGER_TRAKTOR_DEAD_MIN`. Exit: 0 · 2 usage · 5 TRAKTOR-STALE.
+`BEACON_FILE`, `AGENT_ID`, `LEDGER_TRAKTOR_DEAD_MIN`. Exit: 0 · 2 usage · 5 THREADMILL-STALE.
 
 ### `ledger-table.mjs` — render the status table v2 (pure read, no write-lock)
 `node ledger-table.mjs [--dead] [--json]`. Columns: dot·id·task·pr/ms·status·help·eta·beat·commit·
@@ -78,7 +78,8 @@ Modes: `--open` · `--append` · `--wait` · `--sync` (manual reconciler) · `--
 
 ### `claude-md.mjs` — idempotent self-install of the meta-instruction into a CLAUDE.md *(new, this branch)*
 Modes: `--check <path>` (exit 0 present / 3 absent; `--json` → `{path,exists,present,declined}`) ·
-`--install <path>` (insert the `TRAKTOR-META v1` block at top, under a leading H1; idempotent;
+`--install <path>` (insert the `THREADMILL-META v1` block at top, under a leading H1; idempotent;
+detects + replaces a legacy `TRAKTOR-META v1` block;
 clears decline; creates file+dir) · `--uninstall <path>` (remove block + decline sentinel;
 idempotent) · `--decline <path>` (record the don't-re-ask sentinel). Atomic temp-file-then-rename;
 install→uninstall round-trips byte-for-byte. Exit: 0 ok/present · 1 usage/IO · 3 absent.
@@ -115,7 +116,7 @@ S40–S46 claude-md. Exit 0 iff zero FAIL. **Current: 46/46 PASS.**
 - **Isolation + autonomy contract** — dedicated worktree/branch, stage-by-name, atomic commits,
   push/promote safety, default-to-acting with a narrow stop-and-ask list.
 - **Self-remediation** — fix what you detect; mechanical fixes inline, product decisions escalate.
-- **Self-install / forced use** *(new, this branch)* — traktor writes its `TRAKTOR-META` meta-
+- **Self-install / forced use** *(new, this branch)* — traktor writes its `THREADMILL-META` meta-
   instruction to the global `~/.claude/CLAUDE.md` (consented, ask-once) and offers to propagate it
   into each project's `.claude/CLAUDE.md`; `/traktor-uninstall` reverses it. The ONE permitted
   home-write, carved out explicitly in Hard rules.
