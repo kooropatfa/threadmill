@@ -1,17 +1,19 @@
 #!/usr/bin/env node
-// ledger-write.mjs — the single, lock-guarded path for ALL writes to .ledger/ on the default branch.
-// Portable: macOS + Linux + Windows (pure Node — no jq, no flock, no bash). Closes the one race in the
-// design: two agents pushing to the default branch at the same instant. Reading the Ledger directly
-// from the _ledger worktree is fine; every WRITE goes through here.
+// safe-write.mjs — the single, lock-guarded path for ALL writes to the safe (.safe/), which lives on
+// a dedicated, NEVER-pushed LOCAL `safe` branch (decisions 0101/0102). Portable: macOS + Linux +
+// Windows (pure Node — no jq, no flock, no bash). Closes the one race in the design: two agents on
+// this machine writing the safe at the same instant. Reading the safe directly (the `_safe` worktree,
+// or `git show safe:…`) is fine; every WRITE goes through here.
 //
-// Order: 1) acquire a cross-OS lock (atomic mkdir, with a stale-lock TTL); 2) in _ledger:
-// `git fetch <remote> <base> && git reset --hard <remote>/<base>` so _ledger == default branch;
-// 3) run the requested mutation, VALIDATED against that fresh state; 4) `git add` ONLY the named
-// paths (never -A); commit with the Claude co-author trailer; 5) push. On a non-fast-forward push
-// the helper's own JSON mutations are NOT rebase-replayed: it resets to the remote and RE-RUNS the
-// mutation + its validation (bounded retries) — a stale takeover or lock write that no longer
-// validates against the advanced state must die, not land. Only `--stage` content merges survive
-// via fetch+rebase+push. 6) release.
+// Order: 1) ensure the `_safe` worktree exists, checked out ON the local `safe` branch — created once
+// per repo with `git worktree add -B safe <path> <base>` (branched off base so it shares history),
+// reused forever after (0102-A); 2) acquire a cross-OS lock (atomic mkdir, with a stale-lock TTL);
+// 3) run the requested mutation, VALIDATED against the worktree's fresh state — under the lock the
+// `_safe` worktree IS the `safe` branch tip, so no fetch/reset is needed (0101-B); 4) `git add` ONLY
+// the named paths (never -A); commit on `safe` with the Claude co-author trailer; 5) release. There
+// is NO fetch, NO reset --hard, NO push, and NO reset-and-rerun loop: the lock is the only serializer
+// the always-local model needs, so the whole remote-race apparatus is gone. A mutation that no longer
+// validates against fresh in-lock state still dies, not lands.
 //
 // Modes:
 //   --stage "p1,p2,..." --edit-cmd "<shell>" --message "<msg>"
@@ -272,8 +274,11 @@ function scanInbox(id, listFiles, readFile) {
   return { rows, summary };
 }
 
-// ---- read-only modes: served from `git show <remote>/<base>:…` in the CALLER's repo ----
-// No write-lock, no _ledger worktree needed — safe from any session, cannot clobber a writer.
+// ---- read-only modes: served from `git show safe:…` in the CALLER's repo ----
+// The raw safe lives on the local `safe` branch (0101/0102), never a remote — so reads come from the
+// local `safe` ref, no fetch. The branch is shared across every worktree of the clone, so `git show
+// safe:…` resolves from any session's cwd. No write-lock, no _safe worktree needed for a read —
+// safe from any session, cannot clobber a writer.
 function refLedgerDirName(ref) {
   const ls = git(["ls-tree", "--name-only", ref], callerCwd);
   if (ls.code !== 0) return null;
@@ -294,10 +299,9 @@ function refLedgerDirName(ref) {
 if (opt.mode === "inbox") {
   const id = opt.inboxId || agentId;
   if (!id) die("--inbox needs an id (argument, AGENT_ID, or .agent-session.md)");
-  git(["fetch", remote, base], callerCwd);
-  const ref = `${remote}/${base}`;
+  const ref = "safe";   // local branch, never pushed (0102-A) — read directly, no fetch
   const dirName = refLedgerDirName(ref);
-  if (!dirName) die(`no .ledger/ on ${ref}`);
+  if (!dirName) die(`no safe record on the local '${ref}' branch (has any write run yet?)`);
   const ls = git(["ls-tree", "--name-only", `${ref}:${dirName}/threads`], callerCwd);
   const files = ls.code === 0 ? ls.out.split("\n").filter(Boolean) : [];
   const { rows, summary } = scanInbox(id, () => files, (f) => {
@@ -318,10 +322,9 @@ if (opt.mode === "inbox") {
 }
 
 if (opt.mode === "check") {
-  git(["fetch", remote, base], callerCwd);
-  const ref = `${remote}/${base}`;
+  const ref = "safe";   // local branch, never pushed (0102-A) — read directly, no fetch
   const dirName = refLedgerDirName(ref);
-  if (!dirName) die(`no .ledger/ on ${ref}`);
+  if (!dirName) die(`no safe record on the local '${ref}' branch (has any write run yet?)`);
   const show = git(["show", `${ref}:${dirName}/locks/${opt.lock}.lock.json`], callerCwd);
   if (show.code !== 0) die(`lock '${opt.lock}' not found on ${ref}`);
   const cur = JSON.parse(show.out);
@@ -359,6 +362,27 @@ function defaultSafeWorktree() {
   return safe;   // new worktrees → _safe
 }
 const safeWt = process.env.SAFE_WORKTREE || process.env.LEDGER_WORKTREE || process.env.HUB_WORKTREE || defaultSafeWorktree();
+
+// 0102-A: the raw safe lives on a dedicated, never-pushed LOCAL `safe` branch, and the `_safe`
+// worktree is checked out ON that branch. Create it once per repo, reuse it forever after:
+//   - worktree dir already there            -> reuse as-is (it's on `safe`).
+//   - dir missing, `safe` branch exists     -> `git worktree add <path> safe`  (re-attach).
+//   - neither                               -> `git worktree add -B safe <path> <base>`
+//     branched off the base branch so it SHARES history (blob/fence preservation for any prior
+//     committed record + a legacy `.ledger/ -> .safe/` git mv), then simply never pushed.
+// `-B` is only ever used on the no-branch path, so it never resets an existing `safe`. Run from the
+// main clone (worktree add is a clone-level op; a sibling worktree as cwd is fine). Read-only modes
+// (--inbox/--check) already returned above and never reach this — they only read the `safe` ref.
+function ensureSafeWorktree() {
+  if (fs.existsSync(safeWt)) return;                       // reuse — already created
+  fs.mkdirSync(path.dirname(safeWt), { recursive: true });
+  const hasBranch = git(["rev-parse", "--verify", "--quiet", "refs/heads/safe"], mainCloneDir).code === 0;
+  const add = hasBranch
+    ? git(["worktree", "add", safeWt, "safe"], mainCloneDir)
+    : git(["worktree", "add", "-B", "safe", safeWt, base], mainCloneDir);
+  if (add.code !== 0) die(`could not create the _safe worktree at ${safeWt}: ${add.err || add.out}`);
+}
+ensureSafeWorktree();
 
 // Read-both, write-new: prefer .safe, then .ledger, then a legacy .agents-hub (ONE warning).
 // A half-migrated repo (both .safe and .ledger present) → manual resolution, same discipline as the
@@ -431,25 +455,6 @@ const agentFile = (id) => {
   return hit ? path.join(dir, hit) : null;
 };
 
-function refreshToBase() {
-  git(["fetch", remote, base], safeWt);
-  if (git(["reset", "--hard", `${remote}/${base}`], safeWt).code !== 0) git(["reset", "--hard", base], safeWt);
-}
-
-// Rebase-replay push — ONLY for --stage content merges (and the one-time migrate rename, which
-// rebases cleanly onto unrelated advances). JSON mutations use the reset-and-rerun loop below (I3).
-function pushWithRetry() {
-  let delay = 1000;
-  for (let i = 0; i < 5; i++) {
-    if (git(["push", remote, `HEAD:${base}`], safeWt).code === 0) return;
-    git(["fetch", remote, base], safeWt);
-    if (git(["rebase", `${remote}/${base}`], safeWt).code !== 0) git(["rebase", "--abort"], safeWt);
-    spawnSync("node", ["-e", `setTimeout(()=>{},${delay})`]);  // portable sleep
-    delay *= 2;
-  }
-  die("push failed after 5 retries — release the lock, escalate (human-escalations/)");
-}
-
 // G7: stage by name, then DISTINGUISH "nothing to commit" (git diff --cached --quiet → 0, return
 // false) from a real commit failure (hook, unset identity, …) which must hard-die — a silently
 // dropped Ledger write is corruption.
@@ -464,9 +469,12 @@ function stageAndCommit(paths, message) {
   return true;
 }
 
-function commitAndPush(paths, message) {
+// Local-branch model (0101-B): the write-lock serializes every writer on this machine and the
+// `_safe` worktree is checked out ON the `safe` branch, so under the lock the working tree is at
+// the branch tip by construction — there is no remote race to replay. A write is just: stage the
+// named paths, commit on `safe`. Never fetch/reset/push: `safe` is local and never published.
+function commitLocal(paths, message) {
   if (!stageAndCommit(paths, message)) { console.log("safe-write: nothing to commit"); return; }
-  pushWithRetry();
 }
 
 // ---- mutations (each runs against the FRESH committed state and is safe to re-run) ----
@@ -904,24 +912,23 @@ function runMutation() {
 
 await withLock(async () => {
   if (opt.mode === "stage") {
-    // Content merge path: rebase-replay on a non-fast-forward push is correct here.
-    refreshToBase();
+    // Local-branch model: the lock serializes writers and the `_safe` worktree is at the `safe` tip
+    // by construction — no fetch/reset/push. Run the edit in-place, stage the named paths, commit.
     if (!opt.editCmd) die("--stage needs --edit-cmd");
     if (!opt.stage) die("--stage needs paths");
     const r = spawnSync(opt.editCmd, { cwd: safeWt, shell: true, stdio: "inherit", env: { ...process.env, CALLER_CWD: callerCwd } });
     if ((r.status ?? 1) !== 0) die("edit-cmd failed");
     const paths = opt.stage.split(",").map((s) => s.trim()).filter(Boolean);
-    commitAndPush(paths, opt.message);
+    commitLocal(paths, opt.message);
     return;
   }
 
   if (opt.mode === "migrate") {
-    // One-time directional rename, decided on FRESH state (post fetch/reset) — another machine may
-    // have migrated already. Direction set by the flag: --migrate-legacy (.agents-hub -> .ledger) or
-    // --migrate-ledger (.ledger -> .safe). Both share this block; only the dir names differ. OPT-IN
-    // only — never auto-runs, so a half-finished old run is never forced to migrate mid-flight.
+    // One-time directional rename, decided on the FRESH in-lock state of the local `safe` branch.
+    // Direction set by the flag: --migrate-legacy (.agents-hub -> .ledger) or --migrate-ledger
+    // (.ledger -> .safe). Both share this block; only the dir names differ. OPT-IN only — never
+    // auto-runs, so a half-finished old run is never forced to migrate mid-flight.
     const from = opt.migrateFrom, to = opt.migrateTo; // always set by --migrate-legacy / --migrate-ledger
-    refreshToBase();
     const fromAbs = path.join(safeWt, from);
     const toAbs = path.join(safeWt, to);
     const hasFrom = fs.existsSync(fromAbs);
@@ -965,35 +972,23 @@ await withLock(async () => {
     const msg = `ledger(${agentId || "traktor"}): migrate ${from} -> ${to} (one-time rename)`;
     const ci = git(["commit", "-q", "-m", msg, "-m", TRAILER], safeWt);
     if (ci.code !== 0) die("commit failed: " + ci.err);
-    pushWithRetry();
+    // Local `safe` branch — the commit IS the durable record; never pushed.
     console.log(`MIGRATED ${from} -> ${to}${changed.length ? ` (swept ${changed.length} file(s))` : ""}`);
     console.log(`NOT done here: docs/handoffs and field.yml comments may still say ${from} — the Traktor sweeps those.`);
     return;
   }
 
-  // I3: validation-preserving push retry for the helper's own JSON mutations (--beacon, lock modes,
-  // and the messaging/run modes layered on top). A non-fast-forward push means the remote advanced
-  // past our in-lock reset; rebase-replaying a JSON write would land a mutation whose validation ran
-  // against a stale world (stale takeover, double lock). Instead: reset to the remote, RE-RUN the
-  // mutation + its validation, commit, push again — bounded attempts.
-  const MAX_ATTEMPTS = 5;
-  let delay = 500;
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-    refreshToBase();
-    const m = runMutation();                       // dies on refusal; null = validated no-op
-    if (!m) return;
-    if (!stageAndCommit(m.paths, m.message)) {
-      console.log("safe-write: nothing to commit");
-      if (m.success) m.success();
-      return;
-    }
-    if (git(["push", remote, `HEAD:${base}`], safeWt).code === 0) {
-      if (m.success) m.success();
-      return;
-    }
-    console.error(`safe-write: push rejected (attempt ${attempt}/${MAX_ATTEMPTS}) — remote advanced; resetting and re-running the mutation`);
-    await sleep(delay);
-    delay *= 2;
+  // The helper's own JSON mutations (--beacon, lock modes, messaging/run). Local-branch model
+  // (0101-B): the `.write-lock` serializes every writer on this machine and the `_safe` worktree is
+  // checked out ON `safe`, so under the lock the working tree IS the branch tip — there is no remote
+  // to advance past us, hence no non-fast-forward to replay and no reset/rerun loop. The mutation
+  // reads fresh state straight from that tree, validates (dies on refusal), stages by name, commits.
+  const m = runMutation();                       // dies on refusal; null = validated no-op
+  if (!m) return;
+  if (!stageAndCommit(m.paths, m.message)) {
+    console.log("safe-write: nothing to commit");
+    if (m.success) m.success();
+    return;
   }
-  die("push failed after 5 attempts (mutation re-run + re-validated each time) — escalate (human-escalations/)");
+  if (m.success) m.success();
 });
