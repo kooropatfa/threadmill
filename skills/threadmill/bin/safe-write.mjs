@@ -141,6 +141,18 @@ const callerCwd = process.cwd();
 const topRes = git(["rev-parse", "--show-toplevel"], callerCwd);
 if (topRes.code !== 0) die("not in a git repo");
 const repoName = path.basename(topRes.out);
+// The `_ledger`/`_safe` worktree lives at <main-clone>/../<repo>-worktrees/. We must derive that root
+// from the MAIN CLONE, never from --show-toplevel: when the caller (an orchestrator/peasant) sits in
+// a git WORKTREE, --show-toplevel is the WORKTREE path, so the old guess <worktree>-worktrees/_ledger
+// did not exist and every write needing the worktree (incl. --migrate-ledger) died. `git
+// --git-common-dir` returns the SHARED .git (the main clone's) from the main clone OR any worktree;
+// --path-format=absolute normalizes both (without it the main-clone case can return a relative `.git`).
+// On an old git that rejects the flag, fall back to resolving the path against callerCwd, then to topRes.
+const commonRes = git(["rev-parse", "--path-format=absolute", "--git-common-dir"], callerCwd);
+const mainCloneDir = (commonRes.code === 0 && commonRes.out)
+  ? path.dirname(path.resolve(callerCwd, commonRes.out))
+  : topRes.out;
+const mainRepoName = path.basename(mainCloneDir);
 const remote = process.env.SAFE_REMOTE || process.env.LEDGER_REMOTE || process.env.HUB_REMOTE || git(["remote"], callerCwd).out.split("\n")[0];
 if (!remote) die("no git remote (set LEDGER_REMOTE)");
 // Base-branch resolution. Choosing the WRONG base here is catastrophic: a Ledger write lands on
@@ -155,7 +167,7 @@ if (!remote) die("no git remote (set LEDGER_REMOTE)");
 //                                    what made peasants clobber master on hooper-api §B.
 let base = process.env.SAFE_BASE || process.env.LEDGER_BASE || process.env.HUB_BASE;
 function runJsonBaseBranch() {
-  const wtRootGuess = path.join(path.dirname(topRes.out), `${repoName}-worktrees`);
+  const wtRootGuess = path.join(path.dirname(mainCloneDir), `${mainRepoName}-worktrees`);
   const ledgerWtGuess = process.env.SAFE_WORKTREE || process.env.LEDGER_WORKTREE || process.env.HUB_WORKTREE
     || path.join(wtRootGuess, "_ledger");
   // Base-branch resolution is catastrophic if wrong (a wrong base_branch can land work on master).
@@ -326,7 +338,7 @@ if (opt.mode === "check") {
 
 // Default worktree: `_ledger`; a legacy `_hub` sibling is accepted with a warning.
 function defaultLedgerWorktree() {
-  const wtRoot = path.join(path.dirname(topRes.out), `${repoName}-worktrees`);
+  const wtRoot = path.join(path.dirname(mainCloneDir), `${mainRepoName}-worktrees`);
   const ledger = path.join(wtRoot, "_ledger");
   if (fs.existsSync(ledger)) return ledger;
   const legacy = path.join(wtRoot, "_hub");

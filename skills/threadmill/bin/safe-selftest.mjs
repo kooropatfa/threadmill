@@ -780,6 +780,52 @@ await check("S60 resolver: .ledger-only resolves (old runs unbroken); .safe is s
   ok(r2.code !== 0 && /half-migrated|both/.test(r2.err), "both .safe+.ledger present → resolver refuses (sees .safe first): " + r2.err);
 });
 
+// S63 — worktree-root resolution: a write invoked FROM A GIT WORKTREE (not the main clone), with NO
+// SAFE_WORKTREE/LEDGER_WORKTREE override, must locate the _ledger worktree at
+// <mainclone>/../<repo>-worktrees/_ledger — NOT <worktree>-worktrees/_ledger. The worktrees-root is
+// derived from `git --git-common-dir` (the shared .git → main clone), so it is stable from any
+// worktree. REGRESSION: the old code used `git rev-parse --show-toplevel`, which from a worktree is
+// the worktree path, making the guess <worktree>-worktrees/_ledger (nonexistent) → the write died
+// "_ledger worktree not found", blocking --migrate-ledger and every worktree-based orchestrator.
+await check("S63 worktree-root: write from a worktree resolves _ledger via the main clone (not --show-toplevel)", () => {
+  const remote5 = path.join(tmp, "remote5.git");
+  mustGit(["init", "-q", "--bare", remote5], tmp);
+  mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], remote5);
+  // The layout under test: a parent dir holding the main clone and its sibling `<repo>-worktrees/`.
+  const parent = path.join(tmp, "wtfix");
+  fs.mkdirSync(parent, { recursive: true });
+  const repoName = "wtfix-repo";
+  const mainClone = path.join(parent, repoName);                 // <parent>/wtfix-repo  (the main clone)
+  mustGit(["clone", "-q", remote5, mainClone], tmp);
+  configRepo(mainClone);
+  mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], mainClone);
+  // Seed a .ledger/ so the resolved worktree actually has a record dir inside it (resolveLedgerDir).
+  fs.mkdirSync(path.join(mainClone, ".ledger", "locks"), { recursive: true });
+  fs.writeFileSync(path.join(mainClone, ".ledger", "locks", ".gitkeep"), "");
+  mustGit(["add", ".ledger"], mainClone);
+  mustGit(["commit", "-q", "-m", "seed .ledger"], mainClone);
+  mustGit(["push", "-q", "origin", "main"], mainClone);
+  // Sibling worktrees-root with BOTH the _ledger worktree and a peasant worktree we will run FROM.
+  const wtRoot = path.join(parent, `${repoName}-worktrees`);      // <parent>/wtfix-repo-worktrees  (the CORRECT root)
+  const ledgerWt = path.join(wtRoot, "_ledger");
+  const peasantWt = path.join(wtRoot, "m1-feature");
+  mustGit(["worktree", "add", "-q", "--detach", ledgerWt, "main"], mainClone);
+  mustGit(["worktree", "add", "-q", "-b", "m1/feature", peasantWt, "main"], mainClone);
+  configRepo(ledgerWt);
+  configRepo(peasantWt);
+  // Sanity: the BUGGY guess (<worktree>-worktrees/_ledger) must NOT exist, so a pass can only come
+  // from deriving the root via the main clone — never by accident.
+  const buggyGuess = path.join(path.dirname(peasantWt), `${path.basename(peasantWt)}-worktrees`, "_ledger");
+  ok(!fs.existsSync(buggyGuess), "the --show-toplevel-based guess does not exist (so a pass is meaningful)");
+  // Invoke a WRITE that resolves + uses the _ledger worktree, FROM the peasant worktree cwd, with NO
+  // worktree override (LEDGER_WORKTREE: "" so the run() default is cleared and the derivation runs).
+  const r = lw(["--acquire-lock", "schema", "--reason", "regression S63", "--ttl", "30"],
+    { cwd: peasantWt, agent: "m1", env: { LEDGER_WORKTREE: "", LEDGER_REMOTE: "origin", LEDGER_BASE: "main" } });
+  ok(!/_ledger worktree not found/.test(r.err), "did NOT die '_ledger worktree not found' (root derived from the main clone): " + r.err);
+  eq(r.code, 0, "acquire from the worktree resolves and lands: " + r.err);
+  ok(fs.existsSync(path.join(ledgerWt, ".ledger", "locks", "schema.lock.json")), "lock landed in the CORRECT _ledger worktree");
+});
+
 // S29 — ledger-beat: append + mirror refresh + inbox-ack roundtrip + TRAKTOR-STALE (exit 5)
 await check("S29 ledger-beat: beat append + mtime, mirror refresh, ack roundtrip, TRAKTOR-STALE", () => {
   const lb = (args, env = {}) => run("safe-beat.mjs", args, { cwd: m1, agent: "m1", env });
