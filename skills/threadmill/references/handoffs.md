@@ -134,8 +134,11 @@ It is **clear-safe and accumulative**: every `/threadmill-scr` and every materia
 appends to it (never resets it), so it survives each `/clear` and grows across the whole run. Keep
 it honest — an empty "Not-yet-recorded" is a stronger signal than a padded one. This section is the
 exact body that ships to the bound Brain **once, at run end** (decisions 0202 run-finish-only / 0203
-ask-once-default-yes) as a `source: other` capture; see the run-end ritual in the `threadmill`
-skill. Until then it is just the run's growing memo to its own future.
+ask-once-default-yes) as a `source: other` `_inbox/` capture — gated on a Brain being bound
+(`field.yml` `brain.choice` != `solo`), asked once, default yes. The full mechanism (gate, ask,
+capture shape) lives in the `threadmill-save` skill, `references/distillate-to-brain.md`, and fires
+inside the run-end ritual (`references/ledger-protocol.md`). Until then it is just the run's growing
+memo to its own future.
 
 ## Update cadence (Threadmill duty)
 

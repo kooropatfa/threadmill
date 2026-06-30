@@ -178,6 +178,22 @@ If a field exists on the read side and `/threadmill-scr` did not write it, the r
 re-deriving from `git log` (git is truth) — but the point of this skill is that it never has to:
 write all four and the restart is genuinely zero-loss.
 
+## Run-end Brain ship (gated, run-finish-only — NOT per scr)
+
+The `## Run distillate` you accumulate on every scr (Step 1) is shipped to the bound Brain **once,
+at run end** — never per scr. This is the self-improvement loop: a run's learnings (What broke / How
+fixed / Not-yet-recorded) become durable team knowledge. It is **gated on a Brain being bound** and
+is **not a hard dependency** — a `solo` run ships nothing and finishes exactly as before:
+
+- Read the once-asked choice: `node ~/.claude/skills/traktor/bin/field-config.mjs --get brain.choice 2>/dev/null`
+  — `solo` or absent (exit 3) → **skip silently** (no Brain bound); `<name>` → proceed.
+- **Ask once, default yes** (`This run's learnings — ship to <name> as a capture PR? [Y/n]`); on yes,
+  open a `source: other` / `hint: automation_learnings` capture into the Brain's `_inbox/` (never a
+  direct dimension write), body = the distillate verbatim. Threadmill **opens** the PR; a human lands it.
+- This fires inside the **run-end ritual** (`threadmill` skill `references/ledger-protocol.md`), not
+  here on each scr. Full mechanism (gate / ask / capture shape / invariants):
+  `references/distillate-to-brain.md`.
+
 ## What this skill does NOT do
 
 - Never runs `/compact` — the whole design is `/clear` + a hand-written safe handoff instead.
