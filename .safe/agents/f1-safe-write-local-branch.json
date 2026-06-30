@@ -13,7 +13,7 @@
   "epoch": 0,
   "resume": {
     "note": "DONE bbfe53a+cb902e7. Local safe-branch write path (0101-B+0102-A). 25 selftest FAILs CLAIMED expected-red from remote->local model, handed to f3. Read point: git show safe:.safe/... or _safe worktree on safe branch.",
-    "selftest": "36/61 — 25 fails claimed expected (f3 retargets); NEEDS VERIFICATION before trusting"
+    "selftest": "VERIFIED 61/61 PASS on f1 worktree AND baseline — f1 self-report of 25 fails was stale/wrong; f3 does NOT need to retarget 25 tests"
   },
   "status": "done",
   "current_task": null,
