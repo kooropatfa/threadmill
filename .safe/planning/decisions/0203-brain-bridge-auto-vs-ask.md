@@ -1,9 +1,10 @@
 ---
 id: 0203
 area: brain-bridge
-status: to-confirm
+status: confirmed
 recommended: ask-once-per-run-default-yes
-chosen:
+chosen: ask-once-per-run-default-yes
+confirmed_by: user (batch review)
 affects_milestones: [m-bb2]
 ---
 

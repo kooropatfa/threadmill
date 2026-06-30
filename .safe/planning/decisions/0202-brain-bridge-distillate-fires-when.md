@@ -1,9 +1,10 @@
 ---
 id: 0202
 area: brain-bridge
-status: to-confirm
+status: confirmed
 recommended: run-finish-only
-chosen:
+chosen: run-finish-only
+confirmed_by: user (batch review)
 affects_milestones: [m-bb1, m-bb2]
 ---
 

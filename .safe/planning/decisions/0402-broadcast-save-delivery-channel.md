@@ -1,9 +1,10 @@
 ---
 id: "0402"
 area: broadcast-save
-status: to-confirm
+status: confirmed
 recommended: fast-lane-plus-attention
-chosen: null
+chosen: fast-lane-plus-attention
+confirmed_by: user (batch review)
 affects_milestones:
   - m-bs2
   - m-bs3

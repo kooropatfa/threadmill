@@ -1,9 +1,10 @@
 ---
 id: "0404"
 area: broadcast-save
-status: to-confirm
+status: confirmed
 recommended: record-and-flag-for-resume
-chosen: null
+chosen: record-and-flag-for-resume
+confirmed_by: user (batch review)
 affects_milestones:
   - m-bs1
   - m-bs2

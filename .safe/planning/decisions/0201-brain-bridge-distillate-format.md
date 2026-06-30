@@ -1,9 +1,10 @@
 ---
 id: 0201
 area: brain-bridge
-status: to-confirm
+status: confirmed
 recommended: structured-capture-source-other
-chosen:
+chosen: structured-capture-source-other
+confirmed_by: user (batch review)
 affects_milestones: [m-bb1, m-bb2, m-bb4]
 ---
 

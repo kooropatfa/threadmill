@@ -1,9 +1,10 @@
 ---
 id: "0403"
 area: broadcast-save
-status: to-confirm
+status: confirmed
 recommended: beat-fresh-and-not-terminal
-chosen: null
+chosen: beat-fresh-and-not-terminal
+confirmed_by: user (batch review)
 affects_milestones:
   - m-bs1
   - m-bs2

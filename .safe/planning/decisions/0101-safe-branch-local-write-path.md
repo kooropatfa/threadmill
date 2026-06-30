@@ -1,9 +1,10 @@
 ---
 id: 0101
 area: safe-branch
-status: to-confirm
+status: confirmed
 recommended: B
-chosen:
+chosen: B
+confirmed_by: user (batch review)
 affects_milestones: [m-sb1, m-sb3, m-sb4]
 ---
 ## Question

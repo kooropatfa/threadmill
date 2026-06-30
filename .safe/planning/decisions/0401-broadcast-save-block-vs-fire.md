@@ -1,9 +1,10 @@
 ---
 id: "0401"
 area: broadcast-save
-status: to-confirm
+status: confirmed
 recommended: bounded-block
-chosen: null
+chosen: bounded-block
+confirmed_by: user (batch review)
 affects_milestones:
   - m-bs1
   - m-bs2

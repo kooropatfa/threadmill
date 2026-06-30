@@ -1,9 +1,10 @@
 ---
 id: 0204
 area: brain-bridge
-status: to-confirm
+status: confirmed
 recommended: distilled-run-index-plus-handoff
-chosen:
+chosen: distilled-run-index-plus-handoff
+confirmed_by: user (batch review)
 affects_milestones: [m-bb3]
 ---
 

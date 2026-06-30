@@ -1,9 +1,10 @@
 ---
 id: 0301
 area: brain-bootstrap
-status: to-confirm
+status: confirmed
 recommended: brain-choice-scalar-template-seed
-chosen: null
+chosen: brain-choice-scalar-template-seed
+confirmed_by: user (batch review)
 affects_milestones: [m-bbs1, m-bbs2]
 ---
 
