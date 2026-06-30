@@ -157,6 +157,11 @@ circle to power a mill has a name: a **treadmill** (a horse-mill, *kierat*).
 
 That's the machine. That's the name. **Threadmill.**
 
+**One deliberate fossil.** The orchestrator's own heartbeat file on disk is `traktor.jsonl` — kept
+on purpose, not missed in the rename. It's the file through which the orchestrator **tracks** every
+Peasant — *track → trak → traktor*. The Threadmill watches its team through the *traktor*; the name
+is the job.
+
 ## Where it sits
 
 ```
