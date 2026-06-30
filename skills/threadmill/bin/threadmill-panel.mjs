@@ -251,12 +251,16 @@ function scanLedgerDirs(root, depth, acc) {
   try { ents = fs.readdirSync(root, { withFileTypes: true }); } catch { return; }
   const dirs = new Set();
   for (const e of ents) if (e.isDirectory()) dirs.add(e.name);
-  // Skip the Sejf's own COORDINATION worktree — `<project>-worktrees/_ledger` (or legacy `_hub`) holds
-  // a .safe/.ledger only because ledger-write folds the record there; it is NOT a run with work. Without
-  // this it surfaced as a phantom run (e.g. "familyhub > _ledger · 9 peasants"), confusing the hierarchy
-  // and showing empty chats. Real runs live in worktrees named after their branch/slug, never _ledger/_hub.
-  var base = path.basename(root);
-  if (base === "_ledger" || base === "_hub") return;
+  // The Sejf's own COORDINATION worktree — `<project>-worktrees/_safe` (legacy `_ledger`/`_hub`) — now
+  // HOLDS THE RECORD (decision 0103-A): under the dedicated-branch model (f1) the raw safe lives on a
+  // never-pushed local `safe` branch checked out in `_safe`, so the run's OWN feature worktree no longer
+  // contains a `.safe/`. The old code SKIPPED this dir as a phantom run; that skip now FLIPS — the
+  // `.safe/` inside `_safe` IS where we read the record. The phantom-run problem it guarded against (a
+  // bare "familyhub > _safe · 9 peasants" row) is instead solved downstream in ledgerRunRecord, which
+  // re-keys this record to its FEATURE run (the main clone on run.json's base_branch) and NEVER surfaces
+  // `_safe` itself as a run. So we no longer return early here: we collect the record exactly like any
+  // other worktree, then keep recursing (a coordination worktree has no child runs, but the walk is cheap
+  // and the SKIP/dotdir filters below already bound it).
   // Read-both, PREFER .safe: discover the new .safe/ and the legacy .ledger/ so old + new runs both
   // surface through the transition. A worktree with BOTH is half-migrated — push ONLY .safe (the
   // per-run resolver + writers prefer it), so the panel doesn't bind a run to the stale .ledger/ (both
@@ -326,10 +330,46 @@ function projectNameUncached(worktree) {
   return path.basename(worktree) || null;
 }
 
+// The coordination-worktree basenames whose `.safe/`/`.ledger/` is the RECORD, not a run with work:
+// `_safe` (new), legacy `_ledger`, legacy `_hub`.
+const COORD_WORKTREE_BASES = new Set(["_safe", "_ledger", "_hub"]);
+
+// When a record is discovered inside a coordination worktree (`<project>-worktrees/_safe`), the run it
+// belongs to is NOT that worktree — it is the FEATURE run whose work lives in the main clone checked
+// out on run.json's base_branch (decision 0103-A: "attached to the run keyed by run.json's feature
+// worktree/branch — never surface `_safe` itself as a run"). The main clone is the parent of the SHARED
+// git dir (`git --git-common-dir` from `_safe` → `<main-clone>/.git`), which is the same shared `.git`
+// every worktree of the repo points at. Returns the absolute feature-worktree path, or null when it
+// can't be resolved (caller then falls back to treating the worktree path as-is). `_safe` sits at
+// `<main-clone>/../<repo>-worktrees/_safe`, so the common-dir's CONTAINING dir IS that main clone — the
+// one worktree that carries the run's base_branch.
+function featureWorktreeForCoordRecord(coordWorktree) {
+  const common = gitOut(coordWorktree, ["rev-parse", "--path-format=absolute", "--git-common-dir"])
+    || gitOut(coordWorktree, ["rev-parse", "--git-common-dir"]);
+  if (!common) return null;
+  let abs = path.isAbsolute(common) ? common : path.resolve(coordWorktree, common);
+  abs = abs.replace(/\/+$/, ""); // trim trailing slash
+  // common-dir is the SHARED git dir `<main-clone>/.git` → the main clone is the directory CONTAINING
+  // it (dirname). Tolerate a value that doesn't end in `.git` (already a dir path) by using it as-is.
+  const mainClone = /\/\.git$/.test(abs) ? path.dirname(abs) : abs;
+  if (!mainClone || path.resolve(mainClone) === path.resolve(coordWorktree)) return null;
+  return mainClone;
+}
+
 // Build a run record from a discovered `.ledger/` path. worktree = its parent dir; project (the repo
 // name) + branch via git (best-effort, sane fallbacks); key = hash of the absolute worktree path.
+// COORDINATION-WORKTREE RE-KEY (0103-A): when `safePath` lives inside a `_safe`/`_ledger`/`_hub`
+// worktree, the record IS there but the run's IDENTITY (key/worktree/branch/project) comes from the
+// FEATURE worktree (the main clone on run.json's base_branch), NOT from `_safe` — so the dashboard
+// attaches the record to the real run and never shows a phantom `_safe` row. `safe_path` still points
+// at where the record actually lives (the `_safe` worktree's checked-out dir).
 function ledgerRunRecord(safePath) {
-  const worktree = path.dirname(safePath);
+  let worktree = path.dirname(safePath);
+  // Re-key a record found in a coordination worktree to its feature run (the main clone).
+  if (COORD_WORKTREE_BASES.has(path.basename(worktree))) {
+    const feature = featureWorktreeForCoordRecord(worktree);
+    if (feature) worktree = feature; // identity now derives from the feature worktree; safe_path stays put
+  }
   const toplevel = gitOut(worktree, ["rev-parse", "--show-toplevel"]);
   const project = projectName(worktree); // the real repo/project name (familyhub, hooper-api, …)
   const repo = path.basename(toplevel || worktree) || "run"; // worktree-ish slug, kept for back-compat keys
