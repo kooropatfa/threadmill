@@ -373,14 +373,33 @@ const safeWt = process.env.SAFE_WORKTREE || process.env.LEDGER_WORKTREE || proce
 // `-B` is only ever used on the no-branch path, so it never resets an existing `safe`. Run from the
 // main clone (worktree add is a clone-level op; a sibling worktree as cwd is fine). Read-only modes
 // (--inbox/--check) already returned above and never reach this — they only read the `safe` ref.
+//
+// Cold-start race: creation runs BEFORE the .write-lock (the lock dir lives INSIDE this worktree, so
+// it cannot guard the worktree's own creation). On a fresh repo, N concurrent first-writers all try
+// `worktree add` at once; git serializes the ref/worktree creation itself (one winner, the rest fail
+// "already exists" / "reference already exists"). That is NOT an error here — the loser just reuses
+// what the winner created. "Ready" means the record dir (.safe / .ledger / .agents-hub) is actually
+// checked out in the worktree, not merely that the directory exists — a racer who peeks the instant
+// after the winner's `mkdir` but before its checkout must keep waiting, not proceed on an empty tree.
+const worktreeHasRecord = () =>
+  fs.existsSync(safeWt) &&
+  [".safe", ".ledger", ".agents-hub"].some((d) => fs.existsSync(path.join(safeWt, d)));
 function ensureSafeWorktree() {
-  if (fs.existsSync(safeWt)) return;                       // reuse — already created
-  fs.mkdirSync(path.dirname(safeWt), { recursive: true });
-  const hasBranch = git(["rev-parse", "--verify", "--quiet", "refs/heads/safe"], mainCloneDir).code === 0;
-  const add = hasBranch
-    ? git(["worktree", "add", safeWt, "safe"], mainCloneDir)
-    : git(["worktree", "add", "-B", "safe", safeWt, base], mainCloneDir);
-  if (add.code !== 0) die(`could not create the _safe worktree at ${safeWt}: ${add.err || add.out}`);
+  for (let attempt = 0; attempt < 10; attempt++) {
+    if (worktreeHasRecord()) return;                       // ready — created+checked-out (by us or a racer)
+    if (!fs.existsSync(safeWt)) {
+      fs.mkdirSync(path.dirname(safeWt), { recursive: true });
+      const hasBranch = git(["rev-parse", "--verify", "--quiet", "refs/heads/safe"], mainCloneDir).code === 0;
+      const add = hasBranch
+        ? git(["worktree", "add", safeWt, "safe"], mainCloneDir)
+        : git(["worktree", "add", "-B", "safe", safeWt, base], mainCloneDir);
+      if (add.code === 0 && worktreeHasRecord()) return;
+      if (add.code !== 0) git(["worktree", "prune"], mainCloneDir);  // clear a half-registered entry from a lost race
+    }
+    spawnSync("node", ["-e", "setTimeout(()=>{},150)"]);   // brief portable backoff, then re-check readiness
+  }
+  if (worktreeHasRecord()) return;
+  die(`could not create/populate the _safe worktree at ${safeWt} (concurrent create race did not settle)`);
 }
 ensureSafeWorktree();
 
