@@ -52,9 +52,15 @@ reads:
 1. **The handoff story** — `docs/handoffs/<YYYY-MM-DD>-<slug>.md`, STATUS-first, in the canonical
    shape (`threadmill` skill, `references/handoffs.md`): `## STATUS` (last-updated, phase/wave,
    Orchestra line, blocked-on, **Next step**), `## The ask`, `## Task list`, `## Decisions made`,
-   `## Notes for a successor`. The single most important line is **Next step** — write the one
-   concrete action you'd take next, not a vague summary. Update the existing handoff if one already
-   exists for this run/slug; do not spawn a second.
+   `## Notes for a successor`, `## Run distillate`. The single most important line is **Next step** —
+   write the one concrete action you'd take next, not a vague summary. Update the existing handoff if
+   one already exists for this run/slug; do not spawn a second.
+
+   **Accumulate the `## Run distillate` section (every scr).** Append this scr's learnings to the
+   handoff's `## Run distillate` (three buckets — What broke / How fixed / Not-yet-recorded; format
+   per `references/handoffs.md`). It is **clear-safe**: never reset it, only add to it, so it grows
+   across the whole run and survives each `/clear`. This is what later ships to the bound Brain
+   **once at run end** (it does NOT ship per-scr) — see Step 1's "Run-end Brain ship" note below.
 
    ```sh
    AGENT_ID=<your-id> node ~/.claude/skills/traktor/bin/ledger-write.mjs \
