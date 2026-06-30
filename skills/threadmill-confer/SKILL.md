@@ -1,9 +1,9 @@
 ---
 name: threadmill-confer
-description: Use to have a foreign AI CLI (Codex first; Gemini/Copilot/custom later) discuss a plan or solution with you in the SAME worktree until you reach consensus on the best approach — a threaded, turn-disciplined cross-model conversation that ends on agreement or escalates to the user, never loops forever. Works standalone (a single worktree, no Ledger run) and as an optional plan-review hook inside a Traktor run. Triggers on "/threadmill-confer", "/traktor-confer", "confer with codex", "have codex review the plan", "discuss the design with another model", "cross-model review", "let various models discuss the solution", "get a second model's opinion on this plan". Read-only for the foreign model — it comments, never edits.
+description: Use to have a foreign AI CLI (Codex first; Gemini/Copilot/custom later) discuss a plan or solution with you in the SAME worktree until you reach consensus on the best approach — a threaded, turn-disciplined cross-model conversation that ends on agreement or escalates to the user, never loops forever. Works standalone (a single worktree, no Ledger run) and as an optional plan-review hook inside a Traktor run. Triggers on "/threadmill-confer", "/traktor-confer", "/threadmill-c", "/t-confer", "/t-c", "confer with codex", "have codex review the plan", "discuss the design with another model", "cross-model review", "let various models discuss the solution", "get a second model's opinion on this plan". Read-only for the foreign model — it comments, never edits.
 ---
 
-# /traktor-confer — cross-model design discussion
+# /threadmill-confer — cross-model design discussion
 
 You and a foreign AI CLI talk through a plan or solution **in turn**, in one worktree, until you
 **reach consensus on the best approach** — politely, fast, and without talking over each other. The

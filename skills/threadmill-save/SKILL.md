@@ -1,9 +1,9 @@
 ---
-name: threadmill-save
-description: Use to safely shed a bloated context WITHOUT losing the run — the save→/clear→resume move. While the agent still holds full context it writes a complete, resume-ready handoff to the safe in EXACTLY the shape /threadmill-resume consumes (docs/handoffs/<date>-<slug>.md + agents/<id>.json resume.next_step + its checklist section), then runs /clear (the free, lossless context wipe — NOT /compact), then the SAME agent re-reads its own fresh handoff and continues from next_step. Triggers on "/threadmill-save", "/threadmill-scr", "/traktor-save", "/traktor-scr", "save and clear", "checkpoint and clear", "I'm running low on context", "context is getting full", "save the run before I clear". Writes only the invoking agent's own safe files; never another agent's.
+name: threadmill-save-clear-resume
+description: Use to safely shed a bloated context WITHOUT losing the run — the save→/clear→resume move. While the agent still holds full context it writes a complete, resume-ready handoff to the safe in EXACTLY the shape /threadmill-resume consumes (docs/handoffs/<date>-<slug>.md + agents/<id>.json resume.next_step + its checklist section), then runs /clear (the free, lossless context wipe — NOT /compact), then the SAME agent re-reads its own fresh handoff and continues from next_step. Triggers on "/threadmill-save-clear-resume", "/threadmill-scr", "/threadmill-save", "/threadmill-s", "/t-scr", "/t-save", "/t-s", "/traktor-save", "/traktor-scr", "save and clear", "checkpoint and clear", "I'm running low on context", "context is getting full", "save the run before I clear". Writes only the invoking agent's own safe files; never another agent's.
 ---
 
-# /traktor-save — save → /clear → resume (the safe context shed)
+# /threadmill-save-clear-resume — save → /clear → resume (the safe context shed)
 
 A long session bloats. The honest fix is to **drop the context entirely** — but only after the
 run is written down somewhere durable, or you have just thrown the work away. This skill is that
@@ -13,8 +13,9 @@ carry on from where you left off. One agent, no context loss, a fraction of the 
 
 This is a **hard contract**, not a suggestion. Run the three steps in order. Skipping step 1 and
 clearing first is the one unrecoverable mistake — `/clear` is irreversible, so the handoff MUST
-land first. (The safe is the run record; on disk it is still `.ledger/` on
-the default branch and the writer is still `bin/ledger-write.mjs` — the rename is in progress.)
+land first. (The safe is the run record; on disk it is `.safe/` on the default branch, with a
+legacy `.ledger/` fallback — the rename is done, `.ledger/` is kept as a backup. The writer shim
+is `bin/ledger-write.mjs` — leave that bin name as-is.)
 
 ## Why /clear, not /compact
 
@@ -38,7 +39,7 @@ All safe writes go through the install-path helper — `node ~/.claude/skills/tr
 reads:
 
 1. **The handoff story** — `docs/handoffs/<YYYY-MM-DD>-<slug>.md`, STATUS-first, in the canonical
-   shape (`traktor` skill, `references/handoffs.md`): `## STATUS` (last-updated, phase/wave,
+   shape (`threadmill` skill, `references/handoffs.md`): `## STATUS` (last-updated, phase/wave,
    Orchestra line, blocked-on, **Next step**), `## The ask`, `## Task list`, `## Decisions made`,
    `## Notes for a successor`. The single most important line is **Next step** — write the one
    concrete action you'd take next, not a vague summary. Update the existing handoff if one already
@@ -51,12 +52,19 @@ reads:
      --message "ledger(<your-id>): handoff — checkpoint before /clear"
    ```
 
-   - **Multi-agent run:** in a true multi-agent run the run handoff is the Traktor's single
-     document; a Peasant does NOT fork a second run handoff. A Peasant shedding context records its
-     own state in step 2 + step 3 below (its `resume` block and checklist section — that is what
-     *its* resume reads), and asks the Traktor (via a thread) to fold anything a successor needs
-     into the run handoff. **Single-agent run (single-member safe):** you are your own orchestrator
-     — you write the handoff, on your branch, exactly as above.
+   **After confirming this write is committed and pushed, tell the user:**
+
+   > "Saved a detailed handoff to the safe (`docs/handoffs/<file>`). Now type `/clear`, then paste
+   > `/threadmill-resume` to continue losslessly from where we stopped."
+
+   Give the user the literal commands to copy-paste: `/clear` first, then `/threadmill-resume`.
+
+   - **Multi-agent run:** in a true multi-agent run the run handoff is the threadmill orchestrator's
+     single document; a Peasant does NOT fork a second run handoff. A Peasant shedding context
+     records its own state in step 2 + step 3 below (its `resume` block and checklist section —
+     that is what *its* resume reads), and asks the orchestrator (via a thread) to fold anything a
+     successor needs into the run handoff. **Single-agent run (single-member safe):** you are your
+     own orchestrator — you write the handoff, on your branch, exactly as above.
 
 2. **Your resume block** — fold your local `.agent-resume.local.json` into `agents/<id>.json` so
    `resume.next_step` (and the rest of `resume.*`: `updated`, `assumptions`, `pr`,
@@ -73,9 +81,9 @@ reads:
      in the handoff) *before* you clear, and stamp `resume.updated` here.
 
 3. **Your checklist section** — tick what is done and leave the next box unchecked in your own
-   section of `.ledger/checklist.md`, via the same `--stage`/`--edit-cmd` helper. The resume brief
-   prints your checklist section verbatim, so an unchecked next box is a second, redundant pointer
-   at the next step.
+   section of `.safe/checklist.md` (fallback: `.ledger/checklist.md`), via the same
+   `--stage`/`--edit-cmd` helper. The resume brief prints your checklist section verbatim, so an
+   unchecked next box is a second, redundant pointer at the next step.
 
 **Verify before clearing.** Confirm the three writes pushed (the helper commits + pushes through
 the safe write-lock). If `--beacon` reports the epoch fence rejected your write, you are not the
@@ -102,7 +110,7 @@ write to the safe. (Do not run `/compact` — see "Why /clear, not /compact" abo
 The same agent now re-reads its **own** fresh handoff from the safe and continues. This is exactly
 what `/threadmill-resume` does when invoked inside a Peasant worktree — so the cleanest move is to
 **run `/threadmill-resume` right after `/clear`**: it detects the worktree (`.agent-session.md`
-`agent-id`), runs the merged Phase 0 boot ritual (`traktor` skill, `references/ledger-protocol.md`)
+`agent-id`), runs the merged Phase 0 boot ritual (`threadmill` skill, `references/ledger-protocol.md`)
 — fetch, load `agents/<id>.json` `resume.next_step` + your checklist section + `git log`, salvage
 any dirty worktree, re-validate locks, triage the inbox — and continues from `resume.next_step`.
 Read the newest `docs/handoffs/<date>-<slug>.md` first for the story, then `next_step` for the
@@ -116,7 +124,7 @@ action. **Resume, never re-plan:** a run with a handoff is never re-planned.
 |---|---|---|
 | The story | `docs/handoffs/<date>-<slug>.md` — STATUS + Next step (1) | newest `docs/handoffs/*.md`, FIRST |
 | The action | `agents/<id>.json` `resume.next_step` (+ `resume.*`) (2) | `resume.next_step` / `resume.*` |
-| The boxes | `.ledger/checklist.md` your section (3) | your `checklist.md` section |
+| The boxes | `.safe/checklist.md` your section (3) | your `checklist.md` section |
 | Who/where | unchanged `.agent-session.md`; `git log` on your branch | `.agent-session.md`, `git log` |
 
 If a field exists on the read side and `/threadmill-scr` did not write it, the resume falls back to
@@ -129,8 +137,8 @@ write all four and the restart is genuinely zero-loss.
 - Never clears before the save is written and verified pushed — that order is the only thing
   keeping the move safe.
 - Never edits another agent's files — only your own handoff (solo run), your `agents/<id>.json`,
-  and your `checklist.md` section. In a multi-agent run, the run handoff is the Traktor's; ask via
-  a thread, don't write it.
+  and your `checklist.md` section. In a multi-agent run, the run handoff is the orchestrator's;
+  ask via a thread, don't write it.
 - Never launches a successor agent — the **same** agent resumes. Reviving a *different*, fallen
   agent is `/threadmill-resume`'s job.
 - Duplicates no protocol mechanics — the handoff shape lives in `references/handoffs.md`, the boot
