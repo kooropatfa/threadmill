@@ -44,7 +44,9 @@
 //     GET  /api/agent/beats?repo=&id=&since=&limit=  per-agent context_fill metrics series
 //     GET  /api/agent/detail?run=&id= read-only deep view of one agent (agent.json + beats tail +
 //                                     last cmd + threads + inbox), resolved via the run's stable key
-//     POST /api/compact               wraps ledger-write.mjs --send <id> --topic compact (body {id,repo?})
+//     POST /api/compact               save baton — per-Peasant (body {id,repo?}, a `compact` thread)
+//                                     OR fleet-wide (body {fleet:true|all:true|id:"*"}[,targets,
+//                                     liveness_min]) firing ledger-write --broadcast-save to all live
 //     POST /api/runs/archive          delete a dead run's /tmp beats dir (body {repo} | {repos:[…]})
 //
 //   Env: LEDGER_BEATS_DIR (override the scan to a single run's beats).
@@ -1726,20 +1728,87 @@ async function apiMessagesSend(req, res) {
 }
 
 // ================================================================================================
-// /api/compact — DELIVER the /threadmill-scr command to an agent (wraps ledger-write.mjs --send <id>
-// --topic compact). Body {id, repo?}. m-ctx-baton: this is no longer a soft "compact-when-ready"
-// nudge an agent can read loosely — it delivers the exact command, the one path, so the agent runs
-// the save→/clear→resume contract (the traktor-save skill) at its next clean step boundary.
+// /api/compact — DELIVER the /threadmill-scr command to a Peasant (the save baton). Two shapes:
+//
+//   PER-PEASANT (unchanged): body {id, repo?} → one durable `compact` thread to <id> via sendThread.
+//   FLEET-WIDE  (m-bs3):     body {fleet:true | all:true | id:"*"|"broadcast"}[, repo?, targets?,
+//                            liveness_min?] → fire the going-down orchestrator's --broadcast-save wire
+//                            (f8/m-bs2), which fans the SAME save signal to EVERY live Peasant over the
+//                            three transports (durable per-id `save` git thread = this baton generalized
+//                            to N ids, the inbox fast lane, the file-watcher attention wake) in one
+//                            commit and records broadcast-save/<ts>.json. `targets` (array or csv) pins
+//                            an explicit set (still filtered to live by the wire); `liveness_min`
+//                            overrides the freshness window.
+//
+// m-ctx-baton: this is no longer a soft "compact-when-ready" nudge — it delivers the exact command, the
+// one path, so each Peasant runs the save→/clear→resume contract at its next clean step boundary.
 // ================================================================================================
 const COMPACT_MESSAGE =
   "Your context is filling up. At your next clean step boundary, run /threadmill-scr — it saves a " +
   "resume-ready handoff to the safe (exactly what /threadmill-resume reads), then /clear, then " +
   "resumes from next_step. Do it the way Threadmill prescribes so the next start is cheap and lossless.";
+
+// Is this /api/compact body a FLEET request (fan to all live Peasants) rather than a single Peasant?
+function isFleetCompact(body) {
+  if (body.fleet === true || body.all === true || body.broadcast === true) return true;
+  const id = body.id;
+  return id === "*" || id === "broadcast" || id === "all" || id === "fleet";
+}
+
+// Fire f8's --broadcast-save wire for the resolved run. Returns a structured result (never throws).
+// Degrades gracefully: a safe-write/ledger-write that predates the wire ("no mode"/"unknown") surfaces
+// a clear error instead of a 500, and a missing bin is reported as such.
+async function broadcastSave(repo, { targets, livenessMin } = {}) {
+  const run = pickRun(repo);
+  if (!run) return { ok: false, error: repo ? `unknown repo '${repo}'` : "no run discovered on this machine" };
+  if (!run.safe_path) return { ok: false, error: `run '${run.repo}' has no .safe/ on disk` };
+  const base = resolveBase(run) || "main";
+  const args = ["--broadcast-save"];
+  if (targets != null) {
+    // Accept an array or a csv string; sanitize to safe single tokens (ids become thread filename
+    // components inside the wire — reject traversal / separators at the boundary).
+    const list = (Array.isArray(targets) ? targets : String(targets).split(","))
+      .map((t) => String(t).trim()).filter(Boolean);
+    for (const t of list) if (/[\\/]|\.\./.test(t)) return { ok: false, error: `invalid target '${t}'` };
+    if (list.length) args.push("--targets", list.join(","));
+  }
+  if (livenessMin != null && String(livenessMin).trim() && /^\d+$/.test(String(livenessMin).trim())) {
+    args.push("--liveness-min", String(livenessMin).trim());
+  }
+  // The wire resolves its `_safe`/`_ledger` worktree from the caller's repo via git-common-dir, so run
+  // it in the feature worktree (re-keyed safe_path → its parent both resolve the same shared .git).
+  // AGENT_ID=traktor is REQUIRED by the wire — only the going-down orchestrator fans the save signal.
+  const cwd = run.worktree || path.dirname(run.safe_path);
+  const r = await runBinAsync("ledger-write", args, { cwd, env: { AGENT_ID: "traktor", LEDGER_BASE: base } });
+  if (r.missing) return { ok: false, error: "ledger-write.mjs not found" };
+  const out = (r.stdout || "").trim();
+  const line = out.split("\n").map((s) => s.trim()).find((s) => s.startsWith("BROADCAST-SAVE")) || "";
+  const m = line.match(/^BROADCAST-SAVE\s+(\S+)\s+targets=(.*)$/);
+  const result = {
+    ok: r.ok, mode: "broadcast-save", repo: run.repo, base, code: r.code,
+    stdout: out, stderr: (r.stderr || "").trim(),
+  };
+  if (m) { result.record_id = m[1]; result.targets = m[2] ? m[2].split(",").filter(Boolean) : []; }
+  else if (/no live Peasants/.test(line)) { result.record_id = null; result.targets = []; result.no_live = true; }
+  // A non-zero exit with no recognizable BROADCAST-SAVE line is most likely an older wire (the mode
+  // doesn't exist) — make that legible rather than a bare 500.
+  if (!r.ok && !m && !result.no_live) {
+    result.error = result.stderr || "broadcast-save failed (the installed ledger-write may predate --broadcast-save)";
+  }
+  return result;
+}
+
 async function apiCompact(req, res) {
   const body = parseJSONBody(await readBody(req));
   if (!body) return sendJSON(res, 400, { error: "invalid JSON body" });
   const { id, repo } = body;
-  if (!id) return sendJSON(res, 400, { error: "body needs {id}" });
+  // FLEET-WIDE: fan the save signal to every live Peasant via the broadcast-save wire.
+  if (isFleetCompact(body)) {
+    const r = await broadcastSave(repo, { targets: body.targets, livenessMin: body.liveness_min });
+    return sendJSON(res, r.ok ? 200 : (r.error ? 400 : 500), r);
+  }
+  // PER-PEASANT: the single-id baton (unchanged).
+  if (!id) return sendJSON(res, 400, { error: "body needs {id} (or {fleet:true} for all live Peasants)" });
   // SECURITY: id is passed as the thread `to` (a filename component) — reject traversal. (topic is the
   // hardcoded "compact", already safe.)
   if (/[\\/]|\.\./.test(id)) return sendJSON(res, 400, { error: "invalid id" });
