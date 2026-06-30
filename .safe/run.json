@@ -23,8 +23,8 @@
       "f3"
     ]
   ],
-  "current_wave": 1,
+  "current_wave": 2,
   "total_milestones": 10,
   "panel": "http://127.0.0.1:4317",
-  "notes": "Raw safe local on dedicated branch (dogfooding A1). .ledger.bak kept as backup. Record committed via plain local commit, not safe-write reset/push."
+  "notes": "Raw safe local on dedicated branch (dogfooding A1). .ledger.bak kept as backup. Record committed via plain local commit, not safe-write reset/push. | f3 launched early (deps f1+f4 done, disjoint file)."
 }
