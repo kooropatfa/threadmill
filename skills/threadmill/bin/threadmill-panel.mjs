@@ -1693,9 +1693,14 @@ async function sendThread(repo, to, topic, message) {
   // Layer 1: a real _ledger worktree → delegate to ledger-write (unchanged full behaviour).
   if (ledgerWorktreeExists(run)) {
     const base = resolveBase(run);
+    // Forward this run's beats dir — --send's fast-lane inbox write (fastLaneDeliver) otherwise
+    // resolves beatsDir() from the caller's git-toplevel basename, which can miss the slug peasants
+    // actually beat under (same class of bug as broadcastSave — see its SAFE_BEATS_DIR comment).
+    const env = { AGENT_ID: "user", LEDGER_BASE: base || "main" };
+    if (run.beats_dir) env.SAFE_BEATS_DIR = run.beats_dir;
     const r = await runBinAsync("safe-write", [
       "--send", to, "--topic", topic, "--message", message, "--on-behalf-of", "user",
-    ], { cwd: path.dirname(run.safe_path), env: { AGENT_ID: "user", LEDGER_BASE: base || "main" } });
+    ], { cwd: path.dirname(run.safe_path), env });
     if (r.missing) return { ok: false, error: "ledger-write.mjs not found" };
     return { ok: r.ok, mode: "ledger-write", repo: run.repo, base: base || "main",
              code: r.code, stdout: (r.stdout || "").trim(), stderr: (r.stderr || "").trim() };
@@ -1749,10 +1754,13 @@ const COMPACT_MESSAGE =
   "resumes from next_step. Do it the way Threadmill prescribes so the next start is cheap and lossless.";
 
 // Is this /api/compact body a FLEET request (fan to all live Peasants) rather than a single Peasant?
+// The reserved id-sentinels that mean "fan to the whole fleet" (kept for ergonomics alongside the
+// {fleet:true} boolean). One data list, no duplicated vocabulary. NOTE (backlog L5): overloading
+// body.id with these words makes an agent literally named 'all'/'fleet'/'broadcast' untargetable
+// individually — the deeper fix (a dedicated fleet channel, no reserved ids) is deferred there.
+const FLEET_ID_WORDS = new Set(["*", "broadcast", "all", "fleet"]);
 function isFleetCompact(body) {
-  if (body.fleet === true || body.all === true || body.broadcast === true) return true;
-  const id = body.id;
-  return id === "*" || id === "broadcast" || id === "all" || id === "fleet";
+  return body.fleet === true || body.all === true || body.broadcast === true || FLEET_ID_WORDS.has(body.id);
 }
 
 // Fire f8's --broadcast-save wire for the resolved run. Returns a structured result (never throws).

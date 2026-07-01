@@ -767,6 +767,17 @@ const fmtTs = (d) => {
   return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}-${p(d.getUTCHours())}${p(d.getUTCMinutes())}`;
 };
 
+// Mint a filename stem that does not collide with an existing file in `dir`. `fmtTs` is minute-
+// granular, so a same-minute re-issue (e.g. a 0404 /threadmill-resume re-fan, or a repeated --send on
+// the same topic) recomputes an identical stem; without this guard fs.writeFileSync would CLOBBER the
+// earlier file (a resolved save thread, a prior broadcast record). Append -2, -3, … on collision.
+// One owner for the idiom that used to be pasted at each call site.
+function uniqueStem(dir, stem, ext) {
+  let id = stem;
+  for (let n = 2; fs.existsSync(path.join(dir, id + ext)); n++) id = `${stem}-${n}`;
+  return id;
+}
+
 function setFmField(text, key, value) {
   const fmMatch = text.match(/^---\r?\n[\s\S]*?\r?\n---/);
   if (!fmMatch) die("thread file has no frontmatter");
@@ -1021,14 +1032,9 @@ function openSaveThread(to, body, paths) {
     paths.push(tf);
     return tid;
   }
-  // No OPEN save thread → open a fresh one. The tid MUST NOT collide with an existing (e.g. already
-  // resolved) thread file: `fmtTs` is minute-granular, so a same-minute re-issue (decision 0404
-  // /threadmill-resume re-fan) would otherwise recompute an identical tid and fs.writeFileSync would
-  // CLOBBER a peasant's already-resolved save thread, destroying its ack. Guard with existsSync and
-  // add a numeric suffix on collision (same discipline mutSend uses for its thread files).
-  const stem = `${fmtTs(new Date())}-traktor-asks-${to}-save`;
-  let tid = stem;
-  for (let n = 2; fs.existsSync(path.join(threadsDir(), `${tid}.md`)); n++) tid = `${stem}-${n}`;
+  // No OPEN save thread → open a fresh one, with a tid that won't clobber an already-resolved
+  // same-minute thread (see uniqueStem).
+  const tid = uniqueStem(threadsDir(), `${fmtTs(new Date())}-traktor-asks-${to}-save`, ".md");
   const tf = path.join(threadsDir(), `${tid}.md`);
   const t = nowISO();
   const fmLines = [
@@ -1099,14 +1105,10 @@ function mutBroadcastSave() {
   const paths = [];
   // Per target, in one commit: (a) durable git thread (the N-id sendThread), then (b) the off-git
   // fast-lane line whose hash we record. Fast lane is best-effort — the thread is the durable record.
-  // recordId must be unique: `fmtTs` is minute-granular, so a same-minute re-issue (0404 resume
-  // re-fan) would recompute an identical id and overwrite the prior broadcast-save/<id>.json — losing
-  // the first fan's target/ack state that the caller's bounded-wait is still tracking. Suffix on
-  // collision (mirrors the openSaveThread guard).
-  const recDirEarly = path.join(safeDir, "broadcast-save");
-  const recStem = `${fmtTs(new Date())}-broadcast-save`;
-  let recordId = recStem;
-  for (let n = 2; fs.existsSync(path.join(recDirEarly, `${recordId}.json`)); n++) recordId = `${recStem}-${n}`;
+  // recordId must be unique so a same-minute re-issue (0404 resume re-fan) doesn't overwrite the prior
+  // broadcast-save/<id>.json and lose the first fan's target/ack state (see uniqueStem).
+  const recDir = path.join(safeDir, "broadcast-save");
+  const recordId = uniqueStem(recDir, `${fmtTs(new Date())}-broadcast-save`, ".json");
   const targets = [];
   for (const c of live) {
     const thread = openSaveThread(c.id, body, paths);
@@ -1122,7 +1124,6 @@ function mutBroadcastSave() {
   // with its thread + inbox hash, all acked=false at fan time. The caller's bounded-block wait flips
   // `acked` as acks arrive (a Peasant's beat `ack: <hash>` and/or its `--reply --resolve` of the save
   // thread); on timeout it records the still-unacked ids + escalates so /threadmill-resume re-issues.
-  const recDir = path.join(safeDir, "broadcast-save");
   fs.mkdirSync(recDir, { recursive: true });
   const recFile = path.join(recDir, `${recordId}.json`);
   writeJSON(recFile, {
