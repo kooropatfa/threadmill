@@ -15,7 +15,7 @@
   "done_when": "pp SKILL.md has a confer-first phase (P1.5) that ASK-ONCE-gates a bound second model, opens a confer over the whole approach before decompose, stamps F2's confer_id on CONSENSUS, marks review-ready, AND a required /simplify + /code-review finisher at P6; rg confirms both (grep confer + grep simplify each >0).",
   "epoch": 0,
   "resume": null,
-  "status": "working",
+  "status": "done",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
