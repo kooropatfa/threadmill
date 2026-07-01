@@ -124,9 +124,14 @@ in the `_ledger` worktree and the file stays the source of truth.)
 
 ## `index.md` — schema (planning handoff)
 
-STATUS-first, like the run handoff, so a successor continues cold:
+STATUS-first, like the run handoff, so a successor continues cold. The file carries a small YAML
+**frontmatter** header (the machine-readable planning state) above the STATUS-first body:
 
 ```markdown
+---
+confer_id: auth-session-store-3f9a2c    # gid of the latest/gating confer that reviewed this plan;
+                                        #   "" (empty) when the plan was made solo (no confer). See below.
+---
 # Planning — <goal title>
 
 ## STATUS
@@ -148,6 +153,126 @@ STATUS-first, like the run handoff, so a successor continues cold:
 ## Decisions index
 - 0007 auth session store — to-confirm (recommend redis)
 ```
+
+### `confer_id` — the plan → confer back-link (frontmatter scalar)
+
+- **`confer_id`** is a **scalar** (a single string), **not a list**. It holds the **gid** of the
+  *latest / gating* confer that reviewed this plan — the one whose consensus gates review-ready
+  (decision **0202 single-latest**: a plan tracks exactly one confer, the most recent, not a
+  history). When a new confer supersedes it, the planner overwrites `confer_id` with the new gid.
+- **Empty when solo.** A plan made without any confer carries `confer_id: ""` (empty string) — the
+  absence of a link is a first-class state, never a crash. `pp` (f3) stamps this field; the panel
+  (f4) reads it.
+- **The gid shape.** The value is a **gid** minted by `mintGroupId(subject)` in
+  `skills/threadmill/bin/confer.mjs` — `<slug>-<6hex>`, matching `^[a-z0-9-]+-[0-9a-f]{6}$`
+  (decision **0101 6hex**, **0103 single-source-of-truth** for the id shape). It is the **id
+  alone** — no path, no filename (decision **0201 id-only**). The same value appears verbatim as
+  `confer_id:` in the confer render-record frontmatter (see the join below), which is what makes
+  the two sides resolvable.
+
+## The plan ⇄ confer join (bidirectional read-both)
+
+The plan and the confer record point at each other by the **shared gid**, and *either* side can be
+read to resolve the other. Both directions key on the id alone (decision **0201 id-only** — the
+link is the gid, never a stored path):
+
+| Direction | Read this field… | …match it against | Resolves to |
+| --- | --- | --- | --- |
+| **plan → confer** | the plan's `index.md` frontmatter `confer_id` | the `confer_id:` field of each confer render-record | the confer that gated this plan |
+| **confer → plan** | the confer render-record's `plan:` field (f1 emits it) | the `id` of each plan | the plan this confer reviewed |
+
+The join predicate is exactly **`plan.confer_id === confer.confer_id`** for plan → confer, and
+**`confer.plan === plan.id`** for confer → plan. Both keys are gids; a reader glob-scans the candidate
+records and matches on equality — no path is ever dereferenced.
+
+The confer side is emitted by `confer.mjs --render-record` (f1); its frontmatter is the fixed shape
+below — `confer_id` and `plan` are the two fields the join reads (both verbatim, both gids):
+
+```markdown
+---
+confer_id: auth-session-store-3f9a2c    # this confer's own gid (the join key plan.confer_id matches)
+plan: m1-auth                           # back-link to the plan this confer reviews; "" when absent
+subject: ["areas/auth/artifacts/session-flow.md"]
+participants: [claude, codex]
+status: consensus
+turns: 4
+created: 2026-06-16T10:20:00Z
+closed: 2026-06-16T10:41:00Z
+---
+```
+
+### Graceful-missing (decision 0203 — a dangling link NEVER crashes)
+
+A link is a soft reference: the target may be missing (deleted, never written, or the field is the
+empty string). **Resolution degrades; it never throws.** Both directions are required to be robust:
+
+- **plan → confer, dangling:** a plan whose `confer_id` is `""` **or** points at a confer that no
+  longer exists still renders — just *without* a confer (no confer badge / "made solo"). The reader
+  treats "no match found" identically to "empty" — both yield "no linked confer", never an error.
+- **confer → plan, dangling:** a confer whose `plan` is `""` **or** points at a plan that no longer
+  exists still renders — just without the plan back-link. Same rule: no match ⇒ no link, not a crash.
+
+The contract for any consumer (f4's panel included): scan-and-match, and if the match set is empty,
+render the record standalone. Never dereference a link as a path; never assume the target exists.
+
+## Selftest — plan ⇄ confer round-trip
+
+This is a checkable spec-scenario (exact frontmatter + expected resolution in each direction). A
+consumer that scans the two record sets and applies the join predicates above MUST produce these
+results.
+
+**Scenario A — both directions resolve (happy path).**
+
+Given a plan record `index.md`:
+
+```markdown
+---
+confer_id: auth-session-store-3f9a2c
+---
+# Planning — Auth
+```
+
+…and a confer render-record with matching gid:
+
+```markdown
+---
+confer_id: auth-session-store-3f9a2c
+plan: m1-auth
+status: consensus
+---
+```
+
+(and the plan's `id` is `m1-auth`). Expected resolution:
+
+- **plan → confer:** `plan.confer_id` = `auth-session-store-3f9a2c` matches the confer's
+  `confer_id` = `auth-session-store-3f9a2c` → resolves to that confer (status `consensus`). ✅
+- **confer → plan:** `confer.plan` = `m1-auth` matches the plan's `id` = `m1-auth` → resolves back
+  to the same plan. ✅
+- **Round-trip closes:** starting from the plan, hop to the confer, then hop back via `plan:` — you
+  land on the original plan. Both keys are the same gid family; the link is symmetric.
+
+**Scenario B — dangling link degrades gracefully (no crash).**
+
+Given a plan with a `confer_id` that points at a confer that does not exist (deleted, or never
+written):
+
+```markdown
+---
+confer_id: ghost-confer-000000
+---
+# Planning — Auth
+```
+
+Expected resolution:
+
+- **plan → confer:** no confer record has `confer_id: ghost-confer-000000` → the match set is empty
+  → the plan renders **without** a confer (treated exactly like `confer_id: ""`). No throw. ✅
+- **confer → plan (symmetric):** a confer whose `plan:` points at a missing plan id likewise finds
+  an empty match set → renders **without** the plan back-link. No throw. ✅
+- **Solo plan:** `confer_id: ""` is the same empty-match state by construction → renders standalone.
+
+Passing both scenarios proves the join is (A) bidirectional and symmetric on the shared gid and (B)
+graceful under a dangling or empty link in either direction.
 
 ## Resume
 
