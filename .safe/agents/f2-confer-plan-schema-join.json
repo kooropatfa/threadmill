@@ -1,0 +1,37 @@
+{
+  "id": "f2",
+  "name": "f2-confer-plan-schema-join",
+  "milestone": "confer-plan-schema-join",
+  "worktree": null,
+  "branch": "f2/confer-plan-schema-join",
+  "scope": "Single owner for the planning schema + join. Document `confer_id: <gid>` in the planning `index.md` frontmatter schema (planning-ledger.md:125-150) — a scalar holding the latest/gating confer's gid (0202 single-latest), empty when solo. Document the bidirectional read-both join: plan→confer via `confer_id`, confer→plan via F1's `plan:` field, both keyed on the shared gid (0201 id-only). Specify graceful-missing (0203): a dangling/empty link never crashes — the plan renders without a confer, and vice versa. Add a selftest round-trip scenario.",
+  "owns": [
+    "skills/threadmill-parallel-planning/references/planning-ledger.md"
+  ],
+  "depends_on": [
+    "f1"
+  ],
+  "done_when": "planning-ledger.md documents `confer_id` in the index.md schema, documents the bidirectional read-both join (plan→confer by confer_id, confer→plan by plan) with graceful-missing behavior, and a selftest round-trip proves both directions resolve.",
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-07-01T13:39:37Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "run_id": "confer-plan-panel",
+  "base_branch": "planning/confer-plan-panel",
+  "launch_mode": "auto",
+  "session_label": "threadmill-confer-plan-panel-2026-07-01",
+  "remote": "gh",
+  "worktrees_root": "../threadmill-worktrees",
+  "waves": [
+    ["f1", "f5"],
+    ["f2"],
+    ["f3", "f4"]
+  ],
+  "current_wave": 0,
+  "total_milestones": 5,
+  "panel": "http://127.0.0.1:4317",
+  "notes": "confer<->plan wiring + panel surfacing. Raw safe local on planning/confer-plan-panel, plain local commits (not safe-write --stage; branch is local-only). .ledger.bak = user backup. Inherited safe-brain-and-skill-fixes run purged in d492cad (Krok 0). Peasants: f1 confer.mjs mint+render, f2 planning-ledger schema+join, f3 pp SKILL.md confer-first+finisher, f4 panel confer tab plan-link+badge, f5 safe-beat auto context-fill."
+}

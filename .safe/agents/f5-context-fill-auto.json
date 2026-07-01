@@ -1,0 +1,35 @@
+{
+  "id": "f5",
+  "name": "f5-context-fill-auto",
+  "milestone": "context-fill-auto",
+  "worktree": null,
+  "branch": "f5/context-fill-auto",
+  "scope": "Make the per-agent context-fill chart fill itself. Today `safe-beat.mjs` fires the off-model `panel-metrics.mjs --report` ONLY under the opt-in `--report-fill` flag (safe-beat.mjs:148), which peasants never pass — so `/api/agent/beats` returns `series:[]`. Remove the gate: fire the same non-fatal off-model report on EVERY beat (D5), so the series grows on the ordinary heartbeat. Keep `--report-fill` as a no-op alias (0501) so a peasant still passing it doesn't hit unknown-arg. Confirmed cheap: off-model, no git/network.",
+  "owns": [
+    "skills/threadmill/bin/safe-beat.mjs"
+  ],
+  "depends_on": [],
+  "done_when": "after N ordinary beats (no --report-fill flag), /api/agent/beats?id=X series has N points (was []), and a beat still exits 0 when the report subprocess fails.",
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-07-01T13:39:37Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}

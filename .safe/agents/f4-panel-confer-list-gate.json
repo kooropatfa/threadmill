@@ -1,0 +1,38 @@
+{
+  "id": "f4",
+  "name": "f4-panel-confer-list-gate",
+  "milestone": "panel-confer-list-gate",
+  "worktree": null,
+  "branch": "f4/panel-confer-list-gate",
+  "scope": "Extend the confer tab (list + live SSE transcript + judge banner already work). U4 delta: (a) `/api/confer/list` carries the `plan` link from the confer record `plan:` field (0402; null = in-progress-no-plan); (b) a `review_ready` flag COMPUTED panel-side = plan-has-confer_id AND confer-is-CONSENSUS (0401 — single source, badge can't lie); (c) render link + badge in confer.js. Transport unchanged (0403 reuse SSE+backfill). Owns scoped to /api/confer/* functions + panel/confer.js.",
+  "owns": [
+    "skills/threadmill/bin/panel/confer.js",
+    "skills/threadmill/bin/threadmill-panel.mjs"
+  ],
+  "depends_on": [
+    "f2"
+  ],
+  "done_when": "/api/confer/list entries carry the U2 `plan` link and a panel-computed review_ready flag; the confer tab distinguishes in-progress-no-plan from with-plan and shows a \"ready to review\" badge ONLY when the bound confer reads CONSENSUS.",
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-07-01T13:39:37Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}
