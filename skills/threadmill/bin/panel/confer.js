@@ -23,7 +23,14 @@
 //     panel.showTab('confer')          how m6 switches here; I read location.hash for the deep-link
 //
 //   m1 routes I consume:
-//     GET /api/confer/list                → [{repo, confer_id, participants, last_turn}]
+//     GET /api/confer/list                → [{repo, confer_id, participants, plan, review_ready, last_turn}]
+//        · plan         the plan gid this confer reviews, or null (U4 decision 0402: null ⇒
+//                       in-progress-no-plan, a first-class distinct state — the confer is running
+//                       but no plan links back yet).
+//        · review_ready panel-COMPUTED boolean (U4 decision 0401: single source of truth so the
+//                       badge can't lie). TRUE iff a plan links back AND consensus was reached.
+//                       I render the "ready to review" badge ONLY when this is true — never
+//                       recompute or second-guess it client-side.
 //     GET /api/confer/transcript?id=<id>  → the .md transcript text (also my backfill source)
 //     SSE event 'confer'                  → {repo, file, ...turn}  (a new confer .jsonl line)
 //
@@ -156,6 +163,34 @@
       ".confer .cc-verdict{animation:cc-turn-in .45s var(--ease-out) both}",
       ".confer .cc-verdict .cc-vicon{font-size:18px;line-height:1;filter:drop-shadow(0 0 10px var(--cc-glow,transparent))}",
 
+      /* ---- the selected-confer status strip (U4): plan link + review-ready gate ---------------- */
+      /* A thin readout row above the feed for the watched confer: which plan it reviews (or the
+         distinct in-progress-no-plan state), and a "ready to review" badge ONLY on review_ready. */
+      ".confer .cc-status{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;" +
+        "padding:8px 12px;border-radius:12px;background:var(--glass-2);border:1px solid var(--glass-edge);" +
+        "box-shadow:var(--inner-hi);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}",
+      ".confer .cc-status .cc-slabel{font-family:var(--font-mono);font-size:10px;letter-spacing:.6px;" +
+        "text-transform:uppercase;color:var(--faint)}",
+      /* the plan link — a mono pill that reads as a concrete artifact reference */
+      ".confer .cc-planlink{display:inline-flex;align-items:center;gap:6px;font-family:var(--font-mono);" +
+        "font-size:11.5px;color:var(--brain);text-decoration:none;padding:2px 10px;border-radius:999px;" +
+        "border:1px solid rgba(43,182,166,.4);background:rgba(43,182,166,.06);" +
+        "text-shadow:0 0 10px var(--glow-brain)}",
+      ".confer .cc-planlink:hover{border-color:var(--brain);background:rgba(43,182,166,.12)}",
+      /* the distinct in-progress-no-plan state — dim, quiet, NOT an error (no red) */
+      ".confer .cc-noplan{display:inline-flex;align-items:center;gap:7px;font-family:var(--font-mono);" +
+        "font-size:11px;color:var(--faint);padding:2px 10px;border-radius:999px;" +
+        "border:1px dashed var(--glass-edge);background:rgba(255,255,255,.015)}",
+      ".confer .cc-noplan .cc-npdot{width:6px;height:6px;border-radius:50%;background:var(--dim);" +
+        "box-shadow:0 0 8px rgba(255,255,255,.12);animation:cc-breathe 2.6s ease-in-out infinite}",
+      /* the "ready to review" badge — ok-green, glowing; rendered ONLY when review_ready is true */
+      ".confer .cc-ready{display:inline-flex;align-items:center;gap:6px;margin-left:auto;" +
+        "font-family:var(--font-mono);font-size:10.5px;letter-spacing:.4px;padding:3px 12px;" +
+        "border-radius:999px;color:var(--ok);border:1px solid var(--ok);background:rgba(46,204,113,.06);" +
+        "box-shadow:0 0 16px -4px var(--glow-ok),var(--inner-hi);animation:cc-turn-in .42s var(--ease-out) both}",
+      ".confer .cc-ready .cc-rdot{width:7px;height:7px;border-radius:50%;background:var(--ok);" +
+        "box-shadow:0 0 10px var(--glow-ok);animation:cc-breathe 2.2s ease-in-out infinite}",
+
       /* transcript drawer header */
       ".confer .cc-tx-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 8px}",
       ".confer .cc-tx{white-space:pre-wrap;word-break:break-word;font-family:var(--font-mono);font-size:12px;" +
@@ -174,7 +209,7 @@
       /* honour reduced motion — keep the full look, drop the movement */
       "@media(prefers-reduced-motion:reduce){.confer .cc-enter,.confer .cc-turn-in,.confer .cc-join," +
         ".confer .cc-verdict,.confer .cc-eyebrow .cc-live,.confer .cc-chip .cc-pulse,.confer .cc-jcaret," +
-        ".confer .cc-jdot{animation:none!important}}",
+        ".confer .cc-jdot,.confer .cc-ready,.confer .cc-ready .cc-rdot,.confer .cc-noplan .cc-npdot{animation:none!important}}",
     ].join("\n");
     document.head.appendChild(el("style", { id: STYLE_ID, type: "text/css", text: css }));
   }
@@ -324,7 +359,7 @@
     root.appendChild(scope);
 
     var state = {
-      list: [],            // [{repo, confer_id, participants, last_turn}]
+      list: [],            // [{repo, confer_id, participants, plan, review_ready, last_turn}]
       selectedId: null,    // confer_id currently watched
       seenRoles: null,     // Set of roles already seen in the watched confer (participant-joined detection)
       lastFrom: null,      // the previous turn's `from` (participant-joined detection)
@@ -354,10 +389,11 @@
       el("div", { class: "cc-console" }, [pickerRow, pickerHint]),
     ]);
 
+    var statusHost = el("div", {});                        // U4: plan link + review-ready status strip
     var verdictHost = el("div", {});                       // judge verdict banner goes here
     var transcriptHost = el("div", {});                    // on-demand transcript .md
     var stream = el("div", { class: "cc-feed", "aria-live": "polite" });
-    var streamPanel = el("section", { class: "panel", style: "padding:16px" }, [verdictHost, transcriptHost, stream]);
+    var streamPanel = el("section", { class: "panel", style: "padding:16px" }, [statusHost, verdictHost, transcriptHost, stream]);
 
     scope.appendChild(pickerPanel);
     scope.appendChild(streamPanel);
@@ -422,6 +458,43 @@
       stream.appendChild(node);
       // Keep the latest turn in view.
       stream.scrollTop = stream.scrollHeight;
+    }
+
+    // ---- U4: the plan link + review-ready status strip for the watched confer ----
+    // Reads the /api/confer/list entry for the selected confer and renders, above the feed:
+    //   · the plan it reviews as a deep-link (→ #plan)  — OR the distinct in-progress-no-plan state
+    //     when `plan` is null (decision 0402: absence of a plan is a first-class visual state).
+    //   · a "ready to review" badge ONLY when `review_ready` is true. The flag is panel-COMPUTED
+    //     (decision 0401 — plan-links-back AND consensus); the client TRUSTS it and never re-derives
+    //     it, so the badge cannot lie or drift from the server's single source of truth.
+    function showStatusStrip(entry) {
+      clear(statusHost);
+      if (!entry) return;
+      var kids = [el("span", { class: "cc-slabel", text: "plan" })];
+      if (entry.plan) {
+        // A concrete plan back-link. Deep-link to the plan tab's anchor for that plan id; harmless
+        // if that tab ignores the hash — it still reads as the reviewed artifact.
+        kids.push(el("a", {
+          class: "cc-planlink",
+          href: "#plan:" + encodeURIComponent(entry.plan),
+          title: "This confer reviews plan " + entry.plan,
+          text: entry.plan,
+        }));
+      } else {
+        // No plan links back yet — in-progress-no-plan. Distinct, quiet, NOT an error.
+        kids.push(el("span", { class: "cc-noplan", title: "No plan links back to this confer yet — the review is in progress." }, [
+          el("span", { class: "cc-npdot", "aria-hidden": "true" }),
+          el("span", { text: "in progress — no plan yet" }),
+        ]));
+      }
+      // The badge — gated STRICTLY on the server-computed review_ready. Never inferred client-side.
+      if (entry.review_ready === true) {
+        kids.push(el("span", { class: "cc-ready", role: "status", title: "A plan links back to this confer AND consensus was reached — ready to review." }, [
+          el("span", { class: "cc-rdot", "aria-hidden": "true" }),
+          el("span", { text: "ready to review" }),
+        ]));
+      }
+      statusHost.appendChild(el("div", { class: "cc-status" }, kids));
     }
 
     // ---- judge verdict banner ----
@@ -541,6 +614,7 @@
       state.renderedHashes = new Set();
       state.accents = {};
       state.accentIdx = 0;
+      clear(statusHost);
       clear(verdictHost);
       clear(transcriptHost);
       transcriptBtn.disabled = !conferId;
@@ -553,6 +627,8 @@
       showStreamMessage("Loading " + conferId + "…", null);
       // If the list carried a judge verdict as the last turn, surface it immediately (then backfill bubbles).
       var entry = state.list.filter(function (e) { return e.confer_id === conferId; })[0];
+      // U4: render the plan link + review-ready gate for this confer (from its list entry).
+      showStatusStrip(entry);
       if (entry && entry.last_turn && entry.last_turn.from === "judge" && entry.last_turn.attention) {
         showVerdict({ from: "judge", attention: entry.last_turn.attention, verdict: entry.last_turn.attention });
       }
@@ -569,6 +645,11 @@
           var lt = e.last_turn || {};
           var bits = [];
           if (Array.isArray(e.participants) && e.participants.length) bits.push(e.participants.join(" ↔ "));
+          // U4: reflect the plan-gate in the option so the distinction reads in the dropdown too —
+          // the ready badge (server-computed) wins; otherwise mark in-progress-no-plan vs a plan link.
+          if (e.review_ready === true) bits.push("✓ ready to review");
+          else if (e.plan) bits.push("plan " + e.plan);
+          else bits.push("in progress — no plan");
           if (lt.attention) bits.push("⚑ " + lt.attention);
           else if (lt.convergence) bits.push(lt.convergence);
           var tail = bits.length ? "  (" + bits.join(" · ") + ")" : "";

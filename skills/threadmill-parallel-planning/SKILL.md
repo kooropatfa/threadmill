@@ -51,15 +51,19 @@ member):
 ## Phase overview
 
 ```
-P0  Preflight + boot      → cite traktor Phase 0; identities; index.md exists? → RESUME, not re-plan
-P1  Intake (inline)       → light Q&A for intent/constraints/non-goals; write index.md (committed)
-P2  Decompose into AREAS  → 2-6 disjoint domains; charter + owns-hint each; write areas/<area>/brief.md
-P3  Parallel planners     → one per area (Explore→Plan); drafts milestones + artifacts + decisions
-P3b Agent↔agent threads   → interface questions via --send/--reply, never --block
-P4  Async decisions       → decisions/*.md + artifacts/ + milestone drafts, each --stage'd at once
-P5  Batch review          → AskUserQuestion + preview; click → patch status:confirmed back to file
-P6  Synthesis             → final milestones/<id>-<slug>.md; 7-point sanity gate; bootstrap-parser lint
-P7  Handoff to /traktor   → bootstrap-agents.mjs <SAFE>/planning/milestones, then load traktor (Regime 3)
+P0   Preflight + boot      → cite traktor Phase 0; identities; index.md exists? → RESUME, not re-plan
+P1   Intake (inline)       → light Q&A for intent/constraints/non-goals; write index.md (committed)
+P1.5 Confer-first (HARD)   → 2nd model bound? ASK-ONCE (enforced) → /threadmill-confer over the WHOLE
+                             approach BEFORE decompose; CONSENSUS → stamp confer_id + review-ready;
+                             LOOPING/ESCALATE → NOT review-ready. Decompose FROM the confer outcome.
+P2   Decompose into AREAS  → 2-6 disjoint domains; charter + owns-hint each; write areas/<area>/brief.md
+P3   Parallel planners     → one per area (Explore→Plan); drafts milestones + artifacts + decisions
+P3b  Agent↔agent threads   → interface questions via --send/--reply, never --block
+P4   Async decisions       → decisions/*.md + artifacts/ + milestone drafts, each --stage'd at once
+P5   Batch review          → AskUserQuestion + preview; click → patch status:confirmed back to file
+P6   Synthesis + finisher  → final milestones/<id>-<slug>.md; 7-point sanity gate; bootstrap-parser
+                             lint; REQUIRED finisher: /simplify → /code-review before handoff
+P7   Handoff to /traktor   → bootstrap-agents.mjs <SAFE>/planning/milestones, then load traktor (Regime 3)
 ```
 
 ## The runbook
@@ -86,6 +90,60 @@ upfront confirmation; everything after is autonomous. Write the distilled intent
 `<SAFE>/planning/index.md` via `ledger-write.mjs --stage` **before launching anyone** — the
 analog of the Traktor's wave-0 handoff. `index.md` is STATUS-first (schema in
 `references/planning-ledger.md`).
+
+### P1.5 — Confer-first over the whole approach (HARD gate, before decompose)
+
+The approach is now formed (the distilled intent in `index.md`) but **not yet decomposed**. Before
+splitting into areas, run **one** cross-model confer over the **entire approach** — a single
+whole-approach confer, not one per area. This is a **hard phase**, not an optional aside: when a
+second model is bound, the phase cannot skip it, and the decomposition (P2) is built **from the
+confer's outcome**. This is the exact step a prior run skipped and lost cross-model review — so the
+gate is enforced.
+
+**The bound-second-model check + ASK-ONCE (ENFORCED / HARD).** A "second model" is a foreign AI
+CLI available to confer with (probe with `node ~/.claude/skills/traktor/bin/confer.mjs --list-models
+--cli <codex|agy> --json` — a non-empty list means one is bound). If none is bound, this phase is a
+no-op: proceed to P2 and stamp `confer_id: ""` (the plan is made solo; empty is a first-class state,
+never a crash — `references/planning-ledger.md`). If a second model **is** bound:
+
+- **ASK THE USER ONCE before firing it — this ask is mandatory and non-skippable.** Mirror the
+  Threadmill SKILL's ask-once gate for inviting a cross-model review (`skills/threadmill/SKILL.md`,
+  "Invite other models to review (ask on implement)", ~line 180: *"the agent asks rather than
+  silently firing a foreign CLI, and never invites a model without consent"*). **Never silently
+  spawn a foreign CLI.** Present the real choices (`confer.mjs --list-models`) and ask model +
+  reasoning. The gate is **hard** (decision **0303 enforced**): the phase runs the ask every time a
+  model is bound — it is not soft/skippable and no `field.yml` knob bypasses it. Declining the
+  *invite* is a valid answer (proceed solo, stamp `confer_id: ""`); silently skipping the *ask* is
+  not — that is the failure this gate exists to prevent.
+- **On the user's OK:** open `/threadmill-confer` over the **whole approach** (decision **0302
+  whole-approach-once**) — subject = the distilled intent / approach in `index.md`, `--with
+  <chosen-cli> --model <chosen> --reasoning <chosen>`. **Cite the confer contract; do not restate
+  it** — `/threadmill-confer` owns the turn-disciplined discussion, the consensus/looping/escalate
+  outcomes, and the render-record (its `confer_id` + `plan` fields). This confer runs BEFORE
+  decompose (decision **0301 before-decompose-p1.5**).
+
+**Decompose FROM the confer's outcome.** The consensus (or the escalation notes) is an input to P2:
+the agreed approach shapes the area split, the constraints it surfaced become locked constraints,
+and any rejected direction is dropped before it becomes an area. P2 does not re-litigate what the
+confer settled.
+
+**Outcome → stamp (CONSENSUS) or hold (LOOPING/ESCALATE).** Read the confer's terminal status:
+
+- **CONSENSUS** → stamp the confer's **gid** onto `index.md`'s frontmatter scalar `confer_id`
+  (`mintGroupId(subject)` shape `<slug>-<6hex>`; f1 mints it, f2 documents the field). This is the
+  **exact field name** `confer_id` from `references/planning-ledger.md` — a single scalar, the
+  latest/gating confer (decision **0202 single-latest**), the id alone (no path — decision **0201
+  id-only**). Stamping a real `confer_id` marks the plan **review-ready** (the consensus IS the
+  review-ready gate; the panel — f4 — computes the badge from this stamped field, so `pp` stamps
+  `confer_id` only, never a `review_ready` boolean). The stamp is a normal orchestrator write to
+  `index.md` via `ledger-write.mjs --stage`.
+- **LOOPING / ESCALATE (no consensus)** → **do NOT stamp a consensus that didn't happen.** Leave
+  `confer_id: ""` (or unchanged) so the plan stays **not review-ready**, and surface the escalation
+  to the user per the confer contract. The plan can still be decomposed and worked, but it does not
+  claim a cross-model sign-off it never got.
+
+This gate is HARD in the phase flow: with a bound model, P2 does not begin until the ASK-ONCE has
+run and (on OK) the confer has reached a terminal outcome whose result is recorded on `index.md`.
 
 ### P2 — Decompose into research AREAS (not milestones)
 
@@ -217,6 +275,16 @@ scope = the first non-empty line under `## Scope`. Write the final, gate-passing
 `<SAFE>/planning/milestones/<id>-<slug>.md`. **This directory holds ONLY the final milestones** —
 `bootstrap-agents.mjs` parses the whole directory, so the area drafts under
 `areas/*/milestones/` must stay out of it.
+
+**Required finisher — `/simplify` → `/code-review` (pre-handoff, decision 0304).** Before the plan
+leaves this skill, run the finisher over the synthesized planning output as a **required** step of
+P6, not a suggestion: first **`/simplify`** (tighten the milestone set / planning files for reuse,
+clarity, and altitude — remove redundancy, collapse near-duplicate milestones, keep the scope lines
+lean), then **`/code-review`** (a correctness pass over the final `milestones/` — dangling
+`depends_on`, overlapping `owns` globs, un-testable `done_when`, missing `out_of_scope`). Both run
+**before** the P7 handoff; the plan does not proceed to `bootstrap-agents.mjs` until the finisher
+has run and its findings are folded in (or explicitly dismissed). This is the finisher gate: a hard
+pre-handoff checkpoint, in the same spirit as the 7-point sanity gate above.
 
 ### P7 — Handoff to /traktor
 
