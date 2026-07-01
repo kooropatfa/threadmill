@@ -2,7 +2,7 @@
   "id": "f1",
   "name": "f1-confer-mjs-mint-and-render",
   "milestone": "confer-mjs-mint-and-render",
-  "worktree": null,
+  "worktree": "../threadmill-worktrees/f1-confer-mjs-mint-and-render",
   "branch": "f1/confer-mjs-mint-and-render",
   "scope": "Single owner for all confer.mjs changes. (a) Add a pure `mintGroupId(subject)` returning a globally-unique `<slug>-<6hex>` id — slug = subject slugified to `[a-z0-9-]`, 6hex = first 6 hex of `crypto.randomUUID()` (already imported at confer.mjs:61); export it (0103) and guard the CLI dispatch behind an entrypoint check so U2/U3 import without side-effects (0102 in-confer-mjs, 0101 6hex). (b) Emit a `plan:` field in the `--render-record` frontmatter block (confer.mjs:565-577) so a confer record links back to its plan (0201 id-only).",
   "owns": [
@@ -12,7 +12,7 @@
   "done_when": "confer.mjs exports mintGroupId(subject) returning <slug>-<6hex> matching ^[a-z0-9-]+-[0-9a-f]{6}$ (1000 mints unique), guards CLI dispatch behind an entrypoint check so it is importable, and --render-record emits a `plan:` frontmatter field.",
   "epoch": 0,
   "resume": null,
-  "status": "idle",
+  "status": "done",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
