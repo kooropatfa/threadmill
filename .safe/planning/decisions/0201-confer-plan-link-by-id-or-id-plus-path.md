@@ -3,9 +3,9 @@ id: 0201-confer-plan-link-by-id-or-id-plus-path
 area: confer-plan
 raised_by: plan-confer-plan
 created: 2026-07-01T00:00:00Z
-status: to-confirm
+status: confirmed
 recommended: id-only-both-ways
-chosen: null
+chosen: id-only-both-ways
 confirmed_by: null
 confirmed_at: null
 affects_milestones: [m-u2-1-schema-fields, m-u2-2-read-both-join]

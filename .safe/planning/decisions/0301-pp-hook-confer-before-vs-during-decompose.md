@@ -3,9 +3,9 @@ id: 0301-pp-hook-confer-before-vs-during-decompose
 area: pp-hook
 raised_by: plan-pp-hook
 created: 2026-07-01T13:05:00Z
-status: to-confirm
+status: confirmed
 recommended: before-decompose-p1_5
-chosen: null
+chosen: before-decompose-p1_5
 confirmed_by: null
 confirmed_at: null
 affects_milestones: [m-u3]

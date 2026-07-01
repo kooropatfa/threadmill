@@ -1,9 +1,10 @@
 ---
 id: "0102"
 area: id-minter
-status: to-confirm
+status: confirmed
 recommended: in-confer-mjs
-chosen: null
+chosen: in-confer-mjs
+confirmed_by: user (batch review)
 affects_milestones: [m-u1]
 ---
 

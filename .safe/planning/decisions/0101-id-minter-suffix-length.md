@@ -1,9 +1,10 @@
 ---
 id: "0101"
 area: id-minter
-status: to-confirm
+status: confirmed
 recommended: 6hex
-chosen: null
+chosen: 6hex
+confirmed_by: user (batch review)
 affects_milestones: [m-u1]
 ---
 

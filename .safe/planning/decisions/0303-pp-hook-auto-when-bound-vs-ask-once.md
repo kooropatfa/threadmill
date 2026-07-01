@@ -3,9 +3,9 @@ id: 0303-pp-hook-auto-when-bound-vs-ask-once
 area: pp-hook
 raised_by: plan-pp-hook
 created: 2026-07-01T13:05:00Z
-status: to-confirm
+status: confirmed
 recommended: ask-once-mirror-threadmill
-chosen: null
+chosen: ask-once-mirror-threadmill
 confirmed_by: null
 confirmed_at: null
 affects_milestones: [m-u3]

@@ -3,9 +3,9 @@ id: 0402-panel-confer-surface-in-progress-no-plan
 area: panel-confer
 raised_by: plan-panel-confer
 created: 2026-07-01T00:00:00Z
-status: to-confirm
+status: confirmed
 recommended: one-list-plan-nullable
-chosen: null
+chosen: one-list-plan-nullable
 confirmed_by: null
 confirmed_at: null
 affects_milestones: [m-u4-1-list-plan-and-gate]

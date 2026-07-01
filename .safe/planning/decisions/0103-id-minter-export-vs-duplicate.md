@@ -1,9 +1,10 @@
 ---
 id: "0103"
 area: id-minter
-status: to-confirm
+status: confirmed
 recommended: export-single-source
-chosen: null
+chosen: export-single-source
+confirmed_by: user (batch review)
 affects_milestones: [m-u1]
 ---
 

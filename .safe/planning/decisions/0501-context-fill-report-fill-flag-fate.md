@@ -3,9 +3,9 @@ id: 0501-context-fill-report-fill-flag-fate
 area: context-fill
 raised_by: plan-context-fill
 created: 2026-07-01T00:00:00Z
-status: to-confirm                 # to-confirm | confirmed | rejected | superseded
+status: confirmed                 # to-confirm | confirmed | rejected | superseded
 recommended: no-op-alias           # planning proceeds under THIS until the user says otherwise
-chosen: null                       # set by the user (batch review, or a hand-edit / teammate on GitHub)
+chosen: no-op-alias
 confirmed_by: null
 confirmed_at: null
 affects_milestones: [m-u5]

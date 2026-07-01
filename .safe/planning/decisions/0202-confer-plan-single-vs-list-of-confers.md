@@ -3,9 +3,9 @@ id: 0202-confer-plan-single-vs-list-of-confers
 area: confer-plan
 raised_by: plan-confer-plan
 created: 2026-07-01T00:00:00Z
-status: to-confirm
+status: confirmed
 recommended: single-latest-now
-chosen: null
+chosen: single-latest-now
 confirmed_by: null
 confirmed_at: null
 affects_milestones: [m-u2-1-schema-fields, m-u2-2-read-both-join]

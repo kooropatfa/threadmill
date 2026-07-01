@@ -3,9 +3,9 @@ id: 0302-pp-hook-whole-approach-vs-per-area
 area: pp-hook
 raised_by: plan-pp-hook
 created: 2026-07-01T13:05:00Z
-status: to-confirm
+status: confirmed
 recommended: whole-approach-once
-chosen: null
+chosen: whole-approach-once
 confirmed_by: null
 confirmed_at: null
 affects_milestones: [m-u3]

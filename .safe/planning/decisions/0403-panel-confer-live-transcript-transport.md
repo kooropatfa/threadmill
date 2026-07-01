@@ -3,9 +3,9 @@ id: 0403-panel-confer-live-transcript-transport
 area: panel-confer
 raised_by: plan-panel-confer
 created: 2026-07-01T00:00:00Z
-status: to-confirm
+status: confirmed
 recommended: keep-sse-plus-backfill
-chosen: null
+chosen: keep-sse-plus-backfill
 confirmed_by: null
 confirmed_at: null
 affects_milestones: [m-u4-1-list-plan-and-gate]
