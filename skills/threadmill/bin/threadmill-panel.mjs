@@ -1475,20 +1475,80 @@ function conferParticipants(beatsDir, conferId) {
   } catch { /* no .md — fall through */ }
   return [];
 }
+// U4 — read the confer .md frontmatter fields the list gate needs: the `plan:` back-link (the plan
+// this confer reviews, decision 0402: "" / absent ⇒ in-progress-no-plan ⇒ null) and `status:` (open
+// | consensus | escalated). Both live in the confer's transcript frontmatter (confer.mjs `--open`
+// seeds it; `--judge` flips `status:` to `consensus` on CONSENSUS). Graceful: no .md ⇒ {plan:null,
+// status:null}, never a throw (planning-ledger.md decision 0203).
+function conferRecordFields(beatsDir, conferId) {
+  const md = path.join(beatsDir, "confer", `${conferId}.md`);
+  try {
+    const text = fs.readFileSync(md, "utf8");
+    // Horizontal-whitespace only ([^\S\n]) — a bare `plan:` (empty value) must capture "" on its own
+    // line, NOT swallow the newline and grab the next frontmatter key. Same guard on the status read.
+    const planRaw = (text.match(/^plan:[^\S\n]*(.*)$/m) || [])[1];
+    const plan = planRaw != null ? planRaw.trim().replace(/^["']|["']$/g, "") : "";
+    const status = ((text.match(/^status:\s*(\S+)/m) || [])[1] || "").toLowerCase();
+    return { plan: plan || null, status: status || null };
+  } catch { return { plan: null, status: null }; }
+}
+// U4 — collect the set of confer gids that this run's PLANS point back at. f2's join key
+// (planning-ledger.md): a plan's `index.md` frontmatter carries `confer_id: <gid>` (scalar; "" when
+// solo). A milestone file may also carry one. We glob the run's planning tier and gather every
+// non-empty `confer_id`. review_ready then tests membership: a plan links back to a confer iff that
+// confer's own gid is in this set (plan.confer_id === confer.confer_id). Graceful: no planning dir ⇒
+// empty set ⇒ nothing is review_ready by the link half (correct — no plan claims the confer).
+function planConferBacklinks(run) {
+  const links = new Set();
+  if (!run || !run.safe_path) return links;
+  const planning = path.join(run.safe_path, "planning");
+  const files = [path.join(planning, "index.md")];
+  for (const f of safeReadDir(path.join(planning, "milestones"))) {
+    if (f.endsWith(".md")) files.push(path.join(planning, "milestones", f));
+  }
+  for (const file of files) {
+    let text = "";
+    try { text = fs.readFileSync(file, "utf8"); } catch { continue; }
+    // Horizontal-whitespace only — a solo plan's `confer_id: ""` (or bare `confer_id:`) must read as
+    // empty on its own line, never cross into the next key. Empty ⇒ skipped by the `if (gid)` guard.
+    const m = text.match(/^confer_id:[^\S\n]*(.*)$/m);
+    if (!m) continue;
+    const gid = m[1].trim().replace(/^["']|["']$/g, "");
+    if (gid) links.add(gid);
+  }
+  return links;
+}
 function apiConferList(res) {
   const out = [];
   for (const run of discoverRuns()) {
     if (!run.beats_dir) continue; // a .ledger-only run with no /tmp beats has no confer transcripts
     const cdir = path.join(run.beats_dir, "confer");
+    // f2's plan → confer join, computed once per run: which confer gids do this run's plans claim?
+    const backlinks = planConferBacklinks(run);
     for (const f of safeReadDir(cdir)) {
       if (!f.endsWith(".jsonl")) continue;
       const conferId = f.replace(/\.jsonl$/, "");
       const turns = readTurns(path.join(cdir, f));
       const last = turns.length ? turns[turns.length - 1] : null;
+      // (a) the plan back-link, straight from the confer record's `plan:` field (null when absent).
+      const { plan, status } = conferRecordFields(run.beats_dir, conferId);
+      // (b) review_ready — COMPUTED fresh each list build (decision 0401: panel is the single source
+      // of truth, the badge can't lie). TRUE iff BOTH hold:
+      //   1. a plan links back to THIS confer: this confer's gid ∈ the run's plan confer_id set
+      //      (f2 join: plan.confer_id === confer.confer_id).
+      //   2. this confer reached CONSENSUS: reuse the judge's own signal — the confer .md `status:`
+      //      flipped to `consensus`, OR the last turn is a judge line with attention CONSENSUS. We
+      //      REUSE that verdict; we never re-judge here.
+      const planLinksBack = backlinks.has(conferId);
+      const isConsensus = status === "consensus"
+        || (last && last.from === "judge" && String(last.attention).toUpperCase() === "CONSENSUS");
+      const review_ready = planLinksBack && isConsensus;
       out.push({
         repo: run.repo,
         confer_id: conferId,
         participants: conferParticipants(run.beats_dir, conferId),
+        plan: plan, // decision 0402: null ⇒ in-progress-no-plan; a gid ⇒ the reviewed plan
+        review_ready, // decision 0401: panel-computed (plan-links-back AND confer-consensus)
         last_turn: last ? { ts: last.ts ?? null, from: last.from ?? null, turn: last.turn ?? null, convergence: last.convergence ?? null, attention: last.attention ?? null } : null,
       });
     }
