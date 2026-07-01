@@ -24,13 +24,13 @@
 //
 //   m1 routes I consume:
 //     GET /api/confer/list                → [{repo, confer_id, participants, plan, review_ready, last_turn}]
-  //        · plan         the plan gid this confer reviews, or null (U4 decision 0402: null ⇒
-  //                       in-progress-no-plan, a first-class distinct state — the confer is running
-  //                       but no plan links back yet).
-  //        · review_ready panel-COMPUTED boolean (U4 decision 0401: single source of truth so the
-  //                       badge can't lie). TRUE iff a plan links back AND consensus was reached.
-  //                       I render the "ready to review" badge ONLY when this is true — never
-  //                       recompute or second-guess it client-side.
+//        · plan         the plan gid this confer reviews, or null (U4 decision 0402: null ⇒
+//                       in-progress-no-plan, a first-class distinct state — the confer is running
+//                       but no plan links back yet).
+//        · review_ready panel-COMPUTED boolean (U4 decision 0401: single source of truth so the
+//                       badge can't lie). TRUE iff a plan links back AND consensus was reached.
+//                       I render the "ready to review" badge ONLY when this is true — never
+//                       recompute or second-guess it client-side.
 //     GET /api/confer/transcript?id=<id>  → the .md transcript text (also my backfill source)
 //     SSE event 'confer'                  → {repo, file, ...turn}  (a new confer .jsonl line)
 //

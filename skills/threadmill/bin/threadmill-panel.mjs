@@ -1477,9 +1477,11 @@ function conferParticipants(beatsDir, conferId) {
 }
 // U4 — read the confer .md frontmatter fields the list gate needs: the `plan:` back-link (the plan
 // this confer reviews, decision 0402: "" / absent ⇒ in-progress-no-plan ⇒ null) and `status:` (open
-// | consensus | escalated). Both live in the confer's transcript frontmatter (confer.mjs `--open`
-// seeds it; `--judge` flips `status:` to `consensus` on CONSENSUS). Graceful: no .md ⇒ {plan:null,
-// status:null}, never a throw (planning-ledger.md decision 0203).
+// | consensus | escalated). Both live in the confer's transcript frontmatter. `--open` seeds the
+// frontmatter but NOT `plan:` — that field is populated later when the plan⇄confer back-link is
+// written, so `plan:` reads null (⇒ "no plan yet") until then. `--judge` flips `status:` to
+// `consensus` on CONSENSUS. Graceful: no .md ⇒ {plan:null, status:null}, never a throw
+// (planning-ledger.md decision 0203).
 function conferRecordFields(beatsDir, conferId) {
   const md = path.join(beatsDir, "confer", `${conferId}.md`);
   try {
@@ -1542,7 +1544,9 @@ function apiConferList(res) {
       const planLinksBack = backlinks.has(conferId);
       const isConsensus = status === "consensus"
         || (last && last.from === "judge" && String(last.attention).toUpperCase() === "CONSENSUS");
-      const review_ready = planLinksBack && isConsensus;
+      // Coerce to a real boolean: `planLinksBack && isConsensus` is `null` when isConsensus is null
+      // (status open, no judge turn). The API contract is true/false, never null (decision 0401).
+      const review_ready = Boolean(planLinksBack && isConsensus);
       out.push({
         repo: run.repo,
         confer_id: conferId,
