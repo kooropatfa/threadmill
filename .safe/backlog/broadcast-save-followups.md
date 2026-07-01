@@ -42,3 +42,23 @@ safe-branch model (the `_safe`/`_ledger`/`_hub` coordination worktree) lands, or
 
 ## Done when
 Each finding above is either fixed with a test, or explicitly closed as won't-fix with a reason.
+
+## Structural dedup (from /simplify — bins are standalone, "copy idiom" is house style)
+These need cross-bin shared modules the standalone CLI scripts don't currently import — architecture,
+not a finisher patch. Deferred deliberately.
+- **RU1** openSaveThread ≈ clone of mutSend thread machinery (thread frontmatter/grammar/append in 2
+  places, already forking: mutSend die()s on collision, openSaveThread suffixes). → shared openOrAppendThread.
+- **RU2/RU3** beatsDir() + beatAge() copied from safe-beat.mjs (beat-path + liveness math in 2 places;
+  a silent fast-lane miss if they drift). → shared beats-path/liveness module.
+- **RU4 / A4** read-both record resolver in 3 hand-synced copies (safe-write resolveSafeDir,
+  safe-table resolveLedger, panel-metrics resolveLedger) that ALREADY DIVERGED: panel re-keys via
+  git-common-dir; safe-table + panel-metrics use local basename + never re-key (L4 is the known-broken
+  copy). → one canonical resolver + a selftest asserting the copies agree.
+- **A3** isFleetCompact overloads body.id with reserved words ('broadcast' is ALSO a real chat target in
+  panel/chat.js + comments.js UI) → deeper fix = dedicated {fleet:true}-only channel, no reserved ids
+  (drop id-sentinels). Deferred: 'broadcast' id-sentinel collides with existing UI meaning; needs UI trace.
+
+## Efficiency (low — broadcast is one-shot, not a hot path; panel 3s path confirmed SAFE)
+- **E1** mutBroadcastSave calls openSaveThread per live peasant, each re-running readdirSync(threadsDir)
+  → hoist one readdir + open-thread index. O(targets×dir)→O(dir). Only matters for large fleets.
+- **E2** listAgents() full scan even on --targets path → read only named ids.
