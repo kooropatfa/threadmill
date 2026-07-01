@@ -1,0 +1,41 @@
+{
+  "id": "f2",
+  "name": "f2-panel-reads-and-fleet-baton",
+  "milestone": "panel-reads-and-fleet-baton",
+  "worktree": null,
+  "branch": "f2/panel-reads-and-fleet-baton",
+  "scope": "Two panel changes on one file plus its metrics. (a) Read the record from the `_safe` worktree on the `safe` branch (0103-A): flip the phantom-run skip at threadmill-panel.mjs:259 so `_safe`/`.safe/` IS the record, attached to the run keyed by run.json's feature worktree/branch — never surface `_safe` as a run; reuse `rowsFromAgentFiles`/`scanAgents` verbatim. (b) Generalize the save-baton (apiCompact path) from per-Peasant to fleet-wide broadcast, keeping the single-id baton.",
+  "owns": [
+    "skills/threadmill/bin/threadmill-panel.mjs",
+    "skills/threadmill/bin/panel-metrics.mjs"
+  ],
+  "depends_on": [
+    "f1",
+    "f8"
+  ],
+  "done_when": "The dashboard reads the record from the `_safe` worktree on the `safe` branch attached to the correct run, the `_safe` phantom-skip is flipped, and the save-baton fires fleet-wide (all live Peasants) as well as per-Peasant.",
+  "epoch": 0,
+  "resume": {
+    "note": "DONE ec21fe8+716d996. Panel reads _safe worktree (re-keys to feature run) + fleet save-baton fires --broadcast-save. Selftest 61/61. Degrades gracefully until f1/f8 merged. Live panel is a file COPY not symlink — needs re-copy/restart to pick up."
+  },
+  "status": "done",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-06-30T22:51:17Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}
