@@ -65,7 +65,7 @@ for (let i = 0; i < a.length; i++) {
   else if (k === "--attention") opt.attention = a[++i];
   else if (k === "--ack") opt.ack = a[++i];
   else if (k === "--check-traktor") opt.checkTraktor = true;
-  else if (k === "--report-fill") opt.reportFill = true;
+  else if (k === "--report-fill") { /* no-op alias: the context-fill report now fires on EVERY beat (see below) */ }
   else if (k.startsWith("--")) die("unknown arg: " + k);
   else pos.push(k);
 }
@@ -145,12 +145,12 @@ appendBeat(id, {
   ack: opt.ack,
 });
 
-// --report-fill: also fire an off-model context-fill report so the panel's series grows
-// automatically on the beat loop. Off-model + non-fatal — the heartbeat must never fail on it.
-if (opt.reportFill) {
-  try {
-    spawnSync(process.execPath,
-      [path.join(BIN, "panel-metrics.mjs"), "--report", "--id", id],
-      { stdio: "ignore", env: process.env });
-  } catch { /* non-fatal */ }
-}
+// Fire an off-model context-fill report on EVERY beat so the panel's series grows automatically on
+// the beat loop (was opt-in behind --report-fill, which peasants never passed → series stayed []).
+// Off-model, no git, no network + non-fatal — the heartbeat must still exit 0 even if this fails or
+// panel-metrics.mjs is missing. (--report-fill is now a no-op alias, kept for backward compat.)
+try {
+  spawnSync(process.execPath,
+    [path.join(BIN, "panel-metrics.mjs"), "--report", "--id", id],
+    { stdio: "ignore", env: process.env });
+} catch { /* non-fatal */ }
