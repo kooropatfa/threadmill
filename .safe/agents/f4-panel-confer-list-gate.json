@@ -15,7 +15,7 @@
   "done_when": "/api/confer/list entries carry the U2 `plan` link and a panel-computed review_ready flag; the confer tab distinguishes in-progress-no-plan from with-plan and shows a \"ready to review\" badge ONLY when the bound confer reads CONSENSUS.",
   "epoch": 0,
   "resume": null,
-  "status": "working",
+  "status": "done",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
