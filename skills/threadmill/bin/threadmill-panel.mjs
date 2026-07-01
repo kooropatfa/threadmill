@@ -1778,8 +1778,17 @@ async function broadcastSave(repo, { targets, livenessMin } = {}) {
   // The wire resolves its `_safe`/`_ledger` worktree from the caller's repo via git-common-dir, so run
   // it in the feature worktree (re-keyed safe_path → its parent both resolve the same shared .git).
   // AGENT_ID=traktor is REQUIRED by the wire — only the going-down orchestrator fans the save signal.
+  //
+  // CRITICAL: forward this run's beats dir as SAFE_BEATS_DIR. The wire enumerates LIVE peasants by
+  // reading <beats>/<id>.jsonl, and its own beatsDir() otherwise falls back to a slug derived from
+  // the caller's git-toplevel basename — which is the (re-keyed) MAIN CLONE here, NOT the slug the
+  // peasants actually beat under. Without this, beatAge() finds no beat file for any peasant, every
+  // one is skipped as "no-beat-file", and the fleet save fans to NOBODY while the orchestrator clears.
+  // run.beats_dir is the exact dir discovery attached for this run; ledgerForRun forwards it the same way.
   const cwd = run.worktree || path.dirname(run.safe_path);
-  const r = await runBinAsync("ledger-write", args, { cwd, env: { AGENT_ID: "traktor", LEDGER_BASE: base } });
+  const env = { AGENT_ID: "traktor", LEDGER_BASE: base };
+  if (run.beats_dir) env.SAFE_BEATS_DIR = run.beats_dir;
+  const r = await runBinAsync("ledger-write", args, { cwd, env });
   if (r.missing) return { ok: false, error: "ledger-write.mjs not found" };
   const out = (r.stdout || "").trim();
   const line = out.split("\n").map((s) => s.trim()).find((s) => s.startsWith("BROADCAST-SAVE")) || "";

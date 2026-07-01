@@ -1021,7 +1021,14 @@ function openSaveThread(to, body, paths) {
     paths.push(tf);
     return tid;
   }
-  const tid = `${fmtTs(new Date())}-traktor-asks-${to}-save`;
+  // No OPEN save thread → open a fresh one. The tid MUST NOT collide with an existing (e.g. already
+  // resolved) thread file: `fmtTs` is minute-granular, so a same-minute re-issue (decision 0404
+  // /threadmill-resume re-fan) would otherwise recompute an identical tid and fs.writeFileSync would
+  // CLOBBER a peasant's already-resolved save thread, destroying its ack. Guard with existsSync and
+  // add a numeric suffix on collision (same discipline mutSend uses for its thread files).
+  const stem = `${fmtTs(new Date())}-traktor-asks-${to}-save`;
+  let tid = stem;
+  for (let n = 2; fs.existsSync(path.join(threadsDir(), `${tid}.md`)); n++) tid = `${stem}-${n}`;
   const tf = path.join(threadsDir(), `${tid}.md`);
   const t = nowISO();
   const fmLines = [
@@ -1038,7 +1045,16 @@ function mutBroadcastSave() {
   if (agentId !== "traktor")
     die("--broadcast-save requires AGENT_ID=traktor (only the going-down orchestrator fans the save signal)");
   const body = opt.message || SAVE_COMMAND;
-  const livenessMin = Number(opt.livenessMin ?? process.env.SAFE_LIVENESS_MIN ?? process.env.LEDGER_LIVENESS_MIN ?? 10);
+  // livenessMin: validate the parse. A present-but-non-numeric --liveness-min (e.g. the next flag
+  // swallowed as its value) makes Number() NaN, and `ageMs > NaN` is always false — silently
+  // DISABLING the staleness gate so long-dead peasants pass as live. `?? 10` does not help (the value
+  // is present, just non-numeric). Fall back to 10 on any non-finite / negative parse.
+  const livenessRaw = opt.livenessMin ?? process.env.SAFE_LIVENESS_MIN ?? process.env.LEDGER_LIVENESS_MIN ?? 10;
+  let livenessMin = Number(livenessRaw);
+  if (!Number.isFinite(livenessMin) || livenessMin < 0) {
+    console.error(`safe-write: invalid --liveness-min '${livenessRaw}' — using default 10`);
+    livenessMin = 10;
+  }
   const bdir = beatsDir();
 
   // Candidate set: --targets (explicit) else every agent in the safe. Either way, filter to LIVE
@@ -1049,8 +1065,16 @@ function mutBroadcastSave() {
   const byId = new Map(all.map((x) => [x.id, x]));
   let candidates;
   if (opt.targets) {
+    // Validate each id BEFORE it reaches a thread/inbox filename. The panel sanitizes its forwarded
+    // ids, but the direct CLI path (the SKILL.md going-down instruction) does not — an id containing
+    // a path separator or `..` would let openSaveThread/fastLaneDeliver writeFileSync OUTSIDE
+    // .safe/threads. Agent ids are safe slugs ([A-Za-z0-9._-]); reject anything else loudly.
     candidates = opt.targets.split(",").map((s) => s.trim()).filter(Boolean)
-      .map((id) => byId.get(id) || { id, file: null, status: null });
+      .map((id) => {
+        if (!/^[A-Za-z0-9._-]+$/.test(id) || id === "." || id === "..")
+          die(`--broadcast-save: invalid target id '${id}' (must match [A-Za-z0-9._-], no path separators)`);
+        return byId.get(id) || { id, file: null, status: null };
+      });
   } else {
     candidates = all;
   }
@@ -1075,7 +1099,14 @@ function mutBroadcastSave() {
   const paths = [];
   // Per target, in one commit: (a) durable git thread (the N-id sendThread), then (b) the off-git
   // fast-lane line whose hash we record. Fast lane is best-effort — the thread is the durable record.
-  const recordId = `${fmtTs(new Date())}-broadcast-save`;
+  // recordId must be unique: `fmtTs` is minute-granular, so a same-minute re-issue (0404 resume
+  // re-fan) would recompute an identical id and overwrite the prior broadcast-save/<id>.json — losing
+  // the first fan's target/ack state that the caller's bounded-wait is still tracking. Suffix on
+  // collision (mirrors the openSaveThread guard).
+  const recDirEarly = path.join(safeDir, "broadcast-save");
+  const recStem = `${fmtTs(new Date())}-broadcast-save`;
+  let recordId = recStem;
+  for (let n = 2; fs.existsSync(path.join(recDirEarly, `${recordId}.json`)); n++) recordId = `${recStem}-${n}`;
   const targets = [];
   for (const c of live) {
     const thread = openSaveThread(c.id, body, paths);
