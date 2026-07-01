@@ -281,6 +281,9 @@ const SCHEMA = [
   { path: "multi_agent.confer.live_summary_detail", type: "enum", default: "concise", enum: ["concise", "full"], group: "multi_agent.confer", reader: "agent", help: "concise (one-line gist) | full (the foreign turn's full prose)." },
   { path: "multi_agent.confer.record_dir_standalone", type: "string", default: "docs/confer", group: "multi_agent.confer", reader: "agent", help: "Where the outcome record lands when no .ledger/." },
   { path: "multi_agent.confer.adapters", type: "map", default: {}, group: "multi_agent.confer", reader: "agent", help: "Custom/override foreign-CLI adapters (merged over built-ins)." },
+  // brain — the once-asked Brain bootstrap choice (0301). Scalar: "solo" or a bound Brain name.
+  // <name> is free-form (a Brain clone basename), so this is a string, not a fixed enum.
+  { path: "brain.choice", type: "string", default: "solo", group: "brain", reader: "agent", help: "Once-asked Brain choice: solo (no Brain) | <name> (bound Brain). Seeded as solo in the template." },
   // quirks
   { path: "quirks", type: "map", default: {}, group: "quirks", reader: "agent", help: "Free-form gotchas discovered during a session." },
 ];
