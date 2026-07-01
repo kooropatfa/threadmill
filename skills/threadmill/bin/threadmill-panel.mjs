@@ -1689,7 +1689,7 @@ function directWriteThread(run, to, topic, message) {
 async function sendThread(repo, to, topic, message) {
   const run = pickRun(repo);
   if (!run) return { ok: false, error: repo ? `unknown repo '${repo}'` : "no run discovered on this machine" };
-  if (!run.safe_path) return { ok: false, error: `run '${run.repo}' has no .ledger/ on disk` };
+  if (!run.safe_path) return { ok: false, error: `run '${run.repo}' has no .safe/ on disk` };
   // Layer 1: a real _ledger worktree → delegate to ledger-write (unchanged full behaviour).
   if (ledgerWorktreeExists(run)) {
     const base = resolveBase(run);
@@ -2069,7 +2069,7 @@ async function apiPlanApprove(req, res) {
   const note = typeof body.note === "string" ? body.note : "";
   const run = pickRun(body.repo);
   if (!run) return sendJSON(res, 400, { ok: false, error: body.repo ? `unknown repo '${body.repo}'` : "no run discovered on this machine" });
-  if (!run.safe_path) return sendJSON(res, 400, { ok: false, error: `run '${run.repo}' has no .ledger/ on disk` });
+  if (!run.safe_path) return sendJSON(res, 400, { ok: false, error: `run '${run.repo}' has no .safe/ on disk` });
 
   const at = nowISO();
   // 1) durable marker
