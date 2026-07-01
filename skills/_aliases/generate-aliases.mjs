@@ -163,9 +163,11 @@ const HEADER_FOR = (canonicalDir) =>
 function buildAliasContent(alias, spec, body) {
   const header = HEADER_FOR(spec.canonicalDir);
   const frontmatter = ["---", `name: ${alias}`, `description: ${spec.description}`, "---"].join("\n");
-  // header, then frontmatter, then the canonical body (body already begins with a
-  // leading newline from the slice, giving a clean blank line before the first heading).
-  return `${header}\n${frontmatter}\n${body}`;
+  // Frontmatter FIRST (so `---` is line 1 and the skill picker parses the YAML and
+  // shows the description), THEN the GENERATED-MIRROR comment, THEN the canonical body
+  // (body already begins with a leading newline from the slice, giving a clean blank
+  // line before the first heading).
+  return `${frontmatter}\n${header}\n${body}`;
 }
 
 function main() {
