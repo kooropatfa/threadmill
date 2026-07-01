@@ -62,6 +62,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 const die = (m, code = 2) => { console.error("confer: " + m); process.exit(code); };
 const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -94,6 +95,22 @@ function writeAtomic(file, text) {
 }
 const bodyHash = (s) => crypto.createHash("sha256").update(s).digest("hex").slice(0, 8);
 const splitList = (s) => (s ? s.split(",").map((x) => x.trim()).filter(Boolean) : []);
+
+// Mint a globally-unique group id `<slug>-<6hex>` for a confer's subject. The slug is the subject
+// slugified to [a-z0-9-] (empty subject → "confer"); the 6hex is the first 6 hex chars of a random
+// UUID (crypto is already imported above — reuse it). U2/U3 import this to link a plan ⇄ confer, so
+// it is the SINGLE source of truth for the id shape (decision 0103) and MUST match
+// ^[a-z0-9-]+-[0-9a-f]{6}$ (decision 0101 6hex). Exported below.
+export function mintGroupId(subject) {
+  const slug = String(subject ?? "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")   // spaces/punct → hyphens
+    .replace(/-+/g, "-")           // collapse repeats
+    .replace(/^-+|-+$/g, "");      // trim leading/trailing hyphens
+  const base = slug || "confer";
+  const hex = crypto.randomUUID().replace(/-/g, "").slice(0, 6);
+  return `${base}-${hex}`;
+}
 
 // ---- per-confer local lock: the same atomic-mkdir discipline safe-write.mjs uses, but LOCAL ----
 const LOCK_TIMEOUT_MS = 30000;
@@ -194,8 +211,12 @@ function passersThisRound(turns, participants) {
 }
 
 // ---- args ----
-const a = process.argv.slice(2);
+// `opt` is filled by parseArgs() only when this module is run as the CLI entrypoint (see main()
+// at the bottom). Importers (f2/f3 pulling in mintGroupId) get a bare object and trigger NO arg
+// parsing, NO die(), NO process work — the whole CLI block is behind an entrypoint guard.
 const opt = { subject: [] };
+function parseArgs() {
+const a = process.argv.slice(2);
 for (let i = 0; i < a.length; i++) {
   const k = a[i];
   if (k === "--open") { opt.mode = "open"; opt.id = a[++i]; }
@@ -236,6 +257,7 @@ if (!opt.id && opt.mode !== "listModels" && opt.mode !== "emitSchema") die(`${op
 // (`--open /abs/path`). A strict slug charset closes both: safe chars only, no traversal.
 if (opt.id && (!/^[A-Za-z0-9._-]+$/.test(opt.id) || opt.id.includes("..")))
   die(`invalid confer-id "${opt.id}" — use only [A-Za-z0-9._-] and no "..". (the id is a filename, not a path)`);
+}
 
 // Knob resolution: env CONFER_* (highest) → field.yml multi_agent.confer.<key> → literal default.
 // Reading field.yml directly matches the repo convention (ledger-table.mjs reads it the same way),
@@ -565,6 +587,7 @@ function cmdRender() {
   const out = [
     "---",
     `confer_id: ${opt.id}`,
+    `plan: ${fmGet(doc.fmBlock, "plan") || ""}`,   // link back to the plan this confer reviews (decision 0201 id-only; graceful when absent)
     `subject: ${fmtInlineList(subjects)}`,
     `participants: ${fmtInlineList(participants)}`,
     `models: ${fmGet(doc.fmBlock, "models") || "{}"}`,
@@ -694,5 +717,15 @@ const REPLY_SCHEMA = {
 function cmdEmitSchema() { console.log(JSON.stringify(REPLY_SCHEMA, null, 2)); }
 
 // ───────────────────────── dispatch ─────────────────────────
-const run = { open: cmdOpen, append: cmdAppend, wait: cmdWait, sync: cmdSync, judge: cmdJudge, render: cmdRender, status: cmdStatus, listModels: cmdListModels, emitSchema: cmdEmitSchema }[opt.mode];
-await run();
+async function main() {
+  parseArgs();
+  const run = { open: cmdOpen, append: cmdAppend, wait: cmdWait, sync: cmdSync, judge: cmdJudge, render: cmdRender, status: cmdStatus, listModels: cmdListModels, emitSchema: cmdEmitSchema }[opt.mode];
+  await run();
+}
+
+// Entrypoint guard: run the CLI ONLY when this file is the process entrypoint, so `import`ing it
+// (f2/f3 pulling in mintGroupId) runs no side-effects — no arg parsing, no die(), no process work.
+// Standard Node idiom: compare import.meta.url to argv[1] via pathToFileURL.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await main();
+}
