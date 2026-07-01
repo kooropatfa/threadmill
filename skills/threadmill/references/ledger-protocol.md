@@ -66,6 +66,8 @@ transitions (full clock semantics: `peasant-comms.md`).
       <ts>-<slug>.md                      # discovered-but-out-of-scope tickets (see remediation.md)
     confer/
       <confer-id>.md                      # cross-model discussion OUTCOMEs only (traktor-confer; confer-protocol.md)
+    broadcast-save/
+      <ts>-broadcast-save.json            # going-down fan record: targets + acks + unacked (see Broadcast-save)
     locks/
       migration.lock.json                 # held by one agent at a time
       <other-resource>.lock.json
@@ -286,6 +288,101 @@ cross-machine ≤ ~5 min (urgent cross-machine: the Threadmill relays into local
 
 ---
 
+## Broadcast-save — fanning the save signal when the orchestrator goes down
+
+When the Threadmill is going down (context full / usage limit) it must shed its OWN context, but a
+live Peasant mid-step holds unsaved context too. **Broadcast-save** is the one-shot fan that tells
+every live Peasant to run its own save (`/threadmill-scr`) before the orchestrator clears — so a
+restart re-enters everyone cheaply and losslessly, not just the Threadmill. It reuses the **three
+existing transports** (no new mechanism): the local fast lane, the file-watcher attention wake, and
+the durable git thread.
+
+### The wire (`ledger-write.mjs --broadcast-save`)
+
+The Threadmill (`AGENT_ID=traktor`, the single broadcaster — same discipline as `--run`) runs one
+command:
+
+```sh
+AGENT_ID=traktor node ~/.claude/skills/traktor/bin/ledger-write.mjs --broadcast-save \
+  [--targets "m1,m2,…"] [--liveness-min <m>] [--message "<text>"|-]
+```
+
+It does, in ONE write-lock/commit:
+
+1. **Enumerate the live Peasants (decision 0403, *beat-fresh-and-not-terminal*).** A target is live
+   iff **(a)** its `status` is non-terminal (not `done`/`merged`/`abandoned`/`idle`), **(b)** it is
+   **beat-fresh** — the newest of its `<id>.jsonl` last-line `ts` and the file mtime is under
+   `T_liveness` (`--liveness-min`, default 10 min), and **(c)** it **has a beat file at all**. The
+   beat-file requirement is the structural exclusion of **ephemeral in-session subagents** — they
+   never beat, so they're never targeted (their work returns through the parent's commits). The
+   orchestrator (`traktor`) and `user` are never targets. `--targets` overrides enumeration but the
+   same non-terminal + beat-file filter still applies.
+2. **Fan over all three transports (decision 0402, *fast-lane-plus-attention*), per target:**
+   - **Durable git thread (the mirror).** One open thread per target —
+     `threads/<ts>-traktor-asks-<id>-save.md`, topic `save` — carrying the exact `/threadmill-scr`
+     command. This is `apiCompact`'s single-id `sendThread` **generalized to N ids**, all opened in
+     the one commit. It is the durable record: a Peasant that *restarts mid-broadcast* still finds
+     the signal in the safe. Re-running appends to the open thread (no fork) — idempotent.
+   - **Local fast lane.** One line appended to `local_beats_dir/inbox-<id>.md` in the shape the
+     Peasant already polls + acks: `- <cmd> (hash: <h>)`. Picked up every beat (≤60s).
+   - **Attention / file-watcher wake.** The inbox write is what the Threadmill's beat-dir file
+     watcher (and the Peasant's per-beat inbox poll) trips for ≤60s pickup. No extra write — reusing
+     the same `attention`/watcher path that wakes a Peasant for any inbox line.
+   The fast lane is **best-effort** (off-git, same-machine); the git thread is the durable mirror, so
+   a beat-dir write failure never fails the broadcast.
+3. **Write the durable broadcast record (decision 0404).**
+   `broadcast-save/<ts>-broadcast-save.json` — `{ id, opened_by: traktor, created, liveness_min,
+   status: "fanned", command: "/threadmill-scr", targets: [{id, thread, inbox_hash, fast_lane,
+   acked, ack_at}], skipped: [...], unacked: [<all target ids>] }`. It is the ledger the
+   bounded-block wait reads and updates.
+
+Output: `BROADCAST-SAVE <record-id> targets=<id,…>` (plus the skipped reasons). No live Peasant → a
+validated **no-op** (commits nothing, exit 0) — the orchestrator clears immediately; there is no one
+to wait for.
+
+### The Peasant receive → run-`/threadmill-scr` → ack contract
+
+A Peasant that finds a broadcast-save signal — a `save` thread `addressed_to` it, **or** an
+`inbox-<id>.md` line carrying the `/threadmill-scr` command (whichever it sees first) — at its next
+**clean step boundary**:
+
+1. Runs **`/threadmill-scr`** (the save → `/clear` → resume move; see `threadmill-save`), writing its
+   resume-ready handoff to the safe in exactly the shape `/threadmill-resume` consumes.
+2. **Acks both lanes** so the orchestrator's wait sees it saved: ack the fast-lane line with
+   `safe-beat.mjs <id> "<step>" --ack <hash>` (records `ack: <hash>` in its `<id>.jsonl`), **and**
+   `--reply <save-thread> --message "saved — handoff written" --resolve` on the durable thread. The
+   thread `resolved` is the durable ack; the beat `ack` is the fast same-machine signal.
+
+Acking before `/clear` is fine — the ack is a beat/thread write, not part of the context being shed.
+
+### Bounded-block wait + no-ack fallback (caller side: decisions 0401 + 0404)
+
+The wire **fans and records**; the **wait loop belongs to the caller** (the going-down instruction,
+SKILL.md). After `--broadcast-save` returns the record id and target set, the orchestrator:
+
+- **Bounded-block (0401):** polls acks for **one beat window (~60–90s)** — a target is acked when its
+  `save` thread is `resolved` (durable) or its beat carries `ack: <its inbox_hash>` (fast). It does
+  **NOT** block unbounded: an orchestrator going down because it is already constrained cannot afford
+  a wedged Peasant hanging it forever.
+- **On timeout (0404, *record-and-flag-for-resume*):** it updates the broadcast record
+  (`status: "timed-out"`, `unacked: [<still-unacked ids>]`, flipping each acked target's
+  `acked:true`) and writes a `human-escalations/<ts>-broadcast-save-unacked.md` so the miss is
+  visible — then **clears regardless**. It never silently loses context and never hangs.
+- **Resume re-issue:** on the next `/threadmill-resume`, the resumed Threadmill reads the newest
+  `broadcast-save/*.json` with a non-empty `unacked` set and **re-runs `--broadcast-save --targets
+  <unacked>`** for those Peasants (or resumes them from their last durable state). Re-running is
+  idempotent — it appends to the still-open `save` threads — so a re-issue never duplicates work.
+
+### Cross-area wiring (who calls this)
+
+- **SKILL.md (f5)** owns the going-down INSTRUCTION: it invokes `--broadcast-save`, runs the
+  bounded-block ack-poll, and on timeout records the unacked set + escalates (the loop above).
+- **The panel fleet baton (f2)** owns the UI trigger that fires the broadcast for the whole fleet at
+  once — the multi-id analogue of the per-agent `/api/compact` button.
+- **`/threadmill-resume`** re-issues `--broadcast-save --targets <unacked>` from the newest record.
+
+---
+
 ## Asking another agent
 
 **You know who:** read their `agents/<id>.json` (alive, topic in scope), then one line:
@@ -336,7 +433,10 @@ mutates the named paths); `--beacon` (fold the local `.agent-beacon.local.json` 
 `.agent-resume.local.json` into your `agents/<id>.json`; enforces the epoch fence, refreshes holder
 fields of locks you hold in the same commit); `--run [--takeover --predecessor <label>] [--force]`
 (Threadmill-only: fold `.traktor-run.local.json` into `run.json`, see Run metadata above);
-`--send`/`--reply`/`--inbox` (see Messaging above); `--acquire-lock <name> --reason <text>
+`--send`/`--reply`/`--inbox` (see Messaging above);
+`--broadcast-save [--targets …] [--liveness-min <m>]` (Threadmill-only: fan the going-down save
+signal to N live Peasants over the three transports + write the durable record, see Broadcast-save
+above); `--acquire-lock <name> --reason <text>
 [--ttl <min>]`, `--release-lock <name>`, `--suspect-lock <name>`,
 `--check-lock <name> [--fence <n>]` (read-only), `--reclaim-lock <name> --dead-holder <id>
 [--grace <s>] [--force]` (Threadmill-only takeover, see Lock recovery below); `--migrate-legacy`. The

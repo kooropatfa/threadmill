@@ -60,6 +60,27 @@
 //                     open_threads/blocked_on/blocked_since in the same commit.
 //   --inbox [<id>] [--json]   read-only via `git show` (no write-lock, no worktree): open threads
 //                     addressed to <id> (+ redirected), open broadcasts, own threads waiting >10m
+//   --broadcast-save [--targets "id1,id2,…"] [--liveness-min <m>] [--message "<text>"|-]
+//                     one-shot: the orchestrator (AGENT_ID=traktor) going down fans the save signal
+//                     (/threadmill-scr) to every LIVE Peasant over all three existing transports — no
+//                     new transport. LIVE (decision 0403) = beat-fresh (newest of <id>.jsonl
+//                     last-line ts / mtime under T_liveness, --liveness-min, default 10) AND status
+//                     not terminal (done/merged/abandoned/idle) AND has an agent file + a beat file
+//                     (excludes ephemeral subagents — they have neither — and the orchestrator
+//                     itself). --targets overrides enumeration (still filtered to non-terminal with
+//                     a beat file). Transports (decision 0402, fast-lane-plus-attention): (a) the
+//                     local fast lane — appends one `- <cmd> (hash: <h>)` line to
+//                     local_beats_dir/inbox-<id>.md (polled+acked every beat ≤60s); (b) the beat
+//                     attention/file-watcher wake — the inbox write is what the watcher-backed poll
+//                     trips ≤60s; (c) a durable per-id git thread mirror (generalizes apiCompact's
+//                     single-id sendThread to N ids) — one open thread per target on topic `save`
+//                     carrying the same command, so a Peasant that restarts mid-broadcast still finds
+//                     it. Records the broadcast in broadcast-save/<ts>.json (target ids, thread ids,
+//                     ack=false) in ONE git commit. Prints `BROADCAST-SAVE <record-id>
+//                     targets=<id,…>` for the caller's bounded-block wait (0401) and resume re-issue
+//                     of unacked ids (0404). The bounded-block wait + ack-poll + timeout-record loop
+//                     is the CALLER's (f5's SKILL.md going-down instruction); this wire is the
+//                     one-shot fan + the durable record it polls.
 //   --migrate-legacy  one-time rename of a legacy .agents-hub/ to .ledger/ (idempotent; git mv, so
 //                     blobs — and with them lock fences — survive), plus a literal-substring sweep
 //                     of .agents-hub/ -> .ledger/ inside the record's own text files
@@ -79,6 +100,7 @@
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 // Generic trailer on purpose — arbitrary models run this tool at runtime.
@@ -119,6 +141,9 @@ for (let i = 0; i < a.length; i++) {
   else if (k === "--send") { opt.mode = "send"; opt.to = a[++i]; }
   else if (k === "--reply") { opt.mode = "reply"; opt.thread = a[++i]; }
   else if (k === "--inbox") { opt.mode = "inbox"; if (a[i + 1] && !a[i + 1].startsWith("--")) opt.inboxId = a[++i]; }
+  else if (k === "--broadcast-save") opt.mode = "broadcast-save";
+  else if (k === "--targets") opt.targets = a[++i];
+  else if (k === "--liveness-min") opt.livenessMin = a[++i];
   else if (k === "--topic") opt.topic = a[++i];
   else if (k === "--block") opt.block = true;
   else if (k === "--on-behalf-of") opt.onBehalfOf = a[++i];
@@ -133,7 +158,7 @@ for (let i = 0; i < a.length; i++) {
   else if (k === "--predecessor") opt.predecessor = a[++i];
   else die("unknown arg: " + k);
 }
-if (!opt.mode) die("no mode (--stage/--beacon/--acquire-lock/--release-lock/--suspect-lock/--reclaim-lock/--check-lock/--send/--reply/--inbox/--migrate-legacy/--migrate-ledger)");
+if (!opt.mode) die("no mode (--stage/--beacon/--acquire-lock/--release-lock/--suspect-lock/--reclaim-lock/--check-lock/--send/--reply/--inbox/--broadcast-save/--migrate-legacy/--migrate-ledger)");
 if (opt.message === "-") opt.message = fs.readFileSync(0, "utf8").replace(/\s+$/, "");  // stdin body, read once (re-runs can't re-read)
 
 // ---- resolve remote / base / _ledger worktree ----
@@ -558,6 +583,61 @@ function localInboxSummary(id) {
   return summary;
 }
 
+// ---- beat tier (the local fast lane) — resolved EXACTLY as safe-beat.mjs does so the inbox/beat
+// paths line up; this is the off-git half of the broadcast (decision 0402). Same env precedence and
+// same read-both /safe ⇄ /ledger fallback, so a broadcast lands in the dir the Peasants actually poll.
+function beatsDir() {
+  if (process.env.SAFE_BEATS_DIR) return process.env.SAFE_BEATS_DIR;
+  if (process.env.LEDGER_BEATS_DIR) return process.env.LEDGER_BEATS_DIR;
+  const root = process.platform === "win32" ? path.join(os.tmpdir(), "claude") : "/tmp/claude";
+  const baseRoot = process.env.CLAUDE_TMP_ROOT || root;
+  // safe-beat keys the dir on `git rev-parse --show-toplevel`'s basename in the CALLER's cwd — the
+  // worktree path, which is the same repo basename a Peasant's own beat used. Mirror it.
+  const safeBeats = path.join(baseRoot, "safe", repoName);
+  const ledgerBeats = path.join(baseRoot, "ledger", repoName);
+  if (!fs.existsSync(safeBeats) && fs.existsSync(ledgerBeats)) return ledgerBeats;
+  return safeBeats;
+}
+
+// Beat freshness for decision 0403's liveness gate: newest of the <id>.jsonl last-line ts and the
+// file mtime (a truncated/garbled tail must not fake staleness — same rule as safe-beat --check-traktor).
+// Returns { hasBeat, ageMs }. hasBeat=false ⇒ no beat file ⇒ never beat ⇒ ephemeral subagent / dead.
+function beatAge(dir, id) {
+  const bf = path.join(dir, `${id}.jsonl`);
+  if (!fs.existsSync(bf)) return { hasBeat: false, ageMs: Infinity };
+  let lastTs = 0;
+  try {
+    const lines = fs.readFileSync(bf, "utf8").trim().split("\n").filter(Boolean);
+    if (lines.length) lastTs = Date.parse(JSON.parse(lines[lines.length - 1]).ts) || 0;
+  } catch { /* unreadable tail — fall back to mtime */ }
+  let mtime = 0;
+  try { mtime = fs.statSync(bf).mtimeMs; } catch { /* vanished */ }
+  return { hasBeat: true, ageMs: Date.now() - Math.max(lastTs, mtime) };
+}
+
+// A short stable hash for the fast-lane ack token — the Peasant acks by this hex (safe-beat --ack).
+// No crypto dependency (stays pure-Node + portable): a tiny FNV-1a over the line text is plenty for
+// a per-broadcast id space.
+function lineHash(s) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return (h >>> 0).toString(16).padStart(8, "0");
+}
+
+// Append ONE fast-lane line to local_beats_dir/inbox-<id>.md in the exact shape the Peasant already
+// parses + acks (`- <text> (hash: <h>)`; selftest S29). Off-git, best-effort: the git-thread mirror
+// is the durable record, so a beat-dir write failure must NOT fail the broadcast. Returns the hash
+// (or null if it couldn't write).
+function fastLaneDeliver(dir, id, text) {
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    const inbox = path.join(dir, `inbox-${id}.md`);
+    const h = lineHash(`${id}:${text}:${nowISO()}`);
+    fs.appendFileSync(inbox, `- ${text} (hash: ${h})\n`);
+    return h;
+  } catch { return null; }
+}
+
 function mutAcquire() {
   if (!agentId) die("--acquire-lock needs AGENT_ID");
   const locksDir = path.join(safeDir, "locks");
@@ -889,6 +969,152 @@ function mutRun() {
   return { paths: [rj], message, success: () => console.log(opt.takeover && committedLabel && committedLabel !== myLabel ? `TOOK-OVER from ${opt.predecessor}` : `RUN-FOLDED ${myLabel}`) };
 }
 
+// ---- broadcast-save (m-bs2) — the one-shot fan + durable record the going-down orchestrator runs.
+// Terminal statuses excluded from "live" (decision 0403): an agent in one of these holds no live
+// unsaved context worth shedding. `idle` is pre-start (never began) → also excluded.
+const TERMINAL_STATUS = new Set(["done", "merged", "abandoned", "idle"]);
+const SAVE_COMMAND =
+  "Orchestrator going down — run /threadmill-scr now (at your next clean step boundary): it saves a " +
+  "resume-ready handoff to the safe (exactly what /threadmill-resume reads), then /clear, then " +
+  "resumes from next_step. Ack this inbox line, and resolve the `save` thread when your handoff is " +
+  "written so the orchestrator's bounded-block wait sees you saved.";
+
+// Read every agents/<id>.json off the FRESH safe state, return [{id, file, status}]. The id is the
+// `id` field (falls back to the filename prefix), the sole truth the rest of the protocol keys on.
+function listAgents() {
+  const dir = path.join(safeDir, "agents");
+  if (!fs.existsSync(dir)) return [];
+  const out = [];
+  for (const f of fs.readdirSync(dir)) {
+    if (!f.endsWith(".json")) continue;
+    let j;
+    try { j = readJSON(path.join(dir, f)); } catch { continue; }
+    const id = j.id || f.replace(/-.*$/, "").replace(/\.json$/, "");
+    out.push({ id, file: path.join(dir, f), status: j.status ?? null });
+  }
+  return out;
+}
+
+// Open (or follow up on) ONE durable git thread from `traktor` to `<to>` on topic `save`, carrying
+// `body`. This is the generalization of apiCompact's single-id sendThread → N ids: mutBroadcastSave
+// calls it once per live Peasant in the SAME write-lock/commit. Mirrors mutSend's thread-file shape
+// exactly (same id grammar, same frontmatter, same append-to-open-thread idempotency) so a Peasant —
+// and a future Threadmill — reads it identically. Sender = traktor has no agent file, so no
+// open_threads tracking (the thread itself is the record), exactly as mutSend already handles
+// agent-file-less senders. Returns the thread id; pushes the touched file onto `paths`.
+function openSaveThread(to, body, paths) {
+  fs.mkdirSync(threadsDir(), { recursive: true });
+  const existing = fs.readdirSync(threadsDir())
+    .filter((f) => f.endsWith(`-traktor-asks-${to}-save.md`))
+    .sort().reverse()
+    .find((f) => {
+      try { return parseThread(fs.readFileSync(path.join(threadsDir(), f), "utf8")).fm.status === "open"; }
+      catch { return false; }
+    });
+  if (existing) {
+    const tid = existing.replace(/\.md$/, "");
+    const tf = path.join(threadsDir(), existing);
+    let text = fs.readFileSync(tf, "utf8");
+    text = appendSection(text, "traktor", body);
+    text = setFmField(text, "updated", nowISO());
+    fs.writeFileSync(tf, text);
+    paths.push(tf);
+    return tid;
+  }
+  const tid = `${fmtTs(new Date())}-traktor-asks-${to}-save`;
+  const tf = path.join(threadsDir(), `${tid}.md`);
+  const t = nowISO();
+  const fmLines = [
+    "---", `id: ${tid}`, "opened_by: traktor", `addressed_to: ${to}`, "status: open",
+    `created: ${t}`, `updated: ${t}`, "tags: [save]", "---",
+  ];
+  fs.writeFileSync(tf, fmLines.join("\n") + `\n\n## traktor @ ${t}\n\n${body}\n`);
+  paths.push(tf);
+  return tid;
+}
+
+function mutBroadcastSave() {
+  // ONE broadcaster: the orchestrator that is going down. Same single-writer discipline as --run.
+  if (agentId !== "traktor")
+    die("--broadcast-save requires AGENT_ID=traktor (only the going-down orchestrator fans the save signal)");
+  const body = opt.message || SAVE_COMMAND;
+  const livenessMin = Number(opt.livenessMin ?? process.env.SAFE_LIVENESS_MIN ?? process.env.LEDGER_LIVENESS_MIN ?? 10);
+  const bdir = beatsDir();
+
+  // Candidate set: --targets (explicit) else every agent in the safe. Either way, filter to LIVE
+  // (decision 0403): non-terminal status AND beat-fresh AND has a beat file (the beat file is what an
+  // ephemeral in-session subagent never has — that's the structural exclusion; subagents return work
+  // via the parent's commits). The orchestrator itself is never a target.
+  const all = listAgents();
+  const byId = new Map(all.map((x) => [x.id, x]));
+  let candidates;
+  if (opt.targets) {
+    candidates = opt.targets.split(",").map((s) => s.trim()).filter(Boolean)
+      .map((id) => byId.get(id) || { id, file: null, status: null });
+  } else {
+    candidates = all;
+  }
+  const skipped = [];
+  const live = [];
+  for (const c of candidates) {
+    if (c.id === "traktor" || c.id === "user") continue;
+    if (TERMINAL_STATUS.has(c.status)) { skipped.push(`${c.id}(status=${c.status})`); continue; }
+    const { hasBeat, ageMs } = beatAge(bdir, c.id);
+    if (!hasBeat) { skipped.push(`${c.id}(no-beat-file)`); continue; }   // ephemeral subagent / never started
+    if (ageMs > livenessMin * 60000) { skipped.push(`${c.id}(beat ${Math.round(ageMs / 60000)}m>${livenessMin}m)`); continue; }
+    live.push(c);
+  }
+
+  // No live Peasant → nothing to fan. Validated no-op (return null, like mutSuspect's idempotent
+  // case) so the loop commits nothing — the orchestrator can clear immediately; no one to wait for.
+  if (!live.length) {
+    console.log(`BROADCAST-SAVE no live Peasants${skipped.length ? ` (skipped: ${skipped.join(", ")})` : ""} — nothing to fan`);
+    return null;
+  }
+
+  const paths = [];
+  // Per target, in one commit: (a) durable git thread (the N-id sendThread), then (b) the off-git
+  // fast-lane line whose hash we record. Fast lane is best-effort — the thread is the durable record.
+  const recordId = `${fmtTs(new Date())}-broadcast-save`;
+  const targets = [];
+  for (const c of live) {
+    const thread = openSaveThread(c.id, body, paths);
+    const inboxHash = fastLaneDeliver(bdir, c.id, `/threadmill-scr — ${body.slice(0, 80)}`);
+    targets.push({
+      id: c.id, thread, inbox_hash: inboxHash,
+      fast_lane: inboxHash ? "delivered" : "unavailable",
+      acked: false, ack_at: null,
+    });
+  }
+
+  // The durable broadcast record (decision 0404): the set of ids the orchestrator fanned to, each
+  // with its thread + inbox hash, all acked=false at fan time. The caller's bounded-block wait flips
+  // `acked` as acks arrive (a Peasant's beat `ack: <hash>` and/or its `--reply --resolve` of the save
+  // thread); on timeout it records the still-unacked ids + escalates so /threadmill-resume re-issues.
+  const recDir = path.join(safeDir, "broadcast-save");
+  fs.mkdirSync(recDir, { recursive: true });
+  const recFile = path.join(recDir, `${recordId}.json`);
+  writeJSON(recFile, {
+    schema_version: 1, id: recordId, opened_by: "traktor",
+    created: nowISO(), liveness_min: livenessMin,
+    status: "fanned",                         // fanned | all-acked | timed-out (caller updates)
+    command: "/threadmill-scr",
+    targets, skipped,
+    unacked: targets.map((t) => t.id),        // caller narrows as acks land; resume re-issues this set
+  });
+  paths.push(recFile);
+
+  const ids = live.map((c) => c.id).join(",");
+  return {
+    paths, message: `ledger(traktor): broadcast-save fan to ${live.length} live Peasant(s) [${ids}]`,
+    success: () => {
+      console.log(`BROADCAST-SAVE ${recordId} targets=${ids}`);
+      if (skipped.length) console.log(`  skipped: ${skipped.join(", ")}`);
+      console.log(`  record: ${path.join(safeDirName, "broadcast-save", recordId + ".json")} — poll acks within the bounded window (0401), then record unacked for /threadmill-resume (0404)`);
+    },
+  };
+}
+
 function runMutation() {
   if (opt.mode === "beacon") return mutBeacon();
   if (opt.mode === "acquire") return mutAcquire();
@@ -899,6 +1125,7 @@ function runMutation() {
   if (opt.mode === "reply") return mutReply();
   if (opt.mode === "claim") return mutClaim();
   if (opt.mode === "run") return mutRun();
+  if (opt.mode === "broadcast-save") return mutBroadcastSave();
   die("unhandled mode: " + opt.mode);
 }
 
