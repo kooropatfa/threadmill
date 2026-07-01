@@ -2,7 +2,7 @@
   "id": "f3",
   "name": "f3-pp-confer-and-finisher",
   "milestone": "pp-confer-and-finisher",
-  "worktree": null,
+  "worktree": "../threadmill-worktrees/f3-pp-confer-and-finisher",
   "branch": "f3/pp-confer-and-finisher",
   "scope": "Single owner for pp SKILL.md. (a) Add a P1.5 confer-first phase: when a 2nd model is bound, ASK ONCE (mirror /threadmill:180 — never silently fire a foreign CLI) then open `/threadmill-confer` over the whole approach, decompose FROM it, on CONSENSUS stamp F2's `confer_id` + mark review-ready, leave not-ready on LOOPING/ESCALATE (0301/0302/0303). Make the gate a HARD step. (b) Add the D6 `/simplify`→`/code-review` finisher at P6 pre-handoff (0304).",
   "owns": [
@@ -15,7 +15,7 @@
   "done_when": "pp SKILL.md has a confer-first phase (P1.5) that ASK-ONCE-gates a bound second model, opens a confer over the whole approach before decompose, stamps F2's confer_id on CONSENSUS, marks review-ready, AND a required /simplify + /code-review finisher at P6; rg confirms both (grep confer + grep simplify each >0).",
   "epoch": 0,
   "resume": null,
-  "status": "idle",
+  "status": "working",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
