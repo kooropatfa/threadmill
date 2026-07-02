@@ -1,5 +1,5 @@
 ---
-confer_id: ""
+confer_id: "2026-07-02-1359-meeting-controls-plan"
 ---
 # Planning — Threadmill meeting-driven controls (2026-07-02)
 
@@ -20,7 +20,7 @@ confer_id: ""
 - **Final synthesis scope: gate (g1–g3) + anchor (a1–a3) + the one throttle sentence.**
 
 ## Decisions index
-- 0501 gate approval record — confirmed: .safe/approvals/<id>.json
+- 0501 gate approval record — confirmed: `<SAFE>/approvals/<id>-<slug>.json`
 - 0502 gate complexity tiering — confirmed: planner flags `approval: product`, engineer escalates
 - 0503 gate spec staleness — confirmed: sha256 hash-bind, edit ⇒ stale ⇒ re-ask
 - 0601 anchor binding location — confirmed: planning/index.md frontmatter + field.yml seed
@@ -115,3 +115,8 @@ decisions/expected_coordination; synthesis (P6) reconciles.
 
 **Decision numbering ranges** (collision-free, and clear of 01xx–04xx ids cited in skill docs
 from archived runs): gate 05xx · anchor 06xx · throttle 07xx · comms 08xx.
+
+> Reviewed via confer 2026-07-02-1359-meeting-controls-plan — see
+> .safe/confer/2026-07-02-1359-meeting-controls-plan.md (status: consensus). Five contract
+> refinements folded into m1/m3/m4 pre-dispatch (record shape/filename, escalated-union,
+> fail-closed, fold/PR re-check, brief provenance).
