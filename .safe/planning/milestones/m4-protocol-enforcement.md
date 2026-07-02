@@ -18,8 +18,8 @@ Wire enforcement into the protocol docs: ledger-protocol.md adds `approvals/` to
 ## Out of scope
 - The knob and record shapes themselves (frozen in m1)
 - bootstrap-agents.mjs behavior (m3)
-- Per-run Peasant caps or wave chunking (rejected in decision 0701 — no knob ships)
+- Per-run Peasant caps or wave chunking (decision 0701 — cut)
 - Board/Slack/PM-interview delivery of the ask (comms — PARKED until the team board exists; terminal is the delivery channel for now)
 
 ## Expected coordination
-- Depends on m1's frozen contract vocabulary; the ask text this milestone specifies is what a future comms milestone will relay to the board when unparked
+- The ask text this milestone specifies is what a future comms milestone will relay to the board when unparked

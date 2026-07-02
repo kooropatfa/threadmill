@@ -87,6 +87,10 @@ live coordination base here.
 
 ## Areas
 
+*(Historical P2 decomposition — planner briefs live under `areas/`. The FINAL partition is by
+file, see `milestones/` m1–m4 `owns:`; the overlaps below were resolved there, throttle was cut,
+comms parked.)*
+
 - **gate** — design the human ready-to-build approval gate (approval record, field.yml knob,
   enforcement at bootstrap + Peasant gate + wave launch, resume semantics); primary owns:
   `skills/threadmill/SKILL.md`, `references/ledger-protocol.md`, `references/launch-modes.md`,
@@ -110,9 +114,3 @@ decisions/expected_coordination; synthesis (P6) reconciles.
 
 **Decision numbering ranges** (collision-free, and clear of 01xx–04xx ids cited in skill docs
 from archived runs): gate 05xx · anchor 06xx · throttle 07xx · comms 08xx.
-
-## Open cross-area threads
-(none yet)
-
-## Decisions index
-(none yet)

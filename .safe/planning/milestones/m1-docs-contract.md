@@ -24,7 +24,7 @@ Document both contracts in the shared docs: field-yml-schema.md gains `workflow.
 - Enforcement runbooks in ledger-protocol.md / launch-modes.md (m4)
 - pp skill files (m2)
 - Any behavior change for profiles lacking the new keys — absent `ready_gate`/`source_of_truth` must mean exactly today's behavior
-- Board/Slack delivery of asks (comms — PARKED until the team board exists)
+- Board/Slack delivery of asks (comms — parked)
 
 ## Expected coordination
 - Freezes the field names (`ready_gate`, approvals record fields, `approval:`, `cites:`, `source_of_truth`) that m2, m3 and m4 consume — land m1 first (m3/m4 depend on it; m2 relies on the same names via the confirmed decisions)

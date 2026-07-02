@@ -13,7 +13,7 @@ cites:
   - "decision:0502-gate-complexity-tiering"
 ---
 ## Scope
-Anchor pp plans to a source of truth: P1 intake asks for the doc (default offered from field.yml `project.source_of_truth`; "none" valid → unanchored, today's behavior) and stamps the index.md frontmatter scalar `source_of_truth` beside `confer_id` (same graceful-empty semantics); planning-ledger.md documents the field, `cites:` on milestone drafts and the out-of-doc defer-to-backlog decision pattern; the P3 brief template gains the citation, out-of-doc and `UNVERIFIED:` no-guess rules verbatim, and tells planners to flag complex milestones with `approval: product`.
+Anchor pp plans to a source of truth: P1 intake asks for the doc (default offered from field.yml `project.source_of_truth`; "none" valid → unanchored, today's behavior) and stamps the index.md frontmatter scalar `source_of_truth` beside `confer_id` (same graceful-empty semantics); planning-ledger.md documents the field, `cites:` on milestone drafts and the out-of-doc defer-to-backlog decision pattern; the P3 brief template carries the citation, out-of-doc and `UNVERIFIED:` no-guess rules by reference to the For-planners contract (one-line summaries, not restatements) and points planners at the `approval:` key (decision 0502).
 
 ## Out of scope
 - Any edit under skills/threadmill/ (m1/m3/m4 own those files)
@@ -22,4 +22,4 @@ Anchor pp plans to a source of truth: P1 intake asks for the doc (default offere
 - A history/list of source docs — one scalar, latest binding only (confer_id precedent)
 
 ## Expected coordination
-- Uses the exact field names frozen by the confirmed decisions (0601/0602) and documented by m1 — no DAG edge needed, but if m1 renames anything, m2 follows
+- If m1 renames a frozen field name, m2 follows (no DAG edge — names are pinned by decisions 0601/0602)
