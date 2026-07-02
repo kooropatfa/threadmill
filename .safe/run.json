@@ -1,0 +1,16 @@
+{
+  "run_id": "meeting-controls",
+  "base_branch": "threadmill-repairs-and-solutions",
+  "launch_mode": "auto",
+  "session_label": "threadmill-meeting-controls-2026-07-02",
+  "remote": "gh",
+  "worktrees_root": "/Users/m/projects/threadmill-worktrees",
+  "waves": [
+    ["m1", "m2"],
+    ["m3", "m4"]
+  ],
+  "current_wave": 0,
+  "total_milestones": 4,
+  "panel": "http://127.0.0.1:4317",
+  "notes": "Meeting-driven controls (ready-to-build gate + source-of-truth anchoring + one-run-at-a-time sentence). Plan: .safe/planning/ (SAFE-READY, P6 synthesis). Repo checkout (ABS): /Users/m/.superset/worktrees/threadmill/threadmill-repairs-and-solutions — branch is LOCAL-only, record via PLAIN local commits (git add + commit --no-verify), NOT safe-write --stage. Dev repo = live-skills source via ~/.claude/skills symlinks to /Users/m/projects/threadmill (main). Peasants dispatched with SAFE_BEATS_DIR=/tmp/claude/safe/threadmill (panel visibility fix). Do NOT touch old-run worktrees f1-*..f10-* under /Users/m/projects/threadmill-worktrees/ nor .ledger.bak (user backup). Previous run confer-plan-panel archived under .safe/planning-confer-plan-panel-DONE/."
+}
