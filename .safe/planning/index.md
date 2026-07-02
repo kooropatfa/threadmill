@@ -4,27 +4,36 @@ confer_id: ""
 # Planning — Threadmill meeting-driven controls (2026-07-02)
 
 ## STATUS
-- Last updated: 2026-07-02T11:35:00Z by planner
-- Areas: gate ✅ drafted · anchor ✅ drafted · throttle ✅ drafted · comms ✅ drafted
-- Decisions: 15 raised · 15 to-confirm · 0 confirmed
-- Next step: P5 batch review of decisions 0501–0503, 0601–0605, 0701–0703, 0801–0804 with the user, then P6 synthesis (merge shared-file edits: SKILL.md gate+anchor+comms; field-yml-schema.md gate+anchor+throttle+comms; launch-modes.md gate+throttle; assign unowned files: threadmill-resume/SKILL.md → throttle, field-config/panel-config SCHEMA rows → gate, remediation.md line → comms)
+- Last updated: 2026-07-02T12:15:00Z by planner
+- Areas: gate ✅ review-folded · anchor ✅ review-folded · throttle ✂️ CUT (0701 rejected — see below) · comms 🅿️ PARKED (board deferred)
+- Decisions: 15 raised · 10 confirmed · 1 rejected · 4 parked
+- Next step: P6 synthesis — final milestones m1–m4 (repartitioned by file to keep owns disjoint), then /simplify → /code-review finisher, then P7 handoff (print bootstrap command, do NOT execute)
+
+## Batch review outcome (2026-07-02, marek)
+- **throttle CUT:** user corrected the premise — "less parallel" means fewer CONCURRENT
+  THREADMILL RUNS (a human practice, deliberately not configurable), not a per-run Peasant cap.
+  th1/th2 dropped; ONE sentence lands in launch-modes.md via m4. 0702/0703 confirmed but dormant
+  (0703 is today's semantics anyway).
+- **comms PARKED:** board skipped "na razie" — 0801–0804 + c1–c3 wait until the team board
+  exists; approval delivery falls back to the terminal (built into the gate design).
+- **Final synthesis scope: gate (g1–g3) + anchor (a1–a3) + the one throttle sentence.**
 
 ## Decisions index
-- 0501 gate approval record — to-confirm (recommend .safe/approvals/<id>.json)
-- 0502 gate complexity tiering — to-confirm (recommend planner-flags + engineer-escalates)
-- 0503 gate spec staleness — to-confirm (recommend sha256 hash-bind, stale on edit)
-- 0601 anchor binding location — to-confirm (recommend planning/index.md frontmatter, field.yml seed)
-- 0602 anchor cites shape — to-confirm (recommend cites: list, required iff anchored)
-- 0603 anchor out-of-doc default — to-confirm (recommend defer-to-backlog)
-- 0604 anchor gate extension — to-confirm (recommend sanity-gate point 8)
-- 0605 anchor no-guess enforcement — to-confirm (recommend UNVERIFIED: clause-marker)
-- 0701 throttle default policy — to-confirm (recommend ask-once-recommend-3)
-- 0702 throttle launch order — to-confirm (recommend natural id order)
-- 0703 throttle wave semantics — to-confirm (recommend waves stay DAG levels)
-- 0801 comms board provider — to-confirm (recommend issue-backed GitHub Projects)
-- 0802 comms green-tick return — to-confirm (recommend reaction-or-reply on ask comment)
-- 0803 comms config placement — to-confirm (recommend new top-level team: block)
-- 0804 comms PM-interview transport — to-confirm (recommend batched GitHub issue)
+- 0501 gate approval record — confirmed: .safe/approvals/<id>.json
+- 0502 gate complexity tiering — confirmed: planner flags `approval: product`, engineer escalates
+- 0503 gate spec staleness — confirmed: sha256 hash-bind, edit ⇒ stale ⇒ re-ask
+- 0601 anchor binding location — confirmed: planning/index.md frontmatter + field.yml seed
+- 0602 anchor cites shape — confirmed: cites: list, required iff anchored
+- 0603 anchor out-of-doc default — confirmed: defer-to-backlog via decision
+- 0604 anchor gate extension — confirmed: sanity-gate point 8
+- 0605 anchor no-guess enforcement — confirmed: UNVERIFIED: clause-marker
+- 0701 throttle default policy — REJECTED (no knob; human practice across runs)
+- 0702 throttle launch order — confirmed: natural id order (dormant — no cap ships)
+- 0703 throttle wave semantics — confirmed: waves stay DAG levels (status quo)
+- 0801 comms board provider — PARKED until board exists
+- 0802 comms green-tick return — PARKED until board exists
+- 0803 comms config placement — PARKED until board exists
+- 0804 comms PM-interview transport — PARKED until board exists
 
 ## The goal (distilled intent)
 

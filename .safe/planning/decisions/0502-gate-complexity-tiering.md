@@ -3,11 +3,11 @@ id: 0502-gate-complexity-tiering
 area: gate
 raised_by: plan-gate
 created: 2026-07-02T11:00:00Z
-status: to-confirm
+status: confirmed
 recommended: planner-flags-engineer-escalates
-chosen: null
-confirmed_by: null
-confirmed_at: null
+chosen: planner-flags-engineer-escalates
+confirmed_by: marek
+confirmed_at: 2026-07-02T12:13:14Z
 affects_milestones: [g1, g2, g3]
 artifact: null
 options:

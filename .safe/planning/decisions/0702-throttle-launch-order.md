@@ -3,11 +3,11 @@ id: 0702-throttle-launch-order
 area: throttle
 raised_by: plan-throttle
 created: 2026-07-02T11:00:00Z
-status: to-confirm
+status: confirmed
 recommended: id-order
-chosen: null
-confirmed_by: null
-confirmed_at: null
+chosen: id-order
+confirmed_by: marek
+confirmed_at: 2026-07-02T12:13:14Z
 affects_milestones: [th2]
 artifact: null
 options:

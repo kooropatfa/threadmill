@@ -29,3 +29,9 @@ Gate's enforcement design needs to know what observable event constitutes "appro
 
 ## Recommendation & assumption (planning proceeds under this)
 reaction-or-reply: the ask comment is the anchor; a ✅/👍 reaction or an `approve <id>` reply on it is the tick, normalized into an event handed to gate.
+
+## Status note (batch review 2026-07-02)
+PARKED — user: "na razie pomiń" (skip the board for now). The whole comms transport package
+(decisions 0801–0804, milestones c1–c3) waits until the team board exists (Jonathan, ~Monday).
+Approval delivery falls back to the terminal until then. Resume = re-invoke /threadmill-pp
+(planning resume keys off index.md).

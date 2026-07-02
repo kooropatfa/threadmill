@@ -3,11 +3,11 @@ id: 0604-anchor-gate-extension
 area: anchor
 raised_by: plan-anchor
 created: 2026-07-02T11:00:00Z
-status: to-confirm
+status: confirmed
 recommended: extend-gate
-chosen: null
-confirmed_by: null
-confirmed_at: null
+chosen: extend-gate
+confirmed_by: marek
+confirmed_at: 2026-07-02T12:13:14Z
 affects_milestones: [a2]
 artifact: null
 options:

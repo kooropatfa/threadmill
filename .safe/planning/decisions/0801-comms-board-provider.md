@@ -29,3 +29,9 @@ Jonathan is setting the board up this sprint; the announcement target, pick-up p
 
 ## Recommendation & assumption (planning proceeds under this)
 issue-backed: board items are repo Issues; Threadmill uses only Issues-scope `gh` calls plus `Closes #N` in PR bodies, and we ask the board owner to enable the board's auto-add/auto-close workflows.
+
+## Status note (batch review 2026-07-02)
+PARKED — user: "na razie pomiń" (skip the board for now). The whole comms transport package
+(decisions 0801–0804, milestones c1–c3) waits until the team board exists (Jonathan, ~Monday).
+Approval delivery falls back to the terminal until then. Resume = re-invoke /threadmill-pp
+(planning resume keys off index.md).

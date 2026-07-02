@@ -3,11 +3,11 @@ id: 0603-anchor-out-of-doc-default
 area: anchor
 raised_by: plan-anchor
 created: 2026-07-02T11:00:00Z
-status: to-confirm
+status: confirmed
 recommended: defer-backlog
-chosen: null
-confirmed_by: null
-confirmed_at: null
+chosen: defer-backlog
+confirmed_by: marek
+confirmed_at: 2026-07-02T12:13:14Z
 affects_milestones: [a1, a2]
 artifact: null
 options:

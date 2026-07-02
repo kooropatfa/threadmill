@@ -29,3 +29,9 @@ The meeting mandates PM-interview routing for open product decisions; anchor's d
 
 ## Recommendation & assumption (planning proceeds under this)
 github-issue: batched keyed questions on one labeled issue; replies are polled and folded into the decision files' `chosen`/`confirmed_by`/`confirmed_at`; Slack MCP mirrors a link when available.
+
+## Status note (batch review 2026-07-02)
+PARKED — user: "na razie pomiń" (skip the board for now). The whole comms transport package
+(decisions 0801–0804, milestones c1–c3) waits until the team board exists (Jonathan, ~Monday).
+Approval delivery falls back to the terminal until then. Resume = re-invoke /threadmill-pp
+(planning resume keys off index.md).

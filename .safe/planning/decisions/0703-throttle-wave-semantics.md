@@ -3,11 +3,11 @@ id: 0703-throttle-wave-semantics
 area: throttle
 raised_by: plan-throttle
 created: 2026-07-02T11:00:00Z
-status: to-confirm
+status: confirmed
 recommended: dag-levels
-chosen: null
-confirmed_by: null
-confirmed_at: null
+chosen: dag-levels
+confirmed_by: marek
+confirmed_at: 2026-07-02T12:13:14Z
 affects_milestones: [th1, th2]
 artifact: null
 options:

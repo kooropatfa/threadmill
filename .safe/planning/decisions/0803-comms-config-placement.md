@@ -29,3 +29,9 @@ Three areas are editing field-yml-schema.md concurrently; block placement determ
 
 ## Recommendation & assumption (planning proceeds under this)
 team-block: one new top-level `team:` block, comms-owned, default absent (= exactly today's behavior); project-specific values (board URL, labels, handles) are field.yml VALUES, never hardcoded.
+
+## Status note (batch review 2026-07-02)
+PARKED — user: "na razie pomiń" (skip the board for now). The whole comms transport package
+(decisions 0801–0804, milestones c1–c3) waits until the team board exists (Jonathan, ~Monday).
+Approval delivery falls back to the terminal until then. Resume = re-invoke /threadmill-pp
+(planning resume keys off index.md).

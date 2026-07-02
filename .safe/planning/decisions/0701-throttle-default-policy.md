@@ -3,7 +3,7 @@ id: 0701-throttle-default-policy
 area: throttle
 raised_by: plan-throttle
 created: 2026-07-02T11:00:00Z
-status: to-confirm
+status: rejected
 recommended: ask-once-3
 chosen: null
 confirmed_by: null
@@ -29,3 +29,9 @@ The 2026-07-02 meeting made "less parallel — start with three things, get them
 
 ## Recommendation & assumption (planning proceeds under this)
 ask-once-3: absent → the Threadmill asks once at wave 0 recommending 3 and persists it (the field.yml "delete a field to force a re-ask" / brain.choice pattern); fresh profiles seed `max_parallel: 3`; an explicit `0` opts back into unlimited; an in-flight run.json without `waves.max_parallel` resumes unlimited (true back-compat for live runs).
+
+## Outcome (batch review 2026-07-02)
+REJECTED by marek — premise corrected: "less parallel" means fewer CONCURRENT THREADMILL RUNS
+(a human practice, deliberately not configurable), not a per-run Peasant cap. No knob ships.
+Milestones th1/th2 are cut from the final plan; one sentence lands in launch-modes.md instead
+(via final milestone m4).
