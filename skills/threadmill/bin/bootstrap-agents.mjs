@@ -23,15 +23,22 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 const die = (m) => { console.error("bootstrap-agents: " + m); process.exit(1); };
 const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+const BIN_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 const args = process.argv.slice(2);
 let msDir = null;
 const cliTiers = [];   // --ready-gate additions (union only — never removes a field.yml tier)
 for (let i = 0; i < args.length; i++) {
-  if (args[i] === "--ready-gate") { for (const t of String(args[++i] || "").split(",")) if (t.trim()) cliTiers.push(t.trim()); }
+  if (args[i] === "--ready-gate") {
+    const v = args[++i];
+    if (v === undefined || v.startsWith("--")) die("--ready-gate needs a value: --ready-gate <tier[,tier]>");
+    for (const t of String(v).split(",")) if (t.trim()) cliTiers.push(t.trim());
+  }
   else if (!msDir) msDir = args[i];
   else die("unexpected arg: " + args[i]);
 }
@@ -59,40 +66,51 @@ if (!safeDirName) die("run from a repo with .safe/ (or the _safe worktree)");
 const agentsDir = path.join(safeDirName, "agents");
 fs.mkdirSync(agentsDir, { recursive: true });
 
-// normalize a tier value (scalar "product", inline "[a, b]", or an array) → clean string list
-function tierList(v) {
-  if (Array.isArray(v)) return v.map((t) => String(t).trim().replace(/^["']|["']$/g, "")).filter(Boolean);
-  if (typeof v !== "string") return [];
-  return v.replace(/^\[/, "").replace(/\]$/, "").split(",").map((t) => t.trim().replace(/^["']|["']$/g, "")).filter(Boolean);
+// field.yml is read through the canonical helper field-config.mjs (FIELD_YML env, repo-root
+// resolution, comment/CRLF handling) — a second regex parser here is exactly the drift class that
+// helper exists to end.
+function fieldConfig(cfgArgs) {
+  return spawnSync(process.execPath, [path.join(BIN_DIR, "field-config.mjs"), ...cfgArgs], { encoding: "utf8" });
 }
 
-// workflow.ready_gate from <cwd>/field.yml — flat read in the frontmatter-parser style (inline
-// [a, b] or a "- item" block list; no full YAML parse, no deps). Missing file/knob → [] = gate OFF.
-function readReadyGate(rootAbs) {
-  const fp = path.join(rootAbs, "field.yml");
-  if (!fs.existsSync(fp)) return [];
-  const lines = fs.readFileSync(fp, "utf8").split("\n");
-  let inWorkflow = false;
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    if (!line.trim() || line.trim().startsWith("#")) continue;
-    if (/^\S/.test(line)) { inWorkflow = /^workflow:/.test(line); continue; }   // top-level key
-    if (!inWorkflow) continue;
-    const m = line.match(/^\s+ready_gate:\s*(.*)$/);
-    if (!m) continue;
-    const v = m[1].replace(/\s+#.*$/, "").trim();
-    if (v) return tierList(v);
-    const block = [];                              // empty value → maybe a block list below
-    for (let j = i + 1; j < lines.length; j++) {
-      const item = lines[j].match(/^\s+-\s+(.*)$/);
-      if (!item) break;
-      block.push(item[1].trim());
-    }
-    return tierList(block);
-  }
-  return [];
+// allowed tier names come from the SCHEMA registry row (single source with the Config UI)
+let _allowedTiers = null;
+function allowedTiers() {
+  if (_allowedTiers) return _allowedTiers;
+  const r = fieldConfig(["--schema", "--json"]);
+  if (r.status !== 0) die("field-config --schema failed: " + (r.stderr || "").trim());
+  const row = JSON.parse(r.stdout).find((k) => k.path === "workflow.ready_gate");
+  if (!row || !Array.isArray(row.enum)) die("workflow.ready_gate missing from the SCHEMA registry");
+  return (_allowedTiers = row.enum);
 }
-const gateTiers = [...new Set([...readReadyGate(process.cwd()), ...cliTiers])];
+
+// normalize a tier value (scalar "product", array, or a record's escalated list) → clean, validated
+// list. strict=true dies on an unknown tier (config/CLI input — a typo must fail at seed time, not
+// derive `pending` forever); strict=false drops it with a warning (human-written approvals records
+// must not kill seeding of every other milestone).
+function tierList(v, source, strict) {
+  const raw = Array.isArray(v) ? v : v == null || v === "" ? [] : [v];
+  const tiers = raw.map((t) => String(t).trim().replace(/^["']|["']$/g, "").toLowerCase()).filter(Boolean);
+  const bad = tiers.filter((t) => !allowedTiers().includes(t));
+  if (bad.length && strict) die(`unknown ready-gate tier(s) from ${source}: ${bad.join(", ")} (allowed: ${allowedTiers().join(", ")})`);
+  if (bad.length) console.error(`bootstrap-agents: ignoring unknown tier(s) in ${source}: ${bad.join(", ")}`);
+  return [...new Set(tiers.filter((t) => allowedTiers().includes(t)))];
+}
+
+// workflow.ready_gate via the canonical reader. Absent file/knob or [] / null → gate OFF. Any other
+// non-list shape dies loudly — the gate must never fail OPEN on a malformed knob.
+function readReadyGate() {
+  const r = fieldConfig(["--get", "workflow.ready_gate"]);
+  if (r.status === 3) return [];                       // no field.yml, or knob absent → gate OFF
+  if (r.status !== 0) die("field-config --get workflow.ready_gate failed: " + (r.stderr || "").trim());
+  const out = r.stdout.trim();
+  if (out === "[]" || out === "null") return [];
+  if (out === "") die("workflow.ready_gate is present but empty — use `ready_gate: [engineer]` (inline list) or `[]` to disable; block lists are not supported by field.yml tooling");
+  let v; try { v = JSON.parse(out); } catch { v = out; }   // bare scalars print unquoted
+  if (typeof v === "object" && !Array.isArray(v)) die("workflow.ready_gate must be an inline list like [engineer] — block lists are not supported by field.yml tooling");
+  return tierList(v, "field.yml workflow.ready_gate", true);
+}
+const gateTiers = [...new Set([...readReadyGate(), ...tierList(cliTiers, "--ready-gate", true)])];
 
 // cross-check <SAFE>/approvals/<id>-<slug>.json (shape: field-yml-schema.md → "Approvals record").
 // Status is DERIVED, never stored: ready iff EVERY effective-required tier (stamped required ∪ the
@@ -103,7 +121,7 @@ function approvalGap(required, id, slug, specSha) {
   if (!fs.existsSync(recPath)) return `no approvals record at ${recPath} (required: ${required.join(", ")})`;
   let rec;
   try { rec = JSON.parse(fs.readFileSync(recPath, "utf8")); } catch { return `unreadable approvals record at ${recPath}`; }
-  const effective = [...new Set([...required, ...tierList(rec.escalated || [])])];
+  const effective = [...new Set([...required, ...tierList(rec.escalated || [], `approvals record ${id}-${slug}`, false)])];
   const entries = rec.approvals || {};
   const stale = effective.filter((t) => entries[t] && entries[t].spec_sha !== specSha);
   const missing = effective.filter((t) => !entries[t]);
@@ -162,7 +180,7 @@ for (const doc of docs) {
   // escalation (tiers only ever add — 0502); gate OFF → no approval key (today's behavior).
   const approval = gateTiers.length ? {
     required: [...new Set([...gateTiers, ...tierList(fm.approval)])],
-    spec_path: path.relative(process.cwd(), path.resolve(doc)) || doc,
+    spec_path: path.relative(process.cwd(), path.resolve(doc)),
     spec_sha: crypto.createHash("sha256").update(bytes).digest("hex"),
   } : null;
   const agent = {

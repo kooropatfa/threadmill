@@ -232,6 +232,7 @@ const SCHEMA = [
   { path: "project.base_branch", type: "string", default: "main", group: "project", reader: "agent", help: "Default branch." },
   { path: "project.deploy_branch", type: "string", default: null, group: "project", reader: "agent", help: "Deploy-only branch, if any." },
   { path: "project.branch_naming", type: "string", default: "<type>/<kebab-desc>", group: "project", reader: "agent", help: "Branch naming pattern." },
+  { path: "project.source_of_truth", type: "string", default: null, group: "project", reader: "agent", help: "Optional intake default for a plan's source-of-truth doc (URL/path/link; opaque to tooling); null = unanchored. Seeds the planning index's per-plan binding." },
   { path: "project.stack.language", type: "enum", default: "node", enum: ["node", "ruby", "python", "rust", "go", "other"], group: "project.stack", reader: "agent", help: "Language." },
   { path: "project.stack.package_manager", type: "enum", default: "npm", enum: ["npm", "pnpm", "yarn", "bundler", "uv", "poetry", "pip", "cargo", "go"], group: "project.stack", reader: "agent", help: "Package manager." },
   { path: "project.stack.version_manager", type: "enum", default: null, enum: ["mise", "nvm", "rbenv", "asdf", null], group: "project.stack", reader: "agent", help: "Version manager." },

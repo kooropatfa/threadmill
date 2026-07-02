@@ -345,8 +345,8 @@ function buildSchema() {
       "Optional pre-PR checks to run before a PR is considered done, e.g. [\"/simplify\", \"/code-review\"].",
       "workflow", "agent"),
     k("workflow.ready_gate", "array", [],
-      "Human ready-to-build gate: approval tiers (engineer | product) that must approve each milestone before its Peasant starts; [] = gate off.",
-      "workflow", "bin"),
+      "Human ready-to-build gate: approval tiers that must approve each milestone before its Peasant starts; [] = gate off.",
+      "workflow", "bin", { enum: ["engineer", "product"] }),
     k("workflow.profile_committed", "boolean", true,
       "true = field.yml committed (team); false = gitignored (personal).",
       "workflow", "agent"),
@@ -363,6 +363,9 @@ function buildSchema() {
       "project", "agent"),
     k("project.branch_naming", "string", "<type>/<kebab-desc>",
       "Branch-naming convention inferred from history; ask if unclear.",
+      "project", "agent"),
+    k("project.source_of_truth", "string", null,
+      "Optional intake default for a plan's source-of-truth doc (URL/path/link; opaque to tooling); null = unanchored. Seeds the planning index's per-plan binding.",
       "project", "agent"),
 
     // ── project.stack ──
