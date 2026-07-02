@@ -95,6 +95,16 @@ worktrees and branches intact → full takeover, no per-agent debugging.
 machine sleep changes the brief's first action. The successor is built EXCLUSIVELY from committed
 state — never blind-relaunch, never wipe or recreate an existing worktree.
 
+**Ready-to-build gate applies to revival too.** When the gate is active for the dead Peasant
+(field.yml `workflow.ready_gate` non-empty, or its agent file carries a stamped `approval` block),
+re-check its `<SAFE>/approvals/<id>-<slug>.json` fetch-first BEFORE re-dispatching (Auto) or
+printing its paste-block (Manual): record not `ready` (missing, tier-incomplete, or sha-stale —
+e.g. the spec was edited while the Peasant was down) ⇒ do NOT relaunch; print the approval
+one-liner with the fresh sha and escalate instead (`traktor` skill,
+`references/launch-modes.md` → wave gate; `references/field-yml-schema.md` → Approvals record).
+A revived Peasant re-checks the same gate itself at boot step 8 — this pre-check just avoids
+launching a session that would immediately block.
+
 Per dead Peasant, generate the brief from the Ledger only:
 
 ```

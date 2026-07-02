@@ -52,15 +52,20 @@ member):
 ## Phase overview
 
 ```
-P0  Preflight + boot      → cite traktor Phase 0; identities; index.md exists? → RESUME, not re-plan
-P1  Intake (inline)       → light Q&A for intent/constraints/non-goals; write index.md (committed)
-P2  Decompose into AREAS  → 2-6 disjoint domains; charter + owns-hint each; write areas/<area>/brief.md
-P3  Parallel planners     → one per area (Explore→Plan); drafts milestones + artifacts + decisions
-P3b Agent↔agent threads   → interface questions via --send/--reply, never --block
-P4  Async decisions       → decisions/*.md + artifacts/ + milestone drafts, each --stage'd at once
-P5  Batch review          → AskUserQuestion + preview; click → patch status:confirmed back to file
-P6  Synthesis             → final milestones/<id>-<slug>.md; 7-point sanity gate; bootstrap-parser lint
-P7  Handoff to /traktor   → bootstrap-agents.mjs <SAFE>/planning/milestones, then load traktor (Regime 3)
+P0   Preflight + boot      → cite traktor Phase 0; identities; index.md exists? → RESUME, not re-plan
+P1   Intake (inline)       → light Q&A for intent/constraints/non-goals + the source-of-truth doc
+                             ("none" valid → unanchored); write index.md (committed)
+P1.5 Confer-first (HARD)   → 2nd model bound? ASK-ONCE (enforced) → /threadmill-confer over the WHOLE
+                             approach BEFORE decompose; CONSENSUS → stamp confer_id + review-ready;
+                             LOOPING/ESCALATE → NOT review-ready. Decompose FROM the confer outcome.
+P2   Decompose into AREAS  → 2-6 disjoint domains; charter + owns-hint each; write areas/<area>/brief.md
+P3   Parallel planners     → one per area (Explore→Plan); drafts milestones + artifacts + decisions
+P3b  Agent↔agent threads   → interface questions via --send/--reply, never --block
+P4   Async decisions       → decisions/*.md + artifacts/ + milestone drafts, each --stage'd at once
+P5   Batch review          → AskUserQuestion + preview; click → patch status:confirmed back to file
+P6   Synthesis + finisher  → final milestones/<id>-<slug>.md; For-planners sanity gate; bootstrap-parser
+                             lint; REQUIRED finisher: /simplify → /code-review before handoff
+P7   Handoff to /traktor   → bootstrap-agents.mjs <SAFE>/planning/milestones, then load traktor (Regime 3)
 ```
 
 ## The runbook
@@ -88,6 +93,74 @@ upfront confirmation; everything after is autonomous. Write the distilled intent
 analog of the Traktor's wave-0 handoff. `index.md` is STATUS-first (schema in
 `references/planning-ledger.md`).
 
+**Source-of-truth anchor (one intake question, decision 0601).** Ask which document this plan
+binds to — the sprint doc / RFC / spec the milestones must trace back to. Offer the default from
+field.yml `project.source_of_truth` when that key exists (field docs:
+`skills/threadmill/references/field-yml-schema.md`); **"none" is a valid answer** (and the
+effective answer when the field.yml key is absent and the user names nothing) → the plan is
+**unanchored** and everything behaves exactly as today. Stamp the answer onto `index.md`'s
+frontmatter scalar **`source_of_truth`**, beside `confer_id` and with the same graceful-empty
+semantics (`""` = unanchored, first-class, never a crash; one scalar, the latest binding only, no
+history — the `confer_id` precedent). The value is **opaque to tooling** — a URL, a repo file
+path, or a Notion link; it is never fetched or parsed. A non-empty value switches on the
+anchoring discipline downstream: `cites:` on milestone drafts, the out-of-doc defer-to-backlog
+rule, and the `UNVERIFIED:` no-guess clause (P3/P4; field schema in
+`references/planning-ledger.md`).
+
+### P1.5 — Confer-first over the whole approach (HARD gate, before decompose)
+
+The approach is now formed (the distilled intent in `index.md`) but **not yet decomposed**. Before
+splitting into areas, run **one** cross-model confer over the **entire approach** — a single
+whole-approach confer, not one per area. This is a **hard phase**, not an optional aside: when a
+second model is bound, the phase cannot skip it, and the decomposition (P2) is built **from the
+confer's outcome**. This is the exact step a prior run skipped and lost cross-model review — so the
+gate is enforced.
+
+**The bound-second-model check + ASK-ONCE (ENFORCED / HARD).** A "second model" is a foreign AI
+CLI available to confer with (probe with `node ~/.claude/skills/traktor/bin/confer.mjs --list-models
+--cli <codex|agy> --json` — a non-empty list means one is bound). If none is bound, this phase is a
+no-op: proceed to P2 and stamp `confer_id: ""` (the plan is made solo; empty is a first-class state,
+never a crash — `references/planning-ledger.md`). If a second model **is** bound:
+
+- **ASK THE USER ONCE before firing it — this ask is mandatory and non-skippable.** Mirror the
+  Threadmill SKILL's ask-once gate for inviting a cross-model review (`skills/threadmill/SKILL.md`,
+  "Invite other models to review (ask on implement)", ~line 180: *"the agent asks rather than
+  silently firing a foreign CLI, and never invites a model without consent"*). **Never silently
+  spawn a foreign CLI.** Present the real choices (`confer.mjs --list-models`) and ask model +
+  reasoning. The gate is **hard** (decision **0303 enforced**): the phase runs the ask every time a
+  model is bound — it is not soft/skippable and no `field.yml` knob bypasses it. Declining the
+  *invite* is a valid answer (proceed solo, stamp `confer_id: ""`); silently skipping the *ask* is
+  not — that is the failure this gate exists to prevent.
+- **On the user's OK:** open `/threadmill-confer` over the **whole approach** (decision **0302
+  whole-approach-once**) — subject = the distilled intent / approach in `index.md`, `--with
+  <chosen-cli> --model <chosen> --reasoning <chosen>`. **Cite the confer contract; do not restate
+  it** — `/threadmill-confer` owns the turn-disciplined discussion, the consensus/looping/escalate
+  outcomes, and the render-record (its `confer_id` + `plan` fields). This confer runs BEFORE
+  decompose (decision **0301 before-decompose-p1.5**).
+
+**Decompose FROM the confer's outcome.** The consensus (or the escalation notes) is an input to P2:
+the agreed approach shapes the area split, the constraints it surfaced become locked constraints,
+and any rejected direction is dropped before it becomes an area. P2 does not re-litigate what the
+confer settled.
+
+**Outcome → stamp (CONSENSUS) or hold (LOOPING/ESCALATE).** Read the confer's terminal status:
+
+- **CONSENSUS** → stamp the confer's **gid** onto `index.md`'s frontmatter scalar `confer_id`
+  (`mintGroupId(subject)` shape `<slug>-<6hex>`; f1 mints it, f2 documents the field). This is the
+  **exact field name** `confer_id` from `references/planning-ledger.md` — a single scalar, the
+  latest/gating confer (decision **0202 single-latest**), the id alone (no path — decision **0201
+  id-only**). Stamping a real `confer_id` marks the plan **review-ready** (the consensus IS the
+  review-ready gate; the panel — f4 — computes the badge from this stamped field, so `pp` stamps
+  `confer_id` only, never a `review_ready` boolean). The stamp is a normal orchestrator write to
+  `index.md` via `ledger-write.mjs --stage`.
+- **LOOPING / ESCALATE (no consensus)** → **do NOT stamp a consensus that didn't happen.** Leave
+  `confer_id: ""` (or unchanged) so the plan stays **not review-ready**, and surface the escalation
+  to the user per the confer contract. The plan can still be decomposed and worked, but it does not
+  claim a cross-model sign-off it never got.
+
+This gate is HARD in the phase flow: with a bound model, P2 does not begin until the ASK-ONCE has
+run and (on OK) the confer has reached a terminal outcome whose result is recorded on `index.md`.
+
 ### P2 — Decompose into research AREAS (not milestones)
 
 Split the goal into **research areas** — coarse, disjoint domains of the repo/problem (2-6
@@ -112,9 +185,12 @@ intent + locked constraints from `index.md`; the **output contract** (milestone 
 `areas/<area>/milestones/`, any sketch under `areas/<area>/artifacts/`, one decision-queue entry
 per product decision it hits); the **milestone shape** = the `traktor` "For planners" contract *by
 reference* (id, slug, ≤80-word scope, disjoint owns, depends_on DAG, testable done_when, ≥3
-out_of_scope, optional expected_coordination) + the "Planners must NOT" rules; the
-**async-decision rule** (P4); the **coordination rule** (P3b); the **durability rule** (the exact
-`--stage` pattern). The brief **restricts the planner to** `--stage` / `--send` / `--reply` /
+out_of_scope, optional expected_coordination) + the "Planners must NOT" rules; the **anchoring
+rules** when the plan is anchored (`index.md` `source_of_truth` non-empty) — `cites:` on every
+draft, the out-of-doc defer-to-backlog rule, the `UNVERIFIED:` no-guess clause, and the
+`approval:` flag, all *by reference* to the same "For planners" contract; the **async-decision
+rule** (P4); the **coordination rule** (P3b); the **durability rule** (the exact `--stage`
+pattern). The brief **restricts the planner to** `--stage` / `--send` / `--reply` /
 `--inbox` — never `--beacon` / `--run` / `--claim` / `--block`.
 
 #### Area-planner brief template (paste into each dispatch)
@@ -127,6 +203,8 @@ AREA CHARTER: <one line>
 PRIMARY OWNS PREFIX: <glob, e.g. app/auth/**>  — explore here first; flag any glob OUTSIDE this
   prefix as a cross-area thread (do not silently claim it).
 DISTILLED INTENT + CONSTRAINTS: <pasted from index.md>
+SOURCE OF TRUTH: <index.md frontmatter `source_of_truth` verbatim; "" = unanchored → skip the
+  ANCHORED-ONLY rules below (today's behavior)>
 
 YOUR JOB:
 1. Explore your slice of the repo. Understand what exists; reuse before inventing.
@@ -134,15 +212,25 @@ YOUR JOB:
    redefine it): id, slug, ≤80-word scope under a `## Scope` heading (the real scope on the FIRST
    non-empty line under it — the bootstrap parser reads that line), owns globs disjoint WITHIN your
    area, depends_on (DAG), one-sentence testable done_when, ≥3 out_of_scope bullets, optional
-   expected_coordination. Write each to:
+   expected_coordination. Anchored plans: every draft also carries `cites:` (the "For planners"
+   field — the source-doc sections / decision ids it implements), and a draft needing the product
+   green-tick flags `approval: product` (the "For planners" `approval:` key, decision 0502 — you
+   only ever flag/add a tier; the engineer approver escalates, never you). Write each to:
      <SAFE>/planning/areas/<area>/milestones/<id>-<slug>.md
-3. For EVERY product decision (a choice that changes behavior / picks between incompatible
+3. ANCHORED-ONLY discipline — three "For planners" rules, BY REFERENCE (one-liners here; the
+   threadmill SKILL.md "For planners" contract is the definition — do NOT restate it):
+   - `cites:` — every milestone draft traces to the source doc (or a confirmed decision id).
+   - Out-of-doc → defer-to-backlog (decision 0603): work not traceable to the source doc is NEVER
+     a silent milestone — ONE decision file, recommended: defer, keep planning WITHOUT it (P4).
+   - No guessing (decision 0605): a claim about the source doc is verified-and-cited, or written
+     `UNVERIFIED:` and queued as a decision — cite or mark, never recall.
+4. For EVERY product decision (a choice that changes behavior / picks between incompatible
    approaches / needs the human): do NOT block, do NOT ping. Write ONE decision file (schema:
    references/planning-ledger.md), pick a `recommended` option, set status: to-confirm, and KEEP
    PLANNING under that recommendation. The user reviews in batch later.
-4. Sketches/mockups/diagrams a decision needs for review go to:
+5. Sketches/mockups/diagrams a decision needs for review go to:
      <SAFE>/planning/areas/<area>/artifacts/<slug>.md  (referenced by the decision's `artifact:`)
-5. Interface questions to a peer area → a git thread (P3b), NEVER --block.
+6. Interface questions to a peer area → a git thread (P3b), NEVER --block.
 
 DURABILITY (do this for EVERY file the moment it exists — write it locally, then):
   SAFE=$(test -d .safe && echo .safe || (test -d .ledger && echo .ledger || echo .safe))
@@ -191,6 +279,15 @@ AGENT_ID=plan-auth node ~/.claude/skills/traktor/bin/ledger-write.mjs \
 Artifacts → `areas/<area>/artifacts/`; milestone drafts → `areas/<area>/milestones/<id>-<slug>.md`
 in the bootstrap-readable shape. Decision-file schema + the full layout: `references/planning-ledger.md`.
 
+**Out-of-doc findings on an anchored plan (decision 0603 — defer-to-backlog).** Work NOT
+traceable to the `source_of_truth` doc is **never a silent milestone**: ONE decision file with
+`recommended: defer`, and planning proceeds **without** it (the queue is the only add-path); on
+confirm-defer it becomes a `<SAFE>/backlog/` ticket (full pattern + ticket shape:
+`references/planning-ledger.md` → Anchoring). Claims about the source doc follow the no-guess
+rule (`UNVERIFIED:`, decision 0605) — the enforcement wording lives in the threadmill
+"For planners" contract; cite it, do not restate it. Unanchored plans (`source_of_truth: ""`)
+skip this paragraph entirely — today's behavior.
+
 ### P5 — Batch review with the user
 
 When planners have drained their queues (or on user demand), the orchestrator scans
@@ -211,13 +308,26 @@ The orchestrator (inline for ≤4 areas; a dedicated `Plan` agent beyond) merges
 `areas/*/milestones/*.md` drafts into the final set: make `owns` globs **disjoint across the whole
 set** (planners only guaranteed within-area disjointness), build the global `depends_on` DAG from
 the cross-area threads + decisions, fold confirmed decisions into milestone scopes, drop
-milestones a decision invalidated. Run the **7-point sanity gate** from the `traktor` "For
-planners" section — **cite it, do not restate it.** Then **lint against the real
+milestones a decision invalidated, and carry each draft's `cites:` through to its final milestone
+(required iff the plan is anchored — `source_of_truth` non-empty). Run the **sanity gate** from
+the `traktor` "For planners" section — **cite it, do not restate it** (on an anchored plan its
+citation-coverage point spot-checks `cites:` against the `source_of_truth` doc, decision 0605's
+enforcement hook). Then **lint against the real
 `bootstrap-agents.mjs` parser**: flat YAML frontmatter only (scalars, `- ` lists, inline `[...]`);
 scope = the first non-empty line under `## Scope`. Write the final, gate-passing documents to
 `<SAFE>/planning/milestones/<id>-<slug>.md`. **This directory holds ONLY the final milestones** —
 `bootstrap-agents.mjs` parses the whole directory, so the area drafts under
 `areas/*/milestones/` must stay out of it.
+
+**Required finisher — `/simplify` → `/code-review` (pre-handoff, decision 0304).** Before the plan
+leaves this skill, run the finisher over the synthesized planning output as a **required** step of
+P6, not a suggestion: first **`/simplify`** (tighten the milestone set / planning files for reuse,
+clarity, and altitude — remove redundancy, collapse near-duplicate milestones, keep the scope lines
+lean), then **`/code-review`** (a correctness pass over the final `milestones/` — dangling
+`depends_on`, overlapping `owns` globs, un-testable `done_when`, missing `out_of_scope`). Both run
+**before** the P7 handoff; the plan does not proceed to `bootstrap-agents.mjs` until the finisher
+has run and its findings are folded in (or explicitly dismissed). This is the finisher gate: a hard
+pre-handoff checkpoint, in the same spirit as the For-planners sanity gate above.
 
 ### P7 — Handoff to /traktor
 
