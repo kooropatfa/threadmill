@@ -131,6 +131,9 @@ STATUS-first, like the run handoff, so a successor continues cold. The file carr
 ---
 confer_id: auth-session-store-3f9a2c    # gid of the latest/gating confer that reviewed this plan;
                                         #   "" (empty) when the plan was made solo (no confer). See below.
+source_of_truth: "docs/specs/q3-auth-rfc.md"   # the doc this plan binds to (URL / file path / Notion
+                                        #   link — opaque, never fetched); "" (empty) = unanchored,
+                                        #   today's behavior. See below.
 ---
 # Planning — <goal title>
 
@@ -169,6 +172,29 @@ confer_id: auth-session-store-3f9a2c    # gid of the latest/gating confer that r
   alone** — no path, no filename (decision **0201 id-only**). The same value appears verbatim as
   `confer_id:` in the confer render-record frontmatter (see the join below), which is what makes
   the two sides resolvable.
+
+### `source_of_truth` — the plan → source-doc anchor (frontmatter scalar)
+
+Sits beside `confer_id` and follows the exact same scalar + graceful-empty pattern:
+
+- **`source_of_truth`** is a **scalar** (a single string) naming the document this plan binds to —
+  the sprint doc / RFC / spec the milestones must trace back to. The value is **opaque to
+  tooling**: a URL, a repo file path, or a Notion link — never fetched, never parsed; humans (and
+  the sanity gate's citation spot-check) read it.
+- **Stamped at P1 intake** by the orchestrator (sole writer of `index.md`): the intake asks for
+  the doc, offering the optional field.yml `project.source_of_truth` key as the default
+  (`skills/threadmill/references/field-yml-schema.md`). field.yml is only the long-lived intake
+  *default*; **this field is the binding** (decision **0601 plan-index**).
+- **Empty = unanchored, first-class.** "none" at intake — or no field.yml key and nothing named —
+  ⇒ `source_of_truth: ""`, which is **exactly today's behavior**: no anchoring rule switches on,
+  nothing downstream changes. Same graceful-empty semantics as `confer_id`: never a crash, no
+  badge, treated identically to the field being absent (pre-anchoring plans stay valid unchanged).
+- **One scalar, latest binding only** — no history/list of source docs; a re-anchor overwrites the
+  value (the `confer_id` single-latest precedent).
+- **Non-empty switches on the anchoring discipline** (defined in the threadmill SKILL.md
+  "For planners" contract — cited, not restated here): `cites:` becomes required on milestone
+  drafts, the out-of-doc defer-to-backlog rule and the `UNVERIFIED:` no-guess clause apply, and
+  the sanity gate spot-checks citation coverage. See "Anchoring" below.
 
 ## The plan ⇄ confer join (bidirectional read-both)
 
@@ -273,6 +299,40 @@ Expected resolution:
 
 Passing both scenarios proves the join is (A) bidirectional and symmetric on the shared gid and (B)
 graceful under a dangling or empty link in either direction.
+
+## Anchoring — `cites:` on milestones + the out-of-doc rule
+
+These rules apply **iff the plan is anchored** (`index.md` frontmatter `source_of_truth`
+non-empty, above). An unanchored plan (`""` or the field absent) skips this whole section —
+today's behavior, unchanged. The rules themselves are **defined in the threadmill SKILL.md
+"For planners" contract** (`skills/threadmill/SKILL.md`); this section documents only how they
+land in the planning tier's files.
+
+### `cites:` — milestone provenance (draft and final frontmatter)
+
+- **Shape (decision 0602 cites-list):** a frontmatter **list** of free-form strings, each naming
+  a section/anchor of the bound doc (`"§3.2 — session lifecycle"`) or a decision id
+  (`"decision:0603-anchor-out-of-doc-default"`). A milestone may cite several sections.
+- **Required iff anchored:** mandatory on every milestone draft under `areas/<area>/milestones/`
+  when `source_of_truth` is non-empty; synthesis (P6) carries it through to the final
+  `milestones/<id>-<slug>.md`. Unanchored plans omit it — every existing plan stays valid.
+- **Parser-safe today:** `bootstrap-agents.mjs` parses flat frontmatter lists (`- ` items or
+  inline `[...]`) and ignores unknown keys — `cites:` needs no tooling change.
+
+### Out-of-doc work — the defer-to-backlog decision pattern (decision 0603)
+
+Work a planner finds that is NOT traceable to the `source_of_truth` doc is **never a silent
+milestone**; the decision queue is the only add-path:
+
+- ONE decision file (schema above), `recommended: defer`, `status: to-confirm` — and planning
+  proceeds **without** the out-of-doc work.
+- On confirm-defer, the finding becomes a `<SAFE>/backlog/` ticket in the existing
+  self-remediation shape (`skills/threadmill/references/remediation.md`) — never lost, never
+  silently built.
+- Claims about the source doc follow the no-guess rule (decision **0605 clause-marker**):
+  verified-and-cited via `cites:`, or written `UNVERIFIED:` and queued as a decision. The
+  enforcement wording and the sanity gate's citation spot-check live in the "For planners"
+  contract — cite it, do not restate it.
 
 ## Resume
 
