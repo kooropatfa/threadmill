@@ -135,8 +135,10 @@ the user; never guess which one is live.
 
 ## Ready-to-build gate — `approvals/` (opt-in human approval before code)
 
-Active **only when `field.yml workflow.ready_gate` is non-empty**; gate `[]`/absent ⇒ every rule in
-this section is inert and the protocol reads exactly as today (DAG-only starts). Record shape,
+Active for a member when **`field.yml workflow.ready_gate` is non-empty OR its agent file carries
+a stamped `approval` block** (a `--ready-gate` bootstrap stamps it even while the knob stays `[]`
+— `field-yml-schema.md` → Approvals record); neither ⇒ every rule in this section is inert and the
+protocol reads exactly as today (DAG-only starts). Record shape,
 filename, `spec_sha` semantics, the `escalated` union, and the derived `ready|stale|pending` status
 are frozen in `field-yml-schema.md` → Approvals record — this section never restates them, it wires
 them into the protocol.
@@ -156,9 +158,9 @@ AGENT_ID=user node ~/.claude/skills/traktor/bin/safe-write.mjs \
 **Agents never self-approve and never de-escalate:** the AI may add a tier to `escalated` on
 explicit human instruction, but never removes one and never writes an approval entry itself.
 
-**One rule at every check.** Effective required tiers at ANY check = the stamped
-`approval.required` ∪ the record's `escalated` list — the SAME set at bootstrap, boot, fold and
-wave gate (`field-yml-schema.md` → Approvals record). The check runs at:
+**One rule at every check.** Every check evaluates the **effective-required set** as defined in
+`field-yml-schema.md` → Approvals record — the SAME set at bootstrap, boot, fold and wave gate.
+The check runs at:
 
 - **Bootstrap** — `bootstrap-agents.mjs` stamps `approval` into the seeded agent files and prints
   one `UNAPPROVED <id>` line per milestone whose record is missing, tier-incomplete, or sha-stale
@@ -176,7 +178,7 @@ being told.
 
 **Fail-closed.** When `workflow.ready_gate` is non-empty, an agent file lacking `approval` metadata
 counts as UNMET approval — stale paste-blocks, hand-written agent files, and pre-gate seeds cannot
-slip past the gate. Gate `[]`/absent ⇒ today's behavior exactly.
+slip past the gate.
 
 ---
 
@@ -257,11 +259,12 @@ Every step is cheap and idempotent. Before any feature work or any response to t
    the laggard, and **re-check the gate on your beat cadence** — don't block-and-forget. Each
    re-check reports the live gate ("m1 done ✅, m2 still working ⏳ — waiting"); never report a
    dependency's status without a fresh fetch in the same turn.
-   **Ready-to-build re-check (only when `workflow.ready_gate` is non-empty; fetch-first, per
-   step 4):** read the stamped `approval` block in your own `agents/<id>.json` — **no block =
-   UNMET, fail-closed** — then read your milestone doc at `approval.spec_path` (including its
-   `cites:`) **before first code**, recompute its sha256, and require every effective-required
-   tier (stamped `approval.required` ∪ record `escalated`) to hold a matching-sha entry in
+   **Ready-to-build re-check (when `workflow.ready_gate` is non-empty OR your agent file carries
+   an `approval` block; fetch-first, per step 4):** read the stamped `approval` block in your own
+   `agents/<id>.json` — **knob non-empty + no block = UNMET, fail-closed** — then read your
+   milestone doc at `approval.spec_path` (including its `cites:`) **before first code**, recompute
+   its sha256, and require every effective-required tier (`field-yml-schema.md` → Approvals
+   record) to hold a matching-sha entry in
    `<SAFE>/approvals/<id>-<slug>.json`. Unmet or stale → set `status: waiting_for_human` +
    `blocked_on: {type: "human", ref: "approval:<id>"}` (+ `blocked_since`, same commit) and
    re-check on your beat cadence like the `depends_on` gate. The same re-check re-runs at every

@@ -266,7 +266,7 @@ Field meanings (the ones that matter for coordination):
 - **`status`** — `idle | working | waiting_for_agent | waiting_for_human | broadcasting_help | blocked_on_lock | done`.
 - **`owns`** — glob patterns; other agents read this to figure out who to ask, and the Threadmill reads it for `owns`-collision checks in self-remediation. Be generous but honest.
 - **`depends_on`** — agent ids whose `done` is required before this one starts; used to compute waves.
-- **`blocked_on`** — `null` or `{ "type": "agent"|"lock"|"human", "ref": "<thread-id>|<lock-name>|<escalation-id>" }`.
+- **`blocked_on`** — `null` or `{ "type": "agent"|"lock"|"human", "ref": "<thread-id>|<lock-name>|<escalation-id>" }`. A ready-to-build-gate block uses `{ "type": "human", "ref": "approval:<id>" }` — resolved by the approvals record flipping `ready`, no `human-escalations/` entry needed.
 - **`blocked_since`** — UTC ISO of the moment `blocked_on` was set. Written in the **same** `ledger-write.mjs` commit as `blocked_on`, cleared to `null` together with it. This is the deterministic key for deadlock victim selection (`ledger-protocol.md` → Deadlock) — never an observation-time clock.
 - **`last_heartbeat`** — stamped into the JSON on every git fold (material transitions + the
   `safety_fold` cadence), so on the default branch it is at most ~`safety_fold` stale. The
@@ -362,8 +362,11 @@ deleted by the end-of-run ritual.
 
 ## Approvals record — `<SAFE>/approvals/<id>-<slug>.json` (the ready-to-build gate)
 
-One record per milestone; exists only when the run uses the human ready-to-build gate
-(`workflow.ready_gate` non-empty). Path: `<SAFE>/approvals/<id>-<slug>.json`, where `<SAFE>` is
+One record per milestone; exists only when the run uses the human ready-to-build gate. **The gate
+is active for a member when `workflow.ready_gate` is non-empty OR the member's agent file carries
+a stamped `approval` block** (a `--ready-gate <tier>` bootstrap stamps it even while the knob
+stays `[]` — the stamp, not the knob alone, is what runtime checks key on; a CLI-requested gate
+must never silently not fire). Path: `<SAFE>/approvals/<id>-<slug>.json`, where `<SAFE>` is
 resolved via the read-both safe-dir resolver (`.safe` → `.ledger` → `.agents-hub`) — contract text
 never hardcodes `.safe/`. An approval entry is written only on an explicit human approval — the
 human runs the printed one-liner, or the Threadmill relays an approval the human explicitly gave
@@ -407,7 +410,8 @@ human runs the printed one-liner, or the Threadmill relays an approval the human
   tier has an entry whose `spec_sha` equals the current spec's sha256; `stale` iff any
   effective-required tier's entry mismatches the current sha; else `pending`.
 - **Fail-closed:** when `workflow.ready_gate` is non-empty, an agent file lacking `approval`
-  metadata counts as UNMET approval.
+  metadata counts as UNMET approval; and a stamped `approval` block is enforced even when the
+  knob is empty (see the active-gate rule above).
 
 ---
 

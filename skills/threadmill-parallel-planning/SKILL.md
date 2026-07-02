@@ -278,14 +278,12 @@ AGENT_ID=plan-auth node ~/.claude/skills/traktor/bin/ledger-write.mjs \
 Artifacts → `areas/<area>/artifacts/`; milestone drafts → `areas/<area>/milestones/<id>-<slug>.md`
 in the bootstrap-readable shape. Decision-file schema + the full layout: `references/planning-ledger.md`.
 
-**Out-of-doc findings on an anchored plan (decision 0603 — defer-to-backlog).** When a planner
-finds valuable work NOT traceable to the `source_of_truth` doc, that work is **never a silent
-milestone**: it goes through this decision queue — ONE decision file with `recommended: defer`,
-and planning proceeds **without** it (the queue is the only add-path). On confirm-defer the
-finding becomes a `<SAFE>/backlog/` ticket in the existing self-remediation shape
-(`skills/threadmill/references/remediation.md`) — never lost, never silently built. Claims about
-the source doc follow the no-guess rule (decision 0605): verified-and-cited via `cites:`, or
-written `UNVERIFIED:` and queued as a decision — the enforcement wording lives in the threadmill
+**Out-of-doc findings on an anchored plan (decision 0603 — defer-to-backlog).** Work NOT
+traceable to the `source_of_truth` doc is **never a silent milestone**: ONE decision file with
+`recommended: defer`, and planning proceeds **without** it (the queue is the only add-path); on
+confirm-defer it becomes a `<SAFE>/backlog/` ticket (full pattern + ticket shape:
+`references/planning-ledger.md` → Anchoring). Claims about the source doc follow the no-guess
+rule (`UNVERIFIED:`, decision 0605) — the enforcement wording lives in the threadmill
 "For planners" contract; cite it, do not restate it. Unanchored plans (`source_of_truth: ""`)
 skip this paragraph entirely — today's behavior.
 

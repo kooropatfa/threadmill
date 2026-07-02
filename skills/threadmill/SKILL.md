@@ -105,11 +105,13 @@ Phase 5:   PR + CI monitoring        → after local green: (per policy) push, o
 Phase 6:   Promote gate              → only on explicit user approval, with checks
 ```
 
-**Ready-to-build gate (opt-in, multi-agent):** when `field.yml workflow.ready_gate` is non-empty,
-a milestone additionally needs its human approvals — its `<SAFE>/approvals/<id>-<slug>.json`
-record derives `ready` — before its Peasant enters Phase 4; checked at bootstrap, at wave launch,
-and at the Peasant's own start gate alongside `depends_on`, and it fails closed (missing approval
-metadata = unmet). Default `[]` = no gate = exactly the table above
+**Ready-to-build gate (opt-in, multi-agent):** when the gate is active (`field.yml
+workflow.ready_gate` non-empty, or an agent file carries a stamped `approval` block), a milestone
+additionally needs its human approvals — its `<SAFE>/approvals/<id>-<slug>.json` record derives
+`ready` — before its Peasant enters Phase 4. Bootstrap only **warns** (`UNAPPROVED` lines — it
+stamps, never blocks); **enforcement blocks at wave launch, at the Peasant's own start gate
+alongside `depends_on`, and at every material transition**, failing closed (knob non-empty +
+missing `approval` metadata = unmet). Default `[]` = no gate = exactly the table above
 (`references/field-yml-schema.md` → Approvals record).
 
 ### Phase 0 — Keep the machine awake (CRITICAL, first, universal)
@@ -221,7 +223,7 @@ When the user hands the Threadmill a request, classify it **yourself** (autonomy
 
 1. **Small, one cohesive chunk** (a contained bug, a single endpoint): **do it yourself, inline** — no peasants, no multi-agent coordination overhead (threads, locks, monitoring tree) — but **still write a single-member safe: your own `agents/<id>.json` agent file + the run handoff** (via `bin/ledger-write.mjs`). *Why:* the safe is the durable, git-backed record of what was done and why; skipping it for "small" work loses that history — per user directive, always keep at least a single-member safe. A few genuinely independent pieces inside it → you MAY spawn in-session sub-peasants, but stay one session.
 2. **Large, UNSTRUCTURED** (a big goal with no decomposition): **STOP — do not blind-plan-then-split.** Tell the user this needs a planning session; offer to print the plan contract (see "For planners") so a separate session produces exactly the shape the safe consumes.
-3. **Large, WITH structure** (a plan already in milestone shape — `id` / `owns` (disjoint globs) / `depends_on` (DAG) / `done_when` / `out_of_scope`): **this is what the safe is for.** Verify disjointness + DAG, create/refresh the safe, launch peasants by wave (`references/launch-modes.md`). When `field.yml workflow.ready_gate` is non-empty, the human ready-to-build gate applies on top of the DAG: no Peasant launches until its milestone's approvals record (`<SAFE>/approvals/<id>-<slug>.json`) derives `ready` — fail-closed, a missing record or missing `approval` metadata counts as unmet (`references/field-yml-schema.md` → Approvals record).
+3. **Large, WITH structure** (a plan already in milestone shape — `id` / `owns` (disjoint globs) / `depends_on` (DAG) / `done_when` / `out_of_scope`): **this is what the safe is for.** Verify disjointness + DAG, create/refresh the safe, launch peasants by wave (`references/launch-modes.md`). When the ready-to-build gate is active, it applies on top of the DAG — launch approved members only (the gate note in the Phase overview above; runbook: `references/launch-modes.md` → wave gate).
 
 The optimal Threadmill input is a Regime-3 plan. Regimes 1 and 2 are the off-ramps for "too small to coordinate" and "not yet ready to coordinate."
 
@@ -307,7 +309,7 @@ A roadmap is "safe-ready" when each milestone can be picked up by a single agent
 
 **Planners must NOT:** decompose milestones into per-day/per-PR tasks (that's the executing agent's job); write code in the milestone document; reference other milestones' implementation details (say "needs event subscription from m2 — open a thread for the shape", not "use `events.ts` from m2"); sequence within a milestone; pre-name files (`owns: app/api/ai/**` is fine; "create `app/api/ai/chat/route.ts`" is over-specified); **plan out-of-doc work into a milestone** — in an anchored plan, work not traceable to the source-of-truth document is NEVER silently planned or built: raise it as ONE decision-queue entry (default disposition: defer to the backlog) and plan on without it (decision 0603).
 
-**The `UNVERIFIED:` no-guess clause (anchored plans):** every claim about the source-of-truth document carries a citation to it; a claim the planner cannot verify against the doc is written with the literal marker `UNVERIFIED:` and queued as a decision — never asserted from recollection (decision 0605). Enforcement hook: the sanity gate's point 8 spot-check — grep for `UNVERIFIED:`, spot-check `cites:` against the doc.
+**The `UNVERIFIED:` no-guess clause (anchored plans):** every claim about the source-of-truth document carries a citation to it; a claim the planner cannot verify against the doc is written with the literal marker `UNVERIFIED:` and queued as a decision — never asserted from recollection (decision 0605). Enforcement hook: the sanity gate's point 8 spot-check.
 
 **Sanity gate before declaring safe-ready** (points 1–7 always; point 8 only when the plan is anchored):
 
@@ -318,7 +320,7 @@ A roadmap is "safe-ready" when each milestone can be picked up by a single agent
 5. every `done_when:` is externally testable;
 6. every `out_of_scope:` has ≥3 bullets;
 7. for each `m_a depends_on m_b`, `m_a`'s `expected_coordination` mentions `m_b`;
-8. **citation coverage (anchored plans only, decision 0604):** when `source_of_truth` is non-empty, every milestone's `cites:` is non-empty and each cite names a section of the bound doc or a confirmed decision id; any scope sentence not covered by a cite → decision queue/backlog before declaring safe-ready.
+8. **citation coverage + no-guess spot-check (anchored plans only, decisions 0604/0605):** when `source_of_truth` is non-empty, every milestone's `cites:` is non-empty and each cite names a section of the bound doc or a confirmed decision id; any scope sentence not covered by a cite → decision queue/backlog before declaring safe-ready; and `rg "UNVERIFIED:"` over the milestone docs returns no unresolved marker — every hit is queued as a decision first.
 
 Pass → drop the milestone documents where the safe bootstrap reads them (`references/ledger-protocol.md` → `bin/bootstrap-agents.mjs`).
 

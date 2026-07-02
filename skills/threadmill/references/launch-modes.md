@@ -58,15 +58,15 @@ Drive waves off the `depends_on` DAG:
    agents' `depends_on` DAG stays the truth; `waves` is a cache of it.
 3. Continue until all done.
 
-When `field.yml workflow.ready_gate` is non-empty, the **human ready-to-build gate** rides on top
-of the DAG at every wave boundary (gate `[]`/absent ⇒ this whole block is inert and the runbook
-above reads exactly as today):
+When the ready-to-build gate is active — `field.yml workflow.ready_gate` non-empty, OR any
+member's agent file carries a stamped `approval` block from a `--ready-gate` bootstrap
+(`field-yml-schema.md` → Approvals record) — the **human gate** rides on top of the DAG at every
+wave boundary (neither ⇒ this whole block is inert and the runbook above reads exactly as today):
 
 - **Approved members only.** A wave member is launched (Auto) or gets its paste-block printed
   (Manual) only when — **fetch-first**, on the freshly-fetched default branch — its
   `<SAFE>/approvals/<id>-<slug>.json` record derives `ready` for every effective-required tier
-  (stamped `approval.required` ∪ record `escalated` — the SAME set at bootstrap, boot, fold and
-  wave gate; `field-yml-schema.md` → Approvals record). **Fail-closed:** an agent file lacking
+  (`field-yml-schema.md` → Approvals record — the SAME set at every check). **Fail-closed:** an agent file lacking
   `approval` metadata is UNMET approval — never launch it. Unapproved members are held back while
   the rest of the wave proceeds; one that slips through anyway stops itself at boot step 8 with
   `waiting_for_human` + `blocked_on: {type: "human", ref: "approval:<id>"}`
