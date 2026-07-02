@@ -1,0 +1,15 @@
+# plan-gate — cross-area notes + summary (P3 output)
+
+## Cross-area
+- **comms (expected_coordination):** gate defines the approval record, the required-tier semantics, and the file-level ask (Threadmill prints the milestone digest — id/scope/done_when/out_of_scope/spec_sha — plus the ready-made grant one-liner); comms owns delivering that ask and capturing the green tick (Slack message, board tick, PM-interview routing). Field names frozen in g1: `milestone`, `required`, `approvals[].tier/by/at/via/spec_sha`, `status`.
+- **throttle (shared file):** g3 and throttle both edit the `launch-modes.md` wave runbook. Proposal: launch eligibility composes as three independent conditions — `depends_on` all done (existing) AND approval `ready` (gate, its own bullet) AND a free parallelism slot (throttle). Synthesis should sequence or merge these edits; gate claims only the approval sentences.
+- **anchor (shared section):** both areas add optional frontmatter keys to SKILL.md's For-planners contract (anchor: `source:`; gate: `approval: product`) plus one sanity-gate line each — additive, but SKILL.md sits in both owns lists; synthesis must pick one owner for the file and route the other's edit as a coordination note.
+- **Outside any area's prefix (unclaimed — needs a synthesis assignment):** the knob registries `skills/threadmill/bin/field-config.mjs` and `skills/threadmill/bin/panel-config.mjs` need one `workflow.ready_gate` SCHEMA row each (type array, default `[]`, enum engineer/product, reader agent).
+- **Backlog, not blocking:** a dedicated `safe-write.mjs --approve <id> --tier <t>` convenience mode (validates tier, computes spec_sha, refuses agent senders). v1 needs no bin change — the documented grant path is the existing generic `--stage` mode.
+- **anchor (one-liner):** the parallel-planning planner docs should tell planners to flag complex milestones with `approval: product` (decision 0502) — one additive sentence in `skills/threadmill-parallel-planning/**`, anchor's prefix.
+
+## Summary
+Designed the human ready-to-build gate: `workflow.ready_gate` — a pr_gate-style list of required tiers (default `[]` = off = today's behavior, fully backwards compatible) — with approvals recorded as `.safe/approvals/<id>-<slug>.json`, written only by a human (or a Threadmill relay of an explicit human utterance) via the existing `safe-write --stage` path; agents never self-approve.
+Enforced at three points: bootstrap stamps `approval.required` + spec sha256 into seeded agent files and warns UNAPPROVED (never refuses); the wave runbook launches/prints paste-commands only for approved members (asks fire one wave early); the Peasant boot-ritual step 8 re-checks fetch-first and parks as `waiting_for_human` when unmet.
+Complex = planner-flagged `approval: product`, engineer may escalate at approval time; tiers only ever add (0502). Approvals hash-bind to the spec (0503). Record location = safe approvals dir (0501).
+Three milestones: g1 contract docs, g2 bootstrap stamping, g3 protocol enforcement; g2/g3 depend on g1.
