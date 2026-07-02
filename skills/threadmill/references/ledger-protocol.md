@@ -60,6 +60,9 @@ transitions (full clock semantics: `peasant-comms.md`).
     agents/
       m1-<slug>.json                      # one file per agent, sole writer = that agent
       m2-<slug>.json
+    approvals/
+      m1-<slug>.json                      # human ready-to-build approvals, one per milestone; only when
+                                          #   workflow.ready_gate is non-empty (see Ready-to-build gate)
     threads/
       <ts>-<from>-asks-<to>-<topic>.md    # one file per conversation, sole writer = opener (replies = exception)
     backlog/
@@ -127,6 +130,53 @@ the user; never guess which one is live.
 - **Reconstruction.** `run.json` absent but `agents/*.json` exist (a pre-run.json safe) → the
   Threadmill reconstructs it once from the newest handoff + the agent files, asking the user only for
   `launch_mode`.
+
+---
+
+## Ready-to-build gate — `approvals/` (opt-in human approval before code)
+
+Active **only when `field.yml workflow.ready_gate` is non-empty**; gate `[]`/absent ⇒ every rule in
+this section is inert and the protocol reads exactly as today (DAG-only starts). Record shape,
+filename, `spec_sha` semantics, the `escalated` union, and the derived `ready|stale|pending` status
+are frozen in `field-yml-schema.md` → Approvals record — this section never restates them, it wires
+them into the protocol.
+
+**Granting is human-only.** An approval lands in `<SAFE>/approvals/<id>-<slug>.json` only when the
+human runs the one-liner the Threadmill prints, or the Threadmill relays an approval the human
+explicitly gave (decision 0501). The one-liner is a normal staged safe write — the Threadmill fills
+in every placeholder (id, slug, tier, the spec's **current** sha256) so the human pastes it verbatim:
+
+```sh
+AGENT_ID=user node ~/.claude/skills/traktor/bin/safe-write.mjs \
+  --stage "<SAFE>/approvals/<id>-<slug>.json" \
+  --edit-cmd "<node one-liner writing/merging the tier's approval entry — shape: field-yml-schema.md → Approvals record>" \
+  --message "approve <id> <tier> @ <spec-sha256, first 12>"
+```
+
+**Agents never self-approve and never de-escalate:** the AI may add a tier to `escalated` on
+explicit human instruction, but never removes one and never writes an approval entry itself.
+
+**One rule at every check.** Effective required tiers at ANY check = the stamped
+`approval.required` ∪ the record's `escalated` list — the SAME set at bootstrap, boot, fold and
+wave gate (`field-yml-schema.md` → Approvals record). The check runs at:
+
+- **Bootstrap** — `bootstrap-agents.mjs` stamps `approval` into the seeded agent files and prints
+  one `UNAPPROVED <id>` line per milestone whose record is missing, tier-incomplete, or sha-stale
+  (warns, never refuses to seed).
+- **Wave launch** — the Threadmill launches (or prints paste-blocks for) approved members only
+  (`launch-modes.md` → wave runbook).
+- **Peasant boot** — step 8 of the boot ritual below, fetch-first.
+- **Every material transition** — the ≥10-min safety fold and the PR gate re-run the same check.
+  **A mid-flight spec edit stops the Peasant at its NEXT material transition, not instantly.**
+
+**Unmet ⇒ stop, don't guess.** A failed check sets `status: waiting_for_human` +
+`blocked_on: {type: "human", ref: "approval:<id>"}` (+ `blocked_since`, same commit); re-check on
+the beat cadence — the approval landing flips the record `ready` and the Peasant proceeds without
+being told.
+
+**Fail-closed.** When `workflow.ready_gate` is non-empty, an agent file lacking `approval` metadata
+counts as UNMET approval — stale paste-blocks, hand-written agent files, and pre-gate seeds cannot
+slip past the gate. Gate `[]`/absent ⇒ today's behavior exactly.
 
 ---
 
@@ -206,7 +256,18 @@ Every step is cheap and idempotent. Before any feature work or any response to t
    *all* are `status: done`. Gate unmet → set `status: waiting_for_agent`, open/keep a thread to
    the laggard, and **re-check the gate on your beat cadence** — don't block-and-forget. Each
    re-check reports the live gate ("m1 done ✅, m2 still working ⏳ — waiting"); never report a
-   dependency's status without a fresh fetch in the same turn. Fold material changes via
+   dependency's status without a fresh fetch in the same turn.
+   **Ready-to-build re-check (only when `workflow.ready_gate` is non-empty; fetch-first, per
+   step 4):** read the stamped `approval` block in your own `agents/<id>.json` — **no block =
+   UNMET, fail-closed** — then read your milestone doc at `approval.spec_path` (including its
+   `cites:`) **before first code**, recompute its sha256, and require every effective-required
+   tier (stamped `approval.required` ∪ record `escalated`) to hold a matching-sha entry in
+   `<SAFE>/approvals/<id>-<slug>.json`. Unmet or stale → set `status: waiting_for_human` +
+   `blocked_on: {type: "human", ref: "approval:<id>"}` (+ `blocked_since`, same commit) and
+   re-check on your beat cadence like the `depends_on` gate. The same re-check re-runs at every
+   **material transition** — the ≥10-min safety fold and the PR gate — so a mid-flight spec edit
+   stops you at your NEXT material transition, not instantly (see Ready-to-build gate above).
+   Fold material changes via
    `bin/ledger-write.mjs`, then continue from `resume.next_step` / your checklist section. When you
    need help, jump to "Asking another agent."
 
@@ -688,8 +749,8 @@ On yes, five ordered steps:
 1. Fold `run.json.status: winding-down` (its own commit — an interrupted cleanup stays detectable
    on the next boot).
 2. Branch/worktree teardown per agent via `superpowers:finishing-a-development-branch`.
-3. ONE commit deleting `agents/*`, `threads/*`, `checklist.md`, resolved `human-escalations/`
-   entries, and `run.json`.
+3. ONE commit deleting `agents/*`, `threads/*`, `approvals/*` (gate runs only — per-run records,
+   not resource tombstones), `checklist.md`, resolved `human-escalations/` entries, and `run.json`.
 4. The existing handoff ritual — close out and remove the finished handoff, its own commit
    (`references/handoffs.md`).
 5. `rm -rf` the run's `local_beats_dir` (the ephemeral tier needs no ceremony).
