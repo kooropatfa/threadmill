@@ -4,10 +4,11 @@ confer_id: ""
 # Planning — Threadmill meeting-driven controls (2026-07-02)
 
 ## STATUS
-- Last updated: 2026-07-02T12:15:00Z by planner
-- Areas: gate ✅ review-folded · anchor ✅ review-folded · throttle ✂️ CUT (0701 rejected — see below) · comms 🅿️ PARKED (board deferred)
+- Last updated: 2026-07-02T12:40:00Z by planner
+- Plan: **SAFE-READY** — P6 synthesis done (final milestones m1–m4 under `milestones/`, owns disjoint, DAG m1→{m3,m4}, m2 independent), finisher run (/simplify applied; /code-review low: --ready-gate made escalation-only, stale next-step fixed here)
+- Areas: gate ✅ synthesized · anchor ✅ synthesized · throttle ✂️ CUT (0701 rejected) · comms 🅿️ PARKED (board deferred)
 - Decisions: 15 raised · 10 confirmed · 1 rejected · 4 parked
-- Next step: P6 synthesis — final milestones m1–m4 (repartitioned by file to keep owns disjoint), then /simplify → /code-review finisher, then P7 handoff (print bootstrap command, do NOT execute)
+- Next step: EXECUTION (a separate user decision — nothing launched): `node ~/.claude/skills/traktor/bin/bootstrap-agents.mjs /Users/m/projects/threadmill/.safe/planning/milestones` then load the threadmill skill (Regime 3). Comms unparks by re-invoking /threadmill-pp once the team board exists.
 
 ## Batch review outcome (2026-07-02, marek)
 - **throttle CUT:** user corrected the premise — "less parallel" means fewer CONCURRENT

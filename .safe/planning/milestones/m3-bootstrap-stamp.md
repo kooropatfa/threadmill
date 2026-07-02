@@ -13,7 +13,7 @@ cites:
   - "decision:0503-gate-spec-staleness"
 ---
 ## Scope
-Teach bootstrap-agents.mjs the gate: resolve `workflow.ready_gate` from field.yml (zero-dep flat-YAML read in the frontmatter-parser style; `--ready-gate <tiers>` CLI override), union each milestone's `approval:` escalation, stamp `approval: {required, spec_path, spec_sha}` into seeded `agents/<id>.json` (sha semantics per decision 0503), cross-check `.safe/approvals/` and print one `UNAPPROVED <id>` line per missing, tier-incomplete or sha-stale record — warn, never refuse to seed; add one `workflow.ready_gate` SCHEMA row to field-config.mjs and panel-config.mjs.
+Teach bootstrap-agents.mjs the gate: resolve `workflow.ready_gate` from field.yml (zero-dep flat-YAML read in the frontmatter-parser style; a `--ready-gate` CLI flag may only ADD tiers, never remove — agents cannot de-escalate), union each milestone's `approval:` escalation, stamp `approval: {required, spec_path, spec_sha}` into seeded `agents/<id>.json` (sha semantics per decision 0503), cross-check `.safe/approvals/` and print one `UNAPPROVED <id>` line per missing, tier-incomplete or sha-stale record — warn, never refuse to seed; add one `workflow.ready_gate` SCHEMA row to field-config.mjs and panel-config.mjs.
 
 ## Out of scope
 - Writing approval records — humans grant via the safe-write `--stage` one-liner m4 documents; a dedicated `--approve` mode in safe-write.mjs is backlog, not this milestone
