@@ -225,6 +225,7 @@ const SCHEMA = [
   { path: "workflow.worktree", type: "enum", default: "always", enum: ["always"], group: "workflow", reader: "agent", help: "Worktree isolation policy." },
   { path: "workflow.ci_monitoring", type: "boolean", default: true, group: "workflow", reader: "agent", help: "Poll CI after push." },
   { path: "workflow.pr_gate", type: "array", default: [], group: "workflow", reader: "agent", help: "Pre-PR check commands, e.g. /simplify." },
+  { path: "workflow.ready_gate", type: "array", default: [], enum: ["engineer", "product"], group: "workflow", reader: "bin", help: "Human ready-to-build gate: approval tiers required per milestone before its Peasant starts ([] = off)." },
   { path: "workflow.profile_committed", type: "boolean", default: true, group: "workflow", reader: "agent", help: "field.yml committed (team) vs gitignored (personal)." },
   // project
   { path: "project.remote", type: "string", default: "origin", group: "project", reader: "agent", help: "Git remote name." },
