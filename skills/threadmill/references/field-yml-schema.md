@@ -4,8 +4,9 @@ The single project profile. Lives at **`field.yml` in the repo root**, committab
 old `.claude/parallel-work.json`. Written on first run, read on every later run so the skill stays
 generic and the user isn't re-asked. Delete a field to force a re-ask. This file documents every
 field; a real `field.yml` copies only what applies. It also documents the safe data shapes:
-`agents/<id>.json` (`beacon`, `blocked_since`, `epoch`, `resume`), `run.json`, the beat-tier files,
-and the lock file (the `fence` + liveness fields).
+`agents/<id>.json` (`beacon`, `blocked_since`, `epoch`, `resume`), `run.json`, the ready-to-build
+approvals record (`<SAFE>/approvals/<id>-<slug>.json`), the beat-tier files, and the lock file
+(the `fence` + liveness fields).
 
 ---
 
@@ -24,6 +25,11 @@ workflow:
   worktree: always
   ci_monitoring: true
   pr_gate: []                            # optional pre-PR checks, e.g. ["/simplify", "/code-review"]
+  ready_gate: []                         # human ready-to-build gate: list of approval TIERS
+                                         #   (engineer | product) that must approve each milestone
+                                         #   before its Peasant starts. [] (default) = gate OFF =
+                                         #   today's DAG-only behavior. Non-empty → fail-closed;
+                                         #   see "Approvals record" below
   profile_committed: true                # true = field.yml committed (team); false = gitignored (personal)
 
 # ── project: auto-detected on first run; recorded so later runs skip detection ──
@@ -33,6 +39,12 @@ project:
   deploy_branch: null                    # e.g. staging — only if a deploy branch exists
   branch_naming: "<type>/<kebab-desc>"   # inferred from history; ask if unclear; NEVER guess silently
                                          #   seen in the wild: "<initials>/<kebab>", "<type>/<kebab>", "<ticket>-<kebab>"
+  source_of_truth: null                  # optional long-lived intake DEFAULT for the plan's
+                                         #   source-of-truth binding (decision 0601): a path/URL of
+                                         #   the doc plans anchor to. It only SEEDS the per-plan
+                                         #   `source_of_truth` frontmatter in the planning index —
+                                         #   that frontmatter is THE binding. null (default) =
+                                         #   unanchored = today's behavior
   stack:
     language: node                       # node | ruby | python | rust | go | other
     package_manager: npm                 # npm | pnpm | yarn | bundler | uv | poetry | pip | cargo | go
@@ -345,6 +357,57 @@ One safe = one run. Protocol rules — lifecycle, `--run` mode, CAS takeover, re
 Written only via `ledger-write.mjs --run` (folds the local mirror `.traktor-run.local.json`, env
 `RUN_FILE`; requires `AGENT_ID=traktor`). Created at wave 0 in the same ritual step as the handoff;
 deleted by the end-of-run ritual.
+
+---
+
+## Approvals record — `<SAFE>/approvals/<id>-<slug>.json` (the ready-to-build gate)
+
+One record per milestone; exists only when the run uses the human ready-to-build gate
+(`workflow.ready_gate` non-empty). Path: `<SAFE>/approvals/<id>-<slug>.json`, where `<SAFE>` is
+resolved via the read-both safe-dir resolver (`.safe` → `.ledger` → `.agents-hub`) — contract text
+never hardcodes `.safe/`. An approval entry is written only on an explicit human approval — the
+human runs the printed one-liner, or the Threadmill relays an approval the human explicitly gave
+(decision 0501); **the AI never approves anything itself.**
+
+```json
+{
+  "schema_version": 1,
+  "id": "m3",
+  "slug": "chat-api",
+  "spec_path": "<SAFE>/planning/milestones/m3-chat-api.md",
+  "escalated": [],
+  "approvals": {
+    "engineer": {
+      "by": "marek",
+      "at": "2026-07-02T14:05:00Z",
+      "via": "one-liner",
+      "spec_sha": "<sha256 of the spec file's exact bytes>",
+      "note": null
+    }
+  }
+}
+```
+
+- **`spec_path`** — the milestone document this record gates (the spec the human approved).
+- **`approvals`** — a map **keyed by tier** (`engineer` | `product`); there is **no `tier` field
+  inside entries**. Entry fields: `by` (who approved), `at` (UTC ISO), `via` (short free-form
+  channel label, e.g. `one-liner`), `spec_sha`, `note` (free text or `null`).
+- **`spec_sha`** — sha256 over the **exact file bytes** at `spec_path` at approval time — no
+  normalization, never frontmatter-only. This is the hash-bind (decision 0503): any later edit to
+  the spec flips that tier's approval stale and forces a re-ask; an approval counts only while the
+  doc's sha256 still matches.
+- **`escalated`** — tier names added at approval time (an engineer escalates a milestone to
+  `product` by adding that tier here — decision 0502's mechanism). Starts `[]`; tiers only ever
+  add — the AI may add one on explicit human instruction but never removes one.
+- **Effective required tiers** at ANY check = the stamped `approval.required` ∪ the record's
+  `escalated` list. `approval.required` is the tier list stamped into the milestone's
+  `agents/<id>.json` at bootstrap: the union of `workflow.ready_gate` and the milestone document's
+  `approval:` flag (the tier-union rule, decision 0502).
+- **Derived `status` — never stored, always recomputed:** `ready` iff EVERY effective-required
+  tier has an entry whose `spec_sha` equals the current spec's sha256; `stale` iff any
+  effective-required tier's entry mismatches the current sha; else `pending`.
+- **Fail-closed:** when `workflow.ready_gate` is non-empty, an agent file lacking `approval`
+  metadata counts as UNMET approval.
 
 ---
 
