@@ -5,7 +5,7 @@ owns:
   - skills/threadmill/references/ledger-protocol.md
   - skills/threadmill/references/launch-modes.md
 depends_on: ["m1"]
-done_when: "ledger-protocol.md boot-ritual step 8 and the launch-modes.md wave runbook both carry the fetch-first approval re-check with waiting_for_human semantics, approvals/ appears in the safe tree and end-of-run cleanup, and launch-modes.md states the one-run-at-a-time human practice"
+done_when: "ledger-protocol.md boot-ritual step 8 and the launch-modes.md wave runbook both carry the fetch-first approval re-check with waiting_for_human semantics plus the material-transition (fold/PR-gate) re-check and the fail-closed missing-approval rule, approvals/ appears in the safe tree and end-of-run cleanup, and launch-modes.md states the one-run-at-a-time human practice"
 cites:
   - "decision:0501-gate-approval-record"
   - "decision:0502-gate-complexity-tiering"
@@ -23,3 +23,16 @@ Wire enforcement into the protocol docs: ledger-protocol.md adds `approvals/` to
 
 ## Expected coordination
 - The ask text this milestone specifies is what a future comms milestone will relay to the board when unparked
+
+## Confer refinements (binding — confer 2026-07-02-1359)
+- The approval re-check runs at BOOT (step 8) and at every MATERIAL TRANSITION — the ≥10-min
+  safety fold and the PR gate. Failed re-check ⇒ `waiting_for_human` + `blocked_on approval:<id>`.
+  State explicitly: "a mid-flight spec edit stops the Peasant at its NEXT material transition,
+  not instantly."
+- Fail-closed: when `workflow.ready_gate` is non-empty, an agent file lacking `approval` metadata
+  is UNMET approval (covers stale paste-blocks, hand-written agent files, pre-gate seeds). Gate
+  `[]`/absent ⇒ today's behavior exactly.
+- Effective required tiers at any check = stamped `approval.required` ∪ record `escalated` — the
+  SAME set at bootstrap, boot, fold and wave gate.
+- Dispatch/resume briefs MUST carry `spec_path` + the planning index path; boot step 8 has the
+  Peasant read its milestone doc (incl. `cites:`) before first code.
