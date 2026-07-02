@@ -13,9 +13,12 @@
   worktree (detached), `.ledger.bak/` (user backup), the other superset worktrees.
 
 ## STATUS
-- Last updated: 2026-07-02T14:20Z by threadmill (session threadmill-meeting-controls-2026-07-02)
-- Run: `meeting-controls` — 4 milestones, waves [m1,m2] → [m3,m4]. **Wave 1 DISPATCHED** (m1+m2
-  working as background agents since ~14:15Z). Wave 2 waits on m1 (m3/m4 depend_on m1).
+- Last updated: 2026-07-02T14:45Z by threadmill (session threadmill-meeting-controls-2026-07-02)
+- Run: `meeting-controls` — 4 milestones, waves [m1,m2] → [m3,m4]. **Wave 1 DONE + INTEGRATED**
+  (m1 merge 50409b6, m2 merge 0681ac1 — both verified by the orchestrator: done_when greps +
+  selftest 63/63 in their worktrees). **Wave 2 DISPATCHED** (m3+m4 working as background agents
+  since ~14:45Z, forked from 3c5162a — post-m1-integration, so they implement the frozen
+  contract).
 - Plan: `.safe/planning/` (SAFE-READY) + **confer consensus**
   `.safe/confer/2026-07-02-1359-meeting-controls-plan.md` (gpt-5.5, 5 turns) — five binding
   refinements folded into m1/m3/m4 docs + agent files reseeded (commit 4a3730d).
@@ -29,20 +32,15 @@
 
 ## Next step (for a successor Threadmill)
 1. `cd /Users/m/.superset/worktrees/threadmill/threadmill-repairs-and-solutions`
-2. Wave 1 in flight → monitor beats + wait for the two background agents' final reports; verify
-   their done_when greps + selftest counts YOURSELF in their worktrees (past runs' self-reports
-   were wrong twice — verify, don't trust).
-3. m1 done+verified → dispatch wave 2 (m3, m4): create worktrees
-   `/Users/m/projects/threadmill-worktrees/m3-bootstrap-stamp` (branch `m3/bootstrap-stamp`) +
-   `m4-protocol-enforcement` (`m4/protocol-enforcement`) off THIS branch's HEAD **after folding
-   m1's branch in** (m3/m4 implement against m1's frozen contract text — integrate m1 into the run
-   branch first, then fork wave 2 from it). m2 integrates whenever done (independent).
-4. Briefs for m3/m4: same template as wave 1 (see agents/*.json + milestone docs; briefs MUST
-   carry spec_path + planning index path — confer refinement #5). m3 additionally: run
-   `node --check` on each edited bin + selftest before/after + a fixture-dir bootstrap test per
-   its done_when; m4: docs-only.
-5. All 4 integrated → finisher on the integrated diff (`/simplify` + `/code-review` per field.yml
-   pr_gate) → handoff update → end-of-run ask (integration/PR decision is the user's).
+2. Wave 2 in flight (m3 bins + fixture tests, m4 protocol docs) → wait for the background agents'
+   final reports; verify their done_when evidence YOURSELF in their worktrees (m3: node --check ×3
+   + selftest + fixture A/B gate-on/gate-off transcripts; m4: greps + selftest) — past runs'
+   self-reports were wrong twice; verify, don't trust.
+3. Verified → merge `m3/bootstrap-stamp` and `m4/protocol-enforcement` into this branch
+   (--no-ff, "integrate mN (…)" style), mark agents done in .safe/agents/*.json, commit.
+4. All 4 integrated → finisher on the integrated run diff (`/simplify` + `/code-review` per
+   field.yml pr_gate) over `git diff 4a3730d..HEAD -- skills/` → fix findings → handoff update →
+   end-of-run ask (integration/PR/promote decision is the user's; branch is local-only).
 
 ## Execution constraints (verbatim lessons — keep honoring)
 - Peasants: dispatch with `SAFE_BEATS_DIR=/tmp/claude/safe/threadmill-repairs-and-solutions`;
