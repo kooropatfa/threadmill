@@ -37,13 +37,22 @@
   basename — Peasants are dispatched with SAFE_BEATS_DIR pointing there).
 - caffeinate: running (8h cap, started ~13:30Z).
 
-## Next step (integration decision pending with USER)
-The run is complete on `threadmill-repairs-and-solutions` (local, no remote ref). The user
-chooses: keep local / push + PR to gh / merge to main. On promote, re-run
-`node skills/_aliases/generate-aliases.mjs` from the MAIN checkout so the ~/.claude/skills
-symlinks + mirrors serve the new contract machine-wide. Also pending the user: end-of-run
-cleanup ask (remove worktrees m1–m4 under /Users/m/projects/threadmill-worktrees/, prune merged
-m*/​ branches, safe cleanup per ledger-protocol end-of-run ritual).
+## Next step (PR open — merge is the user's green-tick)
+- **PR #23 → main is OPEN:** https://github.com/kooropatfa/threadmill/pull/23 — branch
+  `integration/meeting-controls` (pushed to gh), ONE skills-only commit (34 skills/ + 4 docs/;
+  `.safe/` + `.ledger.bak/` intentionally NOT landed — plan
+  ~/.claude/plans/zesty-questing-aurora.md). No CI on this repo (0 checks), no review required —
+  merge = the user's explicit decision.
+- **After merge:** in `/Users/m/projects/threadmill` pull main, then run
+  `node skills/_aliases/generate-aliases.mjs` FROM THAT checkout (flips machine-wide
+  ~/.claude/skills mirrors/symlinks); sanity: `ls -la ~/.claude/skills | rg superset` → zero
+  worktree-targeted links. Live agents are safe: absent knobs ⇒ verified bit-for-bit legacy
+  behavior.
+- Uncommitted `field.yml` change in THIS checkout (`loop_similarity 0.8→0.9` + push-line
+  reformat) is the USER's/another session's — left untouched, not part of the run.
+- Still pending the user: end-of-run cleanup (worktrees m1–m4 + integration-meeting-controls,
+  merged m*/ branches, safe cleanup per ledger-protocol end-of-run ritual). Worktrees kept per
+  user's "zostaw na razie".
 
 ## Execution constraints (verbatim lessons — keep honoring)
 - Peasants: dispatch with `SAFE_BEATS_DIR=/tmp/claude/safe/threadmill-repairs-and-solutions`;
