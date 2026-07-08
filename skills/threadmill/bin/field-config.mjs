@@ -225,12 +225,14 @@ const SCHEMA = [
   { path: "workflow.worktree", type: "enum", default: "always", enum: ["always"], group: "workflow", reader: "agent", help: "Worktree isolation policy." },
   { path: "workflow.ci_monitoring", type: "boolean", default: true, group: "workflow", reader: "agent", help: "Poll CI after push." },
   { path: "workflow.pr_gate", type: "array", default: [], group: "workflow", reader: "agent", help: "Pre-PR check commands, e.g. /simplify." },
+  { path: "workflow.ready_gate", type: "array", default: [], enum: ["engineer", "product"], group: "workflow", reader: "bin", help: "Human ready-to-build gate: approval tiers required per milestone before its Peasant starts ([] = off)." },
   { path: "workflow.profile_committed", type: "boolean", default: true, group: "workflow", reader: "agent", help: "field.yml committed (team) vs gitignored (personal)." },
   // project
   { path: "project.remote", type: "string", default: "origin", group: "project", reader: "agent", help: "Git remote name." },
   { path: "project.base_branch", type: "string", default: "main", group: "project", reader: "agent", help: "Default branch." },
   { path: "project.deploy_branch", type: "string", default: null, group: "project", reader: "agent", help: "Deploy-only branch, if any." },
   { path: "project.branch_naming", type: "string", default: "<type>/<kebab-desc>", group: "project", reader: "agent", help: "Branch naming pattern." },
+  { path: "project.source_of_truth", type: "string", default: null, group: "project", reader: "agent", help: "Optional intake default for a plan's source-of-truth doc (URL/path/link; opaque to tooling); null = unanchored. Seeds the planning index's per-plan binding." },
   { path: "project.stack.language", type: "enum", default: "node", enum: ["node", "ruby", "python", "rust", "go", "other"], group: "project.stack", reader: "agent", help: "Language." },
   { path: "project.stack.package_manager", type: "enum", default: "npm", enum: ["npm", "pnpm", "yarn", "bundler", "uv", "poetry", "pip", "cargo", "go"], group: "project.stack", reader: "agent", help: "Package manager." },
   { path: "project.stack.version_manager", type: "enum", default: null, enum: ["mise", "nvm", "rbenv", "asdf", null], group: "project.stack", reader: "agent", help: "Version manager." },
@@ -281,6 +283,9 @@ const SCHEMA = [
   { path: "multi_agent.confer.live_summary_detail", type: "enum", default: "concise", enum: ["concise", "full"], group: "multi_agent.confer", reader: "agent", help: "concise (one-line gist) | full (the foreign turn's full prose)." },
   { path: "multi_agent.confer.record_dir_standalone", type: "string", default: "docs/confer", group: "multi_agent.confer", reader: "agent", help: "Where the outcome record lands when no .ledger/." },
   { path: "multi_agent.confer.adapters", type: "map", default: {}, group: "multi_agent.confer", reader: "agent", help: "Custom/override foreign-CLI adapters (merged over built-ins)." },
+  // brain — the once-asked Brain bootstrap choice (0301). Scalar: "solo" or a bound Brain name.
+  // <name> is free-form (a Brain clone basename), so this is a string, not a fixed enum.
+  { path: "brain.choice", type: "string", default: "solo", group: "brain", reader: "agent", help: "Once-asked Brain choice: solo (no Brain) | <name> (bound Brain). Seeded as solo in the template." },
   // quirks
   { path: "quirks", type: "map", default: {}, group: "quirks", reader: "agent", help: "Free-form gotchas discovered during a session." },
 ];

@@ -441,3 +441,31 @@ parent applies a mini decision tree to it (nudge in-context, or abandon with par
 `worst.result: failed`). (2) Backstop: if the parent IS fully wedged by a child (its loop blocked in a
 subagent call that never returns), the parent's beats freeze (clock-1 rule) → the Threadmill catches
 it via R4, and the last committed `subagents.worst` tells the successor's brief what to warn about.
+
+---
+
+## Broadcast-save — the Peasant receive contract (full wire: `references/ledger-protocol.md` → Broadcast-save)
+
+When the **Threadmill goes down** it fans a save signal to every live Peasant so a restart re-enters
+the whole fleet cheaply, not just the orchestrator (the orchestrator side — enumerate → fan →
+bounded-block wait → no-ack fallback — is in SKILL.md → "Going down" and `ledger-protocol.md`). This is
+the **Peasant's half**: how you receive it, act, and ack.
+
+A Peasant that finds a broadcast-save signal — a `save` thread `addressed_to` it, **or** an
+`inbox-<id>.md` line carrying the `/threadmill-scr` command (whichever it sees first — the fast lane is
+picked up at every beat ≤60s; the git thread is the durable mirror that survives a mid-broadcast
+restart) — acts at its next **clean step boundary**:
+
+1. **Run `/threadmill-scr`** (the `traktor-save` save→`/clear`→resume move): write a resume-ready handoff
+   to the safe in exactly the shape `/threadmill-resume` consumes, then `/clear`, then resume from
+   `next_step`. Finishing the current atomic step first is fine — save at a clean boundary, not mid-edit.
+2. **Ack both lanes** so the orchestrator's bounded-block wait (~60-90s, decision 0401) sees you saved:
+   - **Fast lane:** ack the consumed inbox line with `safe-beat.mjs <id> "<step>" --ack <hash>` (records
+     `ack: <hash>` in your `<id>.jsonl`) — the fast same-machine signal.
+   - **Durable thread:** `ledger-write.mjs --reply <save-thread> --message "saved — handoff written"
+     --resolve` — the thread `resolved` is the durable ack a cross-machine / restarted observer reads.
+
+Acking **before** `/clear` is correct: the ack is a beat/thread write, not part of the context you're
+shedding. If you never ack within the window, the orchestrator records you in the broadcast record's
+`unacked` set and escalates (decision 0404); on the next `/threadmill-resume` it **re-issues** the save
+to you — so a missed window is best-effort-recovered, never silent loss.

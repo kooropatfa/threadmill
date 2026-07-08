@@ -60,12 +60,17 @@ transitions (full clock semantics: `peasant-comms.md`).
     agents/
       m1-<slug>.json                      # one file per agent, sole writer = that agent
       m2-<slug>.json
+    approvals/
+      m1-<slug>.json                      # human ready-to-build approvals, one per milestone; only when
+                                          #   workflow.ready_gate is non-empty (see Ready-to-build gate)
     threads/
       <ts>-<from>-asks-<to>-<topic>.md    # one file per conversation, sole writer = opener (replies = exception)
     backlog/
       <ts>-<slug>.md                      # discovered-but-out-of-scope tickets (see remediation.md)
     confer/
       <confer-id>.md                      # cross-model discussion OUTCOMEs only (traktor-confer; confer-protocol.md)
+    broadcast-save/
+      <ts>-broadcast-save.json            # going-down fan record: targets + acks + unacked (see Broadcast-save)
     locks/
       migration.lock.json                 # held by one agent at a time
       <other-resource>.lock.json
@@ -125,6 +130,55 @@ the user; never guess which one is live.
 - **Reconstruction.** `run.json` absent but `agents/*.json` exist (a pre-run.json safe) → the
   Threadmill reconstructs it once from the newest handoff + the agent files, asking the user only for
   `launch_mode`.
+
+---
+
+## Ready-to-build gate — `approvals/` (opt-in human approval before code)
+
+Active for a member when **`field.yml workflow.ready_gate` is non-empty OR its agent file carries
+a stamped `approval` block** (a `--ready-gate` bootstrap stamps it even while the knob stays `[]`
+— `field-yml-schema.md` → Approvals record); neither ⇒ every rule in this section is inert and the
+protocol reads exactly as today (DAG-only starts). Record shape,
+filename, `spec_sha` semantics, the `escalated` union, and the derived `ready|stale|pending` status
+are frozen in `field-yml-schema.md` → Approvals record — this section never restates them, it wires
+them into the protocol.
+
+**Granting is human-only.** An approval lands in `<SAFE>/approvals/<id>-<slug>.json` only when the
+human runs the one-liner the Threadmill prints, or the Threadmill relays an approval the human
+explicitly gave (decision 0501). The one-liner is a normal staged safe write — the Threadmill fills
+in every placeholder (id, slug, tier, the spec's **current** sha256) so the human pastes it verbatim:
+
+```sh
+AGENT_ID=user node ~/.claude/skills/traktor/bin/safe-write.mjs \
+  --stage "<SAFE>/approvals/<id>-<slug>.json" \
+  --edit-cmd "<node one-liner writing/merging the tier's approval entry — shape: field-yml-schema.md → Approvals record>" \
+  --message "approve <id> <tier> @ <spec-sha256, first 12>"
+```
+
+**Agents never self-approve and never de-escalate:** the AI may add a tier to `escalated` on
+explicit human instruction, but never removes one and never writes an approval entry itself.
+
+**One rule at every check.** Every check evaluates the **effective-required set** as defined in
+`field-yml-schema.md` → Approvals record — the SAME set at bootstrap, boot, fold and wave gate.
+The check runs at:
+
+- **Bootstrap** — `bootstrap-agents.mjs` stamps `approval` into the seeded agent files and prints
+  one `UNAPPROVED <id>` line per milestone whose record is missing, tier-incomplete, or sha-stale
+  (warns, never refuses to seed).
+- **Wave launch** — the Threadmill launches (or prints paste-blocks for) approved members only
+  (`launch-modes.md` → wave runbook).
+- **Peasant boot** — step 8 of the boot ritual below, fetch-first.
+- **Every material transition** — the ≥10-min safety fold and the PR gate re-run the same check.
+  **A mid-flight spec edit stops the Peasant at its NEXT material transition, not instantly.**
+
+**Unmet ⇒ stop, don't guess.** A failed check sets `status: waiting_for_human` +
+`blocked_on: {type: "human", ref: "approval:<id>"}` (+ `blocked_since`, same commit); re-check on
+the beat cadence — the approval landing flips the record `ready` and the Peasant proceeds without
+being told.
+
+**Fail-closed.** When `workflow.ready_gate` is non-empty, an agent file lacking `approval` metadata
+counts as UNMET approval — stale paste-blocks, hand-written agent files, and pre-gate seeds cannot
+slip past the gate.
 
 ---
 
@@ -204,7 +258,19 @@ Every step is cheap and idempotent. Before any feature work or any response to t
    *all* are `status: done`. Gate unmet → set `status: waiting_for_agent`, open/keep a thread to
    the laggard, and **re-check the gate on your beat cadence** — don't block-and-forget. Each
    re-check reports the live gate ("m1 done ✅, m2 still working ⏳ — waiting"); never report a
-   dependency's status without a fresh fetch in the same turn. Fold material changes via
+   dependency's status without a fresh fetch in the same turn.
+   **Ready-to-build re-check (when `workflow.ready_gate` is non-empty OR your agent file carries
+   an `approval` block; fetch-first, per step 4):** read the stamped `approval` block in your own
+   `agents/<id>.json` — **knob non-empty + no block = UNMET, fail-closed** — then read your
+   milestone doc at `approval.spec_path` (including its `cites:`) **before first code**, recompute
+   its sha256, and require every effective-required tier (`field-yml-schema.md` → Approvals
+   record) to hold a matching-sha entry in
+   `<SAFE>/approvals/<id>-<slug>.json`. Unmet or stale → set `status: waiting_for_human` +
+   `blocked_on: {type: "human", ref: "approval:<id>"}` (+ `blocked_since`, same commit) and
+   re-check on your beat cadence like the `depends_on` gate. The same re-check re-runs at every
+   **material transition** — the ≥10-min safety fold and the PR gate — so a mid-flight spec edit
+   stops you at your NEXT material transition, not instantly (see Ready-to-build gate above).
+   Fold material changes via
    `bin/ledger-write.mjs`, then continue from `resume.next_step` / your checklist section. When you
    need help, jump to "Asking another agent."
 
@@ -286,6 +352,101 @@ cross-machine ≤ ~5 min (urgent cross-machine: the Threadmill relays into local
 
 ---
 
+## Broadcast-save — fanning the save signal when the orchestrator goes down
+
+When the Threadmill is going down (context full / usage limit) it must shed its OWN context, but a
+live Peasant mid-step holds unsaved context too. **Broadcast-save** is the one-shot fan that tells
+every live Peasant to run its own save (`/threadmill-scr`) before the orchestrator clears — so a
+restart re-enters everyone cheaply and losslessly, not just the Threadmill. It reuses the **three
+existing transports** (no new mechanism): the local fast lane, the file-watcher attention wake, and
+the durable git thread.
+
+### The wire (`ledger-write.mjs --broadcast-save`)
+
+The Threadmill (`AGENT_ID=traktor`, the single broadcaster — same discipline as `--run`) runs one
+command:
+
+```sh
+AGENT_ID=traktor node ~/.claude/skills/traktor/bin/ledger-write.mjs --broadcast-save \
+  [--targets "m1,m2,…"] [--liveness-min <m>] [--message "<text>"|-]
+```
+
+It does, in ONE write-lock/commit:
+
+1. **Enumerate the live Peasants (decision 0403, *beat-fresh-and-not-terminal*).** A target is live
+   iff **(a)** its `status` is non-terminal (not `done`/`merged`/`abandoned`/`idle`), **(b)** it is
+   **beat-fresh** — the newest of its `<id>.jsonl` last-line `ts` and the file mtime is under
+   `T_liveness` (`--liveness-min`, default 10 min), and **(c)** it **has a beat file at all**. The
+   beat-file requirement is the structural exclusion of **ephemeral in-session subagents** — they
+   never beat, so they're never targeted (their work returns through the parent's commits). The
+   orchestrator (`traktor`) and `user` are never targets. `--targets` overrides enumeration but the
+   same non-terminal + beat-file filter still applies.
+2. **Fan over all three transports (decision 0402, *fast-lane-plus-attention*), per target:**
+   - **Durable git thread (the mirror).** One open thread per target —
+     `threads/<ts>-traktor-asks-<id>-save.md`, topic `save` — carrying the exact `/threadmill-scr`
+     command. This is `apiCompact`'s single-id `sendThread` **generalized to N ids**, all opened in
+     the one commit. It is the durable record: a Peasant that *restarts mid-broadcast* still finds
+     the signal in the safe. Re-running appends to the open thread (no fork) — idempotent.
+   - **Local fast lane.** One line appended to `local_beats_dir/inbox-<id>.md` in the shape the
+     Peasant already polls + acks: `- <cmd> (hash: <h>)`. Picked up every beat (≤60s).
+   - **Attention / file-watcher wake.** The inbox write is what the Threadmill's beat-dir file
+     watcher (and the Peasant's per-beat inbox poll) trips for ≤60s pickup. No extra write — reusing
+     the same `attention`/watcher path that wakes a Peasant for any inbox line.
+   The fast lane is **best-effort** (off-git, same-machine); the git thread is the durable mirror, so
+   a beat-dir write failure never fails the broadcast.
+3. **Write the durable broadcast record (decision 0404).**
+   `broadcast-save/<ts>-broadcast-save.json` — `{ id, opened_by: traktor, created, liveness_min,
+   status: "fanned", command: "/threadmill-scr", targets: [{id, thread, inbox_hash, fast_lane,
+   acked, ack_at}], skipped: [...], unacked: [<all target ids>] }`. It is the ledger the
+   bounded-block wait reads and updates.
+
+Output: `BROADCAST-SAVE <record-id> targets=<id,…>` (plus the skipped reasons). No live Peasant → a
+validated **no-op** (commits nothing, exit 0) — the orchestrator clears immediately; there is no one
+to wait for.
+
+### The Peasant receive → run-`/threadmill-scr` → ack contract
+
+A Peasant that finds a broadcast-save signal — a `save` thread `addressed_to` it, **or** an
+`inbox-<id>.md` line carrying the `/threadmill-scr` command (whichever it sees first) — at its next
+**clean step boundary**:
+
+1. Runs **`/threadmill-scr`** (the save → `/clear` → resume move; see `threadmill-save`), writing its
+   resume-ready handoff to the safe in exactly the shape `/threadmill-resume` consumes.
+2. **Acks both lanes** so the orchestrator's wait sees it saved: ack the fast-lane line with
+   `safe-beat.mjs <id> "<step>" --ack <hash>` (records `ack: <hash>` in its `<id>.jsonl`), **and**
+   `--reply <save-thread> --message "saved — handoff written" --resolve` on the durable thread. The
+   thread `resolved` is the durable ack; the beat `ack` is the fast same-machine signal.
+
+Acking before `/clear` is fine — the ack is a beat/thread write, not part of the context being shed.
+
+### Bounded-block wait + no-ack fallback (caller side: decisions 0401 + 0404)
+
+The wire **fans and records**; the **wait loop belongs to the caller** (the going-down instruction,
+SKILL.md). After `--broadcast-save` returns the record id and target set, the orchestrator:
+
+- **Bounded-block (0401):** polls acks for **one beat window (~60–90s)** — a target is acked when its
+  `save` thread is `resolved` (durable) or its beat carries `ack: <its inbox_hash>` (fast). It does
+  **NOT** block unbounded: an orchestrator going down because it is already constrained cannot afford
+  a wedged Peasant hanging it forever.
+- **On timeout (0404, *record-and-flag-for-resume*):** it updates the broadcast record
+  (`status: "timed-out"`, `unacked: [<still-unacked ids>]`, flipping each acked target's
+  `acked:true`) and writes a `human-escalations/<ts>-broadcast-save-unacked.md` so the miss is
+  visible — then **clears regardless**. It never silently loses context and never hangs.
+- **Resume re-issue:** on the next `/threadmill-resume`, the resumed Threadmill reads the newest
+  `broadcast-save/*.json` with a non-empty `unacked` set and **re-runs `--broadcast-save --targets
+  <unacked>`** for those Peasants (or resumes them from their last durable state). Re-running is
+  idempotent — it appends to the still-open `save` threads — so a re-issue never duplicates work.
+
+### Cross-area wiring (who calls this)
+
+- **SKILL.md (f5)** owns the going-down INSTRUCTION: it invokes `--broadcast-save`, runs the
+  bounded-block ack-poll, and on timeout records the unacked set + escalates (the loop above).
+- **The panel fleet baton (f2)** owns the UI trigger that fires the broadcast for the whole fleet at
+  once — the multi-id analogue of the per-agent `/api/compact` button.
+- **`/threadmill-resume`** re-issues `--broadcast-save --targets <unacked>` from the newest record.
+
+---
+
 ## Asking another agent
 
 **You know who:** read their `agents/<id>.json` (alive, topic in scope), then one line:
@@ -336,7 +497,10 @@ mutates the named paths); `--beacon` (fold the local `.agent-beacon.local.json` 
 `.agent-resume.local.json` into your `agents/<id>.json`; enforces the epoch fence, refreshes holder
 fields of locks you hold in the same commit); `--run [--takeover --predecessor <label>] [--force]`
 (Threadmill-only: fold `.traktor-run.local.json` into `run.json`, see Run metadata above);
-`--send`/`--reply`/`--inbox` (see Messaging above); `--acquire-lock <name> --reason <text>
+`--send`/`--reply`/`--inbox` (see Messaging above);
+`--broadcast-save [--targets …] [--liveness-min <m>]` (Threadmill-only: fan the going-down save
+signal to N live Peasants over the three transports + write the durable record, see Broadcast-save
+above); `--acquire-lock <name> --reason <text>
 [--ttl <min>]`, `--release-lock <name>`, `--suspect-lock <name>`,
 `--check-lock <name> [--fence <n>]` (read-only), `--reclaim-lock <name> --dead-holder <id>
 [--grace <s>] [--force]` (Threadmill-only takeover, see Lock recovery below); `--migrate-legacy`. The
@@ -588,8 +752,8 @@ On yes, five ordered steps:
 1. Fold `run.json.status: winding-down` (its own commit — an interrupted cleanup stays detectable
    on the next boot).
 2. Branch/worktree teardown per agent via `superpowers:finishing-a-development-branch`.
-3. ONE commit deleting `agents/*`, `threads/*`, `checklist.md`, resolved `human-escalations/`
-   entries, and `run.json`.
+3. ONE commit deleting `agents/*`, `threads/*`, `approvals/*` (gate runs only — per-run records,
+   not resource tombstones), `checklist.md`, resolved `human-escalations/` entries, and `run.json`.
 4. The existing handoff ritual — close out and remove the finished handoff, its own commit
    (`references/handoffs.md`).
 5. `rm -rf` the run's `local_beats_dir` (the ephemeral tier needs no ceremony).

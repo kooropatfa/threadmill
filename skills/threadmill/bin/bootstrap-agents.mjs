@@ -4,21 +4,45 @@
 // Portable: macOS + Linux + Windows (pure Node). Optional convenience; the Traktor can also write the
 // agent files directly via safe-write.mjs.
 //
-//   Usage:  node bootstrap-agents.mjs <milestones-dir>
+//   Usage:  node bootstrap-agents.mjs <milestones-dir> [--ready-gate <tier[,tier]>]
 //
 // Reads each milestone document's YAML frontmatter (id, slug, depends_on, owns, done_when) and the
 // first paragraph under "## Scope" (see the "For planners" shape in SKILL.md). Writes
 // .safe/agents/<id>-<slug>.json with planning fields filled, runtime fields blank
 // (status=idle, beacon seeded). Does NOT push — review, then commit via safe-write.mjs.
+//
+// The human ready-to-build gate (field-yml-schema.md → "Approvals record"): when field.yml's
+// workflow.ready_gate is non-empty (or --ready-gate adds tiers — the flag only ever ADDs, agents
+// cannot de-escalate below field.yml), each seeded file also carries
+// approval: {required, spec_path, spec_sha} — required = the gate ∪ the milestone's own
+// `approval:` escalation (decision 0502), spec_sha = sha256 of the spec file's exact bytes
+// (decision 0503). <SAFE>/approvals/<id>-<slug>.json records are cross-checked and every
+// milestone without a ready record gets one "UNAPPROVED <id>" line — a warning, never a refusal
+// to seed. Knob absent/[] → no approval key, no UNAPPROVED lines (today's behavior).
 
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 const die = (m) => { console.error("bootstrap-agents: " + m); process.exit(1); };
 const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+const BIN_DIR = path.dirname(fileURLToPath(import.meta.url));
 
-const msDir = process.argv[2];
-if (!msDir || !fs.existsSync(msDir) || !fs.statSync(msDir).isDirectory()) die("usage: bootstrap-agents.mjs <milestones-dir>");
+const args = process.argv.slice(2);
+let msDir = null;
+const cliTiers = [];   // --ready-gate additions (union only — never removes a field.yml tier)
+for (let i = 0; i < args.length; i++) {
+  if (args[i] === "--ready-gate") {
+    const v = args[++i];
+    if (v === undefined || v.startsWith("--")) die("--ready-gate needs a value: --ready-gate <tier[,tier]>");
+    for (const t of String(v).split(",")) if (t.trim()) cliTiers.push(t.trim());
+  }
+  else if (!msDir) msDir = args[i];
+  else die("unexpected arg: " + args[i]);
+}
+if (!msDir || !fs.existsSync(msDir) || !fs.statSync(msDir).isDirectory()) die("usage: bootstrap-agents.mjs <milestones-dir> [--ready-gate <tier[,tier]>]");
 
 // Read-both, write-new: prefer .safe, then .ledger, then a legacy .agents-hub (one warning).
 // A half-migrated repo (both .safe and .ledger present) → manual resolution, same discipline as
@@ -41,6 +65,70 @@ const safeDirName = resolveSafeDir(process.cwd());
 if (!safeDirName) die("run from a repo with .safe/ (or the _safe worktree)");
 const agentsDir = path.join(safeDirName, "agents");
 fs.mkdirSync(agentsDir, { recursive: true });
+
+// field.yml is read through the canonical helper field-config.mjs (FIELD_YML env, repo-root
+// resolution, comment/CRLF handling) — a second regex parser here is exactly the drift class that
+// helper exists to end.
+function fieldConfig(cfgArgs) {
+  return spawnSync(process.execPath, [path.join(BIN_DIR, "field-config.mjs"), ...cfgArgs], { encoding: "utf8" });
+}
+
+// allowed tier names come from the SCHEMA registry row (single source with the Config UI)
+let _allowedTiers = null;
+function allowedTiers() {
+  if (_allowedTiers) return _allowedTiers;
+  const r = fieldConfig(["--schema", "--json"]);
+  if (r.status !== 0) die("field-config --schema failed: " + (r.stderr || "").trim());
+  const row = JSON.parse(r.stdout).find((k) => k.path === "workflow.ready_gate");
+  if (!row || !Array.isArray(row.enum)) die("workflow.ready_gate missing from the SCHEMA registry");
+  return (_allowedTiers = row.enum);
+}
+
+// normalize a tier value (scalar "product", array, or a record's escalated list) → clean, validated
+// list. strict=true dies on an unknown tier (config/CLI input — a typo must fail at seed time, not
+// derive `pending` forever); strict=false drops it with a warning (human-written approvals records
+// must not kill seeding of every other milestone).
+function tierList(v, source, strict) {
+  const raw = Array.isArray(v) ? v : v == null || v === "" ? [] : [v];
+  const tiers = raw.map((t) => String(t).trim().replace(/^["']|["']$/g, "").toLowerCase()).filter(Boolean);
+  const bad = tiers.filter((t) => !allowedTiers().includes(t));
+  if (bad.length && strict) die(`unknown ready-gate tier(s) from ${source}: ${bad.join(", ")} (allowed: ${allowedTiers().join(", ")})`);
+  if (bad.length) console.error(`bootstrap-agents: ignoring unknown tier(s) in ${source}: ${bad.join(", ")}`);
+  return [...new Set(tiers.filter((t) => allowedTiers().includes(t)))];
+}
+
+// workflow.ready_gate via the canonical reader. Absent file/knob or [] / null → gate OFF. Any other
+// non-list shape dies loudly — the gate must never fail OPEN on a malformed knob.
+function readReadyGate() {
+  const r = fieldConfig(["--get", "workflow.ready_gate"]);
+  if (r.status === 3) return [];                       // no field.yml, or knob absent → gate OFF
+  if (r.status !== 0) die("field-config --get workflow.ready_gate failed: " + (r.stderr || "").trim());
+  const out = r.stdout.trim();
+  if (out === "[]" || out === "null") return [];
+  if (out === "") die("workflow.ready_gate is present but empty — use `ready_gate: [engineer]` (inline list) or `[]` to disable; block lists are not supported by field.yml tooling");
+  let v; try { v = JSON.parse(out); } catch { v = out; }   // bare scalars print unquoted
+  if (typeof v === "object" && !Array.isArray(v)) die("workflow.ready_gate must be an inline list like [engineer] — block lists are not supported by field.yml tooling");
+  return tierList(v, "field.yml workflow.ready_gate", true);
+}
+const gateTiers = [...new Set([...readReadyGate(), ...tierList(cliTiers, "--ready-gate", true)])];
+
+// cross-check <SAFE>/approvals/<id>-<slug>.json (shape: field-yml-schema.md → "Approvals record").
+// Status is DERIVED, never stored: ready iff EVERY effective-required tier (stamped required ∪ the
+// record's escalated list) has an entry whose spec_sha matches the current spec's sha256; stale
+// iff any entry mismatches; else pending. Returns null when ready, else a one-line reason.
+function approvalGap(required, id, slug, specSha) {
+  const recPath = path.join(safeDirName, "approvals", `${id}-${slug}.json`);
+  if (!fs.existsSync(recPath)) return `no approvals record at ${recPath} (required: ${required.join(", ")})`;
+  let rec;
+  try { rec = JSON.parse(fs.readFileSync(recPath, "utf8")); } catch { return `unreadable approvals record at ${recPath}`; }
+  const effective = [...new Set([...required, ...tierList(rec.escalated || [], `approvals record ${id}-${slug}`, false)])];
+  const entries = rec.approvals || {};
+  const stale = effective.filter((t) => entries[t] && entries[t].spec_sha !== specSha);
+  const missing = effective.filter((t) => !entries[t]);
+  if (stale.length) return `stale approval (spec edited since sign-off): ${stale.join(", ")}`;
+  if (missing.length) return `missing tier(s): ${missing.join(", ")}`;
+  return null;
+}
 
 // minimal frontmatter parser: the YAML block between the first two '---' lines (scalars + simple lists)
 function parseDoc(text) {
@@ -83,14 +171,23 @@ for (const e of fs.readdirSync(msDir, { withFileTypes: true })) {
 
 let count = 0;
 for (const doc of docs) {
-  const { fm, scope } = parseDoc(fs.readFileSync(doc, "utf8"));
+  const bytes = fs.readFileSync(doc);                  // exact bytes — spec_sha hashes these (0503)
+  const { fm, scope } = parseDoc(bytes.toString("utf8"));
   if (!fm.id || !fm.slug) { console.error(`bootstrap-agents: skipping ${doc} (no id/slug)`); continue; }
   const out = path.join(agentsDir, `${fm.id}-${fm.slug}.json`);
   const t = nowISO();
+  // gate ON → stamp the approval contract: required = gate ∪ the milestone's own `approval:`
+  // escalation (tiers only ever add — 0502); gate OFF → no approval key (today's behavior).
+  const approval = gateTiers.length ? {
+    required: [...new Set([...gateTiers, ...tierList(fm.approval)])],
+    spec_path: path.relative(process.cwd(), path.resolve(doc)),
+    spec_sha: crypto.createHash("sha256").update(bytes).digest("hex"),
+  } : null;
   const agent = {
     id: fm.id, name: `${fm.id}-${fm.slug}`, milestone: fm.slug, worktree: null, branch: `${fm.id}/${fm.slug}`,
     scope, owns: Array.isArray(fm.owns) ? fm.owns : [], depends_on: Array.isArray(fm.depends_on) ? fm.depends_on : [],
     done_when: fm.done_when || null,
+    ...(approval ? { approval } : {}),
     // epoch = the incarnation fence (I2): bumped by every `safe-write.mjs --claim`; folds with a
     // stale epoch are refused. resume = the successor's compact state, folded from the local
     // resume mirror at material transitions (see references/ledger-protocol.md).
@@ -102,6 +199,10 @@ for (const doc of docs) {
   };
   fs.writeFileSync(out, JSON.stringify(agent, null, 2));
   console.log("wrote " + out);
+  if (approval) {
+    const gap = approvalGap(approval.required, fm.id, fm.slug, approval.spec_sha);
+    if (gap) console.log(`UNAPPROVED ${fm.id} — ${gap}`);   // warn only — seeding never refuses
+  }
   count++;
 }
 

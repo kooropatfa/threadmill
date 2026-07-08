@@ -158,6 +158,10 @@ function resolveLedger() {
   const repoName = path.basename(top);
   for (const root of [
     top,
+    // The coordination worktree now HOLDS the record (f1 + decision 0103-A): prefer the new `_safe`,
+    // then read-both with the legacy `_ledger`/`_hub`. Under the dedicated-branch model the Peasant's
+    // own committed agent file lives in `_safe/.safe/agents/`, not in its feature worktree.
+    path.join(path.dirname(top), `${repoName}-worktrees`, "_safe"),
     path.join(path.dirname(top), `${repoName}-worktrees`, "_ledger"),
     path.join(path.dirname(top), `${repoName}-worktrees`, "_hub"),
   ]) {
