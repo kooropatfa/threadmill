@@ -58,6 +58,33 @@ Drive waves off the `depends_on` DAG:
    agents' `depends_on` DAG stays the truth; `waves` is a cache of it.
 3. Continue until all done.
 
+When the ready-to-build gate is active — `field.yml workflow.ready_gate` non-empty, OR any
+member's agent file carries a stamped `approval` block from a `--ready-gate` bootstrap
+(`field-yml-schema.md` → Approvals record) — the **human gate** rides on top of the DAG at every
+wave boundary (neither ⇒ this whole block is inert and the runbook above reads exactly as today):
+
+- **Approved members only.** A wave member is launched (Auto) or gets its paste-block printed
+  (Manual) only when — **fetch-first**, on the freshly-fetched default branch — its
+  `<SAFE>/approvals/<id>-<slug>.json` record derives `ready` for every effective-required tier
+  (`field-yml-schema.md` → Approvals record — the SAME set at every check). **Fail-closed:** an agent file lacking
+  `approval` metadata is UNMET approval — never launch it. Unapproved members are held back while
+  the rest of the wave proceeds; one that slips through anyway stops itself at boot step 8 with
+  `waiting_for_human` + `blocked_on: {type: "human", ref: "approval:<id>"}`
+  (`ledger-protocol.md` → Ready-to-build gate).
+- **Ask one wave early.** When launching wave N, print (or relay) the approval one-liners for wave
+  N+1's members (the one-liner is specified in `ledger-protocol.md` → Ready-to-build gate) — the
+  human approves while wave N works, so the gate overlaps the run instead of serializing it.
+- **Sha-stale ⇒ escalate, never launch.** A record whose `spec_sha` no longer matches the current
+  spec bytes derives `stale` (decision 0503): re-print the ask with the fresh sha and escalate to
+  the user; a mid-flight spec edit stops an already-running Peasant at its NEXT material
+  transition — the ≥10-min safety fold or the PR gate — not instantly.
+- **Briefs carry provenance.** Every dispatch/resume brief MUST carry the milestone's `spec_path`
+  and the planning index path, so boot step 8 can read the milestone doc (incl. `cites:`) before
+  first code and recompute the sha for its own fetch-first re-check.
+
+Parallelism **across runs** is a human practice — prefer one live Threadmill run at a time
+(decision 0701; deliberately not a knob).
+
 How "launch" happens:
 - **Manual:** the Threadmill does NOT spawn anyone — it prints paste-commands; the human opens terminals.
   Wave timing is the human's call, informed by the Threadmill's state reports.

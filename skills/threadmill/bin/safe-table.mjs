@@ -43,7 +43,12 @@ const top = topRes.code === 0 ? topRes.out : process.cwd();
 const repoName = path.basename(top);
 
 function resolveLedger() {
-  for (const root of [top, path.join(path.dirname(top), `${repoName}-worktrees`, "_ledger"), path.join(path.dirname(top), `${repoName}-worktrees`, "_hub")]) {
+  // Root candidates, read-both: the repo top (committed-on-default record), then the coordination
+  // worktree under <repo>-worktrees/ — `_safe` first (the new local-`safe`-branch model, where the
+  // raw record lives off the default branch), then the legacy `_ledger` / `_hub` worktrees. Without
+  // `_safe` here a run on f1's new write path renders as "no agents" (the record dir is never found).
+  const wtRoot = path.join(path.dirname(top), `${repoName}-worktrees`);
+  for (const root of [top, path.join(wtRoot, "_safe"), path.join(wtRoot, "_ledger"), path.join(wtRoot, "_hub")]) {
     for (const d of [".safe", ".ledger", ".agents-hub"]) {       // prefer .safe; .ledger + legacy still resolve
       const abs = path.join(root, d);
       if (fs.existsSync(abs)) {

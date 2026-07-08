@@ -100,12 +100,45 @@ STATUS first — a successor must get the picture from the first screen:
 | PR | verdict | blocking? | notes / deferred tickets |
 |---|---|---|---|
 | <!-- #N --> | <!-- approved / changes-requested / nits only --> | <!-- yes/no --> | <!-- link or one-liner --> |
+
+## Run distillate
+<!-- The accumulated, clear-safe learnings of THIS run. Updated/appended on every /threadmill-scr
+     and at every material transition — never reset by a /clear, so it survives the whole run and is
+     the body that ships to the Brain once at run end (see "Run distillate" below). One line each;
+     keep it honest about what is NOT yet recorded. -->
+### What broke
+<!-- failures, dead ends, surprises hit this run — the thing a future run should not re-discover -->
+### How fixed
+<!-- the fix / workaround / decision that resolved each, with a link to the commit/PR/thread -->
+### Not-yet-recorded
+<!-- loose ends, open questions, learnings worth capturing that haven't landed anywhere durable yet -->
 ```
 
 - The **Orchestra** line duplicates nothing: it is the Threadmill's *distillation* (one line per
   milestone), not the raw table — the live table comes from the safe on demand.
 - Link, don't restate: threads, escalations, backlog tickets, `checklist.md` carry their own detail.
 - Keep it under ~2 screens. A handoff that needs scrolling to find "next step" has failed its test.
+
+## Run distillate (the run's accumulated learnings)
+
+The `## Run distillate` section is the one part of the handoff that is **about the run as
+knowledge**, not as live state — the durable answer to *"what did this run teach us?"* Its three
+buckets are fixed (decision 0201):
+
+- **What broke** — failures, dead ends, surprises hit during the run; the thing a future run should
+  not have to rediscover.
+- **How fixed** — the fix, workaround, or decision that resolved each, linked to its commit/PR/thread.
+- **Not-yet-recorded** — loose ends and learnings that have not yet landed anywhere durable.
+
+It is **clear-safe and accumulative**: every `/threadmill-scr` and every material transition
+appends to it (never resets it), so it survives each `/clear` and grows across the whole run. Keep
+it honest — an empty "Not-yet-recorded" is a stronger signal than a padded one. This section is the
+exact body that ships to the bound Brain **once, at run end** (decisions 0202 run-finish-only / 0203
+ask-once-default-yes) as a `source: other` `_inbox/` capture — gated on a Brain being bound
+(`field.yml` `brain.choice` != `solo`), asked once, default yes. The full mechanism (gate, ask,
+capture shape) lives in the `threadmill-save` skill, `references/distillate-to-brain.md`, and fires
+inside the run-end ritual (`references/ledger-protocol.md`). Until then it is just the run's growing
+memo to its own future.
 
 ## Update cadence (Threadmill duty)
 

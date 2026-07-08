@@ -44,7 +44,9 @@
 //     GET  /api/agent/beats?repo=&id=&since=&limit=  per-agent context_fill metrics series
 //     GET  /api/agent/detail?run=&id= read-only deep view of one agent (agent.json + beats tail +
 //                                     last cmd + threads + inbox), resolved via the run's stable key
-//     POST /api/compact               wraps ledger-write.mjs --send <id> --topic compact (body {id,repo?})
+//     POST /api/compact               save baton — per-Peasant (body {id,repo?}, a `compact` thread)
+//                                     OR fleet-wide (body {fleet:true|all:true|id:"*"}[,targets,
+//                                     liveness_min]) firing ledger-write --broadcast-save to all live
 //     POST /api/runs/archive          delete a dead run's /tmp beats dir (body {repo} | {repos:[…]})
 //
 //   Env: LEDGER_BEATS_DIR (override the scan to a single run's beats).
@@ -251,12 +253,16 @@ function scanLedgerDirs(root, depth, acc) {
   try { ents = fs.readdirSync(root, { withFileTypes: true }); } catch { return; }
   const dirs = new Set();
   for (const e of ents) if (e.isDirectory()) dirs.add(e.name);
-  // Skip the Sejf's own COORDINATION worktree — `<project>-worktrees/_ledger` (or legacy `_hub`) holds
-  // a .safe/.ledger only because ledger-write folds the record there; it is NOT a run with work. Without
-  // this it surfaced as a phantom run (e.g. "familyhub > _ledger · 9 peasants"), confusing the hierarchy
-  // and showing empty chats. Real runs live in worktrees named after their branch/slug, never _ledger/_hub.
-  var base = path.basename(root);
-  if (base === "_ledger" || base === "_hub") return;
+  // The Sejf's own COORDINATION worktree — `<project>-worktrees/_safe` (legacy `_ledger`/`_hub`) — now
+  // HOLDS THE RECORD (decision 0103-A): under the dedicated-branch model (f1) the raw safe lives on a
+  // never-pushed local `safe` branch checked out in `_safe`, so the run's OWN feature worktree no longer
+  // contains a `.safe/`. The old code SKIPPED this dir as a phantom run; that skip now FLIPS — the
+  // `.safe/` inside `_safe` IS where we read the record. The phantom-run problem it guarded against (a
+  // bare "familyhub > _safe · 9 peasants" row) is instead solved downstream in ledgerRunRecord, which
+  // re-keys this record to its FEATURE run (the main clone on run.json's base_branch) and NEVER surfaces
+  // `_safe` itself as a run. So we no longer return early here: we collect the record exactly like any
+  // other worktree, then keep recursing (a coordination worktree has no child runs, but the walk is cheap
+  // and the SKIP/dotdir filters below already bound it).
   // Read-both, PREFER .safe: discover the new .safe/ and the legacy .ledger/ so old + new runs both
   // surface through the transition. A worktree with BOTH is half-migrated — push ONLY .safe (the
   // per-run resolver + writers prefer it), so the panel doesn't bind a run to the stale .ledger/ (both
@@ -326,10 +332,46 @@ function projectNameUncached(worktree) {
   return path.basename(worktree) || null;
 }
 
+// The coordination-worktree basenames whose `.safe/`/`.ledger/` is the RECORD, not a run with work:
+// `_safe` (new), legacy `_ledger`, legacy `_hub`.
+const COORD_WORKTREE_BASES = new Set(["_safe", "_ledger", "_hub"]);
+
+// When a record is discovered inside a coordination worktree (`<project>-worktrees/_safe`), the run it
+// belongs to is NOT that worktree — it is the FEATURE run whose work lives in the main clone checked
+// out on run.json's base_branch (decision 0103-A: "attached to the run keyed by run.json's feature
+// worktree/branch — never surface `_safe` itself as a run"). The main clone is the parent of the SHARED
+// git dir (`git --git-common-dir` from `_safe` → `<main-clone>/.git`), which is the same shared `.git`
+// every worktree of the repo points at. Returns the absolute feature-worktree path, or null when it
+// can't be resolved (caller then falls back to treating the worktree path as-is). `_safe` sits at
+// `<main-clone>/../<repo>-worktrees/_safe`, so the common-dir's CONTAINING dir IS that main clone — the
+// one worktree that carries the run's base_branch.
+function featureWorktreeForCoordRecord(coordWorktree) {
+  const common = gitOut(coordWorktree, ["rev-parse", "--path-format=absolute", "--git-common-dir"])
+    || gitOut(coordWorktree, ["rev-parse", "--git-common-dir"]);
+  if (!common) return null;
+  let abs = path.isAbsolute(common) ? common : path.resolve(coordWorktree, common);
+  abs = abs.replace(/\/+$/, ""); // trim trailing slash
+  // common-dir is the SHARED git dir `<main-clone>/.git` → the main clone is the directory CONTAINING
+  // it (dirname). Tolerate a value that doesn't end in `.git` (already a dir path) by using it as-is.
+  const mainClone = /\/\.git$/.test(abs) ? path.dirname(abs) : abs;
+  if (!mainClone || path.resolve(mainClone) === path.resolve(coordWorktree)) return null;
+  return mainClone;
+}
+
 // Build a run record from a discovered `.ledger/` path. worktree = its parent dir; project (the repo
 // name) + branch via git (best-effort, sane fallbacks); key = hash of the absolute worktree path.
+// COORDINATION-WORKTREE RE-KEY (0103-A): when `safePath` lives inside a `_safe`/`_ledger`/`_hub`
+// worktree, the record IS there but the run's IDENTITY (key/worktree/branch/project) comes from the
+// FEATURE worktree (the main clone on run.json's base_branch), NOT from `_safe` — so the dashboard
+// attaches the record to the real run and never shows a phantom `_safe` row. `safe_path` still points
+// at where the record actually lives (the `_safe` worktree's checked-out dir).
 function ledgerRunRecord(safePath) {
-  const worktree = path.dirname(safePath);
+  let worktree = path.dirname(safePath);
+  // Re-key a record found in a coordination worktree to its feature run (the main clone).
+  if (COORD_WORKTREE_BASES.has(path.basename(worktree))) {
+    const feature = featureWorktreeForCoordRecord(worktree);
+    if (feature) worktree = feature; // identity now derives from the feature worktree; safe_path stays put
+  }
   const toplevel = gitOut(worktree, ["rev-parse", "--show-toplevel"]);
   const project = projectName(worktree); // the real repo/project name (familyhub, hooper-api, …)
   const repo = path.basename(toplevel || worktree) || "run"; // worktree-ish slug, kept for back-compat keys
@@ -1433,20 +1475,84 @@ function conferParticipants(beatsDir, conferId) {
   } catch { /* no .md — fall through */ }
   return [];
 }
+// U4 — read the confer .md frontmatter fields the list gate needs: the `plan:` back-link (the plan
+// this confer reviews, decision 0402: "" / absent ⇒ in-progress-no-plan ⇒ null) and `status:` (open
+// | consensus | escalated). Both live in the confer's transcript frontmatter. `--open` seeds the
+// frontmatter but NOT `plan:` — that field is populated later when the plan⇄confer back-link is
+// written, so `plan:` reads null (⇒ "no plan yet") until then. `--judge` flips `status:` to
+// `consensus` on CONSENSUS. Graceful: no .md ⇒ {plan:null, status:null}, never a throw
+// (planning-ledger.md decision 0203).
+function conferRecordFields(beatsDir, conferId) {
+  const md = path.join(beatsDir, "confer", `${conferId}.md`);
+  try {
+    const text = fs.readFileSync(md, "utf8");
+    // Horizontal-whitespace only ([^\S\n]) — a bare `plan:` (empty value) must capture "" on its own
+    // line, NOT swallow the newline and grab the next frontmatter key. Same guard on the status read.
+    const planRaw = (text.match(/^plan:[^\S\n]*(.*)$/m) || [])[1];
+    const plan = planRaw != null ? planRaw.trim().replace(/^["']|["']$/g, "") : "";
+    const status = ((text.match(/^status:\s*(\S+)/m) || [])[1] || "").toLowerCase();
+    return { plan: plan || null, status: status || null };
+  } catch { return { plan: null, status: null }; }
+}
+// U4 — collect the set of confer gids that this run's PLANS point back at. f2's join key
+// (planning-ledger.md): a plan's `index.md` frontmatter carries `confer_id: <gid>` (scalar; "" when
+// solo). A milestone file may also carry one. We glob the run's planning tier and gather every
+// non-empty `confer_id`. review_ready then tests membership: a plan links back to a confer iff that
+// confer's own gid is in this set (plan.confer_id === confer.confer_id). Graceful: no planning dir ⇒
+// empty set ⇒ nothing is review_ready by the link half (correct — no plan claims the confer).
+function planConferBacklinks(run) {
+  const links = new Set();
+  if (!run || !run.safe_path) return links;
+  const planning = path.join(run.safe_path, "planning");
+  const files = [path.join(planning, "index.md")];
+  for (const f of safeReadDir(path.join(planning, "milestones"))) {
+    if (f.endsWith(".md")) files.push(path.join(planning, "milestones", f));
+  }
+  for (const file of files) {
+    let text = "";
+    try { text = fs.readFileSync(file, "utf8"); } catch { continue; }
+    // Horizontal-whitespace only — a solo plan's `confer_id: ""` (or bare `confer_id:`) must read as
+    // empty on its own line, never cross into the next key. Empty ⇒ skipped by the `if (gid)` guard.
+    const m = text.match(/^confer_id:[^\S\n]*(.*)$/m);
+    if (!m) continue;
+    const gid = m[1].trim().replace(/^["']|["']$/g, "");
+    if (gid) links.add(gid);
+  }
+  return links;
+}
 function apiConferList(res) {
   const out = [];
   for (const run of discoverRuns()) {
     if (!run.beats_dir) continue; // a .ledger-only run with no /tmp beats has no confer transcripts
     const cdir = path.join(run.beats_dir, "confer");
+    // f2's plan → confer join, computed once per run: which confer gids do this run's plans claim?
+    const backlinks = planConferBacklinks(run);
     for (const f of safeReadDir(cdir)) {
       if (!f.endsWith(".jsonl")) continue;
       const conferId = f.replace(/\.jsonl$/, "");
       const turns = readTurns(path.join(cdir, f));
       const last = turns.length ? turns[turns.length - 1] : null;
+      // (a) the plan back-link, straight from the confer record's `plan:` field (null when absent).
+      const { plan, status } = conferRecordFields(run.beats_dir, conferId);
+      // (b) review_ready — COMPUTED fresh each list build (decision 0401: panel is the single source
+      // of truth, the badge can't lie). TRUE iff BOTH hold:
+      //   1. a plan links back to THIS confer: this confer's gid ∈ the run's plan confer_id set
+      //      (f2 join: plan.confer_id === confer.confer_id).
+      //   2. this confer reached CONSENSUS: reuse the judge's own signal — the confer .md `status:`
+      //      flipped to `consensus`, OR the last turn is a judge line with attention CONSENSUS. We
+      //      REUSE that verdict; we never re-judge here.
+      const planLinksBack = backlinks.has(conferId);
+      const isConsensus = status === "consensus"
+        || (last && last.from === "judge" && String(last.attention).toUpperCase() === "CONSENSUS");
+      // Coerce to a real boolean: `planLinksBack && isConsensus` is `null` when isConsensus is null
+      // (status open, no judge turn). The API contract is true/false, never null (decision 0401).
+      const review_ready = Boolean(planLinksBack && isConsensus);
       out.push({
         repo: run.repo,
         confer_id: conferId,
         participants: conferParticipants(run.beats_dir, conferId),
+        plan: plan, // decision 0402: null ⇒ in-progress-no-plan; a gid ⇒ the reviewed plan
+        review_ready, // decision 0401: panel-computed (plan-links-back AND confer-consensus)
         last_turn: last ? { ts: last.ts ?? null, from: last.from ?? null, turn: last.turn ?? null, convergence: last.convergence ?? null, attention: last.attention ?? null } : null,
       });
     }
@@ -1647,13 +1753,18 @@ function directWriteThread(run, to, topic, message) {
 async function sendThread(repo, to, topic, message) {
   const run = pickRun(repo);
   if (!run) return { ok: false, error: repo ? `unknown repo '${repo}'` : "no run discovered on this machine" };
-  if (!run.safe_path) return { ok: false, error: `run '${run.repo}' has no .ledger/ on disk` };
+  if (!run.safe_path) return { ok: false, error: `run '${run.repo}' has no .safe/ on disk` };
   // Layer 1: a real _ledger worktree → delegate to ledger-write (unchanged full behaviour).
   if (ledgerWorktreeExists(run)) {
     const base = resolveBase(run);
+    // Forward this run's beats dir — --send's fast-lane inbox write (fastLaneDeliver) otherwise
+    // resolves beatsDir() from the caller's git-toplevel basename, which can miss the slug peasants
+    // actually beat under (same class of bug as broadcastSave — see its SAFE_BEATS_DIR comment).
+    const env = { AGENT_ID: "user", LEDGER_BASE: base || "main" };
+    if (run.beats_dir) env.SAFE_BEATS_DIR = run.beats_dir;
     const r = await runBinAsync("safe-write", [
       "--send", to, "--topic", topic, "--message", message, "--on-behalf-of", "user",
-    ], { cwd: path.dirname(run.safe_path), env: { AGENT_ID: "user", LEDGER_BASE: base || "main" } });
+    ], { cwd: path.dirname(run.safe_path), env });
     if (r.missing) return { ok: false, error: "ledger-write.mjs not found" };
     return { ok: r.ok, mode: "ledger-write", repo: run.repo, base: base || "main",
              code: r.code, stdout: (r.stdout || "").trim(), stderr: (r.stderr || "").trim() };
@@ -1686,20 +1797,99 @@ async function apiMessagesSend(req, res) {
 }
 
 // ================================================================================================
-// /api/compact — DELIVER the /threadmill-scr command to an agent (wraps ledger-write.mjs --send <id>
-// --topic compact). Body {id, repo?}. m-ctx-baton: this is no longer a soft "compact-when-ready"
-// nudge an agent can read loosely — it delivers the exact command, the one path, so the agent runs
-// the save→/clear→resume contract (the traktor-save skill) at its next clean step boundary.
+// /api/compact — DELIVER the /threadmill-scr command to a Peasant (the save baton). Two shapes:
+//
+//   PER-PEASANT (unchanged): body {id, repo?} → one durable `compact` thread to <id> via sendThread.
+//   FLEET-WIDE  (m-bs3):     body {fleet:true | all:true | id:"*"|"broadcast"}[, repo?, targets?,
+//                            liveness_min?] → fire the going-down orchestrator's --broadcast-save wire
+//                            (f8/m-bs2), which fans the SAME save signal to EVERY live Peasant over the
+//                            three transports (durable per-id `save` git thread = this baton generalized
+//                            to N ids, the inbox fast lane, the file-watcher attention wake) in one
+//                            commit and records broadcast-save/<ts>.json. `targets` (array or csv) pins
+//                            an explicit set (still filtered to live by the wire); `liveness_min`
+//                            overrides the freshness window.
+//
+// m-ctx-baton: this is no longer a soft "compact-when-ready" nudge — it delivers the exact command, the
+// one path, so each Peasant runs the save→/clear→resume contract at its next clean step boundary.
 // ================================================================================================
 const COMPACT_MESSAGE =
   "Your context is filling up. At your next clean step boundary, run /threadmill-scr — it saves a " +
   "resume-ready handoff to the safe (exactly what /threadmill-resume reads), then /clear, then " +
   "resumes from next_step. Do it the way Threadmill prescribes so the next start is cheap and lossless.";
+
+// Is this /api/compact body a FLEET request (fan to all live Peasants) rather than a single Peasant?
+// The reserved id-sentinels that mean "fan to the whole fleet" (kept for ergonomics alongside the
+// {fleet:true} boolean). One data list, no duplicated vocabulary. NOTE (backlog L5): overloading
+// body.id with these words makes an agent literally named 'all'/'fleet'/'broadcast' untargetable
+// individually — the deeper fix (a dedicated fleet channel, no reserved ids) is deferred there.
+const FLEET_ID_WORDS = new Set(["*", "broadcast", "all", "fleet"]);
+function isFleetCompact(body) {
+  return body.fleet === true || body.all === true || body.broadcast === true || FLEET_ID_WORDS.has(body.id);
+}
+
+// Fire f8's --broadcast-save wire for the resolved run. Returns a structured result (never throws).
+// Degrades gracefully: a safe-write/ledger-write that predates the wire ("no mode"/"unknown") surfaces
+// a clear error instead of a 500, and a missing bin is reported as such.
+async function broadcastSave(repo, { targets, livenessMin } = {}) {
+  const run = pickRun(repo);
+  if (!run) return { ok: false, error: repo ? `unknown repo '${repo}'` : "no run discovered on this machine" };
+  if (!run.safe_path) return { ok: false, error: `run '${run.repo}' has no .safe/ on disk` };
+  const base = resolveBase(run) || "main";
+  const args = ["--broadcast-save"];
+  if (targets != null) {
+    // Accept an array or a csv string; sanitize to safe single tokens (ids become thread filename
+    // components inside the wire — reject traversal / separators at the boundary).
+    const list = (Array.isArray(targets) ? targets : String(targets).split(","))
+      .map((t) => String(t).trim()).filter(Boolean);
+    for (const t of list) if (/[\\/]|\.\./.test(t)) return { ok: false, error: `invalid target '${t}'` };
+    if (list.length) args.push("--targets", list.join(","));
+  }
+  if (livenessMin != null && String(livenessMin).trim() && /^\d+$/.test(String(livenessMin).trim())) {
+    args.push("--liveness-min", String(livenessMin).trim());
+  }
+  // The wire resolves its `_safe`/`_ledger` worktree from the caller's repo via git-common-dir, so run
+  // it in the feature worktree (re-keyed safe_path → its parent both resolve the same shared .git).
+  // AGENT_ID=traktor is REQUIRED by the wire — only the going-down orchestrator fans the save signal.
+  //
+  // CRITICAL: forward this run's beats dir as SAFE_BEATS_DIR. The wire enumerates LIVE peasants by
+  // reading <beats>/<id>.jsonl, and its own beatsDir() otherwise falls back to a slug derived from
+  // the caller's git-toplevel basename — which is the (re-keyed) MAIN CLONE here, NOT the slug the
+  // peasants actually beat under. Without this, beatAge() finds no beat file for any peasant, every
+  // one is skipped as "no-beat-file", and the fleet save fans to NOBODY while the orchestrator clears.
+  // run.beats_dir is the exact dir discovery attached for this run; ledgerForRun forwards it the same way.
+  const cwd = run.worktree || path.dirname(run.safe_path);
+  const env = { AGENT_ID: "traktor", LEDGER_BASE: base };
+  if (run.beats_dir) env.SAFE_BEATS_DIR = run.beats_dir;
+  const r = await runBinAsync("ledger-write", args, { cwd, env });
+  if (r.missing) return { ok: false, error: "ledger-write.mjs not found" };
+  const out = (r.stdout || "").trim();
+  const line = out.split("\n").map((s) => s.trim()).find((s) => s.startsWith("BROADCAST-SAVE")) || "";
+  const m = line.match(/^BROADCAST-SAVE\s+(\S+)\s+targets=(.*)$/);
+  const result = {
+    ok: r.ok, mode: "broadcast-save", repo: run.repo, base, code: r.code,
+    stdout: out, stderr: (r.stderr || "").trim(),
+  };
+  if (m) { result.record_id = m[1]; result.targets = m[2] ? m[2].split(",").filter(Boolean) : []; }
+  else if (/no live Peasants/.test(line)) { result.record_id = null; result.targets = []; result.no_live = true; }
+  // A non-zero exit with no recognizable BROADCAST-SAVE line is most likely an older wire (the mode
+  // doesn't exist) — make that legible rather than a bare 500.
+  if (!r.ok && !m && !result.no_live) {
+    result.error = result.stderr || "broadcast-save failed (the installed ledger-write may predate --broadcast-save)";
+  }
+  return result;
+}
+
 async function apiCompact(req, res) {
   const body = parseJSONBody(await readBody(req));
   if (!body) return sendJSON(res, 400, { error: "invalid JSON body" });
   const { id, repo } = body;
-  if (!id) return sendJSON(res, 400, { error: "body needs {id}" });
+  // FLEET-WIDE: fan the save signal to every live Peasant via the broadcast-save wire.
+  if (isFleetCompact(body)) {
+    const r = await broadcastSave(repo, { targets: body.targets, livenessMin: body.liveness_min });
+    return sendJSON(res, r.ok ? 200 : (r.error ? 400 : 500), r);
+  }
+  // PER-PEASANT: the single-id baton (unchanged).
+  if (!id) return sendJSON(res, 400, { error: "body needs {id} (or {fleet:true} for all live Peasants)" });
   // SECURITY: id is passed as the thread `to` (a filename component) — reject traversal. (topic is the
   // hardcoded "compact", already safe.)
   if (/[\\/]|\.\./.test(id)) return sendJSON(res, 400, { error: "invalid id" });
@@ -1943,7 +2133,7 @@ async function apiPlanApprove(req, res) {
   const note = typeof body.note === "string" ? body.note : "";
   const run = pickRun(body.repo);
   if (!run) return sendJSON(res, 400, { ok: false, error: body.repo ? `unknown repo '${body.repo}'` : "no run discovered on this machine" });
-  if (!run.safe_path) return sendJSON(res, 400, { ok: false, error: `run '${run.repo}' has no .ledger/ on disk` });
+  if (!run.safe_path) return sendJSON(res, 400, { ok: false, error: `run '${run.repo}' has no .safe/ on disk` });
 
   const at = nowISO();
   // 1) durable marker

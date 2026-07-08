@@ -124,9 +124,17 @@ in the `_ledger` worktree and the file stays the source of truth.)
 
 ## `index.md` — schema (planning handoff)
 
-STATUS-first, like the run handoff, so a successor continues cold:
+STATUS-first, like the run handoff, so a successor continues cold. The file carries a small YAML
+**frontmatter** header (the machine-readable planning state) above the STATUS-first body:
 
 ```markdown
+---
+confer_id: auth-session-store-3f9a2c    # gid of the latest/gating confer that reviewed this plan;
+                                        #   "" (empty) when the plan was made solo (no confer). See below.
+source_of_truth: "docs/specs/q3-auth-rfc.md"   # the doc this plan binds to (URL / file path / Notion
+                                        #   link — opaque, never fetched); "" (empty) = unanchored,
+                                        #   today's behavior. See below.
+---
 # Planning — <goal title>
 
 ## STATUS
@@ -148,6 +156,183 @@ STATUS-first, like the run handoff, so a successor continues cold:
 ## Decisions index
 - 0007 auth session store — to-confirm (recommend redis)
 ```
+
+### `confer_id` — the plan → confer back-link (frontmatter scalar)
+
+- **`confer_id`** is a **scalar** (a single string), **not a list**. It holds the **gid** of the
+  *latest / gating* confer that reviewed this plan — the one whose consensus gates review-ready
+  (decision **0202 single-latest**: a plan tracks exactly one confer, the most recent, not a
+  history). When a new confer supersedes it, the planner overwrites `confer_id` with the new gid.
+- **Empty when solo.** A plan made without any confer carries `confer_id: ""` (empty string) — the
+  absence of a link is a first-class state, never a crash. `pp` (f3) stamps this field; the panel
+  (f4) reads it.
+- **The gid shape.** The value is a **gid** minted by `mintGroupId(subject)` in
+  `skills/threadmill/bin/confer.mjs` — `<slug>-<6hex>`, matching `^[a-z0-9-]+-[0-9a-f]{6}$`
+  (decision **0101 6hex**, **0103 single-source-of-truth** for the id shape). It is the **id
+  alone** — no path, no filename (decision **0201 id-only**). The same value appears verbatim as
+  `confer_id:` in the confer render-record frontmatter (see the join below), which is what makes
+  the two sides resolvable.
+
+### `source_of_truth` — the plan → source-doc anchor (frontmatter scalar)
+
+Sits beside `confer_id` and follows the exact same scalar + graceful-empty pattern:
+
+- **`source_of_truth`** is a **scalar** (a single string) naming the document this plan binds to —
+  the sprint doc / RFC / spec the milestones must trace back to. The value is **opaque to
+  tooling**: a URL, a repo file path, or a Notion link — never fetched, never parsed; humans (and
+  the sanity gate's citation spot-check) read it.
+- **Stamped at P1 intake** by the orchestrator (sole writer of `index.md`): the intake asks for
+  the doc, offering the optional field.yml `project.source_of_truth` key as the default
+  (`skills/threadmill/references/field-yml-schema.md`). field.yml is only the long-lived intake
+  *default*; **this field is the binding** (decision **0601 plan-index**).
+- **Empty = unanchored, first-class.** "none" at intake — or no field.yml key and nothing named —
+  ⇒ `source_of_truth: ""`, which is **exactly today's behavior**: no anchoring rule switches on,
+  nothing downstream changes. Same graceful-empty semantics as `confer_id`: never a crash, no
+  badge, treated identically to the field being absent (pre-anchoring plans stay valid unchanged).
+- **One scalar, latest binding only** — no history/list of source docs; a re-anchor overwrites the
+  value (the `confer_id` single-latest precedent).
+- **Non-empty switches on the anchoring discipline** (defined in the threadmill SKILL.md
+  "For planners" contract — cited, not restated here): `cites:` becomes required on milestone
+  drafts, the out-of-doc defer-to-backlog rule and the `UNVERIFIED:` no-guess clause apply, and
+  the sanity gate spot-checks citation coverage. See "Anchoring" below.
+
+## The plan ⇄ confer join (bidirectional read-both)
+
+The plan and the confer record point at each other by the **shared gid**, and *either* side can be
+read to resolve the other. Both directions key on the id alone (decision **0201 id-only** — the
+link is the gid, never a stored path):
+
+| Direction | Read this field… | …match it against | Resolves to |
+| --- | --- | --- | --- |
+| **plan → confer** | the plan's `index.md` frontmatter `confer_id` | the `confer_id:` field of each confer render-record | the confer that gated this plan |
+| **confer → plan** | the confer render-record's `plan:` field (f1 emits it) | the `id` of each plan | the plan this confer reviewed |
+
+The join predicate is exactly **`plan.confer_id === confer.confer_id`** for plan → confer, and
+**`confer.plan === plan.id`** for confer → plan. Both keys are gids; a reader glob-scans the candidate
+records and matches on equality — no path is ever dereferenced.
+
+The confer side is emitted by `confer.mjs --render-record` (f1); its frontmatter is the fixed shape
+below — `confer_id` and `plan` are the two fields the join reads (both verbatim, both gids):
+
+```markdown
+---
+confer_id: auth-session-store-3f9a2c    # this confer's own gid (the join key plan.confer_id matches)
+plan: m1-auth                           # back-link to the plan this confer reviews; "" when absent
+subject: ["areas/auth/artifacts/session-flow.md"]
+participants: [claude, codex]
+status: consensus
+turns: 4
+created: 2026-06-16T10:20:00Z
+closed: 2026-06-16T10:41:00Z
+---
+```
+
+### Graceful-missing (decision 0203 — a dangling link NEVER crashes)
+
+A link is a soft reference: the target may be missing (deleted, never written, or the field is the
+empty string). **Resolution degrades; it never throws.** Both directions are required to be robust:
+
+- **plan → confer, dangling:** a plan whose `confer_id` is `""` **or** points at a confer that no
+  longer exists still renders — just *without* a confer (no confer badge / "made solo"). The reader
+  treats "no match found" identically to "empty" — both yield "no linked confer", never an error.
+- **confer → plan, dangling:** a confer whose `plan` is `""` **or** points at a plan that no longer
+  exists still renders — just without the plan back-link. Same rule: no match ⇒ no link, not a crash.
+
+The contract for any consumer (f4's panel included): scan-and-match, and if the match set is empty,
+render the record standalone. Never dereference a link as a path; never assume the target exists.
+
+## Selftest — plan ⇄ confer round-trip
+
+This is a checkable spec-scenario (exact frontmatter + expected resolution in each direction). A
+consumer that scans the two record sets and applies the join predicates above MUST produce these
+results.
+
+**Scenario A — both directions resolve (happy path).**
+
+Given a plan record `index.md`:
+
+```markdown
+---
+confer_id: auth-session-store-3f9a2c
+---
+# Planning — Auth
+```
+
+…and a confer render-record with matching gid:
+
+```markdown
+---
+confer_id: auth-session-store-3f9a2c
+plan: m1-auth
+status: consensus
+---
+```
+
+(and the plan's `id` is `m1-auth`). Expected resolution:
+
+- **plan → confer:** `plan.confer_id` = `auth-session-store-3f9a2c` matches the confer's
+  `confer_id` = `auth-session-store-3f9a2c` → resolves to that confer (status `consensus`). ✅
+- **confer → plan:** `confer.plan` = `m1-auth` matches the plan's `id` = `m1-auth` → resolves back
+  to the same plan. ✅
+- **Round-trip closes:** starting from the plan, hop to the confer, then hop back via `plan:` — you
+  land on the original plan. Both keys are the same gid family; the link is symmetric.
+
+**Scenario B — dangling link degrades gracefully (no crash).**
+
+Given a plan with a `confer_id` that points at a confer that does not exist (deleted, or never
+written):
+
+```markdown
+---
+confer_id: ghost-confer-000000
+---
+# Planning — Auth
+```
+
+Expected resolution:
+
+- **plan → confer:** no confer record has `confer_id: ghost-confer-000000` → the match set is empty
+  → the plan renders **without** a confer (treated exactly like `confer_id: ""`). No throw. ✅
+- **confer → plan (symmetric):** a confer whose `plan:` points at a missing plan id likewise finds
+  an empty match set → renders **without** the plan back-link. No throw. ✅
+- **Solo plan:** `confer_id: ""` is the same empty-match state by construction → renders standalone.
+
+Passing both scenarios proves the join is (A) bidirectional and symmetric on the shared gid and (B)
+graceful under a dangling or empty link in either direction.
+
+## Anchoring — `cites:` on milestones + the out-of-doc rule
+
+These rules apply **iff the plan is anchored** (`index.md` frontmatter `source_of_truth`
+non-empty, above). An unanchored plan (`""` or the field absent) skips this whole section —
+today's behavior, unchanged. The rules themselves are **defined in the threadmill SKILL.md
+"For planners" contract** (`skills/threadmill/SKILL.md`); this section documents only how they
+land in the planning tier's files.
+
+### `cites:` — milestone provenance (draft and final frontmatter)
+
+- **Shape (decision 0602 cites-list):** a frontmatter **list** of free-form strings, each naming
+  a section/anchor of the bound doc (`"§3.2 — session lifecycle"`) or a decision id
+  (`"decision:0603-anchor-out-of-doc-default"`). A milestone may cite several sections.
+- **Required iff anchored:** mandatory on every milestone draft under `areas/<area>/milestones/`
+  when `source_of_truth` is non-empty; synthesis (P6) carries it through to the final
+  `milestones/<id>-<slug>.md`. Unanchored plans omit it — every existing plan stays valid.
+- **Parser-safe today:** `bootstrap-agents.mjs` parses flat frontmatter lists (`- ` items or
+  inline `[...]`) and ignores unknown keys — `cites:` needs no tooling change.
+
+### Out-of-doc work — the defer-to-backlog decision pattern (decision 0603)
+
+Work a planner finds that is NOT traceable to the `source_of_truth` doc is **never a silent
+milestone**; the decision queue is the only add-path:
+
+- ONE decision file (schema above), `recommended: defer`, `status: to-confirm` — and planning
+  proceeds **without** the out-of-doc work.
+- On confirm-defer, the finding becomes a `<SAFE>/backlog/` ticket in the existing
+  self-remediation shape (`skills/threadmill/references/remediation.md`) — never lost, never
+  silently built.
+- Claims about the source doc follow the no-guess rule (decision **0605 clause-marker**):
+  verified-and-cited via `cites:`, or written `UNVERIFIED:` and queued as a decision. The
+  enforcement wording and the sanity gate's citation spot-check live in the "For planners"
+  contract — cite it, do not restate it.
 
 ## Resume
 
