@@ -1,15 +1,19 @@
 ---
-confer_id: ""
+confer_id: 2026-07-10-2202-comprehensive-repair-approach
 source_of_truth: "docs/superpowers/specs/2026-07-10-comprehensive-repair.md"
 ---
 # Planning — comprehensive repair (3 live bugs + 3 PRs + ledger purge + safe architecture + comms/fill)
 
 ## STATUS
-- Last updated: 2026-07-10 by planner
-- Areas: (not yet dispatched — P1.5 confer next)
+- Last updated: 2026-07-10 by planner (post-confer)
+- Areas: (P2 decompose next — FROM the confer consensus)
 - Decisions: 0 raised · 0 to-confirm · 0 confirmed (2 pre-locked by user, listed below)
-- Next step: P1.5 — three-way confer over the whole approach (codex gpt-5.5:high + agy "Gemini 3.1
-  Pro (High)"), then P2 decompose FROM the confer outcome.
+- Next step: P2 — decompose per the confer consensus (ownership classifier for Fix B; D split
+  D0/D1/D2; safe.push own knob w/ CAS-aware conflict path; scr-audit severity split; timestamp
+  backlog IDs; coverage adds → C/G). Then P3 briefs + parallel planners.
+
+> Reviewed via confer 2026-07-10-2202-comprehensive-repair-approach — see
+> .safe/confer/2026-07-10-2202-comprehensive-repair-approach.md (status: consensus).
 
 ## The goal (distilled intent)
 
