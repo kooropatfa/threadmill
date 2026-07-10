@@ -52,19 +52,21 @@ capture a skill-level automatic contract (§9).
 - Any Notion/board integration (comms board stays PARKED from the meeting-controls run).
 - New confer transport.
 
-## Research AREAS (seed — final split comes FROM the P1.5 confer)
+## Research AREAS (FINAL — decomposed from the confer consensus, record a600899)
 
-| area | charter | owns hint (primary explore prefix) | spec |
-|------|---------|-------------------------------------|------|
-| A scr-save | Fix A + implement #22 scr-audit gate | skills/threadmill-save/**, skills/threadmill-resume/** | §1, §4.2 |
-| B safe-bins | Fix B (both mechanisms) + merge & verify #21 | skills/threadmill/bin/** | §2, §4.1 |
-| C dispatch-contract | Fix C ban+pattern, merge #24, durable-capture contract | skills/threadmill/SKILL.md, references/launch-modes.md | §3, §4.3, §9 |
-| D ledger-purge | "always safe" sweep, renames + all callers, machine sweep | repo-wide text + bin symlinks (coord. B via threads) | §5 |
-| F safe-architecture | original-design audit, optional remote push knob, backlog contract | references/field-yml-schema.md (safe.*), safe-write push path | §7 |
-| G comms+fill | dashboard chat audit→fix, fill thresholds+alerts, backlog list in panel | skills/threadmill/bin/panel/**, bin/safe-beat.mjs | §8 |
+| area | charter (consensus-amended) | owns hint (primary explore prefix) | spec | decisions |
+|------|------------------------------|-------------------------------------|------|-----------|
+| A scr-save | Fix A + implement #22 w/ severity split + .safe/scr-audit.jsonl bypass log | skills/threadmill-save/**, skills/threadmill-resume/** | §1, §4.2 | 09xx |
+| B safe-bins | Fix B OWNERSHIP CLASSIFIER (bootstrap-only archival; resume report-only) + merge & verify #21 + safe.push IMPLEMENTATION (per F design) | skills/threadmill/bin/{bootstrap-agents,safe-write,safe-run,safe-selftest}.mjs | §2, §4.1, §7.2 impl | 10xx |
+| C dispatch-contract | Fix C ban+pattern, merge #24, durable-capture contract, approvals minimal schema, dispatch writes agents/*.json status+worktree + SAFE_BEATS_DIR | skills/threadmill/SKILL.md, references/launch-modes.md | §3, §4.3, §9, §10.3 | 11xx |
+| D ledger-purge | SPLIT: D0 §11 realpath guard NOW · D1 renames early (stable names) · D2 purge+hard-error+symlinks+machine-sweep LAST; live docs only | confer.mjs entrypoint guard, references/*.md renames, repo-wide live text | §5, §11 | 12xx |
+| F safe-architecture | original-design audit, safe.push DESIGN (CAS-aware conflict path, own knob), backlog contract (timestamp IDs, frontmatter, Repro-for-defects) | references/field-yml-schema.md (safe.*), docs assessment, backlog reference | §7 | 13xx |
+| G comms+fill | chat audit→fix e2e, fill thresholds + orchestrator fill path, backlog list in panel, panel INHERITED filter (B's classifier), drop stale --report-fill docs | skills/threadmill/bin/panel/**, bin/safe-beat.mjs, references/peasant-comms.md | §8, §2 panel-side | 14xx |
 
-Overlaps flagged upfront: B↔D (bin renames vs bin logic — D renames, B edits logic; threads),
-F↔G (backlog format F, backlog rendering G), F↔B (safe-write push path vs archival logic).
+Cross-area contracts (threads, not shared edits): B defines the ownership classifier → G applies
+it in panel discovery; F designs safe.push + backlog format → B implements push path, G renders
+backlog; D1 renames land EARLY → A/B/C/F/G cite new names from day one. §8.4 auto-nudge →
+DEFERRED to backlog (first ticket, F writes it as the format example).
 
 ## Run mode note
 
