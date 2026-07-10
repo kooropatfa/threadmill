@@ -131,6 +131,25 @@ context-fill on every beat (f5) + metrics.jsonl.
   dangerouslyDisableSandbox; commits plain local `--no-verify` + trailers until the branch gets a
   remote; promote to main = ask-each-time.
 
+## §11 Fix D — confer.mjs entrypoint guard silently no-ops under symlinked invocation (HIT LIVE IN THIS RUN, 2026-07-10)
+
+The f1 "importable entrypoint" guard compares `import.meta.url` (Node resolves the CLI entry
+through realpath) with `pathToFileURL(process.argv[1])` (the literal, symlinked argv path).
+Invoked via the documented install path `~/.claude/skills/traktor/bin/confer.mjs` — a symlink
+farm pointing into the repo — the two URLs differ, `main()` never runs, and the process exits
+**0 with no output and no error**. Every skill runbook cites the symlink path, so after e0289c7
+landed on the main checkout, EVERY confer.mjs CLI call machine-wide became a silent no-op
+(discovered when this run's P1.5 `--open` "succeeded" without creating the thread).
+
+- **§11.1** Fix: realpath both sides before comparing (e.g. `fs.realpathSync(process.argv[1])`),
+  keeping the import-without-side-effects property intact.
+- **§11.2** Regression: a selftest case MUST invoke confer.mjs THROUGH a symlink and assert
+  non-empty output (silent-success is the worst failure mode).
+- **§11.3** Audit result (2026-07-10): `pathToFileURL` guard exists ONLY in confer.mjs — no other
+  bin affected; keep the audit assertion in the selftest anyway.
+- **§11.4** Interim workaround used by this run: invoke confer.mjs via its real path in the run
+  worktree.
+
 ---
 
 ## Appendix A — original familyhub report (verbatim copy)
