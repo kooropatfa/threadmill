@@ -5,12 +5,12 @@ source_of_truth: "docs/superpowers/specs/2026-07-10-comprehensive-repair.md"
 # Planning — comprehensive repair (3 live bugs + 3 PRs + ledger purge + safe architecture + comms/fill)
 
 ## STATUS
-- Last updated: 2026-07-10 by planner (post-confer)
-- Areas: (P2 decompose next — FROM the confer consensus)
+- Last updated: 2026-07-10 ~23:00 by planner (USAGE LIMIT hit — resets 03:50 Europe/Warsaw)
+- Areas: 6 briefs committed (19a218f) · **all 6 P3 planners killed by the usage limit with no
+  deliverables** — re-dispatch them verbatim from areas/*/brief.md
 - Decisions: 0 raised · 0 to-confirm · 0 confirmed (2 pre-locked by user, listed below)
-- Next step: P2 — decompose per the confer consensus (ownership classifier for Fix B; D split
-  D0/D1/D2; safe.push own knob w/ CAS-aware conflict path; scr-audit severity split; timestamp
-  backlog IDs; coverage adds → C/G). Then P3 briefs + parallel planners.
+- Next step: RE-DISPATCH P3 (6 read-only Plan agents, one per area, prompt pattern in
+  docs/handoffs/2026-07-10-comprehensive-repair.md) → P4 persist FILE blocks → P5 batch review.
 
 > Reviewed via confer 2026-07-10-2202-comprehensive-repair-approach — see
 > .safe/confer/2026-07-10-2202-comprehensive-repair-approach.md (status: consensus).
