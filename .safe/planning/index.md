@@ -5,12 +5,22 @@ source_of_truth: "docs/superpowers/specs/2026-07-10-comprehensive-repair.md"
 # Planning — comprehensive repair (3 live bugs + 3 PRs + ledger purge + safe architecture + comms/fill)
 
 ## STATUS
-- Last updated: 2026-07-10 ~23:00 by planner (USAGE LIMIT hit — resets 03:50 Europe/Warsaw)
-- Areas: 6 briefs committed (19a218f) · **all 6 P3 planners killed by the usage limit with no
-  deliverables** — re-dispatch them verbatim from areas/*/brief.md
-- Decisions: 0 raised · 0 to-confirm · 0 confirmed (2 pre-locked by user, listed below)
-- Next step: RE-DISPATCH P3 (6 read-only Plan agents, one per area, prompt pattern in
-  docs/handoffs/2026-07-10-comprehensive-repair.md) → P4 persist FILE blocks → P5 batch review.
+- Last updated: 2026-07-11 by planner (P4 COMPLETE — all 6 areas persisted)
+- Areas: scr-save ✅ (ra1-ra4) · safe-bins ✅ (rb1-rb5) · dispatch-contract ✅ (rc1-rc4) ·
+  ledger-purge ✅ (rd0/rd1/rd2a/rd2b) · safe-architecture ✅ (rf1-rf3 + assessment) ·
+  comms-fill ✅ (rg1-rg4 + audit) — 24 milestone drafts total
+- Decisions: 17 raised · 13 to-confirm · 4 confirmed (1201-1204, by confer consensus)
+- Next step: P5 batch review with the user (13 to-confirm: 0901, 1001-1003, 1101, 1301-1304,
+  1401-1404) → P6 synthesis (reconcile placeholder depends_on ids: AREA-D-d1-renames→rd1,
+  AREA-F-safe-push-design→rf1; wire rd2a's depends_on to every area's final milestone; resolve
+  field-yml-schema.md owns overlap rf1↔rc3 by section/ordering) → finisher → P7 bootstrap.
+
+Key planner findings (converging, independent): HEAD safe-write.mjs still implements the OLD
+remote-push model while SKILL.md:234 promises the never-pushed local `safe` branch — the matching
+impl sits UNMERGED on f1/safe-write-local-branch (decision 1303); launch-modes.md:31 INSTRUCTS
+the banned isolation:worktree (rc2 removes); panel chat falls to an uncommitted no-inbox fallback
+under the `_safe` worktree model (rg1); fill is flat-zero so thresholds never fire (rg2/rg3/1404);
+this very worktree carries an inherited `.ledger/` with 19 ghost agents (1003, live specimen).
 
 > Reviewed via confer 2026-07-10-2202-comprehensive-repair-approach — see
 > .safe/confer/2026-07-10-2202-comprehensive-repair-approach.md (status: consensus).
