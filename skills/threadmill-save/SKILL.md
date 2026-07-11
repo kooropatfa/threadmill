@@ -44,8 +44,10 @@ reads:
 2. **Resolve every path you will mention to an ABSOLUTE path** — `git rev-parse --show-toplevel`, then build every path from that; no `../<slug>`, no `~`.
 3. **`ls` your scratchpad / `$TMPDIR`** — identify every artifact that lives only in your local temp dir; fold any needed content verbatim into the handoff before clearing.
 4. **Dump per-PR review verdicts + open backlog** — what was found, fixed, or deferred; which items are blocking vs non-blocking. A successor who re-reviews wastes a full wave.
+5. **Enumerate every deliverable you PROMISED this session** — backlog tickets, coordination notes, startup prompts, decisions, findings. Each MUST become a real file (committed + pushed), NOT a handoff line saying "to do". A promise left as prose is an incomplete save (see `references/handoffs.md` → "Completeness is MANDATORY", Rule 1).
+6. **Per-CLI + external-access facts a successor needs** — if the handoff may be picked up by another harness (Codex/Antigravity/other), include the action→tool mapping (`references/handoffs.md` Rule 2), and flag any source that lives OUTSIDE the repo (e.g. `~/Downloads` assets) as requiring read-access — a sandboxed successor that can't read it is blocked. (Verified real 2026-07-11: a cross-model reviewer flagged both as concrete blockers.)
 
-**Verify before moving to the three writes:** Re-read your handoff as if you have zero memory of this session — could you name every worktree, every PR, the scratchpad, and the exact next action? If not, it's not done.
+**Verify before moving to the three writes:** Re-read your handoff as if you have zero memory of this session — could you name every worktree, every PR, the scratchpad, the exact next action, AND is every promised deliverable a real pushed file (not a "todo")? If not, it's not done.
 
 ---
 
@@ -119,10 +121,21 @@ reads:
    `--stage`/`--edit-cmd` helper. The resume brief prints your checklist section verbatim, so an
    unchecked next box is a second, redundant pointer at the next step.
 
-**Verify before clearing.** Confirm the three writes pushed (the helper commits + pushes through
-the safe write-lock). If `--beacon` reports the epoch fence rejected your write, you are not the
-live holder of this id — stop and resolve that first; do NOT `/clear`. A failed save means there
-is nothing safe to clear back into.
+**Verify before clearing (the completeness gate — hard).** Do NOT print "type /clear" until ALL of:
+1. **`git status --porcelain` is empty** — nothing uncommitted or untracked from this run. An
+   untracked deliverable (a brief, a note) vanishes on `/clear`; a completeness failure, not a nit.
+2. **Branch is NOT ahead of its remote** — `git rev-list @{u}..HEAD` is empty (everything PUSHED).
+   A local-only commit is invisible to a successor on another machine/account; push is mandatory,
+   not just commit (`references/handoffs.md` Rule 1). For safe writes the `ledger-write.mjs` helper
+   pushes; for a solo-run handoff on a feature branch, `git push` it yourself and re-check.
+3. **Every promised deliverable is a real pushed file** (pre-write checklist item 5) — grep the
+   handoff for "TODO"/"szkielet"/"to do"/skeleton markers; any promise still in prose = not done.
+4. If `bin/scr-audit.mjs` exists (PR #22 / this PR's proposal), it exits 0 — the machine check that
+   fields are filled and no placeholders remain.
+5. `--beacon` epoch fence not rejected (you are the live holder of this id).
+
+If ANY fails: STOP, fix it, re-verify. A failed/partial save means there is nothing safe to clear
+back into. "Cannot persist completely" → do not clear, escalate (never a softer fallback).
 
 ## Plan-mode guard (check BEFORE Step 1's writes)
 
