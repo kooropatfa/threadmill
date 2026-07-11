@@ -5,18 +5,38 @@ source_of_truth: "docs/superpowers/specs/2026-07-10-comprehensive-repair.md"
 # Planning — comprehensive repair (3 live bugs + 3 PRs + ledger purge + safe architecture + comms/fill)
 
 ## STATUS
-- Last updated: 2026-07-11 by planner (P4 COMPLETE — all 6 areas persisted)
-- Areas: scr-save ✅ (ra1-ra4) · safe-bins ✅ (rb1-rb5) · dispatch-contract ✅ (rc1-rc4) ·
+- Last updated: 2026-07-11 by planner (P5 + P6 COMPLETE — decisions confirmed, final milestones synthesized)
+- Areas: scr-save ✅ (ra0-ra4) · safe-bins ✅ (rb1-rb5) · dispatch-contract ✅ (rc1-rc4) ·
   ledger-purge ✅ (rd0/rd1/rd2a/rd2b) · safe-architecture ✅ (rf1-rf3 + assessment) ·
-  comms-fill ✅ (rg1-rg4 + audit) — 25 milestone drafts total (ra0 added 2026-07-11: absorb
-  PRs #25/#26 handoff-completeness + STOP-and-document; spec §12; muzg-knowledge#16 = Brain
-  capture, no repo action)
-- Decisions: 17 raised · 13 to-confirm · 4 confirmed (1201-1204, by confer consensus)
-- Next step: P5 batch review with the user (13 to-confirm: 0901, 1001-1003, 1101, 1301-1304,
-  1401-1404) — AFTER the §12-compliant /t-scr (user-ordered sequence: absorb PRs → t-scr per the
-  new completeness rules incl. PUSHING repair/comprehensive to gh → then P5→P6→P7→execution) → P6 synthesis (reconcile placeholder depends_on ids: AREA-D-d1-renames→rd1,
-  AREA-F-safe-push-design→rf1; wire rd2a's depends_on to every area's final milestone; resolve
-  field-yml-schema.md owns overlap rf1↔rc3 by section/ordering) → finisher → P7 bootstrap.
+  comms-fill ✅ (rg1-rg4 + audit) — 25 FINAL milestones in `.safe/planning/milestones/`
+- Decisions: 18 raised · 18 confirmed (1201-1204 by confer consensus; 0901, 1001-1003, 1101,
+  1301-1304, 1401-1404 by user batch review 2026-07-11, all by recommendation; 1004 = PR #27
+  absorption, confirmed by user chat directive 2026-07-11)
+- PR #27 (RFC: safe cross-branch leak write-side guard) absorbed per decision 1004: RFC doc
+  merged verbatim (0fa5241); fixes 1+2 folded into rb4 (write-side OWNED guard + env-wins
+  disambiguation, consuming rb2's classifier) and rb5 (cases); fix 3 → backlog ticket via rf3.
+- Next step: plan finisher (/simplify → /code-review) → full /t-c confer over the final plan
+  (codex gpt-5.5:high + agy Gemini 3.1 Pro High, per user directive) → P7 bootstrap
+  (real worktree bin path, §11) → execution (Regime 3, Fix C dispatch pattern, approvals gate).
+
+## P6 synthesis record (2026-07-11)
+- Placeholders reconciled: rb3 `AREA-D-d1-renames`→rd1; rb4 `AREA-F-safe-push-design`→rf1.
+- rb4 gained depends_on rb2 (decision-1004 write guard consumes safe-ownership.mjs).
+- rd2a depends_on wired to every area's final milestone: rd0, rd1, ra4, rb5, rc4, rf3, rg4.
+- Owns overlaps verified: rf1↔rc3 none (rc3 does not own field-yml-schema.md); rc1→rc4 same-file
+  chain serialized by depends_on (accepted precedent m-safe-binmv); rb3↔rd1 safe-protocol.md
+  serialized (rb3 depends_on rd1); rd2a `skills/**` legitimate as sole last-wave editor.
+- rf2 owns gained references/remediation.md (it edits the template pointer — was edit-without-owns).
+- Frontmatter normalized to the bootstrap parser contract: block lists (unquoted items — the
+  parser keeps literal quotes), done_when unquoted scalars, out_of_scope/expected_coordination
+  as ## sections; rg2/rg4 `depends_on: [rg1]` fixed (bare-word inline lists fail JSON.parse and
+  silently drop deps).
+- Sanity gate: 25 unique ids · owns disjoint (modulo serialized chains above) · DAG acyclic ·
+  wave0 = {ra0, ra3, rb1, rc1, rd0, rd1, rf1, rf2, rg1, rg3} · done_when scalars · every
+  out_of_scope ≥3 bullets · every dep mentioned in body · cites non-empty (anchored) ·
+  `rg "UNVERIFIED:"` clean — lint script green 2026-07-11.
+- Waves (scheduling sketch): W0 as above → W1 ra1, ra2 (after ra1), rb2, rc2, rg2, rg4 →
+  W2 rb3, rb4, rc3, ra4 → W3 rb5, rc4, rf3 → W4 rd2a → W5 rd2b.
 
 Key planner findings (converging, independent): HEAD safe-write.mjs still implements the OLD
 remote-push model while SKILL.md:234 promises the never-pushed local `safe` branch — the matching
