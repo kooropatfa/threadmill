@@ -124,10 +124,15 @@ reads:
 **Verify before clearing (the completeness gate — hard).** Do NOT print "type /clear" until ALL of:
 1. **`git status --porcelain` is empty** — nothing uncommitted or untracked from this run. An
    untracked deliverable (a brief, a note) vanishes on `/clear`; a completeness failure, not a nit.
-2. **Branch is NOT ahead of its remote** — `git rev-list @{u}..HEAD` is empty (everything PUSHED).
+2. **Branch is NOT ahead of its remote** — everything PUSHED. **Check against the EXPLICIT remote
+   ref, not `@{u}`:** `git rev-parse HEAD` must equal `git rev-parse <remote>/<branch>` (e.g.
+   `gh/laser-foundation`). Do NOT rely on `git rev-list @{u}..HEAD` alone — if no upstream is
+   configured, `@{u}` errors to empty and reads as a FALSE PASS (a real trap hit 2026-07-11: push
+   succeeded via `git push gh <branch>` but never set upstream, so the `@{u}` check silently lied).
    A local-only commit is invisible to a successor on another machine/account; push is mandatory,
    not just commit (`references/handoffs.md` Rule 1). For safe writes the `ledger-write.mjs` helper
-   pushes; for a solo-run handoff on a feature branch, `git push` it yourself and re-check.
+   pushes; for a solo-run handoff on a feature branch, `git push gh <branch>` yourself, then confirm
+   `HEAD == <remote>/<branch>` by sha.
 3. **Every promised deliverable is a real pushed file** (pre-write checklist item 5) — grep the
    handoff for "TODO"/"szkielet"/"to do"/skeleton markers; any promise still in prose = not done.
 4. If `bin/scr-audit.mjs` exists (PR #22 / this PR's proposal), it exits 0 — the machine check that
