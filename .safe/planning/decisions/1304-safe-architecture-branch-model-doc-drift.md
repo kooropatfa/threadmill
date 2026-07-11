@@ -3,11 +3,11 @@ id: 1304-safe-architecture-branch-model-doc-drift
 area: safe-architecture
 raised_by: plan-safe-architecture
 created: 2026-07-11T02:00:00Z
-status: to-confirm
+status: confirmed
 recommended: defer-to-backlog-with-routing
-chosen: null
-confirmed_by: null
-confirmed_at: null
+chosen: defer-to-backlog-with-routing
+confirmed_by: marek
+confirmed_at: 2026-07-11T03:22:49Z
 affects_milestones: [rf3]
 artifact: areas/safe-architecture/artifacts/safe-architecture-assessment.md
 options:

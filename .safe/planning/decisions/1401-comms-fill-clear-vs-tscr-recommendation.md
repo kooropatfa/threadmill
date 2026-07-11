@@ -3,11 +3,11 @@ id: 1401
 area: comms-fill
 raised_by: plan-comms-fill
 created: 2026-07-11T03:30:00Z
-status: to-confirm
+status: confirmed
 recommended: A
-chosen: null
-confirmed_by: null
-confirmed_at: null
+chosen: A
+confirmed_by: marek
+confirmed_at: 2026-07-11T03:22:49Z
 affects_milestones: [rg2]
 title: "Rule for the dashboard recommendation: '/clear now' vs '/t-scr now'"
 cites: ["§8.2"]

@@ -3,11 +3,11 @@ id: 1101-dispatch-contract-approvals-minimal-schema
 area: dispatch-contract
 raised_by: plan-dispatch-contract
 created: 2026-07-10T23:59:00Z
-status: to-confirm
+status: confirmed
 recommended: view-mapping
-chosen: null
-confirmed_by: null
-confirmed_at: null
+chosen: view-mapping
+confirmed_by: marek
+confirmed_at: 2026-07-11T03:22:49Z
 affects_milestones: [rc3]
 artifact: null
 options:

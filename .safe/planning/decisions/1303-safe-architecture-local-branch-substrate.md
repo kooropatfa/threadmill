@@ -3,11 +3,11 @@ id: 1303-safe-architecture-local-branch-substrate
 area: safe-architecture
 raised_by: plan-safe-architecture
 created: 2026-07-11T02:00:00Z
-status: to-confirm
+status: confirmed
 recommended: absorb-f1
-chosen: null
-confirmed_by: null
-confirmed_at: null
+chosen: absorb-f1
+confirmed_by: marek
+confirmed_at: 2026-07-11T03:22:49Z
 affects_milestones: [rf1]
 artifact: areas/safe-architecture/artifacts/safe-architecture-assessment.md
 options:

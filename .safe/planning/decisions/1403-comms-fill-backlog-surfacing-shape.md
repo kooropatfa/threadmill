@@ -3,11 +3,11 @@ id: 1403
 area: comms-fill
 raised_by: plan-comms-fill
 created: 2026-07-11T03:30:00Z
-status: to-confirm
+status: confirmed
 recommended: A
-chosen: null
-confirmed_by: null
-confirmed_at: null
+chosen: A
+confirmed_by: marek
+confirmed_at: 2026-07-11T03:22:49Z
 affects_milestones: [rg4]
 title: "Backlog list placement in the panel: own tab vs dashboard section"
 cites: ["§8.3"]

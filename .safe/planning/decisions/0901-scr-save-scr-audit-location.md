@@ -3,11 +3,11 @@ id: 0901-scr-save-scr-audit-location
 area: scr-save
 raised_by: plan-scr-save
 created: 2026-07-10T23:05:00Z
-status: to-confirm
+status: confirmed
 recommended: threadmill-bin
-chosen: null
-confirmed_by: null
-confirmed_at: null
+chosen: threadmill-bin
+confirmed_by: marek
+confirmed_at: 2026-07-11T03:22:49Z
 affects_milestones: [ra3-scr-audit-bin, ra4-scr-runbook-wiring-alias-regen]
 artifact: null
 options:

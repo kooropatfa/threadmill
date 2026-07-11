@@ -3,11 +3,11 @@ id: 1003-safe-bins-halfmigrated-inherited
 area: safe-bins
 raised_by: plan-safe-bins
 created: 2026-07-11T00:50:00Z
-status: to-confirm
+status: confirmed
 recommended: keep-die-defer
-chosen: null
-confirmed_by: null
-confirmed_at: null
+chosen: keep-die-defer
+confirmed_by: marek
+confirmed_at: 2026-07-11T03:22:49Z
 affects_milestones: [rb2-ownership-classifier]
 artifact: null
 options:

@@ -3,11 +3,11 @@ id: 1302-safe-architecture-safe-push-knob-default
 area: safe-architecture
 raised_by: plan-safe-architecture
 created: 2026-07-11T02:00:00Z
-status: to-confirm
+status: confirmed
 recommended: default-off
-chosen: null
-confirmed_by: null
-confirmed_at: null
+chosen: default-off
+confirmed_by: marek
+confirmed_at: 2026-07-11T03:22:49Z
 affects_milestones: [rf1]
 artifact: areas/safe-architecture/artifacts/safe-architecture-assessment.md
 options:

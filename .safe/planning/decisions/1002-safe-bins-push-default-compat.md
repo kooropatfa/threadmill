@@ -3,11 +3,11 @@ id: 1002-safe-bins-push-default-compat
 area: safe-bins
 raised_by: plan-safe-bins
 created: 2026-07-11T00:45:00Z
-status: to-confirm
+status: confirmed
 recommended: absent-preserves-today
-chosen: null
-confirmed_by: null
-confirmed_at: null
+chosen: absent-preserves-today
+confirmed_by: marek
+confirmed_at: 2026-07-11T03:22:49Z
 affects_milestones: [rb4-safe-push-impl, rb5-selftest-coverage]
 artifact: null
 options:
