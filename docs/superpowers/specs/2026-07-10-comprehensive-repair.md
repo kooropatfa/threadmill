@@ -150,6 +150,40 @@ landed on the main checkout, EVERY confer.mjs CLI call machine-wide became a sil
 - **§11.4** Interim workaround used by this run: invoke confer.mjs via its real path in the run
   worktree.
 
+## §12 Handoff completeness standard + STOP-and-document escalation (PRs #25/#26, added 2026-07-11 by user directive)
+
+Absorb PRs #25 (`docs/handoff-completeness-standard`) and #26 (`fix/tscr-completeness-impl`) —
+both INTENTIONALLY overlap area A and PR #22; their own instruction: "merging agent distills/
+unifies; do not fork; do not drop detail". Origin: real familyhub failures 2026-07-11
+(empty-skeleton records, untracked briefs vanishing on /clear, deliverables left as TODO prose,
+local commits never pushed — invisible to a successor on another machine).
+
+- **§12.1 Completeness is MANDATORY** (→ `references/handoffs.md`, distill with #25): a handoff
+  is real, committed, **PUSHED** files — never TODO/skeleton/instruction deliverables; every
+  field filled verbatim (ABS paths; dispatched agents = worktree→branch→PR; ephemeral =
+  recoverable yes/no + verbatim if no).
+- **§12.2 Dual-level detail + per-CLI mapping** (→ handoffs.md): `↳ DETAIL:` sub-bullets so a
+  low-effort model executes without guessing; action→tool mapping per CLI (Claude/Codex/
+  Antigravity — AGY has no `Skill`, loads via `view_file`, edits via `write_to_file`/
+  `replace_file_content`, subagents via `invoke_subagent`).
+- **§12.3 Hard 5-point verify-before-clear gate** (→ `skills/threadmill-save/SKILL.md`, distill
+  with #26): (1) `git status --porcelain` empty; (2) branch NOT ahead of remote —
+  `git rev-list @{u}..HEAD` empty (PUSH mandatory); (3) every promised deliverable is a real
+  pushed file (grep TODO/skeleton); (4) `scr-audit.mjs` exit 0 if present; (5) beacon epoch
+  fence ok. Any fail → STOP, fix, re-verify.
+- **§12.4 Pre-write checklist additions** (→ threadmill-save SKILL.md): promised deliverables
+  become real committed+pushed files; per-CLI mapping included; out-of-repo sources (e.g.
+  `~/Downloads` assets) flagged as needing read access (a sandboxed successor is blocked).
+- **§12.5 STOP-and-document escalation obligation** (→ handoffs.md + cross-ref rc4/§9): any
+  agent hitting something wrong/suspicious MUST stop, document the cause precisely, open the
+  most detailed possible PR to kooropatfa/threadmill (engine) or kooropatfa/brain (Brain), and
+  tell the human. Over-reporting is fine; under-reporting is the failure.
+- **§12.6 This run's own /t-scr follows §12** — including PUSHING `repair/comprehensive` to the
+  gh remote before /clear (supersedes §10.5's "no remote push" for the handoff gate; plain
+  `--no-verify` commits stay).
+- **§12.7 muzg-knowledge PR #16** — Brain capture of this principle; NO repo action here (Brain
+  PRs are human-merged; the ingestion pipeline classifies). Recorded for provenance only.
+
 ---
 
 ## Appendix A — original familyhub report (verbatim copy)

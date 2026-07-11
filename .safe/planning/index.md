@@ -8,10 +8,13 @@ source_of_truth: "docs/superpowers/specs/2026-07-10-comprehensive-repair.md"
 - Last updated: 2026-07-11 by planner (P4 COMPLETE — all 6 areas persisted)
 - Areas: scr-save ✅ (ra1-ra4) · safe-bins ✅ (rb1-rb5) · dispatch-contract ✅ (rc1-rc4) ·
   ledger-purge ✅ (rd0/rd1/rd2a/rd2b) · safe-architecture ✅ (rf1-rf3 + assessment) ·
-  comms-fill ✅ (rg1-rg4 + audit) — 24 milestone drafts total
+  comms-fill ✅ (rg1-rg4 + audit) — 25 milestone drafts total (ra0 added 2026-07-11: absorb
+  PRs #25/#26 handoff-completeness + STOP-and-document; spec §12; muzg-knowledge#16 = Brain
+  capture, no repo action)
 - Decisions: 17 raised · 13 to-confirm · 4 confirmed (1201-1204, by confer consensus)
 - Next step: P5 batch review with the user (13 to-confirm: 0901, 1001-1003, 1101, 1301-1304,
-  1401-1404) → P6 synthesis (reconcile placeholder depends_on ids: AREA-D-d1-renames→rd1,
+  1401-1404) — AFTER the §12-compliant /t-scr (user-ordered sequence: absorb PRs → t-scr per the
+  new completeness rules incl. PUSHING repair/comprehensive to gh → then P5→P6→P7→execution) → P6 synthesis (reconcile placeholder depends_on ids: AREA-D-d1-renames→rd1,
   AREA-F-safe-push-design→rf1; wire rd2a's depends_on to every area's final milestone; resolve
   field-yml-schema.md owns overlap rf1↔rc3 by section/ordering) → finisher → P7 bootstrap.
 
