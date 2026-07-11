@@ -233,7 +233,21 @@ Before declaring a handoff done, re-read it as a stranger and confirm each is co
   Antigravity / any Threadmill- or Brain-integrated agent) carries a small action→tool mapping so
   the same steps execute everywhere (e.g. Antigravity has no `Skill` tool — it loads a skill by
   `view_file` on SKILL.md; edits via `write_to_file`/`replace_file_content`; subagents via
-  `invoke_subagent`). The task content never changes; only the tool names do.
+  `invoke_subagent`). The task content never changes; only the tool names do. **Verify the mapping
+  with the target CLI itself, don't guess it** — a cross-model check (2026-07-11) caught that Codex
+  has NO `run_command`/"edit tools" but `exec_command`/`apply_patch`/`view_image`/`update_plan`/`rg`;
+  a guessed table would have mislead the picker-upper. When you can, ask the foreign CLI to dry-run
+  the first task from the handoff and report what blocks IT specifically; fold the answer back in.
+- **Ingestion method per model (ask the model how IT reads best).** Different harnesses absorb a long
+  handoff differently; the author should shape the doc to the intended reader, and the reader's own
+  stated method beats a guess. Confirmed method for **Antigravity** (agy stated it itself, 2026-07-11):
+  read the WHOLE handoff in one `view_file` (agy ingests ~800 lines/call, so a ~300-line handoff is
+  one shot → full context before acting); then execute ONE task block at a time and verify before
+  moving on (do NOT parallelize the dual-level `↳ DETAIL` sub-bullets — it loses focus); treat `- [ ]`
+  checkboxes as state; for long workflows create a markdown artifact to track plan/progress (stabilizes
+  its context); treat each `↳ DETAIL` as a verifiable acceptance criterion. This is why the standard
+  mandates STATUS-first + numbered checkbox task blocks + verifiable sub-bullets: it is exactly the
+  shape a real foreign model asked for.
 
 ### Rule 3 — verify before `/clear` (the gate).
 Do not print "type /clear" until: `git status` is clean (nothing uncommitted/untracked from this
