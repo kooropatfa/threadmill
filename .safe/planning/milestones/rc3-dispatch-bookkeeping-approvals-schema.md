@@ -3,14 +3,14 @@ id: rc3
 slug: dispatch-bookkeeping-approvals-schema
 depends_on: ["rc2"]
 owns:
-  - "skills/threadmill/SKILL.md"
-  - "skills/threadmill/references/launch-modes.md"
+  - skills/threadmill/SKILL.md
+  - skills/threadmill/references/launch-modes.md
 done_when: All four greps hit — `rg -n 'status: working' skills/threadmill/references/launch-modes.md` (the dispatch-stamp rule: worktree + branch written at dispatch, done at finish), `rg -c 'SAFE_BEATS_DIR' skills/threadmill/references/launch-modes.md` ≥2 (BOTH mode templates: Auto Agent env + Manual paste-command), `rg -n 'status, approver, timestamp, cites' skills/threadmill/references/launch-modes.md` (the minimal approvals read-schema in the wave-gate section, with its mapping onto the `<SAFE>/approvals/<id>-<slug>.json` record), and `rg -n 'approvals' skills/threadmill/SKILL.md` hitting the ready-gate cross-reference — the Peasant embeds these exact literals so the collection re-run matches.
 cites:
-  - "§10.3 — execution honors ready-to-build approvals + cites"
-  - "§3.2 — dispatch passes the ready worktree path (bookkeeping rides the same dispatch step)"
-  - "decision:1101"
-  - "decision:1102"
+  - §10.3 — execution honors ready-to-build approvals + cites
+  - §3.2 — dispatch passes the ready worktree path (bookkeeping rides the same dispatch step)
+  - decision:1101
+  - decision:1102
 ---
 
 ## Scope

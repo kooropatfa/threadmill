@@ -3,11 +3,11 @@ id: rc4
 slug: durable-capture-contract
 depends_on: ["rc3"]
 owns:
-  - "skills/threadmill/SKILL.md"
-  - "docs/bugs/2026-07-04-durable-capture-must-be-automatic.md"
+  - skills/threadmill/SKILL.md
+  - docs/bugs/2026-07-04-durable-capture-must-be-automatic.md
 done_when: `rg -n 'transcript and .{0,2}/tmp.{0,2} are not records' skills/threadmill/SKILL.md` hits the durable-capture reflex rule in the autonomy contract (pattern tolerates inline-code backticks — the old exact pattern rejected idiomatic `/tmp` formatting); the self-remediation section names the tool-repo PR (writeup + fix + regression test) as the escalation for tooling bugs; the bug doc's header carries a 'Status: absorbed into SKILL.md contract' line.
 cites:
-  - "§9.1 — durable write in the same step that produces the artifact"
+  - §9.1 — durable write in the same step that produces the artifact
 ---
 
 ## Scope

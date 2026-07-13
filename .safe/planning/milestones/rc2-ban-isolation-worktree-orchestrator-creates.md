@@ -3,15 +3,15 @@ id: rc2
 slug: ban-isolation-worktree-orchestrator-creates
 depends_on: ["rc1"]
 owns:
-  - "skills/threadmill/SKILL.md"
-  - "skills/threadmill/references/launch-modes.md"
-  - "docs/bugs/2026-07-10-isolation-worktree-detaches-peasants.md"
+  - skills/threadmill/SKILL.md
+  - skills/threadmill/references/launch-modes.md
+  - docs/bugs/2026-07-10-isolation-worktree-detaches-peasants.md
 done_when: `rg -in 'isolation.*worktree' skills/threadmill/SKILL.md skills/threadmill/references/launch-modes.md` returns ONLY lines that ban/warn against it (zero lines instructing its use); both files carry the mandatory pattern `git worktree add <worktrees_root>/<slug> -b <id>/<slug> <base_branch>` with ready-path-in-prompt; the docs/bugs entry exists with Appendix A verbatim.
 cites:
-  - "§3.1 — explicit ban in SKILL.md Phase 2 + launch-modes.md"
-  - "§3.2 — orchestrator-creates-worktree mandatory pattern"
-  - "§3.3 / Appendix A — original familyhub report preserved"
-  - "§9.1 — durable bug record written with the fix"
+  - §3.1 — explicit ban in SKILL.md Phase 2 + launch-modes.md
+  - §3.2 — orchestrator-creates-worktree mandatory pattern
+  - §3.3 / Appendix A — original familyhub report preserved
+  - §9.1 — durable bug record written with the fix
 ---
 
 ## Scope

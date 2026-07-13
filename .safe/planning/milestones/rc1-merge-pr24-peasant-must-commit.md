@@ -3,11 +3,11 @@ id: rc1
 slug: merge-pr24-peasant-must-commit
 depends_on: []
 owns:
-  - "skills/threadmill/SKILL.md"
-  - "skills/threadmill/references/launch-modes.md"
+  - skills/threadmill/SKILL.md
+  - skills/threadmill/references/launch-modes.md
 done_when: `git log --oneline HEAD` in the milestone worktree shows the pr/24 merge commit (reaching repair/comprehensive is the orchestrator's collection merge — not the Peasant's to produce); `rg -n 'The peasant MUST commit' skills/threadmill/references/launch-modes.md` hits the anti-pattern section; `rg -n 'Every peasant brief MUST instruct it to commit' skills/threadmill/SKILL.md` hits the Regime-3 rule; safe-selftest exits 0 with 0 FAIL (never a hardcoded count — parallel merges move it).
 cites:
-  - "§4.3 — PR #24 fix/peasant-must-commit (MERGE)"
+  - §4.3 — PR #24 fix/peasant-must-commit (MERGE)
 ---
 
 ## Scope

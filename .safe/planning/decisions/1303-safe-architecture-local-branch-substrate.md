@@ -39,7 +39,8 @@ conflict path the confer locked). Thread to plan-safe-bins sent.
 SELECTIVE PORT, never `git merge f1/safe-write-local-branch` — the merge CONFLICTS (~425 lines in
 safe-write.mjs) and f1 carries commit f8ab6b9 adding a FOREIGN `.safe/run.json` (run
 safe-brain-and-skill-fixes) that would land cleanly and silently: the exact cross-branch leak this
-run repairs. HEAD has also moved past f1 (59fc9d6 read-both, e0ff412 root-resolution, both pinned
-by S63; the S64 NOTE records the local-only variant is NOT what landed). rb4 ports the
-local-branch model from bbfe53a + cb902e7 content, excludes all `.safe/**` paths, and keeps
-S63/S64 green.
+run repairs. CORRECTED at confer 2026-07-13-2113 (both foreign models verified): 59fc9d6/e0ff412
+are contained in f1 TOO — HEAD and f1 share them and diverge elsewhere, so reconciliation is
+content-level, never ancestry-based; the S64 NOTE stands (the local-only variant is NOT what
+landed on HEAD). rb4 ports the local-branch model from bbfe53a + cb902e7 content, excludes all
+`.safe/**` paths, and keeps S63/S64 green.
