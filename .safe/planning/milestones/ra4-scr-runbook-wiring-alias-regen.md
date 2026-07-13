@@ -40,5 +40,6 @@ Wire Fix A and the audit into the scr runbook — AND distill PR #26 into it (ra
 - Depends on ra0 — the PR #26 pre-write items and gate text this milestone distills come from the proposal doc ra0 materializes (read the hunks via `git show pr/26:<path>`)
 - ra1's template and ra2's resume edits must land first — this milestone points the runbook at ra1's canonical shape and regenerates the resume mirrors (t-r/t-resume/threadmill-r) that carry ra2's body
 - The generator rewrites ALL alias mirrors, not only the six owned dirs — commit only the owned six (`git checkout --` the rest); rd2a's final full regen is the canonical pass for the remainder
+- The generator's ensureSymlink() REPOINTS ~/.claude/skills/<alias> to the RUNNING checkout (invisible to git diff!) — after regen, `readlink` the farm entries and restore any that flipped away from the main checkout (§11.4 invariant: the farm points at main until promote)
 - ra3 defines the gate this milestone wires as Step 1.5; invocation path per decision 0901 (`node ~/.claude/skills/traktor/bin/scr-audit.mjs`)
 - thread to ledger-purge (Area D): rd2a's final alias regen must scope its owns to the remaining alias dirs; the generator is idempotent so D's later re-run is safe

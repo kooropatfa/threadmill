@@ -5,7 +5,7 @@ depends_on:
   - rg1
 owns:
   - skills/threadmill/bin/panel/dashboard.js
-done_when: After a panel restart, against fixture metrics series: an agent crossing 0.75/0.95 shows a run-level context-fill alert carrying the decision-1401 '/clear now' vs '/t-scr now' recommendation; a traktor.metrics.jsonl fixture renders an orchestrator fill meter on the run row; an estimated-zero (unknown) fill renders as 'no data', not 0%; and runs flagged `inherited: true` by /api/runs render badged per decision 1402 and are excluded from live counts — all verified by DOM inspection plus curl of the consumed APIs.
+done_when: Against the WORKTREE panel instance launched on an ephemeral --port (never 4317 — the singleton there serves MAIN-checkout code; hard-reload the tab), with fixture metrics series: an agent crossing 0.75/0.95 shows a run-level context-fill alert carrying the decision-1401 '/clear now' vs '/t-scr now' recommendation; a traktor.metrics.jsonl fixture renders an orchestrator fill meter on the run row; an estimated-zero (unknown) fill renders as 'no data', not 0%; and runs flagged `inherited: true` by /api/runs render badged per decision 1402 and are excluded from live counts — verified by DOM-level assertions added to rg1's panel-selftest via thread (preferred; curl alone cannot see client-rendered DOM) or, failing that, a recorded manual browser check per criterion in the milestone branch's commit message.
 cites:
   - "§8.2 — fill thresholds → dashboard alert + '/clear now' vs '/t-scr now' recommendation; orchestrator fill surfaced"
   - "§2 — panel-side inherited filter (render half: ghosts die at the render layer)"
@@ -18,7 +18,8 @@ cites:
 Own the dashboard render layer for the fill + ghost delta. Extend the existing 75/95 baton/banner
 (dashboard.js:69-70) with an explicit run-level alert and the "/clear now" vs "/t-scr now"
 recommendation per decision 1401 (cheap resume-freshness heuristic off `/api/agent/detail` /
-`/api/ledger/run`). Render the ORCHESTRATOR's fill from `GET /api/agent/beats?id=traktor`
+`/api/safe/run` — the safe-named alias rg1 adds; never deepen usage of the legacy
+`/api/ledger/run` name in new code). Render the ORCHESTRATOR's fill from `GET /api/agent/beats?id=traktor`
 (route already id-generic) as a run-row meter. Render fill-unknown (estimated zero) as "no data"
 per decision 1404. Badge + demote runs `/api/runs` marks `inherited: true` (rg1) per decision
 1402, excluding them from live counts.

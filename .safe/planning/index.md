@@ -52,6 +52,48 @@ optimizations with real drift/caveat risk — DAG reviewer's own caveats; wave c
 ra4's §12.3 five-point enumeration kept (executor-necessary, spec-cited); rc-chain +
 rd2a broad-owns mechanical-gate waivers stand as documented in the P6 record.
 
+## Finisher record — /code-review pass (2026-07-13, 5 correctness finders × ~8 candidates, cross-finder convergence as verification)
+Applied (all evidence command-backed by the finders):
+- **rb4/1303 substrate DE-MINED**: `git merge f1/safe-write-local-branch` is FORBIDDEN — merge-tree
+  conflicts (~425 lines) AND f1's f8ab6b9 adds a foreign `.safe/run.json` that would merge cleanly
+  (the exact leak class this run repairs); HEAD moved past f1 (59fc9d6/e0ff412 pinned by S63; S64
+  NOTE says local-only is NOT what landed). rb4 + decision 1303 now mandate a selective port,
+  no `.safe/**` content, S63/S64 green.
+- **Alias generator farm-repoint hazard**: ensureSymlink() repoints ~/.claude/skills to the RUNNING
+  checkout (invisible to git diff) — ra4 + rd2a now require readlink-verify/restore after regen.
+- **rb5 fixture claim fixed**: `safe.push` exists in NO fixture today — rb5 explicitly RETROFITS
+  `safe.push: on` into the existing remote-backed cases (armPushRace ~l.577, S64).
+- **rd1 delegation made accountable**: rd2a is the accountable owner of the full citer sweep incl.
+  the 8 files no earlier milestone owns (~26 lines: pp/t-pp/confer-protocol/report/uninstall/
+  distillate/feature-catalog) + confer.mjs's comment line; owners update lines they touch as
+  courtesy only; rd1's mv+stubs must land in ONE atomic commit; the false "farm keeps resolving
+  mid-run" rationale corrected (farm points at MAIN until promote).
+- **rd0 wave-0 regression gate restored** (real-path selftest green after the guard edit) and the
+  §11.3 no-unrealpathed-guard assertion became a PERMANENT rb5 case (protects the run's own new
+  bins safe-ownership.mjs/scr-audit.mjs); rd2a regained the regen idempotency gate + the
+  traktor→threadmill exclusion.
+- **rb2 CLI contract pins cd_hint** (full 1001 JSON shape) — rb4's guard and ra2/rb3 wording
+  consume it; **ra2 carries the resume-runbook 1001 wording alignment** (rb3's thread now has an
+  owner); rb3 flags the deliberate rd1-overlap for the sanity gate.
+- **Collection-time criteria fixed**: rb1/rc1 done_when no longer require advancing
+  repair/comprehensive from a Peasant worktree (milestone-branch reachability + orchestrator
+  collection); rf1's circular done_when → named-section checklist answering rb4's four
+  thread-asks; rc3 got its four literal grep patterns; rc4's regex tolerates backticked `/tmp`.
+- **Panel verification de-trapped**: rg1/rg2/rg4 must self-host the WORKTREE panel on an ephemeral
+  --port (the 4317 singleton serves MAIN-checkout code and exits 0 on EADDRINUSE); rg1 adds the
+  safe-named `GET /api/safe/run` alias (legacy `/api/ledger/run` stays allowlisted compat — rd2a
+  can't rename live routes in the last wave); rg2 consumes the safe name; rg2's "DOM inspection"
+  → DOM-level panel-selftest assertions via thread (or recorded manual check).
+- **rd2b unblocked**: the dev repo's own committed `.ledger/` moves via ONE sanctioned
+  `git mv .ledger .ledger.bak` (1202/1203-conformant); the toolchain check runs through a temp
+  symlink to THIS checkout (farm = pre-fix main until promote; exit-0-no-output would
+  false-positive on the §11 bug); farm-path re-check moves to promote.
+- **Provenance completed**: decisions' affects_milestones closed over actual citers (1001 +=
+  rb4/rg1/ra2; 1302 += rb4/rb5; 1303 += rb4; 1205 += rb5; 1202 += rd2b/rg3); rg3 cites += 1404;
+  rg3 records the live-vs-historical ruling for the demo doc; ra0's "ra3 gains depends_on" claim
+  corrected (no dep needed — carry already scoped via #22); rc3's dead 1101 conditional replaced;
+  rd2a's "≈52" → 48; areas/README-SUPERSEDED.md marks the frozen drafts as non-executable.
+
 ## P6 synthesis record (2026-07-11)
 - Placeholders reconciled: rb3 `AREA-D-d1-renames`→rd1; rb4 `AREA-F-safe-push-design`→rf1.
 - rb4 gained depends_on rb2 (decision-1004 write guard consumes safe-ownership.mjs).

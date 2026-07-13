@@ -3,7 +3,7 @@ id: rb1
 slug: merge-verify-pr21
 depends_on: []
 owns: []
-done_when: Branch pr/21 (head 739ed0a) is merged into repair/comprehensive and, in this worktree, `node skills/threadmill/bin/safe-selftest.mjs` exits 0 with 0 FAIL including a PASS line for S1b; a manual drill running bootstrap-agents.mjs from a half-migrated cwd (both .safe and .ledger present) with SAFE_WORKTREE pointing at a clean .safe-only root exits 0 and writes agents/ under that overridden root; and the same drill with SAFE_WORKTREE/LEDGER_WORKTREE/HUB_WORKTREE all unset exits non-zero on the half-migrated guard message.
+done_when: The pr/21 merge commit (head 739ed0a) is reachable from the milestone branch handed to collection (the orchestrator's collection merge carries it onto repair/comprehensive — a Peasant cannot advance the run branch from its worktree) and, in the milestone worktree, `node skills/threadmill/bin/safe-selftest.mjs` exits 0 with 0 FAIL including a PASS line for S1b; a manual drill running bootstrap-agents.mjs from a half-migrated cwd (both .safe and .ledger present) with SAFE_WORKTREE pointing at a clean .safe-only root exits 0 and writes agents/ under that overridden root; and the same drill with SAFE_WORKTREE/LEDGER_WORKTREE/HUB_WORKTREE all unset exits non-zero on the half-migrated guard message.
 cites:
   - "§4.1 — PR #21 merge + local verification of every claim"
 ---

@@ -8,7 +8,7 @@ owns:
   - skills/threadmill/bin/panel/index.html
   - skills/threadmill/bin/panel/app.js
   - skills/threadmill/bin/panel/styles.css
-done_when: After a panel restart, the panel's Backlog surface (own tab per decision 1403) lists a fixture `.safe/backlog/` of timestamp-prefix tickets newest-first showing id/title/status/type/priority from frontmatter via rg1's GET /api/backlog, renders a clean empty state when the dir is missing or empty, and existing tabs still load unchanged.
+done_when: Against the WORKTREE panel instance on an ephemeral --port (never 4317 — the singleton serves MAIN-checkout code), the panel's Backlog surface (own tab per decision 1403) lists a fixture `.safe/backlog/` of timestamp-prefix tickets newest-first showing id/title/status/type/priority from frontmatter via rg1's GET /api/backlog, renders a clean empty state when the dir is missing or empty, and existing tabs still load unchanged.
 cites:
   - "§8.3 — backlog list rendered in the dashboard (ticket format from §7.3)"
   - "§7.3 — backlog as first-class safe citizen (render side only)"

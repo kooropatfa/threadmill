@@ -6,7 +6,7 @@ depends_on:
 owns:
   - skills/threadmill/bin/bootstrap-agents.mjs
   - skills/threadmill/bin/safe-ownership.mjs
-done_when: In a fixture repo whose committed run.json carries base_branch ≠ the current branch with no agents/*.json branch/worktree match and no .agent-session.md mapping, `bootstrap-agents.mjs <milestones-dir>` exits 0 having first renamed run.json → run-<base-sanitized>-INHERITED.json and agents/ → agents-<base-sanitized>-INHERITED/ and then seeded fresh agent files, while the same invocation in a checkout satisfying ANY of the three locked OWNED predicates leaves the existing record untouched.
+done_when: In a fixture repo whose committed run.json carries base_branch ≠ the current branch with no agents/*.json branch/worktree match and no .agent-session.md mapping, `bootstrap-agents.mjs <milestones-dir>` exits 0 having first renamed run.json → run-<base-sanitized>-INHERITED.json and agents/ → agents-<base-sanitized>-INHERITED/ and then seeded fresh agent files, while the same invocation in a checkout satisfying ANY of the three locked OWNED predicates leaves the existing record untouched; and `safe-ownership.mjs --json` emits the full decision-1001 CLI shape {verdict, reason, matched_predicate, base_branch, current_branch, cd_hint} — cd_hint included (rb4's write guard prints it verbatim; ra2/rb3 align resume wording on it).
 cites:
   - "§2.1 — detect-on-read: INHERITED → archive + continue"
   - "§2.3 — safe-write base_branch defenses extended, not replaced"

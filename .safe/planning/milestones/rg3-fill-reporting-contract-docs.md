@@ -9,6 +9,7 @@ depends_on: []
 done_when: `rg -n 'report-fill' skills/threadmill/references/peasant-comms.md docs/demo/2026-06-27-traktor-full-demo-prompt.md` returns zero hits (owned files only — historical docs are never rewritten, decision 1202; the flag survives only as the documented no-op alias inside bins), peasant-comms.md documents the every-beat auto-report + passing `--fill <0..1>` at fold boundaries/threshold crossings and an explicit Threadmill wakeup step that beats via `safe-beat.mjs traktor …`, and running that exact command in a scratch repo appends both traktor.jsonl and traktor.metrics.jsonl.
 cites:
   - "§8.2 — Peasants AND the orchestrator report their own fill (explicit orchestrator path); stale --report-fill instructions contradict the implemented every-beat report and must go for the contract to be followable"
+  - "decision:1404"
   - "decision:1405"
 ---
 
@@ -21,7 +22,9 @@ f5. Rewrite the peasant fill contract: automatic zero-cost report each beat, plu
 per decision 1404's sourcing rule. Add the EXPLICIT orchestrator path: the Threadmill wakeup
 ritual (peasant-comms.md:232) appends its beat VIA `safe-beat.mjs traktor "<step>"` so
 `traktor.metrics.jsonl` grows for rg2's meter. Keep `safe-beat.mjs` behavior intact; refresh its
-alias comment if wording drifts.
+alias comment if wording drifts. Classification ruling: `docs/demo/2026-06-27-…` is a LIVE
+operational prompt (re-run continuously), not a historical record — decision 1202's protected
+"dated docs" class covers records of past events; this file is explicitly in-scope via owns.
 
 ## Out of scope
 

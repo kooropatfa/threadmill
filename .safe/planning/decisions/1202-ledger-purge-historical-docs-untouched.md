@@ -8,7 +8,7 @@ recommended: untouched
 chosen: untouched
 confirmed_by: confer-consensus
 confirmed_at: 2026-07-10T20:52:21Z
-affects_milestones: [rd1, rd2a]
+affects_milestones: [rd1, rd2a, rd2b, rg3-fill-reporting-contract-docs]
 options:
   - key: untouched
     label: historical handoffs/specs/archives/prior-run records keep "ledger" verbatim

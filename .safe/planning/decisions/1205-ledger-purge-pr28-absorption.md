@@ -8,7 +8,7 @@ recommended: absorb-as-input
 chosen: absorb-as-input
 confirmed_by: marek
 confirmed_at: 2026-07-13T00:00:00Z
-affects_milestones: [rd0-confer-realpath-guard, rd2a-final-purge-hard-error]
+affects_milestones: [rd0-confer-realpath-guard, rd2a-final-purge-hard-error, rb5-selftest-coverage]
 artifact: null
 options:
   - key: absorb-as-input

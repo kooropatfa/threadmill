@@ -5,7 +5,7 @@ depends_on: []
 owns:
   - docs/rfcs/2026-07-11-safe-push-design.md
   - skills/threadmill/references/field-yml-schema.md
-done_when: Area B's safe.push implementer can enumerate the knob semantics, the conflict path per write mode, the failure matrix, and the toggle contract solely from the two owned documents, with zero new design decisions.
+done_when: The RFC contains named sections pinning each of — knob path/values/default (decision 1302), the conflict path per write mode, the network/local failure matrix per mode, retry bounds, whether fetch-failure counts as "behind", multi-machine liveness/fold semantics, and the dashboard-toggle contract — grep-verifiable by section header, with rb4's four thread-asks each answered in one of them (the collection check is the header list + the four answers, not a role-play of the implementer).
 cites:
   - "§7.2"
   - "§7.1"

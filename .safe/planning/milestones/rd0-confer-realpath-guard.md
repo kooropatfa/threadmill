@@ -4,7 +4,7 @@ slug: confer-realpath-guard
 depends_on: []
 owns:
   - skills/threadmill/bin/confer.mjs
-done_when: confer.mjs invoked through a symlink (create a temp one for the drill) runs main() — exit 0 WITH non-empty stdout for a real command and non-zero for `--badflag` — while importing confer.mjs as a module still produces no output and no side effects; the committed audit note confirms no other bin/*.mjs carries an unrealpathed pathToFileURL entrypoint guard (§11.3); and the symlink regression-case SPEC is handed to rb5 via thread (rb5 owns safe-selftest.mjs and lands the permanent case).
+done_when: confer.mjs invoked through a symlink (create a temp one for the drill) runs main() — exit 0 WITH non-empty stdout for a real command and non-zero for `--badflag` — while importing confer.mjs as a module still produces no output and no side effects; the EXISTING safe-selftest suite run from this worktree's REAL path stays green after the guard edit (wave-0 regression gate — e.g. realpathSync must not throw when argv[1] is absent); the committed audit note confirms no other bin/*.mjs carries an unrealpathed pathToFileURL entrypoint guard (§11.3); and the symlink + audit regression-case SPECS are handed to rb5 via thread (rb5 owns safe-selftest.mjs and lands both permanent cases).
 cites:
   - "§11.1 — realpath both sides of the entrypoint compare"
   - "§11.2 — the regression case invokes confer.mjs through a symlink and asserts non-empty output (implemented by rb5 from this milestone's spec)"

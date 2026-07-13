@@ -8,7 +8,7 @@ recommended: shared-bin
 chosen: shared-bin
 confirmed_by: marek
 confirmed_at: 2026-07-11T03:22:49Z
-affects_milestones: [rb2-ownership-classifier, rb3-fork-ritual-resume-align, rb5-selftest-coverage]
+affects_milestones: [rb2-ownership-classifier, rb3-fork-ritual-resume-align, rb4-safe-push-impl, rb5-selftest-coverage, rg1-panel-server-chat-e2e, ra2-resume-repo-guard]
 artifact: null
 options:
   - key: shared-bin

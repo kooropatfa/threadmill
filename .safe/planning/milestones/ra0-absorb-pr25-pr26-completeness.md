@@ -20,6 +20,6 @@ Absorb PRs #25 + #26 as planning input made durable: land their two proposal doc
 - Closing PRs #25/#26 on GitHub (integration-time: close-with-comment "absorbed in <run>", like #22)
 
 ## Expected coordination
-- ra1, ra3, ra4 gain depends_on ra0 — they distill the absorbed content into their owned files
+- ra1 and ra4 gain depends_on ra0 — they distill the absorbed content into their owned files; ra3 needs NO dep (its carry — the audit checks — is already fully scoped via #22; the absorption note merely confirms the mapping)
 - pr/25 also touches references/handoffs.md and pr/26 touches threadmill-save/SKILL.md — ra0 lands only the two NEW proposal docs verbatim; the normative hunks in those owned files are carried by ra1/ra4 as distillation input (read from `git show pr/25:skills/threadmill/references/handoffs.md` etc.), never as a blind merge — even where the merge would be clean, landing them here would write ra1/ra4's files outside their milestones
 - thread to C (dispatch-contract): §12.5 STOP-and-document overlaps rc4's durable-capture contract — handoffs.md section (A) cross-references SKILL.md contract (C); align wording

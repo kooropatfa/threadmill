@@ -6,7 +6,7 @@ owns:
   - skills/threadmill/bin/panel/chat.js
   - skills/threadmill/bin/panel-selftest.mjs
 depends_on: []
-done_when: After a panel restart, the new `node skills/threadmill/bin/panel-selftest.mjs` exits 0 against a fixture run, proving end-to-end: POST /api/messages/send under the `_safe` worktree model produces a committed safe-branch thread AND an inbox-<id>.md fast-lane line; a simulated agent `--reply` arrives as a `thread-update` SSE event; GET /api/backlog lists a fixture ticket sorted by filename timestamp prefix; and /api/runs rows carry `inherited: true` for a fixture record whose run.json base_branch mismatches its worktree's branch.
+done_when: `node skills/threadmill/bin/panel-selftest.mjs` SELF-HOSTS the worktree's threadmill-panel.mjs on an ephemeral `--port` (NEVER 4317 — the machine singleton there serves MAIN-checkout code and exits 0 on EADDRINUSE, silently testing stale code) and exits 0 against a fixture run, proving end-to-end: POST /api/messages/send under the `_safe` worktree model produces a committed safe-branch thread AND an inbox-<id>.md fast-lane line; a simulated agent `--reply` arrives as a `thread-update` SSE event; GET /api/backlog lists a fixture ticket sorted by filename timestamp prefix; /api/runs rows carry `inherited: true` for a fixture record whose run.json base_branch mismatches its worktree's branch; and the safe-named route alias exists (`GET /api/safe/run` serving what `/api/ledger/run` serves today — the legacy route stays as a compat alias on rd2a's allowlist; rg2 consumes the safe-named one).
 cites:
   - "§8.1 — user↔Peasant chat from the dashboard, audit + fix e2e"
   - "§8.3 — backlog list served to the dashboard (API half)"
@@ -23,7 +23,9 @@ table. Fix the chat send path: probe the `_safe` coordination-worktree basename 
 `_ledger`, threadmill-panel.mjs:1707) and give the Layer-2 fallback fast-lane inbox delivery
 plus a loud degraded-mode signal. Add read-only `GET /api/backlog` (list `.safe/backlog/*.md`,
 frontmatter passthrough, timestamp-prefix sort). Mark discovered run records OWNED/INHERITED per
-Area B's classifier, exposing `inherited` + honest counts on `/api/runs`. Prove chat send →
+Area B's classifier, exposing `inherited` + honest counts on `/api/runs`. Add the safe-named
+alias `GET /api/safe/run` next to the legacy `/api/ledger/run` (compat alias — kept, allowlisted
+by rd2a; new client code uses the safe name). Prove chat send →
 durable thread + inbox → agent reply → live SSE render with a new HTTP-level e2e selftest.
 
 ## Out of scope

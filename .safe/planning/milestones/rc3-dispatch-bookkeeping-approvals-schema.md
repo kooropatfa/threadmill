@@ -5,7 +5,7 @@ depends_on: ["rc2"]
 owns:
   - "skills/threadmill/SKILL.md"
   - "skills/threadmill/references/launch-modes.md"
-done_when: launch-modes.md wave runbook contains the dispatch-stamp rule (agents/<id>.json: status=working + worktree + branch written at dispatch; done at finish) and BOTH mode templates (Auto Agent env, Manual paste-command) pass SAFE_BEATS_DIR=<local_beats_dir>; the wave-gate section documents the minimal approvals read-schema {status, approver, timestamp, cites} with its mapping onto the `<SAFE>/approvals/<id>-<slug>.json` record; SKILL.md's ready-gate note cross-references it — all grep-verifiable.
+done_when: All four greps hit — `rg -n 'status: working' skills/threadmill/references/launch-modes.md` (the dispatch-stamp rule: worktree + branch written at dispatch, done at finish), `rg -c 'SAFE_BEATS_DIR' skills/threadmill/references/launch-modes.md` ≥2 (BOTH mode templates: Auto Agent env + Manual paste-command), `rg -n 'status, approver, timestamp, cites' skills/threadmill/references/launch-modes.md` (the minimal approvals read-schema in the wave-gate section, with its mapping onto the `<SAFE>/approvals/<id>-<slug>.json` record), and `rg -n 'approvals' skills/threadmill/SKILL.md` hitting the ready-gate cross-reference — the Peasant embeds these exact literals so the collection re-run matches.
 cites:
   - "§10.3 — execution honors ready-to-build approvals + cites"
   - "§3.2 — dispatch passes the ready worktree path (bookkeeping rides the same dispatch step)"
@@ -23,4 +23,4 @@ Make dispatch bookkeeping explicit in the dispatch contract. (a) At dispatch (Au
 - Any approvals tooling or one-liner implementation changes.
 
 ## Expected coordination
-Depends on rc2 (same-file chain). Decision 1101 is CONFIRMED (view-mapping) — the schema text follows it; the dispatch-bookkeeping provenance is decision 1102. Thread to area F: the minimal-schema mapping text must agree with field-yml-schema.md's Approvals record — if 1101 resolves to the additive `cites` field variant, that record-example edit is F's. Thread to area B: confirm no bin change is needed for SAFE_BEATS_DIR pass-through.
+Depends on rc2 (same-file chain). Decision 1101 is CONFIRMED (view-mapping) — the schema text follows it; the dispatch-bookkeeping provenance is decision 1102. Thread to area F: the minimal-schema mapping text must agree with field-yml-schema.md's Approvals record — 1101's confirmed mapping already includes the OPTIONAL additive `cites` field ("MAY be stamped"); document it as optional, and if an Approvals record-example edit proves needed it is F's file (thread, never a direct edit). Thread to area B: confirm no bin change is needed for SAFE_BEATS_DIR pass-through.

@@ -8,7 +8,7 @@ recommended: default-off
 chosen: default-off
 confirmed_by: marek
 confirmed_at: 2026-07-11T03:22:49Z
-affects_milestones: [rf1]
+affects_milestones: [rf1, rb4-safe-push-impl, rb5-selftest-coverage]
 artifact: areas/safe-architecture/artifacts/safe-architecture-assessment.md
 options:
   - key: default-off
