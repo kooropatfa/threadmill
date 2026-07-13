@@ -15,6 +15,9 @@ source_of_truth: "docs/superpowers/specs/2026-07-10-comprehensive-repair.md"
 - PR #27 (RFC: safe cross-branch leak write-side guard) absorbed per decision 1004: RFC doc
   merged verbatim (0fa5241); fixes 1+2 folded into rb4 (write-side OWNED guard + env-wins
   disambiguation, consuming rb2's classifier) and rb5 (cases); fix 3 → backlog ticket via rf3.
+- PR #28 (ledger-eradication + silent-entrypoint-guard handoff, doc-only) absorbed per decision
+  1205 (2026-07-13): merged verbatim; wired as normative INPUT to rd0 (ready patch + regression
+  spec) and rd2a (write-path inventory + acceptance criteria); no new milestones.
 - Next step: plan finisher (/simplify → /code-review) → full /t-c confer over the final plan
   (codex gpt-5.5:high + agy Gemini 3.1 Pro High, per user directive) → P7 bootstrap
   (real worktree bin path, §11) → execution (Regime 3, Fix C dispatch pattern, approvals gate).

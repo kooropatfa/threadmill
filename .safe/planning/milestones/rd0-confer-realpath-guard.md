@@ -10,9 +10,10 @@ cites:
   - "§11.2 — selftest MUST invoke confer.mjs through a symlink and assert non-empty output"
   - "§11.3 — audit: pathToFileURL guard exists only in confer.mjs; keep the assertion anyway"
   - "§11.4 — retires this run's real-path interim workaround"
+  - "decision:1205"
 ---
 ## Scope
-Fix the confer.mjs entrypoint guard so CLI invocation through the documented `~/.claude/skills` symlink farm works again. Today the guard compares `import.meta.url` (realpath-resolved by Node) with `pathToFileURL(process.argv[1])` (the literal symlink path); through a symlink they differ, `main()` never runs, and the process exits 0 with no output — the worst failure mode. Realpath the argv side before comparing (e.g. `fs.realpathSync(process.argv[1])`), keep the import-without-side-effects property (other tools import `mintGroupId`), and add the symlink-invocation selftest case plus the §11.3 no-other-bin audit assertion. Owns note: the entrypoint-guard block of confer.mjs ONLY — area B owns other bins' logic.
+Fix the confer.mjs entrypoint guard so CLI invocation through the documented `~/.claude/skills` symlink farm works again. Today the guard compares `import.meta.url` (realpath-resolved by Node) with `pathToFileURL(process.argv[1])` (the literal symlink path); through a symlink they differ, `main()` never runs, and the process exits 0 with no output — the worst failure mode. Realpath the argv side before comparing (e.g. `fs.realpathSync(process.argv[1])`), keep the import-without-side-effects property (other tools import `mintGroupId`), and add the symlink-invocation selftest case plus the §11.3 no-other-bin audit assertion. Consume PR #28's handoff (docs/handoffs/2026-07-12-ledger-eradication-and-silent-entrypoint-guard.md, decision 1205) — it carries the verified repro, the only-confer-affected audit, a ready realpath-both-sides patch, and the symlink regression-test spec. Owns note: the entrypoint-guard block of confer.mjs ONLY — area B owns other bins' logic.
 
 ## Out of scope
 - Any other change to confer.mjs (transport, judge, schema, commands) — the guard block only.
