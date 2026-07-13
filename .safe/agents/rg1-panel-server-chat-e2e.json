@@ -1,0 +1,44 @@
+{
+  "id": "rg1",
+  "name": "rg1-panel-server-chat-e2e",
+  "milestone": "panel-server-chat-e2e",
+  "worktree": null,
+  "branch": "rg1/panel-server-chat-e2e",
+  "scope": "Own every server-side repair the §8/§2-panel delta needs, in the one file that holds the route",
+  "owns": [
+    "skills/threadmill/bin/threadmill-panel.mjs",
+    "skills/threadmill/bin/panel/chat.js",
+    "skills/threadmill/bin/panel-selftest.mjs"
+  ],
+  "depends_on": [],
+  "done_when": "`node skills/threadmill/bin/panel-selftest.mjs` SELF-HOSTS the worktree's threadmill-panel.mjs on an ephemeral `--port` (NEVER 4317 — the machine singleton there serves MAIN-checkout code and exits 0 on EADDRINUSE, silently testing stale code) and exits 0 against a fixture run, proving end-to-end: POST /api/messages/send under the `_safe` worktree model produces a committed safe-branch thread AND an inbox-<id>.md fast-lane line; a simulated agent `--reply` arrives as a `thread-update` SSE event; GET /api/backlog lists a fixture ticket sorted by filename timestamp prefix; /api/runs rows carry `inherited: true` for a fixture record whose run.json base_branch mismatches its worktree's branch; and the safe-named route alias exists (`GET /api/safe/run` serving what `/api/ledger/run` serves today — the legacy route stays as a compat alias on rd2a's allowlist; rg2 consumes the safe-named one).",
+  "approval": {
+    "required": [
+      "engineer"
+    ],
+    "spec_path": ".safe/planning/milestones/rg1-panel-server-chat-e2e.md",
+    "spec_sha": "0c956d2181b12bbef682917cd1f5fe594713407c6b9ac2fe5c427c2996431125"
+  },
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-07-13T21:30:41Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "id": "rf3",
+  "name": "rf3-assessment-publication",
+  "milestone": "assessment-publication",
+  "worktree": null,
+  "branch": "rf3/assessment-publication",
+  "scope": "Publish the §7.1 deliverable as a repo-first-class document. Promote the planning artifact",
+  "owns": [
+    "docs/rfcs/2026-07-11-safe-architecture-assessment.md"
+  ],
+  "depends_on": [
+    "rf1",
+    "rf2"
+  ],
+  "done_when": "The assessment RFC is committed with zero unresolved UNVERIFIED markers, every drift gap it lists is either cited to an owning milestone of this run or filed as a conforming ticket in <SAFE>/backlog/, and the PR #27 fix-3 deferral (subtree-scoped safe — decision 1004) exists as one such conforming ticket.",
+  "approval": {
+    "required": [
+      "engineer"
+    ],
+    "spec_path": ".safe/planning/milestones/rf3-assessment-publication.md",
+    "spec_sha": "a8f4871b63632de3fe9f0e8ad342f56fdf9bb8f5d61c38ae0aaba7d198167e28"
+  },
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-07-13T21:30:41Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}

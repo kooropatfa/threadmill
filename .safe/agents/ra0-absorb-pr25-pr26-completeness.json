@@ -1,0 +1,43 @@
+{
+  "id": "ra0",
+  "name": "ra0-absorb-pr25-pr26-completeness",
+  "milestone": "absorb-pr25-pr26-completeness",
+  "worktree": null,
+  "branch": "ra0/absorb-pr25-pr26-completeness",
+  "scope": "Absorb PRs #25 + #26 as planning input made durable: land their two proposal docs on the run branch verbatim, extract the normative deltas (§12.1-§12.5) and write a short absorption note mapping each rule to its carrying milestone (ra1: completeness-mandatory + dual-detail + per-CLI mapping + escalation section in handoffs.md; ra4: 5-point verify gate + pre-write items 5-6 in the scr runbook; ra3: audit checks — already scoped via #22). Regardless of merge cleanliness, the normative hunks in ra1/ra4-owned files travel as distillation input to ra1/ra4 (read from `git show pr/25:<path>`), never as a wholesale merge here — owns discipline plus exactly the \"merging agent distills/unifies\" instruction both PRs carry.",
+  "owns": [
+    "docs/proposals/2026-07-11-handoff-completeness-and-escalation.md",
+    "docs/proposals/2026-07-11-tscr-completeness-impl.md"
+  ],
+  "depends_on": [],
+  "done_when": "Both proposal docs from pr/25 and pr/26 are landed on the run branch (verbatim materialization via `git show pr/25:<path>` / `git show pr/26:<path>` — do NOT merge the PR branches wholesale; their other hunks belong to ra1/ra4's owned files regardless of merge cleanliness), and a committed absorption note maps every §12.1-§12.5 rule to the ra-milestone that carries it into the normative files, with zero dropped detail (the PRs' own instruction).",
+  "approval": {
+    "required": [
+      "engineer"
+    ],
+    "spec_path": ".safe/planning/milestones/ra0-absorb-pr25-pr26-completeness.md",
+    "spec_sha": "5ff3271faf62ee764f928aef687bd0869d02699cdf1a599d0a00a771585e6721"
+  },
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-07-13T21:30:41Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}

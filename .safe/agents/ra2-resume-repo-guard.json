@@ -1,0 +1,44 @@
+{
+  "id": "ra2",
+  "name": "ra2-resume-repo-guard",
+  "milestone": "resume-repo-guard",
+  "worktree": null,
+  "branch": "ra2/resume-repo-guard",
+  "scope": "Add the repo-mismatch guard to the resume runbook: before any classification, takeover, or write, read the newest handoff's `## Filesystem context` repo ABS path and compare (realpath both) against the current `git rev-parse --show-toplevel`; on mismatch — unless the cwd is one of this run's registered worktrees per `agents/*.json` or `.agent-session.md` — print the exact `cd <repo-abs>` line and ABORT report-only, zero writes, no auto-cd (LOCKED §1.2). ALSO carry the wording alignment rb3's thread requests: the runbook's existing branch-ownership guard (step 4) quotes decision 1001's predicate and archive names (`run-<base*>-INHERITED.json`) and prints the classifier's exact cd_hint — wording only, resume stays report-only and never archives.",
+  "owns": [
+    "skills/threadmill-resume/SKILL.md"
+  ],
+  "depends_on": [
+    "ra1"
+  ],
+  "done_when": "Following the runbook in a checkout whose realpathed `git rev-parse --show-toplevel` differs from the newest handoff's Filesystem-context repo ABS path (and which is not a registered worktree of the run) prints the exact `cd <repo-abs>` line and stops with zero safe writes, while a registered Peasant worktree of the same run still resumes normally.",
+  "approval": {
+    "required": [
+      "engineer"
+    ],
+    "spec_path": ".safe/planning/milestones/ra2-resume-repo-guard.md",
+    "spec_sha": "83e7bdd2acfcab458f5e6796d8a40f8a632984a418f040155047e44efe21e33d"
+  },
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-07-13T21:30:41Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "id": "rg3",
+  "name": "rg3-fill-reporting-contract-docs",
+  "milestone": "fill-reporting-contract-docs",
+  "worktree": null,
+  "branch": "rg3/fill-reporting-contract-docs",
+  "scope": "Own the reporting-side contract and its documentation. Purge stale `--report-fill` instructions",
+  "owns": [
+    "skills/threadmill/references/peasant-comms.md",
+    "skills/threadmill/bin/safe-beat.mjs",
+    "docs/demo/2026-06-27-traktor-full-demo-prompt.md"
+  ],
+  "depends_on": [],
+  "done_when": "`rg -n 'report-fill' skills/threadmill/references/peasant-comms.md docs/demo/2026-06-27-traktor-full-demo-prompt.md` returns zero hits (owned files only — historical docs are never rewritten, decision 1202; the flag survives only as the documented no-op alias inside bins), peasant-comms.md documents the every-beat auto-report + passing `--fill <0..1>` at fold boundaries/threshold crossings and an explicit Threadmill wakeup step that beats via `safe-beat.mjs traktor …`, and running that exact command in a scratch repo appends both traktor.jsonl and traktor.metrics.jsonl.",
+  "approval": {
+    "required": [
+      "engineer"
+    ],
+    "spec_path": ".safe/planning/milestones/rg3-fill-reporting-contract-docs.md",
+    "spec_sha": "c4f2097abd491230ef808a1c2a1e87b386f1cf21800eac114a9d25851dba951e"
+  },
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-07-13T21:30:41Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}

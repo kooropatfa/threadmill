@@ -1,0 +1,43 @@
+{
+  "id": "rf2",
+  "name": "rf2-backlog-contract",
+  "milestone": "backlog-contract",
+  "worktree": null,
+  "branch": "rf2/backlog-contract",
+  "scope": "Own the backlog contract. Write `skills/threadmill/references/backlog.md` formalizing",
+  "owns": [
+    "skills/threadmill/references/backlog.md",
+    "skills/threadmill/references/remediation.md"
+  ],
+  "depends_on": [],
+  "done_when": "references/backlog.md fully specifies naming, frontmatter, lifecycle, and the write/read contract such that the seeded example ticket (.safe/backlog/20260711-0200-defer-auto-nudge.md) and remediation.md's updated template pointer both conform, verifiable by reading the files side by side.",
+  "approval": {
+    "required": [
+      "engineer"
+    ],
+    "spec_path": ".safe/planning/milestones/rf2-backlog-contract.md",
+    "spec_sha": "e687b0daae55da300231eddcb5ef6762084392e8b40ff70aa2cab43613644e77"
+  },
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-07-13T21:30:41Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}

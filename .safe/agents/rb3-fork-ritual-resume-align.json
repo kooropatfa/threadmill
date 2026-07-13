@@ -1,0 +1,45 @@
+{
+  "id": "rb3",
+  "name": "rb3-fork-ritual-resume-align",
+  "milestone": "fork-ritual-resume-align",
+  "worktree": null,
+  "branch": "rb3/fork-ritual-resume-align",
+  "scope": "Document the fork-time archival ritual (§2.2) as a copy-pasteable section of the protocol reference (post-D1 name `safe-protocol.md`): before forking a feature branch off a run branch, archive `run.json` + `agents/` using the exact INHERITED names from decision 1001, mirroring precedent commits 191209f/0304636 (which archived `planning/`). Drive resume-side alignment through a thread to area A: resume stays report-only — same predicate as rb2, prints the exact `cd`, names the archive files, never archives.",
+  "owns": [
+    "skills/threadmill/references/safe-protocol.md"
+  ],
+  "depends_on": [
+    "rb2",
+    "rd1"
+  ],
+  "done_when": "The protocol reference (safe-protocol.md, post-D1 name) contains a 'Forking off a run branch' section whose copy-pasteable commands archive run.json + agents/ to the exact run-<base*>-INHERITED.json + agents-<base*>-INHERITED/ names from decision 1001 (`<base*>` sanitized per 1001 — the commands must sanitize, not paste the raw branch; mirroring precedent commits 191209f/0304636), and the thread to area A confirming the resume runbook's aligned report-only behavior (classify by the locked predicate, print the exact cd, name the archive files, never archive) is resolved.",
+  "approval": {
+    "required": [
+      "engineer"
+    ],
+    "spec_path": ".safe/planning/milestones/rb3-fork-ritual-resume-align.md",
+    "spec_sha": "84d9653987656ad463840a54f694fa2d510df9713a5102a6c35c84e8c3dce535"
+  },
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-07-13T21:30:41Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}

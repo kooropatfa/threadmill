@@ -1,0 +1,40 @@
+{
+  "id": "rb1",
+  "name": "rb1-merge-verify-pr21",
+  "milestone": "merge-verify-pr21",
+  "worktree": null,
+  "branch": "rb1/merge-verify-pr21",
+  "scope": "Merge branch `pr/21` (`fix/bootstrap-agents-safe-worktree`, head 739ed0a — SAFE_WORKTREE/LEDGER_WORKTREE/HUB_WORKTREE override in bootstrap-agents.mjs, S1 env adjustment + new S1b, docs/bugs writeup + audit JSON + artifact) into `repair/comprehensive`; `git merge-tree` confirms a clean merge. Then verify every §4.1 claim locally. Post-merge the selftest counts 64 checks — the spec's \"62/62\" was the PR-base count; the binding claims are zero FAIL, S1b PASS, the SAFE_WORKTREE rescue, and guard-still-bites, all drilled in done_when.",
+  "owns": [],
+  "depends_on": [],
+  "done_when": "The pr/21 merge commit (head 739ed0a) is reachable from the milestone branch handed to collection (the orchestrator's collection merge carries it onto repair/comprehensive — a Peasant cannot advance the run branch from its worktree) and, in the milestone worktree, `node skills/threadmill/bin/safe-selftest.mjs` exits 0 with 0 FAIL including a PASS line for S1b; a manual drill running bootstrap-agents.mjs from a half-migrated cwd (both .safe and .ledger present) with SAFE_WORKTREE pointing at a clean .safe-only root exits 0 and writes agents/ under that overridden root; and the same drill with SAFE_WORKTREE/LEDGER_WORKTREE/HUB_WORKTREE all unset exits non-zero on the half-migrated guard message.",
+  "approval": {
+    "required": [
+      "engineer"
+    ],
+    "spec_path": ".safe/planning/milestones/rb1-merge-verify-pr21.md",
+    "spec_sha": "f39f612d7a97c4056f775ae033e5456f67c6f940cb26c3a45621445735d2cbec"
+  },
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-07-13T21:30:41Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}

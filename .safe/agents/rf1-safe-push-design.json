@@ -1,0 +1,43 @@
+{
+  "id": "rf1",
+  "name": "rf1-safe-push-design",
+  "milestone": "safe-push-design",
+  "worktree": null,
+  "branch": "rf1/safe-push-design",
+  "scope": "Own the safe.push DESIGN. Write `docs/rfcs/2026-07-11-safe-push-design.md` specifying the optional",
+  "owns": [
+    "docs/rfcs/2026-07-11-safe-push-design.md",
+    "skills/threadmill/references/field-yml-schema.md"
+  ],
+  "depends_on": [],
+  "done_when": "The RFC contains named sections pinning each of — knob path/values/default (decision 1302), the conflict path per write mode, the network/local failure matrix per mode, retry bounds, whether fetch-failure counts as \"behind\", multi-machine liveness/fold semantics, and the dashboard-toggle contract — grep-verifiable by section header, with rb4's four thread-asks each answered in one of them (the collection check is the header list + the four answers, not a role-play of the implementer).",
+  "approval": {
+    "required": [
+      "engineer"
+    ],
+    "spec_path": ".safe/planning/milestones/rf1-safe-push-design.md",
+    "spec_sha": "f316e7b3f5cfd6cdcffcb5bebdca85e037a7da80aa8ef846008f5c2d17853047"
+  },
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-07-13T21:30:41Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}

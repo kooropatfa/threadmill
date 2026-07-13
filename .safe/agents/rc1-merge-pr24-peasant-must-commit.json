@@ -1,0 +1,43 @@
+{
+  "id": "rc1",
+  "name": "rc1-merge-pr24-peasant-must-commit",
+  "milestone": "merge-pr24-peasant-must-commit",
+  "worktree": null,
+  "branch": "rc1/merge-pr24-peasant-must-commit",
+  "scope": "Merge branch `pr/24` into the run branch `repair/comprehensive` — the \"peasant MUST commit — never tell it not to\" contract (launch-modes anti-pattern section with recovery-via-grep guidance + the SKILL.md Regime-3 one-line rule). Pre-verified clean: `git merge-tree $(git merge-base HEAD pr/24) HEAD pr/24` shows 0 conflict markers. After merging, verify both hunks landed verbatim and run the selftest. This lands FIRST so rc2/rc3 edit on top of the merged text, never against it.",
+  "owns": [
+    "skills/threadmill/SKILL.md",
+    "skills/threadmill/references/launch-modes.md"
+  ],
+  "depends_on": [],
+  "done_when": "`git log --oneline HEAD` in the milestone worktree shows the pr/24 merge commit (reaching repair/comprehensive is the orchestrator's collection merge — not the Peasant's to produce); `rg -n 'The peasant MUST commit' skills/threadmill/references/launch-modes.md` hits the anti-pattern section; `rg -n 'Every peasant brief MUST instruct it to commit' skills/threadmill/SKILL.md` hits the Regime-3 rule; safe-selftest exits 0 with 0 FAIL (never a hardcoded count — parallel merges move it).",
+  "approval": {
+    "required": [
+      "engineer"
+    ],
+    "spec_path": ".safe/planning/milestones/rc1-merge-pr24-peasant-must-commit.md",
+    "spec_sha": "998ff401de1df49e2766aa0a86dc24c68588f92513aee4a911ff6d6d4a41b3e1"
+  },
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-07-13T21:30:41Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}

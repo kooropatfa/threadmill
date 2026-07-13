@@ -1,0 +1,45 @@
+{
+  "id": "rd1",
+  "name": "rd1-safe-name-renames",
+  "milestone": "safe-name-renames",
+  "worktree": null,
+  "branch": "rd1/safe-name-renames",
+  "scope": "Rename the two protocol references to canonical safe names — `skills/threadmill/references/ledger-protocol.md` → `safe-protocol.md` and `skills/threadmill-parallel-planning/references/planning-ledger.md` → `planning-safe.md` — via `git mv`, update cross-references inside the renamed files themselves, and leave a one-paragraph stub at each old path pointing at the new name (so live sessions and yet-unedited citers keep working mid-run; rd2a removes the stubs). Do NOT edit any citing file: citers owned by other milestones (SKILL.mds of A/C, bin comments of B, panel of G) get updated by their owners as those files are rewritten anyway (courtesy, not obligation), and rd2a's final sweep is the ACCOUNTABLE owner of every remaining citer — including the ~8 files NO earlier milestone owns (threadmill-parallel-planning/SKILL.md, t-pp, confer-protocol.md, threadmill-report/t-report, threadmill-uninstall, distillate-to-brain.md, docs/feature-catalog.md) and the one-line confer.mjs comment (rd0's guard-block-only note governs rd0's wave-0 edit, not rd2a's final sweep). Do NOT run the alias generator (ra4 regenerates its owned mirrors after A-canonical edits; rd2a runs the final full regen). Lands EARLY so every other area cites stable names from day one. Owns note: the old and new filenames both listed because the milestone is the `git mv` + stubs.",
+  "owns": [
+    "skills/threadmill/references/ledger-protocol.md",
+    "skills/threadmill/references/safe-protocol.md",
+    "skills/threadmill-parallel-planning/references/planning-ledger.md",
+    "skills/threadmill-parallel-planning/references/planning-safe.md"
+  ],
+  "depends_on": [],
+  "done_when": "Both references exist under their new names via `git mv` (history preserved) with cross-references INSIDE the renamed files updated AND the mv + stubs landing in ONE atomic commit (a gap between them dangles boot-critical pointers, e.g. threadmill-r/SKILL.md's Phase-0 reference), a one-paragraph compatibility stub sits at each OLD path (\"moved to <new name> — stub removed by the final purge\") so every IN-REPO citer and post-promote session keeps resolving (NOTE: the ~/.claude/skills farm points at the MAIN checkout until promote — it never sees this worktree's renames mid-run; do not \"verify\" through it), and NO file outside the four owned paths is modified (owners update citing lines they touch as courtesy; rd2a is the ACCOUNTABLE owner of the full citer sweep and stub removal).",
+  "approval": {
+    "required": [
+      "engineer"
+    ],
+    "spec_path": ".safe/planning/milestones/rd1-safe-name-renames.md",
+    "spec_sha": "97d4ee88406f2363e10830b7d5b5f194d4df7b6a6d0fd4d95b428180479bdce0"
+  },
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-07-13T21:30:41Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}

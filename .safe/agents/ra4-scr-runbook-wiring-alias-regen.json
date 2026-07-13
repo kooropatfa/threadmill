@@ -1,0 +1,53 @@
+{
+  "id": "ra4",
+  "name": "ra4-scr-runbook-wiring-alias-regen",
+  "milestone": "scr-runbook-wiring-alias-regen",
+  "worktree": null,
+  "branch": "ra4/scr-runbook-wiring-alias-regen",
+  "scope": "Wire Fix A and the audit into the scr runbook — AND distill PR #26 into it (ra0 lands its proposal doc): pre-write checklist items 5-6 (promised deliverables become real committed+PUSHED files; per-CLI action→tool mapping; out-of-repo sources flagged as needing read access) and the 'Verify before clearing' section hardened into the §12.3 five-point gate (porcelain empty; `git rev-list @{u}..HEAD` empty — PUSH mandatory; promised deliverables are pushed files, grep TODO/skeleton; scr-audit.mjs exit 0; beacon epoch fence ok; any fail → STOP, fix, re-verify), then regenerate the generated mirrors: Step 1 requires the handoff to OPEN with `## Filesystem context` (per ra1's template) and the resume paste-block and `resume.next_step` to START with the hard `cd <ABS_REPO_ROOT>`; a new Step 1.5 runs scr-audit.mjs and prints \"type /clear\" ONLY after exit 0, documenting the non-forceable/`--force --reason`/`.safe/scr-audit.jsonl` split; finally regenerate t-s/t-scr/t-save/t-r/t-resume/threadmill-r via `node skills/_aliases/generate-aliases.mjs` — mirrors are GENERATED, never hand-edited.",
+  "owns": [
+    "skills/threadmill-save/SKILL.md",
+    "skills/t-s/**",
+    "skills/t-scr/**",
+    "skills/t-save/**",
+    "skills/t-r/**",
+    "skills/t-resume/**",
+    "skills/threadmill-r/**"
+  ],
+  "depends_on": [
+    "ra0",
+    "ra1",
+    "ra2",
+    "ra3"
+  ],
+  "done_when": "skills/threadmill-save/SKILL.md gates the \"type /clear\" instruction on scr-audit exit 0 (Step 1.5, severity split + bypass log documented) and mandates the Filesystem-context-first handoff shape with `cd <ABS_REPO_ROOT>` as the first line of the resume paste-block and of next_step, and re-running skills/_aliases/generate-aliases.mjs afterwards produces zero git diff.",
+  "approval": {
+    "required": [
+      "engineer"
+    ],
+    "spec_path": ".safe/planning/milestones/ra4-scr-runbook-wiring-alias-regen.md",
+    "spec_sha": "8910c99330f197f7e099ccab160afabc11f79ca88f244a2a9abba062facb03a5"
+  },
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-07-13T21:30:41Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}
