@@ -6,9 +6,10 @@ owns:
   - skills/threadmill/bin/safe-beat.mjs
   - docs/demo/2026-06-27-traktor-full-demo-prompt.md
 depends_on: []
-done_when: `rg -n 'report-fill' skills/threadmill/references docs` returns zero instructional hits (the flag survives only as the documented no-op alias inside bins), peasant-comms.md documents the every-beat auto-report + passing `--fill <0..1>` at fold boundaries/threshold crossings and an explicit Threadmill wakeup step that beats via `safe-beat.mjs traktor …`, and running that exact command in a scratch repo appends both traktor.jsonl and traktor.metrics.jsonl.
+done_when: `rg -n 'report-fill' skills/threadmill/references/peasant-comms.md docs/demo/2026-06-27-traktor-full-demo-prompt.md` returns zero hits (owned files only — historical docs are never rewritten, decision 1202; the flag survives only as the documented no-op alias inside bins), peasant-comms.md documents the every-beat auto-report + passing `--fill <0..1>` at fold boundaries/threshold crossings and an explicit Threadmill wakeup step that beats via `safe-beat.mjs traktor …`, and running that exact command in a scratch repo appends both traktor.jsonl and traktor.metrics.jsonl.
 cites:
-  - "§8.2 — Peasants AND the orchestrator report their own fill (explicit orchestrator path); drop stale --report-fill mentions"
+  - "§8.2 — Peasants AND the orchestrator report their own fill (explicit orchestrator path); stale --report-fill instructions contradict the implemented every-beat report and must go for the contract to be followable"
+  - "decision:1405"
 ---
 
 ## Scope
@@ -31,7 +32,7 @@ alias comment if wording drifts.
   edit via thread if needed.
 - Building an exact token counter or changing `estimateFill`'s honest-zero behavior
   (panel-metrics.mjs:207-213 stays; the unknown-vs-0% distinction is rg2's render concern).
-- §8.4 auto-nudge (LOCKED DEFERRED — Area F's ticket).
+- §8.4 auto-nudge (DEFERRED per decision 1405 — Area F's ticket).
 
 ## Expected coordination
 

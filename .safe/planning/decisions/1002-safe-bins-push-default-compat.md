@@ -29,3 +29,5 @@ rb4 cannot restructure the push tail of safe-write.mjs (pushWithRetry l.466-476 
 
 ## Recommendation & assumption (planning proceeds under this)
 `absent-preserves-today`. Shared with area F's design milestone — if F's confirmed design specifies a different default, F's design supersedes this recommendation and rb4/rb5 follow it (the orchestrator reconciles at synthesis; the confer-LOCKED conflict path is unaffected either way).
+
+**RESOLVED at the plan finisher (2026-07-13): the supersession clause FIRED.** Decision 1302 (F's design, confirmed the same day) pins `safe: { push: false }` absent-means-off — a different default than this recommendation. Per the clause above, 1302 governs: rb4 hard-codes absent = off; rb5's existing remote-backed fixtures set `safe.push: on` explicitly (the ~60-case breakage this decision guarded against is contained inside rb5's own fixture updates, which rb5 owns anyway). Milestones cite BOTH ids: 1002 for the supersession trail, 1302 for the operative default.

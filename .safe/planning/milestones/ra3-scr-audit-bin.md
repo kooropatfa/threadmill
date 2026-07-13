@@ -6,7 +6,7 @@ depends_on: []
 owns:
   - skills/threadmill/bin/scr-audit.mjs
   - docs/proposals/2026-07-05-t-scr-completeness-audit.md
-done_when: A skeleton-marker or empty-next_step fixture makes scr-audit.mjs exit non-zero with no bypass accepted, a heuristic-only finding passes solely with `--force --reason` appending one JSON line to `.safe/scr-audit.jsonl`, and its built-in `--selftest` passes when invoked through the install-path symlink with non-empty output asserted.
+done_when: A skeleton-marker or empty-next_step fixture makes scr-audit.mjs exit non-zero with no bypass accepted, a heuristic-only finding passes solely with `--force --reason` appending one JSON line to `.safe/scr-audit.jsonl`, and its built-in `--selftest` passes when invoked through a symlink (a temp symlink is acceptable during this run — the install farm resolves to the main checkout until promote, §11.4) with non-empty output asserted.
 cites:
   - "§4.2 — PR #22 IMPLEMENT: Step 1.5 audit + scr-audit.mjs gating /clear; skeleton markers `_Fill from`/`TODO`/`_(...)_` → FAIL; scratchpad//tmp/off-git-beats without committed distillate → WARN + ack; 'type /clear' printed only after exit 0"
   - "§11.2 — selftest lesson: invoke through a symlink and assert non-empty output (silent-success is the worst failure mode)"

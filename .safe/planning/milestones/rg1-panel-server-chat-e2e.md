@@ -12,6 +12,8 @@ cites:
   - "§8.3 — backlog list served to the dashboard (API half)"
   - "§2 — panel-side inherited filter (server classification half)"
   - "§10.3 — milestones carry cites; e2e test as evidence"
+  - "decision:1001"
+  - "decision:1402"
 ---
 
 ## Scope
@@ -28,7 +30,7 @@ durable thread + inbox → agent reply → live SSE render with a new HTTP-level
 
 - Any rendering: dashboard alerts/badges (rg2), the backlog tab UI (rg4), chat.js visual redesign
   (only e2e-blocking chat.js fixes are in scope here).
-- §8.4 auto-nudge — LOCKED DEFERRED by confer consensus; Area F writes the backlog ticket.
+- §8.4 auto-nudge — DEFERRED per decision 1405; Area F writes the backlog ticket.
 - The ownership classifier's own implementation in bootstrap/resume (Area B owns it; this
   milestone only APPLIES the agreed rules read-only at the panel boundary).
 - Editing `safe-write.mjs` / `safe-selftest.mjs` (Area B's files) — needed changes go via thread.
@@ -36,10 +38,11 @@ durable thread + inbox → agent reply → live SSE render with a new HTTP-level
 
 ## Expected coordination
 
-- **Area B (safe-bins)**: consume the locked ownership-classifier rules (confer record: OWNED iff
-  branch==base_branch OR branch/cwd matches agents/*.json OR .agent-session.md maps to a valid
-  agent) adapted for an outside observer — thread `classifier-rules` to confirm the panel
-  variant before implementing; the panel NEVER archives (render-layer ghosts only, per consensus).
+- **Area B (safe-bins)**: consume the locked ownership-classifier rules from decision 1001 (the
+  SINGLE normative source — including the edge rulings: detached HEAD, realpath comparison,
+  unreadable run.json, sanitized archive names) adapted for an outside observer — thread
+  `classifier-rules` to confirm the panel variant before implementing; the panel NEVER archives
+  (render-layer ghosts only, per consensus).
 - **Area F (safe-architecture)**: thread `backlog-format` to confirm filename
   `YYYYMMDD-HHMM-slug.md` + frontmatter keys before freezing the API's sort/parse assumptions.
 - **Area C (dispatch-contract)**: chat e2e liveness depends on dispatch exporting

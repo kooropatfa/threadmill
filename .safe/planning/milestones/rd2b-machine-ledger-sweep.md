@@ -6,8 +6,9 @@ depends_on:
 owns:
   - docs/audits/**
 cites:
-  - "§5.4 — machine-wide sweep: any live .ledger/ in other repos → migrate / copy to .safe"
+  - "§5.4 — machine-wide sweep: any live .ledger/ in other repos → migrate / copy to .safe (this dev repo's own committed historical .ledger/ rides along as a machine-resident record; rd2a's out_of_scope routes its disposition here)"
   - "§9.1 — durable capture: the report is written in the same step that produces the result"
+  - "decision:1202-ledger-purge-historical-docs-untouched"
   - "decision:1203-ledger-purge-ledger-bak-stays"
 done_when: A committed sweep report under docs/audits/ enumerates every repo scanned on this machine and shows zero repos left with a live unmigrated .ledger/ (non-.bak), and safe-selftest.mjs plus confer.mjs invoked through their ~/.claude/skills symlink paths succeed post-sweep.
 ---

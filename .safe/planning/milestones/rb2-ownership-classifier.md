@@ -15,7 +15,7 @@ cites:
   - "decision:1004"
 ---
 ## Scope
-Implement the LOCKED ownership classifier (confer record a600899) plus bootstrap-side archival of INHERITED records. OWNED iff current branch == `run.json.base_branch`, OR the current branch / canonical cwd matches an `agents/*.json` branch/worktree, OR `.agent-session.md` maps to a valid agent of that run; else INHERITED → archive `run-<base>-INHERITED.json` + `agents-<base>-INHERITED/`, then continue seeding fresh. Predicate, edge cases and archive-naming spec: decision 1001 (single source — new bin `safe-ownership.mjs`, spawned by bootstrap like field-config.mjs already is). safe-write's base_branch defenses (~l.183-231) stay intact.
+Implement the LOCKED ownership classifier (confer record a600899) plus bootstrap-side archival of INHERITED records. OWNED iff current branch == `run.json.base_branch`, OR the current branch / canonical cwd matches an `agents/*.json` branch/worktree, OR `.agent-session.md` maps to a valid agent of that run; else INHERITED → archive `run-<base*>-INHERITED.json` + `agents-<base*>-INHERITED/` (`<base*>` = SANITIZED base_branch — branch names contain `/`; exact rule + double-fork timestamp suffix in decision 1001), then continue seeding fresh. Predicate, edge cases (detached HEAD, unreadable run.json, no run.json) and archive-naming spec: decision 1001 (single source — new bin `safe-ownership.mjs`, spawned by bootstrap like field-config.mjs already is; do NOT re-derive the rules from this summary). safe-write's base_branch defenses (~l.183-231) stay intact.
 
 ## Out of scope
 - Editing `skills/threadmill-resume/SKILL.md` (area A owns it; rb3 drives the alignment thread).

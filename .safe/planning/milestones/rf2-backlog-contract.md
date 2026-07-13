@@ -9,8 +9,8 @@ done_when: references/backlog.md fully specifies naming, frontmatter, lifecycle,
 cites:
   - "§7.3"
   - "§8.4"
-  - "confer:2026-07-10-2202-comprehensive-repair-approach"
   - "decision:1301"
+  - "decision:1405"
 ---
 ## Scope
 Own the backlog contract. Write `skills/threadmill/references/backlog.md` formalizing
@@ -19,7 +19,8 @@ allocator, multi-machine safe), frontmatter `id/title/status/type/origin/priorit
 cites`, `Repro` section mandatory only for `type: defect`, ticket lifecycle (open → in-progress →
 done/rejected), and the write/read contract: any agent creates a ticket as one atomic safe write;
 deferred run items and defer-to-backlog anchoring decisions land here; the panel sorts by timestamp
-prefix. Update `references/remediation.md`'s discovered-ticket template section to defer to the new
+prefix. The seeded example ticket is the §8.4 auto-nudge deferral (decision 1405). Update
+`references/remediation.md`'s discovered-ticket template section to defer to the new
 reference (remediation.md is in owns for exactly this one edit).
 
 ## Out of scope

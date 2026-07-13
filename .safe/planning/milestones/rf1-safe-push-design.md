@@ -9,7 +9,6 @@ done_when: Area B's safe.push implementer can enumerate the knob semantics, the 
 cites:
   - "§7.2"
   - "§7.1"
-  - "confer:2026-07-10-2202-comprehensive-repair-approach"
   - "decision:1302"
   - "decision:1303"
 ---
@@ -30,4 +29,4 @@ and the dashboard-toggle contract. Add the matching `safe.*` section to
 - Beat-tier changes (beats stay off-git; only the git tier's remote mirror is in scope)
 
 ## Expected coordination
-B implements from this doc (rb4 depends_on rf1) — thread already sent with the f1/safe-write-local-branch prior-art pointer. G consumes the toggle contract section (§7.2 "dashboard toggle"). D1 renames land early — cite safe-protocol.md by its new name. C may co-edit field-yml-schema.md (approvals schema): keep section-level separation; orchestrator orders us at synthesis if globs clash (verified at synthesis: rc3 does NOT own field-yml-schema.md — no clash).
+B implements from this doc (rb4 depends_on rf1) — thread already sent with the f1/safe-write-local-branch prior-art pointer. G consumes the toggle contract section (§7.2 "dashboard toggle"). D1 renames land early — cite safe-protocol.md by its new name. field-yml-schema.md is exclusively this milestone's (verified at synthesis: rc3 does NOT own it; C cross-references only — any C-side edit request arrives as a thread, never a direct edit). The confer-LOCKED conflict path (record a600899, stamped on the planning index) is restated in the design doc as its normative source.

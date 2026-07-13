@@ -27,5 +27,6 @@ Own the canonical handoff template — AND carry the §12 normative sections dis
 - ledger→safe wording sweep of handoffs.md (Area D's purge owns live-text renames)
 
 ## Expected coordination
+- Depends on ra0 — the §12 normative text this milestone lands is distilled from the proposal docs ra0 materializes (read the hunks via `git show pr/25:<path>`)
 - ra2 and ra4 quote this template's field labels (repo ABS line, MUST-NOT-write list) — land the section names here first
 - thread to dispatch-contract (Area C): confirm no rc milestone claims skills/threadmill/references/handoffs.md

@@ -4,25 +4,29 @@ slug: selftest-coverage
 depends_on:
   - rb2
   - rb4
+  - rd0
 owns:
   - skills/threadmill/bin/safe-selftest.mjs
-done_when: `node skills/threadmill/bin/safe-selftest.mjs` exits 0 with 0 FAIL, retaining the merged S1b and adding S63+ cases (no S-number collisions; S62 is the pre-run ceiling) that prove: bootstrap on a forked fixture archives run-<base>-INHERITED.json + agents-<base>-INHERITED/ and seeds fresh; each of the three OWNED predicates (base-branch match, agents/*.json branch/worktree match, .agent-session.md mapping) suppresses archival; safe.push off→no remote movement, on→push lands, on+armed push-race→reset-and-rerun preserved, on+unreachable remote→exit 0 with warning; AND (decision 1004) safe-write refuses a commit from an INHERITED-classified fixture checkout printing the cd_hint, while an explicit LEDGER_BASE/SAFE_BASE overriding an inherited run.json lets the write proceed.
+done_when: `node skills/threadmill/bin/safe-selftest.mjs` exits 0 with 0 FAIL, retaining the merged S1b and adding new cases numbered from the NEXT FREE S-number (S66+ as of synthesis — S63-S65 already exist on the run branch; verify the ceiling at execution, never assume) that prove: bootstrap on a forked fixture archives run-<base*>-INHERITED.json + agents-<base*>-INHERITED/ (sanitized per decision 1001) and seeds fresh; each of the three OWNED predicates (base-branch match, agents/*.json branch/worktree match, .agent-session.md mapping) suppresses archival; safe.push off OR absent→no remote movement (decision 1302; existing push-semantics fixtures set `safe.push: on` explicitly), on→push lands, on+armed push-race→reset-and-rerun preserved, on+unreachable remote→exit 0 with warning; (decision 1004) safe-write refuses a commit from an INHERITED-classified fixture checkout printing the cd_hint, while an explicit LEDGER_BASE/SAFE_BASE overriding an inherited run.json lets the write proceed; AND (§11.2, from rd0's spec + the PR #28 regression-test spec) confer.mjs invoked through a symlink exits 0 WITH non-empty stdout.
 cites:
   - "§2.1 — classifier behavior under test"
   - "§4.1 — S1b retained green post-merge"
   - "§7.2 — push path behaviors under test"
+  - "§11.2 — the confer symlink-invocation regression case lands here (rb5 owns the selftest; rd0 supplies the spec)"
   - "decision:1001"
   - "decision:1002"
+  - "decision:1302"
   - "decision:1004"
+  - "decision:1205"
 ---
 ## Scope
-Extend safe-selftest.mjs so every rb2/rb4 behavior change has a PASS/FAIL case, numbered S63+. Reuse the existing fixture machinery: scratch git repos with committed run.json for the OWNED/INHERITED matrix (S1/S1b pattern), and the bare `remote.git` + `armPushRace` pre-push hook for the safe.push race case — the deterministic non-fast-forward forcing already exists. The unreachable-remote case points origin at a nonexistent path. The decision-1004 write-guard cases reuse the same INHERITED fixtures against safe-write directly (refusal + env-wins override). Every existing check, including the merged S1b, stays green.
+Extend safe-selftest.mjs so every rb2/rb4 behavior change has a PASS/FAIL case, numbered from the next free S-number. Reuse the existing fixture machinery: scratch git repos with committed run.json for the OWNED/INHERITED matrix (S1/S1b pattern), and the bare `remote.git` + `armPushRace` pre-push hook for the safe.push race case — the deterministic non-fast-forward forcing already exists. The decision-1004 write-guard cases reuse the same INHERITED fixtures against safe-write directly (refusal + env-wins override). Also implement the §11.2 confer symlink-invocation case from rd0's spec (rd0 fixes the guard but does not touch this file — single-writer discipline; the PR #28 handoff carries the regression-test spec). Every existing check, including the merged S1b, stays green.
 
 ## Out of scope
 - Implementing the classifier, the push path, or the write-side guard (rb2/rb4 — this only proves them).
 - Panel-side tests for the INHERITED filter (area G).
 - Renaming the selftest or shims (area D's purge).
-- New confer.mjs cases (area D owns §11's symlink regression test).
+- Fixing confer.mjs itself (rd0 owns the guard fix; this milestone only lands its regression case).
 
 ## Expected coordination
-Depends on rb2 (classifier + archival must exist to test) and rb4 (push knob + write-guard semantics must exist to test); rb1 is transitively satisfied via rb2 and supplies S1b, whose retention this milestone asserts. If decision 1002's confirmed default differs from the recommendation, the push-mode cases flip their env/knob setup accordingly — the case list itself is stable. This is the area's safety proof; it must be green before the run's finisher.
+Depends on rb2 (classifier + archival must exist to test), rb4 (push knob + write-guard semantics must exist to test), and rd0 (the fixed confer guard must exist for its symlink case to pass); rb1 is transitively satisfied via rb2 and supplies S1b, whose retention this milestone asserts. Absent-knob default follows decision 1302 (absent = off; 1002 superseded per its own clause) — existing push-semantics fixtures set `safe.push: on` explicitly. This is the area's safety proof; it must be green before the run's finisher.

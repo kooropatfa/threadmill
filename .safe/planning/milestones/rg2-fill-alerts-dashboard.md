@@ -25,8 +25,8 @@ per decision 1404. Badge + demote runs `/api/runs` marks `inherited: true` (rg1)
 
 ## Out of scope
 
-- §8.4 auto-nudge (inbox ping at threshold) — LOCKED DEFERRED; Area F writes the ticket. The
-  alert here is display-only; the existing manual baton stays the delivery path.
+- §8.4 auto-nudge (inbox ping at threshold) — DEFERRED per decision 1405; Area F writes the
+  ticket. The alert here is display-only; the existing manual baton stays the delivery path.
 - Any server-side change (`threadmill-panel.mjs` is rg1's) and any reporting-side change
   (`safe-beat.mjs`/docs are rg3's).
 - Making thresholds configurable via field.yml — keep the existing hardcoded 0.75/0.95; raise a

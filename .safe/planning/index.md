@@ -18,9 +18,39 @@ source_of_truth: "docs/superpowers/specs/2026-07-10-comprehensive-repair.md"
 - PR #28 (ledger-eradication + silent-entrypoint-guard handoff, doc-only) absorbed per decision
   1205 (2026-07-13): merged verbatim; wired as normative INPUT to rd0 (ready patch + regression
   spec) and rd2a (write-path inventory + acceptance criteria); no new milestones.
-- Next step: plan finisher (/simplify → /code-review) → full /t-c confer over the final plan
+- Next step: plan finisher /code-review half → full /t-c confer over the final plan
   (codex gpt-5.5:high + agy Gemini 3.1 Pro High, per user directive) → P7 bootstrap
   (real worktree bin path, §11) → execution (Regime 3, Fix C dispatch pattern, approvals gate).
+
+## Finisher record — /simplify pass (2026-07-13, 4 parallel reviewers: reuse/simplification/DAG/altitude)
+Applied:
+- **rd1 shrunk to a non-breaking rename**: git mv + compatibility STUBS at old paths + in-file
+  cross-refs ONLY; the citer-line sweep is DELEGATED to file owners with rd2a asserting the
+  zero-citer grep + removing stubs (was: a wave-0 all-callers sweep colliding with 6 same-wave
+  milestones' files); rd1 no longer runs the alias generator (ra4: owned six only, commit-scoped;
+  rd2a: final full pass).
+- **rd0 no longer edits safe-selftest.mjs** (rb5's file): hands the §11.2 symlink regression-case
+  spec to rb5 via thread; rb5 depends_on rd0 and lands the case (out_of_scope flipped on both).
+- **rd2a fan-in completed**: += rb3, rg2, rg3 (their files fed nothing and could land after the
+  purge grep); done_when += stub removal + zero-citer grep.
+- **1002↔1302 absent-knob contradiction resolved**: 1302 wins per 1002's own supersession clause
+  (fired, recorded in 1002); rb4/rb5 cite both, absent = off, fixtures set the knob explicitly.
+- **decision 1303 got its carrier**: rb4 scope/done_when now absorb f1/safe-write-local-branch as
+  the substrate before layering safe.push; rb4 cites 1302+1303.
+- Stale counts fixed: rc1 "62/62"→"0 FAIL, never a hardcoded count"; rb5 "S63+"→"next free
+  S-number (S66+ as of synthesis; verify at execution)".
+- ra0's false conflict premise removed (pr/25/26 merge clean TODAY): routing unchanged but
+  re-grounded in owns discipline — materialize the two docs, never wholesale-merge.
+- Cite-grammar repairs: confer: refs dropped from rf1/rf2 cites (decisions cover them); new
+  decision records 1102 (rc3 dispatch-bookkeeping provenance) + 1405 (§8.4 auto-nudge deferral)
+  so every disposition has a decision id; rg1 cites += 1001/1402; rg3's grep scoped to owned
+  files; rd2b cites += 1202 with the own-repo scope made explicit; ra1/ra4 coordination now
+  mention ra0 (gate point 7); ra3 done_when de-paradoxed (temp symlink, §11.4); rb2/rb3/rb5
+  archive names annotated `<base*>` sanitized per 1001; rd0's inline code snippet dropped.
+Skipped (recorded, not applied): ra2→ra1 edge removal and rb2a/rb2b split (both are scheduling
+optimizations with real drift/caveat risk — DAG reviewer's own caveats; wave count stays 6);
+ra4's §12.3 five-point enumeration kept (executor-necessary, spec-cited); rc-chain +
+rd2a broad-owns mechanical-gate waivers stand as documented in the P6 record.
 
 ## P6 synthesis record (2026-07-11)
 - Placeholders reconciled: rb3 `AREA-D-d1-renames`→rd1; rb4 `AREA-F-safe-push-design`→rf1.

@@ -5,7 +5,7 @@ depends_on: []
 owns:
   - "skills/threadmill/SKILL.md"
   - "skills/threadmill/references/launch-modes.md"
-done_when: `git log --oneline repair/comprehensive` shows the pr/24 merge commit; `rg -n 'The peasant MUST commit' skills/threadmill/references/launch-modes.md` hits the anti-pattern section; `rg -n 'Every peasant brief MUST instruct it to commit' skills/threadmill/SKILL.md` hits the Regime-3 rule; safe-selftest passes (62/62).
+done_when: `git log --oneline repair/comprehensive` shows the pr/24 merge commit; `rg -n 'The peasant MUST commit' skills/threadmill/references/launch-modes.md` hits the anti-pattern section; `rg -n 'Every peasant brief MUST instruct it to commit' skills/threadmill/SKILL.md` hits the Regime-3 rule; safe-selftest exits 0 with 0 FAIL (never a hardcoded count — parallel merges move it).
 cites:
   - "§4.3 — PR #24 fix/peasant-must-commit (MERGE)"
 ---

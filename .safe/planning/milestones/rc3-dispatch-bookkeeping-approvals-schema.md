@@ -10,6 +10,7 @@ cites:
   - "§10.3 — execution honors ready-to-build approvals + cites"
   - "§3.2 — dispatch passes the ready worktree path (bookkeeping rides the same dispatch step)"
   - "decision:1101"
+  - "decision:1102"
 ---
 
 ## Scope
@@ -22,4 +23,4 @@ Make dispatch bookkeeping explicit in the dispatch contract. (a) At dispatch (Au
 - Any approvals tooling or one-liner implementation changes.
 
 ## Expected coordination
-Depends on rc2 (same-file chain). Decision 1101 must be confirmed (or planning proceeds under its recommendation) before the schema text is final. Thread to area F: the minimal-schema mapping text must agree with field-yml-schema.md's Approvals record — if 1101 resolves to the additive `cites` field variant, that record-example edit is F's. Thread to area B: confirm no bin change is needed for SAFE_BEATS_DIR pass-through.
+Depends on rc2 (same-file chain). Decision 1101 is CONFIRMED (view-mapping) — the schema text follows it; the dispatch-bookkeeping provenance is decision 1102. Thread to area F: the minimal-schema mapping text must agree with field-yml-schema.md's Approvals record — if 1101 resolves to the additive `cites` field variant, that record-example edit is F's. Thread to area B: confirm no bin change is needed for SAFE_BEATS_DIR pass-through.
