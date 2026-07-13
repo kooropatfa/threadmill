@@ -122,6 +122,9 @@ this very worktree carries an inherited `.ledger/` with 19 ghost agents (1003, l
 
 > Reviewed via confer 2026-07-10-2202-comprehensive-repair-approach — see
 > .safe/confer/2026-07-10-2202-comprehensive-repair-approach.md (status: consensus).
+> FINAL plan reviewed via confer 2026-07-13-2113-final-plan-review (codex gpt-5.5:high + agy
+> Gemini 3.1 Pro (High), 6 turns) — see .safe/confer/2026-07-13-2113-final-plan-review.md
+> (status: consensus; round-1 fixes in 586f98a). P7 bootstrap is GO.
 
 ## The goal (distilled intent)
 
