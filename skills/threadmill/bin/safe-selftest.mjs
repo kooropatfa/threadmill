@@ -398,6 +398,9 @@ await check("S15 conflict refused + negotiation one-liner printed", () => {
   ok(r.code !== 0, "conflict refused");
   ok(r.err.includes("already held by m1"), "names the holder: " + r.err);
   ok(r.err.includes("--send m1 --topic lock-eta"), "negotiation one-liner: " + r.err);
+  ok(!r.err.includes(".claude/skills"), "runtime-neutral helper path: " + r.err);
+  ok(r.err.includes("safe-write.mjs") || r.err.includes("ledger-write.mjs"),
+    "names the active helper: " + r.err);
   eq(remoteTreeHash(), before, "remote unchanged");
 });
 

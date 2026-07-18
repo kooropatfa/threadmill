@@ -6,6 +6,10 @@ description: Alias of /threadmill-parallel-planning — turn a large goal into a
 
 # Threadmill parallel planning
 
+**Runtime preflight:** read the core Threadmill reference
+`references/agent-runtime-adapters.md`, map vendor tool names and resolve the installed skill root
+before P0. Parallel planning may degrade to sequential isolated planners when no agent API exists.
+
 Turns a big, unstructured goal into a Ledger-ready roadmap — where the **planning** runs as
 parallel cooperating agents, not just the build. This is the `traktor` skill's **Regime 2 → Regime
 3** bridge (`traktor` skill, "Classifying the request"): it produces exactly the milestone
@@ -13,8 +17,8 @@ documents `bin/bootstrap-agents.mjs` consumes, then hands off to `traktor` for e
 file is the runbook only;** every mechanic — `.ledger/` writes, git threads, escalations, the
 Phase 0 boot ritual, the milestone contract + sanity gate — lives in the `traktor` skill's
 `references/`. The one thing this skill owns and defines is the `<SAFE>/planning/` subtree →
-`references/planning-ledger.md`. Tools are invoked from the skill install path
-(`~/.claude/skills/traktor/bin/ledger-write.mjs`), never assumed to exist in the project repo.
+`references/planning-ledger.md`. Tools are invoked from the detected Threadmill skill root, never
+assumed to exist in the project repo.
 
 **Two roles in a planning run** (mirrors Traktor/Peasant, but for planning, and nobody is a Ledger
 member):
@@ -74,7 +78,7 @@ P7   Handoff to /traktor   → bootstrap-agents.mjs <SAFE>/planning/milestones, 
 
 Run the **merged Phase 0 boot ritual** (`traktor` skill, `references/ledger-protocol.md`):
 keep-awake, set the tab title (`[plan] <goal-slug>`), tooling preflight (verify
-`~/.claude/skills/traktor/bin/ledger-write.mjs` is reachable), and `git fetch <remote> <base>`
+`~/.claude/skills/threadmill/bin/ledger-write.mjs` is reachable), and `git fetch <remote> <base>`
 FIRST so you read committed state, not a stale feature branch. Identities: the orchestrator takes
 `AGENT_ID=planner`, each planner `AGENT_ID=plan-<area>` — these are **planning-tier** identities,
 not `agents/` members.
@@ -117,7 +121,7 @@ confer's outcome**. This is the exact step a prior run skipped and lost cross-mo
 gate is enforced.
 
 **The bound-second-model check + ASK-ONCE (ENFORCED / HARD).** A "second model" is a foreign AI
-CLI available to confer with (probe with `node ~/.claude/skills/traktor/bin/confer.mjs --list-models
+CLI available to confer with (probe with `node ~/.claude/skills/threadmill/bin/confer.mjs --list-models
 --cli <codex|agy> --json` — a non-empty list means one is bound). If none is bound, this phase is a
 no-op: proceed to P2 and stamp `confer_id: ""` (the plan is made solo; empty is a first-class state,
 never a crash — `references/planning-ledger.md`). If a second model **is** bound:
@@ -234,7 +238,7 @@ YOUR JOB:
 
 DURABILITY (do this for EVERY file the moment it exists — write it locally, then):
   SAFE=$(test -d .safe && echo .safe || (test -d .ledger && echo .ledger || echo .safe))
-  AGENT_ID=plan-<area> node ~/.claude/skills/traktor/bin/ledger-write.mjs \
+  AGENT_ID=plan-<area> node ~/.claude/skills/threadmill/bin/ledger-write.mjs \
     --stage "$SAFE/planning/<path>" \
     --edit-cmd "mkdir -p $SAFE/planning/<dir> && cp \"\$CALLER_CWD/<localfile>\" $SAFE/planning/<path>" \
     --message "planning(plan-<area>): <what>"
@@ -249,7 +253,7 @@ loses nothing).
 When planner A needs the *shape* of an interface owned by area B, open a durable git thread:
 
 ```sh
-AGENT_ID=plan-auth node ~/.claude/skills/traktor/bin/ledger-write.mjs \
+AGENT_ID=plan-auth node ~/.claude/skills/threadmill/bin/ledger-write.mjs \
   --send plan-payments --topic event-shape \
   --message "auth needs the post-payment event name+payload to scope its subscriber milestone — shape?"
 ```
@@ -270,7 +274,7 @@ writer = the raising planner → no shared `decisions.md`, no write contention).
 
 ```sh
 SAFE=$(test -d .safe && echo .safe || (test -d .ledger && echo .ledger || echo .safe))
-AGENT_ID=plan-auth node ~/.claude/skills/traktor/bin/ledger-write.mjs \
+AGENT_ID=plan-auth node ~/.claude/skills/threadmill/bin/ledger-write.mjs \
   --stage "$SAFE/planning/decisions/0007-auth-session-store.md" \
   --edit-cmd "mkdir -p $SAFE/planning/decisions && cp \"\$CALLER_CWD/dec-0007.md\" $SAFE/planning/decisions/0007-auth-session-store.md" \
   --message "planning(plan-auth): decision 0007 — session store (recommend: Redis; to confirm)"
@@ -337,7 +341,7 @@ handoff, and launches Peasants by wave):
 
 ```sh
 SAFE=$(test -d .safe && echo .safe || echo .ledger)
-node ~/.claude/skills/traktor/bin/bootstrap-agents.mjs "$SAFE/planning/milestones"
+node ~/.claude/skills/threadmill/bin/bootstrap-agents.mjs "$SAFE/planning/milestones"
 ```
 
 This skill stops here. It creates no worktree, launches no Peasant, writes no `agents/<id>.json`

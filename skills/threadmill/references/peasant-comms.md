@@ -55,7 +55,7 @@ Fold the report into your beat: pass **`--report-fill`** on your `ledger-beat.mj
 beats — and **immediately whenever your fill crosses ~75% or ~95%**:
 
 ```
-node ~/.claude/skills/traktor/bin/ledger-beat.mjs <id> "<step>" --report-fill
+node ~/.claude/skills/threadmill/bin/ledger-beat.mjs <id> "<step>" --report-fill
 ```
 
 It is **cheap and ~free of model tokens**: it sources the fill OFF-model — env
@@ -115,8 +115,8 @@ effect of the shell**, so the beacon reflects reality even if the model misreads
 
 The real wrapper is **`bin/ledger-run.mjs`** — a portable Node script (macOS + Linux + Windows; no
 `jq`, no `timeout`, no bash), invoked from the **skill install path**
-(`~/.claude/skills/traktor/bin/…` — never assume it exists in the project repo; the Phase-0
-preflight verifies it). Run it as `node ~/.claude/skills/traktor/bin/ledger-run.mjs <id>
+(`~/.claude/skills/threadmill/bin/…` — never assume it exists in the project repo; the Phase-0
+preflight verifies it). Run it as `node ~/.claude/skills/threadmill/bin/ledger-run.mjs <id>
 "<step label>" -- <command...>`. What it does on each call: (1) appends a beat line
 (`step`/`last_cmd` set, `last_exit_code: null`) and refreshes the local beacon mirror with
 `step`/`last_step_started`/`last_cmd`; (2) spawns the command with **stdin set to `ignore`** and a
@@ -137,7 +137,7 @@ What this buys, mapped to the catalogue:
 4. **Pure Node** — no external tool to be missing; it runs wherever Claude Code runs.
 
 SKILL.md rule the peasant follows: *"Run every shell command through
-`node ~/.claude/skills/traktor/bin/ledger-run.mjs <id> "<what this step is>" -- <cmd>`. Never run a
+`node ~/.claude/skills/threadmill/bin/ledger-run.mjs <id> "<what this step is>" -- <cmd>`. Never run a
 long-running or interactive command in the foreground; for a server/watcher use a background task,
 never a bare foreground call. Before any op you expect to exceed ~3 min, set `quiet_until` +
 `expected_done_by` and raise `BEACON_CMD_TIMEOUT`."*
