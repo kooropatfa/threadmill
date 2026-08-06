@@ -2,7 +2,7 @@
   "id": "rf1",
   "name": "rf1-safe-push-design",
   "milestone": "safe-push-design",
-  "worktree": null,
+  "worktree": "/Users/m/projects/threadmill-worktrees/rf1-safe-push-design",
   "branch": "rf1/safe-push-design",
   "scope": "Own the safe.push DESIGN. Write `docs/rfcs/2026-07-11-safe-push-design.md` specifying the optional",
   "owns": [
@@ -10,7 +10,7 @@
     "skills/threadmill/references/field-yml-schema.md"
   ],
   "depends_on": [],
-  "done_when": "The RFC contains named sections pinning each of — knob path/values/default (decision 1302), the conflict path per write mode, the network/local failure matrix per mode, retry bounds, whether fetch-failure counts as \"behind\", multi-machine liveness/fold semantics, and the dashboard-toggle contract — grep-verifiable by section header, with rb4's four thread-asks each answered in one of them (the collection check is the header list + the four answers, not a role-play of the implementer).",
+  "done_when": "The RFC contains named sections pinning each of \u2014 knob path/values/default (decision 1302), the conflict path per write mode, the network/local failure matrix per mode, retry bounds, whether fetch-failure counts as \"behind\", multi-machine liveness/fold semantics, and the dashboard-toggle contract \u2014 grep-verifiable by section header, with rb4's four thread-asks each answered in one of them (the collection check is the header list + the four answers, not a role-play of the implementer).",
   "approval": {
     "required": [
       "engineer"
@@ -20,8 +20,8 @@
   },
   "epoch": 0,
   "resume": null,
-  "status": "idle",
-  "current_task": null,
+  "status": "dispatched",
+  "current_task": "W0 dispatch 2026-08-06T23:19:47Z by successor orchestrator (Fix C pattern; SAFE_BEATS_DIR=/tmp/claude/safe/threadmill)",
   "blocked_on": null,
   "blocked_since": null,
   "open_threads": [],

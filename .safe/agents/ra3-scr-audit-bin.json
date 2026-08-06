@@ -2,15 +2,15 @@
   "id": "ra3",
   "name": "ra3-scr-audit-bin",
   "milestone": "scr-audit-bin",
-  "worktree": null,
+  "worktree": "/Users/m/projects/threadmill-worktrees/ra3-scr-audit-bin",
   "branch": "ra3/scr-audit-bin",
-  "scope": "Implement `scr-audit.mjs` — the completeness audit gating /clear (PR #22, proposal-only): structural checks (handoff exists with a concrete Next step and a `## Filesystem context` section; `agents/<id>.json` `resume.next_step` non-empty and concrete; invoker's checklist section non-empty) are NON-forceable; heuristic checks (skeleton markers `_Fill from`/`TODO`/`_(...)_` in safe files touched this session; scratchpad//tmp/off-git-beats content without a committed distillate) accept `--force --reason`; every bypass appends one JSON line to `.safe/scr-audit.jsonl`; ships a built-in `--selftest`. Absorb the PR #22 proposal doc as implemented.",
+  "scope": "Implement `scr-audit.mjs` \u2014 the completeness audit gating /clear (PR #22, proposal-only): structural checks (handoff exists with a concrete Next step and a `## Filesystem context` section; `agents/<id>.json` `resume.next_step` non-empty and concrete; invoker's checklist section non-empty) are NON-forceable; heuristic checks (skeleton markers `_Fill from`/`TODO`/`_(...)_` in safe files touched this session; scratchpad//tmp/off-git-beats content without a committed distillate) accept `--force --reason`; every bypass appends one JSON line to `.safe/scr-audit.jsonl`; ships a built-in `--selftest`. Absorb the PR #22 proposal doc as implemented.",
   "owns": [
     "skills/threadmill/bin/scr-audit.mjs",
     "docs/proposals/2026-07-05-t-scr-completeness-audit.md"
   ],
   "depends_on": [],
-  "done_when": "A skeleton-marker or empty-next_step fixture makes scr-audit.mjs exit non-zero with no bypass accepted, a heuristic-only finding passes solely with `--force --reason` appending one JSON line to `.safe/scr-audit.jsonl`, and its built-in `--selftest` passes when invoked through a symlink (a temp symlink is acceptable during this run — the install farm resolves to the main checkout until promote, §11.4) with non-empty output asserted.",
+  "done_when": "A skeleton-marker or empty-next_step fixture makes scr-audit.mjs exit non-zero with no bypass accepted, a heuristic-only finding passes solely with `--force --reason` appending one JSON line to `.safe/scr-audit.jsonl`, and its built-in `--selftest` passes when invoked through a symlink (a temp symlink is acceptable during this run \u2014 the install farm resolves to the main checkout until promote, \u00a711.4) with non-empty output asserted.",
   "approval": {
     "required": [
       "engineer"
@@ -20,8 +20,8 @@
   },
   "epoch": 0,
   "resume": null,
-  "status": "idle",
-  "current_task": null,
+  "status": "dispatched",
+  "current_task": "W0 dispatch 2026-08-06T23:19:47Z by successor orchestrator (Fix C pattern; SAFE_BEATS_DIR=/tmp/claude/safe/threadmill)",
   "blocked_on": null,
   "blocked_since": null,
   "open_threads": [],

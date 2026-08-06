@@ -2,14 +2,14 @@
   "id": "rd0",
   "name": "rd0-confer-realpath-guard",
   "milestone": "confer-realpath-guard",
-  "worktree": null,
+  "worktree": "/Users/m/projects/threadmill-worktrees/rd0-confer-realpath-guard",
   "branch": "rd0/confer-realpath-guard",
-  "scope": "Fix the confer.mjs entrypoint guard so CLI invocation through the documented `~/.claude/skills` symlink farm works again. Today the guard compares `import.meta.url` (realpath-resolved by Node) with `pathToFileURL(process.argv[1])` (the literal symlink path); through a symlink they differ, `main()` never runs, and the process exits 0 with no output — the worst failure mode. Realpath the argv side before comparing and keep the import-without-side-effects property (other tools import `mintGroupId`). Consume PR #28's handoff (docs/handoffs/2026-07-12-ledger-eradication-and-silent-entrypoint-guard.md, decision 1205) — it carries the verified repro, the only-confer-affected audit, a ready patch, and the symlink regression-test spec. Owns note: the entrypoint-guard block of confer.mjs ONLY — area B owns other bins' logic; the permanent selftest case is rb5's (single-writer on safe-selftest.mjs — this milestone hands over the spec, it does not edit that file).",
+  "scope": "Fix the confer.mjs entrypoint guard so CLI invocation through the documented `~/.claude/skills` symlink farm works again. Today the guard compares `import.meta.url` (realpath-resolved by Node) with `pathToFileURL(process.argv[1])` (the literal symlink path); through a symlink they differ, `main()` never runs, and the process exits 0 with no output \u2014 the worst failure mode. Realpath the argv side before comparing and keep the import-without-side-effects property (other tools import `mintGroupId`). Consume PR #28's handoff (docs/handoffs/2026-07-12-ledger-eradication-and-silent-entrypoint-guard.md, decision 1205) \u2014 it carries the verified repro, the only-confer-affected audit, a ready patch, and the symlink regression-test spec. Owns note: the entrypoint-guard block of confer.mjs ONLY \u2014 area B owns other bins' logic; the permanent selftest case is rb5's (single-writer on safe-selftest.mjs \u2014 this milestone hands over the spec, it does not edit that file).",
   "owns": [
     "skills/threadmill/bin/confer.mjs"
   ],
   "depends_on": [],
-  "done_when": "confer.mjs invoked through a symlink (create a temp one for the drill) runs main() — exit 0 WITH non-empty stdout for a real command and non-zero for `--badflag` — while importing confer.mjs as a module still produces no output and no side effects; the EXISTING safe-selftest suite run from this worktree's REAL path stays green after the guard edit (wave-0 regression gate — e.g. realpathSync must not throw when argv[1] is absent); the committed audit note confirms no other bin/*.mjs carries an unrealpathed pathToFileURL entrypoint guard (§11.3); and the symlink + audit regression-case SPECS are handed to rb5 via thread (rb5 owns safe-selftest.mjs and lands both permanent cases).",
+  "done_when": "confer.mjs invoked through a symlink (create a temp one for the drill) runs main() \u2014 exit 0 WITH non-empty stdout for a real command and non-zero for `--badflag` \u2014 while importing confer.mjs as a module still produces no output and no side effects; the EXISTING safe-selftest suite run from this worktree's REAL path stays green after the guard edit (wave-0 regression gate \u2014 e.g. realpathSync must not throw when argv[1] is absent); the committed audit note confirms no other bin/*.mjs carries an unrealpathed pathToFileURL entrypoint guard (\u00a711.3); and the symlink + audit regression-case SPECS are handed to rb5 via thread (rb5 owns safe-selftest.mjs and lands both permanent cases).",
   "approval": {
     "required": [
       "engineer"
@@ -19,8 +19,8 @@
   },
   "epoch": 0,
   "resume": null,
-  "status": "idle",
-  "current_task": null,
+  "status": "dispatched",
+  "current_task": "W0 dispatch 2026-08-06T23:19:47Z by successor orchestrator (Fix C pattern; SAFE_BEATS_DIR=/tmp/claude/safe/threadmill)",
   "blocked_on": null,
   "blocked_since": null,
   "open_threads": [],
