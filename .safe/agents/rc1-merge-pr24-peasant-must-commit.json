@@ -4,13 +4,13 @@
   "milestone": "merge-pr24-peasant-must-commit",
   "worktree": "/Users/m/projects/threadmill-worktrees/rc1-merge-pr24-peasant-must-commit",
   "branch": "rc1/merge-pr24-peasant-must-commit",
-  "scope": "Merge branch `pr/24` into the run branch `repair/comprehensive` \u2014 the \"peasant MUST commit \u2014 never tell it not to\" contract (launch-modes anti-pattern section with recovery-via-grep guidance + the SKILL.md Regime-3 one-line rule). Pre-verified clean: `git merge-tree $(git merge-base HEAD pr/24) HEAD pr/24` shows 0 conflict markers. After merging, verify both hunks landed verbatim and run the selftest. This lands FIRST so rc2/rc3 edit on top of the merged text, never against it.",
+  "scope": "Merge branch `pr/24` into the run branch `repair/comprehensive` — the \"peasant MUST commit — never tell it not to\" contract (launch-modes anti-pattern section with recovery-via-grep guidance + the SKILL.md Regime-3 one-line rule). Pre-verified clean: `git merge-tree $(git merge-base HEAD pr/24) HEAD pr/24` shows 0 conflict markers. After merging, verify both hunks landed verbatim and run the selftest. This lands FIRST so rc2/rc3 edit on top of the merged text, never against it.",
   "owns": [
     "skills/threadmill/SKILL.md",
     "skills/threadmill/references/launch-modes.md"
   ],
   "depends_on": [],
-  "done_when": "`git log --oneline HEAD` in the milestone worktree shows the pr/24 merge commit (reaching repair/comprehensive is the orchestrator's collection merge \u2014 not the Peasant's to produce); `rg -n 'The peasant MUST commit' skills/threadmill/references/launch-modes.md` hits the anti-pattern section; `rg -n 'Every peasant brief MUST instruct it to commit' skills/threadmill/SKILL.md` hits the Regime-3 rule; safe-selftest exits 0 with 0 FAIL (never a hardcoded count \u2014 parallel merges move it).",
+  "done_when": "`git log --oneline HEAD` in the milestone worktree shows the pr/24 merge commit (reaching repair/comprehensive is the orchestrator's collection merge — not the Peasant's to produce); `rg -n 'The peasant MUST commit' skills/threadmill/references/launch-modes.md` hits the anti-pattern section; `rg -n 'Every peasant brief MUST instruct it to commit' skills/threadmill/SKILL.md` hits the Regime-3 rule; safe-selftest exits 0 with 0 FAIL (never a hardcoded count — parallel merges move it).",
   "approval": {
     "required": [
       "engineer"
@@ -18,9 +18,9 @@
     "spec_path": ".safe/planning/milestones/rc1-merge-pr24-peasant-must-commit.md",
     "spec_sha": "998ff401de1df49e2766aa0a86dc24c68588f92513aee4a911ff6d6d4a41b3e1"
   },
-  "epoch": 0,
+  "epoch": 1,
   "resume": null,
-  "status": "dispatched",
+  "status": "booting",
   "current_task": "W0 dispatch 2026-08-06T23:19:47Z by successor orchestrator (Fix C pattern; SAFE_BEATS_DIR=/tmp/claude/safe/threadmill)",
   "blocked_on": null,
   "blocked_since": null,
