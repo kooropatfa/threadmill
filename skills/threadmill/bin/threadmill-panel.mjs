@@ -2901,8 +2901,10 @@ async function handle(req, res) {
 // as JSON, then exit WITHOUT booting the HTTP server. Lets the selftest drive the run-state classifier
 // hermetically (pin LEDGER_BEATS_DIR + cwd at a scratch repo) — no server, no port, no race.
 if (argv.includes("--print-runs")) {
-  process.stdout.write(JSON.stringify(computeRunsList()) + "\n");
-  process.exit(0);
+  // exit ONLY in the write callback: process.exit() drops unflushed stdout past the 64KiB pipe
+  // buffer, truncating the JSON once the run list (post-classifier) outgrew it (S59 regression).
+  process.stdout.write(JSON.stringify(computeRunsList()) + "\n", () => process.exit(0));
+  await new Promise(() => {}); // park until the flush-callback exits — never boot the server below
 }
 
 // ---- server lifecycle --------------------------------------------------------------------------
