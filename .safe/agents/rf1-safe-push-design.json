@@ -25,11 +25,11 @@
   "blocked_on": null,
   "blocked_since": null,
   "open_threads": [],
-  "last_heartbeat": "2026-08-06T23:36:10Z",
+  "last_heartbeat": "2026-08-06T23:37:09Z",
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "working",
-    "step": "owned files committed (RFC 82c43d2 + schema 39857f9); folding beacon before done protocol"
+    "phase": "done",
+    "step": "milestone complete: RFC 82c43d2 + schema 39857f9; done_when verified by header grep"
   }
 }
