@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "id": "ra4",
+  "slug": "scr-runbook-wiring-alias-regen",
+  "spec_path": ".safe/planning/milestones/ra4-scr-runbook-wiring-alias-regen.md",
+  "escalated": [],
+  "approvals": {
+    "engineer": {
+      "by": "marek",
+      "at": "2026-08-06T23:53:49Z",
+      "via": "chat-relay",
+      "spec_sha": "8910c99330f197f7e099ccab160afabc11f79ca88f244a2a9abba062facb03a5",
+      "note": "Batch approval W1-W5 + area R \u2014 explicit user approval in session (pre-relogin), relayed per decision 0501"
+    }
+  }
+}

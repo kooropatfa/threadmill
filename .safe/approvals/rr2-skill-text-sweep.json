@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "id": "rr2",
+  "slug": "skill-text-sweep",
+  "spec_path": ".safe/planning/milestones/rr2-skill-text-sweep.md",
+  "escalated": [],
+  "approvals": {
+    "engineer": {
+      "by": "marek",
+      "at": "2026-08-06T23:53:49Z",
+      "via": "chat-relay",
+      "spec_sha": "54d034514d4cfb016fa613d7350714fd0b1775959edf6135f87fba5041bd2934",
+      "note": "Batch approval W1-W5 + area R \u2014 explicit user approval in session (pre-relogin), relayed per decision 0501"
+    }
+  }
+}

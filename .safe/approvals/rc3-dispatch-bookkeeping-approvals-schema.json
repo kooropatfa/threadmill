@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "id": "rc3",
+  "slug": "dispatch-bookkeeping-approvals-schema",
+  "spec_path": ".safe/planning/milestones/rc3-dispatch-bookkeeping-approvals-schema.md",
+  "escalated": [],
+  "approvals": {
+    "engineer": {
+      "by": "marek",
+      "at": "2026-08-06T23:53:49Z",
+      "via": "chat-relay",
+      "spec_sha": "b5c99d651216695d1278ec6e32971dbd03731def1359dd5564bd7ae16a663f9f",
+      "note": "Batch approval W1-W5 + area R \u2014 explicit user approval in session (pre-relogin), relayed per decision 0501"
+    }
+  }
+}

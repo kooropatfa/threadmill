@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "id": "rr0",
+  "slug": "read-both-substrate",
+  "spec_path": ".safe/planning/milestones/rr0-read-both-substrate.md",
+  "escalated": [],
+  "approvals": {
+    "engineer": {
+      "by": "marek",
+      "at": "2026-08-06T23:53:49Z",
+      "via": "chat-relay",
+      "spec_sha": "f0056f0150cb15a284631d41a29365e875559995d13f0a59a1021e97ef1b9150",
+      "note": "Batch approval W1-W5 + area R \u2014 explicit user approval in session (pre-relogin), relayed per decision 0501"
+    }
+  }
+}

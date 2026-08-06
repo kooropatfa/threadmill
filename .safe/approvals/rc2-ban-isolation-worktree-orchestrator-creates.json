@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "id": "rc2",
+  "slug": "ban-isolation-worktree-orchestrator-creates",
+  "spec_path": ".safe/planning/milestones/rc2-ban-isolation-worktree-orchestrator-creates.md",
+  "escalated": [],
+  "approvals": {
+    "engineer": {
+      "by": "marek",
+      "at": "2026-08-06T23:53:49Z",
+      "via": "chat-relay",
+      "spec_sha": "85950507115d43d8705eb8fd0fec66acd2963b60cd73cbdd8a056389ac0310c0",
+      "note": "Batch approval W1-W5 + area R \u2014 explicit user approval in session (pre-relogin), relayed per decision 0501"
+    }
+  }
+}

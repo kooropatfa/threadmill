@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "id": "ra2",
+  "slug": "resume-repo-guard",
+  "spec_path": ".safe/planning/milestones/ra2-resume-repo-guard.md",
+  "escalated": [],
+  "approvals": {
+    "engineer": {
+      "by": "marek",
+      "at": "2026-08-06T23:53:49Z",
+      "via": "chat-relay",
+      "spec_sha": "83e7bdd2acfcab458f5e6796d8a40f8a632984a418f040155047e44efe21e33d",
+      "note": "Batch approval W1-W5 + area R \u2014 explicit user approval in session (pre-relogin), relayed per decision 0501"
+    }
+  }
+}

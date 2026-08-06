@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "id": "rg2",
+  "slug": "fill-alerts-dashboard",
+  "spec_path": ".safe/planning/milestones/rg2-fill-alerts-dashboard.md",
+  "escalated": [],
+  "approvals": {
+    "engineer": {
+      "by": "marek",
+      "at": "2026-08-06T23:53:49Z",
+      "via": "chat-relay",
+      "spec_sha": "f22d270327708a00755079e39ac268f2d982f215b774e824db668c2a532e7de4",
+      "note": "Batch approval W1-W5 + area R \u2014 explicit user approval in session (pre-relogin), relayed per decision 0501"
+    }
+  }
+}

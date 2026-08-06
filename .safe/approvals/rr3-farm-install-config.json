@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "id": "rr3",
+  "slug": "farm-install-config",
+  "spec_path": ".safe/planning/milestones/rr3-farm-install-config.md",
+  "escalated": [],
+  "approvals": {
+    "engineer": {
+      "by": "marek",
+      "at": "2026-08-06T23:53:49Z",
+      "via": "chat-relay",
+      "spec_sha": "64b24384665faf398f9cfead7c3302d76bb792249ecd8d7cef1fdee31ec5c63f",
+      "note": "Batch approval W1-W5 + area R \u2014 explicit user approval in session (pre-relogin), relayed per decision 0501"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "id": "rf3",
+  "slug": "assessment-publication",
+  "spec_path": ".safe/planning/milestones/rf3-assessment-publication.md",
+  "escalated": [],
+  "approvals": {
+    "engineer": {
+      "by": "marek",
+      "at": "2026-08-06T23:53:49Z",
+      "via": "chat-relay",
+      "spec_sha": "a8f4871b63632de3fe9f0e8ad342f56fdf9bb8f5d61c38ae0aaba7d198167e28",
+      "note": "Batch approval W1-W5 + area R \u2014 explicit user approval in session (pre-relogin), relayed per decision 0501"
+    }
+  }
+}
