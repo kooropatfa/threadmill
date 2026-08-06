@@ -12,8 +12,8 @@ One section per milestone; the executing Peasant ticks its own section (edits vi
 
 ### ra3 — scr-audit-bin
 - [ ] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [ ] milestone work complete on branch ra3/scr-audit-bin (atomic commits, NO push per brief)
-- [ ] done_when verified in the milestone worktree
+- [x] milestone work complete on branch ra3/scr-audit-bin (atomic commits, NO push per brief)
+- [x] done_when verified in the milestone worktree
 - [ ] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
 
 ### rb1 — merge-verify-pr21
