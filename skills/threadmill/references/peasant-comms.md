@@ -51,21 +51,34 @@ Two side duties ride every beat, in the same cheap shell step: glance at your lo
 `ledger-protocol.md`), and check `traktor.jsonl` age for the Threadmill-staleness protocol (below).
 
 **Report your context fill (drives the panel's per-Peasant fill chart + the 75%/95% save baton).**
-Fold the report into your beat: pass **`--report-fill`** on your `ledger-beat.mjs` call every few
-beats — and **immediately whenever your fill crosses ~75% or ~95%**:
+The contract has two tiers (decision 1404):
 
-```
-node ~/.claude/skills/traktor/bin/ledger-beat.mjs <id> "<step>" --report-fill
-```
+1. **Automatic — every beat, zero cost, no flag.** Every `safe-beat.mjs` call already fires an
+   off-model context-fill report as a non-fatal side effect (it spawns `panel-metrics.mjs
+   --report`), so the series `<local_beats_dir>/<id>.metrics.jsonl` grows on your normal beat
+   cadence by itself. It is **cheap and ~free of model tokens**: it sources the fill OFF-model —
+   env `CONTEXT_TOKENS_USED`/`CONTEXT_WINDOW` (or `CONTEXT_FILL`) the harness may expose → else an
+   honest **unknown** (`context_fill: 0, estimated: true`, which the dashboard renders as "no
+   data", never as 0%). We do NOT guess from the transcript's file size: it grows with the whole
+   session, so it over-states the live window and fires false alarms. Do NOT burn model tokens
+   self-estimating.
 
-It is **cheap and ~free of model tokens**: it sources the fill OFF-model — env
-`CONTEXT_TOKENS_USED`/`CONTEXT_WINDOW` (or `CONTEXT_FILL`) the harness may expose → else an honest
-`estimated` placeholder (we do NOT guess from the transcript's file size: it grows with the whole
-session, so it over-states the live window and fires false alarms). Do NOT burn model tokens
-self-estimating. Reporting only every few beats (not every beat) keeps IO small at scale. When you
-cross ~75% (and especially ~95%), the disciplined move is **`/threadmill-scr`** (the `traktor-save`
-skill): save a resume-ready handoff to the safe → `/clear` → resume — so the next start is cheap and
-lossless. The panel surfaces a save baton at those thresholds that delivers exactly that command.
+2. **Explicit — pass a REAL value whenever you hold one.** At fold boundaries — and **immediately
+   whenever your fill crosses ~75% or ~95%** — report the best real signal you have (a harness
+   context warning, a known window estimate) by passing **`--fill <0..1>`** (or the
+   `--tokens-used <n> --tokens-remaining <n>` pair) to the metrics reporter:
+
+   ```
+   node ~/.claude/skills/threadmill/bin/panel-metrics.mjs --report --id <id> --fill <0..1>
+   ```
+
+   The 75%/95% thresholds are inert while only "unknown" flows; your first real value makes them
+   live — that is the whole alerting surface, so this step is not optional when a real signal exists.
+
+When you cross ~75% (and especially ~95%), the disciplined move is **`/threadmill-scr`** (the
+`threadmill-save` skill): save a resume-ready handoff to the safe → `/clear` → resume — so the next
+start is cheap and lossless. The panel surfaces a save baton at those thresholds that delivers
+exactly that command.
 
 ### 2. Progress beacon ("what am I doing right now") — the deciding clock
 
@@ -229,8 +242,19 @@ preflight establishes which mode this run gets; never discover it mid-run.
 
 Every wakeup, whatever woke it:
 
-1. **Append one line to `traktor.jsonl`** in `local_beats_dir` — the Threadmill's own beat. Peasants
-   judge Threadmill liveness from its age (staleness protocol below).
+1. **Append the Threadmill's own beat VIA `safe-beat.mjs`** — never a hand-rolled `echo >>`:
+
+   ```
+   node ~/.claude/skills/threadmill/bin/safe-beat.mjs traktor "<step>"
+   ```
+
+   One command feeds two series in `local_beats_dir`: the beat line in `traktor.jsonl` (Peasants
+   judge Threadmill liveness from its age — staleness protocol below) AND the automatic
+   context-fill report appended to `traktor.metrics.jsonl` — the orchestrator reports its own fill
+   exactly like a Peasant (§8.2), which is what feeds the dashboard's orchestrator fill meter. At
+   its own fold boundaries and threshold crossings the Threadmill passes real values the same way
+   Peasants do: `panel-metrics.mjs --report --id traktor --fill <0..1>` (tier 2 of the fill
+   contract above).
 2. `git fetch <remote> <base>` + fast-forward `_ledger` — at a **≥60s floor**, never tighter
    (cross-machine state only moves at fold cadence anyway).
 3. Read every `agents/*.json` + every beat tail; run the decision tree below.
