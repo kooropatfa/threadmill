@@ -208,3 +208,7 @@ Confer over the rebrand approach: codex + agy (user consent 2026-08-06; ask-once
 Damage inventory from the earlier half-done double-rename (what this session already hit):
 inherited .ledger ghost (fixed, 8fb2224), _safe worktree stuck on v9 + git-dir named _ledger
 (fixed by reset; rename pending), silent-exit die() path, unignored .traktor-run.local.json.
+
+> Area R approach reviewed via confer 2026-08-06-2324-area-r-rebrand-approach — see
+> .safe/confer/2026-08-06-2324-area-r-rebrand-approach.md (status: consensus; 6 turns,
+> codex gpt-5.5:high + agy Gemini 3.1 Pro (High)). R0 dual-key + R5 shim/trigger split folded in.
