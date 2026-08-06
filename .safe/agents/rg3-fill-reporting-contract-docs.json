@@ -30,19 +30,13 @@
     "2026-08-06-2331-rg3-asks-rb5-s61-retitle",
     "2026-08-06-2331-rg3-asks-rc3-skill-md-fill-line"
   ],
-  "last_heartbeat": null,
+  "last_heartbeat": "2026-08-06T23:32:30Z",
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "booting",
-    "step": null,
-    "last_tool": null,
-    "last_cmd": null,
-    "last_exit_code": null,
-    "last_step_started": "2026-07-13T21:30:41Z",
-    "expected_done_by": null,
-    "quiet_until": null,
-    "progress_counter": 0,
-    "subagents": null
+    "phase": "done",
+    "step": "milestone complete: fill contract rewritten, --report-fill purged from owned docs, orchestrator beat path explicit, done_when verified in scratch repo",
+    "last_exit_code": 0,
+    "progress_counter": 9
   }
 }
