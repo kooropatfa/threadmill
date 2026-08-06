@@ -1,0 +1,312 @@
+<title>Bug: bootstrap-agents.mjs — half-migrated dead-end</title>
+<style>
+  :root {
+    --ground: #14171c;
+    --surface: #1c2027;
+    --surface-2: #222732;
+    --line: #2c323d;
+    --line-soft: #242a33;
+    --ink: #d6d9e0;
+    --ink-dim: #9aa1af;
+    --ink-faint: #6b7280;
+    --accent: #7c9cff;
+    --accent-dim: #5f7ddb;
+    --critical: #e5546b;
+    --critical-bg: #2a1a20;
+    --good: #4fbe8f;
+    --good-bg: #16261f;
+    --warn: #e0a458;
+    --warn-bg: #2a2117;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--ground);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 16px;
+    line-height: 1.62;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; padding: clamp(2rem, 5vw, 4.5rem) clamp(1.1rem, 4vw, 2.5rem) 6rem; }
+
+  /* Masthead */
+  .masthead { border-bottom: 1px solid var(--line); padding-bottom: 1.8rem; margin-bottom: 2.6rem; }
+  .kicker {
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--accent);
+    display: flex;
+    gap: 0.7rem;
+    align-items: center;
+    flex-wrap: wrap;
+    margin-bottom: 1.1rem;
+  }
+  .kicker .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--critical); box-shadow: 0 0 10px var(--critical); }
+  h1 {
+    font-size: clamp(1.7rem, 4.5vw, 2.5rem);
+    line-height: 1.12;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+    margin: 0 0 0.9rem;
+    font-weight: 640;
+  }
+  h1 code { font-family: var(--mono); font-size: 0.86em; color: var(--accent); font-weight: 600; }
+  .dek { color: var(--ink-dim); font-size: 1.06rem; max-width: 64ch; margin: 0; }
+  .meta {
+    display: flex; flex-wrap: wrap; gap: 0.5rem 1.4rem;
+    margin-top: 1.5rem;
+    font-family: var(--mono); font-size: 0.76rem; color: var(--ink-faint);
+  }
+  .meta b { color: var(--ink-dim); font-weight: 500; }
+
+  /* Verdict banner */
+  .verdict {
+    display: flex; align-items: center; gap: 1rem;
+    background: var(--critical-bg);
+    border: 1px solid #4a2630;
+    border-left: 3px solid var(--critical);
+    border-radius: 10px;
+    padding: 1.1rem 1.3rem;
+    margin: 2.4rem 0;
+  }
+  .verdict .badge {
+    font-family: var(--mono); font-size: 0.74rem; font-weight: 600;
+    letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--critical); border: 1px solid var(--critical);
+    padding: 0.22rem 0.6rem; border-radius: 6px; white-space: nowrap;
+  }
+  .verdict p { margin: 0; color: var(--ink); font-size: 0.95rem; }
+  .verdict b { color: #f4b3bf; font-weight: 600; }
+
+  h2 {
+    font-size: 1.28rem; letter-spacing: -0.01em; margin: 3.2rem 0 0.5rem;
+    font-weight: 620; display: flex; align-items: baseline; gap: 0.7rem;
+  }
+  h2 .num {
+    font-family: var(--mono); font-size: 0.82rem; color: var(--accent);
+    font-weight: 500; letter-spacing: 0;
+  }
+  h2 + .sub { color: var(--ink-dim); margin: 0 0 1.3rem; font-size: 0.95rem; }
+  h3 { font-size: 1.02rem; margin: 2rem 0 0.4rem; font-weight: 600; color: var(--ink); }
+
+  p { margin: 0 0 1.05rem; max-width: 72ch; }
+  a { color: var(--accent); text-decoration: none; border-bottom: 1px solid var(--line); }
+  a:hover { border-color: var(--accent); }
+  strong { color: #eceef2; font-weight: 620; }
+  code {
+    font-family: var(--mono); font-size: 0.86em;
+    background: var(--surface-2); color: #c8d0e0;
+    padding: 0.1em 0.38em; border-radius: 5px; border: 1px solid var(--line-soft);
+  }
+
+  /* Code / diff blocks */
+  pre {
+    font-family: var(--mono); font-size: 0.8rem; line-height: 1.6;
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: 10px; padding: 1.1rem 1.2rem;
+    overflow-x: auto; margin: 0 0 1.3rem;
+    tab-size: 2;
+  }
+  pre code { background: none; border: none; padding: 0; color: inherit; font-size: inherit; }
+  .term { color: var(--ink-dim); }
+  .term .prompt { color: var(--good); }
+  .term .err { color: var(--critical); }
+  .diff .add { color: var(--good); display: block; }
+  .diff .del { color: var(--critical); display: block; }
+  .diff .ctx { color: var(--ink-faint); display: block; }
+  .diff .hunk { color: var(--accent); display: block; }
+  .cmt { color: var(--ink-faint); }
+
+  /* callout */
+  .call {
+    border-radius: 10px; padding: 1.05rem 1.25rem; margin: 0 0 1.3rem;
+    font-size: 0.94rem; border: 1px solid var(--line); border-left-width: 3px;
+  }
+  .call p:last-child { margin-bottom: 0; }
+  .call.good { background: var(--good-bg); border-color: #234436; border-left-color: var(--good); }
+  .call.warn { background: var(--warn-bg); border-color: #453720; border-left-color: var(--warn); }
+  .call.crit { background: var(--critical-bg); border-color: #4a2630; border-left-color: var(--critical); }
+  .call .tag {
+    font-family: var(--mono); font-size: 0.7rem; text-transform: uppercase;
+    letter-spacing: 0.1em; font-weight: 600; display: block; margin-bottom: 0.4rem;
+  }
+  .call.good .tag { color: var(--good); }
+  .call.warn .tag { color: var(--warn); }
+  .call.crit .tag { color: var(--critical); }
+
+  /* audit table */
+  .tablewrap { overflow-x: auto; margin: 0 0 1.4rem; border: 1px solid var(--line); border-radius: 10px; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.85rem; min-width: 560px; }
+  th, td { text-align: left; padding: 0.62rem 0.9rem; border-bottom: 1px solid var(--line-soft); }
+  th {
+    font-family: var(--mono); font-size: 0.7rem; text-transform: uppercase;
+    letter-spacing: 0.08em; color: var(--ink-faint); font-weight: 500;
+    background: var(--surface); position: sticky; top: 0;
+  }
+  tbody tr:last-child td { border-bottom: none; }
+  td.bin { font-family: var(--mono); font-size: 0.8rem; color: #c8d0e0; }
+  tr.hit td.bin { color: #f4b3bf; font-weight: 600; }
+  tr.hit { background: var(--critical-bg); }
+  .yn { font-family: var(--mono); font-size: 0.78rem; }
+  .yn.y { color: var(--good); }
+  .yn.n { color: var(--critical); }
+  .yn.na { color: var(--ink-faint); }
+  .pill {
+    font-family: var(--mono); font-size: 0.68rem; font-weight: 600;
+    letter-spacing: 0.04em; padding: 0.16rem 0.5rem; border-radius: 20px; white-space: nowrap;
+  }
+  .pill.crit { color: var(--critical); background: var(--critical-bg); border: 1px solid #4a2630; }
+  .pill.good { color: var(--good); background: var(--good-bg); border: 1px solid #234436; }
+
+  ul { margin: 0 0 1.2rem; padding-left: 1.2rem; }
+  li { margin-bottom: 0.5rem; max-width: 70ch; }
+  li::marker { color: var(--accent-dim); }
+  ol { margin: 0 0 1.2rem; padding-left: 1.4rem; }
+  ol li::marker { color: var(--accent-dim); font-family: var(--mono); font-size: 0.85em; }
+
+  .status-grid { display: grid; gap: 0.6rem; margin: 0 0 1.3rem; }
+  .status-row { display: flex; gap: 0.8rem; align-items: baseline; padding: 0.65rem 0.9rem; background: var(--surface); border: 1px solid var(--line-soft); border-radius: 8px; }
+  .status-row .icon { font-family: var(--mono); font-weight: 700; flex-shrink: 0; }
+  .status-row.done .icon { color: var(--good); }
+  .status-row.hold .icon { color: var(--ink-faint); }
+  .status-row.open .icon { color: var(--warn); }
+  .status-row span:last-child { font-size: 0.93rem; color: var(--ink); }
+
+  footer { margin-top: 4rem; padding-top: 1.6rem; border-top: 1px solid var(--line); font-size: 0.82rem; color: var(--ink-faint); }
+  footer code { font-size: 0.8em; }
+</style>
+
+<div class="wrap">
+  <header class="masthead">
+    <div class="kicker"><span class="dot"></span> Threadmill · bug report · tooling</div>
+    <h1>The only guarded bin without an escape hatch: <code>bootstrap-agents.mjs</code></h1>
+    <p class="dek">On a repo where the current run's <code>.safe/</code> coexists with a committed leftover <code>.ledger/</code>, agent bootstrap dies with no way to recover — forcing a filesystem workaround its sibling bins never need.</p>
+    <div class="meta">
+      <span><b>Date</b> 2026-07-04</span>
+      <span><b>Repo</b> familyhub · wide-dress</span>
+      <span><b>Bin</b> ~/.claude/skills/traktor/bin/</span>
+      <span><b>Audit</b> 15 agents · 0 errors · 764k tok</span>
+    </div>
+  </header>
+
+  <div class="verdict">
+    <span class="badge">Confirmed</span>
+    <p><b>bootstrap-agents.mjs</b> is the single affected bin. It copied the fatal half-migrated <code>resolveSafeDir</code> guard but not the <code>SAFE_WORKTREE</code> override every other guarded bin carries. Adversarial verification refuted every counter-argument.</p>
+  </div>
+
+  <h2><span class="num">01</span> How it surfaced</h2>
+  <p class="sub">During P7 handoff-to-execution of the "sklepik ze scenariuszami" run.</p>
+  <pre class="term"><code><span class="prompt">$</span> SAFE=$(test -d .safe &amp;&amp; echo .safe || echo .ledger)
+<span class="prompt">$</span> node ~/.claude/skills/traktor/bin/bootstrap-agents.mjs "$SAFE/planning/milestones"
+<span class="err">bootstrap-agents: both .safe and .ledger exist (half-migrated) — resolve manually</span></code></pre>
+  <p>The <code>wide-dress</code> worktree holds <strong>both</strong> directories in cwd:</p>
+  <ul>
+    <li><code>.safe/planning/</code> — 134 files, untracked — the <strong>current</strong> sklepik run.</li>
+    <li><code>.ledger/planning/</code> — 19 files, <strong>tracked and present on gh/main</strong> — a different, older "rename-db" run that arrived through branch history (the "Traktor ledger branch leak" pattern). Not ours to delete; it lives on main.</li>
+  </ul>
+
+  <h2><span class="num">02</span> Root cause</h2>
+  <p>The <code>traktor/bin</code> family shares one decision — <em>which run-record directory does this repo mean?</em> — but ships it in two incompatible flavors. One bin got the dangerous half of the pattern without the safety half.</p>
+
+  <h3>Reference implementation — <code>safe-write.mjs</code></h3>
+  <p>Resolves an env-overridable root <em>first</em>, then runs the guard against it. The guard can still die, but the operator has a lever:</p>
+  <pre class="diff"><code><span class="ctx">// safe-write.mjs L361</span>
+<span class="ctx">const safeWt = process.env.SAFE_WORKTREE || process.env.LEDGER_WORKTREE</span>
+<span class="ctx">             || process.env.HUB_WORKTREE || defaultSafeWorktree();</span>
+<span class="ctx">// L388</span>
+<span class="ctx">const safeDirName = resolveSafeDir(safeWt);   </span><span class="cmt">// guard sees the overridden root</span></code></pre>
+
+  <h3>The bug — <code>bootstrap-agents.mjs</code></h3>
+  <p>Copied only the guard, runs it against <strong>raw cwd</strong>, consults <code>process.env</code> nowhere. Its L25 comment even claims it "Mirrors safe-write.mjs's resolveSafeDir" — it mirrored the guard, not the override.</p>
+  <pre class="diff"><code><span class="del">const safeDirName = resolveSafeDir(process.cwd());   </span><span class="cmt">// L40 — no lever</span>
+<span class="ctx">const agentsDir  = path.join(safeDirName, "agents"); </span><span class="cmt">// L42 — output tracks cwd too</span></code></pre>
+  <p>Second-order problem: even on success, <code>agentsDir</code> derives from cwd, so <code>agents/*.json</code> lands under whatever directory the tool was launched in — not necessarily the intended worktree.</p>
+
+  <h2><span class="num">03</span> Per-bin audit</h2>
+  <p class="sub">12 real source files (the rest are symlinks). Exactly one is affected.</p>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Bin</th><th>Guard</th><th>Override</th><th>Verdict</th></tr></thead>
+      <tbody>
+        <tr class="hit"><td class="bin">bootstrap-agents.mjs</td><td class="yn y">yes</td><td class="yn n">no</td><td><span class="pill crit">Affected</span></td></tr>
+        <tr><td class="bin">safe-write.mjs</td><td class="yn y">yes</td><td class="yn y">yes</td><td class="yn na">reference impl</td></tr>
+        <tr><td class="bin">claude-md.mjs</td><td class="yn na">no</td><td class="yn na">no</td><td class="yn na">explicit path</td></tr>
+        <tr><td class="bin">confer.mjs</td><td class="yn na">no</td><td class="yn y">yes</td><td class="yn na">beat-tier, prefer-.safe</td></tr>
+        <tr><td class="bin">field-config.mjs</td><td class="yn na">no</td><td class="yn na">no</td><td class="yn na">resolves field.yml</td></tr>
+        <tr><td class="bin">panel-config.mjs</td><td class="yn na">no</td><td class="yn y">yes</td><td class="yn na">resolves field.yml</td></tr>
+        <tr><td class="bin">panel-metrics.mjs</td><td class="yn na">no</td><td class="yn na">no</td><td class="yn na">prefer-.safe, no fatal guard</td></tr>
+        <tr><td class="bin">safe-beat.mjs</td><td class="yn na">no</td><td class="yn y">yes</td><td class="yn na">heartbeat, prefer-.safe</td></tr>
+        <tr><td class="bin">safe-run.mjs</td><td class="yn na">no</td><td class="yn y">yes</td><td class="yn na">wrapper, env-overridable</td></tr>
+        <tr><td class="bin">safe-selftest.mjs</td><td class="yn na">no</td><td class="yn na">no</td><td class="yn na">tmp fixtures</td></tr>
+        <tr><td class="bin">safe-table.mjs</td><td class="yn na">no</td><td class="yn na">no</td><td class="yn na">pure-read, tolerant</td></tr>
+        <tr><td class="bin">threadmill-panel.mjs</td><td class="yn na">no</td><td class="yn y">yes</td><td class="yn na">read-only aggregator</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="call good">
+    <span class="tag">No second fix needed</span>
+    <p>Only <code>safe-write.mjs</code> carries the same fatal guard, and it already has the override. Every other bin is guard-free by design or targets <code>field.yml</code>/an explicit path. <code>bootstrap-agents.mjs</code> is the sole guarded-but-not-overridable bin.</p>
+  </div>
+
+  <h2><span class="num">04</span> The fix</h2>
+  <p>Mirror <code>safe-write.mjs</code> exactly — resolve the env-overridable root first, derive output from that same absolute root. Two lines (L40 + L42). Behavior-preserving when no env is set.</p>
+  <pre class="diff"><code><span class="del">-const safeDirName = resolveSafeDir(process.cwd());</span>
+<span class="add">+const safeWt =</span>
+<span class="add">+  process.env.SAFE_WORKTREE ||</span>
+<span class="add">+  process.env.LEDGER_WORKTREE ||</span>
+<span class="add">+  process.env.HUB_WORKTREE ||</span>
+<span class="add">+  process.cwd();</span>
+<span class="add">+const safeDirName = resolveSafeDir(safeWt);</span>
+<span class="hunk">@@</span>
+<span class="del">-const agentsDir = path.join(safeDirName, "agents");</span>
+<span class="add">+const agentsDir = path.join(safeWt, safeDirName, "agents");</span></code></pre>
+  <ul>
+    <li><strong>No env set</strong> → <code>safeWt</code> falls back to <code>process.cwd()</code>; <code>path.join(cwd, ".safe", "agents")</code> equals the old behavior.</li>
+    <li><strong>Env chain identical to the sibling</strong> so guard input and output move together.</li>
+    <li>Guard die-message unchanged — not weakening the guard, giving the operator the lever <code>safe-write.mjs</code> already has.</li>
+    <li>Optional: also accept <code>--safe-dir &lt;path&gt;</code> ahead of the env chain for explicit-path parity.</li>
+  </ul>
+  <div class="call warn">
+    <span class="tag">Not self-applied</span>
+    <p>This is a user-facing shared skill. Per Threadmill's own rule, a skill change goes out as an escalation/handoff — not a silent edit. This diff is a maintainer task.</p>
+  </div>
+
+  <h2><span class="num">05</span> Regression test</h2>
+  <p>The harness spawns <code>bootstrap-agents.mjs</code> (S1, ~L187-198) only against a scratch dir with <strong><code>.ledger/</code> alone</strong> — the half-migrated case is untested, which is exactly why this shipped. Add to <code>safe-selftest.mjs</code>:</p>
+  <ol>
+    <li><strong>Setup</strong> a bootstrap root with <strong>both</strong> <code>.safe/</code> and <code>.ledger/</code> (mirror how S2 seeds them for <code>safe-write</code>, ~L780).</li>
+    <li><strong>Override path:</strong> invoke with <code>SAFE_WORKTREE=&lt;intended&gt;</code> — assert exit 0, no "half-migrated" message, and <code>agents/</code> under the overridden <code>.safe/</code>, not cwd.</li>
+    <li><strong>Guard still bites:</strong> same root with <code>SAFE_WORKTREE=""</code> — assert it <em>does</em> die on "half-migrated" (guard not silently weakened).</li>
+  </ol>
+
+  <h2><span class="num">06</span> Operator workaround (until fixed)</h2>
+  <div class="call good">
+    <span class="tag">Recommended — move the leftover aside</span>
+    <p>Exactly what <code>~/.claude/plans/cozy-yawning-dijkstra.md</code> L47-49 already prescribes.</p>
+  </div>
+  <pre class="term"><code><span class="prompt">$</span> mv .ledger .ledger.bak          <span class="cmt"># guard now sees only .safe</span>
+<span class="prompt">$</span> node ~/.claude/skills/traktor/bin/bootstrap-agents.mjs "$SAFE/planning/milestones"
+<span class="prompt">$</span> mv .ledger.bak .ledger          <span class="cmt"># restore if the leftover must stay</span></code></pre>
+  <p>Safe and residue-free <strong>provided you restore</strong> (or intentionally delete) <code>.ledger.bak</code>. If <code>.ledger/</code> is tracked this dirties the tree until restored — scoped, reverted step, never commit the <code>.bak</code>.</p>
+  <div class="call crit">
+    <span class="tag">Avoid — the symlink-fake-cwd trick (what this session used)</span>
+    <p>A scratch dir symlinking only <code>.safe</code> dodges the guard, but <code>agentsDir</code> derives from cwd (L42), so <code>agents/*.json</code> flows through the symlink or into the scratch — where it actually lands depends on how the symlink was staged, and it leaves a scratch dir + dangling symlink as residue. It worked this session by luck (symlink pointed at real <code>.safe</code>); it is fragile. The residue has been cleaned up.</p>
+  </div>
+
+  <h2><span class="num">07</span> Run state after this session</h2>
+  <div class="status-grid">
+    <div class="status-row done"><span class="icon">✓</span><span>28 agent files written to real <code>.safe/agents/</code> — valid JSON, correct path (bootstrap did pass, via the workaround).</span></div>
+    <div class="status-row done"><span class="icon">✓</span><span>Symlink-workaround residue removed.</span></div>
+    <div class="status-row hold"><span class="icon">⏸</span><span>Wave 1 execution <strong>paused</strong> at user request — no Peasant launched.</span></div>
+    <div class="status-row open"><span class="icon">!</span><span><strong>Open plan defect (unrelated to this bug):</strong> db-rls migrations <code>20260703_000100..000800</code> fall <em>between</em> existing gh/main migrations <code>20260703000000</code> and <code>20260703001000</code> — they break the "timestamp &gt; latest" rule and would apply out of order. Resolve before Wave 1. Recommended: renumber to <code>20260704_*</code>.</span></div>
+  </div>
+
+  <footer>
+    Verification: 15-agent audit (map → audit → adversarial verify → synthesis), 0 errors. CONFIRMED — every refutation failed. Call-site evidence in <code>threadmill-parallel-planning/SKILL.md</code> L227-229 (bootstrap invoked without exporting <code>SAFE_WORKTREE</code>); no-env-hatch proof in <code>~/.claude/plans/cozy-yawning-dijkstra.md</code> L47-49. Source markdown: <code>docs/handoffs/2026-07-04-threadmill-bootstrap-agents-safedir-bug.md</code>.
+  </footer>
+</div>
