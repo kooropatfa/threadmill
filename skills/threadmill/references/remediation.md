@@ -52,8 +52,9 @@ whether it **blocks finishing the current task**:
 - **Out of scope BUT it blocks finishing the current task** → the fix becomes part of the (shared)
   task: fix now, on the same branch / in the same commits, and note in the PR that it was necessary to
   finish. Do not spin a separate ticket for something you had to fix to ship the current one.
-- **Out of scope AND non-blocking** → **file a new safe-ready ticket** (template below) instead of
-  quietly folding it into the current commit. This protects atomic commits and scope cleanliness.
+- **Out of scope AND non-blocking** → **file a new safe-ready ticket** ("Filing a discovered
+  ticket" below) instead of quietly folding it into the current commit. This protects atomic
+  commits and scope cleanliness.
 
 **The deterministic blocks-vs-not test** (so the boundary isn't fuzzy — and to prevent scope-creep):
 ask *"Can my `done_when` be met without this fix?"*
@@ -122,40 +123,23 @@ Every remediation leaves a trail, sized by durability:
 
 ---
 
-## The discovered-ticket template (`.ledger/backlog/<ts>-<slug>.md`)
+## Filing a discovered ticket (`<SAFE>/backlog/`)
 
-safe-ready so this or a future agent can pick it up cold (same shape as a planner's milestone document,
-`SKILL.md` → "For planners", plus mandatory **Repro** and **Proposed fix**). **A ticket requires a real,
-reproducible bug — the `## Repro` section is mandatory.** Cosmetic nitpicks with no repro → a note in
-the PR or a `quirks` entry, **not** a backlog ticket (this is the threshold that prevents a flood of
-low-value tickets).
+The ticket format is defined **once**, in **`references/backlog.md`** — naming
+(`YYYYMMDD-HHMM-slug.md`, UTC), the nine-key frontmatter
+(`id/title/status/type/origin/priority/created/updated/cites`), the lifecycle, and the atomic
+write/read contract. This section defers to that contract and adds only the remediation-specific
+rules:
 
-```markdown
----
-id: <kebab-slug>            # also the branch suffix if picked up: <type>/<slug>
-slug: <kebab-slug>
-discovered_by: m3
-created: 2026-06-05T15:20:00Z
-depends_on: []
-owns:
-  - <glob the fixer will write>
-done_when: <one testable sentence>
----
-
-## Scope (<=80 words)
-<what the agent who takes this will own, from the perspective of what they own>
-
-## Repro (MANDATORY)
-<exact steps / failing command + output / the line and condition. No repro → not a ticket.>
-
-## Proposed fix
-<the most likely fix, as intent + constraints — not code. The taker decides implementation.>
-
-## Out of scope
-- <bullet>
-- <bullet>
-- <bullet>
-```
+- A discovered bug files as **`type: defect`**, and **a defect requires a real, reproducible bug —
+  its `## Repro` section is mandatory** (exact steps / failing command + output / the line and
+  condition). No repro → not a ticket: cosmetic nitpicks become a note in the PR or a `quirks`
+  entry instead (this is the threshold that prevents a flood of low-value tickets).
+- Make it safe-ready for a cold pickup: `## Proposed fix` (the most likely fix, as intent +
+  constraints — not code; the taker decides implementation), `## Done when` (one testable
+  sentence), and `## Out of scope` bullets.
+- Set `origin` to the discovering context (e.g. `run:<branch> · agent:<id>`) and `cites` to
+  whatever anchors the finding (spec section, decision id) — `[]` if none.
 
 The Threadmill sees `backlog/` during triage and can launch a peasant on a ticket in a future wave, or
 fold it into roadmap planning.
