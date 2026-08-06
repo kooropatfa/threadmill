@@ -26,7 +26,8 @@
   "blocked_on": null,
   "blocked_since": null,
   "open_threads": [
-    "2026-08-06-2344-rg1-asks-rb2-classifier-rules"
+    "2026-08-06-2344-rg1-asks-rb2-classifier-rules",
+    "2026-08-06-2344-rg1-asks-rf2-backlog-format"
   ],
   "last_heartbeat": null,
   "last_commit_on_branch": null,
