@@ -22,19 +22,11 @@
   "blocked_on": null,
   "blocked_since": null,
   "open_threads": [],
-  "last_heartbeat": null,
+  "last_heartbeat": "2026-08-06T23:28:00Z",
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "booting",
-    "step": null,
-    "last_tool": null,
-    "last_cmd": null,
-    "last_exit_code": null,
-    "last_step_started": "2026-07-13T21:30:41Z",
-    "expected_done_by": null,
-    "quiet_until": null,
-    "progress_counter": 0,
-    "subagents": null
+    "phase": "done",
+    "step": "merge 370bafa carries pr/21 head 739ed0a; selftest 64/64 0 FAIL incl S1b PASS; SAFE_WORKTREE rescue drill exit 0 with agents/ under overridden root; guard drill exit 1 on half-migrated message"
   }
 }
