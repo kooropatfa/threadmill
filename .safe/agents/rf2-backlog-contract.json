@@ -18,9 +18,9 @@
     "spec_path": ".safe/planning/milestones/rf2-backlog-contract.md",
     "spec_sha": "e687b0daae55da300231eddcb5ef6762084392e8b40ff70aa2cab43613644e77"
   },
-  "epoch": 0,
+  "epoch": 1,
   "resume": null,
-  "status": "dispatched",
+  "status": "booting",
   "current_task": "W0 dispatch 2026-08-06T23:19:47Z by successor orchestrator (Fix C pattern; SAFE_BEATS_DIR=/tmp/claude/safe/threadmill)",
   "blocked_on": null,
   "blocked_since": null,
