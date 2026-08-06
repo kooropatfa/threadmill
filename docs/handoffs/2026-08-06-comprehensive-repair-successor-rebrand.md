@@ -30,22 +30,33 @@ EVERYTHING below is committed AND pushed — a fresh session resumes losslessly 
      chain rr0→rr5 (read-both substrate → identity renames → skill-text sweep → farm/install/
      config → machine sweep → shim removal). Waves w6..w11, all after rd2b.
 
-**FIRST ACTION for the continuator:** safe-selftest **S59 FAILS** after rg1's collection
-("read-both beats root … panel scans both: Unexpected end of JSON input", 63/64). rg1's own
-hermetic `panel-selftest.mjs` is 25/25 green, so it's S59's fixture/parse expectation vs rg1's
-panel changes (`threadmill-panel.mjs` runs-scan / classifier cache). Fix S59 (or ticket to rb5
-if it's a selftest-fixture bug), re-run selftest to 64/64, tick rg1's checklist section.
+**S59: FIXED** by orchestrator hotfix `97893aa` (--print-runs exits in the stdout flush
+callback; 64KiB pipe truncation). Selftest 64/64 + panel-selftest 25/25 green at handoff time.
+
+**APPROVALS: ALL 31/31 RECORDED** (`.safe/approvals/` — W0 collected; W1-W5 + rr0-rr5 batch-approved
+by the user pre-relogin, relayed per 0501). Every remaining wave is dispatch-ready with NO further
+human gate (sha-bound; if any spec is edited, the gate flips stale automatically).
+
+**FIRST ACTION for the continuator: dispatch W1** — ra1, rb2, rc2, rf3, rg2, rg4 (all approvals
+ready). Use the EXACT W0 pattern (this epoch's proven flow):
+1. `git worktree add -b <id>/<slug> <root>/<id>-<slug> repair/comprehensive` per member.
+2. Dispatch bookkeeping: agents/<id>.json status=dispatched + worktree path (one staged write).
+3. Launch each Peasant as a background agent with the W0 brief shape: cd worktree; read
+   .safe/planning/milestones/<id>-<slug>.md + .safe/agents/<id>.json; epoch claim
+   `AGENT_ID=<id> safe-write --claim <id> --epoch 0`; .agent-session.md UNTRACKED; beats to
+   /tmp/claude/safe/threadmill/<id>.jsonl; approval sha gate; owns discipline; atomic commits
+   prefixed `<id>: `; NEVER push; beacon folds at transitions; done protocol (final commit →
+   beacon phase:done → report with evidence). **Tell each W1 Peasant to read its INBOX at boot**
+   (open threads below — esp. rb2's classifier-rules thread from rg1).
+4. Collect on done: merge --no-ff into repair/comprehensive, selftest 64/64 + panel 25/25, tick
+   checklist, push (pull --no-rebase first; folds race constantly).
+5. Then W2 → W3 → W4 (rd2a ALONE) → W5 (rd2b) → rr0..rr5 (each alone, sequential). rr5 collection
+   → finisher `/simplify` then `/code-review` over the WHOLE run diff → PR train to main →
+   promote = run-end (user gate at promote!).
 
 **THEN, in order:**
-1. Seed agent files for rr0-rr5 (copy the ra0 JSON shape: id/name/milestone/branch/scope/owns/
-   depends_on/done_when + `approval:{required:[engineer],spec_path,spec_sha}` + epoch 0, status
-   idle, beacon skeleton) + extend `run.json` `waves` with w6:[rr0]..w11:[rr5] +
-   milestone_count 31 (fold via mirror + `--run`) + append checklist sections. NOTE: do NOT
-   re-run bootstrap-agents.mjs over the whole milestones dir mid-run without checking it won't
-   clobber live agent files — hand-seed or point it at a temp dir with only rr*.
-2. **Approvals gate (human!):** W1 (ra1,rb2,rc2,rf3,rg2,rg4), W2 (ra2,rb3,rb4,rc3),
-   W3 (ra4,rb5,rc4), W4 (rd2a), W5 (rd2b), then rr0-rr5. Present sha-bound one-liners; the AI
-   never approves. Specs unchanged since the 2026-07-13 confer (verify sha vs stamped).
+1. (rr0-rr5 seeding DONE — agents/, waves w6-w11, checklist, count 31 all committed.)
+2. (approvals DONE — see above; nothing to ask.)
 3. Dispatch W1 (Fix C, same brief pattern as W0 — worktree `<root>/<id>-<slug>`, branch
    `<id>/<slug>` from run-branch tip, atomic commits NO push, beats to
    `/tmp/claude/safe/threadmill/<id>.jsonl`, epoch claim, approval re-check at boot).
