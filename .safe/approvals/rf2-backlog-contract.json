@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "id": "rf2",
+  "slug": "backlog-contract",
+  "spec_path": ".safe/planning/milestones/rf2-backlog-contract.md",
+  "escalated": [],
+  "approvals": {
+    "engineer": {
+      "by": "marek",
+      "at": "2026-08-06T22:58:21Z",
+      "via": "chat-relay",
+      "spec_sha": "e687b0daae55da300231eddcb5ef6762084392e8b40ff70aa2cab43613644e77",
+      "note": "W0 wave approval \u2014 explicit user approval in session, relayed by successor Threadmill (decision 0501)"
+    }
+  }
+}
