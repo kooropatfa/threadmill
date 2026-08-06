@@ -191,3 +191,20 @@ under `.safe/planning/` (one-writer invariant holds trivially). Plain local comm
 
 ## Open cross-area threads
 (none yet)
+
+## AMENDMENT 2026-08-06 — Area R: traktor→threadmill eradication (user directive)
+
+User directive (2026-08-06, session of the successor orchestrator): the traktor→threadmill
+exclusion recorded above is REVOKED. Full rebrand is in scope as a NEW area R in THIS run —
+new milestones, waves strictly AFTER rd2a/rd2b; the 25 approved specs are NOT edited.
+
+| area | charter | owns hint (primary explore prefix) | decisions |
+|------|---------|-------------------------------------|-----------|
+| R rebrand | Eradicate `traktor` from every live surface: skill dirs/names/aliases/triggers, bin paths + symlink farm, schema keys (run.json.traktor, AGENT_ID=traktor, .traktor-run.local.json), env vars, commit prefixes, install/docs; finish ledger→safe leftovers rd2a scoped out; machine-wide .ledger migration incl. foreign repos (decision 1502). Back-compat shims so /t-resume works at every commit; shim removal is the LAST milestone. | skills/**, ~/.claude/skills farm, field.yml, README.md, docs/** (live only) | 15xx |
+
+Locked constraints for area R (decisions 1501-1503): same-run integration (1501),
+machine-wide migration without coordination (1502), resume-compat at every commit (1503).
+Confer over the rebrand approach: codex + agy (user consent 2026-08-06; ask-once satisfied).
+Damage inventory from the earlier half-done double-rename (what this session already hit):
+inherited .ledger ghost (fixed, 8fb2224), _safe worktree stuck on v9 + git-dir named _ledger
+(fixed by reset; rename pending), silent-exit die() path, unignored .traktor-run.local.json.
