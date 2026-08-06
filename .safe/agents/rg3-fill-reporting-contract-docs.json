@@ -11,7 +11,7 @@
     "docs/demo/2026-06-27-traktor-full-demo-prompt.md"
   ],
   "depends_on": [],
-  "done_when": "`rg -n 'report-fill' skills/threadmill/references/peasant-comms.md docs/demo/2026-06-27-traktor-full-demo-prompt.md` returns zero hits (owned files only \u2014 historical docs are never rewritten, decision 1202; the flag survives only as the documented no-op alias inside bins), peasant-comms.md documents the every-beat auto-report + passing `--fill <0..1>` at fold boundaries/threshold crossings and an explicit Threadmill wakeup step that beats via `safe-beat.mjs traktor \u2026`, and running that exact command in a scratch repo appends both traktor.jsonl and traktor.metrics.jsonl.",
+  "done_when": "`rg -n 'report-fill' skills/threadmill/references/peasant-comms.md docs/demo/2026-06-27-traktor-full-demo-prompt.md` returns zero hits (owned files only — historical docs are never rewritten, decision 1202; the flag survives only as the documented no-op alias inside bins), peasant-comms.md documents the every-beat auto-report + passing `--fill <0..1>` at fold boundaries/threshold crossings and an explicit Threadmill wakeup step that beats via `safe-beat.mjs traktor …`, and running that exact command in a scratch repo appends both traktor.jsonl and traktor.metrics.jsonl.",
   "approval": {
     "required": [
       "engineer"
@@ -19,9 +19,9 @@
     "spec_path": ".safe/planning/milestones/rg3-fill-reporting-contract-docs.md",
     "spec_sha": "c4f2097abd491230ef808a1c2a1e87b386f1cf21800eac114a9d25851dba951e"
   },
-  "epoch": 0,
+  "epoch": 1,
   "resume": null,
-  "status": "dispatched",
+  "status": "booting",
   "current_task": "W0 dispatch 2026-08-06T23:19:47Z by successor orchestrator (Fix C pattern; SAFE_BEATS_DIR=/tmp/claude/safe/threadmill)",
   "blocked_on": null,
   "blocked_since": null,
