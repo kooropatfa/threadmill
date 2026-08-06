@@ -82,6 +82,8 @@ multi_agent:
                                          #   transitions only, plus the safety fold below
   safety_fold: 10m                       # max gap between git folds while working — bounds the
                                          #   cross-machine staleness of agents/<id>.json + run.json
+                                         #   (cross-machine only when the safe.push mirror is ON —
+                                         #   see the safe: block below)
   confer:                                # cross-model design discussion (traktor-confer skill; confer-protocol.md)
     # ── read by bin/confer.mjs directly (env CONFER_* overrides field.yml overrides the default) ──
     loop_window: 6                       # participant turns the unresolved set must stay flat to suspect looping (CONFER_LOOP_WINDOW)
@@ -132,6 +134,26 @@ multi_agent:
     T_traktor_dead: 15m                  # traktor.jsonl tail (same-machine) / run.json last_monitor_pass
                                          #   (cross-machine) older than this → Threadmill presumed dead
   beacon_cmd_timeout: 900s               # default wall-clock cap on one foreground command (bin/ledger-run.mjs)
+
+# ── safe: the record's remote mirror (decision 1302; normative design:
+#    docs/rfcs/2026-07-11-safe-push-design.md). The safe's git tier is LOCAL-FIRST — commits on the
+#    dedicated local `safe` branch via the `_safe` worktree — and this block opts a repo into
+#    mirroring it. safe.push defaults OFF; ABSENT block or key means off — a safe write never
+#    touches the network unless this says true. With push on: after each successful local commit —
+#    fetch; if behind, re-run JSON CAS transforms against remote HEAD and rebase plain-content
+#    stages; plain push to <remote>/<base_branch>, never --force. Network failures are SOFT (warn +
+#    retry on the next write; grep-able MIRROR-* markers); local commit/lock failures stay hard.
+#    MULTI-MACHINE RUNS REQUIRE push: true — with it off, cross-machine liveness clocks
+#    (run.json.traktor.last_monitor_pass observation, last_heartbeat folds) DO NOT EXIST.
+#    The dashboard toggle sets a machine-local RUNTIME override (beat-tier file
+#    safe-push.override.json) — it never edits this block; persist explicitly with
+#    `field-config.mjs --set safe.push true`. Effective-value precedence per write:
+#    SAFE_PUSH env → override file → this key → absent = false. Malformed value → warn + off.
+#    No sub-knobs in v1 (remote resolves run.json.remote → project.remote → sole remote; retry
+#    bounds are design constants — see the RFC). ──
+safe:
+  push: false                            # false (default) | true — mirror every git-tier fold to
+                                         #   <remote>/<base_branch> (plain push, never --force)
 
 # ── brain: the once-asked Brain bootstrap choice (decision 0301). Seeded into every new profile so
 #    `field-config.mjs --set brain.choice <name>` works thereafter (the helper won't invent a missing
