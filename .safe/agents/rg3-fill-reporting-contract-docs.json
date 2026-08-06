@@ -25,7 +25,9 @@
   "current_task": "W0 dispatch 2026-08-06T23:19:47Z by successor orchestrator (Fix C pattern; SAFE_BEATS_DIR=/tmp/claude/safe/threadmill)",
   "blocked_on": null,
   "blocked_since": null,
-  "open_threads": [],
+  "open_threads": [
+    "2026-08-06-2331-rg3-asks-rd2a-purge-ordering"
+  ],
   "last_heartbeat": null,
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
