@@ -67,6 +67,7 @@
     threadEmpty: "No messages yet — say something to start the conversation.",
     sending: "Sending…",
     sendFailed: "Couldn't send: ",
+    sendDegraded: "⚠ Sent in degraded mode — ",
     loadFailed: "Couldn't load this conversation.",
     you: "you",
     horizon: "<b>Local now.</b> Live two-way works for runs on this machine with an agent running to reply. Remote runs (other machines, the cloud Treadmill) are the next horizon — they'll appear here unchanged once a remote resolver lands.",
@@ -580,8 +581,14 @@
     appendBubble({ from: "user", message: message }); // optimistic (show the human's text, not the @-wire form)
     var hadThread = !!selected.threadId;
     panel.fetchJSON("/api/messages/send", { method: "POST", body: body })
-      .then(function () {
+      .then(function (out) {
         sendBtnEl.disabled = false; sendBtnEl.textContent = STR.send;
+        // Degraded-mode send (no _safe coordination worktree — the server wrote the thread locally,
+        // uncommitted): the message DID land on disk, but say so loudly instead of looking normal.
+        if (out && out.degraded) {
+          streamEl.appendChild(el("div", { class: "chat-err", text: STR.sendDegraded + (out.warning || "") }));
+          streamEl.scrollTop = streamEl.scrollHeight;
+        }
         // /simplify(efficiency): the optimistic bubble already shows the user's line and the agent's
         // reply will arrive via the thread-update SSE (m-b4) — so DON'T full-reload (2 fetches +
         // parse every .md). Only when this send OPENED a new thread do we do one light /api/threads

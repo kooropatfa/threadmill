@@ -28,7 +28,13 @@
 //     GET  /<name>.js|.css|.html      a named static asset from panel/
 //     GET  /api/stream                SSE — heartbeat (~3s) + beat + confer events for all runs
 //     GET  /api/runs                  FAST light list — one header/run (state+counts, NO ledger-table; ~3s TTL cache)
-//     GET  /api/ledger/run?key=       ONE run's full rows (the lazy detail, one ledger-table spawn)
+//                                     each row also carries `inherited` + `ownership` (decision 1001/1402: the
+//                                     panel-side OWNED/INHERITED classification of the run's safe record)
+//     GET  /api/safe/run?key=         ONE run's full rows (the lazy detail, one safe-table spawn) — the
+//                                     safe-named CANONICAL route; new client code uses this name
+//     GET  /api/ledger/run?key=       legacy compat alias for /api/safe/run (functional allowlist, rd2a)
+//     GET  /api/backlog?run=          read-only backlog list — <SAFE>/backlog/*.md, frontmatter passed
+//                                     through as-is, newest-first by the filename timestamp prefix (§8.3)
 //     GET  /api/ledger                multi-run snapshot [{repo, run, rows[]}] — DEPRECATED hot path (spawns 1×/run)
 //     GET  /api/config/dump           whole field.yml as JSON in one call (kills ~50 config/get)
 //     GET  /api/confer/list           active confers across runs
@@ -49,7 +55,9 @@
 //                                     liveness_min]) firing ledger-write --broadcast-save to all live
 //     POST /api/runs/archive          delete a dead run's /tmp beats dir (body {repo} | {repos:[…]})
 //
-//   Env: LEDGER_BEATS_DIR (override the scan to a single run's beats).
+//   Env: SAFE_BEATS_DIR / legacy LEDGER_BEATS_DIR (override the scan to a single run's beats);
+//        SAFE_DISCOVERY_ROOTS (hermetic-test seam: replace ALL discovery roots, path.delimiter-separated);
+//        CLAUDE_TMP_ROOT (hermetic-test seam: relocate the /tmp/claude beat tier).
 
 import { spawn, spawnSync } from "node:child_process";
 import crypto from "node:crypto";
@@ -449,8 +457,14 @@ function discoverRunsUncached() {
     }];
   }
 
-  // 1) Scan every root for `.ledger/` dirs → one run per dir.
-  const roots = [...defaultDiscoveryRoots(), ...extraDiscoveryRoots()];
+  // 1) Scan every root for `.safe/`/`.ledger/` dirs → one run per dir.
+  // SAFE_DISCOVERY_ROOTS (hermetic-test seam, same idea as CLAUDE_TMP_ROOT): when set, it REPLACES
+  // both the built-in defaults and the panel.discovery_roots config extras, so the selftest can pin
+  // discovery to a scratch fixture tree without seeing (or heating on) the machine's real runs.
+  const rootsOverride = process.env.SAFE_DISCOVERY_ROOTS;
+  const roots = rootsOverride
+    ? rootsOverride.split(path.delimiter).map((s) => s.trim()).filter(Boolean)
+    : [...defaultDiscoveryRoots(), ...extraDiscoveryRoots()];
   const ledgerDirs = [];
   for (const root of roots) scanLedgerDirs(root, 0, ledgerDirs);
   const runs = [];
@@ -1088,10 +1102,140 @@ function runStateFromCounts(counts) {
   return "dead";
 }
 
+// ================================================================================================
+// OWNED / INHERITED — the panel half of the LOCKED ownership classifier (decision 1001, §2). The
+// panel is an OUTSIDE OBSERVER: it only MARKS records at the render boundary (decision 1402-A —
+// badge + demote, never hide; archival fires ONLY in bootstrap, Area B). The normative rules are
+// decision 1001's, adapted for the observer position:
+//   - W (the checkout under classification) is the run's FEATURE worktree — the discovered record's
+//     re-keyed identity (run.worktree), NOT the panel's own cwd. 1001's "classifying process's cwd"
+//     becomes realpath(W) here (the panel classifies many runs from one process).
+//   - A record living INSIDE a coordination worktree (`_safe`/`_ledger`/`_hub`) is the project's
+//     canonical run record BY CONSTRUCTION (decision 0103-A: the safe moved OUT of the feature
+//     worktree) — never a fork-carried ghost, so it classifies OWNED without the branch predicates.
+//     The ghost class §2 came from is a record committed IN a repo checkout whose branch moved on.
+//   - The rest is 1001 verbatim: OWNED iff (1) current branch === run.json.base_branch (detached
+//     HEAD ⇒ false), or (2) some agents/*.json has branch === current branch OR a non-null worktree
+//     whose realpath === realpath(W), or (3) W/.agent-session.md names an agent-id with an agent
+//     file in the record. No run.json ⇒ UNCLASSIFIED (fresh — never a ghost). Unreadable run.json /
+//     missing base_branch ⇒ INHERITED-unreadable. Otherwise INHERITED.
+// SEAM (decision 1001 "shared-bin"): Area B's rb2 ships the ONE normative implementation as
+// skills/threadmill/bin/safe-ownership.mjs (CLI --json). When that bin exists we CALL it and trust
+// its verdict; the local mirror below is the fallback until rb2 lands (and on any bin failure), so
+// the panel never drifts from the published rules — it consumes them.
+// Cached per run key for ~30s (classification is structural: it changes on branch switch / record
+// change, not per request) so the 3s runs-list cadence never re-spawns git or re-reads agents.
+// ================================================================================================
+const OWNERSHIP_TTL_MS = 30000;
+const _ownershipCache = new Map(); // run.key -> { at:<ms>, verdict:{…} }
+
+function classifyOwnership(run) {
+  const now = Date.now();
+  const hit = _ownershipCache.get(run.key);
+  if (hit && now - hit.at <= OWNERSHIP_TTL_MS) return hit.verdict;
+  const verdict = classifyOwnershipUncached(run);
+  _ownershipCache.set(run.key, { at: now, verdict });
+  return verdict;
+}
+
+function classifyOwnershipUncached(run) {
+  // Seam first: Area B's shared bin is the single normative source when present.
+  if (run && run.safe_path && binPath("safe-ownership")) {
+    const r = runBin("safe-ownership", ["--safe-root", run.safe_path, "--json"],
+      { cwd: run.worktree || path.dirname(run.safe_path) });
+    if (r.ok) {
+      try {
+        const v = JSON.parse(r.stdout);
+        if (v && typeof v.verdict === "string") {
+          const vd = v.verdict.toLowerCase();
+          return {
+            verdict: vd,
+            inherited: vd === "inherited",
+            reason: v.reason ?? null,
+            matched_predicate: v.matched_predicate ?? null,
+            base_branch: v.base_branch ?? null,
+            current_branch: v.current_branch ?? null,
+            source: "safe-ownership",
+          };
+        }
+      } catch { /* unparseable — fall through to the mirror */ }
+    }
+  }
+  return classifyOwnershipMirror(run);
+}
+
+function classifyOwnershipMirror(run) {
+  const out = { source: "panel-mirror", matched_predicate: null, base_branch: null, current_branch: run && run.branch || null };
+  if (!run || !run.safe_path) {
+    return { ...out, verdict: "unclassified", inherited: false, reason: "beats-only row — no safe record to classify" };
+  }
+  // Coordination-worktree record (`_safe`/`_ledger`/`_hub`): the canonical record home, never a ghost.
+  const recordHome = path.basename(path.dirname(run.safe_path));
+  const isCoordRecord = COORD_WORKTREE_BASES.has(recordHome);
+  if (!run.run_json_path) {
+    // 1001: no run.json ⇒ UNCLASSIFIED/fresh — the panel shows no ghost.
+    return { ...out, verdict: "unclassified", inherited: false, reason: "no run.json in the record (fresh/idle) — never a ghost" };
+  }
+  const rj = readJSON(run.run_json_path);
+  const baseBranch = (rj && typeof rj.base_branch === "string" && rj.base_branch) || null;
+  if (!rj || !baseBranch) {
+    // 1001 edge ruling: unreadable run.json / missing base_branch ⇒ the panel marks INHERITED-unreadable.
+    return { ...out, verdict: "inherited", inherited: true, reason: "run.json unreadable or missing base_branch (INHERITED-unreadable)" };
+  }
+  out.base_branch = baseBranch;
+  if (isCoordRecord) {
+    return { ...out, verdict: "owned", inherited: false, matched_predicate: "coordination-record",
+      reason: `record lives in the '${recordHome}' coordination worktree — the canonical safe home (0103-A), not a carried ghost` };
+  }
+  const current = out.current_branch; // discovery already nulls a detached HEAD (predicate 1 ⇒ false)
+  // Predicate 1: exact string equality with run.json.base_branch.
+  if (current && current === baseBranch) {
+    return { ...out, verdict: "owned", inherited: false, matched_predicate: "base-branch",
+      reason: `worktree branch '${current}' === run.json base_branch` };
+  }
+  // Predicates 2 + 3 read the record's agents/*.json once.
+  const wtCanon = canonPath(run.worktree);
+  let sessionId = null;
+  try {
+    const m = fs.readFileSync(path.join(run.worktree, ".agent-session.md"), "utf8").match(/^-?\s*agent-id:\s*(\S+)/m);
+    if (m) sessionId = m[1];
+  } catch { /* no session file */ }
+  let sessionHasAgentFile = false;
+  const agentsDir = path.join(run.safe_path, "agents");
+  for (const f of safeReadDir(agentsDir)) {
+    if (!f.endsWith(".json")) continue;
+    const ag = readJSON(path.join(agentsDir, f));
+    if (!ag) continue;
+    if (current && typeof ag.branch === "string" && ag.branch === current) {
+      return { ...out, verdict: "owned", inherited: false, matched_predicate: "agent-branch",
+        reason: `agent '${ag.id || f}' branch matches worktree branch '${current}'` };
+    }
+    if (ag.worktree && wtCanon && canonPath(ag.worktree) === wtCanon) {
+      return { ...out, verdict: "owned", inherited: false, matched_predicate: "agent-worktree",
+        reason: `agent '${ag.id || f}' worktree realpath matches this checkout` };
+    }
+    if (sessionId && ag.id === sessionId) sessionHasAgentFile = true;
+  }
+  if (sessionId && sessionHasAgentFile) {
+    return { ...out, verdict: "owned", inherited: false, matched_predicate: "agent-session",
+      reason: `.agent-session.md agent-id '${sessionId}' has an agent file in the record` };
+  }
+  return { ...out, verdict: "inherited", inherited: true,
+    reason: `run.json base_branch '${baseBranch}' does not match this worktree's branch '${current ?? "(detached/none)"}' and no agent/session predicate matched` };
+}
+
 function computeRunsList() {
   const out = [];
   for (const run of discoverRuns()) {
-    const { counts, pids } = scanAgents(run.safe_path, run.beats_dir);
+    // Decision 1001/1402 — classify the record OWNED/INHERITED at the panel boundary (read-only).
+    const ownership = classifyOwnership(run);
+    const inherited = !!ownership.inherited;
+    // HONEST COUNTS for an inherited (ghost) record: its beats dir — attached by repo-basename —
+    // belongs to the project's OWNED run, so a ghost must not borrow those fresh beats to count its
+    // stale `working` statuses as live. Classify its agents with NO beat credit (they tally dead),
+    // so a ghost never reads state:"active", never enters liveRunKeys(), and the SSE hub never
+    // watches or grinds it. The row itself stays visible (1402-A: badge + demote, never hide).
+    const { counts, pids } = scanAgents(run.safe_path, inherited ? null : run.beats_dir);
     out.push({
       key: run.key,
       project: run.project || run.repo, // real project name (familyhub, hooper-api, …); beats-only → slug
@@ -1101,6 +1245,8 @@ function computeRunsList() {
       origin: run.origin,
       state: runStateFromCounts(counts),
       counts,
+      inherited,            // decision 1402: rg2 renders the INHERITED badge + demote off this flag
+      ownership,            // {verdict, reason, matched_predicate, base_branch, current_branch, source}
       agent_pids: pids,     // for the resource sampler — collected in the SAME pass (no re-read)
     });
   }
@@ -1259,6 +1405,9 @@ function apiRuns(res) {
     const beatsByKey = new Map(discoverRuns().map((r) => [r.key, r.beats_dir]));
     for (const r of list) {
       if (r.state === "completed") { r.needs_you = false; r.needs_you_reason = null; continue; }
+      // Decision 1402-A: INHERITED records are excluded from the needs-you logic — the beats their
+      // slug matches belong to the project's OWNED run, so a ghost must never raise a human flag.
+      if (r.inherited) { r.needs_you = false; r.needs_you_reason = null; continue; }
       const ny = computeNeedsYou(beatsByKey.get(r.key));
       r.needs_you = ny.needs_you;
       r.needs_you_reason = ny.needs_you_reason;
@@ -1425,6 +1574,58 @@ function apiThread(res, query) {
   try { parsed = parseThreadDoc(fs.readFileSync(file, "utf8")); }
   catch (e) { return sendJSON(res, 500, { error: "unreadable thread", detail: String(e && e.message || e) }); }
   sendJSON(res, 200, { thread_id: id, frontmatter: parsed.fm, messages: parsed.messages });
+}
+
+// ================================================================================================
+// GET /api/backlog?run=<key|repo> — the read-only backlog list (§8.3's API half). Serves the run's
+// durable backlog tickets from <SAFE>/backlog/*.md. The ticket FORMAT is Area F's contract
+// (references/backlog.md, §7.3): filenames are `YYYYMMDD-HHMM-slug.md` and the frontmatter keys are
+// theirs to define — this route passes the frontmatter through AS-IS (raw `key: value` strings, no
+// interpretation) so the contract can evolve without a panel change. Sorted NEWEST-FIRST by the
+// filename's timestamp prefix (files without a parseable prefix sort after, by name); the raw
+// `file` rides along so the backlog tab (rg4) can re-sort as it likes.
+// Shape: [{file, ticket_id, frontmatter:{…}, body_preview}] — empty-but-valid ([]) when the run has
+// no backlog dir; 404 only for an explicitly named unknown run.
+// ================================================================================================
+function parseFrontmatterRaw(text) {
+  // Generic `---` block → raw string map. Deliberately does NOT parse YAML types: passthrough only.
+  const fm = {};
+  const m = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
+  if (!m) return { fm, body: text };
+  for (const line of m[1].split(/\r?\n/)) {
+    const kv = line.match(/^([A-Za-z_][\w-]*):\s*(.*)$/);
+    if (kv) fm[kv[1]] = kv[2].trim();
+  }
+  return { fm, body: m[2] || "" };
+}
+const BACKLOG_TS_PREFIX = /^(\d{8}-\d{4})/; // Area F's filename contract: YYYYMMDD-HHMM-slug.md
+function apiBacklog(res, query) {
+  const key = query.get("run") || query.get("repo");
+  if (key && ID_TRAVERSAL.test(key)) return sendJSON(res, 400, { error: "invalid run" });
+  const run = pickRun(key);
+  if (!run) return key ? sendJSON(res, 404, { error: "unknown run", run: key }) : sendJSON(res, 200, []);
+  if (!run.safe_path) return sendJSON(res, 200, []); // beats-only run — no durable record, no backlog
+  const dir = path.join(run.safe_path, "backlog");
+  const out = [];
+  for (const f of safeReadDir(dir)) {
+    if (!f.endsWith(".md")) continue;
+    let text = "";
+    try { text = fs.readFileSync(path.join(dir, f), "utf8"); } catch { continue; } // unreadable → skip, never throw
+    const { fm, body } = parseFrontmatterRaw(text);
+    out.push({
+      file: f,
+      ticket_id: f.replace(/\.md$/, ""),
+      frontmatter: fm,                                      // Area F's keys, passed through as-is
+      body_preview: body.trim().replace(/\s+/g, " ").slice(0, 200),
+    });
+  }
+  out.sort((a, b) => {
+    const ta = (a.file.match(BACKLOG_TS_PREFIX) || [])[1] || "";
+    const tb = (b.file.match(BACKLOG_TS_PREFIX) || [])[1] || "";
+    if (ta !== tb) return tb.localeCompare(ta);            // newest timestamp prefix first
+    return b.file.localeCompare(a.file);                   // stable fallback: filename desc
+  });
+  sendJSON(res, 200, out);
 }
 
 // ================================================================================================
@@ -1679,34 +1880,67 @@ async function apiCommentsPost(req, res) {
 
 
 // ================================================================================================
-// sendThread — open (or follow up on) a durable Ledger thread AS THE USER. Two layers, in order:
-//   1) If a real `_ledger` worktree exists (the canonical multi-agent layout), delegate to
-//      ledger-write.mjs --send — full behaviour (cross-OS write-lock, fetch+reset, agent-file
-//      open_threads tracking). Nothing that already works changes.
-//   2) Otherwise (a run whose .ledger/ lives in the repo itself, e.g. an Auto in-session run with
-//      no _ledger worktree — exactly why /api/messages/send used to 400), write the thread file
-//      DIRECTLY into <safe_path>/threads/, in the SAME format ledger-write uses, so a future
-//      Traktor reads it identically. Append to an open same-topic thread if one exists, else open a
-//      new one. Atomic-ish (tmp+rename). No git push here — the file is the durable record on disk;
-//      it travels with the repo when the .ledger/ is next committed.
-// Returns {ok, mode, repo, tid, ...} or {ok:false, error}.
+// sendThread — open (or follow up on) a durable safe thread AS THE USER. Two layers, in order:
+//   1) If a real coordination worktree exists (`_safe`, legacy `_ledger`/`_hub` — the canonical
+//      multi-agent layout), delegate to safe-write --send — full behaviour (cross-OS write-lock,
+//      fetch+reset, committed safe-branch thread). The panel then appends the fast-lane inbox line
+//      itself (--send has no fast lane of its own; only --broadcast-save delivers one), so a chat
+//      message reaches BOTH tiers: the durable git thread and the ≤60s-polled inbox-<id>.md.
+//   2) Otherwise (a run whose .safe/ lives in the repo itself, e.g. an Auto in-session run with no
+//      coordination worktree — exactly why /api/messages/send used to 400), write the thread file
+//      DIRECTLY into <safe_path>/threads/, in the SAME format safe-write uses, so a future
+//      Threadmill reads it identically — and deliver the fast-lane inbox line here too. This is
+//      DEGRADED MODE: the thread is durable on disk but NOT committed to the safe branch, so the
+//      response says so LOUDLY ({degraded:true, warning}) instead of silently looking equivalent.
+// Returns {ok, mode, repo, tid, fast_lane, ...} or {ok:false, error}.
 // ================================================================================================
-function ledgerWorktreeExists(run) {
-  // ledger-write resolves its worktree at <repoParent>/<repoName>-worktrees/_ledger with .ledger/
-  // (or LEDGER_WORKTREE). Mirror that probe so we only delegate when --send can actually work.
-  // Read-both: a _ledger worktree counts if it holds the new .safe/ OR a legacy .ledger/ / .agents-hub/.
-  // (Bug: this probe was missed in the rename — a .safe-based run with a real _ledger worktree would
-  // fail it and silently fall through to the uncommitted Layer-2 local write, so the message never
-  // reached the branch the peasants read.)
+function safeWorktreeExists(run) {
+  // safe-write resolves its coordination worktree at <mainClone>/../<repoName>-worktrees/, probing
+  // `_safe` first, then legacy `_ledger`/`_hub` (or SAFE_WORKTREE/LEDGER_WORKTREE). Mirror that
+  // probe so we only delegate when --send can actually work.
+  // Read-both: a coordination worktree counts if it holds .safe/ OR a legacy .ledger/ / .agents-hub/.
+  // (Two probe bugs fixed here, §8.1: (a) only `_ledger` was probed, so the CURRENT `_safe` layout
+  // always fell through to the uncommitted Layer-2 local write and the message never reached the
+  // branch the peasants read; (b) the probe derived the repo root from dirname(safe_path) — for a
+  // record LIVING IN `_safe` that is the coordination worktree itself, yielding a garbage sibling
+  // path like `…/_safe-worktrees/_ledger`. A record already inside a coordination worktree IS the
+  // proof the worktree exists.)
   const hasRecordDir = (dir) => fs.existsSync(path.join(dir, ".safe")) ||
     fs.existsSync(path.join(dir, ".ledger")) || fs.existsSync(path.join(dir, ".agents-hub"));
   try {
-    if (process.env.LEDGER_WORKTREE) return hasRecordDir(process.env.LEDGER_WORKTREE);
+    const envWt = process.env.SAFE_WORKTREE || process.env.LEDGER_WORKTREE;
+    if (envWt) return hasRecordDir(envWt);
     if (!run || !run.safe_path) return false;
-    const repoRoot = path.dirname(run.safe_path);
-    const wt = path.join(path.dirname(repoRoot), `${path.basename(repoRoot)}-worktrees`, "_ledger");
-    return hasRecordDir(wt);
+    const recordHome = path.dirname(run.safe_path);
+    if (COORD_WORKTREE_BASES.has(path.basename(recordHome))) return true; // the record IS in _safe/_ledger/_hub
+    // In-repo record: probe the sibling coordination worktrees next to the run's feature worktree.
+    const repoRoot = run.worktree || recordHome;
+    const wtRoot = path.join(path.dirname(repoRoot), `${path.basename(repoRoot)}-worktrees`);
+    for (const name of ["_safe", "_ledger", "_hub"]) {
+      if (hasRecordDir(path.join(wtRoot, name))) return true;
+    }
+    return false;
   } catch { return false; }
+}
+
+// Panel-side fast-lane delivery — the EXACT line shape safe-write's fastLaneDeliver writes and the
+// Peasant already polls + acks (`- <text> (hash: <h>)`, appended to <beats>/inbox-<id>.md). Kept in
+// lockstep with safe-write.mjs (same FNV-1a hash recipe); best-effort — the git thread is the
+// durable record, so a beat-dir write failure degrades to fast_lane:"unavailable", never an error.
+function fnv1a(s) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return (h >>> 0).toString(16).padStart(8, "0");
+}
+function panelFastLaneDeliver(run, to, text) {
+  if (!to || to === "broadcast") return null; // fan-out is the broadcast wire's job, not one inbox file
+  try {
+    const dir = run.beats_dir || beatsDirFor(run.repo); // same slug recipe the writers use
+    fs.mkdirSync(dir, { recursive: true });
+    const h = fnv1a(`${to}:${text}:${nowISO()}`);
+    fs.appendFileSync(path.join(dir, `inbox-${to}.md`), `- ${text} (hash: ${h})\n`);
+    return h;
+  } catch { return null; }
 }
 
 function tsForThreadId() {
@@ -1750,38 +1984,73 @@ function directWriteThread(run, to, topic, message) {
   return { tid, file: path.basename(file), followed_up: !!existing };
 }
 
+// The fast-lane nudge text for one chat message: tells the agent WHICH thread awaits and how to
+// answer (the agent replies with safe-write --reply so the answer lands back in the git thread the
+// panel streams). Bounded — the full message body lives in the thread, not the inbox line.
+function chatFastLaneText(tid, message) {
+  const head = String(message).replace(/\s+/g, " ").slice(0, 80);
+  return `user message in thread ${tid}: "${head}" — reply: safe-write --reply ${tid}`;
+}
+
 async function sendThread(repo, to, topic, message) {
   const run = pickRun(repo);
   if (!run) return { ok: false, error: repo ? `unknown repo '${repo}'` : "no run discovered on this machine" };
   if (!run.safe_path) return { ok: false, error: `run '${run.repo}' has no .safe/ on disk` };
-  // Layer 1: a real _ledger worktree → delegate to ledger-write (unchanged full behaviour).
-  if (ledgerWorktreeExists(run)) {
+  // Layer 1: a real coordination worktree (`_safe`/legacy) → delegate to safe-write --send (the
+  // committed safe-branch thread), then append the fast-lane inbox line ourselves (--send has none).
+  if (safeWorktreeExists(run)) {
     const base = resolveBase(run);
-    // Forward this run's beats dir — --send's fast-lane inbox write (fastLaneDeliver) otherwise
-    // resolves beatsDir() from the caller's git-toplevel basename, which can miss the slug peasants
-    // actually beat under (same class of bug as broadcastSave — see its SAFE_BEATS_DIR comment).
+    // AGENT_ID=user is the sender identity (opened_by: user in the thread frontmatter). NOTE: no
+    // --on-behalf-of here — that flag is Threadmill-relay provenance ONLY (safe-write dies unless
+    // the sender is traktor); passing it with AGENT_ID=user made EVERY panel Layer-1 send fail (§8.1).
     const env = { AGENT_ID: "user", LEDGER_BASE: base || "main" };
+    // Forward this run's beats dir so any beat-tier resolution inside safe-write matches the slug
+    // the peasants actually beat under (same class of bug as broadcastSave — see its comment).
     if (run.beats_dir) env.SAFE_BEATS_DIR = run.beats_dir;
+    // cwd = the FEATURE worktree: safe-write derives repo/worktree names from the caller's repo via
+    // git-common-dir, and dirname(safe_path) can be the `_safe` worktree itself (wrong slug basename).
+    const cwd = run.worktree || path.dirname(run.safe_path);
     const r = await runBinAsync("safe-write", [
-      "--send", to, "--topic", topic, "--message", message, "--on-behalf-of", "user",
-    ], { cwd: path.dirname(run.safe_path), env });
-    if (r.missing) return { ok: false, error: "ledger-write.mjs not found" };
-    return { ok: r.ok, mode: "ledger-write", repo: run.repo, base: base || "main",
-             code: r.code, stdout: (r.stdout || "").trim(), stderr: (r.stderr || "").trim() };
+      "--send", to, "--topic", topic, "--message", message,
+    ], { cwd, env });
+    if (r.missing) return { ok: false, error: "safe-write.mjs not found" };
+    const stdout = (r.stdout || "").trim();
+    // safe-write prints `SENT <tid>` on success — carry the tid so the client and the fast lane know
+    // exactly which thread this message landed in.
+    const tid = (stdout.match(/^SENT\s+(\S+)/m) || [])[1] || null;
+    const result = { ok: r.ok, mode: "safe-write", repo: run.repo, base: base || "main", tid,
+                     code: r.code, stdout, stderr: (r.stderr || "").trim() };
+    if (r.ok) {
+      const hash = panelFastLaneDeliver(run, to, chatFastLaneText(tid || `(topic ${topic})`, message));
+      result.inbox_hash = hash;
+      result.fast_lane = hash ? "delivered" : "unavailable";
+    }
+    return result;
   }
-  // Layer 2: direct durable write into .ledger/threads/ (works for any layout).
+  // Layer 2 (DEGRADED): direct durable write into <safe_path>/threads/ (works for any layout), plus
+  // the same fast-lane inbox delivery. Loud about what it is NOT: the thread is on disk but not
+  // committed to the safe branch — an agent reading the safe from git will not see it until someone
+  // commits the record.
   try {
     const out = directWriteThread(run, to, topic, message);
-    return { ok: true, mode: "direct", repo: run.repo, ...out };
+    const hash = panelFastLaneDeliver(run, to, chatFastLaneText(out.tid, message));
+    const warning = `DEGRADED chat send: no coordination worktree (_safe/_ledger) found for '${run.repo}' — ` +
+      `the thread was written locally to ${path.join(path.basename(run.safe_path), "threads", out.file)} but NOT ` +
+      `committed to the safe branch; fast-lane inbox ${hash ? "delivered" : "UNAVAILABLE"}. ` +
+      `An agent reading the safe from git will not see this message until the record is committed.`;
+    console.error(`threadmill-panel: ${warning}`);
+    return { ok: true, mode: "direct", degraded: true, warning, repo: run.repo, ...out,
+             inbox_hash: hash, fast_lane: hash ? "delivered" : "unavailable" };
   } catch (e) {
     return { ok: false, error: `could not write thread: ${String(e && e.message || e)}` };
   }
 }
 
 // ================================================================================================
-// /api/messages/send — open/append a durable Ledger thread AS THE USER. Body {to, topic, message, repo?}.
-// Works for every run layout (delegates to ledger-write when a _ledger worktree exists, else writes
-// the thread file directly into .ledger/threads/). AGENT_ID/on-behalf-of = user.
+// /api/messages/send — open/append a durable safe thread AS THE USER. Body {to, topic, message, repo?}.
+// Works for every run layout (delegates to safe-write --send when a coordination worktree exists,
+// else writes the thread file directly into <safe_path>/threads/ in DEGRADED mode — see sendThread).
+// Sender identity: AGENT_ID=user. Response carries {tid, fast_lane, degraded?, warning?}.
 // ================================================================================================
 async function apiMessagesSend(req, res) {
   const body = parseJSONBody(await readBody(req));
@@ -2599,6 +2868,7 @@ async function handle(req, res) {
     if ((p === "/api/safe/run" || p === "/api/ledger/run") && method === "GET") return apiLedgerRun(res, q);
     if (p === "/api/threads" && method === "GET") return apiThreads(res, q);
     if (p === "/api/thread" && method === "GET") return apiThread(res, q);
+    if (p === "/api/backlog" && method === "GET") return apiBacklog(res, q);
     if (p === "/api/ledger" && method === "GET") return apiLedger(res);
     if (p === "/api/config/dump" && method === "GET") return apiConfigDump(res, q);
     if (p === "/api/confer/list" && method === "GET") return apiConferList(res);

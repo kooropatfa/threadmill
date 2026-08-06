@@ -1,0 +1,429 @@
+#!/usr/bin/env node
+// panel-selftest.mjs — the HTTP-level end-to-end selftest of the Threadmill Control Panel server
+// (rg1, §8.1/§8.3/§2 + decisions 1001/1402). It SELF-HOSTS the sibling threadmill-panel.mjs from
+// THIS checkout on an EPHEMERAL port — NEVER 4317: the machine singleton there serves MAIN-checkout
+// code and exits 0 on EADDRINUSE, which would silently "pass" against stale code — and drives it
+// against a hermetic fixture tree, proving end-to-end:
+//
+//   1. chat send under the `_safe` coordination-worktree model: POST /api/messages/send delegates
+//      to safe-write --send → the thread is COMMITTED on the safe branch (asserted on the fixture's
+//      bare remote) AND the fast-lane line lands in <beats>/inbox-<id>.md;
+//   2. a simulated agent reply (safe-write --reply as the fixture peasant) arrives on the panel's
+//      SSE stream as a `thread-update` event;
+//   3. GET /api/backlog lists the fixture tickets newest-first by the filename timestamp prefix,
+//      frontmatter passed through as-is;
+//   4. /api/runs rows carry `inherited: true` for a fixture record whose run.json base_branch
+//      mismatches its worktree's branch (and `inherited: false` for the owned `_safe`-model run);
+//   5. the safe-named route alias: GET /api/safe/run serves exactly what GET /api/ledger/run serves;
+//   6. the Layer-2 DEGRADED send path (no coordination worktree): direct thread write + fast-lane
+//      delivery + the loud {degraded, warning} signal.
+//
+// Hermetic: the fixture lives in a mkdtemp scratch dir; the panel is pinned to it via
+// SAFE_DISCOVERY_ROOTS (discovery) + CLAUDE_TMP_ROOT (the beat tier), and git identity/config are
+// pinned via GIT_CONFIG_GLOBAL/GIT_CONFIG_NOSYSTEM — nothing on the machine is read or touched.
+// The spawned server is ALWAYS killed on exit (success, failure, or signal); the scratch dir is
+// removed unless --keep.
+//
+//   Usage: node panel-selftest.mjs [--port <n>] [--keep] [--verbose]
+//   Exit:  0 = all assertions passed · 1 = a failure (the first failing assertion is printed)
+
+import { spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const SELF_DIR = path.dirname(fileURLToPath(import.meta.url));
+const PANEL_BIN = path.join(SELF_DIR, "threadmill-panel.mjs");
+const SAFE_WRITE_BIN = path.join(SELF_DIR, "safe-write.mjs");
+const HOST = "127.0.0.1";
+const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+
+// ---- args ----
+const argv = process.argv.slice(2);
+let FORCED_PORT = null, KEEP = false, VERBOSE = false;
+for (let i = 0; i < argv.length; i++) {
+  if (argv[i] === "--port") FORCED_PORT = Number(argv[++i]) || null;
+  else if (argv[i] === "--keep") KEEP = true;
+  else if (argv[i] === "--verbose") VERBOSE = true;
+  else if (argv[i] === "--help" || argv[i] === "-h") {
+    console.log("usage: node panel-selftest.mjs [--port <n>] [--keep] [--verbose]");
+    process.exit(0);
+  }
+}
+if (FORCED_PORT === 4317) {
+  console.error("panel-selftest: refusing --port 4317 — that is the machine singleton's port; the");
+  console.error("selftest must self-host THIS checkout's server on an ephemeral port (see header).");
+  process.exit(1);
+}
+
+// ---- tiny harness ----
+let passCount = 0;
+function pass(msg) { passCount++; console.log(`PASS ${String(passCount).padStart(2)}  ${msg}`); }
+function fail(msg, detail) {
+  console.error(`FAIL     ${msg}`);
+  if (detail !== undefined) console.error(indent(typeof detail === "string" ? detail : JSON.stringify(detail, null, 2)));
+  cleanup(1);
+}
+function assert(cond, msg, detail) { if (!cond) fail(msg, detail); else pass(msg); }
+function indent(s) { return String(s).split("\n").map((l) => "         " + l).join("\n"); }
+function log(...a) { if (VERBOSE) console.error("[selftest]", ...a); }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---- scratch fixture ----
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "threadmill-panel-selftest-"));
+const ROOT = path.join(scratch, "root");         // the ONLY discovery root the panel sees
+const TMP_ROOT = path.join(scratch, "tmpclaude"); // CLAUDE_TMP_ROOT → beats live at <here>/safe/<slug>
+const GITCONFIG = path.join(scratch, "gitconfig");
+const REMOTE = path.join(scratch, "remote", "threadfix.git");
+const MAIN = path.join(ROOT, "threadfix");                       // main clone, checked out on base-x
+const SAFE_WT = path.join(ROOT, "threadfix-worktrees", "_safe"); // the coordination worktree (holds .safe/)
+const GHOST = path.join(ROOT, "ghostfix");                       // in-repo record, base_branch mismatch → INHERITED
+const BASE_BRANCH = "base-x";
+
+// Env for EVERY child (panel, safe-write, git): hermetic git config + the panel seams, with any
+// ambient safe/ledger overrides scrubbed so the operator's shell can't leak into the fixture.
+function childEnv(extra) {
+  const env = { ...process.env, ...extra };
+  for (const k of ["SAFE_BEATS_DIR", "LEDGER_BEATS_DIR", "SAFE_WORKTREE", "LEDGER_WORKTREE", "HUB_WORKTREE",
+    "SAFE_BASE", "LEDGER_BASE", "HUB_BASE", "SAFE_REMOTE", "LEDGER_REMOTE", "HUB_REMOTE", "AGENT_ID",
+    "BEACON_FILE", "RESUME_FILE", "RUN_FILE"]) {
+    if (!(extra && k in extra)) delete env[k];
+  }
+  env.GIT_CONFIG_GLOBAL = GITCONFIG;
+  env.GIT_CONFIG_NOSYSTEM = "1";
+  env.CLAUDE_TMP_ROOT = TMP_ROOT;
+  env.SAFE_DISCOVERY_ROOTS = ROOT;
+  return env;
+}
+
+function git(args, cwd) {
+  const r = spawnSync("git", args, { cwd, encoding: "utf8", env: childEnv() });
+  if ((r.status ?? 1) !== 0) {
+    fail(`fixture git ${args.join(" ")} failed in ${cwd}`, (r.stderr || r.stdout || "").trim());
+  }
+  return (r.stdout || "").trim();
+}
+function writeFileDeep(abs, text) {
+  fs.mkdirSync(path.dirname(abs), { recursive: true });
+  fs.writeFileSync(abs, text);
+}
+
+function buildFixture() {
+  fs.writeFileSync(GITCONFIG, [
+    "[user]", "\tname = Panel Selftest", "\temail = panel-selftest@threadmill.local",
+    "[commit]", "\tgpgsign = false",
+    "[init]", "\tdefaultBranch = main",
+    "[protocol \"file\"]", "\tallow = always",
+  ].join("\n") + "\n");
+
+  // Bare "remote" + the main clone on the run's base branch (the OWNED `_safe`-model fixture).
+  fs.mkdirSync(path.dirname(REMOTE), { recursive: true });
+  git(["init", "--bare", REMOTE], scratch);
+  fs.mkdirSync(MAIN, { recursive: true });
+  git(["init", "-b", BASE_BRANCH, "."], MAIN);
+  writeFileDeep(path.join(MAIN, "README.md"), "# threadfix — panel-selftest fixture\n");
+  git(["add", "README.md"], MAIN);
+  git(["commit", "-q", "-m", "fixture: init"], MAIN);
+  git(["remote", "add", "origin", REMOTE], MAIN);
+  git(["push", "-q", "-u", "origin", BASE_BRANCH], MAIN);
+
+  // The `_safe` coordination worktree on its own local branch (mirrors the real layout: safe-write
+  // fetch+resets it to origin/<base> before every write).
+  git(["worktree", "add", "-q", "-b", "safe", SAFE_WT, BASE_BRANCH], MAIN);
+
+  // The safe record: run.json + one working peasant + a pre-created threads/ dir (the SSE hub
+  // fs.watches it) + two backlog tickets — committed and PUSHED to origin/<base> so safe-write's
+  // fetch+reset does not wipe them.
+  const safeDir = path.join(SAFE_WT, ".safe");
+  writeFileDeep(path.join(safeDir, "run.json"), JSON.stringify({
+    run_id: "panel-selftest", launch_mode: "auto", base_branch: BASE_BRANCH,
+    milestones_dir: ".safe/planning/milestones", updated: nowISO(),
+  }, null, 2) + "\n");
+  writeFileDeep(path.join(safeDir, "agents", "pz1-panel-fix.json"), JSON.stringify({
+    id: "pz1", name: "pz1-panel-fix", milestone: "panel-fix", branch: "pz1/panel-fix",
+    worktree: null, status: "working", epoch: 1, open_threads: [],
+    beacon: { phase: "working", step: "fixture" },
+  }, null, 2) + "\n");
+  writeFileDeep(path.join(safeDir, "threads", ".gitkeep"), "");
+  writeFileDeep(path.join(safeDir, "backlog", "20260101-0900-older-ticket.md"), [
+    "---", "id: 20260101-0900-older-ticket", "title: Older fixture ticket", "status: open",
+    "type: task", "priority: low", "created: 2026-01-01T09:00:00Z", "---", "",
+    "# Older fixture ticket", "", "Body of the older ticket.", "",
+  ].join("\n"));
+  writeFileDeep(path.join(safeDir, "backlog", "20260315-1430-newer-ticket.md"), [
+    "---", "id: 20260315-1430-newer-ticket", "title: Newer fixture ticket", "status: open",
+    "type: task", "priority: high", "created: 2026-03-15T14:30:00Z", "---", "",
+    "# Newer fixture ticket", "", "Body of the newer ticket.", "",
+  ].join("\n"));
+  git(["add", ".safe"], SAFE_WT);
+  git(["commit", "-q", "-m", "fixture: safe record (run.json, pz1, threads/, backlog/)"], SAFE_WT);
+  git(["push", "-q", "origin", `HEAD:${BASE_BRANCH}`], SAFE_WT);
+
+  // A FRESH beat for pz1 so the run reads active/live and the SSE hub watches its threads dir
+  // (the hub only watches LIVE runs — the fixture must plant this beat, per the rg1 spec).
+  const beats = path.join(TMP_ROOT, "safe", "threadfix");
+  writeFileDeep(path.join(beats, "pz1.jsonl"),
+    JSON.stringify({ ts: nowISO(), agent: "pz1", step: "fixture: beating", exit: 0 }) + "\n");
+
+  // The INHERITED (ghost) fixture: an in-repo .safe/ whose run.json base_branch mismatches the
+  // checkout's branch — the §2 ghost class. Stale `working` agent, no fresh beats, no remote.
+  fs.mkdirSync(GHOST, { recursive: true });
+  git(["init", "-b", "somework", "."], GHOST);
+  writeFileDeep(path.join(GHOST, "README.md"), "# ghostfix — inherited-record fixture\n");
+  writeFileDeep(path.join(GHOST, ".safe", "run.json"), JSON.stringify({
+    run_id: "ghost-run", launch_mode: "auto", base_branch: "elsewhere-main", updated: nowISO(),
+  }, null, 2) + "\n");
+  writeFileDeep(path.join(GHOST, ".safe", "agents", "zz1-old-work.json"), JSON.stringify({
+    id: "zz1", name: "zz1-old-work", milestone: "old-work", branch: "zz1/old-work",
+    worktree: null, status: "working", epoch: 3,
+  }, null, 2) + "\n");
+  git(["add", "-A"], GHOST);
+  git(["commit", "-q", "-m", "fixture: carried ghost record"], GHOST);
+
+  log("fixture built at", scratch);
+}
+
+// ---- HTTP helpers ----
+let PORT = 0;
+function request(method, pathname, body) {
+  return new Promise((resolve, reject) => {
+    const data = body != null ? JSON.stringify(body) : null;
+    const req = http.request({
+      host: HOST, port: PORT, method, path: pathname,
+      headers: data ? { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(data) } : {},
+    }, (res) => {
+      let text = "";
+      res.setEncoding("utf8");
+      res.on("data", (c) => { text += c; });
+      res.on("end", () => {
+        let json = null;
+        try { json = JSON.parse(text); } catch { /* non-JSON body */ }
+        resolve({ status: res.statusCode, json, text });
+      });
+    });
+    req.on("error", reject);
+    if (data) req.write(data);
+    req.end();
+  });
+}
+const GET = (p) => request("GET", p);
+const POST = (p, b) => request("POST", p, b);
+
+// ---- SSE client: collect events, resolve waiters on match ----
+const sse = { req: null, events: [], waiters: [] };
+function sseMatch(pred) {
+  for (const ev of sse.events) if (pred(ev)) return ev;
+  return null;
+}
+function sseWait(pred, timeoutMs, label) {
+  const hit = sseMatch(pred);
+  if (hit) return Promise.resolve(hit);
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(`timed out after ${timeoutMs}ms waiting for SSE: ${label}`)), timeoutMs);
+    sse.waiters.push({ pred, resolve: (ev) => { clearTimeout(t); resolve(ev); } });
+  });
+}
+function sseOpen() {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: HOST, port: PORT, method: "GET", path: "/api/stream" }, (res) => {
+      let buf = "";
+      res.setEncoding("utf8");
+      res.on("data", (chunk) => {
+        buf += chunk;
+        let cut;
+        while ((cut = buf.indexOf("\n\n")) !== -1) {
+          const block = buf.slice(0, cut);
+          buf = buf.slice(cut + 2);
+          let type = "message", data = null;
+          for (const line of block.split("\n")) {
+            if (line.startsWith("event: ")) type = line.slice(7).trim();
+            else if (line.startsWith("data: ")) { try { data = JSON.parse(line.slice(6)); } catch { data = line.slice(6); } }
+          }
+          const ev = { type, data };
+          log("SSE", type, data && data.thread_id ? `${data.thread_id} from=${data.from}` : "");
+          sse.events.push(ev);
+          sse.waiters = sse.waiters.filter((w) => { if (w.pred(ev)) { w.resolve(ev); return false; } return true; });
+        }
+      });
+      resolve();
+    });
+    req.on("error", reject);
+    req.end();
+    sse.req = req;
+  });
+}
+
+// ---- spawned server lifecycle ----
+let panelChild = null;
+let exitCode = 0;
+let cleaned = false;
+function cleanup(code) {
+  if (cleaned) process.exit(code ?? exitCode);
+  cleaned = true;
+  try { if (sse.req) sse.req.destroy(); } catch { /* gone */ }
+  if (panelChild && panelChild.exitCode === null) {
+    try { panelChild.kill("SIGTERM"); } catch { /* gone */ }
+    // Belt + braces: if SIGTERM didn't land within 3s, SIGKILL. (setTimeout unref'd so exit isn't held.)
+    const t = setTimeout(() => { try { panelChild.kill("SIGKILL"); } catch { /* gone */ } }, 3000);
+    t.unref();
+  }
+  if (!KEEP) { try { fs.rmSync(scratch, { recursive: true, force: true }); } catch { /* best-effort */ } }
+  else console.error(`panel-selftest: --keep — fixture left at ${scratch}`);
+  process.exit(code ?? exitCode);
+}
+process.on("SIGINT", () => cleanup(1));
+process.on("SIGTERM", () => cleanup(1));
+
+async function startPanel() {
+  const tries = FORCED_PORT ? [FORCED_PORT] : Array.from({ length: 5 }, () => 20000 + Math.floor(Math.random() * 30000));
+  for (const port of tries) {
+    if (port === 4317) continue; // NEVER the machine singleton's port (see file header)
+    const child = spawn("node", [PANEL_BIN, "--port", String(port)], {
+      cwd: MAIN, env: childEnv(), stdio: ["ignore", "pipe", "pipe"],
+    });
+    let out = "", err = "";
+    child.stdout.on("data", (c) => { out += c; });
+    child.stderr.on("data", (c) => { err += c; log("panel:", String(c).trim()); });
+    // Readiness: /api/runs answers 200 AND the child is still ours (an EADDRINUSE reuse would have
+    // printed the URL and exited 0 — that would be SOMEONE ELSE'S server, so we must retry, never
+    // silently test a foreign instance).
+    const deadline = Date.now() + 15000;
+    let ready = false;
+    while (Date.now() < deadline) {
+      if (child.exitCode !== null) break; // exited (port in use / crash) → try the next port
+      PORT = port;
+      try {
+        const r = await GET("/api/runs");
+        if (r.status === 200) { ready = true; break; }
+      } catch { /* not listening yet */ }
+      await sleep(150);
+    }
+    if (ready && child.exitCode === null) {
+      panelChild = child;
+      child.on("exit", (code, sig) => log(`panel exited code=${code} sig=${sig}`));
+      return { port, out, err };
+    }
+    try { child.kill("SIGKILL"); } catch { /* already gone */ }
+    log(`port ${port} unusable (child exit=${child.exitCode}); retrying`, (out + err).trim());
+  }
+  fail("could not start the panel server on any ephemeral port");
+}
+
+// ---- the run ----
+async function main() {
+  console.log(`panel-selftest: self-hosting ${path.relative(process.cwd(), PANEL_BIN)} against a hermetic fixture`);
+  buildFixture();
+
+  const { port } = await startPanel();
+  assert(port !== 4317 && panelChild && panelChild.exitCode === null,
+    `panel self-hosted from THIS checkout on ephemeral port ${port} (not 4317), process alive`);
+
+  // ---- /api/runs: ownership classification + honest counts ----
+  const runs = await GET("/api/runs");
+  assert(runs.status === 200 && Array.isArray(runs.json), "GET /api/runs answers 200 with a list");
+  const fix = runs.json.find((r) => r.repo === "threadfix");
+  const ghost = runs.json.find((r) => r.repo === "ghostfix");
+  assert(!!fix && !!ghost, "both fixture runs discovered (threadfix `_safe` model + ghostfix in-repo record)",
+    runs.json.map((r) => r.repo));
+  assert(fix.inherited === false && fix.ownership && fix.ownership.verdict === "owned",
+    "the `_safe`-model record classifies OWNED (inherited: false — coordination record, decision 1001)", fix.ownership);
+  assert(fix.state === "active" && fix.counts && fix.counts.working === 1,
+    "the owned run reads active with 1 working peasant (fresh fixture beat credited)", fix.counts);
+  assert(ghost.inherited === true && ghost.ownership && ghost.ownership.verdict === "inherited",
+    "the mismatched in-repo record classifies INHERITED (inherited: true — run.json base_branch ≠ branch)", ghost.ownership);
+  assert(ghost.state !== "active" && ghost.counts && ghost.counts.working === 0,
+    "honest counts: the inherited record's stale `working` agent gets no beat credit (never live)", ghost.counts);
+  assert(ghost.needs_you === false, "the inherited record is excluded from needs-you (decision 1402-A)");
+
+  // ---- SSE up BEFORE the send, so the hub seeds and watches the live run's threads dir ----
+  await sseOpen();
+  await sseWait((ev) => ev.type === "hello" || ev.type === "heartbeat", 5000, "hello/heartbeat");
+  pass("SSE stream open (hub started, watching the live run)");
+
+  // ---- chat send under the `_safe` worktree model ----
+  const send = await POST("/api/messages/send", { repo: fix.key, to: "pz1", topic: "e2e-ping", message: "ping from panel-selftest" });
+  assert(send.status === 200 && send.json && send.json.ok === true && send.json.mode === "safe-write",
+    "POST /api/messages/send delegates to safe-write --send under the `_safe` model (mode: safe-write)", send.json);
+  const tid = send.json.tid;
+  assert(typeof tid === "string" && tid.includes("-user-asks-pz1-e2e-ping"),
+    `send response carries the thread id (${tid})`, send.json);
+  // Committed on the safe branch: the thread file must be ON THE REMOTE's base branch, not just local.
+  const remoteTree = git(["ls-tree", "-r", BASE_BRANCH, "--name-only"], REMOTE);
+  assert(remoteTree.includes(`.safe/threads/${tid}.md`),
+    "the thread is COMMITTED and pushed on the safe branch (visible in the remote's tree)");
+  // Fast lane: the inbox-<id>.md line next to the peasant's beats.
+  const inboxFile = path.join(TMP_ROOT, "safe", "threadfix", "inbox-pz1.md");
+  const inboxText = fs.existsSync(inboxFile) ? fs.readFileSync(inboxFile, "utf8") : "";
+  assert(inboxText.includes(tid) && /\(hash: [0-9a-f]{8}\)/.test(inboxText),
+    "the fast-lane line landed in inbox-pz1.md (thread id + ack hash)", inboxText || "(missing)");
+  assert(send.json.fast_lane === "delivered", "send response reports fast_lane: delivered", send.json);
+
+  // The thread is readable back through the API (also lets the hub's watcher seed the new file
+  // before the reply, so the reply is emitted as the NEXT section — not swallowed by first-sight).
+  const deadline = Date.now() + 10000;
+  let threadSeen = null;
+  while (Date.now() < deadline) {
+    const t = await GET(`/api/thread?run=${encodeURIComponent(fix.key)}&id=${encodeURIComponent(tid)}`);
+    if (t.status === 200 && t.json && Array.isArray(t.json.messages) && t.json.messages.length >= 1) { threadSeen = t.json; break; }
+    await sleep(250);
+  }
+  assert(!!threadSeen && threadSeen.messages[0].from === "user",
+    "GET /api/thread serves the sent message (from: user)");
+  await sleep(700); // let the debounced hub rescan seed the new thread file's section count
+
+  // ---- simulated agent reply → live SSE `thread-update` ----
+  const reply = spawnSync("node", [SAFE_WRITE_BIN, "--reply", tid, "--message", "pong from pz1 (fixture agent)"], {
+    cwd: MAIN, encoding: "utf8",
+    env: childEnv({ AGENT_ID: "pz1", LEDGER_BASE: BASE_BRANCH }),
+  });
+  assert((reply.status ?? 1) === 0, "simulated agent reply committed via safe-write --reply (exit 0)",
+    ((reply.stderr || "") + (reply.stdout || "")).trim());
+  const update = await sseWait(
+    (ev) => ev.type === "thread-update" && ev.data && ev.data.thread_id === tid && ev.data.from === "pz1",
+    60000, `thread-update for ${tid} from pz1`,
+  ).catch((e) => fail("the agent reply never arrived as a `thread-update` SSE event", e.message));
+  assert(!!update && /pong from pz1/.test(update.data.message || ""),
+    "the reply arrived LIVE as a `thread-update` SSE event with the message body");
+
+  // ---- backlog list ----
+  const backlog = await GET(`/api/backlog?run=${encodeURIComponent(fix.key)}`);
+  assert(backlog.status === 200 && Array.isArray(backlog.json) && backlog.json.length === 2,
+    "GET /api/backlog lists the fixture tickets", backlog.json);
+  assert(backlog.json[0].file === "20260315-1430-newer-ticket.md" && backlog.json[1].file === "20260101-0900-older-ticket.md",
+    "backlog is sorted newest-first by the filename timestamp prefix", backlog.json.map((t) => t.file));
+  assert(backlog.json[0].frontmatter && backlog.json[0].frontmatter.title === "Newer fixture ticket"
+    && backlog.json[0].frontmatter.priority === "high",
+    "ticket frontmatter passes through as-is (title/priority verbatim)", backlog.json[0].frontmatter);
+
+  // ---- the safe-named route alias ----
+  const safeRun = await GET(`/api/safe/run?key=${encodeURIComponent(fix.key)}`);
+  const ledgerRun = await GET(`/api/ledger/run?key=${encodeURIComponent(fix.key)}`);
+  assert(safeRun.status === 200 && ledgerRun.status === 200 && safeRun.text === ledgerRun.text,
+    "GET /api/safe/run (canonical) serves exactly what the legacy /api/ledger/run alias serves");
+  assert(safeRun.json && Array.isArray(safeRun.json.rows) && safeRun.json.rows.some((r) => r.id === "pz1"),
+    "the run detail carries the fixture peasant's row");
+
+  // ---- Layer-2 DEGRADED send (no coordination worktree) ----
+  const direct = await POST("/api/messages/send", { repo: ghost.key, to: "zz1", topic: "e2e-direct", message: "direct-mode ping" });
+  assert(direct.status === 200 && direct.json && direct.json.ok === true && direct.json.mode === "direct"
+    && direct.json.degraded === true && typeof direct.json.warning === "string" && /DEGRADED/.test(direct.json.warning),
+    "a run with NO coordination worktree falls back to the direct write with a LOUD degraded signal", direct.json);
+  const ghostThread = path.join(GHOST, ".safe", "threads", `${direct.json.tid}.md`);
+  assert(fs.existsSync(ghostThread), "the degraded-mode thread file is durable on disk");
+  const ghostInbox = path.join(TMP_ROOT, "safe", "ghostfix", `inbox-zz1.md`);
+  assert(fs.existsSync(ghostInbox) && /\(hash: [0-9a-f]{8}\)/.test(fs.readFileSync(ghostInbox, "utf8")),
+    "the degraded-mode send still delivers the fast-lane inbox line");
+
+  // ---- done ----
+  console.log(`\npanel-selftest: ALL ${passCount} assertions passed (port ${port}) — killing the self-hosted server`);
+  cleanup(0);
+}
+
+// Global watchdog: a hung fixture (or a never-arriving SSE event beyond its own timeout) must not
+// wedge the caller — the whole selftest is bounded.
+const watchdog = setTimeout(() => fail("selftest watchdog: exceeded 150s"), 150000);
+watchdog.unref();
+
+main().catch((e) => fail("unhandled selftest error", (e && e.stack) || String(e)));
