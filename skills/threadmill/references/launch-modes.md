@@ -40,6 +40,28 @@ Whichever mode: the Threadmill never becomes a peasant, and **no peasant ever la
 A launched agent comes up through Phases 0–2.5 (worktree, branch, DB scope, env), then runs the Phase-0
 boot ritual (`ledger-protocol.md`).
 
+### The peasant MUST commit — never tell it not to (anti-pattern)
+
+**A peasant's brief MUST tell it to commit its work on its own branch before it returns.** This is
+not optional and it is not "the orchestrator will collect it later from the working tree." The
+orchestrator collects a peasant's work by **merging (or rebasing) its committed branch** — and
+`git merge` sees *commits*, not a dirty working tree. Uncommitted changes sitting in a peasant's
+worktree are invisible to the merge: the merge reports "already up to date," the build is green
+*because nothing changed*, and the orchestrator can ship an **empty** result to prod without
+noticing.
+
+So the failure mode is silent and dangerous. Do **not** write "don't commit, I'll collect it" into
+a peasant brief. The correct instruction is always: *"commit your work atomically on your branch
+`<branch>` with a clear message; do NOT push; the orchestrator merges your branch."* The commit is
+the peasant's durable save-point (SKILL.md "Atomic commits as save points") **and** the only channel
+through which its work reaches the orchestrator. If you ever catch yourself typing "nie commituj" /
+"do not commit" into a dispatch, stop — that guarantees the merge collects nothing.
+
+Recovery if it already happened: the work is not lost — it is uncommitted salvage in each peasant's
+worktree (`git status` in `<worktrees_root>/<milestone>`). Commit it *in that worktree* on its
+branch, then merge. Verify collection by grepping the merged source for a string only that peasant
+introduced (not just "build is green" — an empty merge is also green).
+
 ---
 
 ## The wave runbook (Threadmill)
