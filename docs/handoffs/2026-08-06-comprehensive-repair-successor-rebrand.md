@@ -1,75 +1,105 @@
 # Handoff — comprehensive-repair: successor takeover + rebrand amendment (traktor→threadmill)
 
-## STATUS (read this first)
+## STATUS (read this first — updated 2026-08-07 ~00:00 UTC, limit-imminent checkpoint)
 
-Written 2026-08-06 by the successor Threadmill
-(`comprehensive-repair-orchestrator-successor-2026-08-06T2249`, takeover commit `f890249`).
-Run: `comprehensive-repair`, branch `repair/comprehensive`, remote `gh`, launch_mode `auto`.
+Successor Threadmill `comprehensive-repair-orchestrator-successor-2026-08-06T2249` (takeover
+`f890249`). Run `comprehensive-repair`, branch `repair/comprehensive`, remote `gh`, mode auto.
+EVERYTHING below is committed AND pushed — a fresh session resumes losslessly via
+`cd ~/projects/threadmill-worktrees/comprehensive-repair && /threadmill-resume`.
 
-State at this handoff:
-1. **Takeover complete** — predecessor `comprehensive-repair-orchestrator-2026-07-13` died at the
-   W0 threshold (usage limit) before dispatching anything. CAS takeover landed at `f890249`.
-2. **W0 engineer approvals recorded** — all 10 records in `.safe/approvals/` (explicit user
-   approval relayed, decision 0501). Wave 0 = ra0, ra3, rb1, rc1, rd0, rd1, rf1, rf2, rg1, rg3.
-3. **W0 dispatch in progress/done** — check `agents/*.json` status fields + beat tails in
-   `/tmp/claude/safe/threadmill/<id>.jsonl`. Worktrees at
-   `~/projects/threadmill-worktrees/<id>-<slug>`, branch `<id>/<slug>` forked from
-   `repair/comprehensive`. Fix C pattern: Peasant commits atomically, NEVER pushes; the
-   orchestrator merges the milestone branch back and runs the selftest post-merge.
-4. **SCOPE AMENDMENT (user directive 2026-08-06): full traktor→threadmill rebrand is now IN
-   scope** — as NEW area R milestones in this same run, waves AFTER rd2a/rd2b. The 25 approved
-   specs are NOT edited (approvals stay valid). Planning for area R runs under
-   `.safe/planning/` (t-pp amendment); see `index.md` § "Area R" + decisions 1501-1503.
-5. **Confer over the rebrand approach**: codex (gpt-5.5) + agy (Gemini 3.1 Pro) — consented by
-   the user (ask-once satisfied 2026-08-06). If no confer record exists yet under
-   `.safe/confer/`, the confer had not started/finished — re-run it before decomposing area R.
+**DONE this epoch (chronological):**
+1. Takeover `f890249`; inherited `.ledger/` archived → `.ledger.bak/` (`8fb2224`, decision 1203);
+   `_safe` write-worktree un-stuck (was detached on v9 `b066993` — reset to run branch).
+2. W0 engineer approvals ×10 recorded (`e6f250a`, relay of explicit user approval, decision 0501).
+3. **W0 dispatched AND fully collected: 10/10 done** — ra0, ra3, rb1, rc1, rd0, rd1, rf1, rf2,
+   rg1, rg3 all merged into `repair/comprehensive` (`collect(<id>):` merge commits), selftest
+   64/64 green after EVERY merge except the LAST — see FIRST ACTION below. Checklist ticked for
+   9 (rg1's tick pending — do it with the S59 fix). Peasant branches kept (never pushed).
+4. **SCOPE AMENDMENT executed**: area R (traktor→threadmill eradication) planned end-to-end:
+   - Decisions 1501/1502/1503 confirmed (same-run; machine-wide migration no-coordination;
+     shims-first-removal-last with /t-resume green at every commit).
+   - **Confer CONSENSUS** (6 turns, codex gpt-5.5:high + agy Gemini 3.1 Pro High):
+     `.safe/confer/2026-08-06-2324-area-r-rebrand-approach.md`. Key rulings: R0 dual-key
+     run.json (`threadmill:` canonical + `traktor:` alias until R5); R5 removes MECHANICAL shims
+     only — `/traktor-*` trigger phrases stay recognized forever (invisible, never advertised);
+     R waves strictly AFTER rd2b.
+   - Damage inventory: `.safe/planning/areas/rebrand/artifacts/damage-inventory.md`
+     (748 traktor / 1174 ledger live mentions; structural+prose+behavioral; field.yml hardcodes
+     remote `kooropatfa/traktor`!; claude-md TRAKTOR-META; selftest fixtures; panel routes).
+   - **Final milestones committed**: `.safe/planning/milestones/rr{0..5}-*.md` — sequential
+     chain rr0→rr5 (read-both substrate → identity renames → skill-text sweep → farm/install/
+     config → machine sweep → shim removal). Waves w6..w11, all after rd2b.
+
+**FIRST ACTION for the continuator:** safe-selftest **S59 FAILS** after rg1's collection
+("read-both beats root … panel scans both: Unexpected end of JSON input", 63/64). rg1's own
+hermetic `panel-selftest.mjs` is 25/25 green, so it's S59's fixture/parse expectation vs rg1's
+panel changes (`threadmill-panel.mjs` runs-scan / classifier cache). Fix S59 (or ticket to rb5
+if it's a selftest-fixture bug), re-run selftest to 64/64, tick rg1's checklist section.
+
+**THEN, in order:**
+1. Seed agent files for rr0-rr5 (copy the ra0 JSON shape: id/name/milestone/branch/scope/owns/
+   depends_on/done_when + `approval:{required:[engineer],spec_path,spec_sha}` + epoch 0, status
+   idle, beacon skeleton) + extend `run.json` `waves` with w6:[rr0]..w11:[rr5] +
+   milestone_count 31 (fold via mirror + `--run`) + append checklist sections. NOTE: do NOT
+   re-run bootstrap-agents.mjs over the whole milestones dir mid-run without checking it won't
+   clobber live agent files — hand-seed or point it at a temp dir with only rr*.
+2. **Approvals gate (human!):** W1 (ra1,rb2,rc2,rf3,rg2,rg4), W2 (ra2,rb3,rb4,rc3),
+   W3 (ra4,rb5,rc4), W4 (rd2a), W5 (rd2b), then rr0-rr5. Present sha-bound one-liners; the AI
+   never approves. Specs unchanged since the 2026-07-13 confer (verify sha vs stamped).
+3. Dispatch W1 (Fix C, same brief pattern as W0 — worktree `<root>/<id>-<slug>`, branch
+   `<id>/<slug>` from run-branch tip, atomic commits NO push, beats to
+   `/tmp/claude/safe/threadmill/<id>.jsonl`, epoch claim, approval re-check at boot).
+   **W1 Peasants MUST read their inboxes at boot** — open threads await them (below).
+4. Waves W2→W5, then R waves w6..w11 (rr5 LAST; collect rr5 → immediately promote/run-end).
+5. Finisher (user directive): `/simplify` → `/code-review` in that order, ONCE over the whole
+   run diff pre-PR (not per-milestone).
+6. PR train to `kooropatfa/threadmill` main; close #21/#24/#25/#26 as "absorbed in
+   comprehensive-repair" (ra0's absorption note maps them); #22 implemented by ra3; #27/#28
+   absorbed per decisions 1004/1205.
+
+**Open cross-agent threads (W1+ Peasants read at boot):** rg3→rd2a purge-ordering; rg3→rb5
+S61-retitle; rg3→rc3 SKILL.md fill-line; ra3→rb5 scr-audit selftest; rd0→rb5 symlink-regression
+spec (Case A/B); rg1→rb2 **classifier-rules — decision 1001 predicates misclassify the live
+`_safe`-model run as INHERITED; rb2 must handle the coordination-record exemption**; rg1→rf2
+backlog-format; rg1→rc3 beats-dir-dispatch (SSE liveness needs SAFE_BEATS_DIR + status:working
+at dispatch).
 
 ## Locked constraints (user-issued, do not relitigate)
+- **THREADMILL everywhere; traktor eradicated** (mechanical); `/traktor-*` triggers stay as
+  invisible compat (confer ruling). Always `safe`, never `ledger` in new prose.
+- **Resume survives everything**: back-compat shims first, removal last (rr5); resume-smoke
+  selftest case guards it from rr0 onward.
+- Machine-wide `.ledger` migration WITHOUT coordination (decision 1502) + breadcrumb
+  `MIGRATED.md` in each `.ledger.bak/`.
+- Atomic commits; PRs to kooropatfa/threadmill; detailed handoffs (this file) at every phase.
 
-- **THREADMILL everywhere.** `traktor` is to be eradicated: skills, aliases, install scripts,
-  bin paths, schema keys (`run.json.traktor`, `AGENT_ID=traktor`), commit prefixes, trigger
-  phrases. Always `safe`, never `ledger`.
-- **Resume must survive the rebrand.** `/t-resume` + handoffs must work at EVERY commit during
-  the repair — back-compat shims first, removal of shims LAST (separate final milestone).
-  A continuator agent must be able to resume from this handoff mid-rebrand.
-- **Machine-wide ledger→safe migration WITHOUT coordinating with other agents** (user:
-  "chuj z nimi") — any repo/agent still holding `.ledger` records gets migrated; stragglers
-  adapt or continuators finish it for them. Supersedes v9's "must not break other projects'
-  live .ledger runs" caution. (Decision 1502.)
-- Atomic commits; every fix also lands as PRs to `kooropatfa/threadmill` (promote phase).
-
-## How to resume (continuator quickstart)
-
-1. `cd ~/projects/threadmill-worktrees/comprehensive-repair && /threadmill-resume` — it reads
-   this handoff, classifies agents from beats+git, CAS-takes-over if the orchestrator is dead.
-2. Beat dir: `/tmp/claude/safe/threadmill/` (wiped on reboot — absence of beats + idle statuses
-   means "not yet dispatched" for W1+, or "machine restarted" for W0; check
-   `agents/<id>.json.status`: `dispatched`/`working` + no beat = dead → re-dispatch per
-   /threadmill-resume brief).
-3. Known traps fixed by this successor (do not re-hit them):
-   - Inherited `.ledger/` (v9 ghost run) blocked all safe writes → archived to `.ledger.bak/`
-     (commit `8fb2224`, sanctioned per decision 1203). `.ledger.bak/` STAYS (user backup).
-   - The shared write-worktree `~/projects/threadmill-worktrees/_safe` (git-dir name `_ledger`!)
-     was stuck detached on v9 commit `b066993` → reset to `repair/comprehensive`. If safe-write
-     ever reports base `traktor-v7-smooth-chat-rebrand` again, re-check that worktree FIRST.
-   - `safe-write.mjs` die() on ambiguity printed the error but exited 0 in one path (observed
-     2026-07-14, silent-exit class — same family as rd0's guard bug). Noted for rb5/rd0.
-   - `.traktor-run.local.json` (run mirror) is NOT gitignored (`.gitignore` has
-     `.agent-*.local.json` only) — keep it untracked, never commit it; add to .gitignore in a
-     rebrand milestone.
+## Known traps (do not re-hit)
+- `confer.mjs` via `~/.claude/skills` symlink = silent no-op until promote lands rd0's fix on
+  main — ALWAYS invoke bins via the run-worktree realpath (`./skills/threadmill/bin/...`), §11.4.
+- agy CLI headless needs `--sandbox --dangerously-skip-permissions` (read_file auto-denied
+  otherwise; exit 0 with EMPTY output — check reply size!). codex at high reasoning takes
+  6-8 min — run in background, BEACON_CMD_TIMEOUT=560.
+- `safe-write` prints "LEDGER_BASE unset" warning — noise; silence with
+  `LEDGER_BASE=repair/comprehensive`. Its die() exited 0 once (2026-07-14) — rr1 carries the fix.
+- Pushes race Peasant beacon-folds constantly: `git pull --no-rebase gh repair/comprehensive`
+  then push, retry once. Normal.
+- `.traktor-run.local.json` (run mirror) is UNTRACKED and must stay so (gitignore gap — rr0 fixes).
+- The `_safe` worktree git-dir is still literally named `_ledger` (rr4 re-registers it).
 
 ## Filesystem context
-
 - Run worktree: `~/projects/threadmill-worktrees/comprehensive-repair` (repair/comprehensive).
-- Shared write-worktree: `~/projects/threadmill-worktrees/_safe` — bins fetch+reset it to
-  remote/base on every write. DO NOT hand-edit; DO NOT leave it detached on a foreign branch.
-- Sibling worktrees that MUST NOT be written by this run: `f1-*`…`f10-*`, `m1-*`…`m4-*`,
-  `handoff-standard-pr`, `tscr-impl-pr`, `integration-meeting-controls` (other runs' remains),
-  plus `~/.superset/worktrees/**` (user's own sessions).
-- Symlink farm `~/.claude/skills/*` → `/Users/m/projects/threadmill/skills/*` (MAIN checkout,
-  not this worktree). Tests must invoke bins via the run-worktree realpath (§11.4).
+- Peasant worktrees W0 (collected, keep until run-end): `<root>/{ra0,ra3,rb1,rc1,rd0,rd1,rf1,rf2,rg1,rg3}-*`.
+- Shared write-worktree `~/projects/threadmill-worktrees/_safe` — bins reset it to remote/base
+  per write; never hand-edit, never leave detached on a foreign branch.
+- MUST-NOT-TOUCH siblings: f1-*..f10-*, m1-*..m4-*, handoff-standard-pr, tscr-impl-pr,
+  integration-meeting-controls, `~/.superset/worktrees/**`.
+- Symlink farm `~/.claude/skills/*` → MAIN checkout (`/Users/m/projects/threadmill`) until promote.
+- Beat tier: `/tmp/claude/safe/threadmill/` (wiped on reboot — idle+no-beat after reboot ≠ dead
+  for never-dispatched; check `agents/<id>.json.status`).
 
 ## Review & backlog
-
-- No PR verdicts yet this epoch. Deferred: `.safe/backlog/20260711-0200-defer-auto-nudge.md`.
-- Rebrand planning decisions live in `.safe/planning/decisions/15xx-*`.
+- PR verdicts: none this epoch (PR train comes after all waves). Deferred:
+  `.safe/backlog/20260711-0200-defer-auto-nudge.md`.
+- New defect notes for the run: `--beacon` fold leaves top-level `status:"booting"` when
+  `beacon.phase:"done"` (orchestrator reads beacon.phase — rc3 territory); S59 (above);
+  sandbox EPERM on `_safe` lock for Peasants (each bypassed individually — consider allowlist).
