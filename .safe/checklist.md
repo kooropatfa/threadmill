@@ -5,52 +5,52 @@ One section per milestone; the executing Peasant ticks its own section (edits vi
 ## Wave 0
 
 ### ra0 — absorb-pr25-pr26-completeness
-- [ ] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [ ] milestone work complete on branch ra0/absorb-pr25-pr26-completeness (atomic commits, NO push per brief)
-- [ ] done_when verified in the milestone worktree
-- [ ] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
+- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
+- [x] milestone work complete on branch ra0/absorb-pr25-pr26-completeness (atomic commits, NO push per brief)
+- [x] done_when verified in the milestone worktree
+- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
 
 ### ra3 — scr-audit-bin
-- [ ] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
+- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
 - [x] milestone work complete on branch ra3/scr-audit-bin (atomic commits, NO push per brief)
 - [x] done_when verified in the milestone worktree
-- [ ] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
+- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
 
 ### rb1 — merge-verify-pr21
-- [ ] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [ ] milestone work complete on branch rb1/merge-verify-pr21 (atomic commits, NO push per brief)
-- [ ] done_when verified in the milestone worktree
-- [ ] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
+- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
+- [x] milestone work complete on branch rb1/merge-verify-pr21 (atomic commits, NO push per brief)
+- [x] done_when verified in the milestone worktree
+- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
 
 ### rc1 — merge-pr24-peasant-must-commit
-- [ ] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [ ] milestone work complete on branch rc1/merge-pr24-peasant-must-commit (atomic commits, NO push per brief)
-- [ ] done_when verified in the milestone worktree
-- [ ] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
+- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
+- [x] milestone work complete on branch rc1/merge-pr24-peasant-must-commit (atomic commits, NO push per brief)
+- [x] done_when verified in the milestone worktree
+- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
 
 ### rd0 — confer-realpath-guard
-- [ ] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [ ] milestone work complete on branch rd0/confer-realpath-guard (atomic commits, NO push per brief)
-- [ ] done_when verified in the milestone worktree
-- [ ] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
+- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
+- [x] milestone work complete on branch rd0/confer-realpath-guard (atomic commits, NO push per brief)
+- [x] done_when verified in the milestone worktree
+- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
 
 ### rd1 — safe-name-renames
-- [ ] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [ ] milestone work complete on branch rd1/safe-name-renames (atomic commits, NO push per brief)
-- [ ] done_when verified in the milestone worktree
-- [ ] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
+- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
+- [x] milestone work complete on branch rd1/safe-name-renames (atomic commits, NO push per brief)
+- [x] done_when verified in the milestone worktree
+- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
 
 ### rf1 — safe-push-design
-- [ ] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [ ] milestone work complete on branch rf1/safe-push-design (atomic commits, NO push per brief)
-- [ ] done_when verified in the milestone worktree
-- [ ] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
+- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
+- [x] milestone work complete on branch rf1/safe-push-design (atomic commits, NO push per brief)
+- [x] done_when verified in the milestone worktree
+- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
 
 ### rf2 — backlog-contract
-- [ ] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [ ] milestone work complete on branch rf2/backlog-contract (atomic commits, NO push per brief)
-- [ ] done_when verified in the milestone worktree
-- [ ] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
+- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
+- [x] milestone work complete on branch rf2/backlog-contract (atomic commits, NO push per brief)
+- [x] done_when verified in the milestone worktree
+- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
 
 ### rg1 — panel-server-chat-e2e
 - [ ] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
@@ -59,10 +59,10 @@ One section per milestone; the executing Peasant ticks its own section (edits vi
 - [ ] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
 
 ### rg3 — fill-reporting-contract-docs
-- [ ] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [ ] milestone work complete on branch rg3/fill-reporting-contract-docs (atomic commits, NO push per brief)
-- [ ] done_when verified in the milestone worktree
-- [ ] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
+- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
+- [x] milestone work complete on branch rg3/fill-reporting-contract-docs (atomic commits, NO push per brief)
+- [x] done_when verified in the milestone worktree
+- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
 
 ## Wave 1
 
