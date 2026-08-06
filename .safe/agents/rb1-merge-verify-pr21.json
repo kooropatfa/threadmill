@@ -4,10 +4,10 @@
   "milestone": "merge-verify-pr21",
   "worktree": "/Users/m/projects/threadmill-worktrees/rb1-merge-verify-pr21",
   "branch": "rb1/merge-verify-pr21",
-  "scope": "Merge branch `pr/21` (`fix/bootstrap-agents-safe-worktree`, head 739ed0a \u2014 SAFE_WORKTREE/LEDGER_WORKTREE/HUB_WORKTREE override in bootstrap-agents.mjs, S1 env adjustment + new S1b, docs/bugs writeup + audit JSON + artifact) into `repair/comprehensive`; `git merge-tree` confirms a clean merge. Then verify every \u00a74.1 claim locally. Post-merge the selftest counts 64 checks \u2014 the spec's \"62/62\" was the PR-base count; the binding claims are zero FAIL, S1b PASS, the SAFE_WORKTREE rescue, and guard-still-bites, all drilled in done_when.",
+  "scope": "Merge branch `pr/21` (`fix/bootstrap-agents-safe-worktree`, head 739ed0a — SAFE_WORKTREE/LEDGER_WORKTREE/HUB_WORKTREE override in bootstrap-agents.mjs, S1 env adjustment + new S1b, docs/bugs writeup + audit JSON + artifact) into `repair/comprehensive`; `git merge-tree` confirms a clean merge. Then verify every §4.1 claim locally. Post-merge the selftest counts 64 checks — the spec's \"62/62\" was the PR-base count; the binding claims are zero FAIL, S1b PASS, the SAFE_WORKTREE rescue, and guard-still-bites, all drilled in done_when.",
   "owns": [],
   "depends_on": [],
-  "done_when": "The pr/21 merge commit (head 739ed0a) is reachable from the milestone branch handed to collection (the orchestrator's collection merge carries it onto repair/comprehensive \u2014 a Peasant cannot advance the run branch from its worktree) and, in the milestone worktree, `node skills/threadmill/bin/safe-selftest.mjs` exits 0 with 0 FAIL including a PASS line for S1b; a manual drill running bootstrap-agents.mjs from a half-migrated cwd (both .safe and .ledger present) with SAFE_WORKTREE pointing at a clean .safe-only root exits 0 and writes agents/ under that overridden root; and the same drill with SAFE_WORKTREE/LEDGER_WORKTREE/HUB_WORKTREE all unset exits non-zero on the half-migrated guard message.",
+  "done_when": "The pr/21 merge commit (head 739ed0a) is reachable from the milestone branch handed to collection (the orchestrator's collection merge carries it onto repair/comprehensive — a Peasant cannot advance the run branch from its worktree) and, in the milestone worktree, `node skills/threadmill/bin/safe-selftest.mjs` exits 0 with 0 FAIL including a PASS line for S1b; a manual drill running bootstrap-agents.mjs from a half-migrated cwd (both .safe and .ledger present) with SAFE_WORKTREE pointing at a clean .safe-only root exits 0 and writes agents/ under that overridden root; and the same drill with SAFE_WORKTREE/LEDGER_WORKTREE/HUB_WORKTREE all unset exits non-zero on the half-migrated guard message.",
   "approval": {
     "required": [
       "engineer"
@@ -15,9 +15,9 @@
     "spec_path": ".safe/planning/milestones/rb1-merge-verify-pr21.md",
     "spec_sha": "f39f612d7a97c4056f775ae033e5456f67c6f940cb26c3a45621445735d2cbec"
   },
-  "epoch": 0,
+  "epoch": 1,
   "resume": null,
-  "status": "dispatched",
+  "status": "booting",
   "current_task": "W0 dispatch 2026-08-06T23:19:47Z by successor orchestrator (Fix C pattern; SAFE_BEATS_DIR=/tmp/claude/safe/threadmill)",
   "blocked_on": null,
   "blocked_since": null,
