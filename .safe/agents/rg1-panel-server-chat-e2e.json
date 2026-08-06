@@ -4,14 +4,14 @@
   "milestone": "panel-server-chat-e2e",
   "worktree": "/Users/m/projects/threadmill-worktrees/rg1-panel-server-chat-e2e",
   "branch": "rg1/panel-server-chat-e2e",
-  "scope": "Own every server-side repair the \u00a78/\u00a72-panel delta needs, in the one file that holds the route",
+  "scope": "Own every server-side repair the §8/§2-panel delta needs, in the one file that holds the route",
   "owns": [
     "skills/threadmill/bin/threadmill-panel.mjs",
     "skills/threadmill/bin/panel/chat.js",
     "skills/threadmill/bin/panel-selftest.mjs"
   ],
   "depends_on": [],
-  "done_when": "`node skills/threadmill/bin/panel-selftest.mjs` SELF-HOSTS the worktree's threadmill-panel.mjs on an ephemeral `--port` (NEVER 4317 \u2014 the machine singleton there serves MAIN-checkout code and exits 0 on EADDRINUSE, silently testing stale code) and exits 0 against a fixture run, proving end-to-end: POST /api/messages/send under the `_safe` worktree model produces a committed safe-branch thread AND an inbox-<id>.md fast-lane line; a simulated agent `--reply` arrives as a `thread-update` SSE event; GET /api/backlog lists a fixture ticket sorted by filename timestamp prefix; /api/runs rows carry `inherited: true` for a fixture record whose run.json base_branch mismatches its worktree's branch; and the safe-named route alias exists (`GET /api/safe/run` serving what `/api/ledger/run` serves today \u2014 the legacy route stays as a compat alias on rd2a's allowlist; rg2 consumes the safe-named one).",
+  "done_when": "`node skills/threadmill/bin/panel-selftest.mjs` SELF-HOSTS the worktree's threadmill-panel.mjs on an ephemeral `--port` (NEVER 4317 — the machine singleton there serves MAIN-checkout code and exits 0 on EADDRINUSE, silently testing stale code) and exits 0 against a fixture run, proving end-to-end: POST /api/messages/send under the `_safe` worktree model produces a committed safe-branch thread AND an inbox-<id>.md fast-lane line; a simulated agent `--reply` arrives as a `thread-update` SSE event; GET /api/backlog lists a fixture ticket sorted by filename timestamp prefix; /api/runs rows carry `inherited: true` for a fixture record whose run.json base_branch mismatches its worktree's branch; and the safe-named route alias exists (`GET /api/safe/run` serving what `/api/ledger/run` serves today — the legacy route stays as a compat alias on rd2a's allowlist; rg2 consumes the safe-named one).",
   "approval": {
     "required": [
       "engineer"
@@ -19,9 +19,9 @@
     "spec_path": ".safe/planning/milestones/rg1-panel-server-chat-e2e.md",
     "spec_sha": "0c956d2181b12bbef682917cd1f5fe594713407c6b9ac2fe5c427c2996431125"
   },
-  "epoch": 0,
+  "epoch": 1,
   "resume": null,
-  "status": "dispatched",
+  "status": "booting",
   "current_task": "W0 dispatch 2026-08-06T23:19:47Z by successor orchestrator (Fix C pattern; SAFE_BEATS_DIR=/tmp/claude/safe/threadmill)",
   "blocked_on": null,
   "blocked_since": null,
