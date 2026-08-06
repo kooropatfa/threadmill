@@ -1,0 +1,48 @@
+{
+  "id": "rr1",
+  "name": "rr1-identity-renames",
+  "milestone": "identity-renames",
+  "worktree": null,
+  "branch": "rr1/identity-renames",
+  "scope": "Bin identity renames behind the rr0 substrate: commit prefixes `ledger(<id>):` \u2192 `safe(<id>):`; orchestrator beat identity `traktor.jsonl` \u2192 `threadmill.jsonl` (write-new read-both); `--check-traktor` \u2192 `--check-threadmill` (alias kept); `traktor-panel.mjs` reduced to a deprecation shim; fix the silent-exit die() class (every fatal path exits non-zero \u2014 repro from the 2026-07-14 takeover attempt) with a selftest regression. Also document (in the bin header) the `_safe` worktree git-dir `_ledger` re-registration ritual that rr4 executes machine-side.",
+  "owns": [
+    "skills/threadmill/bin/safe-write.mjs",
+    "skills/threadmill/bin/safe-beat.mjs",
+    "skills/threadmill/bin/safe-table.mjs",
+    "skills/threadmill/bin/traktor-panel.mjs",
+    "skills/threadmill/bin/safe-selftest.mjs"
+  ],
+  "depends_on": [
+    "rr0"
+  ],
+  "done_when": "`git grep -n 'ledger(' skills/threadmill/bin` shows zero commit-prefix writes (all safe-write commit messages use `safe(<id>):`), the orchestrator beat file is written as `threadmill.jsonl` with `traktor.jsonl` still read (read-both, selftest case), `safe-beat.mjs` accepts `--check-threadmill` with `--check-traktor` as silent alias, `traktor-panel.mjs` is a one-line deprecation shim delegating to threadmill-panel.mjs, every die() path in safe-write exits non-zero (regression case for the 2026-07-14 exit-0 sighting), and the full selftest (incl. rr0 cases) stays green.",
+  "approval": {
+    "required": [
+      "engineer"
+    ],
+    "spec_path": ".safe/planning/milestones/rr1-identity-renames.md",
+    "spec_sha": "7b18cb6bda322612d7e7ddd84732b5c8b5868526fd2e05ed18e43d17e9670b3c"
+  },
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": null,
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}

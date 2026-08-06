@@ -1,0 +1,47 @@
+{
+  "id": "rr0",
+  "name": "rr0-read-both-substrate",
+  "milestone": "read-both-substrate",
+  "worktree": null,
+  "branch": "rr0/read-both-substrate",
+  "scope": "Dual-key read-both substrate in the safe bins: run.json written with `threadmill:` canonical AND `traktor:` alias copy (same values, one writer, one commit); readers prefer `threadmill:`, accept `traktor:`. `AGENT_ID` accepts both spellings everywhere `traktor` is required today. Run mirror: read both filenames, write `.threadmill-run.local.json`; gitignore both. Env: `SAFE_THREADMILL_DEAD_MIN` canonical (existing read-both chain kept). Add the resume-smoke selftest case (decision 1503 enforcement: kill \u2192 classify \u2192 CAS takeover on both fixture shapes) and the `.ledger.bak` read-isolation case. This is the FIRST area-R milestone; every later rr* keeps these cases green.",
+  "owns": [
+    "skills/threadmill/bin/safe-write.mjs",
+    "skills/threadmill/bin/safe-table.mjs",
+    "skills/threadmill/bin/safe-selftest.mjs",
+    ".gitignore"
+  ],
+  "depends_on": [
+    "rd2b"
+  ],
+  "done_when": "safe-selftest passes with NEW cases proving (a) a resume-smoke drill \u2014 takeover via --run --takeover succeeds against BOTH a legacy `traktor:`-only run.json fixture AND a dual-key one, with the fold writing `threadmill:` canonical plus `traktor:` alias copy in the same commit, (b) AGENT_ID=threadmill and AGENT_ID=traktor are both accepted by --run/--claim, (c) both mirror filenames (`.threadmill-run.local.json` preferred, `.traktor-run.local.json` legacy) are read and only the new one written, (d) no resolver or fallback path ever reads `.ledger.bak/` (poisoned-fixture case), and `.gitignore` covers both mirror names.",
+  "approval": {
+    "required": [
+      "engineer"
+    ],
+    "spec_path": ".safe/planning/milestones/rr0-read-both-substrate.md",
+    "spec_sha": "f0056f0150cb15a284631d41a29365e875559995d13f0a59a1021e97ef1b9150"
+  },
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": null,
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}

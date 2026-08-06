@@ -163,3 +163,51 @@ One section per milestone; the executing Peasant ticks its own section (edits vi
 - [ ] milestone work complete on branch rd2b/machine-ledger-sweep (atomic commits, NO push per brief)
 - [ ] done_when verified in the milestone worktree
 - [ ] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
+
+## Wave 6
+
+### rr0 — read-both-substrate
+- [ ] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
+- [ ] milestone work complete on branch rr0/read-both-substrate (atomic commits, NO push per brief)
+- [ ] done_when verified in the milestone worktree
+- [ ] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
+
+## Wave 7
+
+### rr1 — identity-renames
+- [ ] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
+- [ ] milestone work complete on branch rr1/identity-renames (atomic commits, NO push per brief)
+- [ ] done_when verified in the milestone worktree
+- [ ] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
+
+## Wave 8
+
+### rr2 — skill-text-sweep
+- [ ] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
+- [ ] milestone work complete on branch rr2/skill-text-sweep (atomic commits, NO push per brief)
+- [ ] done_when verified in the milestone worktree
+- [ ] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
+
+## Wave 9
+
+### rr3 — farm-install-config
+- [ ] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
+- [ ] milestone work complete on branch rr3/farm-install-config (atomic commits, NO push per brief)
+- [ ] done_when verified in the milestone worktree
+- [ ] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
+
+## Wave 10
+
+### rr4 — machine-sweep
+- [ ] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
+- [ ] milestone work complete on branch rr4/machine-sweep (atomic commits, NO push per brief)
+- [ ] done_when verified in the milestone worktree
+- [ ] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
+
+## Wave 11
+
+### rr5 — shim-removal
+- [ ] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
+- [ ] milestone work complete on branch rr5/shim-removal (atomic commits, NO push per brief)
+- [ ] done_when verified in the milestone worktree
+- [ ] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge

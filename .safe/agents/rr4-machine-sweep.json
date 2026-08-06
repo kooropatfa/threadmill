@@ -1,0 +1,44 @@
+{
+  "id": "rr4",
+  "name": "rr4-machine-sweep",
+  "milestone": "machine-sweep",
+  "worktree": null,
+  "branch": "rr4/machine-sweep",
+  "scope": "Machine-wide execution wave (off-repo actions, report is the repo artifact): migrate every live `.ledger/` on this machine to `.safe` per decision 1502 \u2014 no liveness coordination with foreign agents; stragglers adapt or continuators finish \u2014 leaving a one-paragraph `MIGRATED.md` breadcrumb inside each created `.ledger.bak/` so a returning agent isn't gaslit. Relink the `~/.claude/skills` farm per rr3's contract (threadmill canonical, traktor symlinks kept until rr5). Re-register this repo's shared write-worktree so its git-dir is `_safe` (worktree remove + add; content disposable \u2014 it resets to remote/base). Extends rd2b's completed sweep with the 1502 posture.",
+  "owns": [
+    "docs/audits/**"
+  ],
+  "depends_on": [
+    "rr3"
+  ],
+  "done_when": "a committed audit report under docs/audits/ enumerates every repo and worktree root scanned on this machine showing zero live unmigrated `.ledger/` (each migrated repo carrying a one-paragraph `.ledger.bak/MIGRATED.md` breadcrumb), `readlink` on every `~/.claude/skills/threadmill*` entry resolves to the canonical checkout with `traktor*` entries as symlinks onto them, and `git worktree list` for this repo shows the shared write-worktree registered under git-dir `_safe` (re-registered from `_ledger`) with a safe-write round-trip succeeding through it.",
+  "approval": {
+    "required": [
+      "engineer"
+    ],
+    "spec_path": ".safe/planning/milestones/rr4-machine-sweep.md",
+    "spec_sha": "1f48bdab125aa6b1f8049e6614d5e8e478b89e59dac7729085e5559f49379875"
+  },
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": null,
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}
