@@ -65,7 +65,7 @@ for (let i = 0; i < a.length; i++) {
   else if (k === "--attention") opt.attention = a[++i];
   else if (k === "--ack") opt.ack = a[++i];
   else if (k === "--check-traktor") opt.checkTraktor = true;
-  else if (k === "--report-fill") { /* no-op alias: the context-fill report now fires on EVERY beat (see below) */ }
+  else if (k === "--report-fill") { /* no-op alias, kept for backward compat: the context-fill report fires on EVERY beat (see below); real values go via panel-metrics.mjs --report --fill (decision 1404) */ }
   else if (k.startsWith("--")) die("unknown arg: " + k);
   else pos.push(k);
 }
@@ -149,6 +149,9 @@ appendBeat(id, {
 // the beat loop (was opt-in behind --report-fill, which peasants never passed → series stayed []).
 // Off-model, no git, no network + non-fatal — the heartbeat must still exit 0 even if this fails or
 // panel-metrics.mjs is missing. (--report-fill is now a no-op alias, kept for backward compat.)
+// Without a real signal this reports an honest "unknown" (context_fill 0, estimated) — agents with
+// a real figure pass it via `panel-metrics.mjs --report --id <id> --fill <0..1>` at fold
+// boundaries / ~75%/~95% crossings (decision 1404; contract: references/peasant-comms.md).
 try {
   spawnSync(process.execPath,
     [path.join(BIN, "panel-metrics.mjs"), "--report", "--id", id],
