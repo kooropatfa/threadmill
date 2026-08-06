@@ -61,9 +61,20 @@ function resolveSafeDir(rootAbs) {
   }
   return null;
 }
-const safeDirName = resolveSafeDir(process.cwd());
-if (!safeDirName) die("run from a repo with .safe/ (or the _safe worktree)");
-const agentsDir = path.join(safeDirName, "agents");
+// Env-overridable root, mirroring safe-write.mjs (SAFE_WORKTREE || LEDGER_WORKTREE || HUB_WORKTREE
+// || cwd). This is the escape hatch the guard needs: on a repo where the current run's .safe/
+// coexists with a committed/leftover .ledger/ in cwd, resolveSafeDir(cwd) would dead-end at the
+// half-migrated die() with no recourse. Pointing the guard at an operator-provided worktree — and
+// deriving the OUTPUT dir from that same absolute root — lets the operator target the intended run
+// instead of a filesystem workaround. Behavior is unchanged when no env is set (falls back to cwd).
+const safeWt =
+  process.env.SAFE_WORKTREE ||
+  process.env.LEDGER_WORKTREE ||
+  process.env.HUB_WORKTREE ||
+  process.cwd();
+const safeDirName = resolveSafeDir(safeWt);
+if (!safeDirName) die("run from a repo with .safe/ (or set SAFE_WORKTREE)");
+const agentsDir = path.join(safeWt, safeDirName, "agents");
 fs.mkdirSync(agentsDir, { recursive: true });
 
 // field.yml is read through the canonical helper field-config.mjs (FIELD_YML env, repo-root
