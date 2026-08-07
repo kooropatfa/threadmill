@@ -28,8 +28,9 @@ it escalates "restart window m3".
 
 ## Auto mode — the Threadmill queues the agents
 
-The Threadmill launches peasants itself as background sessions (`Agent` tool, `run_in_background: true`,
-`isolation: "worktree"`). **Verified limit:** a background session does NOT get its own mobile
+The Threadmill launches peasants itself as background sessions (`Agent` tool, `run_in_background: true`)
+into worktrees **it created itself before dispatch** — never via the harness's own isolation
+parameter (the ban below is mandatory). **Verified limit:** a background session does NOT get its own mobile
 remote-control — it's a task owned by the Threadmill; the user sees only the Threadmill on the phone and
 reaches peasants only through the safe. So a peasant's `PushNotification` surfaces under the Threadmill,
 which re-emits to the user. Upside: the Threadmill can `TaskStop` + re-dispatch a hung peasant. Trade-off:
@@ -37,8 +38,37 @@ lazier, less interactive (no direct phone-to-peasant chat).
 
 Whichever mode: the Threadmill never becomes a peasant, and **no peasant ever launches another peasant**
 (in-session sub-peasants via `superpowers:subagent-driven-development` don't count — not safe members).
-A launched agent comes up through Phases 0–2.5 (worktree, branch, DB scope, env), then runs the Phase-0
-boot ritual (`ledger-protocol.md`).
+A launched agent **verifies its pre-created worktree** (path, branch, base — it never creates one),
+then comes up through the rest of Phases 2–2.5 (DB scope, env) and runs the Phase-0 boot ritual
+(`ledger-protocol.md`).
+
+### NEVER hand a peasant `isolation: "worktree"` — the orchestrator creates the worktree (anti-pattern)
+
+**Do not pass `isolation: "worktree"` to the `Agent` tool when dispatching a peasant.** The harness
+creates that worktree from the **repo's default branch**, not from `run.json.base_branch`, so every
+peasant lands on a branch that does not grow out of the run branch: its commits are unmergeable into
+the run, and a `TaskStop` deletes the harness worktree with the uncommitted work still inside it.
+This is a reported production failure, not a hypothetical — familyhub / two-rooms-calendar,
+2026-07-10: six W0 peasants detached, one peasant's work destroyed at `TaskStop`, no PR collectable.
+Full record: `docs/bugs/2026-07-10-isolation-worktree-detaches-peasants.md`.
+
+**The mandatory pattern.** Before dispatch, the Threadmill fetches, then creates the worktree itself:
+
+```
+git fetch <remote> <base_branch>          # base_branch comes from run.json — fetch FIRST
+git worktree add <worktrees_root>/<slug> -b <id>/<slug> <base_branch>
+```
+
+and passes the **READY path + branch** in the peasant's brief ("your worktree is
+`<worktrees_root>/<slug>`, branch `<id>/<slug>`, off `<base_branch>` — work ONLY there"). A
+dispatched peasant **never creates its own worktree**; at boot it only *verifies* the one it was
+handed — `pwd` equals the handed path, `git branch --show-current` equals `<id>/<slug>`, and
+`git merge-base --is-ancestor <base_branch> HEAD` proves the branch grows out of the run's base.
+Any mismatch ⇒ stop and escalate; never "repair" it by creating a second worktree.
+
+Scope of the ban: **dispatched peasants.** A single-agent run that provisions its own workspace still
+delegates to `superpowers:using-git-worktrees` (SKILL.md Phase 2) — there is no orchestrator to hand
+it a worktree, and it bases itself off the freshly-fetched base branch itself.
 
 ### The peasant MUST commit — never tell it not to (anti-pattern)
 
