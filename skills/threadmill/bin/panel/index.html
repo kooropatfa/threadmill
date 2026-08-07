@@ -1,6 +1,7 @@
 <!-- Traktor Control Panel — shell (v2 "Mission Control" chrome). I own ONLY the chrome + the client
-     runtime (window.panel.*, in /app.js). The four feature tabs (m4 dashboard, m5 config, m6 comments,
-     m7 confer) are separate flat assets (/dashboard.js, /config-ui.js, /comments.js, /confer.js) that
+     runtime (window.panel.*, in /app.js). The feature tabs (m4 dashboard, m-b1 chat, m5 config,
+     m6 comments, m7 confer, rg4 backlog) are separate flat assets (/dashboard.js, /chat.js,
+     /config-ui.js, /comments.js, /confer.js, /backlog.js) that
      attach to the runtime via window.panel.mount(...). This shell renders and switches tabs correctly
      with NONE of them present — a missing module just shows a "module not built yet" placeholder.
      The server (threadmill-panel.mjs) serves flat files under panel/, so all refs are root-relative
