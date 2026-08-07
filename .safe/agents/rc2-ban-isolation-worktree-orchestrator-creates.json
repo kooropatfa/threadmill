@@ -4,7 +4,7 @@
   "milestone": "ban-isolation-worktree-orchestrator-creates",
   "worktree": "/Users/m/projects/threadmill-worktrees/rc2-ban-isolation-worktree-orchestrator-creates",
   "branch": "rc2/ban-isolation-worktree-orchestrator-creates",
-  "scope": "Fix C. The Auto-mode paragraph in launch-modes.md currently *instructs the bug*: \"background sessions (`Agent` tool, `run_in_background: true`, `isolation: \\\"worktree\\\"`)\" (l.31) \u2014 harness worktrees branch from the repo DEFAULT branch, not `run.json.base_branch`, detaching Peasants (Appendix A). Replace with the mandatory pattern: the orchestrator itself runs `git worktree add <worktrees_root>/<slug> -b <id>/<slug> <base_branch>` (fetch-first, base from `run.json.base_branch`) and passes the READY path + branch in the brief; a dispatched Peasant never creates its own worktree \u2014 it verifies path/branch/base. Add the explicit ban callout in SKILL.md Phase 2 (distinguishing self-provisioning single-agent runs, where `superpowers:using-git-worktrees` stays correct) AND in launch-modes.md; adjust the \"launched agent comes up through Phases 0\u20132.5\" line (l.40-41) to \"verifies its pre-created worktree\". Write `docs/bugs/2026-07-10-isolation-worktree-detaches-peasants.md` preserving the Appendix A report verbatim + the fix reference.",
+  "scope": "Fix C. The Auto-mode paragraph in launch-modes.md currently *instructs the bug*: \"background sessions (`Agent` tool, `run_in_background: true`, `isolation: \\\"worktree\\\"`)\" (l.31) — harness worktrees branch from the repo DEFAULT branch, not `run.json.base_branch`, detaching Peasants (Appendix A). Replace with the mandatory pattern: the orchestrator itself runs `git worktree add <worktrees_root>/<slug> -b <id>/<slug> <base_branch>` (fetch-first, base from `run.json.base_branch`) and passes the READY path + branch in the brief; a dispatched Peasant never creates its own worktree — it verifies path/branch/base. Add the explicit ban callout in SKILL.md Phase 2 (distinguishing self-provisioning single-agent runs, where `superpowers:using-git-worktrees` stays correct) AND in launch-modes.md; adjust the \"launched agent comes up through Phases 0–2.5\" line (l.40-41) to \"verifies its pre-created worktree\". Write `docs/bugs/2026-07-10-isolation-worktree-detaches-peasants.md` preserving the Appendix A report verbatim + the fix reference.",
   "owns": [
     "skills/threadmill/SKILL.md",
     "skills/threadmill/references/launch-modes.md",
@@ -21,12 +21,12 @@
     "spec_path": ".safe/planning/milestones/rc2-ban-isolation-worktree-orchestrator-creates.md",
     "spec_sha": "85950507115d43d8705eb8fd0fec66acd2963b60cd73cbdd8a056389ac0310c0"
   },
-  "epoch": 0,
+  "epoch": 1,
   "resume": {
-    "next_step": "W1 dispatch 2026-08-07T22:03:31Z \u2014 boot ritual, read inbox, then execute milestone rc2",
+    "next_step": "W1 dispatch 2026-08-07T22:03:31Z — boot ritual, read inbox, then execute milestone rc2",
     "updated": "2026-08-07T22:03:31Z"
   },
-  "status": "dispatched",
+  "status": "booting",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
