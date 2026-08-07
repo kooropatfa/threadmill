@@ -845,9 +845,12 @@ flag.)
 
 ### What not to do
 
-- **Do not hand-roll the predicate.** `safe-ownership.mjs` is the single normative implementation
+- **Do not hand-roll the verdict.** `safe-ownership.mjs` is the single normative implementation
   (decision 1001); bootstrap, the panel, `safe-write.mjs`'s write guard and the resume runbook all
-  act on *its* verdict. A second copy in a shell script is exactly the drift 1001 exists to prevent.
+  act on *its* verdict. A shell reimplementation of the *classification* is exactly the drift 1001
+  exists to prevent — which is why step 1 spawns the bin instead of comparing branches itself. Step
+  2's `sed` transcribes only the *naming* rule, and the one-liner above cross-checks it against
+  `sanitizeBaseBranch` when it matters.
 - **Do not archive from `/threadmill-resume`.** Resume classifies and *reports* — it names these
   archive files and prints the classifier's `cd_hint` verbatim, then stops. Report-only, zero writes.
 - **Do not delete the inherited record.** It is another run's bookkeeping and may still be the only
