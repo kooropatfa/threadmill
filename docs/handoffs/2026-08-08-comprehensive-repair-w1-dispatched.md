@@ -7,8 +7,8 @@ predecessor `…successor-2026-08-06T2249`). Run `comprehensive-repair`, branch
 `repair/comprehensive`, remote `gh`, mode auto. Everything below is committed AND pushed
 (`682a8aa`). Resume with: `cd ~/projects/threadmill-worktrees/comprehensive-repair && /threadmill-resume`.
 
-**Next action: collect W1.** rc2 COLLECTED (merge `de8b928`, checklist ticked, 65/65 + 25/25).
-Still in flight: ra1, rb2, rf3, rg2, rg4 (several revived after harness deaths — see below). Then W2 → W3 → W4 (rd2a alone) →
+**Next action: collect W1.** COLLECTED so far: rc2 (`de8b928`), ra1 (`442e3fc`) — both checklist-ticked, 65/65 + 25/25 verified post-merge.
+Still in flight: rb2, rf3, rg2, rg4 (several revived after harness deaths — see below). Then W2 → W3 → W4 (rd2a alone) →
 W5 (rd2b) → rr0..rr5 sequential → finisher → PR train → promote gate.
 
 ## What changed this epoch
@@ -75,6 +75,20 @@ until they exit — a single foreground selftest call is indistinguishable from 
 in the brief. ra1, rb2, rc2 had committed before dying and lost nothing; rg4 and rg2 died with
 uncommitted work and had to be told to commit first on revival. Keep that line in every brief, and
 on revival always order "commit what exists" before "continue".
+
+## Brief drift #3 — the done-protocol beacon command was invented, not real
+
+My W1 briefs told peasants to fold with `safe-write.mjs --beacon --phase done --step "…"`.
+**Those flags do not exist** — the bin dies with "unknown arg" (`--beacon` takes only an optional
+`--epoch`). ra1 hit it, verified it against the bin, and reported it; corrected mid-wave to all
+live peasants. **Real contract:** write `phase`/`step` into the worktree-local
+`.agent-beacon.local.json`, then `AGENT_ID=<id> LEDGER_BASE=repair/comprehensive node
+./skills/threadmill/bin/safe-write.mjs --beacon [--epoch <n>]`. Use the real form in every W2+ brief.
+
+Running tally of brief flaws this wave — all three were caught by peasants, none by me:
+`owns` widened by a brief (rg4), long foreground selftest tripping the watchdog (diagnosed after
+rb2 died twice), invented beacon flags (ra1). The peasants escalating instead of complying is the
+protocol working; the briefs are what needed fixing.
 
 ## Collection protocol (unchanged from W0, proven)
 On each peasant's done: `git merge --no-ff <id>/<slug>` into repair/comprehensive → selftest 65/65
