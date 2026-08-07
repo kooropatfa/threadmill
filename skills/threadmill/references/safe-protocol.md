@@ -858,6 +858,13 @@ flag.)
 - **Do not archive a record living in a coordination worktree** (`_safe` / `_ledger` / `_hub`). The
   classifier calls it OWNED (`coordination-record`) because it is canonical by construction — it was
   placed there by the run, not carried along by a fork. If step 1 says OWNED, the answer is "don't".
+- **Do not run this anywhere but the checkout you actually forked.** The verdict answers a *branch*
+  question, not a *path* one: a different clone sitting on the same branch NAME as the run classifies
+  `owned` / `base-branch` with a null `cd_hint`, correctly, because nothing in the record can see
+  which copy of the repo you are in (measured by ra2 on a wrong-checkout fixture). For this ritual
+  that errs safe — you get told to stop, never to archive the wrong thing — but it is why the resume
+  runbook pairs the branch-ownership guard with a path-level repo anchor. They are complementary,
+  not redundant.
 
 ---
 
