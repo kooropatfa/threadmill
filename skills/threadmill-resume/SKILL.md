@@ -40,6 +40,12 @@ invoked from the detected Threadmill skill root, never assumed to exist in the p
       `<YYYY-MM-DD>` prefix; on a same-day tie take the one whose commit is newest
       (`git log -1 --format=%ct -- <path>`).
    2. **Read its repo ABS** — the `- **Repo (ABS):** <abs>` bullet of `## Filesystem context`.
+      That exact label is the canonical one (`threadmill` skill, `references/handoffs.md` →
+      "Filesystem context — MANDATORY, and it comes FIRST"); match the label, not the prose around
+      it. A handoff that names the repo some other way, or whose value starts with `~` or `../`
+      (the template forbids both — it must be a literal `git rev-parse --show-toplevel`), counts as
+      **anchor unavailable**, not as a mismatch: degrade per the last bullet. Degrading is safe;
+      expanding or guessing a path is how you end up writing into the wrong checkout confidently.
    3. **Compare realpath to realpath**: `realpath <repo-abs>` vs
       `realpath "$(git rev-parse --show-toplevel)"`. Realpath BOTH sides, never one — symlinked
       homes and macOS's `/tmp` → `/private/tmp` make a raw string compare report mismatches that
