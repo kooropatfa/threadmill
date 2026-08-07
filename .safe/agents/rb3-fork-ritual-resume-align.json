@@ -36,11 +36,11 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "working",
-    "step": "§2.2 section shipped + verified (9dddb95, 08b04c9); awaiting ra2 reply on thread 2026-08-07-2317-rb3-asks-ra2-fork-ritual-resume-align",
+    "phase": "done",
+    "step": "§2.2 fork ritual shipped in safe-protocol.md (9dddb95, 08b04c9, f602ae4, 46398ee); documented block extracted verbatim and run under POSIX sh — exact 1001 names incl. double-fork stamp; ra2 thread RESOLVED both ways (2317 + 2320), all four clauses confirmed; safe-selftest 65/65, panel-selftest 41/41",
     "last_tool": "Bash",
-    "last_cmd": "git commit -F - (rb3: split verdict from naming)",
+    "last_cmd": "node ./skills/threadmill/bin/panel-selftest.mjs",
     "last_exit_code": 0,
-    "progress_counter": 2
+    "progress_counter": 5
   }
 }
