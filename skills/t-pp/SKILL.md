@@ -79,6 +79,20 @@ FIRST so you read committed state, not a stale feature branch. Identities: the o
 `AGENT_ID=planner`, each planner `AGENT_ID=plan-<area>` — these are **planning-tier** identities,
 not `agents/` members.
 
+**Keep-awake is NOT skippable — start it before anything else, explicitly.** A planning run is
+exactly as sleep-fragile as an execution run (parallel planner agents, cross-model confers, batch
+reviews the user answers minutes later) — if the machine sleeps, every in-flight planner and the
+confer loop die with it. "Cited via the boot ritual" has proven too weak in practice (real runs
+skipped it), so it is spelled out here: BEFORE the fetch, start the keep-awake in the background
+and don't spawn a second one —
+```sh
+# macOS (Linux: systemd-inhibit / gnome-session-inhibit per the threadmill SKILL's Phase 0 block)
+pgrep -f "caffeinate -dims" >/dev/null && echo "caffeinate already running" \
+  || { caffeinate -dims -t 28800 & echo "caffeinate started (pid $!, 8h cap)"; }
+```
+Kill it politely when planning hands off or aborts (same etiquette as the threadmill SKILL,
+Phase 0).
+
 **Resume check.** If `<SAFE>/planning/index.md` already exists on the default branch, this is a
 **planning resume — do NOT re-plan.** Jump to the resume logic (below): read `index.md` →
 `decisions/*.md` → each area's drafts, then continue where it stopped.
