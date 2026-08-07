@@ -1,5 +1,7 @@
 # Meta-issue — durable capture must be AUTOMATIC and ALWAYS, not on-request
 
+Status: absorbed into SKILL.md contract (2026-08-08, run `comprehensive-repair`, milestone rc4).
+
 Date: 2026-07-04. Raised by: Marek (user directive, emphatic). Severity: **process defect**, higher
 leverage than the bootstrap bug it was discovered alongside. This document is a companion to
 `2026-07-04-bootstrap-agents-safedir.md`; the bug is the example, this is the pattern.
@@ -67,6 +69,38 @@ treated with the same "write it durably, now, automatically" reflex as the coord
   does this without waiting to be told.
 - **End-of-run / save rituals:** when writing the handoff (`/threadmill-save`, safety-fold), sweep
   for user-facing artifacts produced this session that are NOT yet committed, and commit them.
+
+## Absorbed — what landed, and where (2026-08-08)
+
+All three concrete asks above are now contract text in `skills/threadmill/SKILL.md`; this document
+stays as the rationale and the evidence, not as an open ticket.
+
+- **Autonomy contract, item 7 — "Durable-capture reflex — automatic, always, never ask-first."**
+  Carries the rule verbatim in intent, including *"the transcript and `/tmp` are not records"*, and
+  extends it with the lesson below: a path in a report is not a record either.
+- **Autonomy contract, "End-of-run / save sweep."** The handoff-writing sweep for uncommitted
+  user-facing artifacts, with the scr runbook's Step 1.5 audit (`bin/scr-audit.mjs`) named as its
+  machine check — ephemeral-only content with no committed distillate is a WARN that clears only
+  with `--force --reason`.
+- **Self-remediation, branch 1.** A tooling bug now escalates as **a PR against the tool's own repo
+  with the writeup + the fix + a regression test**, not only a `human-escalations/` note.
+- `skills/threadmill/references/handoffs.md` §12.5 cross-references the same reflex from the
+  handoff side (prose-only, no duplication of the rule).
+
+### Evidence from the run that absorbed it
+
+The `comprehensive-repair` run reproduced this defect three ways in a single night — the pattern is
+not hypothetical:
+
+1. **Uncommitted work dies; committed work does not.** Five of six W1 peasants died to API faults or
+   the harness watchdog. Those that had committed lost nothing; two died holding uncommitted work and
+   had to be told "commit what exists" before "continue" on revival.
+2. **A path in a report is not a record.** Peasant rg4 produced a verified patch block and reported
+   its path in its own session scratchpad. That scratchpad was unreachable from the orchestrator's
+   session, so the artifact had to be re-requested as inline text — the work existed, the record did
+   not.
+3. **The 2026-07-05 precedent.** Eight architectural fixes from a cross-model review existed only in
+   a `/tmp` transcript and in live context; a `/clear` would have destroyed all eight.
 
 ## Traceability — where this was discovered
 
