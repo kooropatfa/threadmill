@@ -29,7 +29,8 @@
   "blocked_on": null,
   "blocked_since": null,
   "open_threads": [
-    "2026-08-07-2243-ra1-asks-rc4-handoffs-md-ownership"
+    "2026-08-07-2243-ra1-asks-rc4-handoffs-md-ownership",
+    "2026-08-07-2244-ra1-asks-rb5-handoffs-anchor-order-selftest"
   ],
   "last_heartbeat": null,
   "last_commit_on_branch": null,
