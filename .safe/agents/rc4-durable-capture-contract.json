@@ -4,7 +4,7 @@
   "milestone": "durable-capture-contract",
   "worktree": "/Users/m/projects/threadmill-worktrees/rc4-durable-capture-contract",
   "branch": "rc4/durable-capture-contract",
-  "scope": "Absorb the durable-capture meta-issue into the skill contract (\u00a79.1). Add to SKILL.md's autonomy contract a durable-capture reflex rule: any bug, audit result, Artifact source, memory-derived rationale, or decision an agent produces is written to the durable tier (repo file + handoff entry; a tool-repo PR for tooling bugs) IN THE SAME STEP that produces it \u2014 automatically, never gated behind an ask-first prompt; the transcript and /tmp are not records. Extend self-remediation branch 1: a tooling-bug escalation is a PR with writeup + fix + regression test, not only a `human-escalations/` note. Add the end-of-run/save sweep sentence (uncommitted user-facing artifacts get committed at handoff time). Annotate the source bug doc as absorbed.",
+  "scope": "Absorb the durable-capture meta-issue into the skill contract (§9.1). Add to SKILL.md's autonomy contract a durable-capture reflex rule: any bug, audit result, Artifact source, memory-derived rationale, or decision an agent produces is written to the durable tier (repo file + handoff entry; a tool-repo PR for tooling bugs) IN THE SAME STEP that produces it — automatically, never gated behind an ask-first prompt; the transcript and /tmp are not records. Extend self-remediation branch 1: a tooling-bug escalation is a PR with writeup + fix + regression test, not only a `human-escalations/` note. Add the end-of-run/save sweep sentence (uncommitted user-facing artifacts get committed at handoff time). Annotate the source bug doc as absorbed.",
   "owns": [
     "skills/threadmill/SKILL.md",
     "docs/bugs/2026-07-04-durable-capture-must-be-automatic.md"
@@ -12,7 +12,7 @@
   "depends_on": [
     "rc3"
   ],
-  "done_when": "`rg -n 'transcript and .{0,2}/tmp.{0,2} are not records' skills/threadmill/SKILL.md` hits the durable-capture reflex rule in the autonomy contract (pattern tolerates inline-code backticks \u2014 the old exact pattern rejected idiomatic `/tmp` formatting); the self-remediation section names the tool-repo PR (writeup + fix + regression test) as the escalation for tooling bugs; the bug doc's header carries a 'Status: absorbed into SKILL.md contract' line.",
+  "done_when": "`rg -n 'transcript and .{0,2}/tmp.{0,2} are not records' skills/threadmill/SKILL.md` hits the durable-capture reflex rule in the autonomy contract (pattern tolerates inline-code backticks — the old exact pattern rejected idiomatic `/tmp` formatting); the self-remediation section names the tool-repo PR (writeup + fix + regression test) as the escalation for tooling bugs; the bug doc's header carries a 'Status: absorbed into SKILL.md contract' line.",
   "approval": {
     "required": [
       "engineer"
@@ -20,12 +20,12 @@
     "spec_path": ".safe/planning/milestones/rc4-durable-capture-contract.md",
     "spec_sha": "5b4e1bef0138f275b2015c1d88bea148084313bb269752226755904053a0bc99"
   },
-  "epoch": 0,
+  "epoch": 1,
   "resume": {
-    "next_step": "W3 dispatch 2026-08-07T23:45:47Z \u2014 boot ritual, read inbox, execute milestone rc4",
+    "next_step": "W3 dispatch 2026-08-07T23:45:47Z — boot ritual, read inbox, execute milestone rc4",
     "updated": "2026-08-07T23:45:47Z"
   },
-  "status": "dispatched",
+  "status": "done",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -34,15 +34,7 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "booting",
-    "step": null,
-    "last_tool": null,
-    "last_cmd": null,
-    "last_exit_code": null,
-    "last_step_started": "2026-07-13T21:30:41Z",
-    "expected_done_by": null,
-    "quiet_until": null,
-    "progress_counter": 0,
-    "subagents": null
+    "phase": "done",
+    "step": "SKILL.md autonomy contract item 7 (durable-capture reflex) + end-of-run/save sweep + self-remediation tool-repo PR escalation; bug doc annotated absorbed. All 3 done_when clauses verified by rg; safe-selftest 66/66, panel-selftest 41/41. ra1 thread resolved. Committed e0919e8 on rc4/durable-capture-contract — awaiting collection."
   }
 }
