@@ -172,6 +172,17 @@ function buildFixture() {
   writeFileDeep(path.join(beats, "pz1.jsonl"),
     JSON.stringify({ ts: nowISO(), agent: "pz1", step: "fixture: beating", exit: 0 }) + "\n");
 
+  // rg2 §8.2/1404 — the metrics SERIES the dashboard derives fills from, plus the ORCHESTRATOR's
+  // own series. Both carry a trailing ESTIMATED ZERO on purpose: it must be treated as unknown.
+  const ago = (ms) => new Date(Date.now() - ms).toISOString().replace(/\.\d{3}Z$/, "Z");
+  const series = (rows) => rows.map((o) => JSON.stringify(o)).join("\n") + "\n";
+  writeFileDeep(path.join(beats, "pz1.metrics.jsonl"), series([
+    { ts: ago(120000), context_fill: 0.66 }, { ts: ago(20000), context_fill: 0.84 },
+  ]));
+  writeFileDeep(path.join(beats, "traktor.metrics.jsonl"), series([
+    { ts: ago(30000), context_fill: 0.61 }, { ts: ago(5000), context_fill: 0, estimated: true },
+  ]));
+
   // The INHERITED (ghost) fixture: an in-repo .safe/ whose run.json base_branch mismatches the
   // checkout's branch — the §2 ghost class. Stale `working` agent, no fresh beats, no remote.
   fs.mkdirSync(GHOST, { recursive: true });
@@ -457,6 +468,68 @@ async function main() {
   const ghostInbox = path.join(TMP_ROOT, "safe", "ghostfix", `inbox-zz1.md`);
   assert(fs.existsSync(ghostInbox) && /\(hash: [0-9a-f]{8}\)/.test(fs.readFileSync(ghostInbox, "utf8")),
     "the degraded-mode send still delivers the fast-lane inbox line");
+
+  // ---- rg2 §8.2/§2 — the dashboard's fill + ghost DECISION layer ----------------------------
+  // dashboard.js exposes its whole decision layer as a delimited, side-effect-free PURE-CORE
+  // region (no DOM, no fetch, no STR, no module state), so it is assertable straight from Node:
+  // fetch the file the server actually serves, slice between the markers, evaluate. NOTE the
+  // static route is /dashboard.js — serveStatic flattens panel/ (it is NOT /panel/dashboard.js).
+  const dashSrc = await GET("/dashboard.js");
+  assert(dashSrc.status === 200 && />>> PURE-CORE BEGIN/.test(dashSrc.text),
+    "dashboard.js is served and exposes a delimited PURE-CORE region");
+  const coreSrc = (dashSrc.text.match(/\/\/ >>> PURE-CORE BEGIN[\s\S]*?\n([\s\S]*?)\n\s*\/\/ <<< PURE-CORE END/) || [])[1];
+  let core = null;
+  try {
+    core = new Function(coreSrc + "; return {ctxSev, metricsOf, fillIsUnknown, contextFillOf," +
+      " resumeIsFresh, recommendFor, fillAlertModel, latestFill, splitInherited, liveCount};")();
+  } catch (e) { fail("the PURE-CORE region evaluates in bare Node (no DOM)", e.message); }
+  assert(!!core && typeof core.recommendFor === "function",
+    "the PURE-CORE region evaluates in bare Node and exports the fill/ghost rules");
+
+  // decision 1404 — an ESTIMATED zero is UNKNOWN, never a confident 0%. A real 0 is honoured.
+  assert(core.contextFillOf({ metrics: { context_fill: 0, estimated: true } }) === null
+    && core.contextFillOf({ metrics: { context_fill: 0 } }) === 0
+    && core.contextFillOf({ metrics: { context_fill: 84 } }) === 0.84,
+    "1404: an estimated zero reads UNKNOWN (null), a real zero and a 0..100 percentage still read");
+
+  // decision 1401-A — /t-scr is the default; /clear only on positive evidence; >=95% always /t-scr.
+  assert(core.recommendFor(0.96, true) === "scr" && core.recommendFor(0.84, true) === "clear"
+    && core.recommendFor(0.84, false) === "scr" && core.recommendFor(0.5, true) === null,
+    "1401: >=95% always recommends /t-scr; 75-95% upgrades to /clear only with a fresh resume record");
+
+  // decision 1401-A — "material beat": a bare heartbeat must not invalidate a save just written.
+  const mkDetail = (updated, beats_) => ({ agent_json: { resume: { next_step: "go", updated } }, beats: beats_ });
+  assert(core.resumeIsFresh(mkDetail("2026-01-01T10:00:00Z", [{ ts: "2026-01-01T10:05:00Z" }])) === true,
+    "1401: a heartbeat-only beat after the save does NOT make the resume record stale");
+  assert(core.resumeIsFresh(mkDetail("2026-01-01T10:00:00Z", [{ ts: "2026-01-01T10:05:00Z", step: "more work" }])) === false,
+    "1401: a MATERIAL beat after the save does make it stale");
+  assert(core.resumeIsFresh({ agent_json: { resume: { next_step: "", updated: "2026-01-01T10:00:00Z" } }, beats: [] }) === false
+    && core.resumeIsFresh(null) === false,
+    "1401: an empty/absent resume record is never 'fresh' (unknown falls back to the safe /t-scr)");
+
+  // the run-level alert model: >=75% only, highest first, crit when any agent crossed 95%.
+  const model = core.fillAlertModel([
+    { id: "a", metrics: { context_fill: 0.80 } },
+    { id: "b", metrics: { context_fill: 0.97 } },
+    { id: "c", metrics: { context_fill: 0.10 } },
+    { id: "d", metrics: { context_fill: 0, estimated: true } },
+  ], () => false);
+  assert(model && model.sev === "crit" && model.agents.map((x) => x.id).join(",") === "b,a",
+    "the run-level alert names only agents >=75%, highest fill first, and reads CRIT past 95%", model);
+
+  // the ORCHESTRATOR's fill: newest REAL point of <id>.metrics.jsonl, skipping estimated zeros.
+  const orch = await GET(`/api/agent/beats?repo=${encodeURIComponent(fix.key)}&id=traktor&limit=80`);
+  assert(orch.status === 200 && Array.isArray(orch.json.series) && orch.json.series.length === 2,
+    "GET /api/agent/beats?id=traktor serves the ORCHESTRATOR's metrics series", orch.json);
+  assert(core.latestFill(orch.json.series) === 0.61,
+    "the orchestrator meter reads 0.61 — the last REAL point, not the trailing estimated zero",
+    core.latestFill(orch.json.series));
+
+  // decision 1402-A — ghosts are split out of the live counts but never dropped.
+  const split = core.splitInherited(runs.json);
+  assert(split.live.length === 1 && split.ghosts.length === 1 && core.liveCount(runs.json) === 1
+    && split.ghosts[0].repo === "ghostfix",
+    "1402: the inherited record is excluded from the live count and kept in its own ghost group");
 
   // ---- done ----
   console.log(`\npanel-selftest: ALL ${passCount} assertions passed (port ${port}) — killing the self-hosted server`);
