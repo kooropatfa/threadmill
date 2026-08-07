@@ -1,3 +1,7 @@
+---
+id: confer-plan-panel
+confer_id: 2026-08-07-0230-confer-plan-panel-delivery-review
+---
 # Planning — Confer↔Plan wiring + panel review-view + context-fill fix
 
 STATUS: planning · areas decomposed · planners dispatching
@@ -54,3 +58,5 @@ Notes / cross-area seams (flag via git thread, don't silently claim):
 Dispatch one Plan/Explore planner per area (P3). Each drafts milestones into
 `areas/<area>/milestones/` + raises decisions as `decisions/*.md`. Batch-review (P5), synthesize
 (P6), hand off to /threadmill (P7) for execution — where Peasants become visible on the dashboard.
+
+> Reviewed via confer 2026-08-07-0230-confer-plan-panel-delivery-review — see .safe/confer/2026-08-07-0230-confer-plan-panel-delivery-review.md (status: consensus, post-delivery).
