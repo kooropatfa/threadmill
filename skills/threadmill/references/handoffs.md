@@ -12,6 +12,56 @@ boot ritual can continue the run without asking the user a single re-discovery q
 
 ---
 
+## Filesystem context — MANDATORY, and it comes FIRST
+
+**Every run handoff carries a `## Filesystem context` section, and it is the FIRST section after the
+title — above `## STATUS`.** That ordering is load-bearing, not stylistic: a `/clear` resets the
+shell to the session's *original* cwd, which is very often NOT the repo the run works on (a superset
+worktree, a sibling checkout, `~`). A successor that starts executing before it re-anchors writes
+real work into the wrong checkout — and if the anchor sits mid-file, it reads that anchor *after* it
+has already acted. So the anchor goes above everything the reader could act on. This applies to every
+handoff, including every `/threadmill-scr` save.
+
+**The three hard requirements.** A handoff missing any of them is incomplete (see "Completeness is
+MANDATORY" below; `bin/scr-audit.mjs` refuses the save on a missing or empty section):
+
+1. **Repo (ABS) + HEAD + branch.** The absolute path of the repo this run works on, with the current
+   HEAD sha and the branch it sits on — resolved with `git rev-parse --show-toplevel`, never `~`,
+   never `../`, never "the same repo as before".
+2. **A hard `cd <repo-abs>` as the FIRST instruction of `Next step`.** The `Next step:` line in
+   STATUS literally begins with the `cd` into the repo abs-path, and only then names the action. Not
+   a footnote, not left implied by the paths listed above: it is the first thing the reader is told
+   to do, because it is the first thing that goes wrong.
+3. **The sibling checkouts that MUST NOT be written.** One absolute path per line — every other
+   checkout that could plausibly be mistaken for the repo: this session's own worktree when it is not
+   the repo, Peasant worktrees from this and prior runs, the shared write-worktree, `.bak` record
+   directories, superset/agent-harness worktrees. Writing the right file into the wrong checkout is
+   exactly the failure this list exists to prevent.
+
+Copy this block verbatim into the handoff and fill it — absolute paths only, no placeholder left:
+
+```markdown
+## Filesystem context (READ FIRST — /clear may drop you in the wrong cwd)
+- **Repo (ABS):** `<git rev-parse --show-toplevel>` — `cd` here before ANY command. HEAD `<sha>` on `<branch>`.
+- **This session's cwd is NOT the repo:** `<abs path of what it actually is>`  <!-- state it whenever true -->
+- **Do NOT write these siblings:** `<abs>` · `<abs>` · …  <!-- one per line when the list is long -->
+- safe dir: `<abs path to .safe/ (or legacy .ledger/) on the default branch>`
+- peasant worktrees root: `<abs, e.g. /Users/<u>/projects/<project>-worktrees/>`
+- main clone: `<abs path to the main checkout, when it differs from the run worktree>`
+- base_branch: `<e.g. main>` · code_base_branch: `<omit if same as base_branch>`
+- beat tier: `<local_beats_dir>` (ephemeral — wiped on reboot)
+```
+
+The first three bullets are mandatory on **every** handoff. The remaining fields are mandatory
+**whenever the run has them** (a run with dispatched Peasants has all of them) — omit a field only
+because it does not exist, never because it was not looked up.
+
+**Worked example — the exact target shape:** `docs/handoffs/2026-07-01-confer-plan-panel.md`. Its
+first section is this block; its `Next step:` opens with `cd /Users/m/projects/threadmill` FIRST;
+and it names the superset worktree it was written from as a MUST-NOT-write sibling. It was written
+the day the bug bit — a `/clear` dropped that session into a superset worktree instead of the repo.
+Read it before writing your own.
+
 ## Where it lives (hard rule)
 
 ```
@@ -42,17 +92,23 @@ boot ritual can continue the run without asking the user a single re-discovery q
 
 ## What it contains (shape)
 
-STATUS first — a successor must get the picture from the first screen:
+Filesystem context first (the anchor), STATUS second — a successor must be able to `cd` correctly and
+get the picture from the first screen:
 
 ```markdown
 # Handoff — <run title>
+
+## Filesystem context (READ FIRST — /clear may drop you in the wrong cwd)
+<!-- MANDATORY, ALWAYS THE FIRST SECTION. Copy the filled block from "## Filesystem context —
+     MANDATORY, and it comes FIRST" above: repo ABS + HEAD + branch, the siblings that MUST NOT be
+     written, safe dir, peasant worktrees root, main clone, base_branch. Absolute paths only. -->
 
 ## STATUS (updated on every material transition)
 - Last updated: <UTC ISO> by <agent-id>
 - Phase/wave: <e.g. wave 2 of 3 running>
 - Orchestra: m1 done ✅ · m3 working (implementing event bus) · m4 blocked on m3 ⏳
 - Blocked on / waiting for: <nothing | the concrete thing>
-- Next step: <the single next action a successor would take>
+- Next step: `cd <repo-abs>` FIRST, then <the single next action a successor would take>
 
 ## The ask (distilled intent)
 <what the user actually wants, including decisions already locked — so nobody re-litigates them>
@@ -65,17 +121,6 @@ STATUS first — a successor must get the picture from the first screen:
 
 ## Notes for a successor
 <gotchas, out-of-scope files, where non-obvious things live, what NOT to touch>
-
-## Filesystem context
-<!-- verbatim absolute paths — resolved at save time; never relative -->
-- repo root: <!-- git rev-parse --show-toplevel -->
-- safe dir: <!-- abs path to .safe/ or .ledger/ on the default branch -->
-- peasant worktrees root: <!-- abs path, e.g. /Users/<u>/<project>-worktrees/ -->
-- main clone: <!-- abs path to the main repo checkout -->
-- base_branch: <!-- e.g. main -->
-- code_base_branch: <!-- omit if same as base_branch -->
-- **sibling worktrees that MUST NOT be written** (collision/wrong-record guard):
-  <!-- list ALL other checkouts incl. old _ledger/_safe worktrees, one abs path per line -->
 
 ## Dispatched agents
 | agent | agentId | task-id | worktree abs-path | branch | PR | status |
@@ -114,6 +159,8 @@ STATUS first — a successor must get the picture from the first screen:
 <!-- loose ends, open questions, learnings worth capturing that haven't landed anywhere durable yet -->
 ```
 
+- **`## Filesystem context` stays first — no section may be inserted above it.** Everything else in
+  the shape is orderable to taste; the anchor is not (see the section at the top of this file).
 - The **Orchestra** line duplicates nothing: it is the Threadmill's *distillation* (one line per
   milestone), not the raw table — the live table comes from the safe on demand.
 - Link, don't restate: threads, escalations, backlog tickets, `checklist.md` carry their own detail.
@@ -186,6 +233,97 @@ verifiably green. Clean the safe and remove the finished handoff?"* (`ledger-pro
 End-of-run ritual — the handoff removal is its own commit inside that ritual, per rule 3). Rules
 1–4 govern stale handoffs found *outside* a run end, e.g. at the boot-time scan.
 
+## Completeness is MANDATORY — the foundation (not a suggestion)
+
+A handoff is worthless in proportion to what it silently omits. Incompleteness at handover is the
+one failure this whole subsystem exists to prevent. Three hard rules, enforced (not aspirational).
+Origin: real losses on 2026-07-11 — empty-skeleton records, untracked briefs vanishing on `/clear`,
+deliverables left as TODO prose, local commits never pushed and therefore invisible to a successor
+on another machine.
+
+### Rule 1 — a handoff is REAL, COMMITTED, and PUSHED files. Always.
+
+No deliverable of a run may exist as a "TODO after clear", a skeleton, a placeholder, or an
+instruction-to-be-executed-later. Backlog tickets, coordination notes, startup prompts, decisions,
+findings — **each is a file**, committed AND **pushed to the remote**, before any `/clear`. A local
+commit is not durable: a successor on another machine, account, or worktree reads only the remote. If
+you promised a deliverable this session, it is a file on the remote before you clear — or you have
+not finished the save. (This is the write side of the `/threadmill-save` contract; the gate in
+Rule 3 enforces it.)
+
+### Rule 2 — every field is FILLED, verbatim; nothing captured only in context survives by luck.
+
+Before declaring a handoff done, re-read it as a stranger and confirm each is concrete, not a stub:
+
+- `## Filesystem context` — present, first, and complete to the three hard requirements plus every
+  field the run has (see the top of this file). No `<placeholder>`, no `../`, no `~`, no empty field.
+- `## Dispatched agents` — every agent row carries **worktree abs-path → branch → PR**. agentId and
+  task-id are unreachable after a `/clear`; the durable identity is worktree→branch→PR.
+- `## Ephemeral state folded in` — every artifact in a scratchpad / `$TMPDIR` / off-git location is
+  listed with "recoverable elsewhere: yes/no"; if **no**, its content is pasted verbatim here.
+- **Dual-level detail — write for the dumbest reader who might pick this up.** The top level is
+  complete and precise for a capable agent; under any step whose exact command, string, or line a
+  simpler agent could get wrong, add sub-bullets — the `↳ DETAIL:` convention — giving the exact
+  path, command, or literal, so even a low-effort model executes without guessing. Recommended
+  pattern: a strong agent picks the handoff up, verifies it, and (for large work) splits it into
+  cheaper Peasants — never hand parallel planning or a migration to the weakest model.
+- **Per-CLI adaptation (action→tool mapping).** A handoff that may be picked up by more than one
+  harness (Claude / Codex / Antigravity / any Threadmill- or Brain-integrated agent) carries a small
+  action→tool mapping so the same steps execute everywhere — e.g. Antigravity has no `Skill` tool: it
+  loads a skill by `view_file` on SKILL.md, edits via `write_to_file` / `replace_file_content`, and
+  spawns subagents via `invoke_subagent`. The task content never changes; only the tool names do.
+  **Verify the mapping with the target CLI itself — do not guess it.** A cross-model check
+  (2026-07-11) caught that Codex has no `run_command` and no generic "edit tools" but
+  `exec_command` / `apply_patch` / `view_image` / `update_plan` / `rg`; a guessed table would have
+  misled the picker-upper. When you can, ask the foreign CLI to dry-run the handoff's first task and
+  report what blocks *it* specifically, then fold the answer back in.
+- **Ingestion method per model — ask the model how IT reads best.** Different harnesses absorb a long
+  handoff differently; shape the document for its intended reader, and prefer the reader's own stated
+  method over a guess. Confirmed method for **Antigravity** (agy stated it itself, 2026-07-11): read
+  the WHOLE handoff in one `view_file` (it ingests ~800 lines per call, so a ~300-line handoff is one
+  shot → full context before acting); then execute ONE task block at a time and verify before moving
+  on (do NOT parallelize the `↳ DETAIL:` sub-bullets — it loses focus); treat `- [ ]` checkboxes as
+  state; for a long workflow create a markdown artifact to track plan and progress (it stabilizes its
+  context); treat each `↳ DETAIL:` as a verifiable acceptance criterion. That is why this standard
+  mandates anchor-first + STATUS-first + checkbox task blocks + verifiable sub-bullets: it is exactly
+  the shape a real foreign model asked for.
+
+### Rule 3 — verify before `/clear` (the gate).
+
+Do not print "type /clear" until: `git status` is clean (nothing uncommitted or untracked from this
+run), the branch is **not ahead of its remote** (everything pushed), and a completeness audit passes
+(no skeleton markers `_Fill from` / `TODO` / `_(…)_`; every Rule-2 field non-empty and
+placeholder-free). This is machine-checkable — `bin/scr-audit.mjs` — and that is the point:
+completeness moves from "the agent remembered" to "the tool refused to clear without it."
+
+## Obligation to escalate suspicions (STOP-and-document)
+
+Handover quality also means **not silently swallowing a problem you noticed.** If at any point an
+agent — orchestrator, Peasant, resumer, or reviewer — hits something wrong, surprising, or
+suspicious: a tool that silently no-ops, a record that contradicts the code, a base-branch mismatch,
+an inherited or leaked safe, a `/threadmill-scr` that looks like it dropped context, a lint or parser
+that "passes" on obviously broken input, or any "oho, something is off here" — it has an
+**OBLIGATION**, not an option, to:
+
+1. **STOP** the risky action. Do not clear, do not push over it, do not proceed as if fine.
+2. **Document the cause** as precisely as the completeness rules above demand — what was observed,
+   the exact file / line / command, the reproduction, why it looks wrong. A vague "seemed broken"
+   violates this rule just as much as staying silent does.
+3. **Open the most detailed possible PR** to the repo that owns the defect: `kooropatfa/threadmill`
+   for engine and mechanism issues, `kooropatfa/brain` for the Brain engine or knowledge pipeline. Do
+   not fix-in-place-and-move-on; the fix must be reviewable and land through a human.
+4. **Tell the human** plainly what was observed and that a PR was opened — never bury it in a commit
+   message.
+
+Do NOT worry about duplication: if the same problem is already tracked, or another agent is fixing
+it, the merging agent distills and unifies the overlapping reports. Over-reporting a real defect is
+correct behavior; under-reporting it is the failure. Err on the side of too much detail.
+
+This is the handoff-side statement of the same reflex the autonomy contract carries in
+`skills/threadmill/SKILL.md` (durable capture — a transcript and `/tmp` are not records; a tooling
+bug is escalated as a tool-repo PR with writeup, fix, and regression test). Two surfaces, one
+obligation; neither weakens the other.
+
 ## Anti-patterns
 
 - **Writing the handoff only at the end of a session.** A handoff written when things are wrapping up
@@ -197,6 +335,11 @@ End-of-run ritual — the handoff removal is its own commit inside that ritual, 
   `.agent-session.md` and `agents/<id>.json`.
 - **Putting the live status table in it.** The table is regenerated every monitor pass from the safe;
   the handoff carries the distilled Orchestra line + next step, not a snapshot that's stale in a minute.
+- **Burying the filesystem anchor.** A `## Filesystem context` placed under STATUS, under the task
+  list, or at the bottom is a section the reader reaches *after* it has already run commands — in
+  whatever cwd the `/clear` left it. Anchor first, or the anchor did not work.
+- **A `Next step` that does not start with `cd`.** "Continue implementing the event bus" is not a
+  next step for a shell that is pointed at the wrong checkout. `cd <repo-abs>` FIRST, then the action.
 - **A handoff that names no absolute paths, no agent handles, and assumes the reader shares this session's
   memory — it does not. Write for a stranger.** No relative paths, no "the same worktree as before", no
   implied session state. If a fact lives only in your context window and not in the handoff, it is gone.
