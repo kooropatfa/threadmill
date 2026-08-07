@@ -1,0 +1,88 @@
+# Handoff — comprehensive-repair: main reconciled, W1 dispatched
+
+## STATUS (read first — 2026-08-08 ~01:30 UTC)
+
+Threadmill `comprehensive-repair-orchestrator-successor-2026-08-08` (takeover folded over
+predecessor `…successor-2026-08-06T2249`). Run `comprehensive-repair`, branch
+`repair/comprehensive`, remote `gh`, mode auto. Everything below is committed AND pushed
+(`682a8aa`). Resume with: `cd ~/projects/threadmill-worktrees/comprehensive-repair && /threadmill-resume`.
+
+**Next action: collect W1** (6 peasants in flight, see below). Then W2 → W3 → W4 (rd2a alone) →
+W5 (rd2b) → rr0..rr5 sequential → finisher → PR train → promote gate.
+
+## What changed this epoch
+
+1. **Takeover** — CAS fold succeeded (`RUN-FOLDED`), predecessor's checkpoint honored, no re-plan.
+
+2. **main reconciled into the run branch (`d184702`, merge `c7b21c1`) — THE important change.**
+   While this run was parked at the relogin checkpoint, a parallel session landed 6 PRs on main:
+   #34 (confer entrypoint guard), #21 (bootstrap SAFE_WORKTREE), #24 (peasant must commit),
+   #33 (pp caffeinate), #31 (runtime portability), #25 (handoff completeness standard, trimmed).
+   Several of those DUPLICATE W0 milestones that were never pushed (#34↔rd0, #21↔rb1, #24↔rc1,
+   #25/#22↔ra0/ra3). The merge reconciles both sides — nothing was discarded.
+   - **confer.mjs guard = synthesis of rd0 and #34.** rd0's realpath-BOTH-sides is the stronger
+     invariant (one compare covers default resolved-main AND `--preserve-symlinks-main`); #34's
+     raw-compare-first keeps it lazy so direct invocation does no filesystem work. Both kept.
+     Verified in all four modes: direct, symlink, symlink+`--preserve-symlinks-main`, bare import.
+   - **Doc conflicts** (ledger-protocol.md, planning-ledger.md, peasant-comms.md): kept the run's
+     side — rd1's canonical safe-named files + compat stubs. Verified the renamed files carry
+     main's content in full (780/780 lines, confer_id join intact); only intended renames differ.
+   - Selftest **65/65 PASS**, panel-selftest **25/25 PASS** after the merge.
+
+3. **A known trap is now GONE.** The handoff's "`confer.mjs` via `~/.claude/skills` symlink =
+   silent no-op until promote lands rd0's fix on main" no longer applies — #34 put that fix ON
+   main tonight, so the symlink farm works. Invoking bins by worktree-realpath is still the safer
+   habit mid-run, but a symlinked call no longer silently no-ops.
+
+4. **W1 dispatched (`682a8aa`)** — 6 peasants, each in its own worktree off the reconciled tip
+   `c7b21c1`, each with approval ready and sha-bound:
+   | id | branch | note |
+   |----|--------|------|
+   | ra1 | ra1/handoff-fscontext-template | canonical handoff template |
+   | rb2 | rb2/ownership-classifier | **must resolve rg1's classifier-rules thread** (decision 1001 predicates misclassify the live `_safe`-model run as INHERITED — coordination-record exemption needed) |
+   | rc2 | rc2/ban-isolation-worktree-orchestrator-creates | prose + `rg` proof |
+   | rf3 | rf3/assessment-publication | no-guess contract: `rg "UNVERIFIED:"` must return nothing |
+   | rg2 | rg2/fill-alerts-dashboard | **ephemeral --port only, never 4317** |
+   | rg4 | rg4/backlog-tab | reads rf2's backlog-format thread; **ephemeral --port only** |
+
+## Collection protocol (unchanged from W0, proven)
+On each peasant's done: `git merge --no-ff <id>/<slug>` into repair/comprehensive → selftest 65/65
++ panel 25/25 → tick checklist → `git pull --no-rebase gh repair/comprehensive` then push (folds
+race pushes constantly; retry once). Peasant branches kept until run-end, never pushed.
+
+## User directives issued this epoch (locked)
+- **Resume the whole run** (not the rebrand alone) — user chose this over a rebrand-only fast path.
+- **Self-merge on green**: PRs may be merged to main without a per-PR ask once selftest is green
+  and `/simplify` + `/code-review` are clean. The **promote/run-end gate still belongs to the user**.
+- **Confer with agy** at review points. codex is hard-parked on an account usage limit until
+  **Aug 28** — do not wait for it; agy (`gemini-3.1-pro-high`) works headless.
+  agy needs `--sandbox` and a SELF-CONTAINED prompt (paste the code inline): with tool use it
+  auto-denies `read_file` and returns exit 0 with EMPTY output. Always check reply size.
+
+## Known traps (still live)
+- Bash sandbox dies at spawn with **E2BIG** — ~105 registered worktrees inflate the sandbox
+  profile. Every command needs `dangerouslyDisableSandbox`. Real fix: prune worktrees + restart.
+- `safe-write --run` requires `AGENT_ID=traktor` (not `threadmill`) — run.json has one writer.
+- Agent files are `.safe/agents/<id>-<slug>.json`, NOT `<id>.json`.
+- `--beacon` fold leaves top-level `status:"booting"` when `beacon.phase:"done"` (rc3 territory) —
+  W0 members read as booting/dead in the table but their step text proves completion.
+- `.traktor-run.local.json` is UNTRACKED and must stay so (rr0 fixes the gitignore gap).
+- The `_safe` worktree git-dir is still literally named `_ledger` (rr4 re-registers it).
+
+## Filesystem context
+- Run worktree: `~/projects/threadmill-worktrees/comprehensive-repair` (repair/comprehensive).
+- W0 peasant worktrees (collected, keep until run-end): `<root>/{ra0,ra3,rb1,rc1,rd0,rd1,rf1,rf2,rg1,rg3}-*`.
+- W1 peasant worktrees (in flight): `<root>/{ra1,rb2,rc2,rf3,rg2,rg4}-*`.
+- Shared write-worktree `~/projects/threadmill-worktrees/_safe` — never hand-edit.
+- MUST-NOT-TOUCH siblings: `f1-*..f10-*`, `m1-*..m4-*`, `tscr-impl-pr`,
+  `integration-meeting-controls`, `~/.superset/worktrees/**`.
+- Symlink farm `~/.claude/skills/*` → MAIN checkout (`/Users/m/projects/threadmill`) until promote.
+- Beat tier: `/tmp/claude/safe/threadmill/`.
+
+## Review & backlog
+- PRs #21/#24/#25/#31/#33/#34 merged to main tonight. Still open on GitHub and to be closed as
+  "absorbed" at PR-train time: **#22** (implemented by ra3), **#26** (its gate calls ra3's
+  `scr-audit.mjs`), **#27** (RFC — write-side leak guard), **#28** (guard half fixed by #34;
+  ledger-vs-safe half is this run), **#30** (rebrand RFC — this run's rr0-rr5), **#32** (gitignore
+  stance RFC — stance 1 chosen: safe tracked, leakage prevented at write time).
+- Deferred: `.safe/backlog/20260711-0200-defer-auto-nudge.md`.
