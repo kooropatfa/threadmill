@@ -73,5 +73,5 @@
     ]
   },
   "safe_write_note": "run record committed with plain git --no-verify + trailers until rb4 lands (HEAD safe-write unusable on this branch topology — recorded run practice; see docs/handoffs/2026-07-10-comprehensive-repair.md)",
-  "updated": "2026-08-06T23:51:37Z"
+  "updated": "2026-08-07T21:59:12Z"
 }
