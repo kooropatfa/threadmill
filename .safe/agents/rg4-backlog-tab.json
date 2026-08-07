@@ -14,7 +14,7 @@
   "depends_on": [
     "rg1"
   ],
-  "done_when": "Against the WORKTREE panel instance on an ephemeral --port (never 4317 \u2014 the singleton serves MAIN-checkout code), the panel's Backlog surface (own tab per decision 1403) lists a fixture `.safe/backlog/` of timestamp-prefix tickets newest-first showing id/title/status/type/priority from frontmatter via rg1's GET /api/backlog, renders a clean empty state when the dir is missing or empty, and existing tabs still load unchanged.",
+  "done_when": "Against the WORKTREE panel instance on an ephemeral --port (never 4317 — the singleton serves MAIN-checkout code), the panel's Backlog surface (own tab per decision 1403) lists a fixture `.safe/backlog/` of timestamp-prefix tickets newest-first showing id/title/status/type/priority from frontmatter via rg1's GET /api/backlog, renders a clean empty state when the dir is missing or empty, and existing tabs still load unchanged.",
   "approval": {
     "required": [
       "engineer"
@@ -22,12 +22,12 @@
     "spec_path": ".safe/planning/milestones/rg4-backlog-tab.md",
     "spec_sha": "8ef61ad252bfce540e341db298eb9ca0c5773abf750571afcfdf308a1c2192cc"
   },
-  "epoch": 0,
+  "epoch": 1,
   "resume": {
-    "next_step": "W1 dispatch 2026-08-07T22:03:31Z \u2014 boot ritual, read inbox, then execute milestone rg4",
+    "next_step": "W1 dispatch 2026-08-07T22:03:31Z — boot ritual, read inbox, then execute milestone rg4",
     "updated": "2026-08-07T22:03:31Z"
   },
-  "status": "dispatched",
+  "status": "booting",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
