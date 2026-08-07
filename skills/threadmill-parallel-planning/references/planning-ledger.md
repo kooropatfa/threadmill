@@ -113,7 +113,7 @@ Field notes:
 ### Confirming a decision (orchestrator, after batch review)
 
 ```sh
-AGENT_ID=planner node ~/.claude/skills/traktor/bin/ledger-write.mjs \
+AGENT_ID=planner node ~/.claude/skills/threadmill/bin/ledger-write.mjs \
   --stage ".ledger/planning/decisions/0007-auth-session-store.md" \
   --edit-cmd 'sed -i "" -e "s/^status: to-confirm/status: confirmed/" -e "s/^chosen: null/chosen: redis/" .ledger/planning/decisions/0007-auth-session-store.md' \
   --message "planning(planner): decision 0007 confirmed by user — Redis"

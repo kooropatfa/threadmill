@@ -136,7 +136,7 @@ Claude runs the loop **in-session** (no detached toucher — the clock-1 rule). 
 
    ```bash
    AGENT_ID=confer BEACON_CMD_TIMEOUT=300 \
-   node ~/.claude/skills/traktor/bin/ledger-run.mjs confer "confer turn N → codex" -- \
+   node ~/.claude/skills/threadmill/bin/ledger-run.mjs confer "confer turn N → codex" -- \
      codex exec "$(cat <prompt-file>)" \
        --sandbox read-only \
        --skip-git-repo-check \
@@ -328,9 +328,9 @@ Exactly one git-tier write, the single material transition, via the existing hel
 `--stage` mode (no new `ledger-write` mode):
 
 ```bash
-AGENT_ID=confer node ~/.claude/skills/traktor/bin/ledger-write.mjs \
+AGENT_ID=confer node ~/.claude/skills/threadmill/bin/ledger-write.mjs \
   --stage ".ledger/confer/<confer-id>.md" \
-  --edit-cmd "mkdir -p .ledger/confer && LEDGER_BEATS_DIR=<beats-dir> node ~/.claude/skills/traktor/bin/confer.mjs --render-record <confer-id> > .ledger/confer/<confer-id>.md" \
+  --edit-cmd "mkdir -p .ledger/confer && LEDGER_BEATS_DIR=<beats-dir> node ~/.claude/skills/threadmill/bin/confer.mjs --render-record <confer-id> > .ledger/confer/<confer-id>.md" \
   --message "ledger(confer): outcome — <subject-slug> (<turns> turns, <status>)"
 ```
 

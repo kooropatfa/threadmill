@@ -11,8 +11,8 @@ You and a foreign AI CLI talk through a plan or solution **in turn**, in one wor
 rapid back-and-forth lives in the off-git beat tier; only the distilled outcome is committed, once.
 This file is the **runbook**; all formats, the handshake, the termination math, N-party discipline,
 and the durable record are in the `traktor` skill — `references/confer-protocol.md`. Tools are
-invoked from the skill install path — `~/.claude/skills/traktor/bin/confer.mjs` and
-`~/.claude/skills/traktor/bin/ledger-run.mjs` / `ledger-write.mjs` — never assumed in the project repo.
+invoked from the skill install path — `~/.claude/skills/threadmill/bin/confer.mjs` and
+`~/.claude/skills/threadmill/bin/ledger-run.mjs` / `ledger-write.mjs` — never assumed in the project repo.
 
 **Read-only is a hard rule.** The foreign model may read the whole repo for context but **only
 comments — never edits**. For codex this is `--sandbox read-only` (the default); for a manual model
@@ -53,7 +53,7 @@ Unless the model is already fixed (named in the invocation, or `field.yml` pins 
 
 1. List what the foreign CLI actually offers — pass `--cli` matching the chosen `--with`:
    ```sh
-   node ~/.claude/skills/traktor/bin/confer.mjs --list-models --cli <codex|agy> --json
+   node ~/.claude/skills/threadmill/bin/confer.mjs --list-models --cli <codex|agy> --json
    ```
    `--cli codex` (default) reads codex's `~/.codex/models_cache.json` (slug + reasoning levels),
    falling back to a small static list if absent. `--cli agy` runs `agy models` and parses each
@@ -78,7 +78,7 @@ Unless the model is already fixed (named in the invocation, or `field.yml` pins 
    rejects `/` or `..`).
 2. **Open first** (this creates `<beats>/confer/`):
    ```sh
-   node ~/.claude/skills/traktor/bin/confer.mjs --open <confer-id> \
+   node ~/.claude/skills/threadmill/bin/confer.mjs --open <confer-id> \
      --subject <path-or-diff> [--subject …] \
      --participants <as>,<with> \
      --models "<as>=<your-model>, <with>=<model>" \
@@ -90,7 +90,7 @@ Unless the model is already fixed (named in the invocation, or `field.yml` pins 
 3. Then write the output schema (Auto only) from the single source of truth — don't hand-author it.
    `--open` already made `<beats>/confer/`, so the redirect lands:
    ```sh
-   node ~/.claude/skills/traktor/bin/confer.mjs --emit-schema > "$LEDGER_BEATS_DIR/confer/confer-schema.json"
+   node ~/.claude/skills/threadmill/bin/confer.mjs --emit-schema > "$LEDGER_BEATS_DIR/confer/confer-schema.json"
    ```
    It is the fixed reply contract `{ convergence: converging|stuck|diverging, resolved: bool,
    unresolved: [string], prose: string }` — the exact fields the judge reads — so it never drifts.
@@ -101,7 +101,7 @@ Run this loop **in this session** — never a detached process (the clock-1 rule
 
 1. **Your turn.** Write your comment/proposal/counter to a temp file, then:
    ```sh
-   node ~/.claude/skills/traktor/bin/confer.mjs --append <confer-id> --as <as> \
+   node ~/.claude/skills/threadmill/bin/confer.mjs --append <confer-id> --as <as> \
      --turn-body-file <tmp> --convergence <converging|stuck|diverging> \
      --resolved <true|false> --unresolved <comma,list>
    ```
@@ -123,7 +123,7 @@ Run this loop **in this session** — never a detached process (the clock-1 rule
    **`reply: schema` (codex)** — `--output-schema` forces machine-exact JSON to `-o <file>`:
    ```sh
    AGENT_ID=confer BEACON_CMD_TIMEOUT=300 \
-   node ~/.claude/skills/traktor/bin/ledger-run.mjs confer "confer → codex" -- \
+   node ~/.claude/skills/threadmill/bin/ledger-run.mjs confer "confer → codex" -- \
      codex exec "$(cat <prompt-file>)" --sandbox read-only --skip-git-repo-check \
        -m <model> -c model_reasoning_effort=<reasoning> \
        -C "$(git rev-parse --show-toplevel)" \
@@ -138,7 +138,7 @@ Run this loop **in this session** — never a detached process (the clock-1 rule
    reasoning into the model NAME (e.g. "Gemini 3.5 Flash (High)"), so there is no reasoning flag:
    ```sh
    AGENT_ID=confer BEACON_CMD_TIMEOUT=300 \
-   node ~/.claude/skills/traktor/bin/ledger-run.mjs confer "confer → agy" -- \
+   node ~/.claude/skills/threadmill/bin/ledger-run.mjs confer "confer → agy" -- \
      agy -p "$(cat <prompt-file>)" --model "<model>" --sandbox \
      > "$LEDGER_BEATS_DIR/confer/<confer-id>.agy-reply.txt"
    ```
@@ -151,10 +151,10 @@ Run this loop **in this session** — never a detached process (the clock-1 rule
    (codex: the `-o` JSON; agy: the parsed fenced block — machine-exact either way, no guessing),
    write `prose` to a temp file, then:
    ```sh
-   node ~/.claude/skills/traktor/bin/confer.mjs --append <confer-id> --as <with> \
+   node ~/.claude/skills/threadmill/bin/confer.mjs --append <confer-id> --as <with> \
      --turn-body-file <prose-tmp> --convergence <…> --resolved <…> --unresolved <…>
    ```
-5. **Judge.** `node ~/.claude/skills/traktor/bin/confer.mjs --judge <confer-id> --json`:
+5. **Judge.** `node ~/.claude/skills/threadmill/bin/confer.mjs --judge <confer-id> --json`:
    - `CONTINUE` → loop to 1.
    - `CONSENSUS` → go to **Close**.
    - `LOOPING` → inject the returned directive into the next prompt (step 2); loop once more.
@@ -193,7 +193,7 @@ Run this loop **in this session** — never a detached process (the clock-1 rule
    (The `hash=` field is ignored — `--sync` recomputes the real body hash to register your turn, so
    any placeholder is fine. `next=<as>` MUST name a real participant or `--sync` refuses it.)
 2. You take your turns with `confer.mjs --append` (as in Auto step 1). Each beat, **either side**
-   runs `node ~/.claude/skills/traktor/bin/confer.mjs --sync <confer-id>` to register the other's
+   runs `node ~/.claude/skills/threadmill/bin/confer.mjs --sync <confer-id>` to register the other's
    `.md` edits into the signal lane and flip the token (idempotent by hash).
 3. Wait for your turn with `confer.mjs --wait <confer-id> --as <as>` (exit 0 = your turn; 4 =
    timeout; 5 = foreign side silent) — or arm the harness `Monitor` over the `.jsonl`.
@@ -214,9 +214,9 @@ Run this loop **in this session** — never a detached process (the clock-1 rule
      explicitly** (substitute `<beats-dir>` with the dir you resolved at Open — e.g.
      `/tmp/claude/ledger/<repo-slug>`):
      ```sh
-     AGENT_ID=confer node ~/.claude/skills/traktor/bin/ledger-write.mjs \
+     AGENT_ID=confer node ~/.claude/skills/threadmill/bin/ledger-write.mjs \
        --stage ".ledger/confer/<confer-id>.md" \
-       --edit-cmd "mkdir -p .ledger/confer && LEDGER_BEATS_DIR=<beats-dir> node ~/.claude/skills/traktor/bin/confer.mjs --render-record <confer-id> > .ledger/confer/<confer-id>.md" \
+       --edit-cmd "mkdir -p .ledger/confer && LEDGER_BEATS_DIR=<beats-dir> node ~/.claude/skills/threadmill/bin/confer.mjs --render-record <confer-id> > .ledger/confer/<confer-id>.md" \
        --message "ledger(confer): outcome — <subject-slug> (<turns> turns, consensus)"
      ```
      The `mkdir -p .ledger/confer &&` is REQUIRED: `--edit-cmd` runs after `_ledger` resets to the

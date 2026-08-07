@@ -149,7 +149,7 @@ explicitly gave (decision 0501). The one-liner is a normal staged safe write —
 in every placeholder (id, slug, tier, the spec's **current** sha256) so the human pastes it verbatim:
 
 ```sh
-AGENT_ID=user node ~/.claude/skills/traktor/bin/safe-write.mjs \
+AGENT_ID=user node ~/.claude/skills/threadmill/bin/safe-write.mjs \
   --stage "<SAFE>/approvals/<id>-<slug>.json" \
   --edit-cmd "<node one-liner writing/merging the tier's approval entry — shape: field-yml-schema.md → Approvals record>" \
   --message "approve <id> <tier> @ <spec-sha256, first 12>"
@@ -188,12 +188,12 @@ This is the ONE boot ritual — the resume steps are folded in; there is no sepa
 Every step is cheap and idempotent. Before any feature work or any response to the user:
 
 1. **Tooling preflight.** Bin tools are invoked from the skill install path
-   (`~/.claude/skills/traktor/bin/…`) — **NEVER assume they exist in the project repo** (the
+   (`~/.claude/skills/threadmill/bin/…`) — **NEVER assume they exist in the project repo** (the
    field-proven root cause of silent telemetry loss). Run a no-op `ledger-write.mjs` check and
    append one test beat to `local_beats_dir/<id>.jsonl`. Tools unavailable → degrade to
    material-only git cadence and escalate; **never emulate the minute cadence with default-branch
    commits (git or API).**
-   1a. **Global self-install check (consented, ask once).** `node ~/.claude/skills/traktor/bin/claude-md.mjs --check ~/.claude/CLAUDE.md`. Exit 0 (the `THREADMILL-META` block — or a legacy `TRAKTOR-META` block — is present) or the output reports `declined` → do nothing, move on. Exit 3 and *not* declined → **ask the user once, in their language**, whether to add traktor's meta-instruction to the top of their global `~/.claude/CLAUDE.md` (so every session routes build/dev work through traktor). On **yes**: `claude-md.mjs --install ~/.claude/CLAUDE.md`. On **no**: `claude-md.mjs --decline ~/.claude/CLAUDE.md` (records the sentinel so we never re-ask) and give the in-character nudge + `/traktor-uninstall` pointer (SKILL.md "Self-install"). This is the ONE permitted `~/home` write (Hard rules); it is idempotent and consented. Cheap — skip silently once present/declined.
+   1a. **Global self-install check (consented, ask once).** `node ~/.claude/skills/threadmill/bin/claude-md.mjs --check ~/.claude/CLAUDE.md`. Exit 0 (the `THREADMILL-META` block — or a legacy `TRAKTOR-META` block — is present) or the output reports `declined` → do nothing, move on. Exit 3 and *not* declined → **ask the user once, in their language**, whether to add traktor's meta-instruction to the top of their global `~/.claude/CLAUDE.md` (so every session routes build/dev work through traktor). On **yes**: `claude-md.mjs --install ~/.claude/CLAUDE.md`. On **no**: `claude-md.mjs --decline ~/.claude/CLAUDE.md` (records the sentinel so we never re-ask) and give the in-character nudge + `/traktor-uninstall` pointer (SKILL.md "Self-install"). This is the ONE permitted `~/home` write (Hard rules); it is idempotent and consented. Cheap — skip silently once present/declined.
 2. **Confirm identity.** From your launch brief or `.agent-session.md` in your worktree —
    `agent-id` must match `.ledger/agents/<id>-*.json`. The two disagree → stop and ask. Neither
    exists → you weren't started under this protocol; stop and ask.
@@ -341,7 +341,7 @@ each is one atomic commit:
   immediately.
 - Human matters never ride the fast lane: anything for the user → `human-escalations/`.
 
-**User→Peasant is direct:** `AGENT_ID=user node ~/.claude/skills/traktor/bin/ledger-write.mjs
+**User→Peasant is direct:** `AGENT_ID=user node ~/.claude/skills/threadmill/bin/ledger-write.mjs
 --send m3 --topic … --message …` from any session; Peasants treat `from: user` threads as
 top-of-triage. `--on-behalf-of user` survives as optional provenance when the Threadmill relays for
 the user. In Manual mode, typing in the Peasant's own terminal stays the zero-latency path.
@@ -367,7 +367,7 @@ The Threadmill (`AGENT_ID=traktor`, the single broadcaster — same discipline a
 command:
 
 ```sh
-AGENT_ID=traktor node ~/.claude/skills/traktor/bin/ledger-write.mjs --broadcast-save \
+AGENT_ID=traktor node ~/.claude/skills/threadmill/bin/ledger-write.mjs --broadcast-save \
   [--targets "m1,m2,…"] [--liveness-min <m>] [--message "<text>"|-]
 ```
 
@@ -450,7 +450,7 @@ SKILL.md). After `--broadcast-save` returns the record id and target set, the or
 ## Asking another agent
 
 **You know who:** read their `agents/<id>.json` (alive, topic in scope), then one line:
-`node ~/.claude/skills/traktor/bin/ledger-write.mjs --send <them> --topic <topic> --message
+`node ~/.claude/skills/threadmill/bin/ledger-write.mjs --send <them> --topic <topic> --message
 "<question>"`. Add `--block` ONLY if you genuinely cannot continue — it atomically appends the
 thread to your `open_threads` and sets `status: waiting_for_agent`,
 `blocked_on: {type:"agent", ref:"<thread-id>"}`, **and `blocked_since: <utc-now>`** in the same
@@ -478,7 +478,7 @@ poll the user; record the resolution in the file even if the answer comes via ch
 
 ## Writing to the safe — `bin/ledger-write.mjs`
 
-All safe writes go through this helper (run it with `node ~/.claude/skills/traktor/bin/ledger-write.mjs …`
+All safe writes go through this helper (run it with `node ~/.claude/skills/threadmill/bin/ledger-write.mjs …`
 — the skill install path, never assumed in the project repo; it ships as a portable Node script so
 it works on macOS, Linux, and Windows). The only race in the design is two agents pushing to the
 default branch at the same millisecond; the helper closes it. It: acquires a **cross-OS
@@ -524,7 +524,7 @@ When the project uses ONE shared database (or any globally-serialized resource),
    updates held locks in the same commit).
 2. **Write + apply** the migration locally; commit the migration file on YOUR branch (not in the safe).
 3. **Before the irreversible step (DDL / `--release-lock`): re-check the fence** with
-   `node ~/.claude/skills/traktor/bin/ledger-write.mjs --check-lock migration --fence <your recorded fence>`
+   `node ~/.claude/skills/threadmill/bin/ledger-write.mjs --check-lock migration --fence <your recorded fence>`
    (read-only, lock-free; exit 0 `HELD-BY-YOU` / exit 3 `LOST`). `LOST` — live `fence` moved,
    `holder != you`, or `state != held` — means **you lost the lock** (it was taken over while you
    were unresponsive). Do NOT run DDL; roll back any local-only DDL; open a `human-escalations/`
