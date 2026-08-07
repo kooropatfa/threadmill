@@ -17,8 +17,8 @@
 
 This document supersedes the planning artifact
 `.safe/planning/areas/safe-architecture/artifacts/safe-architecture-assessment.md`, which carried
-five `UNVERIFIED:` markers under decision 0605. **All five are resolved in §4** — this RFC asserts
-nothing from recollection.
+five no-guess markers under decision 0605 (the literal UNVERIFIED token). **All five are resolved
+in §4** — this RFC asserts nothing from recollection.
 
 ---
 
@@ -131,9 +131,9 @@ Four documents, three branch models, one code path implementing a fourth combina
   (`:216-218`).
 - The approvals record and its ready-gate are consistent between docs and `bootstrap-agents.mjs`.
 
-## 4. Verification record — every planning-artifact `UNVERIFIED:` resolved
+## 4. Verification record — every planning-artifact no-guess marker resolved
 
-The planning artifact carried five inference markers. Each is resolved below against code, git
+The planning artifact carried five decision-0605 inference markers. Each is resolved below against code, git
 history, or branch state. **No marker survives into this RFC.**
 
 ### 4.1 Decisions 0101-B / 0102-A — texts located and confirmed
@@ -213,10 +213,17 @@ models. It is recorded here so no later reader treats the parenthetical as a des
 
 ### 4.4 Marker-scrub attestation
 
-`rg "UNVERIFIED:" docs/rfcs/2026-07-11-safe-architecture-assessment.md` returns nothing; the string
-appears nowhere in this document. Every claim above is either a `file:line` citation resolvable at
-`c7b21c1`, a `git show <hash>:<path>` citation, or a recorded `git` observation with the exact
-command shown.
+Grepping `docs/` for the decision-0605 no-guess marker — the word UNVERIFIED followed by a colon —
+returns nothing: it appears nowhere in this document or anywhere else under `docs/`. Every claim
+above is either a `file:line` citation resolvable at `c7b21c1`, a `git show <hash>:<path>` citation,
+or a recorded `git` observation with the exact command shown.
+
+Two deliberate exceptions exist elsewhere in the tree and are **not** unresolved markers: the
+clause's own normative definition in `skills/threadmill/SKILL.md:318,329` and the parallel-planning
+skill texts, and the superseded planning artifact
+`.safe/planning/areas/safe-architecture/artifacts/safe-architecture-assessment.md`, which is a
+run-branch record and is therefore never rewritten (locked: run-branch records are immutable). Read
+this RFC, not that artifact.
 
 ## 5. Mapping to the §7 asks
 
