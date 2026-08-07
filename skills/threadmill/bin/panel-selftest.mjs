@@ -17,6 +17,11 @@
 //   5. the safe-named route alias: GET /api/safe/run serves exactly what GET /api/ledger/run serves;
 //   6. the Layer-2 DEGRADED send path (no coordination worktree): direct thread write + fast-lane
 //      delivery + the loud {degraded, warning} signal.
+//   7. the rg4 BACKLOG TAB: the shell ships its tab + mount with the five pre-existing tabs
+//      unchanged, /backlog.js is served and registered by app.js, and the module's PURE exported
+//      renderers — imported here by value, no DOM — turn the real /api/backlog payload into a
+//      newest-first list carrying id/title/status/type/priority, pass unknown frontmatter keys
+//      through verbatim, and render the clean empty state for a run with no backlog dir.
 //
 // Hermetic: the fixture lives in a mkdtemp scratch dir; the panel is pinned to it via
 // SAFE_DISCOVERY_ROOTS (discovery) + CLAUDE_TMP_ROOT (the beat tier), and git identity/config are
@@ -396,6 +401,43 @@ async function main() {
   assert(backlog.json[0].frontmatter && backlog.json[0].frontmatter.title === "Newer fixture ticket"
     && backlog.json[0].frontmatter.priority === "high",
     "ticket frontmatter passes through as-is (title/priority verbatim)", backlog.json[0].frontmatter);
+
+  // ---- rg4: the BACKLOG TAB (§8.3 render half, decision 1403) ----
+  // The tab is client-rendered, so curl alone cannot see it. Two levels are asserted instead:
+  // (a) the shell/asset level over HTTP, and (b) the module's PURE exported renderers, imported
+  // straight into this process and fed the REAL /api/backlog payload above — no DOM emulation.
+  const shell = await GET("/");
+  assert(shell.status === 200 && /id="tab-backlog"[^>]*data-tab="backlog"/.test(shell.text) && /id="mount-backlog"/.test(shell.text)
+    && ["dashboard", "chat", "config", "confer", "comments"].every((t) => shell.text.includes(`id="tab-${t}"`) && shell.text.includes(`id="mount-${t}"`)),
+    "the shell ships the Backlog tab + mount, with all five pre-existing tabs unchanged");
+  const backlogJs = await GET("/backlog.js");
+  const appJs = await GET("/app.js");
+  assert(backlogJs.status === 200 && backlogJs.text.includes('panel.mount("backlog"')
+    && appJs.status === 200 && /TAB_NAMES = \[[^\]]*"backlog"/.test(appJs.text) && appJs.text.includes('"/backlog.js"'),
+    "/backlog.js is served and app.js registers it (TAB_NAMES + the feature-module loader)");
+  // The pure half: import the served module by value (data: URL — no temp file, no DOM shim).
+  const bkSrc = fs.readFileSync(path.join(SELF_DIR, "panel", "backlog.js"), "utf8");
+  const bk = await import("data:text/javascript;base64," + Buffer.from(bkSrc).toString("base64"));
+  const bkHTML = bk.ticketsHTML(backlog.json, { order: "newest" });
+  const bkIds = [...bkHTML.matchAll(/data-id="([^"]+)"/g)].map((m) => m[1]);
+  assert(bkIds.join(",") === "20260315-1430-newer-ticket,20260101-0900-older-ticket"
+    && bkHTML.includes('<span class="bk-chip bk-status" data-v="open"')
+    && bkHTML.includes('<span class="bk-chip bk-type" data-v="task"')
+    && bkHTML.includes('<span class="bk-chip bk-priority" data-v="high"')
+    && bkHTML.includes("Newer fixture ticket")
+    && bkHTML.includes('<time class="bk-when">2026-03-15 14:30</time>'),
+    "the backlog tab renders the tickets newest-first with id/title/status/type/priority", bkIds);
+  // Forward-compat: a key Area F adds to the contract later must render verbatim, never be dropped.
+  const bkFuture = bk.ticketsHTML([{ file: "20260401-0000-future.md", ticket_id: "20260401-0000-future",
+    frontmatter: { title: "Future", status: "open", severity: "sev2" }, body_preview: "" }], {});
+  assert(/bk-x"><span class="bk-k">severity<\/span><span class="bk-v">sev2/.test(bkFuture),
+    "an unknown frontmatter key passes through verbatim (the ticket contract can evolve)");
+  // The empty state: the ghost run has a .safe/ but NO backlog dir — 200 [] is not an error.
+  const bkEmpty = await GET(`/api/backlog?run=${encodeURIComponent(ghost.key)}`);
+  const bkEmptyHTML = bk.ticketsHTML(bkEmpty.json, {});
+  assert(bkEmpty.status === 200 && Array.isArray(bkEmpty.json) && bkEmpty.json.length === 0
+    && /data-kind="empty"/.test(bkEmptyHTML) && !/bk-ticket/.test(bkEmptyHTML),
+    "a missing backlog dir answers 200 [] and renders the clean empty state");
 
   // ---- the safe-named route alias ----
   const safeRun = await GET(`/api/safe/run?key=${encodeURIComponent(fix.key)}`);
