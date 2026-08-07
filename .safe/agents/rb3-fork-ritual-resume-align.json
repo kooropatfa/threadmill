@@ -29,20 +29,18 @@
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
-  "open_threads": [],
+  "open_threads": [
+    "2026-08-07-2317-rb3-asks-ra2-fork-ritual-resume-align"
+  ],
   "last_heartbeat": null,
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "booting",
-    "step": null,
-    "last_tool": null,
-    "last_cmd": null,
-    "last_exit_code": null,
-    "last_step_started": "2026-07-13T21:30:41Z",
-    "expected_done_by": null,
-    "quiet_until": null,
-    "progress_counter": 0,
-    "subagents": null
+    "phase": "working",
+    "step": "§2.2 section shipped + verified (9dddb95, 08b04c9); awaiting ra2 reply on thread 2026-08-07-2317-rb3-asks-ra2-fork-ritual-resume-align",
+    "last_tool": "Bash",
+    "last_cmd": "git commit -F - (rb3: split verdict from naming)",
+    "last_exit_code": 0,
+    "progress_counter": 2
   }
 }

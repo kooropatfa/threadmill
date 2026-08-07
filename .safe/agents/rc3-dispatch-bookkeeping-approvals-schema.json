@@ -4,7 +4,7 @@
   "milestone": "dispatch-bookkeeping-approvals-schema",
   "worktree": "/Users/m/projects/threadmill-worktrees/rc3-dispatch-bookkeeping-approvals-schema",
   "branch": "rc3/dispatch-bookkeeping-approvals-schema",
-  "scope": "Make dispatch bookkeeping explicit in the dispatch contract. (a) At dispatch (Auto spawn / Manual paste-print) the Threadmill writes the member's `agents/<id>.json`: `status: working` + `worktree` + `branch` \u2014 the one sanctioned cross-writer moment, BEFORE the Peasant's live window; single-writer resumes at Peasant boot; `done` at finish is the Peasant's own write, stamped by the Threadmill at collection only if the Peasant exited without it. (b) Every dispatch passes `SAFE_BEATS_DIR=<local_beats_dir>` (Auto: Agent env; Manual: paste-command prefix) so beats land in one dir and the panel/safe-table show Peasants live. (c) Document the approvals minimal read-schema {status, approver, timestamp, cites} in the wave-gate section, mapped per decision 1101 onto the existing record \u2014 the gate's fetch-first required floor.",
+  "scope": "Make dispatch bookkeeping explicit in the dispatch contract. (a) At dispatch (Auto spawn / Manual paste-print) the Threadmill writes the member's `agents/<id>.json`: `status: working` + `worktree` + `branch` — the one sanctioned cross-writer moment, BEFORE the Peasant's live window; single-writer resumes at Peasant boot; `done` at finish is the Peasant's own write, stamped by the Threadmill at collection only if the Peasant exited without it. (b) Every dispatch passes `SAFE_BEATS_DIR=<local_beats_dir>` (Auto: Agent env; Manual: paste-command prefix) so beats land in one dir and the panel/safe-table show Peasants live. (c) Document the approvals minimal read-schema {status, approver, timestamp, cites} in the wave-gate section, mapped per decision 1101 onto the existing record — the gate's fetch-first required floor.",
   "owns": [
     "skills/threadmill/SKILL.md",
     "skills/threadmill/references/launch-modes.md"
@@ -12,7 +12,7 @@
   "depends_on": [
     "rc2"
   ],
-  "done_when": "All four greps hit \u2014 `rg -n 'status: working' skills/threadmill/references/launch-modes.md` (the dispatch-stamp rule: worktree + branch written at dispatch, done at finish), `rg -c 'SAFE_BEATS_DIR' skills/threadmill/references/launch-modes.md` \u22652 (BOTH mode templates: Auto Agent env + Manual paste-command), `rg -n 'status, approver, timestamp, cites' skills/threadmill/references/launch-modes.md` (the minimal approvals read-schema in the wave-gate section, with its mapping onto the `<SAFE>/approvals/<id>-<slug>.json` record), and `rg -n 'approvals' skills/threadmill/SKILL.md` hitting the ready-gate cross-reference \u2014 the Peasant embeds these exact literals so the collection re-run matches.",
+  "done_when": "All four greps hit — `rg -n 'status: working' skills/threadmill/references/launch-modes.md` (the dispatch-stamp rule: worktree + branch written at dispatch, done at finish), `rg -c 'SAFE_BEATS_DIR' skills/threadmill/references/launch-modes.md` ≥2 (BOTH mode templates: Auto Agent env + Manual paste-command), `rg -n 'status, approver, timestamp, cites' skills/threadmill/references/launch-modes.md` (the minimal approvals read-schema in the wave-gate section, with its mapping onto the `<SAFE>/approvals/<id>-<slug>.json` record), and `rg -n 'approvals' skills/threadmill/SKILL.md` hitting the ready-gate cross-reference — the Peasant embeds these exact literals so the collection re-run matches.",
   "approval": {
     "required": [
       "engineer"
@@ -20,12 +20,12 @@
     "spec_path": ".safe/planning/milestones/rc3-dispatch-bookkeeping-approvals-schema.md",
     "spec_sha": "b5c99d651216695d1278ec6e32971dbd03731def1359dd5564bd7ae16a663f9f"
   },
-  "epoch": 0,
+  "epoch": 1,
   "resume": {
-    "next_step": "W2 dispatch 2026-08-07T23:09:52Z \u2014 boot ritual, read inbox, execute milestone rc3",
+    "next_step": "W2 dispatch 2026-08-07T23:09:52Z — boot ritual, read inbox, execute milestone rc3",
     "updated": "2026-08-07T23:09:52Z"
   },
-  "status": "dispatched",
+  "status": "booting",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -34,15 +34,14 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "booting",
-    "step": null,
-    "last_tool": null,
-    "last_cmd": null,
-    "last_exit_code": null,
-    "last_step_started": "2026-07-13T21:30:41Z",
+    "phase": "done",
+    "step": "rc3 done: dispatch bookkeeping (status: working + worktree + branch stamp, SAFE_BEATS_DIR in BOTH mode templates) + approvals minimal read-schema {status, approver, timestamp, cites} per decision 1101 — all four done_when greps hit; safe-selftest 65/65, panel-selftest 41/41; both open threads answered and resolved; commit 9203f1e on rc3/dispatch-bookkeeping-approvals-schema, NOT pushed",
+    "last_tool": "Bash",
+    "last_cmd": "node ./skills/threadmill/bin/safe-selftest.mjs",
+    "last_exit_code": 0,
     "expected_done_by": null,
     "quiet_until": null,
-    "progress_counter": 0,
+    "progress_counter": 6,
     "subagents": null
   }
 }
