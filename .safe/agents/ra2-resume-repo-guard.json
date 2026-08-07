@@ -33,15 +33,9 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "booting",
-    "step": null,
-    "last_tool": null,
-    "last_cmd": null,
-    "last_exit_code": null,
-    "last_step_started": "2026-07-13T21:30:41Z",
-    "expected_done_by": null,
-    "quiet_until": null,
-    "progress_counter": 0,
-    "subagents": null
+    "phase": "working",
+    "step": "drafting repo-anchor guard + 1001 wording alignment in threadmill-resume/SKILL.md",
+    "last_tool": "Read",
+    "progress_counter": 1
   }
 }
