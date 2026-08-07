@@ -213,8 +213,20 @@
   // Sparkline / per-agent series tuning (Faza-2). All in one place.
   var SERIES_LIMIT = 80;       // request at most this many points (the endpoint returns the last N)
   var SERIES_TTL_MS = 8000;    // a beating agent's series is refetched at most this often
-  var RUN_DETAIL_TTL_MS = 6000; // m-flk-2: an expanded run's detail (/api/ledger/run) is refetched at
+  var RUN_DETAIL_TTL_MS = 6000; // m-flk-2: an expanded run's detail (/api/safe/run) is refetched at
                                 // most this often, so loaded agents stay put between beats (no flicker)
+
+  // rg2 §8.2 — the ORCHESTRATOR's own fill meter on the run row. Its series is the SAME
+  // <id>.metrics.jsonl the per-agent sparkline reads, for the orchestrator's beat id. The id is being
+  // renamed traktor→threadmill run-wide, so we READ BOTH: `threadmill` first, `traktor` as the
+  // back-compat fallback, and we remember which one answered per run so we only probe once.
+  var ORCH_IDS = ["threadmill", "traktor"];
+  var ORCH_TTL_MS = 15000;      // the orchestrator's meter refreshes at most this often, per run
+  // rg2 decision 1401 — the resume-freshness probe behind the "/clear now" vs "/t-scr now" wording.
+  // It runs ONLY for agents already at/over 75% (a handful at most), is cached per agent, and backs
+  // off hard on failure so a broken /api/agent/detail can never turn the render loop into a storm.
+  var DETAIL_RETRY_MS = 30000;  // after a FAILED detail fetch, wait this long before probing again
+  var DETAIL_TTL_MS = 20000;    // an at-risk agent's resume-freshness is re-probed at most this often
   var COMPACT_DROP = 0.30;     // a fall ≥ this between consecutive points = a compact happened
   var SPARK_W = 150;           // SVG viewBox width  (unitless; the SVG scales to its CSS box)
   var SPARK_H = 30;            // SVG viewBox height
@@ -856,6 +868,104 @@
     }
   }
 
+  // ==============================================================================================
+  // rg2 §8.2 — THE ORCHESTRATOR'S OWN FILL (the run-row meter).
+  //
+  // The Threadmill itself has a context window, and when IT fills the whole run stalls — so the run
+  // row carries the orchestrator's fill beside the Peasant counters. Its series is the SAME
+  // <id>.metrics.jsonl the per-agent sparklines read, via the already-id-generic
+  // GET /api/agent/beats?repo=<runKey>&id=<orchestrator-id>. No server change is needed (and none is
+  // mine to make): only the id differs.
+  //
+  // READ-BOTH: the orchestrator's beat id is being renamed traktor→threadmill run-wide, so we probe
+  // `threadmill` first and fall back to `traktor`, remembering per run WHICH id answered so the probe
+  // costs one request per run per TTL from then on. One entry per RUN (not per agent), fetched only
+  // for runs actually on screen, TTL-throttled, and hard-guarded — it can never throw into render.
+  // ==============================================================================================
+  var orchCache = Object.create(null); // runKey -> { fill:0..1|null, id:<which id answered>|null, at:ms, loading, ok }
+
+  function orchEntry(runKey) { return orchCache[String(runKey)] || null; }
+
+  // The orchestrator's current fill for a run, or null when unknown ("no data" per decision 1404).
+  function orchFillOf(runKey) {
+    var ent = orchEntry(runKey);
+    return ent ? ent.fill : null;
+  }
+
+  // Fetch (at most once per ORCH_TTL_MS per run) the orchestrator's series, trying the ids in order
+  // until one yields a real (non-unknown) value. On land, patch just this run's meter in place — no
+  // render, so this can never cause a render storm.
+  function ensureOrchFill(runKey) {
+    if (runKey == null) return;
+    var key = String(runKey);
+    var ent = orchCache[key];
+    var now = Date.now();
+    if (ent && ent.loading) return;
+    if (ent && (now - ent.at) < ORCH_TTL_MS) return;
+    if (!ent) ent = orchCache[key] = { fill: null, id: null, at: 0, loading: false, ok: false };
+    ent.loading = true;
+
+    // Probe the remembered id first (it answered last time), then the rest in ORCH_IDS order.
+    var ids = ent.id ? [ent.id].concat(ORCH_IDS.filter(function (x) { return x !== ent.id; })) : ORCH_IDS.slice();
+
+    function attempt(i) {
+      if (i >= ids.length) {                    // no id carried a real value → honest "no data"
+        ent.loading = false; ent.at = Date.now(); ent.ok = true; ent.fill = null; ent.id = null;
+        patchOrchMeter(runKey);
+        return;
+      }
+      var id = ids[i];
+      var qs = "/api/agent/beats?repo=" + encodeURIComponent(key) +
+               "&id=" + encodeURIComponent(id) + "&limit=" + SERIES_LIMIT;
+      panel.fetchJSON(qs).then(function (out) {
+        var fill = latestFill(out && out.series);
+        if (fill == null) return attempt(i + 1);  // this id has no real reading → try the next
+        ent.loading = false; ent.at = Date.now(); ent.ok = true; ent.fill = fill; ent.id = id;
+        patchOrchMeter(runKey);
+      }, function (err) {
+        if (window.console) console.warn("[dashboard] /api/agent/beats failed for orchestrator " + id + ":", err && err.message || err);
+        attempt(i + 1);
+      });
+    }
+    attempt(0);
+  }
+
+  // ==============================================================================================
+  // rg2 decision 1401 — RESUME-FRESHNESS PROBE (the "/clear now" vs "/t-scr now" wording).
+  //
+  // The rule itself is pure (resumeIsFresh, in PURE-CORE); this is only its plumbing. It reuses the
+  // drawer's /api/agent/detail cache — the very same route, the very same cache entries — so an
+  // agent whose drawer the operator already opened costs nothing extra. It runs ONLY for agents the
+  // alert already names (≥75%), so the fan-out is a handful of requests at most, and it backs off
+  // hard on failure (DETAIL_RETRY_MS) so a 500ing route can never turn render into a fetch storm.
+  //
+  // UNKNOWN IS SAFE: while the probe is in flight (or after it failed) resumeFreshFor returns null,
+  // which recommendFor treats exactly like "not fresh" → the always-safe "/t-scr now". The wording
+  // can only ever be UPGRADED to "/clear now" by positive evidence.
+  // ==============================================================================================
+  function resumeFreshFor(runKey, id) {
+    var ent = detailCache[detailKey(runKey, id)];
+    if (!ent || !ent.ok || !ent.detail) return null;   // unknown → the safe recommendation
+    return resumeIsFresh(ent.detail);
+  }
+
+  // Probe one at-risk agent's detail, TTL-throttled and failure-backed-off. On land, re-render ONLY
+  // if the recommendation actually changed (render() is signature-driven, so an unchanged model is a
+  // no-op anyway — but skipping the call keeps the beat path quiet).
+  function ensureResumeFreshness(runKey, id) {
+    if (id == null) return;
+    var k = detailKey(runKey, id);
+    var ent = detailCache[k];
+    var now = Date.now();
+    if (ent && ent.loading) return;
+    if (ent && ent.ok && (now - (ent.at || 0)) < DETAIL_TTL_MS) return;   // fresh enough
+    if (ent && !ent.ok && (now - (ent.at || 0)) < DETAIL_RETRY_MS) return; // failed recently → back off
+    var before = resumeFreshFor(runKey, id);
+    fetchDetail(runKey, id, true, function () {
+      if (resumeFreshFor(runKey, id) !== before) render();
+    });
+  }
+
   // Escape a value for safe use inside a CSS attribute-selector string ([x="..."]). Vanilla; avoids
   // CSS.escape (not universal) and just backslash-escapes the few chars that matter in our ids/repos.
   function cssAttr(v) { return String(v == null ? "" : v).replace(/["\\]/g, "\\$&"); }
@@ -1174,6 +1284,130 @@
     ]);
   }
 
+  // ==============================================================================================
+  // rg2 §8.2 — THE RUN-LEVEL CONTEXT-FILL ALERT.
+  //
+  // The per-agent baton (≥75%) and banner (≥95%) live INSIDE a run's table, so they are invisible
+  // while the run is collapsed — and a run whose Threadmill is about to lose its context is exactly
+  // the run you must see without expanding anything. So this alert rides the run HEADER: one line
+  // per run, naming every Peasant at/over 75%, each with its fill and decision 1401's recommendation.
+  //
+  // DISPLAY-ONLY, by decision 1405: it does not deliver anything (§8.4's auto-nudge is deferred —
+  // backlog 20260711-0200-defer-auto-nudge.md). The existing baton stays the one delivery path; this
+  // only tells the operator WHAT to run and WHERE. It reads the run's already-cached detail rows —
+  // it never fetches a run's rows on its own (that is the lazy model's whole point).
+  // ==============================================================================================
+
+  // The model for one run's alert, or null. Reads the run's cached rows (present for any run whose
+  // detail has been fetched — i.e. every expanded run, and ACTIVE runs are expanded by default), and
+  // kicks the resume-freshness probe for exactly the agents the alert names.
+  function runAlertModel(runKey) {
+    var ent = runDetailCache[runKey];
+    var detail = ent && ent.detail ? ent.detail : null;
+    if (!detail || !Array.isArray(detail.rows)) return null;
+    var model = fillAlertModel(detail.rows, function (id) { return resumeFreshFor(runKey, id); });
+    if (model) model.agents.forEach(function (a) { ensureResumeFreshness(runKey, a.id); });
+    return model;
+  }
+
+  // A compact signature of the alert so structureSig can decide rebuild-vs-patch: the severity plus
+  // each named agent and its recommendation. The FILL NUMBERS are deliberately absent — they ride
+  // the patch path (a fill ticking 0.81→0.83 must not rebuild the header).
+  function alertSig(model) {
+    if (!model) return "-";
+    return model.sev + "[" + model.agents.map(function (a) { return a.id + ":" + (a.rec || "-"); }).join(",") + "]";
+  }
+
+  // One "<id> 84% → /t-scr now" chip. `data-agent` keys it for the patch path.
+  function alertAgentChip(a) {
+    var recText = a.rec === "clear" ? STR.recClear : STR.recScr;
+    var recTitle = a.rec === "clear" ? STR.recClearTitle : STR.recScrTitle;
+    return el("span", { class: "fa-agent", dataset: { agent: a.id, sev: a.sev } }, [
+      el("b", { class: "fa-id", text: a.id }),
+      el("span", { class: "fa-pct mono", text: fmtPct(a.fill) }),
+      el("span", { class: "fa-arrow", "aria-hidden": "true", text: "→" }),
+      el("code", { class: "fa-rec pill", title: recTitle, text: recText }),
+    ]);
+  }
+
+  function buildFillAlert(model) {
+    if (!model) return null;
+    var crit = model.sev === "crit";
+    return el("div", {
+      class: "run-fill-alert", role: "status", title: STR.fillAlertTitle, dataset: { sev: model.sev },
+    }, [
+      el("span", { class: "fa-lead" }, [
+        el("span", { class: "fa-icon", "aria-hidden": "true", text: crit ? "▲" : "⚠" }),
+        el("b", { class: "fa-title", text: crit ? STR.fillAlertCrit : STR.fillAlertWarn }),
+        el("span", { class: "faint fa-count", text: STR.fillAlertLead(model.agents.length) }),
+        // decision 1404: say plainly that these readings are only as good as what agents report.
+        el("span", { class: "faint fa-est", title: STR.fillAlertEstimatedTitle, text: STR.fillAlertEstimated }),
+      ]),
+      el("div", { class: "fa-agents" }, model.agents.map(alertAgentChip)),
+    ]);
+  }
+
+  // Patch an existing alert's per-agent fill percentages in place (the ids + recommendations are in
+  // the structure signature, so if THOSE changed we were rebuilt instead and never get here).
+  function patchFillAlert(runKey, model) {
+    var sec;
+    try { sec = rootEl.querySelector('.run[data-run="' + cssAttr(runKey) + '"] .run-fill-alert'); } catch (e) { sec = null; }
+    if (!sec || !model) return;
+    if (sec.dataset.sev !== model.sev) sec.dataset.sev = model.sev;
+    model.agents.forEach(function (a) {
+      var chip;
+      try { chip = sec.querySelector('.fa-agent[data-agent="' + cssAttr(a.id) + '"]'); } catch (e) { chip = null; }
+      if (!chip) return;
+      if (chip.dataset.sev !== a.sev) chip.dataset.sev = a.sev;
+      var pct = chip.querySelector(".fa-pct"), txt = fmtPct(a.fill);
+      if (pct && pct.textContent !== txt) pct.textContent = txt;
+    });
+  }
+
+  // ----------------------------------------------------------------------------------------------
+  // rg2 §8.2 — the ORCHESTRATOR fill meter that rides the run's identity sub-line, right beside the
+  // Peasant counters. Same visual language as the per-agent meter (.ctx-meter + severity colouring)
+  // so it needs no new palette, with an explicit "threadmill" key so it never reads as a Peasant.
+  // A null fill renders "no data" (decision 1404) — never 0%.
+  // ----------------------------------------------------------------------------------------------
+  function buildOrchMeter(runKey, fill) {
+    var kids = [
+      el("span", { class: "of-k mono", text: STR.orchFillKey }),
+    ];
+    if (fill == null) {
+      kids.push(el("span", { class: "faint of-none", title: STR.orchFillNoneTitle, text: STR.orchFillNone }));
+    } else {
+      kids.push(el("div", { class: "ctx-meter of-meter", dataset: { sev: ctxSev(fill) } }, [
+        el("div", { class: "ctx-fill", style: "width:" + Math.round(fill * 100) + "%" }, [el("span", { class: "ctx-sheen" })]),
+        el("span", { class: "ctx-pct mono", text: fmtPct(fill) }),
+      ]));
+    }
+    return el("div", {
+      class: "run-orch-fill", title: STR.orchFillTitle(fill == null ? "" : fmtPct(fill)),
+      dataset: { run: runKey, sev: fill == null ? "none" : ctxSev(fill) },
+    }, kids);
+  }
+
+  // Patch the orchestrator meter in place when its series lands / moves. Only the WIDTH + text change
+  // here; a none→value transition flips a data attribute the signature watches, so that path rebuilds.
+  function patchOrchMeter(runKey) {
+    if (!rootEl) return;
+    var fill = orchFillOf(runKey);
+    var node;
+    try { node = rootEl.querySelector('.run-orch-fill[data-run="' + cssAttr(runKey) + '"]'); } catch (e) { node = null; }
+    if (!node) return;
+    var sev = fill == null ? "none" : ctxSev(fill);
+    if (node.dataset.sev !== sev) { render(); return; } // presence/severity class changed → structural
+    var meter = node.querySelector(".of-meter");
+    if (!meter || fill == null) return;
+    var bar = meter.querySelector(".ctx-fill");
+    if (bar) bar.style.width = Math.round(fill * 100) + "%";
+    var pct = meter.querySelector(".ctx-pct"), txt = fmtPct(fill);
+    if (pct && pct.textContent !== txt) pct.textContent = txt;
+    var title = STR.orchFillTitle(txt);
+    if (node.title !== title) node.title = title;
+  }
+
   // Sort a run's agent rows: RED (stale/attention) first, then YELLOW, then GREEN; by id within a band.
   // SHARED by the structural builder, the patch path and the structural signature — so a band change
   // that does NOT change the row ORDER stays on the light patch path (no rebuild, no flicker), while a
@@ -1266,6 +1500,9 @@
     var wtBase = worktreeBase(worktree);
     var beatsOnly = group.origin === "beats-only";
     var state = group.state || "dead";
+    // decision 1402-A: an INHERITED (ghost) record — a safe record committed by ANOTHER project's run
+    // that travelled here with the code. Badge + demote, never hide.
+    var inherited = !!group.inherited;
     // The /api/runs status tally — {working, done, dead, total}. This is the per-run truth (no rows).
     var counts = group.counts || { working: 0, done: 0, dead: 0, total: 0 };
     var total = counts.total || 0;
@@ -1312,6 +1549,13 @@
     // m-res-3: per-run resource line (cpu / rss / disk) — filled by patchRunResources from the slow
     // /api/resources poll. Starts as "—"; never blocks the header render.
     subBits.push(el("span", { class: "run-res mono", title: STR.runResTitle, text: "—" }));
+    // rg2 §8.2: the ORCHESTRATOR's own fill, right beside the Peasant counters — because a full
+    // Threadmill stalls the whole run. Kicked lazily (TTL-throttled, one request per run) and
+    // patched in place when it lands. A ghost record has no orchestrator of ours to meter.
+    if (!inherited) {
+      ensureOrchFill(runKey);
+      subBits.push(buildOrchMeter(runKey, orchFillOf(runKey)));
+    }
 
     // The COLLAPSE toggle — a real button on the right of the title line. Collapsed = header only;
     // expanded = the full table. Default seeded by run STATE (active expanded; completed/dead collapsed);
@@ -1387,12 +1631,26 @@
     ];
     if (deadChip) titleKids.push(deadChip);
 
+    // decision 1402-A — the INHERITED badge. The row stays fully visible ON PURPOSE: a ghost means
+    // this repo's bootstrap-side archival hasn't run, and hiding it would silently disappear a
+    // mis-classified real run (the exact failure class §2's live incident came from, inverted). The
+    // classifier's own reason rides the tooltip so a wrong verdict is diagnosable from the UI.
+    if (inherited) {
+      titleKids.push(el("span", {
+        class: "badge inherited-badge",
+        title: STR.inheritedTitle(group.ownership && group.ownership.reason),
+        text: STR.inheritedBadge,
+      }));
+    }
+
     // m-ux-needsyou-ui: the ⚑ "needs you" flag — on ANY run (live or dead) whose server-side
     // needs_you is set. Clicking opens the drill-in drawer on the run's first Peasant when its detail
     // is already cached; otherwise it EXPANDS the run (kicking the lazy detail fetch) so its Peasant
     // rows appear and the operator can drill into the one that stopped. (openDrawer needs a real id —
     // it early-returns on null — so we never call it with a null id.)
-    if (group.needs_you) {
+    // decision 1402-A: a ghost is excluded from needs-you. The server already suppresses it; this is
+    // the render half of "ghosts die in both places" — a mis-flagged ghost still can't nag the user.
+    if (group.needs_you && !inherited) {
       var nyChip = el("button", {
         class: "needs-you-chip", type: "button",
         title: STR.needsYouTitle(group.needs_you_reason || ""), text: STR.needsYou,
@@ -1434,12 +1692,21 @@
     ]);
     if (resumeBox) header.appendChild(resumeBox);
 
+    // rg2 §8.2: the run-level fill alert rides the HEADER, so it is visible even while the run is
+    // collapsed. A ghost record's stale rows must never raise a live alarm (1402: no beat credit, no
+    // needs-you — and no fill alert either), so it is computed for owned runs only.
+    var alert = inherited ? null : buildFillAlert(runAlertModel(runKey));
+    if (alert) header.appendChild(alert);
+
     // The section is keyed by the stable run KEY (data-run) — repaintSpark + any future per-run
     // selector target this so a same-repo sibling never collides. data-repo stays alongside for
     // human/debug reference (the archive path still resolves runs by repo basename, not this attr).
     var section = el("section", {
-      class: "panel run" + (collapsed ? " collapsed" : ""),
-      dataset: { run: runKey, repo: repo, collapsed: collapsed ? "1" : "0", state: state },
+      class: "panel run" + (collapsed ? " collapsed" : "") + (inherited ? " run-inherited" : ""),
+      dataset: {
+        run: runKey, repo: repo, collapsed: collapsed ? "1" : "0", state: state,
+        inherited: inherited ? "1" : "0", // decision 1402: the dimming hook + a stable test handle
+      },
     }, [header]);
 
     // COLLAPSED → header only (the per-run counts in the sub-line already convey the run's shape).
@@ -1602,7 +1869,14 @@
   // `cfg.clearAll` whether to offer the batch clear-all button (Completed + Dead only).
   // ----------------------------------------------------------------------------------------------
   function buildStateSection(cfg, runs, confers) {
-    var n = runs.length;
+    // decision 1402-A — HONEST COUNTS. The section's "(n)" counts only records that are actually runs
+    // of this checkout; inherited ghosts are counted separately in their own dim chip. They are still
+    // rendered (never hidden) — just demoted into a dimmed group at the end of the section body, and
+    // every ACTION (clear-all / clear-selected / collapse-all) still covers them, because clearing a
+    // ghost's stale /tmp beats is exactly what you want to be able to do.
+    var split = splitInherited(runs);
+    var n = split.live.length;
+    var ghosts = split.ghosts;
     var open = !!sectionOpen[cfg.key];
 
     var caret = el("span", { class: "sec-caret", "aria-hidden": "true", text: open ? "▾" : "▸" });
@@ -1612,6 +1886,9 @@
       caret,
       el("span", { class: "sec-title sec-" + cfg.key, text: cfg.title }),
       el("span", { class: "sec-count mono", text: STR.secCount(n) }),
+      ghosts.length ? el("span", {
+        class: "faint sec-ghosts mono", title: STR.inheritedChipTitle, text: STR.inheritedChip(ghosts.length),
+      }) : null,
       el("span", { class: "faint sec-hint", text: open ? "" : cfg.hint }),
     ]);
     toggle.addEventListener("click", function () { sectionOpen[cfg.key] = !sectionOpen[cfg.key]; render(); });
@@ -1620,7 +1897,7 @@
     // "collapse all / expand all" the RUNS within this section — collapses each run's Peasant table
     // (header-only) WITHOUT collapsing the section itself, so you keep seeing the run list. Shown only
     // when the section is open and has >1 run. Toggles based on whether any run is currently expanded.
-    if (open && n > 1) {
+    if (open && runs.length > 1) {
       var keys = runs.map(function (g) { return g.key || g.repo; });
       var anyExpanded = keys.some(function (k) { return !collapsedRuns[k]; });
       var collapseAll = el("button", { class: "sec-collapse-all", type: "button",
@@ -1633,15 +1910,15 @@
       });
       headKids.push(collapseAll);
     }
-    if (cfg.clearAll && n) {
+    if (cfg.clearAll && runs.length) {
       var repos = runs.map(function (g) { return g.repo; }).filter(Boolean);
       var clearAll = confirmButton(
-        cfg.clearAllRest, STR.clearAllArmed(n), "sec-clear baton",
+        cfg.clearAllRest, STR.clearAllArmed(runs.length), "sec-clear baton",
         function (btn) { archiveRepos(repos, btn); }
       );
-      clearAll.title = cfg.clearAllTitle(n);
+      clearAll.title = cfg.clearAllTitle(runs.length);
       headKids.push(el("div", { class: "sec-actions" }, [clearAll]));
-    } else if (cfg.selectClear && n) {
+    } else if (cfg.selectClear && runs.length) {
       // m-ui-2: the DEAD section never clears in one blanket click. It clears ONLY the ticked runs
       // (safe pre-ticked, attention not), with quick-select helpers + a two-click confirm showing the
       // exact count.
@@ -1692,13 +1969,23 @@
     }
 
     var section = el("section", {
-      class: "panel state-section sec-" + cfg.key + (open ? " open" : ""), dataset: { count: String(n) },
+      class: "panel state-section sec-" + cfg.key + (open ? " open" : ""),
+      dataset: { count: String(n), ghosts: String(ghosts.length) },
     }, [el("div", { class: "sec-head" }, headKids)]);
 
     if (open) {
       var body = el("div", { class: "sec-body" });
-      if (!n) body.appendChild(el("p", { class: "muted sec-empty", text: cfg.empty }));
-      else runs.forEach(function (g) { body.appendChild(buildRunSection(g, confers)); });
+      if (!n && !ghosts.length) body.appendChild(el("p", { class: "muted sec-empty", text: cfg.empty }));
+      else split.live.forEach(function (g) { body.appendChild(buildRunSection(g, confers)); });
+      // decision 1402-A: ghosts land LAST, inside their own dimmed group with a one-line explanation.
+      // Visible, demoted, and clearly not part of the live picture.
+      if (ghosts.length) {
+        var gbody = el("div", { class: "run-ghosts" }, [
+          el("p", { class: "faint ghosts-lead", title: STR.inheritedChipTitle, text: STR.inheritedGroupLead(ghosts.length) }),
+        ]);
+        ghosts.forEach(function (g) { gbody.appendChild(buildRunSection(g, confers)); });
+        body.appendChild(gbody);
+      }
       section.appendChild(body);
     }
     return section;
@@ -1778,14 +2065,38 @@
         el("span", { class: "hc-label", text: label }),
       ]);
     }
-    var total = byState.active.length + byState.completed.length + byState.dead.length;
-    return el("div", { class: "header-counter", role: "status" }, [
+    // decision 1402-A — the headline numbers count RUNS OF THIS CHECKOUT. Inherited ghosts get their
+    // own dim chip instead of inflating "N RUNS" and the three state counts (that inflation is exactly
+    // what makes a forked repo look like it has runs it does not).
+    var live = liveCounts(byState);
+    var total = live.active + live.completed + live.dead;
+    var ghosts = live.ghosts;
+    return el("div", { class: "header-counter", role: "status", dataset: { ghosts: String(ghosts) } }, [
       el("span", { class: "hc-runs mono", text: STR.headerRuns(total) }),
       el("span", { class: "hc-sep", "aria-hidden": "true", text: "·" }),
-      chip("hc-active", "●", byState.active.length, STR.stateActive),
-      chip("hc-completed", "✓", byState.completed.length, STR.stateCompleted),
-      chip("hc-dead", "✕", byState.dead.length, STR.stateDead),
+      chip("hc-active", "●", live.active, STR.stateActive),
+      chip("hc-completed", "✓", live.completed, STR.stateCompleted),
+      chip("hc-dead", "✕", live.dead, STR.stateDead),
+      ghosts ? el("span", {
+        class: "hc-chip hc-inherited", title: STR.inheritedChipTitle, dataset: { zero: "0" },
+      }, [
+        el("span", { class: "hc-glyph", "aria-hidden": "true", text: "👻" }),
+        el("span", { class: "hc-n mono", text: String(ghosts) }),
+        el("span", { class: "hc-label", text: STR.inheritedBadge }),
+      ]) : null,
     ]);
+  }
+
+  // The per-state LIVE counts (ghosts excluded) plus the ghost total — shared by the structural
+  // builder and the patch path so both agree on what "a run" means.
+  function liveCounts(byState) {
+    var out = { active: 0, completed: 0, dead: 0, ghosts: 0 };
+    ["active", "completed", "dead"].forEach(function (k) {
+      var s = splitInherited(byState[k]);
+      out[k] = s.live.length;
+      out.ghosts += s.ghosts.length;
+    });
+    return out;
   }
 
   // ----------------------------------------------------------------------------------------------
@@ -2063,21 +2374,32 @@
 
   // Lazy detail fetch, cached per (runKey,id). On success/failure we repaint IF this agent is still
   // the one on screen. Never throws into the UI.
-  function fetchDetail(runKey, id) {
+  // rg2: `force` re-fetches an already-loaded entry (the resume-freshness probe refreshes on its own
+  // TTL — a saved handoff must be able to CHANGE the recommendation without the operator reopening
+  // the drawer), and `onLand` fires after the cache settles either way. Both are optional; the
+  // drawer's original call site passes neither and behaves exactly as before.
+  function fetchDetail(runKey, id, force, onLand) {
     var k = detailKey(runKey, id);
     var ent = detailCache[k];
-    if (ent && (ent.loading || ent.ok)) { return; } // already loaded or loading → reuse cache
-    ent = detailCache[k] = { detail: null, at: 0, loading: true, ok: false };
+    if (ent && (ent.loading || (ent.ok && !force))) { return; } // already loaded or loading → reuse cache
+    ent = detailCache[k] = {
+      detail: ent && ent.detail ? ent.detail : null, // keep last-good while a re-probe is in flight
+      at: ent ? ent.at : 0, loading: true, ok: false,
+    };
     var qs = "/api/agent/detail?run=" + encodeURIComponent(runKey == null ? "" : runKey) +
              "&id=" + encodeURIComponent(id);
+    function settle() {
+      if (drawerState.open && String(drawerState.runKey) === String(runKey) && String(drawerState.id) === String(id)) renderDrawer();
+      if (typeof onLand === "function") { try { onLand(); } catch (e) { /* never throw into a fetch */ } }
+    }
     panel.fetchJSON(qs).then(function (out) {
       ent.loading = false; ent.ok = !!(out && out.ok !== false); ent.at = Date.now();
       ent.detail = out || null;
-      if (drawerState.open && String(drawerState.runKey) === String(runKey) && String(drawerState.id) === String(id)) renderDrawer();
+      settle();
     }, function (err) {
       ent.loading = false; ent.ok = false; ent.at = Date.now();
       if (window.console) console.warn("[dashboard] /api/agent/detail failed for " + id + ":", err && err.message || err);
-      if (drawerState.open && String(drawerState.runKey) === String(runKey) && String(drawerState.id) === String(id)) renderDrawer();
+      settle();
     });
   }
 
@@ -2313,6 +2635,50 @@
       ".dash .run-worktree .wt-k{font-family:var(--font-mono);font-size:9px;text-transform:uppercase;letter-spacing:.5px;opacity:.8;flex:0 0 auto}" +
       ".dash .run-worktree .wt-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
       ".dash .run-legacy-hint{font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;max-width:60ch}" +
+      // rg2 §8.2 — the ORCHESTRATOR fill meter on the run sub-line. Same visual language as the
+      // per-agent meter (it reuses .ctx-meter/.ctx-fill/.ctx-pct + their severity colouring), just
+      // shorter and prefixed with the orchestrator's name so it never reads as a Peasant's row.
+      ".dash .run-orch-fill{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;min-width:0}" +
+      ".dash .run-orch-fill .of-k{font-size:9px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);opacity:.85}" +
+      ".dash .run-orch-fill .of-meter{width:86px}" +
+      ".dash .run-orch-fill .of-none{font-size:10.5px;font-style:italic;opacity:.75}" +
+      // rg2 §8.2 — the RUN-LEVEL fill alert. Spans the full header width beneath the identity line,
+      // non-red at warn (the contract's calm-amber rule) and only slightly hotter at crit. It carries
+      // no animation at warn; at crit it breathes, reusing the shared keyframe.
+      ".dash .run-fill-alert{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;" +
+        "margin:9px 0 1px;padding:7px 11px;border-radius:10px;font-size:11.5px;" +
+        "background:var(--glass-3);border:1px solid var(--glass-edge)}" +
+      ".dash .run-fill-alert[data-sev='warn']{border-color:color-mix(in srgb,var(--warn) 45%,var(--glass-edge));" +
+        "box-shadow:inset 0 0 0 1px rgba(240,197,74,.08)}" +
+      ".dash .run-fill-alert[data-sev='crit']{border-color:color-mix(in srgb,var(--bad) 52%,var(--glass-edge));" +
+        "box-shadow:inset 0 0 0 1px rgba(240,109,109,.10)}" +
+      ".dash .run-fill-alert .fa-lead{display:inline-flex;align-items:baseline;gap:8px;flex:0 0 auto}" +
+      ".dash .run-fill-alert .fa-icon{font-size:12px;line-height:1}" +
+      ".dash .run-fill-alert[data-sev='warn'] .fa-icon,.dash .run-fill-alert[data-sev='warn'] .fa-title{color:var(--warn)}" +
+      ".dash .run-fill-alert[data-sev='crit'] .fa-icon,.dash .run-fill-alert[data-sev='crit'] .fa-title{color:var(--bad)}" +
+      ".dash .run-fill-alert[data-sev='crit'] .fa-icon{animation:breathe 2.2s ease-in-out infinite}" +
+      ".dash .run-fill-alert .fa-count{font-size:10.5px}" +
+      ".dash .run-fill-alert .fa-est{font-size:9px;text-transform:uppercase;letter-spacing:.08em;opacity:.7;" +
+        "padding:1px 6px;border-radius:var(--r-pill);border:1px solid var(--glass-edge)}" +
+      ".dash .run-fill-alert .fa-agents{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;min-width:0}" +
+      ".dash .fa-agent{display:inline-flex;align-items:baseline;gap:5px;min-width:0}" +
+      ".dash .fa-agent .fa-id{font-size:11.5px}" +
+      ".dash .fa-agent .fa-pct{font-variant-numeric:tabular-nums;font-size:11px}" +
+      ".dash .fa-agent[data-sev='warn'] .fa-pct{color:var(--warn)}" +
+      ".dash .fa-agent[data-sev='crit'] .fa-pct{color:var(--bad)}" +
+      ".dash .fa-agent .fa-arrow{opacity:.5;font-size:10px}" +
+      ".dash .fa-agent .fa-rec{font-family:var(--font-mono);font-size:10.5px;padding:1px 8px;white-space:nowrap}" +
+      "@media(prefers-reduced-motion:reduce){.dash .run-fill-alert .fa-icon{animation:none}}" +
+      // rg2 decision 1402 — INHERITED (ghost) records: badged, dimmed, grouped last. NEVER hidden.
+      ".dash .inherited-badge{font-size:9.5px;text-transform:uppercase;letter-spacing:.09em;opacity:.9}" +
+      ".dash .run-inherited{opacity:.62;filter:saturate(.65)}" +
+      ".dash .run-inherited:hover,.dash .run-inherited:focus-within{opacity:.92;filter:saturate(.9)}" +
+      ".dash .run-inherited .run-project{color:var(--dim);text-shadow:none}" +
+      ".dash .run-ghosts{display:flex;flex-direction:column;gap:10px;margin-top:14px;padding-top:12px;" +
+        "border-top:1px dashed var(--glass-edge)}" +
+      ".dash .ghosts-lead{margin:0;font-size:10.5px;letter-spacing:.02em}" +
+      ".dash .sec-ghosts{font-size:10.5px;opacity:.8}" +
+      ".dash .hc-inherited{opacity:.72}" +
       // header instruments: context-pressure gauge + the collapse toggle ----------------------------
       ".dash .run-instruments{grid-area:instruments;display:inline-flex;align-items:center;gap:14px;justify-self:end}" +
       ".dash .run-counts{display:inline-flex;align-items:center;gap:9px}" +
@@ -2719,13 +3085,29 @@
     parts.push("dsel:" + selKeys.join(","));
     ["active", "completed", "dead"].forEach(function (secKey) {
       var open = !!sectionOpen[secKey];
-      parts.push("S:" + secKey + ":" + (open ? 1 : 0) + ":" + byState[secKey].length);
+      var secSplit = splitInherited(byState[secKey]);
+      // rg2/1402: live-vs-ghost counts BOTH shape the section head (the "(n)" and the ghost chip) and
+      // the body ORDER (live first, ghosts last, in their own group), so both belong in the signature.
+      parts.push("S:" + secKey + ":" + (open ? 1 : 0) + ":" + secSplit.live.length + ":g" + secSplit.ghosts.length);
       if (!open) return; // a closed section renders no run cards → its runs don't affect structure
-      byState[secKey].forEach(function (g) {
+      secSplit.live.concat(secSplit.ghosts).forEach(function (g) {
         var runKey = g.key || g.repo || "—";
         var state = g.state || "dead";
         var collapsed = runCollapsed(runKey); // pure READ (no seed) — seeding happens in the builder
         var seg = "R:" + runKey + ":" + state + ":" + (collapsed ? "c" : "e");
+        // rg2 — three header-level shapes that live OUTSIDE the collapsed check, because all three
+        // render on a COLLAPSED run's header too:
+        //   inh  — the INHERITED badge + dimming (1402): its presence adds/removes nodes.
+        //   fa   — the run-level fill alert (§8.2): which agents it names + their RECOMMENDATION.
+        //          The fill NUMBERS stay out (they ride patchFillAlert) so a ticking % never rebuilds.
+        //   of   — the orchestrator meter's PRESENCE + severity band ("none" until its series lands).
+        //          Its percentage likewise rides the patch path (patchOrchMeter).
+        seg += ":inh" + (g.inherited ? 1 : 0);
+        if (!g.inherited) {
+          seg += ":fa" + alertSig(runAlertModel(runKey));
+          var oF = orchFillOf(runKey);
+          seg += ":of" + (oF == null ? "none" : ctxSev(oF));
+        }
         if (!collapsed) {
           // m-flk-1: a detail-LAND is a DATA event, not a structural one. The signature for an
           // expanded run encodes ONLY what changes the table's SHAPE: the ordered agent-id set + the
@@ -2774,11 +3156,18 @@
     // header counter (N RUNS · ● A · ✓ C · ✕ D) + the three section counts — pure data, patched in place.
     patchHeaderCounter(byState);
     ["active", "completed", "dead"].forEach(function (secKey) {
-      patchSectionCount(secKey, byState[secKey].length);
+      patchSectionCount(secKey, liveCount(byState[secKey])); // 1402: the "(n)" counts live runs only
       if (!sectionOpen[secKey]) return;
       byState[secKey].forEach(function (g) {
         var runKey = g.key || g.repo || "—";
         patchRunHeader(runKey, g);
+        // rg2: the two header instruments that carry a moving NUMBER while their SHAPE is unchanged —
+        // the orchestrator meter and the fill alert's percentages. Both render on a collapsed run too,
+        // so they are patched BEFORE the collapsed early-return.
+        if (!g.inherited) {
+          patchOrchMeter(runKey);
+          patchFillAlert(runKey, runAlertModel(runKey));
+        }
         if (runCollapsed(runKey)) return; // collapsed → header only; the counts above already updated it
         var ent = runDetailCache[runKey];
         var detail = ent && ent.detail ? ent.detail : null;
@@ -2805,10 +3194,12 @@
   function patchHeaderCounter(byState) {
     var hc = rootEl.querySelector(".header-counter");
     if (!hc) return;
-    var total = byState.active.length + byState.completed.length + byState.dead.length;
+    // decision 1402: ghosts are excluded here exactly as they are in the builder.
+    var live = liveCounts(byState);
+    var total = live.active + live.completed + live.dead;
     var runsEl = hc.querySelector(".hc-runs");
     if (runsEl) { var t = STR.headerRuns(total); if (runsEl.textContent !== t) runsEl.textContent = t; }
-    [["hc-active", byState.active.length], ["hc-completed", byState.completed.length], ["hc-dead", byState.dead.length]].forEach(function (pair) {
+    [["hc-active", live.active], ["hc-completed", live.completed], ["hc-dead", live.dead], ["hc-inherited", live.ghosts]].forEach(function (pair) {
       var chip = hc.querySelector("." + pair[0]);
       if (!chip) return;
       var nEl = chip.querySelector(".hc-n"), nStr = String(pair[1]);
@@ -2816,9 +3207,11 @@
       var zero = pair[1] ? "0" : "1";
       if (chip.dataset.zero !== zero) chip.dataset.zero = zero;
     });
+    if (hc.dataset.ghosts !== String(live.ghosts)) hc.dataset.ghosts = String(live.ghosts);
   }
 
-  // Patch one state section's "(n)" count in place (the run cards inside are patched per-run).
+  // Patch one state section's "(n)" count in place (the run cards inside are patched per-run). `n` is
+  // the LIVE count (decision 1402) — the ghost chip beside it is structural, so it never lands here.
   function patchSectionCount(secKey, n) {
     var sec = rootEl.querySelector(".state-section.sec-" + secKey);
     if (!sec) return;
