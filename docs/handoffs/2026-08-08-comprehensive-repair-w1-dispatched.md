@@ -12,7 +12,7 @@ checklist ticked, verified post-merge. Baselines now: **safe-selftest 65/65**, *
 41/41** (was 25 — rg4's +5 and rg2's +11 assertion blocks applied by the orchestrator, since
 neither peasant owns that file).
 
-**Next action: collect W2** — ra2, rb3, rb4, rc3 dispatched (`3ebe7a1`), all dependencies
+**Next action: collect W2** — rc3 COLLECTED; ra2, rb3, rb4 still in flight (dispatched `3ebe7a1`), all dependencies
 satisfied by collected W1/W0 work, all approvals ready. Then W3 → W4 (rd2a alone) → W5 (rd2b) →
 rr0..rr5 sequential (the rebrand) → finisher → PR train → promote gate.
 
@@ -94,6 +94,15 @@ Running tally of brief flaws this wave — all three were caught by peasants, no
 `owns` widened by a brief (rg4), long foreground selftest tripping the watchdog (diagnosed after
 rb2 died twice), invented beacon flags (ra1). The peasants escalating instead of complying is the
 protocol working; the briefs are what needed fixing.
+
+## PENDING PATCH — do not lose this
+
+`.safe/pending-patches/rc3-to-rb4-status-fold-consistency.md` holds a verified fix that is
+DELIBERATELY not applied yet: rc3 root-caused the booting/done defect (`mutBeacon()` never assigns
+`agent.status`, so no Peasant can write `status: done` — verified: status is assigned only at
+safe-write.mjs:816/:916/:936), but the fix lands in rb4's file while rb4 is live in it.
+**Apply it as an orchestrator commit right after rb4 collects**, then route its suggested
+`status === "done"` assertion to rb5 (W3, owns safe-selftest.mjs).
 
 ## Collection protocol (unchanged from W0, proven)
 On each peasant's done: `git merge --no-ff <id>/<slug>` into repair/comprehensive → selftest 65/65
