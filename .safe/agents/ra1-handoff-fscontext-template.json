@@ -29,21 +29,22 @@
   "blocked_on": null,
   "blocked_since": null,
   "open_threads": [
-    "2026-08-07-2243-ra1-asks-rc4-handoffs-md-ownership"
+    "2026-08-07-2243-ra1-asks-rc4-handoffs-md-ownership",
+    "2026-08-07-2244-ra1-asks-rb5-handoffs-anchor-order-selftest"
   ],
-  "last_heartbeat": null,
+  "last_heartbeat": "2026-08-07T22:45:57Z",
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "booting",
-    "step": null,
-    "last_tool": null,
-    "last_cmd": null,
-    "last_exit_code": null,
-    "last_step_started": "2026-07-13T21:30:41Z",
-    "expected_done_by": null,
-    "quiet_until": null,
-    "progress_counter": 0,
-    "subagents": null
+    "step": "fbfa1da: handoffs.md — Filesystem context hoisted to TOP (doc L15; template L101 before STATUS L106; Next step L111 starts with cd), 3 MUST clauses; §12.1/12.2/12.5 landed; 2026-07-01 exemplar satisfies shape UNMODIFIED; selftest 65/65 PASS 0 FAIL",
+    "metrics": {
+      "context_fill": 0,
+      "reported_at": "2026-08-07T22:26:39Z",
+      "estimated": true
+    },
+    "phase": "done",
+    "last_tool": "Bash",
+    "last_cmd": "node skills/threadmill/bin/safe-selftest.mjs",
+    "last_exit_code": 0
   }
 }
