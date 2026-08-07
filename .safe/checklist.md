@@ -143,10 +143,10 @@ One section per milestone; the executing Peasant ticks its own section (edits vi
 - [ ] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
 
 ### rc4 — durable-capture-contract
-- [ ] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [ ] milestone work complete on branch rc4/durable-capture-contract (atomic commits, NO push per brief)
-- [ ] done_when verified in the milestone worktree
-- [ ] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
+- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
+- [x] milestone work complete on branch rc4/durable-capture-contract (atomic commits, NO push per brief)
+- [x] done_when verified in the milestone worktree
+- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
 
 ## Wave 4
 
