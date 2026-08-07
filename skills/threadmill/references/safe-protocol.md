@@ -765,6 +765,99 @@ survive too.
 
 ---
 
+## Forking off a run branch — archive the inherited record FIRST
+
+A safe committed on a run branch is carried by **every branch forked from it**. The fork inherits a
+`run.json` + `agents/` describing a run it has nothing to do with, and from then on the panel counts
+ghost Peasants and shows a ghost run (hit live on the confer-plan-panel run: 15 Peasants instead of
+5). Two mechanisms cover this and they are complementary, not alternatives:
+
+- **Detect-on-read.** `bin/bootstrap-agents.mjs` classifies the record it is about to seed into and
+  archives an INHERITED one — at the filesystem level, uncommitted, so you can inspect the archive
+  before it becomes history — then seeds fresh. `/threadmill-resume` classifies with the **same**
+  predicate but is **report-only**: it names the archive files and prints the exact `cd`, and it
+  **never archives**. Archival fires in bootstrap and nowhere else.
+- **Fork-time archival — the ritual below.** You are forking; you already know it. Archive the
+  record in one commit so the ghost never reaches anyone's panel in the first place. This mirrors
+  `191209f` / `0304636`, which archived a finished `planning/` subtree exactly this way: `git mv`,
+  one `chore:` commit, rename visible in history.
+
+### The ritual
+
+Run it from the root of the checkout that carries the record, **on the new branch**, before any
+other work:
+
+```sh
+SAFE=.safe                                          # legacy runs: .ledger
+OWN=~/.claude/skills/threadmill/bin/safe-ownership.mjs
+
+# 1. VERDICT — ask the normative classifier. Never re-derive the rules by hand.
+node "$OWN" --safe-root "$SAFE" --cwd . --json
+
+#    Archive ONLY on   verdict "inherited" + matched_predicate "branch-mismatch".
+#    "base-branch" / "agent-branch" / "agent-worktree" / "agent-session" / "coordination-record"
+#        => OWNED. This is a LIVE run and you are inside it — archiving it would destroy it. Stop.
+#    "unreadable-run-json" => STOP and resolve by hand. We never archive what we cannot read.
+#    "no-run-json"         => nothing to archive (fresh/idle record). Stop.
+#    The CLI exits 0 for EVERY successful classification, inherited included — a verdict is an
+#    answer, not an error. Gate on the JSON, or pass --exit-code (0 owned / 10 inherited /
+#    12 unclassified). Never gate on $? alone.
+
+# 2. NAMES — sanitize base_branch; branch names contain '/', archive names must not.
+BASE=$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).base_branch' "$SAFE/run.json")
+BASE_SAN=$(printf '%s' "$BASE" | sed 's/[^A-Za-z0-9._-]/-/g')
+SUF=''
+if [ -e "$SAFE/run-$BASE_SAN-INHERITED.json" ] || [ -e "$SAFE/agents-$BASE_SAN-INHERITED" ]; then
+  SUF="-$(date -u +%Y%m%dT%H%M%SZ)"                 # double fork: ONE stamp, BOTH names
+fi
+
+# 3. ARCHIVE — git mv, so history records a rename (precedent 191209f / 0304636).
+git mv "$SAFE/run.json" "$SAFE/run-$BASE_SAN-INHERITED$SUF.json"
+[ -d "$SAFE/agents" ] && git mv "$SAFE/agents" "$SAFE/agents-$BASE_SAN-INHERITED$SUF"
+git commit -m "chore: archive inherited run record before forking off $BASE"
+```
+
+### The archive names (decision 1001, one spec, three consumers)
+
+| what | becomes |
+|---|---|
+| `<SAFE>/run.json` | `<SAFE>/run-<base*>-INHERITED.json` |
+| `<SAFE>/agents/` | `<SAFE>/agents-<base*>-INHERITED/` |
+
+`<base*>` is `run.json.base_branch` with **every character outside `[A-Za-z0-9._-]` replaced by
+`-`** — so `repair/comprehensive` archives as `run-repair-comprehensive-INHERITED.json` +
+`agents-repair-comprehensive-INHERITED/`. Paste the *sanitized* name, never the raw branch.
+
+**Double fork.** If either target already exists, both take the **same** `-<YYYYMMDDTHHMMSSZ>`
+suffix — inserted *before* the `.json` extension, never after it — so the archived `run.json` and
+its `agents/` stay a correlated pair. A same-second triple fork adds `-2`, `-3`, … The `sed` above
+reproduces the sanitize rule for ASCII branch names, which is all git branch names are in practice;
+for a non-ASCII branch name take the string from the implementation itself, which replaces per
+*character* where `sed` replaces per *byte*:
+
+```sh
+OWN="$OWN" BASE="$BASE" node -e 'import(process.env.OWN).then(m=>console.log(m.sanitizeBaseBranch(process.env.BASE)))'
+```
+
+(Pass the module path in the **environment**, not in `argv` — `safe-ownership.mjs` treats an
+`argv[1]` equal to its own path as "invoked as a CLI" and will try to parse the branch name as a
+flag.)
+
+### What not to do
+
+- **Do not hand-roll the predicate.** `safe-ownership.mjs` is the single normative implementation
+  (decision 1001); bootstrap, the panel, `safe-write.mjs`'s write guard and the resume runbook all
+  act on *its* verdict. A second copy in a shell script is exactly the drift 1001 exists to prevent.
+- **Do not archive from `/threadmill-resume`.** Resume classifies and *reports* — it names these
+  archive files and prints the classifier's `cd_hint` verbatim, then stops. Report-only, zero writes.
+- **Do not delete the inherited record.** It is another run's bookkeeping and may still be the only
+  copy of a Peasant's state; archive it under its INHERITED name and leave it in history.
+- **Do not archive a record living in a coordination worktree** (`_safe` / `_ledger` / `_hub`). The
+  classifier calls it OWNED (`coordination-record`) because it is canonical by construction — it was
+  placed there by the run, not carried along by a fork. If step 1 says OWNED, the answer is "don't".
+
+---
+
 ## Roadmap checklist (`checklist.md`)
 
 Lightweight progress tracking: one `## M<n> — <title>` section per milestone, `- [x]`/`- [ ]` items,
