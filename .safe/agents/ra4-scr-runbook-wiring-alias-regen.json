@@ -33,7 +33,7 @@
     "next_step": "W3 dispatch 2026-08-07T23:45:47Z — boot ritual, read inbox, execute milestone ra4",
     "updated": "2026-08-07T23:45:47Z"
   },
-  "status": "booting",
+  "status": "working",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -42,15 +42,7 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "booting",
-    "step": null,
-    "last_tool": null,
-    "last_cmd": null,
-    "last_exit_code": null,
-    "last_step_started": "2026-07-13T21:30:41Z",
-    "expected_done_by": null,
-    "quiet_until": null,
-    "progress_counter": 0,
-    "subagents": null
+    "phase": "working",
+    "step": "editing threadmill-save/SKILL.md — pre-write items 5-6, Step 1.5, five-point gate"
   }
 }
