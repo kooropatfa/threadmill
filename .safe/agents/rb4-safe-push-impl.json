@@ -30,19 +30,13 @@
   "blocked_on": null,
   "blocked_since": null,
   "open_threads": [],
-  "last_heartbeat": null,
+  "last_heartbeat": "2026-08-08T00:05:00Z",
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "booting",
-    "step": null,
-    "last_tool": null,
-    "last_cmd": null,
-    "last_exit_code": null,
-    "last_step_started": "2026-07-13T21:30:41Z",
-    "expected_done_by": null,
-    "quiet_until": null,
-    "progress_counter": 0,
-    "subagents": null
+    "phase": "done",
+    "step": "safe.push implemented in safe-write.mjs — local-first substrate ported (f1 selective port), mirror layered per rf1's design, decision 1004 write guard + explicit-base disambiguation. safe-selftest 65/65, panel-selftest 41/41 (SAFE_PUSH=1), own fixture 51/51. 3 commits on rb4/safe-push-impl. 3 patch blocks in the report (safe-selftest, panel-selftest, field.yml).",
+    "last_step_started": "2026-08-08T00:05:00Z",
+    "progress_counter": 3
   }
 }
