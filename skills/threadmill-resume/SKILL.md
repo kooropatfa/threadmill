@@ -25,24 +25,139 @@ invoked from the detected Threadmill skill root, never assumed to exist in the p
    `.ledger/` as a backup). To manually migrate: `node ~/.claude/skills/threadmill/bin/ledger-write.mjs --migrate-legacy`.
 3. None of `.safe/`/`.ledger/`/`.agents-hub/` → "no safe here — nothing to resume; to start a
    run, load the `traktor` skill." Stop.
-4. **Branch-ownership guard (run before any classification or takeover).** A safe dir is
+4. **Repo-anchor guard — the handoff's repo ABS vs this checkout.** Runs BEFORE any
+   classification, takeover, or write; the only thing allowed before it is step 1's read-only
+   fetch. A `/clear` resets the shell to the session's *original* cwd, which is very often NOT the
+   repo the run works on — a superset worktree, a sibling checkout, `~` — and the branch check in
+   step 5 does not catch it, because the wrong checkout can sit on the right branch name. That is
+   why every handoff carries `## Filesystem context` as its FIRST section (`threadmill` skill,
+   `references/handoffs.md`): it is the anchor, and this step is where you use it.
+
+   1. **Find the newest handoff.** Prefer the fetched default branch, so a stale feature checkout
+      cannot hide a newer handoff: `git ls-tree --name-only <remote>/<base> docs/handoffs/ | sort
+      | tail -1`, read it with `git show <remote>/<base>:<path>`. Fall back to the working tree's
+      `docs/handoffs/` when the fetch failed or the path is absent there. Names sort by their
+      `<YYYY-MM-DD>` prefix; on a same-day tie take the one whose commit is newest
+      (`git log -1 --format=%ct -- <path>`).
+   2. **Read its repo ABS** — the `- **Repo (ABS):** <abs>` bullet of `## Filesystem context`.
+   3. **Compare realpath to realpath**: `realpath <repo-abs>` vs
+      `realpath "$(git rev-parse --show-toplevel)"`. Realpath BOTH sides, never one — symlinked
+      homes and macOS's `/tmp` → `/private/tmp` make a raw string compare report mismatches that
+      are not real.
+
+   - **equal** → you are anchored in the run's repo; continue to step 5.
+   - **different, but this checkout is a registered worktree of this run** → continue to step 5.
+     A Peasant worktree is *deliberately* not the run repo, and it must resume normally. Registered
+     means either of decision 1001's worktree/session predicates holds against the safe you located
+     in step 2: some `agents/*.json` has `worktree` non-null with `realpath(worktree)` equal to this
+     checkout's realpathed toplevel, **or** `./.agent-session.md` carries `agent-id: <id>` and an
+     `agents/<id>-*.json` exists in the record. (Same predicates the classifier uses — see step 5;
+     nothing is re-derived here.)
+   - **different and unregistered** → **ABORT. Report-only, zero writes.** Print exactly this, with
+     the `cd` as the last line so it can be pasted straight back:
+
+     ```
+     REPO ANCHOR MISMATCH — resume ABORTED, nothing was written.
+       newest handoff : docs/handoffs/<file>
+       handoff repo   : <repo-abs>        (## Filesystem context → Repo (ABS))
+       this checkout  : <realpathed git rev-parse --show-toplevel>
+       registered worktree of run <run_id>? no
+     Run this, then re-run /threadmill-resume there:
+
+     cd <repo-abs>
+     ```
+
+     If this checkout is named in the handoff's **Do NOT write these siblings** list, say so on its
+     own line — it is corroboration, not a second verdict.
+   - **NO AUTO-CD, NO IN-PLACE OVERRIDE** (LOCKED, user decision 2026-07-02). The guard prints the
+     `cd` and stops. It does not run it, does not `git -C` around it, and offers no "proceed
+     anyway": continuing here would write the run's real work into the wrong checkout, which is the
+     exact failure this guard exists to prevent. The only continuation is the operator `cd`-ing and
+     re-running `/threadmill-resume` there. (Step 5's branch mismatch *can* be overridden by the
+     user; this one cannot — different failure, different severity.)
+   - **Degrade gracefully, never crash.** No `docs/handoffs/` at all, no handoff, a handoff with no
+     `## Filesystem context` section (it predates the standard), or a section with no Repo (ABS)
+     bullet ⇒ the anchor is *unavailable*, not *violated*. Say so in one line — "newest handoff
+     `<file>` carries no `## Filesystem context` — repo anchor unchecked" — and continue to step 5,
+     which is exactly today's behaviour. Never guess a path, never abort on absence.
+5. **Branch-ownership guard (run before any classification or takeover).** A safe dir is
    coordination-only and belongs to ONE run branch; if it was committed on a shared branch it
    leaks into every branch forked from there, so a safe dir (`.safe/` or legacy `.ledger/`) being
-   *present* does NOT mean it is *this* context's run. Read `run.json.base_branch` and compare to
-   the current branch (`git rev-parse --abbrev-ref HEAD`). The handoff's **`## Filesystem context`**
-   section (if present) also lists **sibling worktrees that MUST NOT be written** — cross-check it
-   here; a checkout named there is an old `_ledger`/`_safe` worktree or a parallel-run clone that
-   this resume must not touch.
-   - **match** (or you are inside one of this run's Peasant worktrees — see "Detect who you are")
+   *present* does NOT mean it is *this* context's run.
+
+   **The predicate is not ours to invent.** Decision 1001 locked it and
+   `skills/threadmill/bin/safe-ownership.mjs` is its single implementation — bootstrap, the write
+   guard, the panel and this runbook all consume that one bin. Run it; read the JSON:
+
+   ```
+   node ~/.claude/skills/threadmill/bin/safe-ownership.mjs \
+     --safe-root <abs path to the .safe/ (or .ledger/) you located> \
+     --cwd "$(git rev-parse --show-toplevel)" --json
+   ```
+
+   → `{verdict, reason, matched_predicate, base_branch, current_branch, cd_hint}`. **Exit status is
+   0 for every successful classification, `inherited` included** — the verdict travels in the JSON,
+   never in the exit code. Do NOT pass `--exit-code` (0/10/12); it exists for shell consumers, and
+   reading the verdict off the exit status would make every inherited record look like a bin
+   failure. A non-zero exit means the classifier could not run at all — only then classify by hand
+   from the rules below.
+
+   The rules, verbatim from 1001 — for that fallback, and so the report can name what matched.
+   Given a record R rooted at `<SAFE>` inside checkout W, with
+   `current_branch = git -C W rev-parse --abbrev-ref HEAD`, R is **OWNED** iff ANY of:
+   1. `current_branch` === `run.json.base_branch` (exact string equality; detached HEAD ⇒ this
+      predicate is false, fall through);
+   2. some `agents/*.json` A has `A.branch === current_branch`, OR `A.worktree` non-null with
+      `realpath(A.worktree)` === `realpath(W)`;
+   3. `W/.agent-session.md` exists with `agent-id: <id>` and an `agents/<id>-*.json` exists in R.
+
+   Plus the **coordination-record exemption** (normative, adopted with the classifier): a record
+   living inside a `_safe`/`_ledger`/`_hub` worktree is OWNED by construction — `matched_predicate:
+   "coordination-record"` — without the branch predicates, because such a record moved out of the
+   feature worktree deliberately and the strict predicates would mark a *live* run inherited. It is
+   checked AFTER the unreadable check: canonical-by-construction is not a licence to trust bytes we
+   cannot parse. Otherwise R is **INHERITED**.
+
+   Two non-verdicts: no `run.json` in R ⇒ UNCLASSIFIED/fresh — not a ghost, nothing to resume, never
+   archived. `run.json` unreadable or missing `base_branch` ⇒ INHERITED-unreadable — resolve by
+   hand; nothing unread is ever touched.
+
+   The handoff's **`## Filesystem context`** section also lists **sibling worktrees that MUST NOT be
+   written** — cross-check it here; a checkout named there is an old `_ledger`/`_safe` worktree or a
+   parallel-run clone that this resume must not touch.
+
+   - **owned** (or you are inside one of this run's Peasant worktrees — see "Detect who you are")
      → this run owns this checkout; continue.
-   - **mismatch** → the safe was *inherited* via branch history, not authored here. Do NOT take
-     over, do NOT write. Report: "Found `.safe/` (or `.ledger/`) for run `<run_id>` whose
-     base_branch is `<base>`, but you are on `<current>` — this safe was inherited, it is not
-     this context's run. To resume that run, switch to `<base>` (or its Peasant worktree) and
-     re-run `/traktor-resume`. To stop the leak, gitignore `.safe/` on feature branches and commit
-     it only on the run branch." Then stop (report-only). Override only on explicit user
-     confirmation that they really mean to drive `<run_id>` from here.
-5. `.ledger/run.json` missing (run predates it) → reconstruct it once from the newest handoff +
+   - **inherited** → the safe was *inherited* via branch history, not authored here. Do NOT take
+     over, do NOT write. Report-only, and print the classifier's `cd_hint` **VERBATIM** as the last
+     line — the same string the write guard prints on refusal, so the operator sees one instruction
+     in one dialect, not two:
+
+     ```
+     INHERITED SAFE — resume ABORTED, nothing was written.
+       run           : <run_id>        base_branch: <base_branch>
+       this checkout : <current_branch | (detached)>
+       matched       : <matched_predicate>
+       why           : <reason>
+     Run this, then re-run /threadmill-resume there:
+
+     <cd_hint>
+     ```
+
+     `cd_hint` is `cd <path>` when a worktree of this repo is already checked out on
+     `<base_branch>`, and otherwise `git checkout <base>   # no worktree of this repo is on the
+     run's base branch`. It is null iff the verdict is `owned`. Print it as given; do not rephrase
+     it, and do not run it.
+   - **Resume NEVER archives.** Archival fires ONLY in bootstrap (1001) — this runbook classifies,
+     reports and stops. Name the files bootstrap *would* create, so the operator recognises them
+     when it does: `run-<base*>-INHERITED.json` and `agents-<base*>-INHERITED/`, where `<base*>` is
+     `base_branch` with every character outside `[A-Za-z0-9._-]` replaced by `-` (branch names
+     contain `/`), plus a `-<YYYYMMDDTHHMMSSZ>` suffix if the target already exists (double fork).
+     Resume names them and creates none.
+   - To stop the leak at the source: gitignore `.safe/` on feature branches and commit it only on
+     the run branch. Override only on explicit user confirmation that they really mean to drive
+     `<run_id>` from here — and note that step 4's anchor guard has no such override.
+6. `.ledger/run.json` missing (run predates it) → reconstruct it once from the newest handoff +
    the agent files; ask the user only `launch_mode`.
 
 ## Detect who you are (first match wins)
@@ -164,6 +279,10 @@ Edge cases:
 ## What this skill does NOT do
 
 - Never re-plans — a run with a handoff is never re-planned.
+- **Never `cd`s for you and never auto-fixes a wrong checkout** — both guards in "Locate the safe"
+  print the exact command and stop (LOCKED 2026-07-02).
+- **Never archives an inherited record.** Archival is bootstrap's, per decision 1001; resume only
+  names `run-<base*>-INHERITED.json` / `agents-<base*>-INHERITED/` so the operator recognises them.
 - Never reclaims locks as a resume side-effect.
 - Never edits another agent's files.
 - Never launches anything in Manual mode.
