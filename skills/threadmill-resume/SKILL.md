@@ -102,11 +102,12 @@ invoked from the detected Threadmill skill root, never assumed to exist in the p
    ```
 
    → `{verdict, reason, matched_predicate, base_branch, current_branch, cd_hint}`. **Exit status is
-   0 for every successful classification, `inherited` included** — the verdict travels in the JSON,
-   never in the exit code. Do NOT pass `--exit-code` (0/10/12); it exists for shell consumers, and
-   reading the verdict off the exit status would make every inherited record look like a bin
-   failure. A non-zero exit means the classifier could not run at all — only then classify by hand
-   from the rules below.
+   0 for every successful classification, `inherited` included** — a verdict is an answer, not an
+   error. Read the verdict from the JSON and never off a bare `$?`, or every inherited record looks
+   like a bin failure. A non-zero exit means the classifier could not run at all — only then
+   classify by hand from the rules below. (If you must gate in shell rather than parse JSON, pass
+   `--exit-code` **explicitly** — 0 owned / 10 inherited / 12 unclassified — and gate on those
+   values. Bare `$?` without that flag is the bug.)
 
    The rules, verbatim from 1001 — for that fallback, and so the report can name what matched.
    Given a record R rooted at `<SAFE>` inside checkout W, with
@@ -132,8 +133,11 @@ invoked from the detected Threadmill skill root, never assumed to exist in the p
    written** — cross-check it here; a checkout named there is an old `_ledger`/`_safe` worktree or a
    parallel-run clone that this resume must not touch.
 
-   - **owned** (or you are inside one of this run's Peasant worktrees — see "Detect who you are")
-     → this run owns this checkout; continue.
+   - **owned** — any `matched_predicate` — → this run owns this checkout; continue. (This is what
+     covers "you are inside one of this run's Peasant worktrees", via the agent-branch /
+     agent-worktree / agent-session predicates; see "Detect who you are".)
+   - **unclassified** (`no-run-json`) → a fresh or idle record, never a ghost. Nothing to resume;
+     say so and stop. Do not take over and do not archive.
    - **inherited** → the safe was *inherited* via branch history, not authored here. Do NOT take
      over, do NOT write. Report-only, and print the classifier's `cd_hint` **VERBATIM** as the last
      line — the same string the write guard prints on refusal, so the operator sees one instruction
@@ -158,11 +162,16 @@ invoked from the detected Threadmill skill root, never assumed to exist in the p
      reports and stops. Name the files bootstrap *would* create, so the operator recognises them
      when it does: `run-<base*>-INHERITED.json` and `agents-<base*>-INHERITED/`, where `<base*>` is
      `base_branch` with every character outside `[A-Za-z0-9._-]` replaced by `-` (branch names
-     contain `/`), plus a `-<YYYYMMDDTHHMMSSZ>` suffix if the target already exists (double fork).
-     Resume names them and creates none.
-   - To stop the leak at the source: gitignore `.safe/` on feature branches and commit it only on
-     the run branch. Override only on explicit user confirmation that they really mean to drive
-     `<run_id>` from here — and note that step 4's anchor guard has no such override.
+     contain `/`) — so `repair/comprehensive` archives as `run-repair-comprehensive-INHERITED.json`
+     plus `agents-repair-comprehensive-INHERITED/`. On a double fork BOTH names take the same
+     `-<YYYYMMDDTHHMMSSZ>` suffix, inserted before the `.json` extension, never after it. Resume
+     names them and creates none.
+   - **The remedy is the fork-time ritual, not a gitignore.** The safe stays *tracked* (the locked
+     stance); leakage is prevented at write time and at fork time. The canonical ritual lives in the
+     `threadmill` skill, `references/safe-protocol.md` → "Forking off a run branch" — point the
+     operator there rather than restating it, so it stays current in one place. Override only on
+     explicit user confirmation that they really mean to drive `<run_id>` from here — and note that
+     step 4's anchor guard has no such override.
 6. `.ledger/run.json` missing (run predates it) → reconstruct it once from the newest handoff +
    the agent files; ask the user only `launch_mode`.
 
