@@ -49,7 +49,8 @@
 // I attach to m2's runtime ONLY through the public window.panel.* API and consume m1's routes:
 //   • window.panel.mount('dashboard', renderFn)      — register my render root.
 //   • window.panel.on('beat'|'heartbeat'|'confer')   — live SSE; returns an unsubscribe fn.
-//   • window.panel.fetchJSON('/api/ledger')           — multi-run snapshot [{repo, run, rows[]}].
+//   • window.panel.fetchJSON('/api/runs')             — the light run list (one header per run).
+//   • window.panel.fetchJSON('/api/safe/run?key=')    — ONE run's full rows (the lazy detail).
 //   • window.panel.fetchJSON('/api/confer/list')      — active confers [{repo, confer_id, participants[]}].
 //   • window.panel.fetchJSON('/api/agent/beats?repo&id') — per-agent context_fill series {id,repo,series[]}.
 //   • window.panel.fetchJSON('/api/compact', {method,body}) — send a compact signal {id, repo}.
@@ -1442,7 +1443,15 @@
     try { node = rootEl.querySelector('.run-orch-fill[data-run="' + cssAttr(runKey) + '"]'); } catch (e) { node = null; }
     if (!node) return;
     var sev = fill == null ? "none" : ctxSev(fill);
-    if (node.dataset.sev !== sev) { render(); return; } // presence/severity class changed → structural
+    if (node.dataset.sev !== sev) {
+      // Presence/severity changed → the DOM SHAPE must change, which only renderStructure can do.
+      // The signature carries ":of<sev>", so a render() here re-enters on the structural path.
+      // RE-ENTRANCY GUARD: patchData also calls this, and patchData runs INSIDE render() — calling
+      // render() from there would recurse. Inside a render the signature has already decided (and
+      // matches, or we would not be on the patch path), so we simply return and let it stand.
+      if (!inRender) render();
+      return;
+    }
     var meter = node.querySelector(".of-meter");
     if (!meter || fill == null) return;
     var bar = meter.querySelector(".ctx-fill");
@@ -1532,7 +1541,7 @@
 
   // Build ONE run card from its LIGHT /api/runs header (NO agent rows). The header (project + branch +
   // worktree + per-run counts + state badge + collapse toggle) renders INSTANTLY. The agent TABLE is
-  // LAZY: it appears only when the run is expanded, and only once /api/ledger/run?key= has landed in
+  // LAZY: it appears only when the run is expanded, and only once /api/safe/run?key= has landed in
   // runDetailCache (we kick that fetch on expand). Collapsing keeps the cache (a re-expand is instant).
   function buildRunSection(group, confers) {
     var repo = group.repo || "—";
@@ -3057,7 +3066,7 @@
   var rootEl = null;     // my mount root (set by mount())
   // m-v5-2 LAZY MODEL. `lastRuns` is the FAST /api/runs light list (one header/run, NO agent rows) —
   // the primary snapshot the cockpit renders headers + section counts from, INSTANTLY, on every beat.
-  // `runDetailCache` holds ONE run's full rows (/api/ledger/run?key=) fetched LAZILY when that run is
+  // `runDetailCache` holds ONE run's full rows (/api/safe/run?key=) fetched LAZILY when that run is
   // expanded, cached per run KEY (collapsing keeps the cache). `lastLedger` is now a DERIVED view —
   // synthesized from the detail cache — so the drawer / sparkline / beat-resolution code that reads
   // `lastLedger` keeps working unchanged (it only ever needs the EXPANDED runs' rows).
@@ -3304,10 +3313,23 @@
     if (cntEl.dataset.zero !== zero) cntEl.dataset.zero = zero;
   }
 
+  // rg2 RE-ENTRANCY GUARD. The builders and patchers now kick data fetches (series, agent detail,
+  // orchestrator series) whose LAND handlers call render() when the derived shape changed. Those
+  // handlers are async and therefore safe — but patchOrchMeter is called BOTH from a land handler
+  // (outside render) and from patchData (inside render), and only the first may re-enter. This flag
+  // is the single source of "am I currently inside a render?".
+  var inRender = false;
+
   // The render DISPATCHER (see the big comment above). Decides structural-vs-data by the signature and
   // is the single entry point everything calls — beats, the lazy detail land, the toggles, the boot.
   function render() {
     if (!rootEl) return;
+    if (inRender) return;     // never recurse — an inner request is always already satisfied by the outer pass
+    inRender = true;
+    try { renderInner(); } finally { inRender = false; }
+  }
+
+  function renderInner() {
     rebuildDerivedLedger();   // keep the derived ledger (drawer/sparkline source) in sync with the cache
     // Seed each run's per-run collapse DEFAULT (active→expanded, completed/dead→collapsed) ONCE, BEFORE
     // the signature is computed, so the first signature already reflects the seeded collapse state and
@@ -3373,7 +3395,7 @@
     });
   }
 
-  // LAZY per-run detail fetch (/api/ledger/run?key=) — ONE ledger-table spawn, only when a run is
+  // LAZY per-run detail fetch (/api/safe/run?key=) — ONE safe-table spawn, only when a run is
   // expanded. Cached per run KEY; `force` re-fetches an already-loaded run (used by the live refresh
   // for currently-open runs). On land it rebuilds the derived ledger + re-renders so the table appears.
   function fetchRunDetail(runKey, force) {
