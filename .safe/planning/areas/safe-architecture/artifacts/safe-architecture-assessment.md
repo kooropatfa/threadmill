@@ -6,6 +6,10 @@ Area F (`plan-safe-architecture`) deliverable per spec §7.1. Anchored to
 Evidence cited as `file:line` at run-branch HEAD (`repair/comprehensive`, base e0289c7) or as
 commit hashes. Inferences carry `UNVERIFIED:` markers per decision 0605.
 
+**SUPERSEDED (2026-08-07, milestone rf3):** published and verified as
+`docs/rfcs/2026-07-11-safe-architecture-assessment.md`, where all five markers below are
+resolved. Read the RFC; this artifact is kept unmodified as the run-branch planning record.
+
 ## 1. What the safe was SUPPOSED to guarantee (original design, June 2026)
 
 Source: earliest commits (`6d71bf9`, `e48aed7`), the original hub protocol

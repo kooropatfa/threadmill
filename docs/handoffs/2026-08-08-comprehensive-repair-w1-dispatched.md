@@ -42,7 +42,7 @@ W5 (rd2b) → rr0..rr5 sequential → finisher → PR train → promote gate.
    | ra1 | ra1/handoff-fscontext-template | canonical handoff template |
    | rb2 | rb2/ownership-classifier | **must resolve rg1's classifier-rules thread** (decision 1001 predicates misclassify the live `_safe`-model run as INHERITED — coordination-record exemption needed) |
    | rc2 | rc2/ban-isolation-worktree-orchestrator-creates | prose + `rg` proof |
-   | rf3 | rf3/assessment-publication | no-guess contract: `rg "UNVERIFIED:"` must return nothing |
+   | rf3 | rf3/assessment-publication | no-guess contract: the unresolved-marker grep must come back clean |
    | rg2 | rg2/fill-alerts-dashboard | **ephemeral --port only, never 4317** |
    | rg4 | rg4/backlog-tab | reads rf2's backlog-format thread; **ephemeral --port only** |
 
