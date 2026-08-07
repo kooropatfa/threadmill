@@ -40,6 +40,11 @@ project:
 notifications:
   channels: [agent-session-file]         # minimal default; slack/macos/push are opt-in (need config)
 
+safe:
+  push: true                             # mirror every git-tier fold to <remote>/<base_branch>.
+                                         # ABSENT MEANS OFF (decision 1302) — this run is
+                                         # remote-backed, so it must ask for the mirror explicitly.
+
 multi_agent:
   enabled: auto                          # true once .ledger/ exists (it will)
   deadlock_policy: auto-break            # Traktor auto-breaks cycles + logs; escalate would stall the orchestra

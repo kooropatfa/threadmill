@@ -960,6 +960,14 @@ function mutBeacon() {
   delete embedded.last_heartbeat;
   delete embedded.epoch;                 // same: top-level field, not beacon payload
   agent.beacon = embedded;
+  // rc3: keep top-level `status` consistent with the folded beacon phase. The status table, the
+  // wave gate and the panel's SSE liveness gate all key on `agent.status`; `beacon.phase` alone is
+  // invisible to them, so a fold to phase "done" that left status at "booting" made every
+  // collected Peasant read as booting/dead. Only ever ADVANCE out of a boot/dispatch status —
+  // never clobber a deliberate blocked/waiting status set by --send or the ready-gate.
+  const ADVANCEABLE = new Set(["booting", "dispatched", "idle", "working", null, undefined]);
+  if (embedded.phase === "done" && ADVANCEABLE.has(agent.status)) agent.status = "done";
+  else if (embedded.phase && embedded.phase !== "done" && (agent.status === "booting" || agent.status === "dispatched")) agent.status = "working";
   writeJSON(af, agent);
   const paths = [af];
   // G6: a fold refreshes the holder liveness fields of every lock THIS agent holds, same commit —

@@ -33,6 +33,11 @@ const emptyHooks = path.join(tmp, "hooks-empty");
 fs.mkdirSync(emptyHooks);
 process.env.GIT_CONFIG_GLOBAL = emptyCfg;
 process.env.GIT_CONFIG_NOSYSTEM = "1";
+// safe.push defaults OFF (decision 1302 — an absent block or key means off). This whole fixture is
+// remote-backed: each agent is a SEPARATE clone and every assertion reads the bare `remote.git`, so
+// it must ask for the mirror EXPLICITLY. rb5's push on/off/race/unreachable S-cases override this
+// per scenario via their own `env`.
+process.env.SAFE_PUSH = "1";
 
 function git(args, cwd) {
   const r = spawnSync("git", args, { cwd, encoding: "utf8" });

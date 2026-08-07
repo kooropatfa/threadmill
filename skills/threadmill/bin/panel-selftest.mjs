@@ -100,6 +100,9 @@ function childEnv(extra) {
   env.GIT_CONFIG_NOSYSTEM = "1";
   env.CLAUDE_TMP_ROOT = TMP_ROOT;
   env.SAFE_DISCOVERY_ROOTS = ROOT;
+  // The fixture asserts the thread reaches the REMOTE's base branch, so it needs the safe.push
+  // mirror; the knob is OFF unless asked for (decision 1302) and this fixture has no field.yml.
+  if (!(extra && "SAFE_PUSH" in extra)) env.SAFE_PUSH = "1";
   return env;
 }
 
