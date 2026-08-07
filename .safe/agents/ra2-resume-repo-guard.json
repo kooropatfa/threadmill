@@ -35,9 +35,10 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "working",
-    "step": "drafting repo-anchor guard + 1001 wording alignment in threadmill-resume/SKILL.md",
-    "last_tool": "Read",
-    "progress_counter": 1
+    "phase": "done",
+    "step": "repo-anchor guard + 1001 wording alignment shipped (1bfa329, fbabb57); 5 guard cases verified with real output; safe-selftest 65/65, panel-selftest 41/41; thread sent to rb3",
+    "last_tool": "Bash",
+    "last_exit_code": 0,
+    "progress_counter": 9
   }
 }
