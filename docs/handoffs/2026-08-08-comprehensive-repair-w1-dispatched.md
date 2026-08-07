@@ -45,6 +45,17 @@ W5 (rd2b) → rr0..rr5 sequential → finisher → PR train → promote gate.
    | rg2 | rg2/fill-alerts-dashboard | **ephemeral --port only, never 4317** |
    | rg4 | rg4/backlog-tab | reads rf2's backlog-format thread; **ephemeral --port only** |
 
+## Brief flaw found in W1 — fix it in every later wave
+
+My W1 briefs told rg2 and rg4 to "add panel-selftest assertions", but
+`skills/threadmill/bin/panel-selftest.mjs` is outside both milestones' `owns` (it is rg1's, already
+collected). rg4 caught it and escalated instead of complying — correct behaviour, and the brief was
+wrong. **A brief never widens `owns`.** Resolution issued to both: leave the file untouched, ship a
+ready-to-paste assertion block in the final report naming its insertion anchor and expected
+assertion-count delta; the ORCHESTRATOR applies both blocks in one commit at collection, which also
+removes the conflict surface between the two peasants. Do not repeat the flaw in W2+ briefs: when a
+peasant's verification would touch a file it does not own, ask for a patch block, never an edit.
+
 ## Collection protocol (unchanged from W0, proven)
 On each peasant's done: `git merge --no-ff <id>/<slug>` into repair/comprehensive → selftest 65/65
 + panel 25/25 → tick checklist → `git pull --no-rebase gh repair/comprehensive` then push (folds
