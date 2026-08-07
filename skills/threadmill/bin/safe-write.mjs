@@ -220,7 +220,8 @@ if (!remote) die("no git remote (set LEDGER_REMOTE)");
 //   3. unset, no run.json         -> DIE asking for LEDGER_BASE. Do NOT fall back to the remote
 //                                    default branch (gh/HEAD) — that silent fallback is exactly
 //                                    what made peasants clobber master on hooper-api §B.
-let base = process.env.SAFE_BASE || process.env.LEDGER_BASE || process.env.HUB_BASE;
+const explicitBase = process.env.SAFE_BASE || process.env.LEDGER_BASE || process.env.HUB_BASE || null;
+let base = explicitBase;
 
 // Default coordination worktree: prefer `_safe` (new), then read-both with the existing `_ledger`,
 // then the legacy `_hub` — each accepted with a warning. A brand-new worktree defaults to `_safe`.
@@ -641,14 +642,29 @@ if (!safeDirName) die(`coordination worktree not found at ${safeWt} (no .safe/ o
 // This never fires for a real coordination worktree (`_safe`/`_ledger`/`_hub` → rule 2, canonical
 // by construction) nor for a fresh record (rule 0 → unclassified); it fires exactly for the ghost
 // class: a record carried into some other checkout whose branch moved on.
+//
+// ONE exemption, and it is what keeps fix 2 from being dead code: the operator may CLAIM an
+// inherited record for this checkout by naming the base explicitly, and the RFC's own wording for
+// that unblock is "an explicit LEDGER_BASE (matching the current branch)". So when SAFE_BASE /
+// LEDGER_BASE is set AND equals the branch this checkout is actually on, the guard stands down with
+// a loud warning instead of refusing — the operator is starting a legitimate run here, and their
+// next move (correcting run.json) now sticks because local-first never checks out over it.
 {
   let v = null;
   try { v = classify({ safeRoot: path.join(safeWt, safeDirName), cwd: safeWt }); }
   catch (e) { console.error(`safe-write: ownership classifier unavailable (${e.message}) — proceeding without the leak guard`); }
-  if (v && v.verdict === "inherited")
-    die(`refusing to write: the safe record in ${safeWt} is INHERITED, not owned by this checkout — ${v.reason}\n`
-      + `  → ${v.cd_hint || "resolve manually"}\n`
-      + `  (write-side leak guard, decision 1004; the read-side counterpart is /threadmill-resume's base-branch guard)`);
+  if (v && v.verdict === "inherited") {
+    if (explicitBase && v.current_branch && explicitBase === v.current_branch) {
+      console.error(`safe-write: the record in ${safeWt} classifies INHERITED (${v.matched_predicate}) but an explicit `
+        + `base '${explicitBase}' names this checkout's own branch — claiming it for this run. `
+        + `Fix ${safeDirName}/run.json (base_branch/run_id) so the record stops reading as a carried ghost.`);
+    } else {
+      die(`refusing to write: the safe record in ${safeWt} is INHERITED, not owned by this checkout — ${v.reason}\n`
+        + `  → ${v.cd_hint || "resolve manually"}\n`
+        + `  (write-side leak guard, decision 1004; the read-side counterpart is /threadmill-resume's base-branch guard.\n`
+        + `   Starting a NEW run from this checkout? Set SAFE_BASE to this checkout's own branch.)`);
+    }
+  }
 }
 
 const lockTimeoutMs = Number(process.env.LOCK_TIMEOUT || 30) * 1000;
@@ -705,6 +721,7 @@ function stageAndCommit(paths, message) {
   if (git(["diff", "--cached", "--quiet"], safeWt).code === 0) return false;  // genuinely nothing staged
   const ci = git(commitArgs(message), safeWt);
   if (ci.code !== 0) die("git commit failed: " + (ci.err || ci.out));
+  localCommitted = true;                                                     // truth landed — never roll back
   return true;
 }
 
@@ -723,14 +740,40 @@ const localOnlyCount = () => {
   const r = git(["rev-list", "--count", `${remoteRef()}..HEAD`], safeWt);
   return r.code === 0 ? (Number(r.out) || 0) : 0;
 };
-// Uncommitted operator edits under the record dir. Decision 1004's "an operator-corrected run.json
-// must actually stick": the old write path checked out the run branch and restored the committed
-// foreign copy over the correction. Local-first never resets at all, and the ONE place the mirror
-// would (a reconcile) refuses while such edits exist.
-const recordDirty = () => {
-  const st = git(["status", "--porcelain", "--", safeDirName], safeWt);
-  return st.code === 0 && st.out.length > 0;
-};
+// TRACKED files under the record dir that differ from HEAD (worktree or index). Untracked paths are
+// deliberately NOT counted: `reset --hard` leaves them alone, and our own held `<SAFE>/.write-lock`
+// is an untracked directory by construction — counting it would make every write look dirty.
+function trackedModified() {
+  const a = git(["diff", "--name-only", "--", safeDirName], safeWt);
+  const b = git(["diff", "--cached", "--name-only", "--", safeDirName], safeWt);
+  return new Set([...a.out.split("\n"), ...b.out.split("\n")].filter(Boolean));
+}
+
+// ---- all-or-nothing local phase ---------------------------------------------------------------
+// The old remote-backed path opened every write with `fetch + reset --hard`, which silently swept up
+// whatever a PREVIOUS write left behind when it died between "mutation wrote the file" and "commit"
+// (a `--send --block` refused because the sender holds a lock, a failing `--edit-cmd`, …). Local-first
+// has no such sweep, so that debris would persist and — worse — the NEXT mutation would read it as
+// committed state. So the local phase rolls itself back instead: anything WE modified and did not
+// commit is restored from HEAD on every exit path, including die()'s process.exit mid-mutation.
+// Modifications that were already there when we took the lock are the OPERATOR's and are never
+// touched (decision 1004: a corrected run.json must stick).
+let preWriteDirty = null;      // Set of tracked paths already modified when we took the lock
+let localCommitted = false;    // once true the commit is truth and nothing rolls back
+function rollbackUncommitted() {
+  if (localCommitted || preWriteDirty === null) return;
+  for (const p of trackedModified()) {
+    if (preWriteDirty.has(p)) continue;
+    git(["checkout", "HEAD", "--", p], safeWt);            // per-path: a pathspec absent from HEAD must not abort the rest
+  }
+}
+process.on("exit", rollbackUncommitted);
+
+// Uncommitted OPERATOR edits under the record dir, sampled once before the mutation runs. Decision
+// 1004's "an operator-corrected run.json must actually stick": the old write path checked out the
+// run branch and restored the committed foreign copy over the correction. Local-first never resets
+// at all, and the two places the mirror would (catch-up, reconcile) stand down while these exist.
+const recordDirty = () => !!(preWriteDirty && preWriteDirty.size > 0);
 
 // Multi-writer JSON never gets blind-replayed onto a diverged remote — its invariants (fence values,
 // epoch CAS, session label) are re-checked by RE-RUNNING the mutation against the fetched remote
@@ -779,6 +822,28 @@ function reconcileContent() {
       detail: "content rebase conflict — local record intact; mirror needs operator reconciliation" };
   }
   return { ok: true };
+}
+
+// ---- catch-up BEFORE the mutation (mirror ON only) ------------------------------------------
+// With the mirror on, the remote run branch is shared state: another machine's folds, and a
+// promoted milestone merge, reach it without ever passing through this machine. Validating a
+// coordination mutation against a knowingly-stale local snapshot would produce spurious HARD
+// refusals (a grace clock that already elapsed remotely, a lock already released there) — the
+// mutation would die before the mirror phase ever got the chance to re-run it against the truth.
+// So: one bounded SOFT fetch, and a FAST-FORWARD only. Never `reset --hard`: a local backlog
+// (accumulated during an outage, or after the knob was flipped on) is the mirror reconcile's job,
+// not something to silently discard. A failed fetch just proceeds on local state — that is the
+// local-first guarantee. With the mirror OFF this never runs: no fetch, ever.
+function catchUpBeforeWrite() {
+  if (!pushEnabled()) return;
+  if (git(["fetch", remote, base], safeWt, { timeout: FETCH_TIMEOUT_MS }).code !== 0) return;   // UNKNOWN → stay local
+  if (!remoteIsAhead()) return;
+  if (localOnlyCount() > 0) return;                       // backlog present → the reconcile owns it
+  if (recordDirty()) {                                    // decision 1004: never reset over an operator's edit
+    console.error(`safe-write: uncommitted changes under ${safeDirName} — writing against the local record (mirror catch-up skipped)`);
+    return;
+  }
+  git(["reset", "--hard", remoteRef()], safeWt);          // pure fast-forward: nothing local is lost
 }
 
 // Returns the (possibly re-run) mutation whose `success` the caller should report.
@@ -1481,6 +1546,8 @@ function runMutation() {
 }
 
 await withLock(async () => {
+  preWriteDirty = trackedModified();      // whatever is dirty NOW is the operator's, not ours
+  catchUpBeforeWrite();
   if (opt.mode === "stage") {
     // Local-first: the lock serializes every writer on this machine and the coordination worktree is
     // at the record's tip by construction — no fetch, no reset. Run the edit in place, stage the
@@ -1544,6 +1611,7 @@ await withLock(async () => {
     const msg = `ledger(${agentId || "traktor"}): migrate ${from} -> ${to} (one-time rename)`;
     const ci = git(commitArgs(msg), safeWt);
     if (ci.code !== 0) die("commit failed: " + ci.err);
+    localCommitted = true;                 // the rename landed — never roll it back
     await mirrorPhase("content", null, null);
     console.log(`MIGRATED ${from} -> ${to}${changed.length ? ` (swept ${changed.length} file(s))` : ""}`);
     console.log(`NOT done here: docs/handoffs and field.yml comments may still say ${from} — the Traktor sweeps those.`);
