@@ -787,7 +787,7 @@ function isMultiWriter(p) {
 // Reconcile for JSON CAS mutations — the I3 reset-and-rerun rule, generalized to a local backlog.
 // NEVER a textual replay: a rebased JSON mutation would land state whose validation ran against a
 // stale world (stale takeover, double lock). Returns null on success, or a soft-failure descriptor.
-function reconcileJson(rerun, localTip) {
+function reconcileJson(rerun, localTip, ownPaths) {
   const mb = git(["merge-base", localTip, remoteRef()], safeWt).out;
   const changed = mb
     ? git(["diff", "--name-only", mb, localTip], safeWt).out.split("\n").filter(Boolean)
@@ -795,10 +795,14 @@ function reconcileJson(rerun, localTip) {
   const subjects = mb ? git(["log", "--format=%s", `${mb}..${localTip}`], safeWt).out.split("\n").filter(Boolean) : [];
   if (git(["reset", "--hard", remoteRef()], safeWt).code !== 0)
     return { marker: "MIRROR-DIVERGED", state: "diverged", detail: `could not reset the record to ${remoteRef()}` };
-  // Invariant 1: single-writer state this machine owns is preserved EXACTLY across the reconcile.
+  // Invariant 1: single-writer state this machine owns is preserved EXACTLY across the reconcile —
+  // EXCEPT the paths this very write produced, which the re-run below regenerates from scratch.
+  // Restoring those would be a textual replay wearing a state-carry disguise: `--send` would find
+  // its own restored thread file and APPEND a second copy of the message to it.
   const restored = [];
   for (const p of changed) {
     if (isMultiWriter(p)) continue;
+    if (ownPaths.has(p)) continue;                                                 // the re-run owns it
     if (git(["cat-file", "-e", `${localTip}:${p}`], safeWt).code !== 0) continue;   // deleted locally — keep remote's
     if (git(["checkout", localTip, "--", p], safeWt).code === 0) restored.push(p);
   }
@@ -855,6 +859,8 @@ async function mirrorPhase(kind, rerun, m0) {
   const t0 = Date.now();
   let localTip = headSha();
   let m = m0;
+  // Record-relative paths this write itself produced (mutation paths arrive absolute).
+  const ownPaths = new Set((m0 ? m0.paths : []).map((p) => path.relative(safeWt, path.resolve(safeWt, p))));
   const restoreLocal = () => { if (localTip && headSha() !== localTip) git(["reset", "--hard", localTip], safeWt); };
   const soft = (marker, state, detail) => {
     restoreLocal();
@@ -878,7 +884,7 @@ async function mirrorPhase(kind, rerun, m0) {
       if (recordDirty())
         return soft("MIRROR-DIVERGED", "diverged",
           `uncommitted changes under ${safeDirName} in ${safeWt} — refusing to reset over them; local record intact`);
-      const r = kind === "content" ? reconcileContent() : reconcileJson(rerun, localTip);
+      const r = kind === "content" ? reconcileContent() : reconcileJson(rerun, localTip, ownPaths);
       if (!r.ok) return soft(r.marker, r.state, r.detail);
       if (r.m) m = r.m;
       localTip = headSha();
