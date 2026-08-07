@@ -161,14 +161,17 @@
   // The RUN-LEVEL fill alert model: every agent of the run at/over 75%, highest fill first, each with
   // its severity + recommendation token. `freshFn(id)` answers "does this agent have a fresh resume
   // record?" (true/false/null-unknown) — the caller feeds it from the cached /api/agent/detail.
+  // `fillFn(row)` resolves one row's fill (the caller feeds it the row-or-series resolver; it
+  // defaults to the row-only read so this stays callable with one argument).
   // Returns null when no agent crossed the threshold (→ no alert node at all).
-  function fillAlertModel(rows, freshFn) {
+  function fillAlertModel(rows, freshFn, fillFn) {
     var list = Array.isArray(rows) ? rows : [];
+    var readFill = typeof fillFn === "function" ? fillFn : contextFillOf;
     var hits = [];
     for (var i = 0; i < list.length; i++) {
       var r = list[i];
       if (!r || r.id == null) continue;
-      var fill = contextFillOf(r);
+      var fill = readFill(r);
       if (fill == null || fill < BATON_AT) continue;
       var fresh = typeof freshFn === "function" ? freshFn(r.id) : null;
       hits.push({ id: String(r.id), fill: fill, sev: ctxSev(fill), rec: recommendFor(fill, fresh === true) });
@@ -738,8 +741,17 @@
       ent.loading = false;
       ent.at = Date.now();
       ent.ok = true;
+      // rg2: the series is now the SOURCE of an agent's fill (see agentFillOf), so a landing series
+      // can change what must be on screen — a meter appearing, a baton/banner crossing a threshold,
+      // the run-level alert naming a new agent. Repaint the curve always; escalate to a full render
+      // ONLY when the derived fill changed BAND (or appeared/disappeared), which is exactly when the
+      // DOM shape moves. render() is signature-guarded, so an unchanged shape still takes the cheap
+      // patch path — a correctness escalation, not a render storm.
+      var before = latestFill(ent.series);
       ent.series = (out && Array.isArray(out.series)) ? out.series : [];
+      var after = latestFill(ent.series);
       repaintSpark(runKey, id); // patch just this agent's curve, no render
+      if (ctxSev(before) !== ctxSev(after)) render();
     }, function (err) {
       ent.loading = false;
       ent.at = Date.now(); // back off — don't hammer a failing endpoint every render
@@ -883,6 +895,29 @@
   // for runs actually on screen, TTL-throttled, and hard-guarded — it can never throw into render.
   // ==============================================================================================
   var orchCache = Object.create(null); // runKey -> { fill:0..1|null, id:<which id answered>|null, at:ms, loading, ok }
+
+  // ----------------------------------------------------------------------------------------------
+  // rg2 — WHERE AN AGENT'S FILL ACTUALLY COMES FROM.
+  //
+  // `contextFillOf(row)` reads beacon.metrics off the row — but safe-table's rows carry NO metrics
+  // field at all (safe-table.mjs:217-232), so that read is null for every real agent and the 75/95
+  // baton/banner has been inert since it shipped. The value that DOES exist is the per-agent metrics
+  // SERIES the sparkline already fetches: <beats_dir>/<id>.metrics.jsonl via /api/agent/beats. So the
+  // fill is resolved row-FIRST (a future server that folds metrics into the row wins immediately),
+  // then from the newest real point of that agent's cached series. Unknown-under-1404 points are
+  // skipped by latestFill, so a tail of estimated zeros never masks the last real reading.
+  //
+  // Consequence for the callers: the series must be fetched even when the row shows no fill (the
+  // old code only fetched it once a fill was already known — a deadlock that kept the cell empty
+  // forever). ctxCellKids now kicks ensureSeries unconditionally.
+  // ----------------------------------------------------------------------------------------------
+  function agentFillOf(runKey, row) {
+    var f = contextFillOf(row);
+    if (f != null) return f;
+    if (!row || row.id == null) return null;
+    var ent = seriesCache[seriesKey(runKey, row.id)];
+    return latestFill(ent && ent.series);
+  }
 
   function orchEntry(runKey) { return orchCache[String(runKey)] || null; }
 
@@ -1086,10 +1121,12 @@
   // (data-compact) is preserved across rebuilds so reapplyAcks re-marks a "signal sent ✓" baton.
   function ctxCellKids(runKey, row, fill) {
     var ctxKids = [];
+    // Kick a (cached/throttled) fetch of this agent's series FIRST and unconditionally: the series is
+    // where the fill actually comes from (see agentFillOf), so gating the fetch on an already-known
+    // fill — as this did — meant the cell could never light up at all.
+    ensureSeries(runKey, row.id);
     if (fill != null) {
       ctxKids.push(buildContextMeter(runKey, row.id, fill));
-      // Kick a (cached/throttled) fetch of this agent's series; it repaints the seam in place on land.
-      ensureSeries(runKey, row.id);
       // m-ctx-baton: the SAVE-TO-SAFE baton beside the fill chart — yellow at ≥75%, red alarm at ≥95%.
       // Clicking delivers /threadmill-scr to the agent (save→/clear→resume), one path, the command.
       if (fill >= BATON_AT) {
@@ -1113,7 +1150,7 @@
     var dot = row.dot || "idle";
     var dc = dotClass(dot);
     var confer = conferFor(repo, row.id, confers);
-    var fill = contextFillOf(row);
+    var fill = agentFillOf(runKey, row);
 
     var idCell = el("td", { class: "c-id" }, idCellKids(row, dc, dot));
     var taskCell = el("td", { class: "c-task" }, taskCellKids(row, dc, dot, confer));
@@ -1152,7 +1189,7 @@
     var dot = row.dot || "idle";
     var dc = dotClass(dot);
     var confer = conferFor(repo, row.id, confers);
-    var fill = contextFillOf(row);
+    var fill = agentFillOf(runKey, row);
 
     // row-level: the .row-stale shoulder follows the RED band.
     var wantStale = dot === "RED";
@@ -1275,7 +1312,7 @@
         el("div", { class: "banner-lead" }, [
           el("b", { text: row.id || "agent" }),
           el("span", { text: STR.bannerCtx }),
-          el("span", { class: "mono banner-fill", text: fmtPct(contextFillOf(row)) }),
+          el("span", { class: "mono banner-fill", text: fmtPct(agentFillOf(runKey, row)) }),
           el("span", { text: STR.bannerSentence }),
         ]),
         el("code", { class: "banner-cmd pill", text: cmd }),
@@ -1305,7 +1342,15 @@
     var ent = runDetailCache[runKey];
     var detail = ent && ent.detail ? ent.detail : null;
     if (!detail || !Array.isArray(detail.rows)) return null;
-    var model = fillAlertModel(detail.rows, function (id) { return resumeFreshFor(runKey, id); });
+    // The alert must work on a COLLAPSED run (that is its whole point), and a collapsed run renders no
+    // agent rows — so nothing else would ever fetch its agents' series. Kick them here; ensureSeries is
+    // first-sight/TTL-guarded, so this is one request per agent per window, not per render.
+    detail.rows.forEach(function (r) { if (r && r.id != null) ensureSeries(runKey, r.id); });
+    var model = fillAlertModel(
+      detail.rows,
+      function (id) { return resumeFreshFor(runKey, id); },
+      function (row) { return agentFillOf(runKey, row); }
+    );
     if (model) model.agents.forEach(function (a) { ensureResumeFreshness(runKey, a.id); });
     return model;
   }
@@ -1748,7 +1793,7 @@
 
     // ≥95% banners hoisted above the table (highest-fill first).
     var banners = rows
-      .map(function (r) { return { r: r, fill: contextFillOf(r) }; })
+      .map(function (r) { return { r: r, fill: agentFillOf(runKey, r) }; })
       .filter(function (x) { return x.fill != null && x.fill >= BANNER_AT; })
       .sort(function (a, b) { return b.fill - a.fill; });
     banners.forEach(function (x) { body.appendChild(buildBanner(runKey, repo, x.r)); });
@@ -3125,7 +3170,7 @@
           } else {
             var ids = rows.map(function (r) { return String(r && r.id || ""); });
             var banners = rows.filter(function (r) {
-              var f = contextFillOf(r); return f != null && f >= BANNER_AT;
+              var f = agentFillOf(runKey, r); return f != null && f >= BANNER_AT;
             }).map(function (r) { return String(r.id); });
             seg += ":tbl[" + ids.join(",") + "]b[" + banners.join(",") + "]";
           }
