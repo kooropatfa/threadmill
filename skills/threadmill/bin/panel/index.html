@@ -65,6 +65,9 @@
     <button class="tab" id="tab-config"    data-tab="config"    role="tab" aria-controls="mount-config">Config</button>
     <button class="tab" id="tab-confer"    data-tab="confer"    role="tab" aria-controls="mount-confer">Confer / Review</button>
     <button class="tab" id="tab-comments"  data-tab="comments"  role="tab" aria-controls="mount-comments">Plan Review</button>
+    <!-- Backlog (rg4, §8.3): its OWN top-level tab per decision 1403 — the safe's backlog is a
+         first-class citizen (§7.3), not a dashboard footnote. Read-only; module = /backlog.js. -->
+    <button class="tab" id="tab-backlog"   data-tab="backlog"   role="tab" aria-controls="mount-backlog">Backlog</button>
   </nav>
 
   <!-- one empty mount container per tab. The runtime renders a placeholder into each until its
@@ -75,6 +78,7 @@
     <section class="scene" data-scene="config"    id="mount-config"    role="tabpanel" aria-labelledby="tab-config"></section>
     <section class="scene" data-scene="confer"    id="mount-confer"    role="tabpanel" aria-labelledby="tab-confer"></section>
     <section class="scene" data-scene="comments"  id="mount-comments"  role="tabpanel" aria-labelledby="tab-comments"></section>
+    <section class="scene" data-scene="backlog"   id="mount-backlog"   role="tabpanel" aria-labelledby="tab-backlog"></section>
   </main>
 </div>
 

@@ -30,7 +30,9 @@
   // The tabs this shell knows about. `scene` is the mount element id; the data-tab / data-scene
   // attributes in index.html mirror these names. `chat` (m-b1) is the command-center: one place to
   // talk to every traktor/peasant across all discovered runs.
-  var TAB_NAMES = ["dashboard", "chat", "config", "confer", "comments"];
+  // `backlog` (rg4) is the read-only §8.3 view of the safe's `<SAFE>/backlog/*.md` tickets — its own
+  // top-level tab per decision 1403.
+  var TAB_NAMES = ["dashboard", "chat", "config", "confer", "comments", "backlog"];
   var DEFAULT_TAB = "dashboard";
 
   // Per-mount registration state: has a feature module attached, and is the placeholder showing.
@@ -58,7 +60,7 @@
   }
   function featureFile(name) {
     // The flat asset each feature module ships as (purely informational, shown in the placeholder).
-    return ({ dashboard: "/dashboard.js", config: "/config-ui.js", confer: "/confer.js", comments: "/comments.js" })[name] || ("/" + name + ".js");
+    return ({ dashboard: "/dashboard.js", config: "/config-ui.js", confer: "/confer.js", comments: "/comments.js", backlog: "/backlog.js" })[name] || ("/" + name + ".js");
   }
   function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
 
@@ -287,7 +289,7 @@
   // dynamically-inserted scripts with async=false execute in insertion order, after the currently
   // running script — so window.panel (assigned synchronously below, before this runs) is always in
   // place first, and the modules run in the order listed. A missing module does not stall the rest.
-  var FEATURE_MODULES = ["/dashboard.js", "/chat.js", "/config-ui.js", "/confer.js", "/comments.js"];
+  var FEATURE_MODULES = ["/dashboard.js", "/chat.js", "/config-ui.js", "/confer.js", "/comments.js", "/backlog.js"];
   function loadFeatureModules() {
     if (!window.panel) return; // guard: never load features before the runtime is published
     FEATURE_MODULES.forEach(function (src) {
