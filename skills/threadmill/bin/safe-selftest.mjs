@@ -1042,18 +1042,29 @@ await check("S29 ledger-beat: beat append + mtime, mirror refresh, ack roundtrip
   eq(freshCheck.code, 0, "fresh traktor → exit 0: " + freshCheck.err);
 });
 
-// S61 — ledger-beat --report-fill: the opt-in flag fires panel-metrics --report so the panel's
-// per-agent context-fill series grows on the beat loop. Off-model (CONTEXT_FILL env) + non-fatal.
-await check("S61 ledger-beat --report-fill: appends <id>.metrics.jsonl with context_fill", () => {
+// S61 — safe-beat context-fill: the panel-metrics --report now fires on EVERY beat, so the panel's
+// per-agent context-fill series grows on the beat loop without anyone opting in (decision 1404 — the
+// old opt-in `--report-fill` was never passed by peasants, so the series stayed []). The flag itself
+// survives as a documented NO-OP ALIAS: a runbook or script still carrying it must not break.
+// Off-model (CONTEXT_FILL env) + non-fatal. (Retitled at rg3's request, thread `s61-retitle`.)
+await check("S61 safe-beat context-fill: report fires on EVERY beat; --report-fill accepted as a no-op alias", () => {
   const id = "ctxfill-test";
   const r = run("safe-beat.mjs", [id, "writing", "--report-fill"],
     { cwd: m1, agent: id, env: { CONTEXT_FILL: "0.42" } });
-  eq(r.code, 0, "beat with --report-fill exits 0: " + r.err);
+  eq(r.code, 0, "beat with the --report-fill alias still exits 0: " + r.err);
   const seriesFile = path.join(beats, id + ".metrics.jsonl");
   ok(fs.existsSync(seriesFile), "metrics series file created");
   const lines = fs.readFileSync(seriesFile, "utf8").trim().split("\n").filter(Boolean);
   const tail = JSON.parse(lines[lines.length - 1]);
   eq(tail.context_fill, 0.42, "context_fill sourced off CONTEXT_FILL env");
+  // …and the flag is not what made it happen: a PLAIN beat grows the series too. That is the half
+  // decision 1404 actually changed, and the half the old title claimed but never tested.
+  const before = lines.length;
+  const r2 = run("safe-beat.mjs", [id, "writing again"], { cwd: m1, agent: id, env: { CONTEXT_FILL: "0.51" } });
+  eq(r2.code, 0, "plain beat (no flag) exits 0: " + r2.err);
+  const lines2 = fs.readFileSync(seriesFile, "utf8").trim().split("\n").filter(Boolean);
+  ok(lines2.length > before, `plain beat appended a sample (${before} → ${lines2.length})`);
+  eq(JSON.parse(lines2[lines2.length - 1]).context_fill, 0.51, "the every-beat report carries the fresh figure");
 });
 
 // S62 — traktor-panel run-state: status:"working" alone is NOT "active" — a run is active ONLY if a
@@ -1642,7 +1653,10 @@ await check("S58 field-config --schema (well-formed; covers all sections)", () =
   ok(s.every((k) => k.path && k.type && "default" in k && k.reader), "every knob has path/type/default/reader");
 });
 
-// S59 — READ-BOTH beats root: /tmp/claude/ledger → /tmp/claude/safe, never orphan an in-flight run.
+// S59b — READ-BOTH beats root: /tmp/claude/ledger → /tmp/claude/safe, never orphan an in-flight run.
+// (Numbered S59b, not S59: rr0's read-both case and S28's migrate-ledger sibling at l.749 both
+// landed as "S59" from different branches. A duplicate scenario id makes a FAIL line ambiguous —
+// two cases answer to one name — so the later arrival takes the S1b/S54b suffix convention.)
 // The critical safety property of the rename. Three sub-cases, all run WITHOUT LEDGER_BEATS_DIR (so
 // the writer's beatsDir() resolution is exercised) but with CLAUDE_TMP_ROOT pinned at a scratch root
 // so the <root>/safe vs <root>/ledger choice is hermetic and never touches the real /tmp/claude.
@@ -1650,7 +1664,7 @@ await check("S58 field-config --schema (well-formed; covers all sections)", () =
 //       MUST append to that existing ledger dir, NOT mint a parallel <root>/safe/<repo> (orphaning it).
 //   (B) a fresh repo with NEITHER dir → the writer creates <root>/safe/<repo> (new runs write /safe).
 //   (C) the panel's beats scan merges BOTH roots — a run present under /safe OR /ledger is surfaced.
-await check("S59 read-both beats root: in-flight /ledger keeps appending, fresh → /safe, panel scans both", () => {
+await check("S59b read-both beats root: in-flight /ledger keeps appending, fresh → /safe, panel scans both", () => {
   const sroot = fs.mkdtempSync(path.join(tmp, "s59-root-"));
   // a scratch git repo gives beatsDir() a stable repo basename via `git rev-parse --show-toplevel`
   const mkRepo = (name) => {
@@ -1673,7 +1687,7 @@ await check("S59 read-both beats root: in-flight /ledger keeps appending, fresh 
   const ledgerA = path.join(sroot, "ledger", "s59a");
   fs.mkdirSync(ledgerA, { recursive: true });
   fs.writeFileSync(path.join(ledgerA, "wa.jsonl"), JSON.stringify({ ts: isoAgo(30), id: "wa", step: "pre-existing" }) + "\n");
-  const ra = beatNoPin(repoA, ["wa", "S59 in-flight step"]);
+  const ra = beatNoPin(repoA, ["wa", "S59b in-flight step"]);
   eq(ra.code, 0, "beat into in-flight run exits 0: " + ra.err);
   const linesA = fs.readFileSync(path.join(ledgerA, "wa.jsonl"), "utf8").trim().split("\n");
   eq(linesA.length, 2, "writer APPENDED to the existing /ledger dir (in-flight run not orphaned)");
@@ -1681,7 +1695,7 @@ await check("S59 read-both beats root: in-flight /ledger keeps appending, fresh 
 
   // (B) fresh run: neither dir exists → the writer creates <root>/safe/<repo>.
   const repoB = mkRepo("s59b");
-  const rb = beatNoPin(repoB, ["wb", "S59 fresh step"]);
+  const rb = beatNoPin(repoB, ["wb", "S59b fresh step"]);
   eq(rb.code, 0, "beat into fresh run exits 0: " + rb.err);
   ok(fs.existsSync(path.join(sroot, "safe", "s59b", "wb.jsonl")), "fresh run wrote to /safe");
   ok(!fs.existsSync(path.join(sroot, "ledger", "s59b")), "fresh run did NOT write /ledger");
