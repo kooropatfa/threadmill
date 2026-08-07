@@ -1,6 +1,7 @@
 <!-- Traktor Control Panel — shell (v2 "Mission Control" chrome). I own ONLY the chrome + the client
-     runtime (window.panel.*, in /app.js). The four feature tabs (m4 dashboard, m5 config, m6 comments,
-     m7 confer) are separate flat assets (/dashboard.js, /config-ui.js, /comments.js, /confer.js) that
+     runtime (window.panel.*, in /app.js). The feature tabs (m4 dashboard, m-b1 chat, m5 config,
+     m6 comments, m7 confer, rg4 backlog) are separate flat assets (/dashboard.js, /chat.js,
+     /config-ui.js, /comments.js, /confer.js, /backlog.js) that
      attach to the runtime via window.panel.mount(...). This shell renders and switches tabs correctly
      with NONE of them present — a missing module just shows a "module not built yet" placeholder.
      The server (threadmill-panel.mjs) serves flat files under panel/, so all refs are root-relative
@@ -65,6 +66,9 @@
     <button class="tab" id="tab-config"    data-tab="config"    role="tab" aria-controls="mount-config">Config</button>
     <button class="tab" id="tab-confer"    data-tab="confer"    role="tab" aria-controls="mount-confer">Confer / Review</button>
     <button class="tab" id="tab-comments"  data-tab="comments"  role="tab" aria-controls="mount-comments">Plan Review</button>
+    <!-- Backlog (rg4, §8.3): its OWN top-level tab per decision 1403 — the safe's backlog is a
+         first-class citizen (§7.3), not a dashboard footnote. Read-only; module = /backlog.js. -->
+    <button class="tab" id="tab-backlog"   data-tab="backlog"   role="tab" aria-controls="mount-backlog">Backlog</button>
   </nav>
 
   <!-- one empty mount container per tab. The runtime renders a placeholder into each until its
@@ -75,6 +79,7 @@
     <section class="scene" data-scene="config"    id="mount-config"    role="tabpanel" aria-labelledby="tab-config"></section>
     <section class="scene" data-scene="confer"    id="mount-confer"    role="tabpanel" aria-labelledby="tab-confer"></section>
     <section class="scene" data-scene="comments"  id="mount-comments"  role="tabpanel" aria-labelledby="tab-comments"></section>
+    <section class="scene" data-scene="backlog"   id="mount-backlog"   role="tabpanel" aria-labelledby="tab-backlog"></section>
   </main>
 </div>
 
