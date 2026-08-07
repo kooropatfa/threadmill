@@ -724,8 +724,19 @@ async function main() {
 }
 
 // Entrypoint guard: run the CLI ONLY when this file is the process entrypoint, so `import`ing it
-// (f2/f3 pulling in mintGroupId) runs no side-effects — no arg parsing, no die(), no process work.
-// Standard Node idiom: compare import.meta.url to argv[1] via pathToFileURL.
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// (f2/f3 pulling in mintGroupId) runs no arg parsing and no die(). Raw compare first; on mismatch
+// retry with argv[1] realpath'd. Both are needed: Node resolves the ESM main module to its real
+// path by default (so the runbook symlink ~/.claude/skills/traktor → skills/threadmill makes the
+// raw compare miss), but under --preserve-symlinks-main import.meta.url keeps the symlink URL
+// (so the realpath'd compare would miss instead). The realpath syscall runs only on raw mismatch.
+let isEntrypoint = false;
+if (process.argv[1]) {
+  isEntrypoint = import.meta.url === pathToFileURL(process.argv[1]).href;
+  if (!isEntrypoint) {
+    try { isEntrypoint = import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href; }
+    catch { /* argv[1] unresolvable — not this file's invocation */ }
+  }
+}
+if (isEntrypoint) {
   await main();
 }
