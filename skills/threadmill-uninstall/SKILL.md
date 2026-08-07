@@ -20,7 +20,7 @@ because removing files the user installed is a filesystem action they own).
 2. **Remove the meta-instruction from the GLOBAL CLAUDE.md.** Idempotent, via the same tested helper
    that installed it:
    ```sh
-   node ~/.claude/skills/traktor/bin/claude-md.mjs --uninstall ~/.claude/CLAUDE.md
+   node ~/.claude/skills/threadmill/bin/claude-md.mjs --uninstall ~/.claude/CLAUDE.md
    ```
    This strips the `THREADMILL-META` fenced block (and the legacy `TRAKTOR-META` block from a
    pre-rebrand install — both stems are detected) **and** any `declined-by-user` sentinel, leaving the
@@ -29,7 +29,7 @@ because removing files the user installed is a filesystem action they own).
 
 3. **Remove it from the CURRENT PROJECT's CLAUDE.md**, if one exists:
    ```sh
-   node ~/.claude/skills/traktor/bin/claude-md.mjs --uninstall "$(git rev-parse --show-toplevel)/.claude/CLAUDE.md"
+   node ~/.claude/skills/threadmill/bin/claude-md.mjs --uninstall "$(git rev-parse --show-toplevel)/.claude/CLAUDE.md"
    ```
    Same idempotent removal. If the project file ends up effectively empty, leave it; do not delete a
    file the user may want. In a git repo, stage `.claude/CLAUDE.md` by name and commit the removal
@@ -40,9 +40,9 @@ because removing files the user installed is a filesystem action they own).
 4. **Print the skill teardown for the user to run.** Removing the symlinks is the user's call —
    print the commands, don't run them silently:
    ```sh
-   rm ~/.claude/skills/traktor ~/.claude/skills/traktor-resume ~/.claude/skills/traktor-report \
-      ~/.claude/skills/traktor-parallel-planning ~/.claude/skills/traktor-confer \
-      ~/.claude/skills/traktor-uninstall
+   rm ~/.claude/skills/threadmill ~/.claude/skills/threadmill-resume ~/.claude/skills/threadmill-report \
+      ~/.claude/skills/threadmill-parallel-planning ~/.claude/skills/threadmill-confer \
+      ~/.claude/skills/threadmill-uninstall
    ```
    Note that this is the symlink-install layout from the repo `README.md`; if the user installed a
    subset, only those symlinks exist. The source repo is untouched — re-symlink any time to reinstall.

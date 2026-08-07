@@ -6,21 +6,24 @@ description: Alias of /threadmill-resume — revive a Traktor run after restart/
 
 # Threadmill resume
 
+**Runtime preflight:** read the core Threadmill reference
+`references/agent-runtime-adapters.md`, map vendor tool names and resolve the installed skill root
+before any command. Resume semantics do not change across Claude Code, Codex or fallback runtimes.
+
 One command that brings a fallen run back. It reads the **safe** — `.safe/` on the default
 branch, falling back to a legacy `.ledger/` (or `.agents-hub/`) when a run predates the rename —
 plus the local beat tier and `docs/handoffs/` — never the memory of a dead session — and
 revives exactly what died. **Resume, never re-plan: a run with a handoff is never re-planned.**
 This file is the runbook only; all protocol mechanics (merged Phase 0 boot ritual, clocks, epoch
-CAS, locks, messaging) live in the `traktor` skill — `references/ledger-protocol.md`. Tools are
-invoked from the skill install path — `~/.claude/skills/traktor/bin/ledger-write.mjs` and
-`~/.claude/skills/traktor/bin/ledger-table.mjs` — never assumed to exist in the project repo.
+CAS, locks, messaging) live in the `threadmill` skill - `references/ledger-protocol.md`. Tools are
+invoked from the detected Threadmill skill root, never assumed to exist in the project repo.
 
 ## Locate the safe
 
 1. `git fetch <remote> <base>` FIRST — read committed state only after the fetch.
 2. **The safe dir on the default branch** (`.safe/`, else legacy `.ledger/` → `.agents-hub/`) →
    continue. Legacy-only keeps working via fallback — do NOT auto-migrate (the user keeps
-   `.ledger/` as a backup). To manually migrate: `node ~/.claude/skills/traktor/bin/ledger-write.mjs --migrate-legacy`.
+   `.ledger/` as a backup). To manually migrate: `node ~/.claude/skills/threadmill/bin/ledger-write.mjs --migrate-legacy`.
 3. None of `.safe/`/`.ledger/`/`.agents-hub/` → "no safe here — nothing to resume; to start a
    run, load the `traktor` skill." Stop.
 4. **Branch-ownership guard (run before any classification or takeover).** A safe dir is
@@ -55,7 +58,7 @@ invoked from the skill install path — `~/.claude/skills/traktor/bin/ledger-wri
 
 ## Classify every agent (read-only — write nothing yet)
 
-Run `node ~/.claude/skills/traktor/bin/ledger-table.mjs --dead` after the fetch. Per agent:
+Run `node ~/.claude/skills/threadmill/bin/ledger-table.mjs --dead` after the fetch. Per agent:
 
 - **Beat tail age** — `<local_beats_dir>/<id>.jsonl` (same machine, minute-grade).
 - **Branch commit age** — `git log -1 <branch>`.
@@ -75,7 +78,7 @@ worktrees and branches intact → full takeover, no per-agent debugging.
    do not re-review work already assessed or silently drop deferred items.
 2. Read `run.json` — launch mode, remote/base, wave state, worktrees root.
 3. **CAS takeover, as your FIRST git-safe write** (takeover IS the act of becoming Traktor):
-   `AGENT_ID=traktor node ~/.claude/skills/traktor/bin/ledger-write.mjs --run --takeover
+   `AGENT_ID=traktor node ~/.claude/skills/threadmill/bin/ledger-write.mjs --run --takeover
    --predecessor "<old session_label>"` — it dies if the committed `session_label` ≠ the
    predecessor, or if the committed `last_monitor_pass`/`takeover_at` is fresher than
    `T_traktor_dead` (deadness re-validated inside the write-lock); `--force` only with explicit

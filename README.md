@@ -1,7 +1,7 @@
 # Threadmill
 
-**A project-agnostic, multi-agent orchestration framework for Claude Code** — shipped as plain
-skills (not a plugin, not a launcher app).
+**A project-agnostic, multi-agent orchestration framework for coding agents** - shipped as plain
+skills for Claude Code, OpenAI Codex and compatible skill-based harnesses.
 
 Instead of talking to one agent that does the work itself, you talk to one **supervising agent —
 the Threadmill** — and it does four things for you:
@@ -75,38 +75,38 @@ The skills below. *If you don't like it you can of course `/threadmill-uninstall
 
 ---
 
-## Install — how to add these skills to Claude Code
+## Install
 
-Claude Code loads skills from `~/.claude/skills/<name>/` (each a directory with a `SKILL.md`). This
-repo is the source of truth; you make Claude Code see the skills by **symlinking** them in (so they
-update when you `git pull`) — or copying, if you prefer a frozen snapshot.
+This repo is the source of truth. The installer symlinks every canonical skill and short alias into
+the selected harness's discovery directory, so `git pull` updates the installed skills.
 
 The tooling is **pure Node standard library** — no npm packages, no `node_modules`, no build step
 (every bin imports only `node:fs`, `node:http`, `node:child_process`, …). So it runs anywhere Node
 runs — **macOS, Linux, Windows alike** — for any user, with nothing to install beyond Node and Git.
 
 ```bash
-# from the repo root — symlink all the skills into your Claude Code skills dir:
-for s in threadmill threadmill-resume threadmill-report \
-         threadmill-parallel-planning threadmill-confer \
-         threadmill-save-clear-resume threadmill-uninstall; do
-  ln -s "$PWD/skills/$s" "$HOME/.claude/skills/$s"
-done
+# Choose the runtime that will load the skills:
+./install.sh --codex
+./install.sh --claude
+./install.sh --all       # Claude Code, Codex and OpenCode
+
+# PowerShell equivalents:
+./install.ps1 -Codex
+./install.ps1 -Claude
 ```
 
-The symlinks all matter: the command skills shell out to shared scripts through the `threadmill`
-skill's `bin/` directory. Still plain skills — not a plugin.
+Use `--target <dir>` for another skill-based harness. Restart the agent session after installation.
+See [AGENT_INTEGRATIONS.md](AGENT_INTEGRATIONS.md) for capability mappings and fallbacks.
 
-**Forced self-install.** Once installed, Threadmill pins itself: on first run it **asks once** to
-add a small meta-instruction to the top of your global `~/.claude/CLAUDE.md` (so build/dev work
-routes through it every session), and per project it offers to add the same line to that project's
-`.claude/CLAUDE.md` so a local convention file can't silently displace it. It's consented (decline
-and it never re-asks), idempotent, and fully reversible with `/threadmill-uninstall`.
+**Claude Code self-install.** In Claude Code, Threadmill may ask once before adding its reversible
+meta-instruction to `CLAUDE.md`. Other runtimes must not write Claude-specific instruction files;
+they use native skill discovery and the runtime adapter instead.
 
 Verify the toolchain end-to-end any time:
 
 ```bash
-node ~/.claude/skills/threadmill/bin/safe-selftest.mjs   # expect: 58/58 PASS, 0 FAIL, 0 SKIP
+node ~/.codex/skills/threadmill/bin/safe-selftest.mjs    # Codex
+node ~/.claude/skills/threadmill/bin/safe-selftest.mjs   # Claude Code
 ```
 
 ## The safe

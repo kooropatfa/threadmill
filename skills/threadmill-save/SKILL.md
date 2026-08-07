@@ -34,7 +34,7 @@ part you need.
 ## Step 1 — save (while you STILL hold full context)
 
 Write everything `/threadmill-resume` will look for, so the next start needs **zero re-analysis**.
-All safe writes go through the install-path helper — `node ~/.claude/skills/traktor/bin/ledger-write.mjs …`
+All safe writes go through the install-path helper — `node ~/.claude/skills/threadmill/bin/ledger-write.mjs …`
 (never assumed to exist in the project repo). Three writes, exactly the files the resume runbook
 reads:
 
@@ -63,7 +63,7 @@ reads:
    **once at run end** (it does NOT ship per-scr) — see Step 1's "Run-end Brain ship" note below.
 
    ```sh
-   AGENT_ID=<your-id> node ~/.claude/skills/traktor/bin/ledger-write.mjs \
+   AGENT_ID=<your-id> node ~/.claude/skills/threadmill/bin/ledger-write.mjs \
      --stage "docs/handoffs/<date>-<slug>.md" \
      --edit-cmd "<shell that writes the handoff content>" \
      --message "ledger(<your-id>): handoff — checkpoint before /clear"
@@ -105,7 +105,7 @@ reads:
    `milestone_eta`, `locks_held`) is current. This is the compact state every resume loads.
 
    ```sh
-   AGENT_ID=<your-id> node ~/.claude/skills/traktor/bin/ledger-write.mjs --beacon \
+   AGENT_ID=<your-id> node ~/.claude/skills/threadmill/bin/ledger-write.mjs --beacon \
      --message "ledger(<your-id>): resume.next_step before /clear"
    ```
 
@@ -185,7 +185,7 @@ at run end** — never per scr. This is the self-improvement loop: a run's learn
 fixed / Not-yet-recorded) become durable team knowledge. It is **gated on a Brain being bound** and
 is **not a hard dependency** — a `solo` run ships nothing and finishes exactly as before:
 
-- Read the once-asked choice: `node ~/.claude/skills/traktor/bin/field-config.mjs --get brain.choice 2>/dev/null`
+- Read the once-asked choice: `node ~/.claude/skills/threadmill/bin/field-config.mjs --get brain.choice 2>/dev/null`
   — `solo` or absent (exit 3) → **skip silently** (no Brain bound); `<name>` → proceed.
 - **Ask once, default yes** (`This run's learnings — ship to <name> as a capture PR? [Y/n]`); on yes,
   open a `source: other` / `hint: automation_learnings` capture into the Brain's `_inbox/` (never a

@@ -17,7 +17,7 @@ commit, never touch `run.json`, locks, threads, or agent files. Fetch, render, p
    explicitly ("may be N min behind").
 2. **Render the table.**
    ```sh
-   node ~/.claude/skills/traktor/bin/ledger-table.mjs
+   node ~/.claude/skills/threadmill/bin/ledger-table.mjs
    ```
    Bin tools live at the **skill install path** — never assume they exist in the project repo.
    Any row's dot RED → run again with `--dead` and include the death-candidate list. `--json`
@@ -56,6 +56,6 @@ commit, never touch `run.json`, locks, threads, or agent files. Fetch, render, p
 ## Classification semantics — cite, don't re-derive
 
 Dot colors, the three clocks (beat tail vs branch commits vs safety folds), and the R0–R10
-decision tree are defined ONCE in `~/.claude/skills/traktor/references/peasant-comms.md`
+decision tree are defined ONCE in `~/.claude/skills/threadmill/references/peasant-comms.md`
 (clocks, table contract, decision tree) and `references/ledger-protocol.md` (Ledger layout,
 threads, escalations, locks). This skill cites them and duplicates nothing.

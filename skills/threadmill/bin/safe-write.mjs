@@ -7,7 +7,7 @@
 // Order: 1) acquire a cross-OS lock (atomic mkdir, with a stale-lock TTL); 2) in _ledger:
 // `git fetch <remote> <base> && git reset --hard <remote>/<base>` so _ledger == default branch;
 // 3) run the requested mutation, VALIDATED against that fresh state; 4) `git add` ONLY the named
-// paths (never -A); commit with the Claude co-author trailer; 5) push. On a non-fast-forward push
+// paths (never -A); commit with an optional runtime-supplied trailer; 5) push. On a non-fast-forward push
 // the helper's own JSON mutations are NOT rebase-replayed: it resets to the remote and RE-RUNS the
 // mutation + its validation (bounded retries) — a stale takeover or lock write that no longer
 // validates against the advanced state must die, not land. Only `--stage` content merges survive
@@ -93,7 +93,7 @@
 // Env: LEDGER_REMOTE, LEDGER_BASE, LEDGER_WORKTREE (each falls back to its legacy HUB_* name),
 // AGENT_ID, BEACON_FILE, RESUME_FILE, RUN_FILE, LOCK_TIMEOUT (s, default 30),
 // LEDGER_LOCK_TTL_MIN (default 30), LEDGER_TAKEOVER_GRACE (s, default 300),
-// LEDGER_TRAKTOR_DEAD_MIN (default 15).
+// LEDGER_TRAKTOR_DEAD_MIN (default 15), THREADMILL_COMMIT_TRAILER (optional).
 // The Traktor MUST re-probe holder liveness before --reclaim-lock; this tool adds the structural
 // backstops (suspect state + grace + heartbeat re-check), the liveness verdict is still the
 // Traktor's (see references/ledger-protocol.md 4b).
@@ -103,8 +103,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-// Generic trailer on purpose — arbitrary models run this tool at runtime.
-const TRAILER = "Co-Authored-By: Claude <noreply@anthropic.com>";
+const TRAILER = (process.env.THREADMILL_COMMIT_TRAILER || "").trim();
+const HELPER_INVOCATION = `${JSON.stringify(process.execPath)} ${JSON.stringify(path.resolve(process.argv[1]))}`;
 const die = (m, code = 1) => { console.error("safe-write: " + m); process.exit(code); };
 const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -115,6 +115,11 @@ function git(args, cwd) {
 }
 function readJSON(f) { return JSON.parse(fs.readFileSync(f, "utf8")); }
 function writeJSON(f, o) { const t = f + ".tmp"; fs.writeFileSync(t, JSON.stringify(o, null, 2)); fs.renameSync(t, f); }
+function commitArgs(message) {
+  const args = ["commit", "-q", "-m", message];
+  if (TRAILER) args.push("-m", TRAILER);
+  return args;
+}
 
 // ---- args ----
 const a = process.argv.slice(2);
@@ -484,7 +489,7 @@ function stageAndCommit(paths, message) {
   const add = git(["add", ...paths], safeWt);
   if (add.code !== 0) die("git add failed: " + add.err);
   if (git(["diff", "--cached", "--quiet"], safeWt).code === 0) return false;  // genuinely nothing staged
-  const ci = git(["commit", "-q", "-m", message, "-m", TRAILER], safeWt);
+  const ci = git(commitArgs(message), safeWt);
   if (ci.code !== 0) die("git commit failed: " + (ci.err || ci.out));
   return true;
 }
@@ -648,7 +653,7 @@ function mutAcquire() {
     const cur = readJSON(lf);
     if (cur.state !== "released")
       die(`lock '${opt.lock}' already held by ${cur.holder} (state=${cur.state}, fence ${cur.fence}) — probe liveness or negotiate:\n` +
-          `  node ~/.claude/skills/traktor/bin/ledger-write.mjs --send ${cur.holder} --topic lock-eta --message "ETA on lock '${opt.lock}'? I need it for <why>"`);
+          `  ${HELPER_INVOCATION} --send ${cur.holder} --topic lock-eta --message "ETA on lock '${opt.lock}'? I need it for <why>"`);
     fence = cur.fence || 0;
   }
   fence += 1;
@@ -1222,7 +1227,7 @@ await withLock(async () => {
     }
 
     const msg = `ledger(${agentId || "traktor"}): migrate ${from} -> ${to} (one-time rename)`;
-    const ci = git(["commit", "-q", "-m", msg, "-m", TRAILER], safeWt);
+    const ci = git(commitArgs(msg), safeWt);
     if (ci.code !== 0) die("commit failed: " + ci.err);
     pushWithRetry();
     console.log(`MIGRATED ${from} -> ${to}${changed.length ? ` (swept ${changed.length} file(s))` : ""}`);

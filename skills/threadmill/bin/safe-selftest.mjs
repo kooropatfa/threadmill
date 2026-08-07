@@ -438,6 +438,9 @@ await check("S15 conflict refused + negotiation one-liner printed", () => {
   ok(r.code !== 0, "conflict refused");
   ok(r.err.includes("already held by m1"), "names the holder: " + r.err);
   ok(r.err.includes("--send m1 --topic lock-eta"), "negotiation one-liner: " + r.err);
+  ok(!r.err.includes(".claude/skills"), "runtime-neutral helper path: " + r.err);
+  ok(r.err.includes("safe-write.mjs") || r.err.includes("ledger-write.mjs"),
+    "names the active helper: " + r.err);
   eq(remoteTreeHash(), before, "remote unchanged");
 });
 
@@ -1557,6 +1560,18 @@ await check("S55 confer id validation + --judge existence-check", () => {
   const j = cf(["--judge", "totally-absent-confer", "--json"]);
   eq(j.code, 3, "--judge on a missing id → exit 3 (not CONTINUE/0)");
   ok(!/CONTINUE/.test(j.out), "--judge missing id prints no verdict");
+});
+
+// S66 — entrypoint guard, symlinked invocation: every runbook calls confer.mjs through
+// ~/.claude/skills/traktor → skills/threadmill, and Node resolves the ESM main module to its
+// real path — a raw import.meta.url compare makes the CLI silently no-op (exit 0, no output).
+await check("S66 confer entrypoint guard: symlinked invocation still dispatches the CLI", () => {
+  const linkDir = path.join(tmp, "bin-symlink");
+  try { fs.unlinkSync(linkDir); } catch {}
+  fs.symlinkSync(BIN, linkDir, "dir");
+  const r = spawnSync(NODE, [path.join(linkDir, "confer.mjs"), "--emit-schema"], { encoding: "utf8" });
+  eq(r.status ?? 1, 0, "symlinked --emit-schema exits 0");
+  ok(/"convergence"/.test(r.stdout || ""), "symlinked --emit-schema prints the reply schema (CLI dispatched, not a silent no-op)");
 });
 
 // CONFIG scenarios (bin/field-config.mjs) — the comment-preserving read/write helper the Control

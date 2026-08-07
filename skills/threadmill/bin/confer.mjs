@@ -62,7 +62,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const die = (m, code = 2) => { console.error("confer: " + m); process.exit(code); };
 const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -724,15 +724,21 @@ async function main() {
 }
 
 // Entrypoint guard: run the CLI ONLY when this file is the process entrypoint, so `import`ing it
-// (f2/f3 pulling in mintGroupId) runs no side-effects — no arg parsing, no die(), no process work.
-// SYMLINK-PROOF: argv[1] may be a symlinked spelling (the ~/.claude/skills farm) while
-// import.meta.url is the loader-resolved REAL path — realpath BOTH sides before comparing, or the
-// guard silently no-ops (exit 0, no output) on every symlink-invoked run.
+// (f2/f3 pulling in mintGroupId) runs no arg parsing and no die().
+// SYMLINK-PROOF: the two sides can disagree on spelling. By default Node resolves the ESM main
+// module to its REAL path while argv[1] keeps the symlinked spelling (the ~/.claude/skills farm);
+// under --preserve-symlinks-main it is the other way round. Comparing REAL paths settles both, so
+// the guard cannot silently no-op (exit 0, no output) the way it did before rd0/#34.
+// The raw compare runs first purely as a fast path: a direct invocation needs no filesystem work.
 let isEntrypoint = false;
-try {
-  isEntrypoint = !!process.argv[1]
-    && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url));
-} catch { isEntrypoint = false; } // argv[1] unresolvable -> we were imported, stay quiet
+if (process.argv[1]) {
+  isEntrypoint = import.meta.url === pathToFileURL(process.argv[1]).href;
+  if (!isEntrypoint) {
+    try {
+      isEntrypoint = fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url));
+    } catch { /* argv[1] unresolvable — we were imported, stay quiet */ }
+  }
+}
 if (isEntrypoint) {
   await main();
 }
