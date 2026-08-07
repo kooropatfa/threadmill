@@ -31,19 +31,11 @@
   "blocked_on": null,
   "blocked_since": null,
   "open_threads": [],
-  "last_heartbeat": null,
+  "last_heartbeat": "2026-08-08T00:00:00Z",
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "booting",
-    "step": null,
-    "last_tool": null,
-    "last_cmd": null,
-    "last_exit_code": null,
-    "last_step_started": "2026-07-13T21:30:41Z",
-    "expected_done_by": null,
-    "quiet_until": null,
-    "progress_counter": 0,
-    "subagents": null
+    "phase": "done",
+    "step": "Fix C landed at 1f7b71e: isolation:worktree banned in SKILL.md Phase 2 + launch-modes.md, mandatory orchestrator-creates-worktree pattern, docs/bugs record with Appendix A verbatim; done_when grep clean (4 ban-only hits), selftest 65/65 PASS 0 FAIL"
   }
 }
