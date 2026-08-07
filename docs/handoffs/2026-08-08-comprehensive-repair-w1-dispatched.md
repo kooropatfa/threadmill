@@ -7,7 +7,8 @@ predecessor `…successor-2026-08-06T2249`). Run `comprehensive-repair`, branch
 `repair/comprehensive`, remote `gh`, mode auto. Everything below is committed AND pushed
 (`682a8aa`). Resume with: `cd ~/projects/threadmill-worktrees/comprehensive-repair && /threadmill-resume`.
 
-**Next action: collect W1** (6 peasants in flight, see below). Then W2 → W3 → W4 (rd2a alone) →
+**Next action: collect W1.** rc2 COLLECTED (merge `de8b928`, checklist ticked, 65/65 + 25/25).
+Still in flight: ra1, rb2, rf3, rg2, rg4 (several revived after harness deaths — see below). Then W2 → W3 → W4 (rd2a alone) →
 W5 (rd2b) → rr0..rr5 sequential → finisher → PR train → promote gate.
 
 ## What changed this epoch
@@ -55,6 +56,25 @@ ready-to-paste assertion block in the final report naming its insertion anchor a
 assertion-count delta; the ORCHESTRATOR applies both blocks in one commit at collection, which also
 removes the conflict surface between the two peasants. Do not repeat the flaw in W2+ briefs: when a
 peasant's verification would touch a file it does not own, ask for a patch block, never an edit.
+
+## Peasant deaths in W1 — diagnosed, and the brief fix that follows
+
+Five of six W1 peasants died at least once (ra1, rg4, rg2: API "Connection closed mid-response";
+rb2: harness watchdog "no progress for 600s", twice). **None of it was milestone-level failure** —
+every death was harness/API level and every peasant was making real progress. All were revived by
+resuming the same agent from its transcript (cheap: context intact, no re-briefing), and no
+committed work was lost.
+
+**Diagnosed cause of the watchdog stalls:** the watchdog kills an agent after 600s with no stream
+progress, and `safe-selftest.mjs` / `panel-selftest.mjs` run for minutes while returning nothing
+until they exit — a single foreground selftest call is indistinguishable from a hang.
+**Brief fix for W2+ (and already sent to the revived peasants): run long verifications with
+`run_in_background: true` and poll, never as a blocking foreground call.**
+
+**What made the deaths survivable:** the "commit early and often, a session can die mid-step" line
+in the brief. ra1, rb2, rc2 had committed before dying and lost nothing; rg4 and rg2 died with
+uncommitted work and had to be told to commit first on revival. Keep that line in every brief, and
+on revival always order "commit what exists" before "continue".
 
 ## Collection protocol (unchanged from W0, proven)
 On each peasant's done: `git merge --no-ff <id>/<slug>` into repair/comprehensive → selftest 65/65
