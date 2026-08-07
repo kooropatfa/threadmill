@@ -5,7 +5,7 @@
 Threadmill `comprehensive-repair-orchestrator-successor-2026-08-08` (takeover folded over
 predecessor `…successor-2026-08-06T2249`). Run `comprehensive-repair`, branch
 `repair/comprehensive`, remote `gh`, mode auto. Everything below is committed AND pushed
-(`682a8aa`). Resume with: `cd ~/projects/threadmill-worktrees/comprehensive-repair && /threadmill-resume`.
+(`682a8aa`). Resume with: `cd /Users/m/projects/threadmill-worktrees/comprehensive-repair` FIRST, then `/threadmill-resume`.
 
 **W1 IS COMPLETE — all 6 collected** (rc2, ra1, rb2, rf3, rg4, rg2), each merged `--no-ff`,
 checklist ticked, verified post-merge. Baselines now: **safe-selftest 65/65**, **panel-selftest
@@ -129,13 +129,13 @@ race pushes constantly; retry once). Peasant branches kept until run-end, never 
 - The `_safe` worktree git-dir is still literally named `_ledger` (rr4 re-registers it).
 
 ## Filesystem context
-- Run worktree: `~/projects/threadmill-worktrees/comprehensive-repair` (repair/comprehensive).
-- W0 peasant worktrees (collected, keep until run-end): `<root>/{ra0,ra3,rb1,rc1,rd0,rd1,rf1,rf2,rg1,rg3}-*`.
-- W1 peasant worktrees (in flight): `<root>/{ra1,rb2,rc2,rf3,rg2,rg4}-*`.
-- Shared write-worktree `~/projects/threadmill-worktrees/_safe` — never hand-edit.
+- **Repo (ABS):** `/Users/m/projects/threadmill-worktrees/comprehensive-repair` — the run worktree, branch `repair/comprehensive`.
+- W0 peasant worktrees (collected, keep until run-end): `/Users/m/projects/threadmill-worktrees/{ra0,ra3,rb1,rc1,rd0,rd1,rf1,rf2,rg1,rg3}-*`.
+- W1 peasant worktrees (in flight): `/Users/m/projects/threadmill-worktrees/{ra1,rb2,rc2,rf3,rg2,rg4}-*`.
+- Shared write-worktree `/Users/m/projects/threadmill-worktrees/_safe` — never hand-edit.
 - MUST-NOT-TOUCH siblings: `f1-*..f10-*`, `m1-*..m4-*`, `tscr-impl-pr`,
-  `integration-meeting-controls`, `~/.superset/worktrees/**`.
-- Symlink farm `~/.claude/skills/*` → MAIN checkout (`/Users/m/projects/threadmill`) until promote.
+  `integration-meeting-controls`, `/Users/m/.superset/worktrees/**`.
+- Symlink farm `/Users/m/.claude/skills/*` → MAIN checkout (`/Users/m/projects/threadmill`) until promote.
 - Beat tier: `/tmp/claude/safe/threadmill/`.
 
 ## Review & backlog

@@ -105,10 +105,10 @@ One section per milestone; the executing Peasant ticks its own section (edits vi
 ## Wave 2
 
 ### ra2 — resume-repo-guard
-- [ ] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [ ] milestone work complete on branch ra2/resume-repo-guard (atomic commits, NO push per brief)
-- [ ] done_when verified in the milestone worktree
-- [ ] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
+- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
+- [x] milestone work complete on branch ra2/resume-repo-guard (atomic commits, NO push per brief)
+- [x] done_when verified in the milestone worktree
+- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
 
 ### rb3 — fork-ritual-resume-align
 - [ ] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received

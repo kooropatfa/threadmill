@@ -1696,6 +1696,33 @@ await check("S59 read-both beats root: in-flight /ledger keeps appending, fresh 
   ok(repos.has("s59panelledger"), "panel scan surfaced the /ledger-rooted run");
 });
 
+// S67 — the resume runbook's two guards (ra2, LOCKED §1.2 + decision 1001). Prose, but prose with
+// locked properties: an ABORT that becomes an auto-cd, or a resume that learns to archive, is a
+// correctness regression that no behavioural test would catch because there is no bin to exercise.
+// (ra2 proposed this as S60; renumbered by the orchestrator at collection — S60 is the resolver.)
+await check("S67 resume runbook: repo-anchor guard ABORTs report-only; branch guard cites 1001, never archives", () => {
+  const SKILLS = path.resolve(BIN, "..", "..");
+  const p = path.join(SKILLS, "threadmill-resume", "SKILL.md");
+  ok(fs.existsSync(p), "threadmill-resume/SKILL.md resolves from the bin dir");
+  const rb = fs.readFileSync(p, "utf8");
+  const iAnchor = rb.indexOf("Repo-anchor guard");
+  const iBranch = rb.indexOf("Branch-ownership guard");
+  ok(iAnchor > 0 && iBranch > 0 && iAnchor < iBranch,
+     "the repo-anchor guard precedes the branch-ownership guard (ordering is load-bearing)");
+  ok(rb.includes("REPO ANCHOR MISMATCH — resume ABORTED, nothing was written.")
+     && /\n\s*cd <repo-abs>\n/.test(rb),
+     "mismatch prints the fixed report block ending in the exact `cd <repo-abs>`");
+  ok(rb.includes("NO AUTO-CD, NO IN-PLACE OVERRIDE"), "no-auto-cd is stated, not implied (LOCKED)");
+  ok(/[Rr]ealpath BOTH sides/.test(rb), "realpath BOTH sides — a one-sided compare gives false mismatches");
+  ok(rb.includes("anchor is *unavailable*, not *violated*"),
+     "a handoff with no Filesystem context degrades to the branch check, never crashes");
+  ok(rb.includes("safe-ownership.mjs") && rb.includes("0 for every successful classification"),
+     "step 5 delegates to the 1001 classifier and carries the exit-0-for-inherited contract");
+  ok(rb.includes("run-<base*>-INHERITED.json") && rb.includes("agents-<base*>-INHERITED/")
+     && /Resume NEVER archives/.test(rb) && /Never archives an inherited record/.test(rb),
+     "resume NAMES 1001's archive files and states twice that it creates none");
+});
+
 // ---- summary ----
 const total = pass + fail + skip;
 console.log(`ledger-selftest: ${pass}/${total} PASS, ${fail} FAIL, ${skip} SKIP`);
