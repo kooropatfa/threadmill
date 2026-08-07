@@ -63,11 +63,147 @@
 (function () {
   "use strict";
 
-  // ----------------------------------------------------------------------------------------------
+  // ==============================================================================================
+  // >>> PURE-CORE BEGIN — rg2 (§8.2 fill alerts · §2 ghost filter).
+  //
+  // Everything between these two markers is PURE: no DOM, no fetch, no STR, no module state. It is
+  // the whole DECISION layer of the fill/ghost feature — thresholds, the unknown-fill rule (1404),
+  // the "/clear now" vs "/t-scr now" rule (1401), the run-level alert model, the orchestrator's
+  // latest fill, and the inherited split (1402). The DOM builders below only FORMAT what these
+  // return, so the behaviour can be asserted from Node without emulating a browser: fetch
+  // /panel/dashboard.js over HTTP, slice between the two markers, and `new Function(src + …)()`.
+  // Keep it that way — if you need a string or a node in here, you are in the wrong region.
+  //
+  // Vocabulary the pure core returns (never user-facing text — the DOM layer maps tokens to STR):
+  //   sev        : "ok" | "warn" | "crit" | null
+  //   rec token  : "scr" (deliver /t-scr now) | "clear" (a bare /clear is safe) | null
+  // ==============================================================================================
+
   // Thresholds (the contract's headline numbers). 75% → baton; 95% → banner.
-  // ----------------------------------------------------------------------------------------------
   var BATON_AT = 0.75;
   var BANNER_AT = 0.95;
+
+  // Severity band for the context meter / sparkline seam (drives the chart-var colouring).
+  function ctxSev(fill) {
+    if (fill == null) return null;
+    return fill >= BANNER_AT ? "crit" : (fill >= BATON_AT ? "warn" : "ok");
+  }
+
+  // Defensive read of beacon.metrics — produced by panel-metrics.mjs. Accept a few plausible shapes
+  // so we light up the moment metrics arrive, without ever assuming presence.
+  function metricsOf(row) {
+    if (!row || typeof row !== "object") return null;
+    if (row.beacon && row.beacon.metrics && typeof row.beacon.metrics === "object") return row.beacon.metrics;
+    if (row.metrics && typeof row.metrics === "object") return row.metrics;
+    return null;
+  }
+
+  // DECISION 1404 — UNKNOWN fill. The every-beat auto-report ships `{context_fill: 0, estimated:
+  // true}` whenever the agent had no real --fill to pass (panel-metrics.mjs). That zero is NOT
+  // "0% full" — it is "we don't know", and rendering it as 0% is confidently wrong. So an ESTIMATED
+  // zero is unknown, and so is any absent/non-finite value. A real 0 (estimated falsy) is honoured.
+  function fillIsUnknown(m) {
+    if (!m || typeof m !== "object") return true;
+    var v = m.context_fill;
+    if (typeof v !== "number" || !isFinite(v)) return true;
+    return v === 0 && m.estimated === true;
+  }
+
+  // The agent's context fill as a 0..1 fraction, or null when UNKNOWN (see fillIsUnknown).
+  function contextFillOf(row) {
+    var m = metricsOf(row);
+    if (fillIsUnknown(m)) return null;
+    var v = m.context_fill;
+    // tolerate a 0..100 percentage as well as a 0..1 fraction
+    if (v > 1) v = v / 100;
+    return Math.max(0, Math.min(1, v));
+  }
+
+  // DECISION 1401-A — is a BARE `/clear` safe for this agent right now? Only when the panel can SEE
+  // a fresh resume record: `agents/<id>.json` carries a non-empty `resume.next_step`, AND that
+  // record is at least as new as the agent's latest MATERIAL beat. "Material" = a beat that reports
+  // work (a step, a command, or an attention flag); a bare liveness heartbeat is not new work, so it
+  // must not invalidate a save the agent just wrote. Anything we cannot see → false, which yields
+  // the always-safe "/t-scr now". This is deliberately a CHEAP approximation of Area A's scr-audit
+  // (it never claims completeness — it only ever downgrades to the safe recommendation).
+  // `detail` is the /api/agent/detail body: {agent_json, beats:[…]}.
+  function resumeIsFresh(detail) {
+    if (!detail || typeof detail !== "object") return false;
+    var ag = detail.agent_json;
+    var r = ag && ag.resume;
+    if (!r || typeof r !== "object") return false;
+    var next = r.next_step;
+    if (typeof next !== "string" || !next.trim()) return false;
+    var updated = r.updated != null ? Date.parse(String(r.updated)) : NaN;
+    if (!isFinite(updated)) return false;
+    var beats = Array.isArray(detail.beats) ? detail.beats : [];
+    var newest = null;
+    for (var i = 0; i < beats.length; i++) {
+      var b = beats[i];
+      if (!b || b.ts == null) continue;
+      if (!(b.step || b.last_cmd || b.attention)) continue; // heartbeat-only → not new work
+      var t = Date.parse(String(b.ts));
+      if (isFinite(t) && (newest === null || t > newest)) newest = t;
+    }
+    if (newest === null) return true;   // a saved record and nothing material since → /clear is safe
+    return updated >= newest;
+  }
+
+  // DECISION 1401-A — the recommendation TOKEN for one agent. Below 75% there is nothing to
+  // recommend. At ≥95% we ALWAYS lead with /t-scr (never gamble a bare /clear at the cliff edge),
+  // exactly as 1401-A specifies. Between 75% and 95% a visible fresh resume record earns "/clear".
+  function recommendFor(fill, resumeFresh) {
+    if (fill == null || fill < BATON_AT) return null;
+    if (fill >= BANNER_AT) return "scr";
+    return resumeFresh === true ? "clear" : "scr";
+  }
+
+  // The RUN-LEVEL fill alert model: every agent of the run at/over 75%, highest fill first, each with
+  // its severity + recommendation token. `freshFn(id)` answers "does this agent have a fresh resume
+  // record?" (true/false/null-unknown) — the caller feeds it from the cached /api/agent/detail.
+  // Returns null when no agent crossed the threshold (→ no alert node at all).
+  function fillAlertModel(rows, freshFn) {
+    var list = Array.isArray(rows) ? rows : [];
+    var hits = [];
+    for (var i = 0; i < list.length; i++) {
+      var r = list[i];
+      if (!r || r.id == null) continue;
+      var fill = contextFillOf(r);
+      if (fill == null || fill < BATON_AT) continue;
+      var fresh = typeof freshFn === "function" ? freshFn(r.id) : null;
+      hits.push({ id: String(r.id), fill: fill, sev: ctxSev(fill), rec: recommendFor(fill, fresh === true) });
+    }
+    if (!hits.length) return null;
+    hits.sort(function (a, b) { return b.fill - a.fill || a.id.localeCompare(b.id); });
+    var crit = hits.some(function (h) { return h.sev === "crit"; });
+    return { sev: crit ? "crit" : "warn", agents: hits };
+  }
+
+  // The ORCHESTRATOR's own fill: the newest usable point of its metrics series (the same
+  // <id>.metrics.jsonl the per-agent sparkline reads, for id `threadmill`/`traktor`). Walks the
+  // series NEWEST-first and takes the first point that is not UNKNOWN under 1404 — so a tail of
+  // estimated zeros never masks the last real reading. Null when the series carries no real value.
+  function latestFill(series) {
+    var pts = Array.isArray(series) ? series : [];
+    for (var i = pts.length - 1; i >= 0; i--) {
+      var f = contextFillOf({ metrics: pts[i] });
+      if (f != null) return f;
+    }
+    return null;
+  }
+
+  // DECISION 1402-A — the ghost split. Inherited records are NEVER hidden; they are separated so the
+  // live counts stop counting them and the render layer can badge + demote them into a dimmed group.
+  function splitInherited(list) {
+    var live = [], ghosts = [];
+    (Array.isArray(list) ? list : []).forEach(function (g) { (g && g.inherited ? ghosts : live).push(g); });
+    return { live: live, ghosts: ghosts };
+  }
+  function liveCount(list) { return splitInherited(list).live.length; }
+
+  // <<< PURE-CORE END
+  // ==============================================================================================
+
   var REFRESH_DEBOUNCE_MS = 500; // coalesce SSE beats into at most one re-fetch per ~500ms
   var ACTIVE_WINDOW_MS = 20000;  // m-opt-3: "recently active" = a beat within this window → heartbeats refetch
   var IDLE_REFRESH_MS = 30000;   // m-opt-3: when quiet, a heartbeat refetches at most this often (age columns)
@@ -161,8 +297,45 @@
     runExpandTitle: "expand this run (show its peasants)",
     runCollapseAria: function (project) { return "collapse run " + project; },
     runExpandAria: function (project) { return "expand run " + project; },
-    ctxNone: "— no metrics",
-    ctxNoneTitle: "no beacon.metrics yet (m8)",
+    // decision 1404: an UNKNOWN fill is "no data" — never a confident 0%. This covers both "no
+    // metrics at all" and the auto-report's `{context_fill: 0, estimated: true}` placeholder.
+    ctxNone: "no data",
+    ctxNoneTitle: "No context-fill reading for this Peasant. The every-beat report ships an ESTIMATED zero when the agent passed no real --fill, and an estimated zero is unknown — not 0%. A real value appears as soon as the agent reports one (safe-beat --report-fill).",
+
+    // rg2 §8.2 — the RUN-LEVEL context-fill alert (display-only; the baton/banner stay the delivery
+    // path). It names every Peasant of this run at/over 75% and carries decision 1401's
+    // "/clear now" vs "/t-scr now" recommendation per Peasant.
+    fillAlertWarn: "⚠ context filling",
+    fillAlertCrit: "▲ context critical",
+    fillAlertLead: function (n) { return n === 1 ? "1 peasant at or over 75%" : n + " peasants at or over 75%"; },
+    fillAlertTitle: "Run-level context-fill alert. Display-only — deliver the save with the baton on the Peasant's row (or run the shown command yourself).",
+    // the two recommendation commands (decision 1401). The token→string mapping lives here so the
+    // pure core stays text-free.
+    recScr: "/t-scr now",
+    recClear: "/clear now",
+    recScrTitle: "Recommended: /threadmill-scr — save a resume-ready handoff to the safe, THEN /clear, then resume. Always safe. This is the default whenever the panel cannot see a fresh resume record, and always at ≥95%.",
+    recClearTitle: "A bare /clear is safe here: this Peasant already has a resume-ready record (agents/<id>.json resume.next_step) newer than its last material beat, so clearing loses nothing. Approximation — when in doubt run /t-scr.",
+    // decision 1404 again: while fills are estimated the alert says so plainly.
+    fillAlertEstimated: "estimated",
+    fillAlertEstimatedTitle: "These readings come from whatever the agents reported. Until agents pass a real --fill (see peasant-comms.md), a series can be flat/estimated and the thresholds only fire on real values.",
+
+    // rg2 §8.2 — the ORCHESTRATOR's own context fill, surfaced on the run row beside the Peasant
+    // counters (its series is <orchestrator-id>.metrics.jsonl in the same beats dir).
+    orchFillKey: "threadmill",
+    orchFillTitle: function (pct) { return "The ORCHESTRATOR's own context fill" + (pct ? " — " + pct : "") + ". When the Threadmill itself fills up, the whole run stalls: save it with /t-scr before it does."; },
+    orchFillNone: "no data",
+    orchFillNoneTitle: "No orchestrator context-fill series for this run yet (no <orchestrator>.metrics.jsonl in its beats dir). An estimated zero counts as no data, not 0%.",
+
+    // decision 1402-A — INHERITED (ghost) records: badge + demote, NEVER hide.
+    inheritedBadge: "inherited",
+    inheritedTitle: function (reason) {
+      return "Inherited record — this safe record was committed by ANOTHER project's run and travelled here with the code (a fork/template clone), so it is not a run of this checkout." +
+        (reason ? " Why: " + reason + "." : "") +
+        " It is excluded from the live run counts and from needs-you, and it never gets beat credit. It stays visible on purpose: it means this repo's bootstrap-side archival hasn't run yet. The panel is read-only — it never archives.";
+    },
+    inheritedGroupLead: function (n) { return n === 1 ? "1 inherited record (not a run of this checkout)" : n + " inherited records (not runs of this checkout)"; },
+    inheritedChip: function (n) { return n + " inherited"; },
+    inheritedChipTitle: "Inherited (ghost) records discovered on this machine — badged and demoted per decision 1402, and NOT counted as live runs.",
 
     // table headers (clearer, unambiguous) + per-th explanations
     thAgent: "Peasant",
@@ -429,29 +602,8 @@
   function dotLabel(dot) {
     return ({ GREEN: "live", YELLOW: "lagging", RED: "stale", done: "done" })[dot] || "idle";
   }
-  // Severity band for the context meter / sparkline seam (drives the chart-var colouring).
-  function ctxSev(fill) {
-    if (fill == null) return null;
-    return fill >= BANNER_AT ? "crit" : (fill >= BATON_AT ? "warn" : "ok");
-  }
-
-  // Defensive read of beacon.metrics — produced by m8 (panel-metrics.mjs), absent today. Accept a
-  // few plausible shapes so we light up the moment metrics arrive, without ever assuming presence.
-  function metricsOf(row) {
-    if (!row || typeof row !== "object") return null;
-    if (row.beacon && row.beacon.metrics && typeof row.beacon.metrics === "object") return row.beacon.metrics;
-    if (row.metrics && typeof row.metrics === "object") return row.metrics;
-    return null;
-  }
-  function contextFillOf(row) {
-    var m = metricsOf(row);
-    if (!m) return null;
-    var v = m.context_fill;
-    if (typeof v !== "number" || !isFinite(v)) return null;
-    // tolerate a 0..100 percentage as well as a 0..1 fraction
-    if (v > 1) v = v / 100;
-    return Math.max(0, Math.min(1, v));
-  }
+  // ctxSev / metricsOf / contextFillOf now live in the PURE-CORE region at the top of this file
+  // (they are decision logic, not formatting) — see ">>> PURE-CORE BEGIN".
 
   // ----------------------------------------------------------------------------------------------
   // Confer correlation — the row has no confer field, so we cross-reference /api/confer/list:
