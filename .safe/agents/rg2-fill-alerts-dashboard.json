@@ -31,19 +31,19 @@
   "open_threads": [
     "2026-08-07-2305-rg2-asks-rg1-fill-ghost-selftest-assertions"
   ],
-  "last_heartbeat": null,
+  "last_heartbeat": "2026-08-07T23:06:00Z",
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "booting",
-    "step": null,
-    "last_tool": null,
-    "last_cmd": null,
-    "last_exit_code": null,
-    "last_step_started": "2026-07-13T21:30:41Z",
+    "phase": "done",
+    "step": "milestone complete — run-level fill alert + 1401 recommendation, orchestrator fill meter, 1404 no-data, 1402 ghost badge+demote; 30/30 DOM assertions, selftests 65/65 + 25/25",
+    "last_tool": "Bash",
+    "last_cmd": "node skills/threadmill/bin/panel-selftest.mjs",
+    "last_exit_code": 0,
+    "last_step_started": "2026-08-07T23:05:00Z",
     "expected_done_by": null,
     "quiet_until": null,
-    "progress_counter": 0,
+    "progress_counter": 6,
     "subagents": null
   }
 }
