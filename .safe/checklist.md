@@ -111,10 +111,10 @@ One section per milestone; the executing Peasant ticks its own section (edits vi
 - [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
 
 ### rb3 — fork-ritual-resume-align
-- [ ] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [ ] milestone work complete on branch rb3/fork-ritual-resume-align (atomic commits, NO push per brief)
-- [ ] done_when verified in the milestone worktree
-- [ ] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
+- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
+- [x] milestone work complete on branch rb3/fork-ritual-resume-align (atomic commits, NO push per brief)
+- [x] done_when verified in the milestone worktree
+- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
 
 ### rb4 — safe-push-impl
 - [ ] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
