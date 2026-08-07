@@ -1,0 +1,23 @@
+{
+  "id": "threadmill",
+  "role": "orchestrator (successor, resume session 2026-08-07)",
+  "status": "done",
+  "owns": [],
+  "depends_on": [],
+  "epoch": 1,
+  "beacon": {
+    "phase": "closed",
+    "step": "run closed — delivery verified, PR #34 open, confer consensus recorded",
+    "last_exit_code": 0,
+    "progress_counter": 7
+  },
+  "resume": {
+    "next_step": "Nothing to execute. Await user: review/merge PR #34 (fix/confer-entrypoint-symlink). Then optional: bk-roundtrip-selftest backlog ticket; codex re-review after Aug 28.",
+    "pr": { "number": 34, "url": "https://github.com/kooropatfa/threadmill/pull/34", "state": "OPEN" },
+    "assumptions": [
+      "f1-f5 delivered via PR #23 (e0289c7) — verified against every done_when, do not re-execute",
+      ".ledger/ on this branch is the inherited v9 backup — leave untouched"
+    ],
+    "updated": "2026-08-07T01:05:00Z"
+  }
+}
