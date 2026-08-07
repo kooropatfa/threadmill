@@ -12,9 +12,23 @@ checklist ticked, verified post-merge. Baselines now: **safe-selftest 65/65**, *
 41/41** (was 25 — rg4's +5 and rg2's +11 assertion blocks applied by the orchestrator, since
 neither peasant owns that file).
 
-**Next action: collect W2** — rc3 COLLECTED; ra2, rb3, rb4 still in flight (dispatched `3ebe7a1`), all dependencies
-satisfied by collected W1/W0 work, all approvals ready. Then W3 → W4 (rd2a alone) → W5 (rd2b) →
-rr0..rr5 sequential (the rebrand) → finisher → PR train → promote gate.
+**W1 and W2 COMPLETE — 10/10 collected.** Baselines: safe-selftest **66/66**, panel-selftest **41/41**.
+
+**Next action: collect W3** — ra4, rb5, rc4 dispatched (`3c87b7c`), all dependencies satisfied,
+all approvals ready. Then W4 (rd2a alone) → W5 (rd2b) → rr0..rr5 sequential (the rebrand) →
+finisher → PR train → promote gate.
+
+**Landed at W2 collection, by the orchestrator (peasants could not — not their files):**
+- rc3's status-fold fix in `safe-write.mjs` (`mutBeacon` now advances top-level `status`). It was
+  parked in `.safe/pending-patches/` while rb4 was live in that file, then applied once rb4
+  collected. NOTE: only FUTURE folds are affected — already-collected peasants still read
+  `status: booting` with `beacon.phase: done`. rb5 (W3) owns the assertion that pins it.
+- rb4's two patch blocks: `SAFE_PUSH=1` in the safe-selftest fixture and in panel-selftest's
+  `childEnv`. Load-bearing — without them the suite reads 41/66 (25 remote-fixture failures).
+- **`field.yml` gained `safe: push: true`.** REQUIRED after rb4: safe.push is OFF when absent
+  (decision 1302), and this run is remote-backed, so an absent knob would have silently stopped
+  every fold from reaching `gh/repair/comprehensive` while still committing locally.
+- ra2's resume-guard scenario as **S67** (it proposed S60; renumbered — S60 is the resolver).
 
 ## What changed this epoch
 
