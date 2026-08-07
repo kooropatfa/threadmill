@@ -4,7 +4,7 @@
   "milestone": "ownership-classifier",
   "worktree": "/Users/m/projects/threadmill-worktrees/rb2-ownership-classifier",
   "branch": "rb2/ownership-classifier",
-  "scope": "Implement the LOCKED ownership classifier (confer record a600899) plus bootstrap-side archival of INHERITED records. OWNED iff current branch == `run.json.base_branch`, OR the current branch / canonical cwd matches an `agents/*.json` branch/worktree, OR `.agent-session.md` maps to a valid agent of that run; else INHERITED \u2192 archive `run-<base*>-INHERITED.json` + `agents-<base*>-INHERITED/` (`<base*>` = SANITIZED base_branch \u2014 branch names contain `/`; exact rule + double-fork timestamp suffix in decision 1001), then continue seeding fresh. Predicate, edge cases (detached HEAD, unreadable run.json, no run.json) and archive-naming spec: decision 1001 (single source \u2014 new bin `safe-ownership.mjs`, spawned by bootstrap like field-config.mjs already is; do NOT re-derive the rules from this summary). safe-write's base_branch defenses (~l.183-231) stay intact.",
+  "scope": "Implement the LOCKED ownership classifier (confer record a600899) plus bootstrap-side archival of INHERITED records. OWNED iff current branch == `run.json.base_branch`, OR the current branch / canonical cwd matches an `agents/*.json` branch/worktree, OR `.agent-session.md` maps to a valid agent of that run; else INHERITED → archive `run-<base*>-INHERITED.json` + `agents-<base*>-INHERITED/` (`<base*>` = SANITIZED base_branch — branch names contain `/`; exact rule + double-fork timestamp suffix in decision 1001), then continue seeding fresh. Predicate, edge cases (detached HEAD, unreadable run.json, no run.json) and archive-naming spec: decision 1001 (single source — new bin `safe-ownership.mjs`, spawned by bootstrap like field-config.mjs already is; do NOT re-derive the rules from this summary). safe-write's base_branch defenses (~l.183-231) stay intact.",
   "owns": [
     "skills/threadmill/bin/bootstrap-agents.mjs",
     "skills/threadmill/bin/safe-ownership.mjs"
@@ -12,7 +12,7 @@
   "depends_on": [
     "rb1"
   ],
-  "done_when": "In a fixture repo whose committed run.json carries base_branch \u2260 the current branch with no agents/*.json branch/worktree match and no .agent-session.md mapping, `bootstrap-agents.mjs <milestones-dir>` exits 0 having first renamed run.json \u2192 run-<base-sanitized>-INHERITED.json and agents/ \u2192 agents-<base-sanitized>-INHERITED/ and then seeded fresh agent files, while the same invocation in a checkout satisfying ANY of the three locked OWNED predicates leaves the existing record untouched; and `safe-ownership.mjs --json` emits the full decision-1001 CLI shape {verdict, reason, matched_predicate, base_branch, current_branch, cd_hint} \u2014 cd_hint included (rb4's write guard prints it verbatim; ra2/rb3 align resume wording on it).",
+  "done_when": "In a fixture repo whose committed run.json carries base_branch ≠ the current branch with no agents/*.json branch/worktree match and no .agent-session.md mapping, `bootstrap-agents.mjs <milestones-dir>` exits 0 having first renamed run.json → run-<base-sanitized>-INHERITED.json and agents/ → agents-<base-sanitized>-INHERITED/ and then seeded fresh agent files, while the same invocation in a checkout satisfying ANY of the three locked OWNED predicates leaves the existing record untouched; and `safe-ownership.mjs --json` emits the full decision-1001 CLI shape {verdict, reason, matched_predicate, base_branch, current_branch, cd_hint} — cd_hint included (rb4's write guard prints it verbatim; ra2/rb3 align resume wording on it).",
   "approval": {
     "required": [
       "engineer"
@@ -20,12 +20,12 @@
     "spec_path": ".safe/planning/milestones/rb2-ownership-classifier.md",
     "spec_sha": "c7090a35119155aae4eaa095ff55fe8800ed5b27f693f79048d5b612f5e23c7a"
   },
-  "epoch": 0,
+  "epoch": 1,
   "resume": {
-    "next_step": "W1 dispatch 2026-08-07T22:03:31Z \u2014 boot ritual, read inbox, then execute milestone rb2",
+    "next_step": "W1 dispatch 2026-08-07T22:03:31Z — boot ritual, read inbox, then execute milestone rb2",
     "updated": "2026-08-07T22:03:31Z"
   },
-  "status": "dispatched",
+  "status": "booting",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
