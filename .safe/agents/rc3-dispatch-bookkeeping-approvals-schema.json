@@ -34,15 +34,14 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "booting",
-    "step": null,
-    "last_tool": null,
-    "last_cmd": null,
-    "last_exit_code": null,
-    "last_step_started": "2026-07-13T21:30:41Z",
+    "phase": "done",
+    "step": "rc3 done: dispatch bookkeeping (status: working + worktree + branch stamp, SAFE_BEATS_DIR in BOTH mode templates) + approvals minimal read-schema {status, approver, timestamp, cites} per decision 1101 — all four done_when greps hit; safe-selftest 65/65, panel-selftest 41/41; both open threads answered and resolved; commit 9203f1e on rc3/dispatch-bookkeeping-approvals-schema, NOT pushed",
+    "last_tool": "Bash",
+    "last_cmd": "node ./skills/threadmill/bin/safe-selftest.mjs",
+    "last_exit_code": 0,
     "expected_done_by": null,
     "quiet_until": null,
-    "progress_counter": 0,
+    "progress_counter": 6,
     "subagents": null
   }
 }
