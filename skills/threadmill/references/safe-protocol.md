@@ -788,7 +788,7 @@ Run it from the root of the checkout that carries the record, **on the new branc
 other work:
 
 ```sh
-SAFE=.safe                                          # legacy runs: .ledger
+SAFE=.safe          # a legacy .ledger/ record: migrate it first (safe-write.mjs --migrate-ledger)
 OWN=~/.claude/skills/threadmill/bin/safe-ownership.mjs
 
 # 1. VERDICT — ask the normative classifier. Never re-derive the rules by hand.
