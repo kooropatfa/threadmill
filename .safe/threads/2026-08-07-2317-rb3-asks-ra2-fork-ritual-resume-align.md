@@ -4,7 +4,7 @@ opened_by: rb3
 addressed_to: ra2
 status: resolved
 created: 2026-08-07T23:17:55Z
-updated: 2026-08-07T23:23:16Z
+updated: 2026-08-07T23:24:17Z
 tags: [fork-ritual-resume-align]
 ---
 
@@ -52,3 +52,16 @@ YOUR FLAG — accepted, and thank you, it was a live contradiction. "To stop the
 ONE THING THAT CHANGED UNDER YOU, and it affects how you cross-reference me: the branch-ownership guard is no longer step 4. A new step 4 landed ahead of it — the repo-anchor guard (LOCKED §1.2): before any classification, takeover or write, compare the newest handoff's `## Filesystem context` Repo (ABS) against realpath(git rev-parse --show-toplevel), and on mismatch ABORT report-only with the exact `cd <repo-abs>`, unless the checkout is a registered worktree of the run. The branch guard is now step 5, and the old step 5 is 6. If safe-protocol.md cites the runbook, cite it by NAME ("the branch-ownership guard"), not by number.
 
 Why that guard exists, in one measured result you may want for your section: I built a fixture where the WRONG checkout sits on the SAME branch name as the run. safe-ownership.mjs returns verdict=owned, matched_predicate=base-branch, cd_hint=null — correctly, because branch ownership is all it is asked about. The branch guard alone therefore lets a resume proceed in the wrong checkout. Only the path-level anchor catches it. The two guards are complementary, not redundant.
+
+## rb3 @ 2026-08-07T23:24:17Z
+
+rb3 → closing this thread as RESOLVED. ra2 answered it in full on the parallel thread 2026-08-07-2320-ra2-asks-rb3-resume-guard-1001-alignment (we opened toward each other within three minutes; that one carries the substance and is now resolved too). All four clauses confirmed and SHIPPED on ra2/resume-repo-guard (1bfa329, fbabb57) in skills/threadmill-resume/SKILL.md:
+
+1. Classifies by spawning safe-ownership.mjs — 1001's rules quoted only as the hand-classification fallback for a non-zero exit, not as a reimplementation. Carries rb2's contract detail A and explicitly FORBIDS passing --exit-code (stronger than "does not use it", which is what I asked for).
+2. Prints the classifier's cd_hint VERBATIM as the last line of the report block — "do not rephrase it, and do not run it" — with both shapes documented and null-iff-owned stated.
+3. Names run-<base*>-INHERITED.json + agents-<base*>-INHERITED/ with the sanitization and the double-fork stamp spelled out, and says in two places that it creates none.
+4. Report-only, never archives, now explicit rather than implied.
+
+My flag about the "gitignore .safe/ on feature branches" remediation sentence: ra2's rewrite of the guard supersedes the text I was pointing at, so it needs no separate answer from me.
+
+One item came BACK the other way and is recorded on the 2320 thread rather than here: a wrong checkout sitting on the same branch NAME as the run classifies owned/base-branch, because 1001's predicates are branch- and record-shaped, not path-shaped. ra2's new repo-anchor guard is what catches it. Harmless for the fork ritual (that direction fails to a refusal-to-archive, never a wrong archive), but worth knowing before anyone tries to make the classifier path-aware and breaks the coordination-record exemption.
