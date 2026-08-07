@@ -19,12 +19,18 @@
 // (decision 0503). <SAFE>/approvals/<id>-<slug>.json records are cross-checked and every
 // milestone without a ready record gets one "UNAPPROVED <id>" line — a warning, never a refusal
 // to seed. Knob absent/[] → no approval key, no UNAPPROVED lines (today's behavior).
+//
+// OWNERSHIP (decision 1001): before seeding, the record is classified by safe-ownership.mjs. An
+// INHERITED record — one a fork carried into this checkout, whose run belongs to another branch — is
+// ARCHIVED (run.json → run-<base*>-INHERITED.json, agents/ → agents-<base*>-INHERITED/) and seeding
+// then proceeds into a fresh record, so two runs' bookkeeping never merge. See the gate below.
 
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { archiveTargets } from "./safe-ownership.mjs";
 
 const die = (m) => { console.error("bootstrap-agents: " + m); process.exit(1); };
 const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -74,7 +80,51 @@ const safeWt =
   process.cwd();
 const safeDirName = resolveSafeDir(safeWt);
 if (!safeDirName) die("run from a repo with .safe/ (or set SAFE_WORKTREE)");
-const agentsDir = path.join(safeWt, safeDirName, "agents");
+const safeRootAbs = path.resolve(safeWt, safeDirName);
+
+// ------------------------------------------------------------------------------------------------
+// OWNERSHIP GATE (decision 1001 §2.1 — "detect-on-read: INHERITED → archive + continue").
+// A record carried into this checkout by a fork/branch that moved on is a GHOST: seeding fresh agent
+// files INTO it silently merges two runs' bookkeeping. So before touching anything we ask the
+// normative classifier who owns this record, and act on its verdict:
+//   owned / unclassified        → leave the record exactly as it is and seed (today's behavior)
+//   inherited (branch mismatch) → archive run.json + agents/ under their 1001 names, then seed fresh
+//   inherited (unreadable)      → DIE. 1001 is explicit: never archive what we cannot read.
+// The VERDICT crosses as a SPAWN (like field-config.mjs) so bootstrap sees byte-for-byte what the
+// panel and rb4's write guard see — three consumers of one process boundary cannot drift. The
+// archive-NAMING rule crosses as an IMPORT: it is pure string/stat logic with no environment
+// dependence, and a second copy of the sanitize/suffix spec here is exactly the drift 1001 forbids.
+// Archival is an fs-level rename ONLY — bootstrap still does not commit ("review, then commit via
+// safe-write.mjs"), so the operator can inspect the archive before it becomes history.
+// ------------------------------------------------------------------------------------------------
+{
+  const own = spawnSync(process.execPath,
+    [path.join(BIN_DIR, "safe-ownership.mjs"), "--safe-root", safeRootAbs, "--cwd", path.resolve(safeWt), "--json"],
+    { encoding: "utf8" });
+  if (own.status !== 0) die("safe-ownership failed — refusing to seed into an unclassified record: " + ((own.stderr || "").trim() || `exit ${own.status}`));
+  let v;
+  try { v = JSON.parse(own.stdout); } catch { die("safe-ownership emitted unparseable JSON — refusing to seed: " + own.stdout.slice(0, 200)); }
+
+  if (v.verdict === "inherited") {
+    // 1001 edge ruling: an unreadable run.json / missing base_branch is NOT archivable.
+    if (v.matched_predicate === "unreadable-run-json" || !v.base_branch)
+      die(`${v.reason}\n  ${v.cd_hint || "resolve manually"}`);
+
+    const t = archiveTargets(safeRootAbs, v.base_branch);
+    fs.renameSync(path.join(safeRootAbs, "run.json"), t.runJson);
+    console.log(`INHERITED record archived — ${v.reason}`);
+    console.log(`  run.json → ${path.basename(t.runJson)}`);
+    const agentsPath = path.join(safeRootAbs, "agents");
+    if (fs.existsSync(agentsPath)) {
+      fs.renameSync(agentsPath, t.agentsDir);
+      console.log(`  agents/  → ${path.basename(t.agentsDir)}/`);
+    }
+    console.log(`  the run that owns the archived record: ${v.cd_hint}`);
+    console.log("  seeding a fresh record below (nothing is committed — review, then commit via safe-write.mjs).");
+  }
+}
+
+const agentsDir = path.join(safeRootAbs, "agents");
 fs.mkdirSync(agentsDir, { recursive: true });
 
 // field.yml is read through the canonical helper field-config.mjs (FIELD_YML env, repo-root
