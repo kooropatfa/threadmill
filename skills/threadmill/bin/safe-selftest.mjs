@@ -190,11 +190,51 @@ await check("S1 seed visibility + bootstrap seeds epoch 0 / resume null", () => 
   fs.mkdirSync(path.join(bs, ".ledger"), { recursive: true });
   fs.writeFileSync(path.join(bs, "milestones", "m9.md"),
     "---\nid: m9\nslug: gamma\ndepends_on: []\nowns: []\ndone_when: tests green\n---\n\n## Scope\n\nGamma milestone.\n");
-  const r = run("bootstrap-agents.mjs", [path.join(bs, "milestones")], { cwd: bs });
+  // Clear the worktree-override env the run() helper injects (LEDGER_WORKTREE: hub) so this
+  // exercises pure cwd-derivation: with no SAFE_WORKTREE/LEDGER_WORKTREE set, safeWt falls back to
+  // cwd (bs) and the output lands under bs/.ledger/. (bootstrap now honors the same worktree
+  // override its siblings do — S1b covers that path explicitly.)
+  const r = run("bootstrap-agents.mjs", [path.join(bs, "milestones")],
+    { cwd: bs, env: { LEDGER_WORKTREE: "", SAFE_WORKTREE: "", HUB_WORKTREE: "" } });
   eq(r.code, 0, "bootstrap exits 0: " + r.err);
   const g = readJSON(path.join(bs, ".ledger", "agents", "m9-gamma.json"));
   eq(g.epoch, 0, "bootstrap seeds epoch");
   eq(g.resume, null, "bootstrap seeds resume");
+});
+
+// S1b — bootstrap on a half-migrated repo (BOTH .safe and .ledger in cwd): the SAFE_WORKTREE
+// override rescues it, and without the lever the guard still bites. Regression for the bug where
+// bootstrap-agents.mjs was the only guarded bin lacking the override its siblings have — it
+// dead-ended at the half-migrated die() with no escape hatch. See docs/bugs/2026-07-04-*.
+await check("S1b bootstrap half-migrated: SAFE_WORKTREE override rescues; guard still bites without it", () => {
+  // The sklepik-in-familyhub situation: the cwd is half-migrated (current run .safe + a committed
+  // leftover .ledger both present), so cwd-derivation dead-ends. The intended run lives in a CLEAN
+  // worktree that has only .safe/ (plus the milestones). SAFE_WORKTREE points the guard there.
+  const dirty = path.join(tmp, "bsdirty");   // cwd: both dirs → half-migrated
+  fs.mkdirSync(path.join(dirty, ".safe"), { recursive: true });
+  fs.mkdirSync(path.join(dirty, ".ledger"), { recursive: true });
+  const clean = path.join(tmp, "bsclean");   // override target: only .safe + milestones
+  fs.mkdirSync(path.join(clean, "milestones"), { recursive: true });
+  fs.mkdirSync(path.join(clean, ".safe"), { recursive: true });
+  fs.writeFileSync(path.join(clean, "milestones", "m10.md"),
+    "---\nid: m10\nslug: delta\ndepends_on: []\nowns: []\ndone_when: tests green\n---\n\n## Scope\n\nDelta milestone.\n");
+
+  // (1) Override path: run from the DIRTY cwd, but SAFE_WORKTREE targets the clean worktree → the
+  //     guard resolves against the clean root (only .safe), exits 0, and agents/ land under the
+  //     OVERRIDDEN worktree's .safe/, not raw cwd. This is the escape hatch the bug denied.
+  const rOverride = run("bootstrap-agents.mjs", [path.join(clean, "milestones")],
+    { cwd: dirty, env: { SAFE_WORKTREE: clean, LEDGER_WORKTREE: "", HUB_WORKTREE: "" } });
+  eq(rOverride.code, 0, "override: bootstrap exits 0 from a half-migrated cwd: " + rOverride.err);
+  ok(!/half-migrated/.test(rOverride.err), "override: no half-migrated die: " + rOverride.err);
+  const d = readJSON(path.join(clean, ".safe", "agents", "m10-delta.json"));
+  eq(d.id, "m10", "override: agent file written under the overridden worktree's .safe/, not cwd");
+
+  // (2) No lever: the half-migrated dir IS the cwd and SAFE_WORKTREE is cleared → guard MUST die,
+  //     proving the fix does not silently weaken the guard.
+  const rNoLever = run("bootstrap-agents.mjs", [path.join(clean, "milestones")],
+    { cwd: dirty, env: { SAFE_WORKTREE: "", LEDGER_WORKTREE: "", HUB_WORKTREE: "" } });
+  ok(rNoLever.code !== 0 && /half-migrated|both .safe and .ledger/.test(rNoLever.err),
+    "no lever: guard still bites on half-migrated cwd: " + rNoLever.err);
 });
 
 // S2 — ledger-run honesty (ok) + beat start/close lines
