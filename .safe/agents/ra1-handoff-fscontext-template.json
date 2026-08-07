@@ -4,7 +4,7 @@
   "milestone": "handoff-fscontext-template",
   "worktree": "/Users/m/projects/threadmill-worktrees/ra1-handoff-fscontext-template",
   "branch": "ra1/handoff-fscontext-template",
-  "scope": "Own the canonical handoff template \u2014 AND carry the \u00a712 normative sections distilled from PR #25 (ra0 lands the proposal docs; this milestone lands the normative text): Completeness-is-MANDATORY (real committed PUSHED files, every field verbatim), dual-level `\u21b3 DETAIL:` sub-bullets, per-CLI action\u2192tool mapping (Claude/Codex/AGY), and the STOP-and-document escalation obligation (cross-referencing C's durable-capture SKILL.md contract). Then: move `## Filesystem context` from mid-file to the TOP of `references/handoffs.md` (first section after the title), make it mandatory on every scr handoff, and require the repo ABS path with HEAD/branch, a hard `cd <repo-abs>` as the first instruction of Next step, and the sibling-worktrees MUST-NOT-write list \u2014 the exact shape the 2026-07-01 confer-plan-panel handoff demonstrates (\u00a71.3).",
+  "scope": "Own the canonical handoff template — AND carry the §12 normative sections distilled from PR #25 (ra0 lands the proposal docs; this milestone lands the normative text): Completeness-is-MANDATORY (real committed PUSHED files, every field verbatim), dual-level `↳ DETAIL:` sub-bullets, per-CLI action→tool mapping (Claude/Codex/AGY), and the STOP-and-document escalation obligation (cross-referencing C's durable-capture SKILL.md contract). Then: move `## Filesystem context` from mid-file to the TOP of `references/handoffs.md` (first section after the title), make it mandatory on every scr handoff, and require the repo ABS path with HEAD/branch, a hard `cd <repo-abs>` as the first instruction of Next step, and the sibling-worktrees MUST-NOT-write list — the exact shape the 2026-07-01 confer-plan-panel handoff demonstrates (§1.3).",
   "owns": [
     "skills/threadmill/references/handoffs.md"
   ],
@@ -19,12 +19,12 @@
     "spec_path": ".safe/planning/milestones/ra1-handoff-fscontext-template.md",
     "spec_sha": "5ea2207cd312614ef0f876474bb883aa78cf0bf298570ec44be8758774fc3b5b"
   },
-  "epoch": 0,
+  "epoch": 1,
   "resume": {
-    "next_step": "W1 dispatch 2026-08-07T22:03:31Z \u2014 boot ritual, read inbox, then execute milestone ra1",
+    "next_step": "W1 dispatch 2026-08-07T22:03:31Z — boot ritual, read inbox, then execute milestone ra1",
     "updated": "2026-08-07T22:03:31Z"
   },
-  "status": "dispatched",
+  "status": "booting",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
