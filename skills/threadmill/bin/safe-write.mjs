@@ -1,17 +1,29 @@
 #!/usr/bin/env node
-// ledger-write.mjs — the single, lock-guarded path for ALL writes to .ledger/ on the default branch.
-// Portable: macOS + Linux + Windows (pure Node — no jq, no flock, no bash). Closes the one race in the
-// design: two agents pushing to the default branch at the same instant. Reading the Ledger directly
-// from the _ledger worktree is fine; every WRITE goes through here.
+// safe-write.mjs — the single, lock-guarded path for ALL writes to the safe (.safe/, legacy
+// .ledger/). Portable: macOS + Linux + Windows (pure Node — no jq, no flock, no bash). Reading the
+// safe directly (the `_safe` coordination worktree, or `git show <ref>:…`) is fine; every WRITE
+// goes through here.
 //
-// Order: 1) acquire a cross-OS lock (atomic mkdir, with a stale-lock TTL); 2) in _ledger:
-// `git fetch <remote> <base> && git reset --hard <remote>/<base>` so _ledger == default branch;
-// 3) run the requested mutation, VALIDATED against that fresh state; 4) `git add` ONLY the named
-// paths (never -A); commit with an optional runtime-supplied trailer; 5) push. On a non-fast-forward push
-// the helper's own JSON mutations are NOT rebase-replayed: it resets to the remote and RE-RUNS the
-// mutation + its validation (bounded retries) — a stale takeover or lock write that no longer
-// validates against the advanced state must die, not land. Only `--stage` content merges survive
-// via fetch+rebase+push. 6) release.
+// LOCAL-FIRST SUBSTRATE + OPTIONAL REMOTE MIRROR (decisions 0101-B/0102-A + 1302/1303/1304; design:
+// docs/rfcs/2026-07-11-safe-push-design.md). The git tier is written on a dedicated LOCAL branch
+// (`safe`) through the `_safe` worktree, forked from the run's base branch. A run NEVER blocks on
+// the network. `safe.push` is one opt-in boolean that adds a MIRROR step after each successful
+// local commit; it defaults OFF (absent block or key = off), and multi-machine runs REQUIRE it on.
+//
+// Order: 1) ensure the coordination worktree exists (created once per repo with
+// `git worktree add -B safe <path> <base>`, race-safe, reused forever after); 2) acquire a cross-OS
+// lock (atomic mkdir, with a stale-lock TTL); 3) run the requested mutation, VALIDATED against that
+// worktree's fresh in-lock state — no fetch, no reset: under the lock the worktree IS the record's
+// tip; 4) `git add` ONLY the named paths (never -A); commit with an optional runtime-supplied
+// trailer — THE LOCAL COMMIT IS TRUTH AND LANDS FIRST; 5) with `safe.push` ON only, the MIRROR
+// phase: fetch (15s timeout); if behind, reconcile against the fetched remote HEAD — JSON CAS
+// mutations are RE-RUN (transform AND validation) against it while single-writer content is carried
+// over, `--stage`/`--migrate` content is rebase-replayed — then plain push, never `--force`;
+// 6) release. Network failures in the mirror are SOFT (exit 0 + a grep-able one-line marker on
+// stderr, retried by the NEXT write); local commit/lock/validation failures stay HARD; a mutation
+// that no longer validates against the fetched remote HEAD is a COORDINATION loss and dies.
+// Markers: MIRROR-PENDING (unreachable/budget), MIRROR-BEHIND (contention), MIRROR-DIVERGED
+// (operator attention), PROVISIONAL (cross-machine-critical op confirmed locally only).
 //
 // Modes:
 //   --stage "p1,p2,..." --edit-cmd "<shell>" --message "<msg>"
@@ -90,8 +102,9 @@
 //
 // TTL expired and no Traktor around? Run /traktor-resume — there is no self-service steal mode.
 //
-// Env: LEDGER_REMOTE, LEDGER_BASE, LEDGER_WORKTREE (each falls back to its legacy HUB_* name),
-// AGENT_ID, BEACON_FILE, RESUME_FILE, RUN_FILE, LOCK_TIMEOUT (s, default 30),
+// Env: SAFE_REMOTE/LEDGER_REMOTE, SAFE_BASE/LEDGER_BASE, SAFE_WORKTREE/LEDGER_WORKTREE (each falls
+// back to its legacy HUB_* name), SAFE_PUSH (1|0|true|false — outranks the override file and
+// field.yml `safe.push`), AGENT_ID, BEACON_FILE, RESUME_FILE, RUN_FILE, LOCK_TIMEOUT (s, default 30),
 // LEDGER_LOCK_TTL_MIN (default 30), LEDGER_TAKEOVER_GRACE (s, default 300),
 // LEDGER_TRAKTOR_DEAD_MIN (default 15), THREADMILL_COMMIT_TRAILER (optional).
 // The Traktor MUST re-probe holder liveness before --reclaim-lock; this tool adds the structural
@@ -102,16 +115,28 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+// Decision 1001 makes safe-ownership.mjs the SINGLE source of the OWNED/INHERITED predicate; this
+// file is its third consumer (decision 1004). The verdict crosses as an IMPORT, not a spawn: the
+// guard runs on EVERY write, a per-write node spawn is real latency, and the module's CLI block is
+// argv[1]-guarded so importing it is inert. (rb2's note: NEVER read the classifier's default exit
+// status as the verdict — `--exit-code` is opt-in precisely because 0 means "classified", not
+// "owned". Importing `classify` sidesteps that seam entirely.)
+import { classify } from "./safe-ownership.mjs";
 
+const BIN_DIR = path.dirname(fileURLToPath(import.meta.url));
 const TRAILER = (process.env.THREADMILL_COMMIT_TRAILER || "").trim();
 const HELPER_INVOCATION = `${JSON.stringify(process.execPath)} ${JSON.stringify(path.resolve(process.argv[1]))}`;
 const die = (m, code = 1) => { console.error("safe-write: " + m); process.exit(code); };
 const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function git(args, cwd) {
-  const r = spawnSync("git", args, { cwd, encoding: "utf8" });
-  return { code: r.status ?? 1, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() };
+function git(args, cwd, opts = {}) {
+  const r = spawnSync("git", args, { cwd, encoding: "utf8", ...opts });
+  return {
+    code: r.status ?? 1, out: (r.stdout || "").trim(), err: (r.stderr || "").trim(),
+    timedOut: !!(r.error && (r.error.code === "ETIMEDOUT" || r.signal)),
+  };
 }
 function readJSON(f) { return JSON.parse(fs.readFileSync(f, "utf8")); }
 function writeJSON(f, o) { const t = f + ".tmp"; fs.writeFileSync(t, JSON.stringify(o, null, 2)); fs.renameSync(t, f); }
@@ -195,36 +220,76 @@ if (!remote) die("no git remote (set LEDGER_REMOTE)");
 //   3. unset, no run.json         -> DIE asking for LEDGER_BASE. Do NOT fall back to the remote
 //                                    default branch (gh/HEAD) — that silent fallback is exactly
 //                                    what made peasants clobber master on hooper-api §B.
-let base = process.env.SAFE_BASE || process.env.LEDGER_BASE || process.env.HUB_BASE;
-function runJsonBaseBranch() {
-  const wtRootGuess = path.join(path.dirname(mainCloneDir), `${mainRepoName}-worktrees`);
-  // Read-both worktree guess: prefer an existing _safe, else _ledger, else default to _safe.
-  const guessWt = () => {
-    for (const n of ["_safe", "_ledger"]) { const p = path.join(wtRootGuess, n); if (fs.existsSync(p)) return p; }
-    return path.join(wtRootGuess, "_safe");
-  };
-  const safeWtGuess = process.env.SAFE_WORKTREE || process.env.LEDGER_WORKTREE || process.env.HUB_WORKTREE || guessWt();
+const explicitBase = process.env.SAFE_BASE || process.env.LEDGER_BASE || process.env.HUB_BASE || null;
+let base = explicitBase;
+
+// Default coordination worktree: prefer `_safe` (new), then read-both with the existing `_ledger`,
+// then the legacy `_hub` — each accepted with a warning. A brand-new worktree defaults to `_safe`.
+// Resolved BEFORE the base, because the base may come from the run.json that lives inside it (and
+// because decision 1004's disambiguation has to classify that very record).
+function defaultSafeWorktree() {
+  const wtRoot = path.join(path.dirname(mainCloneDir), `${mainRepoName}-worktrees`);
+  const safe = path.join(wtRoot, "_safe");
+  if (fs.existsSync(safe)) return safe;
+  const ledger = path.join(wtRoot, "_ledger");
+  if (fs.existsSync(ledger)) {
+    console.error("safe-write: _ledger worktree detected — rename it to _safe when convenient");
+    return ledger;
+  }
+  const legacy = path.join(wtRoot, "_hub");
+  if (fs.existsSync(legacy)) {
+    console.error("safe-write: legacy _hub worktree detected — rename it to _safe when convenient");
+    return legacy;
+  }
+  return safe;   // new worktrees → _safe
+}
+const safeWt = process.env.SAFE_WORKTREE || process.env.LEDGER_WORKTREE || process.env.HUB_WORKTREE || defaultSafeWorktree();
+
+// The committed run.json's base_branch, plus WHERE it was read from (decision 1004 needs the record
+// root to classify it).
+function runJsonInfo() {
   // Base-branch resolution is catastrophic if wrong (a wrong base_branch can land work on master).
   // Read .safe and .ledger run.json BOTH; if both carry a base_branch and they DISAGREE, that's a
   // half-migrated / stale-leftover ambiguity — refuse rather than let a stale .safe/run.json silently
   // win over the live .ledger/run.json. Otherwise prefer .safe, then .ledger, then legacy.
   const readBase = (dir) => {
-    try { const b = JSON.parse(fs.readFileSync(path.join(safeWtGuess, dir, "run.json"), "utf8")).base_branch; return b || null; }
+    try { const b = JSON.parse(fs.readFileSync(path.join(safeWt, dir, "run.json"), "utf8")).base_branch; return b || null; }
     catch { return null; }
   };
   const safeBase = readBase(".safe"), ledgerBase = readBase(".ledger");
   if (safeBase && ledgerBase && safeBase !== ledgerBase)
     die(`run.json base_branch disagrees between .safe ('${safeBase}') and .ledger ('${ledgerBase}') — `
       + `half-migrated/stale record. Resolve manually (finish the migration or remove the stale dir).`);
-  return safeBase || ledgerBase || readBase(".agents-hub");
+  for (const [d, b] of [[".safe", safeBase], [".ledger", ledgerBase], [".agents-hub", readBase(".agents-hub")]])
+    if (b) return { base: b, root: path.join(safeWt, d) };
+  return { base: null, root: null };
 }
-const runBase = runJsonBaseBranch();
+const runInfo = runJsonInfo();
+const runBase = runInfo.base;
 if (base) {
-  // Explicit LEDGER_BASE, but if a run.json exists and DISAGREES, that is a critical ambiguity —
-  // do not silently honor the env over the recorded run. Stop and make the human resolve it.
-  if (runBase && runBase !== base)
-    die(`LEDGER_BASE='${base}' but run.json records base_branch='${runBase}' — refusing to write to a `
-      + `branch the run does not own. Unset LEDGER_BASE to use the run's branch, or fix run.json.`);
+  // Explicit LEDGER_BASE/SAFE_BASE, but a run.json exists and DISAGREES. Decision 1004 (PR #27
+  // fix 2, RFC docs/rfcs/2026-07-11-safe-cross-branch-leak-write-guard.md): that disagreement has
+  // TWO very different causes and they must not share one verdict.
+  //   - the record is OURS and the operator typed the wrong base   → critical ambiguity, still dies
+  //   - the record was CARRIED HERE by a fork/branch that moved on → the foreign, possibly DONE run
+  //     used to hold the write path hostage (the familyhub repro: safe-write was unusable for a
+  //     legitimate new run until the operator bypassed it by hand). The explicit env now WINS.
+  // Who decides which? Not us — rb2's classifier (decision 1001), the single source. An INHERITED
+  // verdict is exactly "different base_branch/run_id, or DONE, and no agent/session predicate ties
+  // it to this checkout"; note the coordination-record exemption keeps a LIVE `_safe` record OWNED,
+  // so the die below still protects every real run.
+  if (runBase && runBase !== base) {
+    let v = null;
+    try { v = classify({ safeRoot: runInfo.root, cwd: safeWt }); } catch { /* classifier unavailable → keep the die */ }
+    if (v && v.verdict === "inherited") {
+      console.error(`safe-write: run.json at ${runInfo.root} records base_branch='${runBase}' but classifies `
+        + `INHERITED (${v.matched_predicate}) — an explicit base wins over a carried record. `
+        + `Writing to '${base}'. (${v.reason})`);
+    } else {
+      die(`LEDGER_BASE='${base}' but run.json records base_branch='${runBase}' — refusing to write to a `
+        + `branch the run does not own. Unset LEDGER_BASE to use the run's branch, or fix run.json.`);
+    }
+  }
 } else if (runBase) {
   base = runBase;
   console.error(`safe-write: LEDGER_BASE unset — using run.json base_branch '${base}'. `
@@ -245,6 +310,96 @@ function resolveSelfId() {
   return "";
 }
 const agentId = resolveSelfId();
+
+// ---- beat tier (the local fast lane) — resolved EXACTLY as safe-beat.mjs does so the inbox/beat
+// paths line up; this is the off-git half of the broadcast (decision 0402). Same env precedence and
+// same read-both /safe ⇄ /ledger fallback, so a broadcast lands in the dir the Peasants actually poll.
+// It is also where the mirror's machine-local override + status files live (rf1's toggle contract):
+// beat-tier = ephemeral by design, and the durable setting is field.yml.
+function beatsDir() {
+  if (process.env.SAFE_BEATS_DIR) return process.env.SAFE_BEATS_DIR;
+  if (process.env.LEDGER_BEATS_DIR) return process.env.LEDGER_BEATS_DIR;
+  const root = process.platform === "win32" ? path.join(os.tmpdir(), "claude") : "/tmp/claude";
+  const baseRoot = process.env.CLAUDE_TMP_ROOT || root;
+  // safe-beat keys the dir on `git rev-parse --show-toplevel`'s basename in the CALLER's cwd — the
+  // worktree path, which is the same repo basename a Peasant's own beat used. Mirror it.
+  const safeBeats = path.join(baseRoot, "safe", repoName);
+  const ledgerBeats = path.join(baseRoot, "ledger", repoName);
+  if (!fs.existsSync(safeBeats) && fs.existsSync(ledgerBeats)) return ledgerBeats;
+  return safeBeats;
+}
+
+// ════════════════════════════════════════════════════════════════════════════════════════════
+// safe.push — the knob (decision 1302; design: docs/rfcs/2026-07-11-safe-push-design.md).
+// Design CONSTANTS, deliberately not knobs in v1 — one place, so rb5 can pin them observationally.
+const MAX_PUSH_ATTEMPTS = 5;      // fetch → reconcile → push cycles per write
+const PUSH_BACKOFF_MS = 500;      // ×2 per rejected attempt: 500/1000/2000/4000 (~7.5s worst case)
+const FETCH_TIMEOUT_MS = 15000;   // per fetch attempt — a hung network must never hang the write loop
+const MIRROR_BUDGET_MS = 60000;   // wall-clock cap on ONE write's entire mirror phase
+// Cross-machine-critical modes: same fail-SOFT exit, but a soft outcome prints PROVISIONAL because
+// the fence they establish is same-machine-only until the commit is confirmed on the remote.
+const CROSS_MACHINE_CRITICAL = new Set(["acquire", "reclaim", "claim", "run"]);
+
+const pushOverrideFile = () => path.join(beatsDir(), "safe-push.override.json");
+const pushStatusFile = () => path.join(beatsDir(), "safe-push.status.json");
+
+// Malformed value → warn on every write and treat as FALSE: fail closed to no-network, never to an
+// accidental push. (YAML 1.1 on/off normalize to the same booleans, so selftest fixtures may use them.)
+function coerceBool(v, source) {
+  if (v === true || v === false) return v;
+  const s = String(v).trim().toLowerCase();
+  if (s === "1" || s === "true" || s === "yes" || s === "on") return true;
+  if (s === "0" || s === "false" || s === "no" || s === "off" || s === "" || s === "null") return false;
+  console.error(`safe-write: malformed safe.push value '${v}' from ${source} — treating as false (fail closed to no-network)`);
+  return false;
+}
+
+// Effective value, evaluated PER WRITE (no cross-write caching, so a toggle takes effect on the very
+// next write): SAFE_PUSH env → the panel's machine-local override file → field.yml `safe.push` →
+// absent = false. Memoized within this one process only.
+let _pushEnabled;
+function pushEnabled() {
+  if (_pushEnabled !== undefined) return _pushEnabled;
+  if (process.env.SAFE_PUSH !== undefined && process.env.SAFE_PUSH !== "")
+    return (_pushEnabled = coerceBool(process.env.SAFE_PUSH, "SAFE_PUSH"));
+  try {
+    const o = JSON.parse(fs.readFileSync(pushOverrideFile(), "utf8"));
+    if (o && o.push !== undefined && o.push !== null)
+      return (_pushEnabled = coerceBool(o.push, `the runtime override ${pushOverrideFile()}`));
+  } catch { /* no override file — fall through to field.yml */ }
+  // field.yml through the canonical reader (FIELD_YML env, repo-root resolution, comment handling) —
+  // the same spawn seam bootstrap-agents.mjs uses. A second regex parser here is exactly the drift
+  // that helper exists to end. Exit 3 = no field.yml or no such key ⇒ absent ⇒ OFF.
+  const r = spawnSync(process.execPath, [path.join(BIN_DIR, "field-config.mjs"), "--get", "safe.push"],
+    { cwd: callerCwd, encoding: "utf8" });
+  if (r.status === 3) return (_pushEnabled = false);
+  if (r.status !== 0) {
+    console.error(`safe-write: field-config --get safe.push failed (${((r.stderr || "").trim()) || `exit ${r.status}`}) — treating safe.push as false`);
+    return (_pushEnabled = false);
+  }
+  return (_pushEnabled = coerceBool((r.stdout || "").trim(), "field.yml safe.push"));
+}
+
+// The panel renders its mirror chip from THIS file only and never inspects git itself (rf1's toggle
+// contract). Beat-tier ⇒ best-effort: a failure here must never fail a write.
+function writeMirrorStatus(state, detail, { pendingCommits = 0, success = false } = {}) {
+  try {
+    const f = pushStatusFile();
+    let prev = {};
+    try { prev = JSON.parse(fs.readFileSync(f, "utf8")); } catch { /* first write */ }
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    const now = nowISO();
+    const tmp = f + ".tmp";
+    fs.writeFileSync(tmp, JSON.stringify({
+      state,
+      last_attempt: state === "off" ? (prev.last_attempt ?? null) : now,
+      last_success: success ? now : (prev.last_success ?? null),
+      pending_commits: pendingCommits,
+      detail,
+    }, null, 2));
+    fs.renameSync(tmp, f);
+  } catch { /* off-git, best effort */ }
+}
 
 // ---- thread helpers (shared by --send/--reply/--inbox and the post-fold INBOX summary) ----
 function parseThread(text) {
@@ -302,8 +457,41 @@ function scanInbox(id, listFiles, readFile) {
   return { rows, summary };
 }
 
-// ---- read-only modes: served from `git show <remote>/<base>:…` in the CALLER's repo ----
-// No write-lock, no _ledger worktree needed — safe from any session, cannot clobber a writer.
+// ---- read-only modes: served from `git show <ref>:…` in the CALLER's repo ----
+// No write-lock, no coordination worktree needed — safe from any session, cannot clobber a writer.
+//
+// WHICH ref? Local-first says the record's truth is the coordination worktree's own HEAD (the local
+// `safe` branch — which may also be detached, so we take the SHA, not the branch name). With the
+// mirror ON we additionally take ONE bounded soft fetch and prefer `<remote>/<base>` when it is at
+// least as fresh, so a lock lost to another machine's takeover is detectable from the losing machine
+// (rf1: "read modes freshen"); a failed fetch just reads local. The worktree's HEAD is only usable
+// when its objects live in THIS caller's object store — a caller that is a SEPARATE CLONE (CI, a
+// second machine, the selftest fixture) falls through to the remote/branch refs.
+function refResolves(ref) {
+  const ls = git(["ls-tree", "--name-only", ref], callerCwd);
+  if (ls.code !== 0) return false;
+  const names = ls.out.split("\n");
+  return names.includes(".safe") || names.includes(".ledger") || names.includes(".agents-hub");
+}
+
+function resolveReadRef() {
+  if (pushEnabled()) git(["fetch", remote, base], callerCwd, { timeout: FETCH_TIMEOUT_MS });
+  const remoteRef = git(["rev-parse", "--verify", "--quiet", `${remote}/${base}`], callerCwd).code === 0
+    ? `${remote}/${base}` : null;
+  let localSha = null;
+  if (fs.existsSync(safeWt)) {
+    const h = git(["rev-parse", "HEAD"], safeWt);
+    if (h.code === 0 && h.out && git(["cat-file", "-e", `${h.out}^{commit}`], callerCwd).code === 0) localSha = h.out;
+  }
+  const cands = [];
+  if (localSha && remoteRef && git(["merge-base", "--is-ancestor", localSha, remoteRef], callerCwd).code === 0)
+    cands.push(remoteRef, localSha);        // remote carries everything local has (and maybe more)
+  else { if (localSha) cands.push(localSha); if (remoteRef) cands.push(remoteRef); }
+  cands.push("safe", base);
+  for (const c of cands) if (refResolves(c)) return c;
+  return null;
+}
+
 function refLedgerDirName(ref) {
   const ls = git(["ls-tree", "--name-only", ref], callerCwd);
   if (ls.code !== 0) return null;
@@ -324,10 +512,10 @@ function refLedgerDirName(ref) {
 if (opt.mode === "inbox") {
   const id = opt.inboxId || agentId;
   if (!id) die("--inbox needs an id (argument, AGENT_ID, or .agent-session.md)");
-  git(["fetch", remote, base], callerCwd);
-  const ref = `${remote}/${base}`;
+  const ref = resolveReadRef();
+  if (!ref) die(`no safe record found to read (looked at ${safeWt}'s HEAD, '${remote}/${base}', 'safe' and '${base}')`);
   const dirName = refLedgerDirName(ref);
-  if (!dirName) die(`no .ledger/ on ${ref}`);
+  if (!dirName) die(`no safe record on ${ref}`);
   const ls = git(["ls-tree", "--name-only", `${ref}:${dirName}/threads`], callerCwd);
   const files = ls.code === 0 ? ls.out.split("\n").filter(Boolean) : [];
   const { rows, summary } = scanInbox(id, () => files, (f) => {
@@ -348,10 +536,10 @@ if (opt.mode === "inbox") {
 }
 
 if (opt.mode === "check") {
-  git(["fetch", remote, base], callerCwd);
-  const ref = `${remote}/${base}`;
+  const ref = resolveReadRef();
+  if (!ref) die(`no safe record found to read (looked at ${safeWt}'s HEAD, '${remote}/${base}', 'safe' and '${base}')`);
   const dirName = refLedgerDirName(ref);
-  if (!dirName) die(`no .ledger/ on ${ref}`);
+  if (!dirName) die(`no safe record on ${ref}`);
   const show = git(["show", `${ref}:${dirName}/locks/${opt.lock}.lock.json`], callerCwd);
   if (show.code !== 0) die(`lock '${opt.lock}' not found on ${ref}`);
   const cur = JSON.parse(show.out);
@@ -370,25 +558,48 @@ if (opt.mode === "check") {
   process.exit(3);
 }
 
-// Default coordination worktree: prefer `_safe` (new), then read-both with the existing `_ledger`,
-// then the legacy `_hub` — each accepted with a warning. A brand-new worktree defaults to `_safe`.
-function defaultSafeWorktree() {
-  const wtRoot = path.join(path.dirname(mainCloneDir), `${mainRepoName}-worktrees`);
-  const safe = path.join(wtRoot, "_safe");
-  if (fs.existsSync(safe)) return safe;
-  const ledger = path.join(wtRoot, "_ledger");
-  if (fs.existsSync(ledger)) {
-    console.error("safe-write: _ledger worktree detected — rename it to _safe when convenient");
-    return ledger;
+// 0102-A: the raw safe lives on a dedicated LOCAL `safe` branch, and the coordination worktree is
+// checked out ON that branch. Create it once per repo, reuse it forever after:
+//   - worktree dir already carries a record   -> reuse as-is (whatever ref it is on — including a
+//     detached HEAD, which a running orchestrator's `_safe` legitimately is).
+//   - dir missing, `safe` branch exists       -> `git worktree add <path> safe`  (re-attach).
+//   - neither                                 -> `git worktree add -B safe <path> <base>`
+//     branched off the base branch so it SHARES history (blob/fence preservation for any prior
+//     committed record + a legacy `.ledger/ -> .safe/` git mv), then simply never pushed unless the
+//     safe.push mirror is on.
+// `-B` is only ever used on the no-branch path, so it never resets an existing `safe`. Run from the
+// main clone (worktree add is a clone-level op; a sibling worktree as cwd is fine). Read-only modes
+// (--inbox/--check) already returned above and never reach this — they only read a ref.
+//
+// Cold-start race (cb902e7): creation runs BEFORE the .write-lock (the lock dir lives INSIDE this
+// worktree, so it cannot guard the worktree's own creation). On a fresh repo, N concurrent
+// first-writers all try `worktree add` at once; git serializes the ref/worktree creation itself (one
+// winner, the rest fail "already exists" / "reference already exists"). That is NOT an error here —
+// the loser just reuses what the winner created. "Ready" means the record dir (.safe / .ledger /
+// .agents-hub) is actually CHECKED OUT in the worktree, not merely that the directory exists — a
+// racer who peeks the instant after the winner's `mkdir` but before its checkout must keep waiting,
+// not proceed on an empty tree.
+const worktreeHasRecord = () =>
+  fs.existsSync(safeWt) &&
+  [".safe", ".ledger", ".agents-hub"].some((d) => fs.existsSync(path.join(safeWt, d)));
+function ensureSafeWorktree() {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    if (worktreeHasRecord()) return;                       // ready — created+checked-out (by us or a racer)
+    if (!fs.existsSync(safeWt)) {
+      fs.mkdirSync(path.dirname(safeWt), { recursive: true });
+      const hasBranch = git(["rev-parse", "--verify", "--quiet", "refs/heads/safe"], mainCloneDir).code === 0;
+      const add = hasBranch
+        ? git(["worktree", "add", safeWt, "safe"], mainCloneDir)
+        : git(["worktree", "add", "-B", "safe", safeWt, base], mainCloneDir);
+      if (add.code === 0 && worktreeHasRecord()) return;
+      if (add.code !== 0) git(["worktree", "prune"], mainCloneDir);  // clear a half-registered entry from a lost race
+    }
+    spawnSync(process.execPath, ["-e", "setTimeout(()=>{},150)"]);   // brief portable backoff, then re-check readiness
   }
-  const legacy = path.join(wtRoot, "_hub");
-  if (fs.existsSync(legacy)) {
-    console.error("safe-write: legacy _hub worktree detected — rename it to _safe when convenient");
-    return legacy;
-  }
-  return safe;   // new worktrees → _safe
+  if (worktreeHasRecord()) return;
+  die(`could not create/populate the coordination worktree at ${safeWt} (concurrent create race did not settle)`);
 }
-const safeWt = process.env.SAFE_WORKTREE || process.env.LEDGER_WORKTREE || process.env.HUB_WORKTREE || defaultSafeWorktree();
+ensureSafeWorktree();
 
 // Read-both, write-new: prefer .safe, then .ledger, then a legacy .agents-hub (ONE warning).
 // A half-migrated repo (both .safe and .ledger present) → manual resolution, same discipline as the
@@ -416,7 +627,45 @@ function resolveSafeDir(rootAbs) {
   return null;
 }
 const safeDirName = resolveSafeDir(safeWt);
-if (!safeDirName) die(`_ledger worktree not found at ${safeWt} (no .ledger/ inside)`);
+if (!safeDirName) die(`coordination worktree not found at ${safeWt} (no .safe/ or .ledger/ inside)`);
+
+// ════════════════════════════════════════════════════════════════════════════════════════════
+// WRITE-SIDE LEAK GUARD (decision 1004 / PR #27 fix 1, RFC
+// docs/rfcs/2026-07-11-safe-cross-branch-leak-write-guard.md) — the symmetric counterpart to the
+// resume-time READ guard. The safe is intentionally git-tracked, so a record committed on a run
+// branch rides onto every branch forked from it. Until now that policy was "stated in comments but
+// enforced by nothing on the write side": nothing stopped a run from committing <SAFE> from a
+// checkout that merely INHERITED the record. Ask the normative classifier (decision 1001) who owns
+// the record sitting in the checkout we are about to commit, and refuse an INHERITED one with the
+// classifier's own `cd_hint`, printed VERBATIM so the operator can paste it.
+//
+// This never fires for a real coordination worktree (`_safe`/`_ledger`/`_hub` → rule 2, canonical
+// by construction) nor for a fresh record (rule 0 → unclassified); it fires exactly for the ghost
+// class: a record carried into some other checkout whose branch moved on.
+//
+// ONE exemption, and it is what keeps fix 2 from being dead code: the operator may CLAIM an
+// inherited record for this checkout by naming the base explicitly, and the RFC's own wording for
+// that unblock is "an explicit LEDGER_BASE (matching the current branch)". So when SAFE_BASE /
+// LEDGER_BASE is set AND equals the branch this checkout is actually on, the guard stands down with
+// a loud warning instead of refusing — the operator is starting a legitimate run here, and their
+// next move (correcting run.json) now sticks because local-first never checks out over it.
+{
+  let v = null;
+  try { v = classify({ safeRoot: path.join(safeWt, safeDirName), cwd: safeWt }); }
+  catch (e) { console.error(`safe-write: ownership classifier unavailable (${e.message}) — proceeding without the leak guard`); }
+  if (v && v.verdict === "inherited") {
+    if (explicitBase && v.current_branch && explicitBase === v.current_branch) {
+      console.error(`safe-write: the record in ${safeWt} classifies INHERITED (${v.matched_predicate}) but an explicit `
+        + `base '${explicitBase}' names this checkout's own branch — claiming it for this run. `
+        + `Fix ${safeDirName}/run.json (base_branch/run_id) so the record stops reading as a carried ghost.`);
+    } else {
+      die(`refusing to write: the safe record in ${safeWt} is INHERITED, not owned by this checkout — ${v.reason}\n`
+        + `  → ${v.cd_hint || "resolve manually"}\n`
+        + `  (write-side leak guard, decision 1004; the read-side counterpart is /threadmill-resume's base-branch guard.\n`
+        + `   Starting a NEW run from this checkout? Set SAFE_BASE to this checkout's own branch.)`);
+    }
+  }
+}
 
 const lockTimeoutMs = Number(process.env.LOCK_TIMEOUT || 30) * 1000;
 let writeLockDir = path.join(safeWt, safeDirName, ".write-lock");   // a DIRECTORY (atomic mkdir)
@@ -461,28 +710,9 @@ const agentFile = (id) => {
   return hit ? path.join(dir, hit) : null;
 };
 
-function refreshToBase() {
-  git(["fetch", remote, base], safeWt);
-  if (git(["reset", "--hard", `${remote}/${base}`], safeWt).code !== 0) git(["reset", "--hard", base], safeWt);
-}
-
-// Rebase-replay push — ONLY for --stage content merges (and the one-time migrate rename, which
-// rebases cleanly onto unrelated advances). JSON mutations use the reset-and-rerun loop below (I3).
-function pushWithRetry() {
-  let delay = 1000;
-  for (let i = 0; i < 5; i++) {
-    if (git(["push", remote, `HEAD:${base}`], safeWt).code === 0) return;
-    git(["fetch", remote, base], safeWt);
-    if (git(["rebase", `${remote}/${base}`], safeWt).code !== 0) git(["rebase", "--abort"], safeWt);
-    spawnSync("node", ["-e", `setTimeout(()=>{},${delay})`]);  // portable sleep
-    delay *= 2;
-  }
-  die("push failed after 5 retries — release the lock, escalate (human-escalations/)");
-}
-
 // G7: stage by name, then DISTINGUISH "nothing to commit" (git diff --cached --quiet → 0, return
 // false) from a real commit failure (hook, unset identity, …) which must hard-die — a silently
-// dropped Ledger write is corruption.
+// dropped safe write is corruption.
 function stageAndCommit(paths, message) {
   if (!paths.length) die("nothing to stage");
   if (!message) die("no commit message");
@@ -491,12 +721,183 @@ function stageAndCommit(paths, message) {
   if (git(["diff", "--cached", "--quiet"], safeWt).code === 0) return false;  // genuinely nothing staged
   const ci = git(commitArgs(message), safeWt);
   if (ci.code !== 0) die("git commit failed: " + (ci.err || ci.out));
+  localCommitted = true;                                                     // truth landed — never roll back
   return true;
 }
 
-function commitAndPush(paths, message) {
-  if (!stageAndCommit(paths, message)) { console.log("safe-write: nothing to commit"); return; }
-  pushWithRetry();
+// ════════════════════════════════════════════════════════════════════════════════════════════
+// THE MIRROR (safe.push) — docs/rfcs/2026-07-11-safe-push-design.md. Runs strictly AFTER a
+// successful local commit and can never un-commit, rewrite, or block it.
+// ════════════════════════════════════════════════════════════════════════════════════════════
+const remoteRef = () => `${remote}/${base}`;
+const headSha = () => git(["rev-parse", "HEAD"], safeWt).out;
+const remoteRefExists = () => git(["rev-parse", "--verify", "--quiet", remoteRef()], safeWt).code === 0;
+// "Behind" is a POSITIVE determination available only from a SUCCESSFUL fetch: the remote carries
+// commits our local record lacks. A failed/timed-out fetch is UNKNOWN, never "behind" (rf1).
+const remoteIsAhead = () => remoteRefExists() && git(["merge-base", "--is-ancestor", remoteRef(), "HEAD"], safeWt).code !== 0;
+const localOnlyCount = () => {
+  if (!remoteRefExists()) return 0;
+  const r = git(["rev-list", "--count", `${remoteRef()}..HEAD`], safeWt);
+  return r.code === 0 ? (Number(r.out) || 0) : 0;
+};
+// TRACKED files under the record dir that differ from HEAD (worktree or index). Untracked paths are
+// deliberately NOT counted: `reset --hard` leaves them alone, and our own held `<SAFE>/.write-lock`
+// is an untracked directory by construction — counting it would make every write look dirty.
+function trackedModified() {
+  const a = git(["diff", "--name-only", "--", safeDirName], safeWt);
+  const b = git(["diff", "--cached", "--name-only", "--", safeDirName], safeWt);
+  return new Set([...a.out.split("\n"), ...b.out.split("\n")].filter(Boolean));
+}
+
+// ---- all-or-nothing local phase ---------------------------------------------------------------
+// The old remote-backed path opened every write with `fetch + reset --hard`, which silently swept up
+// whatever a PREVIOUS write left behind when it died between "mutation wrote the file" and "commit"
+// (a `--send --block` refused because the sender holds a lock, a failing `--edit-cmd`, …). Local-first
+// has no such sweep, so that debris would persist and — worse — the NEXT mutation would read it as
+// committed state. So the local phase rolls itself back instead: anything WE modified and did not
+// commit is restored from HEAD on every exit path, including die()'s process.exit mid-mutation.
+// Modifications that were already there when we took the lock are the OPERATOR's and are never
+// touched (decision 1004: a corrected run.json must stick).
+let preWriteDirty = null;      // Set of tracked paths already modified when we took the lock
+let localCommitted = false;    // once true the commit is truth and nothing rolls back
+function rollbackUncommitted() {
+  if (localCommitted || preWriteDirty === null) return;
+  for (const p of trackedModified()) {
+    if (preWriteDirty.has(p)) continue;
+    git(["checkout", "HEAD", "--", p], safeWt);            // per-path: a pathspec absent from HEAD must not abort the rest
+  }
+}
+process.on("exit", rollbackUncommitted);
+
+// Uncommitted OPERATOR edits under the record dir, sampled once before the mutation runs. Decision
+// 1004's "an operator-corrected run.json must actually stick": the old write path checked out the
+// run branch and restored the committed foreign copy over the correction. Local-first never resets
+// at all, and the two places the mirror would (catch-up, reconcile) stand down while these exist.
+const recordDirty = () => !!(preWriteDirty && preWriteDirty.size > 0);
+
+// Multi-writer JSON never gets blind-replayed onto a diverged remote — its invariants (fence values,
+// epoch CAS, session label) are re-checked by RE-RUNNING the mutation against the fetched remote
+// HEAD. Everything else in the record is single-writer state this machine owns, and is carried over.
+function isMultiWriter(p) {
+  if (p.startsWith(`${safeDirName}/locks/`)) return true;
+  if (p === `${safeDirName}/run.json`) return opt.mode === "run";  // --run re-validates it itself (I1 CAS)
+  return false;
+}
+
+// Reconcile for JSON CAS mutations — the I3 reset-and-rerun rule, generalized to a local backlog.
+// NEVER a textual replay: a rebased JSON mutation would land state whose validation ran against a
+// stale world (stale takeover, double lock). Returns null on success, or a soft-failure descriptor.
+function reconcileJson(rerun, localTip, ownPaths) {
+  const mb = git(["merge-base", localTip, remoteRef()], safeWt).out;
+  const changed = mb
+    ? git(["diff", "--name-only", mb, localTip], safeWt).out.split("\n").filter(Boolean)
+    : [];
+  const subjects = mb ? git(["log", "--format=%s", `${mb}..${localTip}`], safeWt).out.split("\n").filter(Boolean) : [];
+  if (git(["reset", "--hard", remoteRef()], safeWt).code !== 0)
+    return { marker: "MIRROR-DIVERGED", state: "diverged", detail: `could not reset the record to ${remoteRef()}` };
+  // Invariant 1: single-writer state this machine owns is preserved EXACTLY across the reconcile —
+  // EXCEPT the paths this very write produced, which the re-run below regenerates from scratch.
+  // Restoring those would be a textual replay wearing a state-carry disguise: `--send` would find
+  // its own restored thread file and APPEND a second copy of the message to it.
+  const restored = [];
+  for (const p of changed) {
+    if (isMultiWriter(p)) continue;
+    if (ownPaths.has(p)) continue;                                                 // the re-run owns it
+    if (git(["cat-file", "-e", `${localTip}:${p}`], safeWt).code !== 0) continue;   // deleted locally — keep remote's
+    if (git(["checkout", localTip, "--", p], safeWt).code === 0) restored.push(p);
+  }
+  const m = rerun();                       // dies HARD on a coordination refusal (EPOCH-MOVED / LOST / takeover)
+  const paths = [...(m ? m.paths : []), ...restored];
+  if (!paths.length) return { ok: true, m };                                        // validated no-op
+  // Invariant 5: the common online case mirrors 1:1; a real backlog is consolidated with an audit
+  // breadcrumb enumerating the folded local commit subjects.
+  let message = m ? m.message : `safe(${agentId || "traktor"}): mirror reconcile against ${remoteRef()}`;
+  if (subjects.length > 1) message += "\n\nfolded local commits:\n" + subjects.map((s) => `- ${s}`).join("\n");
+  stageAndCommit(paths, message);          // false (nothing changed vs the remote) is fine — push is then a no-op
+  return { ok: true, m };
+}
+
+// Reconcile for plain-content stages — textual replay IS correct here, so rebase the local-only
+// commits onto the fetched remote HEAD. An unresolvable conflict aborts and soft-fails.
+function reconcileContent() {
+  if (git(["rebase", remoteRef()], safeWt).code !== 0) {
+    git(["rebase", "--abort"], safeWt);
+    return { marker: "MIRROR-DIVERGED", state: "diverged",
+      detail: "content rebase conflict — local record intact; mirror needs operator reconciliation" };
+  }
+  return { ok: true };
+}
+
+// ---- catch-up BEFORE the mutation (mirror ON only) ------------------------------------------
+// With the mirror on, the remote run branch is shared state: another machine's folds, and a
+// promoted milestone merge, reach it without ever passing through this machine. Validating a
+// coordination mutation against a knowingly-stale local snapshot would produce spurious HARD
+// refusals (a grace clock that already elapsed remotely, a lock already released there) — the
+// mutation would die before the mirror phase ever got the chance to re-run it against the truth.
+// So: one bounded SOFT fetch, and a FAST-FORWARD only. Never `reset --hard`: a local backlog
+// (accumulated during an outage, or after the knob was flipped on) is the mirror reconcile's job,
+// not something to silently discard. A failed fetch just proceeds on local state — that is the
+// local-first guarantee. With the mirror OFF this never runs: no fetch, ever.
+function catchUpBeforeWrite() {
+  if (!pushEnabled()) return;
+  if (git(["fetch", remote, base], safeWt, { timeout: FETCH_TIMEOUT_MS }).code !== 0) return;   // UNKNOWN → stay local
+  if (!remoteIsAhead()) return;
+  if (localOnlyCount() > 0) return;                       // backlog present → the reconcile owns it
+  if (recordDirty()) {                                    // decision 1004: never reset over an operator's edit
+    console.error(`safe-write: uncommitted changes under ${safeDirName} — writing against the local record (mirror catch-up skipped)`);
+    return;
+  }
+  git(["reset", "--hard", remoteRef()], safeWt);          // pure fast-forward: nothing local is lost
+}
+
+// Returns the (possibly re-run) mutation whose `success` the caller should report.
+async function mirrorPhase(kind, rerun, m0) {
+  if (!pushEnabled()) {
+    writeMirrorStatus("off", "safe.push is off — the safe is local-only (no remote mirror, no network)");
+    return m0;
+  }
+  const t0 = Date.now();
+  let localTip = headSha();
+  let m = m0;
+  // Record-relative paths this write itself produced (mutation paths arrive absolute).
+  const ownPaths = new Set((m0 ? m0.paths : []).map((p) => path.relative(safeWt, path.resolve(safeWt, p))));
+  const restoreLocal = () => { if (localTip && headSha() !== localTip) git(["reset", "--hard", localTip], safeWt); };
+  const soft = (marker, state, detail) => {
+    restoreLocal();
+    console.error(`safe-write: ${marker}: ${detail}`);
+    writeMirrorStatus(state, `${marker}: ${detail}`, { pendingCommits: localOnlyCount() });
+    // Same exit, extra marker: the fence such a mode establishes is same-machine-only until the
+    // commit is confirmed on the remote (rf1 — no exception to the fail-SOFT shape).
+    if (CROSS_MACHINE_CRITICAL.has(opt.mode))
+      console.error("safe-write: PROVISIONAL (local-only — cross-machine fence NOT established)");
+    return m;
+  };
+
+  let delay = PUSH_BACKOFF_MS;
+  for (let attempt = 1; attempt <= MAX_PUSH_ATTEMPTS; attempt++) {
+    if (Date.now() - t0 > MIRROR_BUDGET_MS)
+      return soft("MIRROR-PENDING", "pending", `mirror budget (${MIRROR_BUDGET_MS / 1000}s) exhausted — committed locally; retrying on next write`);
+    const f = git(["fetch", remote, base], safeWt, { timeout: FETCH_TIMEOUT_MS });
+    if (f.code !== 0)
+      return soft("MIRROR-PENDING", "pending", `mirror unreachable — committed locally; retrying on next write${f.timedOut ? ` (fetch timed out after ${FETCH_TIMEOUT_MS / 1000}s)` : ""}`);
+    if (remoteIsAhead()) {
+      if (recordDirty())
+        return soft("MIRROR-DIVERGED", "diverged",
+          `uncommitted changes under ${safeDirName} in ${safeWt} — refusing to reset over them; local record intact`);
+      const r = kind === "content" ? reconcileContent() : reconcileJson(rerun, localTip, ownPaths);
+      if (!r.ok) return soft(r.marker, r.state, r.detail);
+      if (r.m) m = r.m;
+      localTip = headSha();
+    }
+    if (git(["push", remote, `HEAD:${base}`], safeWt).code === 0) {
+      writeMirrorStatus("in-sync", `mirrored to ${remoteRef()}`, { success: true });
+      return m;
+    }
+    console.error(`safe-write: push rejected (attempt ${attempt}/${MAX_PUSH_ATTEMPTS}) — remote advanced; re-fetching and reconciling`);
+    if (attempt < MAX_PUSH_ATTEMPTS) { await sleep(delay); delay *= 2; }
+  }
+  return soft("MIRROR-BEHIND", "pending",
+    `push contention unresolved after ${MAX_PUSH_ATTEMPTS} attempts — committed locally; the next write retries`);
 }
 
 // ---- mutations (each runs against the FRESH committed state and is safe to re-run) ----
@@ -586,22 +987,6 @@ function localInboxSummary(id) {
     () => (fs.existsSync(tdir) ? fs.readdirSync(tdir) : []),
     (f) => fs.readFileSync(path.join(tdir, f), "utf8"));
   return summary;
-}
-
-// ---- beat tier (the local fast lane) — resolved EXACTLY as safe-beat.mjs does so the inbox/beat
-// paths line up; this is the off-git half of the broadcast (decision 0402). Same env precedence and
-// same read-both /safe ⇄ /ledger fallback, so a broadcast lands in the dir the Peasants actually poll.
-function beatsDir() {
-  if (process.env.SAFE_BEATS_DIR) return process.env.SAFE_BEATS_DIR;
-  if (process.env.LEDGER_BEATS_DIR) return process.env.LEDGER_BEATS_DIR;
-  const root = process.platform === "win32" ? path.join(os.tmpdir(), "claude") : "/tmp/claude";
-  const baseRoot = process.env.CLAUDE_TMP_ROOT || root;
-  // safe-beat keys the dir on `git rev-parse --show-toplevel`'s basename in the CALLER's cwd — the
-  // worktree path, which is the same repo basename a Peasant's own beat used. Mirror it.
-  const safeBeats = path.join(baseRoot, "safe", repoName);
-  const ledgerBeats = path.join(baseRoot, "ledger", repoName);
-  if (!fs.existsSync(safeBeats) && fs.existsSync(ledgerBeats)) return ledgerBeats;
-  return safeBeats;
 }
 
 // Beat freshness for decision 0403's liveness gate: newest of the <id>.jsonl last-line ts and the
@@ -1167,25 +1552,28 @@ function runMutation() {
 }
 
 await withLock(async () => {
+  preWriteDirty = trackedModified();      // whatever is dirty NOW is the operator's, not ours
+  catchUpBeforeWrite();
   if (opt.mode === "stage") {
-    // Content merge path: rebase-replay on a non-fast-forward push is correct here.
-    refreshToBase();
+    // Local-first: the lock serializes every writer on this machine and the coordination worktree is
+    // at the record's tip by construction — no fetch, no reset. Run the edit in place, stage the
+    // named paths, commit. Content is rebase-replayed in the mirror (textual replay IS correct here).
     if (!opt.editCmd) die("--stage needs --edit-cmd");
     if (!opt.stage) die("--stage needs paths");
     const r = spawnSync(opt.editCmd, { cwd: safeWt, shell: true, stdio: "inherit", env: { ...process.env, CALLER_CWD: callerCwd } });
     if ((r.status ?? 1) !== 0) die("edit-cmd failed");
     const paths = opt.stage.split(",").map((s) => s.trim()).filter(Boolean);
-    commitAndPush(paths, opt.message);
+    if (!stageAndCommit(paths, opt.message)) { console.log("safe-write: nothing to commit"); return; }
+    await mirrorPhase("content", null, null);
     return;
   }
 
   if (opt.mode === "migrate") {
-    // One-time directional rename, decided on FRESH state (post fetch/reset) — another machine may
-    // have migrated already. Direction set by the flag: --migrate-legacy (.agents-hub -> .ledger) or
-    // --migrate-ledger (.ledger -> .safe). Both share this block; only the dir names differ. OPT-IN
-    // only — never auto-runs, so a half-finished old run is never forced to migrate mid-flight.
+    // One-time directional rename, decided on the FRESH in-lock state of the local record.
+    // Direction set by the flag: --migrate-legacy (.agents-hub -> .ledger) or --migrate-ledger
+    // (.ledger -> .safe). Both share this block; only the dir names differ. OPT-IN only — never
+    // auto-runs, so a half-finished old run is never forced to migrate mid-flight.
     const from = opt.migrateFrom, to = opt.migrateTo; // always set by --migrate-legacy / --migrate-ledger
-    refreshToBase();
     const fromAbs = path.join(safeWt, from);
     const toAbs = path.join(safeWt, to);
     const hasFrom = fs.existsSync(fromAbs);
@@ -1229,35 +1617,29 @@ await withLock(async () => {
     const msg = `ledger(${agentId || "traktor"}): migrate ${from} -> ${to} (one-time rename)`;
     const ci = git(commitArgs(msg), safeWt);
     if (ci.code !== 0) die("commit failed: " + ci.err);
-    pushWithRetry();
+    localCommitted = true;                 // the rename landed — never roll it back
+    await mirrorPhase("content", null, null);
     console.log(`MIGRATED ${from} -> ${to}${changed.length ? ` (swept ${changed.length} file(s))` : ""}`);
     console.log(`NOT done here: docs/handoffs and field.yml comments may still say ${from} — the Traktor sweeps those.`);
     return;
   }
 
-  // I3: validation-preserving push retry for the helper's own JSON mutations (--beacon, lock modes,
-  // and the messaging/run modes layered on top). A non-fast-forward push means the remote advanced
-  // past our in-lock reset; rebase-replaying a JSON write would land a mutation whose validation ran
-  // against a stale world (stale takeover, double lock). Instead: reset to the remote, RE-RUN the
-  // mutation + its validation, commit, push again — bounded attempts.
-  const MAX_ATTEMPTS = 5;
-  let delay = 500;
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-    refreshToBase();
-    const m = runMutation();                       // dies on refusal; null = validated no-op
-    if (!m) return;
-    if (!stageAndCommit(m.paths, m.message)) {
-      console.log("safe-write: nothing to commit");
-      if (m.success) m.success();
-      return;
-    }
-    if (git(["push", remote, `HEAD:${base}`], safeWt).code === 0) {
-      if (m.success) m.success();
-      return;
-    }
-    console.error(`safe-write: push rejected (attempt ${attempt}/${MAX_ATTEMPTS}) — remote advanced; resetting and re-running the mutation`);
-    await sleep(delay);
-    delay *= 2;
+  // The helper's own JSON mutations (--beacon, lock modes, messaging/run). Local-first: under the
+  // lock the coordination worktree IS the record's tip, so the mutation reads fresh state straight
+  // from that tree, validates (dies on refusal), stages by name, and commits. THAT COMMIT IS TRUTH
+  // AND IT LANDS FIRST — the mirror phase below can never un-commit or block it.
+  const m0 = runMutation();                        // dies on refusal; null = validated no-op
+  if (!m0) return;
+  if (!stageAndCommit(m0.paths, m0.message)) {
+    console.log("safe-write: nothing to commit");
+    if (m0.success) m0.success();
+    return;
   }
-  die("push failed after 5 attempts (mutation re-run + re-validated each time) — escalate (human-escalations/)");
+  // I3, retargeted from "the substrate" to "the optional sync layer": when the mirror finds the
+  // remote ahead it does NOT rebase-replay a JSON write (that would land a mutation whose validation
+  // ran against a stale world — a stale takeover, a double lock). It resets to the fetched remote
+  // HEAD, RE-RUNS the mutation + its validation there, and pushes; a refusal on the re-run is a
+  // coordination loss and dies. `success` is reported from whichever run actually landed.
+  const m = await mirrorPhase("json", runMutation, m0);
+  if (m && m.success) m.success();
 });
