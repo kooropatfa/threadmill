@@ -7,9 +7,14 @@ predecessor `…successor-2026-08-06T2249`). Run `comprehensive-repair`, branch
 `repair/comprehensive`, remote `gh`, mode auto. Everything below is committed AND pushed
 (`682a8aa`). Resume with: `cd ~/projects/threadmill-worktrees/comprehensive-repair && /threadmill-resume`.
 
-**Next action: collect W1.** COLLECTED so far: rc2 (`de8b928`), ra1 (`442e3fc`) — both checklist-ticked, 65/65 + 25/25 verified post-merge.
-Still in flight: rb2, rf3, rg2, rg4 (several revived after harness deaths — see below). Then W2 → W3 → W4 (rd2a alone) →
-W5 (rd2b) → rr0..rr5 sequential → finisher → PR train → promote gate.
+**W1 IS COMPLETE — all 6 collected** (rc2, ra1, rb2, rf3, rg4, rg2), each merged `--no-ff`,
+checklist ticked, verified post-merge. Baselines now: **safe-selftest 65/65**, **panel-selftest
+41/41** (was 25 — rg4's +5 and rg2's +11 assertion blocks applied by the orchestrator, since
+neither peasant owns that file).
+
+**Next action: collect W2** — ra2, rb3, rb4, rc3 dispatched (`3ebe7a1`), all dependencies
+satisfied by collected W1/W0 work, all approvals ready. Then W3 → W4 (rd2a alone) → W5 (rd2b) →
+rr0..rr5 sequential (the rebrand) → finisher → PR train → promote gate.
 
 ## What changed this epoch
 
