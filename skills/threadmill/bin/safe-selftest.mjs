@@ -11,7 +11,13 @@
 // machine — hub2 advances the remote mid-write (via a one-shot pre-push hook on hub) to force the
 // cross-machine race deterministically. Agents are faked purely via env (AGENT_ID, LEDGER_*).
 // Scenarios S1–S47 (Ledger + confer) + S48–S54 (claude-md self-install) + S55 (confer id guard) +
-// S56–S58 (field-config). Exit 0 iff zero FAILs.
+// S56–S58 (field-config) + S59–S67 (migration/resolver, worktree roots, panel, runbook prose) +
+// S68–S74 (ownership classifier matrix, safe.push, the 1004 write guard, the entrypoint-guard pair,
+// the fresh-repo no-`.ledger` simulation, status folding). Exit 0 iff zero FAILs.
+//
+// NUMBERING: an S-number is a NAME, not an index — a FAIL line has to identify exactly one case.
+// New cases take the next free number; a collision keeps the earlier holder and the newcomer takes
+// a letter suffix (S1b, S54b, S59b). Cases are grouped by subject, not sorted by number.
 
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -445,6 +451,54 @@ await check("S5 beacon fold: beacon + resume folded, G10 strip, single commit", 
   ok(/ledger\(m1\): beacon update/.test(git(["log", "-1", "--format=%s", "main"], remoteGit).out), "commit message");
 });
 
+// S74 — a fold must move the agent file's TOP-LEVEL `status`, not just `beacon.phase`. The status
+// table, the wave gate and the panel's SSE liveness gate all key on `status`; `beacon.phase` is
+// invisible to them. Until rc3 root-caused it, mutBeacon() never assigned `status`, so a Peasant
+// that folded phase "done" still read as "booting" — every collected member of a wave looked dead
+// in the table while its step text said it had finished. The fix is a ONE-WAY advance out of
+// boot/dispatch, so this case pins both halves: that it advances, and that it refuses to clobber a
+// status somebody set on purpose. (Assertion requested by rc3; the fix lives in rb4's file.)
+await check("S74 fold advances top-level status (booting→working→done) and never clobbers a deliberate one", () => {
+  const root = fs.mkdtempSync(path.join(tmp, "status-"));
+  const repo = path.join(root, "repo");
+  fs.mkdirSync(path.join(repo, ".safe", "agents"), { recursive: true });
+  const seedAg = agentSeed("s1", "sigma");
+  seedAg.status = "booting";
+  writeJSON(path.join(repo, ".safe", "agents", "s1-sigma.json"), seedAg);
+  fs.writeFileSync(path.join(repo, "README.md"), "status fixture\n");
+  mustGit(["init", "-q", "-b", "main", repo], root);
+  configRepo(repo);
+  mustGit(["add", "-A"], repo);
+  mustGit(["commit", "-q", "-m", "fixture: one booting agent"], repo);
+  const sbeats = path.join(root, "beats");
+  fs.mkdirSync(sbeats, { recursive: true });
+  const agentNow = () => readJSON(path.join(repo, ".safe", "agents", "s1-sigma.json"));
+  const fold = (phase, step) => {
+    writeJSON(path.join(repo, ".agent-beacon.local.json"),
+      { phase, step, progress_counter: 1, last_heartbeat: nowISO() });
+    return run("safe-write.mjs", ["--beacon"],
+      { cwd: repo, agent: "s1", env: { LEDGER_WORKTREE: repo, LEDGER_BEATS_DIR: sbeats, SAFE_PUSH: "0", LEDGER_BASE: "main" } });
+  };
+
+  eq(fold("implement", "S74 working").code, 0, "fold 1 exits 0");
+  eq(agentNow().beacon.phase, "implement", "beacon.phase folded");
+  eq(agentNow().status, "working", "a booting agent that folds real work reads WORKING, not booting");
+
+  eq(fold("done", "S74 finished").code, 0, "fold 2 exits 0");
+  eq(agentNow().beacon.phase, "done", "beacon.phase done");
+  eq(agentNow().status, "done", "a phase-done fold advances top-level status to DONE (rc3's defect)");
+
+  // A status the agent set DELIBERATELY (--send parks it waiting) must survive a done-fold: the
+  // advance is one-way out of boot/dispatch, never a blanket overwrite.
+  const j = agentNow();
+  j.status = "waiting_for_agent";
+  writeJSON(path.join(repo, ".safe", "agents", "s1-sigma.json"), j);
+  mustGit(["add", "-A"], repo);
+  mustGit(["commit", "-q", "-m", "fixture: parked waiting"], repo);
+  eq(fold("done", "S74 finished again").code, 0, "fold 3 exits 0");
+  eq(agentNow().status, "waiting_for_agent", "a deliberate blocked/waiting status is NEVER clobbered by a fold");
+});
+
 // S6 — I2 epoch CAS claim bumps + sets booting
 await check("S6 --claim CAS: epoch 0 -> 1, status booting, CLAIMED printed", () => {
   const r = lw(["--claim", "m1", "--epoch", "0"], { cwd: m1, agent: "m1" });
@@ -847,6 +901,204 @@ await check("S27 concurrent folds both land (write-lock serializes); stale write
   eq(r.code, 0, "write proceeds through a stale lock: " + r.err);
 });
 
+// S69 — safe.push, the whole knob (decision 1302; design docs/rfcs/2026-07-11-safe-push-design.md).
+// The safe is LOCAL-FIRST: the commit is truth and lands first, and the mirror is one opt-in step
+// after it that can never un-commit or block anything. ABSENT MEANS OFF — so the dangerous failure
+// mode is not "the push broke", it is "we touched the network when nobody asked". Sub-case (1)
+// therefore asserts something stronger than "the remote did not move": `origin/main` is byte-equal
+// afterwards, which proves no FETCH happened either. On its own remote-backed fixture, because the
+// main fixture is deliberately pinned SAFE_PUSH=1 at the top of this file and these cases need the
+// knob in every position.
+await check("S69 safe.push: absent/off never touches the network; on mirrors, re-runs a race, soft-fails unreachable", () => {
+  const root = fs.mkdtempSync(path.join(tmp, "push-"));
+  const pbeats = path.join(root, "beats");
+  fs.mkdirSync(pbeats, { recursive: true });
+
+  const rem = path.join(root, "remote.git");
+  mustGit(["init", "-q", "--bare", rem], root);
+  mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], rem);
+  const sd = path.join(root, "seed");
+  mustGit(["clone", "-q", rem, sd], root);
+  configRepo(sd);
+  mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], sd);
+  fs.mkdirSync(path.join(sd, ".safe", "agents"), { recursive: true });
+  writeJSON(path.join(sd, ".safe", "agents", "p1-push.json"), agentSeed("p1", "push"));
+  fs.writeFileSync(path.join(sd, "README.md"), "push fixture\n");
+  mustGit(["add", "-A"], sd);
+  mustGit(["commit", "-q", "-m", "seed the push fixture"], sd);
+  mustGit(["push", "-q", "origin", "main"], sd);
+
+  const wt = path.join(root, "wt");            // the agent's coordination worktree
+  mustGit(["clone", "-q", rem, wt], root);
+  configRepo(wt);
+  const other = path.join(root, "other");      // "another machine"
+  mustGit(["clone", "-q", rem, other], root);
+  configRepo(other);
+
+  const remoteSha = () => git(["rev-parse", "main"], rem).out;
+  const localSha = () => git(["rev-parse", "HEAD"], wt).out;
+  const trackedSha = () => git(["rev-parse", "origin/main"], wt).out;
+  const status = () => readJSON(path.join(pbeats, "safe-push.status.json"));
+  const fieldYml = (body) => fs.writeFileSync(path.join(wt, "field.yml"), body);
+  let n = 0;
+  // SAFE_PUSH: "" clears the fixture-wide SAFE_PUSH=1 — pushEnabled() treats an EMPTY value as
+  // unset, so the resolution falls through to the override file and then to field.yml.
+  const fold = (env = {}) => {
+    writeJSON(path.join(wt, ".agent-beacon.local.json"),
+      { phase: "implement", step: `S69 fold ${++n}`, progress_counter: n, last_heartbeat: nowISO() });
+    return run("safe-write.mjs", ["--beacon"],
+      { cwd: wt, agent: "p1", env: { LEDGER_WORKTREE: wt, LEDGER_BEATS_DIR: pbeats, SAFE_PUSH: "", ...env } });
+  };
+  const advanceRemote = (line) => {
+    mustGit(["fetch", "-q", "origin", "main"], other);
+    mustGit(["reset", "-q", "--hard", "origin/main"], other);
+    fs.appendFileSync(path.join(other, "README.md"), line + "\n");
+    mustGit(["add", "README.md"], other);
+    mustGit(["commit", "-q", "-m", "other machine: " + line], other);
+    mustGit(["push", "-q", "origin", "HEAD:main"], other);
+  };
+
+  // (1) ABSENT: no SAFE_PUSH, no override file, no field.yml → OFF (decision 1302, 1002 superseded).
+  advanceRemote("absent-case");
+  const remBefore = remoteSha(), trackedBefore = trackedSha();
+  const r1 = fold();
+  eq(r1.code, 0, "absent knob: the local write still succeeds: " + r1.err);
+  ok(localSha() !== trackedBefore, "absent knob: a LOCAL commit landed (local-first)");
+  eq(remoteSha(), remBefore, "absent knob: the remote did not move");
+  eq(trackedSha(), trackedBefore, "absent knob: origin/main is UNCHANGED — no fetch happened either");
+  eq(status().state, "off", "absent knob: mirror status records 'off'");
+
+  // (2) field.yml `safe.push: off` → OFF; and SAFE_PUSH=0 OUTRANKS a field.yml that says on.
+  fieldYml("schema_version: 1\n\nsafe:\n  push: off\n");
+  mustGit(["add", "field.yml"], wt); mustGit(["commit", "-q", "-m", "fixture: safe.push off"], wt);
+  const r2 = fold();
+  eq(r2.code, 0, "field.yml off: exits 0: " + r2.err);
+  eq(remoteSha(), remBefore, "field.yml off: the remote did not move");
+  eq(status().state, "off", "field.yml off: status 'off'");
+  fieldYml("schema_version: 1\n\nsafe:\n  push: on\n");
+  mustGit(["add", "field.yml"], wt); mustGit(["commit", "-q", "-m", "fixture: safe.push on"], wt);
+  const r3 = fold({ SAFE_PUSH: "0" });
+  eq(r3.code, 0, "SAFE_PUSH=0 over field.yml on: exits 0: " + r3.err);
+  eq(remoteSha(), remBefore, "SAFE_PUSH=0 outranks field.yml on — still no remote movement");
+
+  // (3) ON through field.yml ALONE — the knob decision 1302 actually names, not just the env lever.
+  const r4 = fold();
+  eq(r4.code, 0, "field.yml on: exits 0: " + r4.err);
+  ok(remoteSha() !== remBefore, "field.yml on: the mirror pushed (remote advanced)");
+  eq(remoteSha(), localSha(), "field.yml on: remote == local (1:1 mirror, invariant 5)");
+  eq(status().state, "in-sync", "field.yml on: status 'in-sync'");
+  ok(status().last_success != null, "field.yml on: last_success stamped");
+
+  // (4) ON + an armed push race → non-fast-forward forces reset-and-RERUN; BOTH writes survive.
+  const raceDir = path.join(root, "hooks-race");
+  fs.mkdirSync(raceDir, { recursive: true });
+  const flag = path.join(raceDir, "armed");
+  fs.writeFileSync(flag, "1");
+  const adv = path.join(raceDir, "advance.mjs");
+  fs.writeFileSync(adv, `
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+const flag = ${JSON.stringify(flag)};
+if (!fs.existsSync(flag)) process.exit(0);
+fs.unlinkSync(flag);
+const O = ${JSON.stringify(other)};
+const g = (a) => { const r = spawnSync("git", a, { cwd: O, encoding: "utf8" });
+  if ((r.status ?? 1) !== 0) { console.error("advance: " + r.stderr); process.exit(1); } };
+g(["fetch", "-q", "origin", "main"]);
+g(["reset", "-q", "--hard", "origin/main"]);
+fs.appendFileSync(path.join(O, "README.md"), "race line S69\\n");
+g(["add", "README.md"]);
+g(["commit", "-q", "-m", "race: remote advance"]);
+g(["push", "-q", "origin", "HEAD:main"]);
+process.exit(0);
+`);
+  fs.writeFileSync(path.join(raceDir, "pre-push"), `#!/bin/sh\nexec "${NODE}" "${adv}"\n`);
+  fs.chmodSync(path.join(raceDir, "pre-push"), 0o755);
+  mustGit(["config", "core.hooksPath", raceDir], wt);
+  const r5 = fold();
+  mustGit(["config", "core.hooksPath", emptyHooks], wt);
+  eq(r5.code, 0, "race: the fold survives it: " + r5.err);
+  ok(/push rejected/.test(r5.err), "race: the reset-and-rerun path was actually taken: " + r5.err);
+  const remoteFile = (p) => git(["show", `main:${p}`], rem).out;
+  ok(remoteFile("README.md").includes("race line S69"), "race: the other machine's write survived");
+  eq(JSON.parse(remoteFile(".safe/agents/p1-push.json")).beacon.step, `S69 fold ${n}`,
+    "race: our fold landed on the remote after the re-run");
+
+  // (5) ON + an UNREACHABLE remote → exit 0 with a warning; the local commit is still truth.
+  mustGit(["remote", "set-url", "origin", path.join(root, "no-such-remote.git")], wt);
+  const beforeUnreach = localSha();
+  const r6 = fold();
+  eq(r6.code, 0, "unreachable remote: STILL exits 0 (local-first never fails on the network): " + r6.err);
+  ok(/MIRROR-PENDING/.test(r6.err), "unreachable remote: warns MIRROR-PENDING: " + r6.err);
+  ok(/unreachable/.test(r6.err), "unreachable remote: the warning says so: " + r6.err);
+  ok(localSha() !== beforeUnreach, "unreachable remote: the local commit landed anyway");
+  eq(status().state, "pending", "unreachable remote: status 'pending', not 'in-sync'");
+  ok(status().pending_commits >= 1, "unreachable remote: the backlog is counted: " + status().pending_commits);
+});
+
+// S70 — the WRITE-SIDE leak guard (decision 1004 / PR #27 fix 1). The safe is intentionally
+// git-tracked, so a record committed on a run branch rides onto every branch forked from it. The
+// read-side (resume) guard has always been there; until 1004 nothing stopped a run from COMMITTING
+// <SAFE> from a checkout that merely inherited the record. Two behaviors, and they are opposites —
+// the refusal must be verbatim-pasteable, and the documented unblock must actually unblock, or the
+// guard just recreates the familyhub deadlock it was written to end.
+await check("S70 write guard (1004): an INHERITED checkout is refused with the cd_hint; an explicit base claims it", () => {
+  const root = fs.mkdtempSync(path.join(tmp, "guard-"));
+  const mk = (name) => {
+    const d = path.join(root, name);
+    fs.mkdirSync(path.join(d, ".safe", "agents"), { recursive: true });
+    writeJSON(path.join(d, ".safe", "run.json"), { run_id: "ghost-run", base_branch: "feature/original-run" });
+    writeJSON(path.join(d, ".safe", "agents", "p1-push.json"), agentSeed("p1", "push"));
+    fs.writeFileSync(path.join(d, "README.md"), "guard fixture\n");
+    mustGit(["init", "-q", "-b", "main", d], root);
+    configRepo(d);
+    mustGit(["add", "-A"], d);
+    mustGit(["commit", "-q", "-m", "fixture: a record carried in by a fork"], d);
+    writeJSON(path.join(d, ".agent-beacon.local.json"),
+      { phase: "implement", step: "S70 fold", progress_counter: 1, last_heartbeat: nowISO() });
+    return d;
+  };
+  const gbeats = path.join(root, "beats");
+  fs.mkdirSync(gbeats, { recursive: true });
+  const fold = (d, env) => run("safe-write.mjs", ["--beacon"],
+    { cwd: d, agent: "p1", env: { LEDGER_WORKTREE: d, LEDGER_BEATS_DIR: gbeats, SAFE_PUSH: "0", ...env } });
+
+  // (a) REFUSAL: no explicit base → the base comes from the carried run.json, the classifier says
+  //     INHERITED, and the guard dies printing the classifier's own cd_hint VERBATIM.
+  const ghost = mk("ghost");
+  const v = JSON.parse(run("safe-ownership.mjs",
+    ["--safe-root", path.join(ghost, ".safe"), "--cwd", ghost, "--json"], { cwd: ghost }).out);
+  eq(v.verdict, "inherited", "fixture really is a ghost checkout");
+  const refused = fold(ghost, { LEDGER_BASE: "", SAFE_BASE: "", HUB_BASE: "" });
+  ok(refused.code !== 0, "the write is REFUSED: " + refused.err);
+  ok(/refusing to write/.test(refused.err), "names the refusal: " + refused.err);
+  ok(/INHERITED/.test(refused.err), "names the verdict: " + refused.err);
+  ok(refused.err.includes(v.cd_hint), "prints the classifier's cd_hint VERBATIM (pasteable): " + v.cd_hint);
+  ok(/decision 1004/.test(refused.err), "cites the decision so the operator can look it up");
+  eq(readJSON(path.join(ghost, ".safe", "agents", "p1-push.json")).beacon.step, null,
+    "nothing was written before the refusal");
+
+  // (b) OVERRIDE: an explicit base naming THIS checkout's own branch claims the inherited record —
+  //     the guard stands down with a loud warning and the write proceeds (the RFC's own unblock).
+  const claimed = mk("claimed");
+  const headBefore = git(["rev-parse", "HEAD"], claimed).out;
+  const okRun = fold(claimed, { LEDGER_BASE: "main", SAFE_BASE: "", HUB_BASE: "" });
+  eq(okRun.code, 0, "explicit base wins: " + okRun.err);
+  ok(/explicit base 'main' names this checkout's own branch/.test(okRun.err),
+    "the stand-down is LOUD, never silent: " + okRun.err);
+  ok(/an explicit base wins over a carried record/.test(okRun.err),
+    "the base-resolution half of 1004 announces itself too: " + okRun.err);
+  eq(readJSON(path.join(claimed, ".safe", "agents", "p1-push.json")).beacon.step, "S70 fold",
+    "the fold actually landed under the claimed record");
+  ok(git(["rev-parse", "HEAD"], claimed).out !== headBefore, "and it was committed");
+
+  // (c) an explicit base naming some OTHER branch is still the critical ambiguity → dies.
+  const wrong = mk("wrong");
+  const amb = fold(wrong, { LEDGER_BASE: "some/other-branch", SAFE_BASE: "", HUB_BASE: "" });
+  ok(amb.code !== 0, "an explicit base that is NOT this checkout's branch is still refused: " + amb.err);
+});
+
 // S28 — migrate-legacy: git mv preserves fences; idempotent; both-dirs refuses
 await check("S28 migrate-legacy: fence preserved, idempotent, both-dirs die", () => {
   const remote2 = path.join(tmp, "remote2.git");
@@ -969,6 +1221,57 @@ await check("S60 resolver: .ledger-only resolves (old runs unbroken); .safe is s
   mustGit(["push", "-q", "origin", "HEAD:main"], wt);
   const r2 = lw(["--send", "broadcast", "--topic", "ping", "--message", "hi2"], { cwd: wt, agent: "user", env });
   ok(r2.code !== 0 && /half-migrated|both/.test(r2.err), "both .safe+.ledger present → resolver refuses (sees .safe first): " + r2.err);
+});
+
+// S73 — the PR #28 fresh-repo simulation (decision 1205). The read-both resolver (S60, S59b) exists
+// so runs already living in `.ledger` are never orphaned — but the price of "we still understand the
+// old name" is that the old name keeps leaking into places that have no business seeing it. In a
+// repo created TODAY, with no legacy directory anywhere, no bin may mint a `.ledger` path: not on
+// disk, not in the commit, and not under the beats root (where the fallback deliberately prefers an
+// existing <root>/ledger). The whole rebrand is only finished if a brand-new repo never learns the
+// old word. CLAUDE_TMP_ROOT is pinned at a scratch root so the real /tmp/claude is never touched.
+await check("S73 fresh repo, no legacy dirs: bootstrap + safe-write never create or touch a .ledger path", () => {
+  const root = fs.mkdtempSync(path.join(tmp, "fresh-"));
+  const repo = path.join(root, "brand-new");
+  fs.mkdirSync(path.join(repo, ".safe"), { recursive: true });
+  fs.mkdirSync(path.join(repo, "milestones"), { recursive: true });
+  fs.writeFileSync(path.join(repo, "milestones", "n1.md"),
+    "---\nid: n1\nslug: nova\ndepends_on: []\nowns: []\ndone_when: tests green\n---\n\n## Scope\n\nNova milestone.\n");
+  fs.writeFileSync(path.join(repo, "README.md"), "fresh repo\n");
+  mustGit(["init", "-q", "-b", "main", repo], root);
+  configRepo(repo);
+  mustGit(["add", "-A"], repo);
+  mustGit(["commit", "-q", "-m", "fresh repo, .safe only"], repo);
+
+  const tmpRoot = path.join(root, "claude-tmp");     // pinned: never the real /tmp/claude
+  fs.mkdirSync(path.join(tmpRoot, "safe", "brand-new"), { recursive: true });
+  const env = { SAFE_WORKTREE: repo, LEDGER_WORKTREE: "", HUB_WORKTREE: "",
+                LEDGER_BEATS_DIR: "", SAFE_BEATS_DIR: "", CLAUDE_TMP_ROOT: tmpRoot, SAFE_PUSH: "0" };
+
+  const rBoot = run("bootstrap-agents.mjs", [path.join(repo, "milestones")], { cwd: repo, env });
+  eq(rBoot.code, 0, "bootstrap exits 0 in a fresh repo: " + rBoot.err);
+  ok(fs.existsSync(path.join(repo, ".safe", "agents", "n1-nova.json")), "it seeded under .safe/");
+
+  writeJSON(path.join(repo, ".agent-beacon.local.json"),
+    { phase: "implement", step: "S73 fold", progress_counter: 1, last_heartbeat: nowISO() });
+  const rWrite = run("safe-write.mjs", ["--beacon"], { cwd: repo, agent: "n1", env: { ...env, LEDGER_BASE: "main" } });
+  eq(rWrite.code, 0, "safe-write folds in a fresh repo: " + rWrite.err);
+
+  const walk = (d, acc = []) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      if (e.name === ".git") continue;
+      const p = path.join(d, e.name);
+      acc.push(p);
+      if (e.isDirectory()) walk(p, acc);
+    }
+    return acc;
+  };
+  const stray = walk(repo).filter((p) => path.basename(p).includes(".ledger"));
+  eq(stray.length, 0, "no .ledger path on disk: " + stray.join(", "));
+  const tracked = git(["ls-tree", "-r", "--name-only", "HEAD"], repo).out.split("\n").filter(Boolean);
+  ok(!tracked.some((p) => p.startsWith(".ledger")), "no .ledger path in the commit: " + tracked.join(", "));
+  ok(!fs.existsSync(path.join(tmpRoot, "ledger")), "the beats root stayed <root>/safe — no <root>/ledger minted");
+  ok(fs.existsSync(path.join(tmpRoot, "safe", "brand-new")), "beats did land under <root>/safe");
 });
 
 // S63 — worktree-root resolution: a write invoked FROM A GIT WORKTREE (not the main clone), with NO
@@ -1731,6 +2034,76 @@ await check("S66 confer entrypoint guard: symlinked invocation still dispatches 
   const r = spawnSync(NODE, [path.join(linkDir, "confer.mjs"), "--emit-schema"], { encoding: "utf8" });
   eq(r.status ?? 1, 0, "symlinked --emit-schema exits 0");
   ok(/"convergence"/.test(r.stdout || ""), "symlinked --emit-schema prints the reply schema (CLI dispatched, not a silent no-op)");
+});
+
+// S71 — the other half of the symlink regression (rd0's spec, thread `symlink-regression-spec`;
+// PR #28's regression-test section). S66 proves a real command still WORKS through the link. The
+// silent-exit class hides just as well behind the opposite case: a guard that no-ops returns exit 0
+// with no output, which is indistinguishable from "the command succeeded quietly" — so a BAD flag
+// through the link must fail LOUD, and must agree with the real path. The two import assertions pin
+// the property the guard exists for in the first place: importing this module (f2/f3 pull in
+// mintGroupId) must run no arg parsing and no die(), including under `node -e` where argv[1] is
+// ABSENT entirely and a careless realpathSync would throw.
+await check("S71 confer through a symlinked bin dir: real command works, bad flag FAILS LOUD, import stays silent", () => {
+  const linkDir = path.join(tmp, "s71-link-bin");
+  try { fs.unlinkSync(linkDir); } catch { /* first run */ }
+  fs.symlinkSync(BIN, linkDir, "dir");
+  const linked = path.join(linkDir, "confer.mjs");
+  const node = (args) => {
+    const r = spawnSync(NODE, args, { encoding: "utf8" });
+    return { code: r.status ?? 1, out: r.stdout || "", err: r.stderr || "" };
+  };
+
+  const good = node([linked, "--emit-schema"]);
+  eq(good.code, 0, "symlinked --emit-schema exits 0: " + good.err);
+  ok(good.out.trim().length > 0, "symlinked --emit-schema produced OUTPUT (exit 0 + silence IS the bug)");
+
+  const bad = node([linked, "--definitely-bad-flag"]);
+  ok(bad.code !== 0, "symlinked --definitely-bad-flag exits NON-ZERO (got " + bad.code + ")");
+  ok(bad.err.trim().length > 0, "…and says why on stderr");
+  ok(/unknown arg/.test(bad.err), "…naming the arg it did not understand: " + bad.err.trim());
+
+  const direct = node([path.join(BIN, "confer.mjs"), "--definitely-bad-flag"]);
+  eq(direct.code, bad.code, "the symlinked path and the real path agree on the exit status");
+
+  const importer = path.join(tmp, "s71-importer.mjs");
+  fs.writeFileSync(importer, `import ${JSON.stringify("file://" + linked)};\n`);
+  const imported = node([importer]);
+  eq(imported.code, 0, "importing through the symlink runs no CLI: " + imported.err);
+  eq(imported.out.trim(), "", "…and prints nothing on stdout");
+  eq(imported.err.trim(), "", "…and nothing on stderr (no die() from arg parsing)");
+
+  const evaled = node(["-e", `await import(${JSON.stringify("file://" + linked)});`]);
+  eq(evaled.code, 0, "`node -e` import (argv[1] ABSENT) exits 0 — realpathSync must not throw: " + evaled.err);
+  eq(evaled.out.trim(), "", "…silent on stdout");
+  eq(evaled.err.trim(), "", "…silent on stderr");
+});
+
+// S72 — the PERMANENT audit (§11.3). S66/S71 catch the regression in confer.mjs; this catches it in
+// the bin that does not exist yet. The old guard sold itself in a comment as "the standard Node
+// idiom", which is exactly why it will be copied into the next bin that wants import-without-
+// side-effects — and that bin would silently no-op through the ~/.claude/skills symlink farm with
+// every runtime test still green. So: a raw `pathToFileURL(process.argv[1])` compare is allowed
+// ONLY when the same file also realpaths argv[1] (confer's post-#34 shape keeps the raw compare as
+// a fast path, then falls back to the realpath compare — that synthesis is the passing form).
+// Static, no fixture, and it covers this run's own new bins (safe-ownership.mjs, scr-audit.mjs).
+await check("S72 audit: no bin/*.mjs ships an UNREALPATHED pathToFileURL entrypoint guard", () => {
+  const files = fs.readdirSync(BIN).filter((f) => f.endsWith(".mjs"));
+  ok(files.length >= 10, "the audit actually scanned the bin dir (" + files.length + " files)");
+  const RAW = /pathToFileURL\(\s*process\.argv\[1\]\s*\)/;
+  const REALPATHED = /realpathSync\(\s*process\.argv\[1\]\s*\)/;
+  const guarded = [], offenders = [];
+  for (const f of files) {
+    const src = fs.readFileSync(path.join(BIN, f), "utf8");
+    if (!RAW.test(src)) continue;
+    guarded.push(f);
+    if (!REALPATHED.test(src)) offenders.push(f);
+  }
+  eq(offenders.length, 0,
+    "these bins compare argv[1] as a URL without ever realpathing it — a symlinked invocation "
+    + "silently no-ops (exit 0, no output): " + offenders.join(", "));
+  ok(guarded.includes("confer.mjs"),
+    "the audit is NOT vacuous — it still sees confer.mjs's guard (scanned: " + guarded.join(", ") + ")");
 });
 
 // CONFIG scenarios (bin/field-config.mjs) — the comment-preserving read/write helper the Control
