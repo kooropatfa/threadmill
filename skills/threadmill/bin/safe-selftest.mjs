@@ -2083,27 +2083,46 @@ await check("S71 confer through a symlinked bin dir: real command works, bad fla
 // the bin that does not exist yet. The old guard sold itself in a comment as "the standard Node
 // idiom", which is exactly why it will be copied into the next bin that wants import-without-
 // side-effects — and that bin would silently no-op through the ~/.claude/skills symlink farm with
-// every runtime test still green. So: a raw `pathToFileURL(process.argv[1])` compare is allowed
-// ONLY when the same file also realpaths argv[1] (confer's post-#34 shape keeps the raw compare as
-// a fast path, then falls back to the realpath compare — that synthesis is the passing form).
+// every runtime test still green. The rule: a bin that compares argv[1] to this module's URL may do
+// so ONLY if it ALSO realpaths argv[1] somewhere (confer's post-#34 shape keeps the raw compare as
+// a lazy fast path and falls back to the realpath compare — that synthesis is the passing form).
 // Static, no fixture, and it covers this run's own new bins (safe-ownership.mjs, scr-audit.mjs).
-await check("S72 audit: no bin/*.mjs ships an UNREALPATHED pathToFileURL entrypoint guard", () => {
-  const files = fs.readdirSync(BIN).filter((f) => f.endsWith(".mjs"));
-  ok(files.length >= 10, "the audit actually scanned the bin dir (" + files.length + " files)");
-  const RAW = /pathToFileURL\(\s*process\.argv\[1\]\s*\)/;
-  const REALPATHED = /realpathSync\(\s*process\.argv\[1\]\s*\)/;
+//
+// TWO THINGS THIS CASE LEARNED THE HARD WAY, both of which will bite an editor who "simplifies" it:
+//   1. A static source audit can MATCH ITS OWN SOURCE. Written as literal regexes, the patterns
+//      appear verbatim in this file and the audit red-lines the selftest itself. So the patterns are
+//      ASSEMBLED AT RUNTIME from fragments: no line here contains the searched-for form, and the
+//      prose above deliberately does not spell it either. Do not inline them back.
+//   2. bin/ contains rd1's compat SYMLINKS (ledger-selftest.mjs → safe-selftest.mjs, and siblings).
+//      readdir sees them as separate files, so a naive scan reads the same source twice and reports
+//      one offender twice. Entries are deduped by realpath, which also means the audit judges each
+//      REAL bin exactly once no matter how many legacy names point at it.
+await check("S72 audit: no bin/*.mjs ships an UNREALPATHED entrypoint guard", () => {
+  const ARGV1 = "process\\.argv\\[1\\]";
+  const RAW = new RegExp("pathToFile" + "URL\\(\\s*" + ARGV1 + "\\s*\\)");
+  const REALPATHED = new RegExp("realpath" + "Sync\\(\\s*" + ARGV1 + "\\s*\\)");
+  const seen = new Map();                       // realpath → the REAL file's own name
+  for (const f of fs.readdirSync(BIN).filter((n) => n.endsWith(".mjs"))) {
+    let real; try { real = fs.realpathSync(path.join(BIN, f)); } catch { continue; }
+    // Always report the target's own basename, never the alias that happened to sort first —
+    // otherwise a legacy shim name (ledger-*.mjs) would stand in for the file it points at.
+    seen.set(real, path.basename(real));
+  }
+  ok(seen.size >= 10, "the audit actually scanned the bin dir (" + seen.size + " distinct files)");
   const guarded = [], offenders = [];
-  for (const f of files) {
-    const src = fs.readFileSync(path.join(BIN, f), "utf8");
+  for (const [real, name] of seen) {
+    const src = fs.readFileSync(real, "utf8");
     if (!RAW.test(src)) continue;
-    guarded.push(f);
-    if (!REALPATHED.test(src)) offenders.push(f);
+    guarded.push(name);
+    if (!REALPATHED.test(src)) offenders.push(name);
   }
   eq(offenders.length, 0,
     "these bins compare argv[1] as a URL without ever realpathing it — a symlinked invocation "
     + "silently no-ops (exit 0, no output): " + offenders.join(", "));
   ok(guarded.includes("confer.mjs"),
     "the audit is NOT vacuous — it still sees confer.mjs's guard (scanned: " + guarded.join(", ") + ")");
+  ok(!guarded.includes(path.basename(fileURLToPath(import.meta.url))),
+    "the audit must not match its OWN source — assemble the patterns at runtime, never as literals");
 });
 
 // CONFIG scenarios (bin/field-config.mjs) — the comment-preserving read/write helper the Control
