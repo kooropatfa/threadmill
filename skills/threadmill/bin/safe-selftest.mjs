@@ -12,8 +12,9 @@
 // cross-machine race deterministically. Agents are faked purely via env (AGENT_ID, LEDGER_*).
 // Scenarios S1–S47 (Ledger + confer) + S48–S54 (claude-md self-install) + S55 (confer id guard) +
 // S56–S58 (field-config) + S59–S67 (migration/resolver, worktree roots, panel, runbook prose) +
-// S68–S74 (ownership classifier matrix, safe.push, the 1004 write guard, the entrypoint-guard pair,
-// the fresh-repo no-`.ledger` simulation, status folding). Exit 0 iff zero FAILs.
+// S68–S75 (ownership classifier matrix, safe.push, the 1004 write guard, the entrypoint-guard pair,
+// the fresh-repo no-`.ledger` simulation, status folding, handoff-template order). Exit 0 iff zero
+// FAILs.
 //
 // NUMBERING: an S-number is a NAME, not an index — a FAIL line has to identify exactly one case.
 // New cases take the next free number; a collision keeps the earlier holder and the newcomer takes
@@ -2275,6 +2276,37 @@ await check("S67 resume runbook: repo-anchor guard ABORTs report-only; branch gu
   ok(rb.includes("run-<base*>-INHERITED.json") && rb.includes("agents-<base*>-INHERITED/")
      && /Resume NEVER archives/.test(rb) && /Never archives an inherited record/.test(rb),
      "resume NAMES 1001's archive files and states twice that it creates none");
+});
+
+// S75 — the handoff template's SECTION ORDER, a locked structural invariant (ra1, thread
+// `handoffs-anchor-order-selftest`). `## Filesystem context` must come FIRST, above `## STATUS`,
+// both in the document and inside the copy-paste template fence — because /clear resets the shell to
+// the session's original cwd, so a successor MUST hit the `cd` before any other instruction. Order
+// is exactly the property a later prose edit reorders without noticing, and scr-audit.mjs only
+// covers the RUNTIME side (a written handoff missing the section); nothing covered the TEMPLATE.
+// Anchored on STRUCTURE, never line numbers, per ra1's own caveat — Area D's purge and rr2's skill
+// text sweep both still run over this file and will move every line in it.
+await check("S75 handoff template: `## Filesystem context` comes first, above STATUS, with a hard cd", () => {
+  const SKILLS = path.resolve(BIN, "..");
+  const p = path.join(SKILLS, "references", "handoffs.md");
+  ok(fs.existsSync(p), "references/handoffs.md resolves from the bin dir");
+  const doc = fs.readFileSync(p, "utf8");
+
+  const firstH2 = (doc.match(/^## .*$/m) || [])[0];
+  ok(firstH2 && /^## Filesystem context/.test(firstH2),
+    "the document's FIRST section is Filesystem context, not something else: " + JSON.stringify(firstH2));
+
+  // Inside the copy-paste template itself — the part people actually paste.
+  const iTitle = doc.indexOf("# Handoff — <run title>");
+  ok(iTitle > 0, "the template fence still opens with the `# Handoff — <run title>` line");
+  const iFs = doc.indexOf("## Filesystem context", iTitle);
+  const iStatus = doc.indexOf("## STATUS", iTitle);
+  ok(iFs > iTitle, "the template carries a Filesystem context section");
+  ok(iStatus > iTitle, "the template carries a STATUS section");
+  ok(iFs < iStatus, "in the TEMPLATE, Filesystem context precedes STATUS (a successor cds before it acts)");
+
+  ok(/^- Next step: `cd <repo-abs>`/m.test(doc),
+    "the template's Next step opens with a HARD cd — a next step you cannot run from the wrong cwd is not a next step");
 });
 
 // ---- summary ----
