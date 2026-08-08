@@ -33,7 +33,7 @@
     "next_step": "W3 dispatch 2026-08-07T23:45:47Z — boot ritual, read inbox, execute milestone ra4",
     "updated": "2026-08-07T23:45:47Z"
   },
-  "status": "working",
+  "status": "done",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -42,7 +42,7 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "working",
-    "step": "editing threadmill-save/SKILL.md — pre-write items 5-6, Step 1.5, five-point gate"
+    "phase": "done",
+    "step": "scr runbook wired (§12.3 five-point gate, pre-write items 5-6, Step 1.5 audit gate, FS-context-first + cd anchor); six owned alias mirrors regenerated, regen idempotent; safe 66/66, panel 41/41; 2 scr-audit defects found -> patch block in report"
   }
 }
