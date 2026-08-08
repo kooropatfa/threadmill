@@ -191,8 +191,8 @@ if (opt.selftest) {
 - Phase/wave: selftest drill
 - Next step: cd ${dir} && rerun the audit drill from case 3 and verify exit 0
 
-## Filesystem context
-- repo root: ${dir}
+## Filesystem context (READ FIRST — /clear may drop you in the wrong cwd)
+- **Repo (ABS):** \`${dir}\` — cd here before ANY command.
 - safe dir: ${dir}/.safe
 - base_branch: main
 
@@ -468,11 +468,23 @@ if (!handoffPath) {
     const obj = concretenessObjection(nx[1]);
     if (obj) structural("handoff-next-step", `handoff \`Next step\` is not concrete — ${obj}`, handoffPath);
   }
-  const fc = sectionBody(handoffText, /^filesystem context$/i);
+  // The heading match is a PREFIX (\b, not $): ra1's canonical template carries a parenthetical
+  // suffix — "## Filesystem context (READ FIRST — /clear may drop you in the wrong cwd)" — and an
+  // anchored match rejected the very template this gate is supposed to enforce.
+  const fc = sectionBody(handoffText, /^filesystem context\b/i);
   if (fc === null) {
     structural("handoff-fs-context", "handoff lacks a `## Filesystem context` section (verbatim absolute paths — repo root, safe dir, worktrees)", handoffPath);
   } else if (!fc.replace(/<!--[\s\S]*?-->/g, "").trim()) {
     structural("handoff-fs-context", "handoff `## Filesystem context` section is empty (template comments only)", handoffPath);
+  } else {
+    // Existence is not enough: a tilde anchor makes the resume repo-anchor guard go inert instead
+    // of catching a real mismatch, and it used to sail through this gate.
+    const anchor = fc.match(/^[\s>*-]*(?:\*\*)?Repo \(ABS\)(?:\*\*)?\s*:\s*(?:\*\*)?\s*`?([^`\s]+)/mi);
+    if (!anchor) {
+      structural("handoff-fs-context", "handoff `## Filesystem context` has no `- **Repo (ABS):**` bullet — the resume repo-anchor guard reads that exact bullet and goes inert without it", handoffPath);
+    } else if (!anchor[1].startsWith("/")) {
+      structural("handoff-fs-context", `handoff \`Repo (ABS)\` is not absolute: ${anchor[1]} — a tilde or relative anchor cannot be resolved, so the resume repo-anchor guard degrades instead of catching a real mismatch`, handoffPath);
+    }
   }
 }
 
