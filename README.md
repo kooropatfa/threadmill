@@ -115,13 +115,14 @@ The **safe** is the run record — the durable place every agent writes what it'
 is shareable across agents and survives anything one session can't. It has **two tiers**, and the
 split is deliberate:
 
-- **Beat tier — fast, local, *not* persistent.** Lives off-git in `/tmp/claude/ledger/<repo>/`: one
+- **Beat tier — fast, local, *not* persistent.** Lives off-git in `/tmp/claude/safe/<repo>/`: one
   JSONL "beat" per agent per step (a ≤60s liveness heartbeat), fast-lane inbox messages, the live
   cross-model `confer/` transcripts. It is minute-grade and **dies with the machine** — and that's
   fine, because a dead machine means everything on it is dead anyway. This is the tier the dashboard
   watches to show you live status second-by-second.
 - **Git tier — durable, committable, travels with the repo.** Lives in `.safe/` on the default
-  branch (a legacy `.ledger/` is still read as a fallback): per-agent state files (status, the
+  branch (a legacy `.ledger/` is no longer read — it is a hard error carrying a one-command migrate
+  hint, `safe-write.mjs --migrate-legacy`): per-agent state files (status, the
   `resume` successor contract, an `epoch` incarnation fence), run metadata, threads, fenced locks,
   backlog, and the roadmap checklist. Written **only at material transitions + a ≥10-min safety
   fold** — never on a minute cadence (that would spam the branch). This is what makes a run
@@ -197,8 +198,7 @@ node ~/.claude/skills/threadmill/bin/safe-table.mjs [--dead] [--json]
 node ~/.claude/skills/threadmill/bin/threadmill-panel.mjs   # then open http://127.0.0.1:4317
 ```
 
-(The bins are renamed `safe-*.mjs`; the old `ledger-*.mjs` names still resolve as symlinks during
-the transition.)
+(The bins are named `safe-*.mjs`; the old `ledger-*.mjs` compatibility symlinks have been removed.)
 
 ## Status
 

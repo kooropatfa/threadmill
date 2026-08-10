@@ -92,7 +92,7 @@ const ALIASES = {
     canonicalDir: "threadmill-parallel-planning",
     canonicalName: "threadmill-parallel-planning",
     description:
-      "Alias of /threadmill-parallel-planning — turn a large goal into a Ledger-ready plan via parallel cooperating planners. Triggers on /t-pp, t-pp. Carries the FULL parallel-planning contract inline.",
+      "Alias of /threadmill-parallel-planning — turn a large goal into a safe-ready plan via parallel cooperating planners. Triggers on /t-pp, t-pp. Carries the FULL parallel-planning contract inline.",
   },
 
   // threadmill-report

@@ -11,19 +11,21 @@ description: Alias of /threadmill-resume — revive a Traktor run after restart/
 before any command. Resume semantics do not change across Claude Code, Codex or fallback runtimes.
 
 One command that brings a fallen run back. It reads the **safe** — `.safe/` on the default
-branch, falling back to a legacy `.ledger/` (or `.agents-hub/`) when a run predates the rename —
+branch; a run that predates the rename and still has only a legacy record dir is a hard error —
 plus the local beat tier and `docs/handoffs/` — never the memory of a dead session — and
 revives exactly what died. **Resume, never re-plan: a run with a handoff is never re-planned.**
 This file is the runbook only; all protocol mechanics (merged Phase 0 boot ritual, clocks, epoch
-CAS, locks, messaging) live in the `threadmill` skill - `references/ledger-protocol.md`. Tools are
+CAS, locks, messaging) live in the `threadmill` skill - `references/safe-protocol.md`. Tools are
 invoked from the detected Threadmill skill root, never assumed to exist in the project repo.
 
 ## Locate the safe
 
 1. `git fetch <remote> <base>` FIRST — read committed state only after the fetch.
-2. **The safe dir on the default branch** (`.safe/`, else legacy `.ledger/` → `.agents-hub/`) →
-   continue. Legacy-only keeps working via fallback — do NOT auto-migrate (the user keeps
-   `.ledger/` as a backup). To manually migrate: `node ~/.claude/skills/threadmill/bin/ledger-write.mjs --migrate-legacy`.
+2. **The safe dir on the default branch** (`.safe/`) → continue. A legacy `.ledger/` (or
+   `.agents-hub/`) and no `.safe/` is a **HARD ERROR** — the toolchain no longer reads it. Do NOT
+   auto-migrate: stop and print the one-command migrate hint verbatim, then let the user run it —
+   `node ~/.claude/skills/threadmill/bin/safe-write.mjs --migrate-legacy` (one command for either
+   legacy dir; `git mv`, so lock fences and thread history survive).
 3. None of `.safe/`/`.ledger/`/`.agents-hub/` → "no safe here — nothing to resume; to start a
    run, load the `traktor` skill." Stop.
 4. **Repo-anchor guard — the handoff's repo ABS vs this checkout.** Runs BEFORE any
@@ -89,7 +91,7 @@ invoked from the detected Threadmill skill root, never assumed to exist in the p
      which is exactly today's behaviour. Never guess a path, never abort on absence.
 5. **Branch-ownership guard (run before any classification or takeover).** A safe dir is
    coordination-only and belongs to ONE run branch; if it was committed on a shared branch it
-   leaks into every branch forked from there, so a safe dir (`.safe/` or legacy `.ledger/`) being
+   leaks into every branch forked from there, so a safe dir (`.safe/`) being
    *present* does NOT mean it is *this* context's run.
 
    **The predicate is not ours to invent.** Decision 1001 locked it and
@@ -98,7 +100,7 @@ invoked from the detected Threadmill skill root, never assumed to exist in the p
 
    ```
    node ~/.claude/skills/threadmill/bin/safe-ownership.mjs \
-     --safe-root <abs path to the .safe/ (or .ledger/) you located> \
+     --safe-root <abs path to the .safe/ you located> \
      --cwd "$(git rev-parse --show-toplevel)" --json
    ```
 
@@ -173,13 +175,13 @@ invoked from the detected Threadmill skill root, never assumed to exist in the p
      operator there rather than restating it, so it stays current in one place. Override only on
      explicit user confirmation that they really mean to drive `<run_id>` from here — and note that
      step 4's anchor guard has no such override.
-6. `.ledger/run.json` missing (run predates it) → reconstruct it once from the newest handoff +
+6. `.safe/run.json` missing (run predates it) → reconstruct it once from the newest handoff +
    the agent files; ask the user only `launch_mode`.
 
 ## Detect who you are (first match wins)
 
 - `./.agent-session.md` with `agent-id: <id>` ≠ traktor → **you are that Peasant.** Run the
-  **merged Phase 0** (`traktor` skill, `references/ledger-protocol.md`) — it already covers the
+  **merged Phase 0** (`traktor` skill, `references/safe-protocol.md`) — it already covers the
   duplicate guard, the in-lock epoch CAS claim, dirty-worktree salvage, lock re-validation, and
   inbox catch-up. Done here.
 - cwd inside `../<project>-worktrees/<id>-<slug>` but no session file → infer `<id>` from the
@@ -188,7 +190,7 @@ invoked from the detected Threadmill skill root, never assumed to exist in the p
 
 ## Classify every agent (read-only — write nothing yet)
 
-Run `node ~/.claude/skills/threadmill/bin/ledger-table.mjs --dead` after the fetch. Per agent:
+Run `node ~/.claude/skills/threadmill/bin/safe-table.mjs --dead` after the fetch. Per agent:
 
 - **Beat tail age** — `<local_beats_dir>/<id>.jsonl` (same machine, minute-grade).
 - **Branch commit age** — `git log -1 <branch>`.
@@ -208,13 +210,13 @@ worktrees and branches intact → full takeover, no per-agent debugging.
    do not re-review work already assessed or silently drop deferred items.
 2. Read `run.json` — launch mode, remote/base, wave state, worktrees root.
 3. **CAS takeover, as your FIRST git-safe write** (takeover IS the act of becoming Traktor):
-   `AGENT_ID=traktor node ~/.claude/skills/threadmill/bin/ledger-write.mjs --run --takeover
+   `AGENT_ID=traktor node ~/.claude/skills/threadmill/bin/safe-write.mjs --run --takeover
    --predecessor "<old session_label>"` — it dies if the committed `session_label` ≠ the
    predecessor, or if the committed `last_monitor_pass`/`takeover_at` is fresher than
    `T_traktor_dead` (deadness re-validated inside the write-lock); `--force` only with explicit
    user confirmation. Two concurrent resumers cannot both become Traktor.
 4. Arm the beat watcher over `local_beats_dir` (time-based wakeups only where the harness allows
-   them — fallback, not default), render the table (`ledger-table.mjs`) immediately, append your
+   them — fallback, not default), render the table (`safe-table.mjs`) immediately, append your
    own orchestrator beat, clear any `THREADMILL-STALE` attention flags (also recognise the legacy
    `TRAKTOR-STALE` token from a pre-rebrand peasant) and log the cause.
 5. Locks held by dead holders: **flag them in the table — never reclaim as a resume side-effect.**
@@ -238,10 +240,10 @@ one-liner with the fresh sha and escalate instead (`traktor` skill,
 A revived Peasant re-checks the same gate itself at boot step 8 — this pre-check just avoids
 launching a session that would immediately block.
 
-Per dead Peasant, generate the brief from the Ledger only:
+Per dead Peasant, generate the brief from the safe only:
 
 ```
-RESUME BRIEF — <id> (<slug>)        generated <utc> from the Ledger @ <short-sha>
+RESUME BRIEF — <id> (<slug>)        generated <utc> from the safe @ <short-sha>
 You are Peasant <id>, epoch <n+1> to CAS-claim (committed epoch: <n>). Resume; do not re-plan.
 - Worktree: ../<project>-worktrees/<id>-<slug>   Branch: <id>/<slug> @ <sha> "<subject>"
 - Scope: <scope>   owns: <globs>   depends_on: <ids+status>   done_when: <sentence>
@@ -257,7 +259,7 @@ You are Peasant <id>, epoch <n+1> to CAS-claim (committed epoch: <n>). Resume; d
 - Locks: <none | locks_held: "<name>" fence=<n> — run --check-lock <name> --fence <n> before ANY
   DDL/release; locks_held is your fence source whenever .agent-session.md is absent>
 - Assumptions: <resume.assumptions | none>
-First action: run the merged Phase 0 boot ritual (traktor skill, references/ledger-protocol.md)
+First action: run the merged Phase 0 boot ritual (traktor skill, references/safe-protocol.md)
 — it claims your epoch, salvages any dirty worktree, re-validates locks — then continue from
 next_step.
 ```
@@ -286,7 +288,7 @@ Edge cases:
 
 ## Idempotency
 
-- Nothing dead → render the table + "all <n> agents live — nothing to resume." Zero Ledger
+- Nothing dead → render the table + "all <n> agents live — nothing to resume." Zero safe
   writes, zero dispatches.
 - A live Traktor exists and you were invoked in the main repo → do NOT take over; report-only.
 - Two resumers in parallel → the takeover is one CAS commit; the loser sees it land and

@@ -14,9 +14,9 @@ carry on from where you left off. One agent, no context loss, a fraction of the 
 
 This is a **hard contract**, not a suggestion. Run the three steps in order. Skipping step 1 and
 clearing first is the one unrecoverable mistake — `/clear` is irreversible, so the handoff MUST
-land first. (The safe is the run record; on disk it is `.safe/` on the default branch, with a
-legacy `.ledger/` fallback — the rename is done, `.ledger/` is kept as a backup. The writer shim
-is `bin/ledger-write.mjs` — leave that bin name as-is.)
+land first. (The safe is the run record; on disk it is `.safe/` on the default branch — the rename
+is done, and a legacy record dir is no longer read: it is a hard error carrying a one-command
+migrate hint. The writer bin is `bin/safe-write.mjs`.)
 
 ## Why /clear, not /compact
 
@@ -35,7 +35,7 @@ part you need.
 ## Step 1 — save (while you STILL hold full context)
 
 Write everything `/threadmill-resume` will look for, so the next start needs **zero re-analysis**.
-All safe writes go through the install-path helper — `node ~/.claude/skills/threadmill/bin/ledger-write.mjs …`
+All safe writes go through the install-path helper — `node ~/.claude/skills/threadmill/bin/safe-write.mjs …`
 (never assumed to exist in the project repo). Three writes, exactly the files the resume runbook
 reads:
 
@@ -81,10 +81,10 @@ reads:
    **once at run end** (it does NOT ship per-scr) — see Step 1's "Run-end Brain ship" note below.
 
    ```sh
-   AGENT_ID=<your-id> node ~/.claude/skills/threadmill/bin/ledger-write.mjs \
+   AGENT_ID=<your-id> node ~/.claude/skills/threadmill/bin/safe-write.mjs \
      --stage "docs/handoffs/<date>-<slug>.md" \
      --edit-cmd "<shell that writes the handoff content>" \
-     --message "ledger(<your-id>): handoff — checkpoint before /clear"
+     --message "safe(<your-id>): handoff — checkpoint before /clear"
    ```
 
    **After confirming this write is committed and pushed, emit the full copy-paste resume block.**
@@ -133,8 +133,8 @@ reads:
    `milestone_eta`, `locks_held`) is current. This is the compact state every resume loads.
 
    ```sh
-   AGENT_ID=<your-id> node ~/.claude/skills/threadmill/bin/ledger-write.mjs --beacon \
-     --message "ledger(<your-id>): resume.next_step before /clear"
+   AGENT_ID=<your-id> node ~/.claude/skills/threadmill/bin/safe-write.mjs --beacon \
+     --message "safe(<your-id>): resume.next_step before /clear"
    ```
 
    - Set `resume.next_step` to the same concrete next action as the handoff's **Next step** — the
@@ -147,7 +147,7 @@ reads:
      in the handoff) *before* you clear, and stamp `resume.updated` here.
 
 3. **Your checklist section** — tick what is done and leave the next box unchecked in your own
-   section of `.safe/checklist.md` (fallback: `.ledger/checklist.md`), via the same
+   section of `.safe/checklist.md`, via the same
    `--stage`/`--edit-cmd` helper. The resume brief prints your checklist section verbatim, so an
    unchecked next box is a second, redundant pointer at the next step.
 
@@ -239,7 +239,7 @@ hard invariant below. **No path through this skill reaches `/clear` without audi
 ## Plan-mode guard (check BEFORE Step 1's writes)
 
 `/t-save` **always runs** — plan mode does not disable it; it changes only ONE thing: in plan mode
-you cannot write to the safe yet (`ledger-write.mjs --stage` is blocked), and a handoff stranded in
+you cannot write to the safe yet (`safe-write.mjs --stage` is blocked), and a handoff stranded in
 `~/.claude/plans/` is **not** durable — `/threadmill-resume` will never find it, so a plan-file
 "handoff" does not satisfy this contract.
 
@@ -272,7 +272,7 @@ write to the safe. (Do not run `/compact` — see "Why /clear, not /compact" abo
 The same agent now re-reads its **own** fresh handoff from the safe and continues. This is exactly
 what `/threadmill-resume` does when invoked inside a Peasant worktree — so the cleanest move is to
 **run `/threadmill-resume` right after `/clear`**: it detects the worktree (`.agent-session.md`
-`agent-id`), runs the merged Phase 0 boot ritual (`threadmill` skill, `references/ledger-protocol.md`)
+`agent-id`), runs the merged Phase 0 boot ritual (`threadmill` skill, `references/safe-protocol.md`)
 — fetch, load `agents/<id>.json` `resume.next_step` + your checklist section + `git log`, salvage
 any dirty worktree, re-validate locks, triage the inbox — and continues from `resume.next_step`.
 Read the newest `docs/handoffs/<date>-<slug>.md` first for the story, then `next_step` for the
@@ -306,7 +306,7 @@ is **not a hard dependency** — a `solo` run ships nothing and finishes exactly
 - **Ask once, default yes** (`This run's learnings — ship to <name> as a capture PR? [Y/n]`); on yes,
   open a `source: other` / `hint: automation_learnings` capture into the Brain's `_inbox/` (never a
   direct dimension write), body = the distillate verbatim. Threadmill **opens** the PR; a human lands it.
-- This fires inside the **run-end ritual** (`threadmill` skill `references/ledger-protocol.md`), not
+- This fires inside the **run-end ritual** (`threadmill` skill `references/safe-protocol.md`), not
   here on each scr. Full mechanism (gate / ask / capture shape / invariants):
   `references/distillate-to-brain.md`.
 
@@ -323,4 +323,4 @@ is **not a hard dependency** — a `solo` run ships nothing and finishes exactly
 - Never launches a successor agent — the **same** agent resumes. Reviving a *different*, fallen
   agent is `/threadmill-resume`'s job.
 - Duplicates no protocol mechanics — the handoff shape lives in `references/handoffs.md`, the boot
-  ritual and the safe write helper in `references/ledger-protocol.md`.
+  ritual and the safe write helper in `references/safe-protocol.md`.

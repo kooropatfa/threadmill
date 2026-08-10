@@ -16,7 +16,7 @@ approvals record (`<SAFE>/approvals/<id>-<slug>.json`), the beat-tier files, and
 schema_version: 1
 
 # ── workflow: policies captured in Phase 1; in a multi-agent run usually inherited
-#    from .ledger/field-defaults.yml instead of re-asked per peasant ──
+#    from .safe/field-defaults.yml instead of re-asked per peasant ──
 workflow:
   push:    auto-after-local-green        # auto-after-local-green | explicit-command | never
   promote: ask-each-time                 # merge-pr-to-base | merge-to-deploy-branch |
@@ -67,14 +67,14 @@ project:
 notifications:
   channels: [agent-session-file]         # slack | macos | push | agent-session-file | none
 
-# ── multi_agent: safe behavior. auto-on when .ledger/ exists on the default branch ──
+# ── multi_agent: safe behavior. auto-on when .safe/ exists on the default branch ──
 multi_agent:
-  enabled: auto                          # auto (true when .ledger/ exists) | true | false
-  deadlock_policy: auto-break            # auto-break | escalate   (see ledger-protocol.md → Deadlock)
+  enabled: auto                          # auto (true when .safe/ exists) | true | false
+  deadlock_policy: auto-break            # auto-break | escalate   (see safe-protocol.md → Deadlock)
   lock_ttl: 30m                          # REQUIRED expiry on every lock (expires = acquired + lock_ttl);
                                          #   backstop only — liveness does the real detection
   lock_takeover_grace: 5m                # reclaim gate: state == suspect AND now − suspect_since ≥ this
-  local_beats_dir: /tmp/claude/ledger/<repo-slug>/
+  local_beats_dir: /tmp/claude/safe/<repo-slug>/
                                          # beat tier (local, off-git, ephemeral): <id>.jsonl beats,
                                          #   traktor.jsonl, inbox-<id>.md — never committed
   status_cadence: 60s                    # BEAT cadence — local beat lines at step boundaries, ≤60s
@@ -110,7 +110,7 @@ multi_agent:
     live_summary: true                   # print a concise per-turn line in-session so the user watches the
                                          #   discussion live (+ transcript path on turn 1). false → quiet
     live_summary_detail: concise         # concise (one-line gist) | full (the foreign turn's full prose)
-    record_dir_standalone: docs/confer   # where the agent writes the outcome record when there is no .ledger/
+    record_dir_standalone: docs/confer   # where the agent writes the outcome record when there is no .safe/
     # adapters — custom/override foreign-CLI adapters the RUNBOOK reads to drive --with (like pr_gate:
     # a YAML map the orchestrating agent consumes, NOT the bin — confer.mjs stays model-agnostic).
     # The agent merges these OVER the built-in codex/agy/copilot adapters; a matching key overrides.
@@ -133,7 +133,7 @@ multi_agent:
     T_nudge_grace: 5m                    # after a nudge, wait this long for movement before escalating
     T_traktor_dead: 15m                  # traktor.jsonl tail (same-machine) / run.json last_monitor_pass
                                          #   (cross-machine) older than this → Threadmill presumed dead
-  beacon_cmd_timeout: 900s               # default wall-clock cap on one foreground command (bin/ledger-run.mjs)
+  beacon_cmd_timeout: 900s               # default wall-clock cap on one foreground command (bin/safe-run.mjs)
 
 # ── safe: the record's remote mirror (decision 1302; normative design:
 #    docs/rfcs/2026-07-11-safe-push-design.md). The safe's git tier is LOCAL-FIRST — commits on the
@@ -289,7 +289,7 @@ Field meanings (the ones that matter for coordination):
 - **`owns`** — glob patterns; other agents read this to figure out who to ask, and the Threadmill reads it for `owns`-collision checks in self-remediation. Be generous but honest.
 - **`depends_on`** — agent ids whose `done` is required before this one starts; used to compute waves.
 - **`blocked_on`** — `null` or `{ "type": "agent"|"lock"|"human", "ref": "<thread-id>|<lock-name>|<escalation-id>" }`. A ready-to-build-gate block uses `{ "type": "human", "ref": "approval:<id>" }` — resolved by the approvals record flipping `ready`, no `human-escalations/` entry needed.
-- **`blocked_since`** — UTC ISO of the moment `blocked_on` was set. Written in the **same** `ledger-write.mjs` commit as `blocked_on`, cleared to `null` together with it. This is the deterministic key for deadlock victim selection (`ledger-protocol.md` → Deadlock) — never an observation-time clock.
+- **`blocked_since`** — UTC ISO of the moment `blocked_on` was set. Written in the **same** `safe-write.mjs` commit as `blocked_on`, cleared to `null` together with it. This is the deterministic key for deadlock victim selection (`safe-protocol.md` → Deadlock) — never an observation-time clock.
 - **`last_heartbeat`** — stamped into the JSON on every git fold (material transitions + the
   `safety_fold` cadence), so on the default branch it is at most ~`safety_fold` stale. The
   minute-grade liveness clock is the agent's beat file in `local_beats_dir` (tail/mtime — see Beat
@@ -300,7 +300,7 @@ Field meanings (the ones that matter for coordination):
   step boundary (the beat tier carries the minute-grade copy), folded to the git tier on every
   **material** phase/step transition (entering/leaving a build, finishing a sub-task, a non-zero
   exit, opening/closing a thread) plus the `safety_fold` cadence — NOT every minute — and its
-  `last_exit_code` is stamped by `bin/ledger-run.mjs` as a shell side-effect so it stays honest
+  `last_exit_code` is stamped by `bin/safe-run.mjs` as a shell side-effect so it stays honest
   even if the model misreads a command's output.
 - **`resume`** — the **successor contract**: only what is NOT derivable elsewhere
   (branch/worktree/owns/scope sit above; the last commit is in git; the live step is in the beat
@@ -329,7 +329,7 @@ unless `phase == subagents` (rollup shape in `peasant-comms.md` → A4).
 ## `run.json` — run metadata (one writer = the Threadmill)
 
 One safe = one run. Protocol rules — lifecycle, `--run` mode, CAS takeover, reconstruction — in
-`ledger-protocol.md` → Run metadata. The shape:
+`safe-protocol.md` → Run metadata. The shape:
 
 ```json
 {
@@ -376,7 +376,7 @@ One safe = one run. Protocol rules — lifecycle, `--run` mode, CAS takeover, re
   this file, same-machine by `traktor.jsonl`.
 - **`traktor.takeover_at` / `traktor.predecessor`** — audit of the last CAS takeover.
 
-Written only via `ledger-write.mjs --run` (folds the local mirror `.traktor-run.local.json`, env
+Written only via `safe-write.mjs --run` (folds the local mirror `.traktor-run.local.json`, env
 `RUN_FILE`; requires `AGENT_ID=traktor`). Created at wave 0 in the same ritual step as the handoff;
 deleted by the end-of-run ritual.
 
@@ -389,8 +389,11 @@ is active for a member when `workflow.ready_gate` is non-empty OR the member's a
 a stamped `approval` block** (a `--ready-gate <tier>` bootstrap stamps it even while the knob
 stays `[]` — the stamp, not the knob alone, is what runtime checks key on; a CLI-requested gate
 must never silently not fire). Path: `<SAFE>/approvals/<id>-<slug>.json`, where `<SAFE>` is
-resolved via the read-both safe-dir resolver (`.safe` → `.ledger` → `.agents-hub`) — contract text
-never hardcodes `.safe/`. An approval entry is written only on an explicit human approval — the
+resolved by the safe-dir resolver — `.safe/`; a repo carrying ONLY a legacy `.ledger/` or
+`.agents-hub/` is a HARD ERROR printing the one-command migrate hint
+(`node ~/.claude/skills/threadmill/bin/safe-write.mjs --migrate-legacy`), never a silent
+fallback — contract text uses `<SAFE>` and never hardcodes a record dir. An approval entry is
+written only on an explicit human approval — the
 human runs the printed one-liner, or the Threadmill relays an approval the human explicitly gave
 (decision 0501); **the AI never approves anything itself.**
 
@@ -439,12 +442,12 @@ human runs the printed one-liner, or the Threadmill relays an approval the human
 
 ## Beat tier — local telemetry files (off-git)
 
-Live in `multi_agent.local_beats_dir` (default `/tmp/claude/ledger/<repo-slug>/`). Ephemeral by
+Live in `multi_agent.local_beats_dir` (default `/tmp/claude/safe/<repo-slug>/`). Ephemeral by
 design — never committed, dies with the machine; durability lives in the git tier
-(`ledger-protocol.md` → Two tiers). Three files:
+(`safe-protocol.md` → Two tiers). Three files:
 
 - **`<id>.jsonl`** — append-only, one JSON line per beat, written by the agent's OWN loop at step
-  boundaries targeting ≤60s (via `bin/ledger-run.mjs` / `bin/ledger-beat.mjs`; detached
+  boundaries targeting ≤60s (via `bin/safe-run.mjs` / `bin/safe-beat.mjs`; detached
   `while sleep` touchers are forbidden — they mask hangs). The beat line:
 
   ```json
@@ -472,9 +475,9 @@ Same-machine liveness = beat tail/mtime; cross-machine liveness = branch commits
 
 ## Lock file — `locks/<resource>.lock.json` (e.g. `migration`)
 
-Held by one agent at a time, acquired/released through `bin/ledger-write.mjs`. Existing fields
+Held by one agent at a time, acquired/released through `bin/safe-write.mjs`. Existing fields
 (`holder/reason/acquired/expires`) plus the section-4 additions for liveness-based recovery and
-corruption-safe takeover (`ledger-protocol.md` → Lock recovery):
+corruption-safe takeover (`safe-protocol.md` → Lock recovery):
 
 ```json
 {
@@ -510,7 +513,7 @@ corruption-safe takeover (`ledger-protocol.md` → Lock recovery):
   `--reclaim-lock` (Threadmill-only) refuses unless `state == suspect` AND `now − suspect_since ≥
   multi_agent.lock_takeover_grace`.
 - **`expires`** — **REQUIRED, never null**: `acquired + multi_agent.lock_ttl` (30m default;
-  `--ttl` / `LEDGER_LOCK_TTL_MIN` to tune). The backstop only — liveness does the real detection.
+  `--ttl` / `SAFE_LOCK_TTL_MIN` to tune). The backstop only — liveness does the real detection.
   TTL expired AND no live Threadmill → run `/traktor-resume`; a claimant never seizes the lock itself.
 - **`holder_branch` / `holder_last_commit`** — let an observer cross-check liveness via `git log -1 holder_branch` (the most-trusted liveness signal).
 - **`holder_last_heartbeat`** — copy of the holder's liveness clock, refreshed on every git fold while held (`--beacon` updates held locks in the same commit), so a claimant doesn't have to open the holder's whole agent file.

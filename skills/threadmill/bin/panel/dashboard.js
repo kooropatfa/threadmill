@@ -21,7 +21,7 @@
 //     clicking it POSTs /api/compact {id, repo} and flashes a "signal sent ✓" ack.
 //   • context_fill ≥ 0.95 → a blinking .banner-attention for that agent carrying the continuation
 //     command (traktor continue / traktor resume) prominently + a "compact now" button that ALSO
-//     POSTs /api/compact. The banner explains the handoff: the agent dumps to the Ledger + writes a
+//     POSTs /api/compact. The banner explains the handoff: the agent dumps to the safe + writes a
 //     handoff + compacts, then the user runs that command to continue on the next agent.
 //
 // ACK SURVIVAL: a compact ack ("signal sent ✓") must NOT be wiped by the next beat's re-render.
@@ -239,7 +239,7 @@
   // m-v5-2 run-lifecycle SECTIONS. /api/runs gives each run a FINAL state; we group runs under three
   // collapsible sections by it. Active starts EXPANDED (the live cockpit), Completed + Dead start
   // COLLAPSED. Cleanup (clear-all + per-run 🗑) is a two-click confirm — never a native confirm(),
-  // which a host can block — and clears ONLY the ephemeral /tmp beats (the .ledger/git is untouched).
+  // which a host can block — and clears ONLY the ephemeral /tmp beats (the .safe/git is untouched).
   var sectionOpen = { active: true, completed: false, dead: false }; // in-memory, session-scoped
   var legendOpen = false;       // in-memory: is the status Legend expanded? (default collapsed)
 
@@ -257,7 +257,7 @@
   // live run on the same branch) start CHECKED; "attention" runs (abandoned mid-work, continued
   // nowhere) start UNCHECKED so the operator must consciously tick them. deadSeeded guards the
   // one-time seed so it never fights a later manual toggle, and survives the SSE rebuild like the
-  // collapse state. Clearing only ever removes /tmp beats — the .ledger/git/worktree is untouched, so
+  // collapse state. Clearing only ever removes /tmp beats — the .safe/git/worktree is untouched, so
   // even a ticked "attention" run stays resurrectable via /threadmill-resume.
   var deadSelected = Object.create(null); // runKey -> true when this dead run is ticked for clearing
   var deadSeeded = Object.create(null);   // runKey -> true once the dead_class default was applied
@@ -307,7 +307,7 @@
     runBranchTitle: "git branch",
     runWorktreeKey: "wt",
     runWorktreeTitle: function (wt) { return "worktree: " + wt; },
-    runBeatsOnlyTip: "legacy beats-only run — no .ledger/ on disk (no branch/worktree)",
+    runBeatsOnlyTip: "legacy beats-only run — no .safe/ on disk (no branch/worktree)",
     // per-run collapse toggle
     runCollapseTitle: "collapse this run (hide its peasants)",
     runExpandTitle: "expand this run (show its peasants)",
@@ -369,7 +369,7 @@
     emptyIdle: "No active Threadmill runs detected on this machine. " +
       "When a run starts beating, its peasants will appear here live.",
     emptyTitleIdle: "Cockpit on standby",
-    emptyScanning: "scanning /tmp/claude/ledger/*",
+    emptyScanning: "scanning /tmp/claude/safe/*",
 
     // run-lifecycle SECTIONS (m-v5-2) — Active / Completed / Dead, each from /api/runs' per-run state.
     secActiveTitle: "Active",
@@ -404,24 +404,24 @@
     runDetailError: "Couldn't load this run's peasants — try expanding again.",
 
     // cleanup — clear-all (per section) + per-run 🗑. Clears the EPHEMERAL /tmp beats only; never the
-    // durable .ledger/git. Two-click confirm (no native confirm(), which a host can block).
+    // durable .safe/git. Two-click confirm (no native confirm(), which a host can block).
     archiveClearing: "clearing…",
     archiveFreed: function (size) { return "freed " + size; },
     archiveNothing: "nothing to clear",
     archiveDone: "done",
     clearAllCompleted: "Clear all completed",
     clearAllArmed: function (n) { return "click again to clear " + n + " ✓"; },
-    clearAllCompletedTitle: function (n) { return "clear the ephemeral /tmp beats of all " + n + " completed run" + (n === 1 ? "" : "s") + " (finished — safe to clear; .ledger/git untouched)"; },
+    clearAllCompletedTitle: function (n) { return "clear the ephemeral /tmp beats of all " + n + " completed run" + (n === 1 ? "" : "s") + " (finished — safe to clear; .safe/git untouched)"; },
     archiveDelRest: "🗑 clear",
     archiveDelArmed: "click again ✓",
-    archiveDelTitle: "clear this run's ephemeral /tmp beats (the .ledger/git is left untouched)",
+    archiveDelTitle: "clear this run's ephemeral /tmp beats (the .safe/git is left untouched)",
 
     // m-ui-2: dead-run safety. "Clear all dead" never fires in one click and never clears more than the
     // operator ticked — it clears only the SELECTED runs (safe ones pre-ticked, attention ones not).
     clearSelectedDead: "Clear selected",
     clearSelectedDeadNone: "Select runs to clear",
     clearSelectedArmed: function (n) { return "click again to clear " + n + " ✓"; },
-    clearSelectedDeadTitle: function (n) { return n ? ("clear the ephemeral /tmp beats of the " + n + " ticked run" + (n === 1 ? "" : "s") + " — the .ledger / git / worktree is untouched, so each stays resurrectable with /threadmill-resume") : "tick the runs you want to clear first — safe runs are pre-ticked, the ones needing attention are not"; },
+    clearSelectedDeadTitle: function (n) { return n ? ("clear the ephemeral /tmp beats of the " + n + " ticked run" + (n === 1 ? "" : "s") + " — the .safe / git / worktree is untouched, so each stays resurrectable with /threadmill-resume") : "tick the runs you want to clear first — safe runs are pre-ticked, the ones needing attention are not"; },
     deadSelectAll: "select all",
     deadSelectSafe: "only safe",
     deadSelectNone: "none",
@@ -577,7 +577,7 @@
   function clear(node) { while (node && node.firstChild) node.removeChild(node.firstChild); }
 
   // ----------------------------------------------------------------------------------------------
-  // Formatters — mirror ledger-table.mjs EXACTLY so the dashboard reads like the CLI table.
+  // Formatters — mirror safe-table.mjs EXACTLY so the dashboard reads like the CLI table.
   //   *_age_ms fields are numeric durations (ms).  eta_ms / eta_step / step_since are ISO strings.
   // Everything is null-tolerant: a missing field renders as "—", never an exception.
   // ----------------------------------------------------------------------------------------------
@@ -607,7 +607,7 @@
     return Math.round(frac * 100) + "%";
   }
 
-  // Map ledger-table's dot band (GREEN|YELLOW|RED) to m2's status-dot classes.
+  // Map safe-table's dot band (GREEN|YELLOW|RED) to m2's status-dot classes.
   //   GREEN → work (ok/green) · YELLOW → wait (warn/yellow) · RED → need (bad/red, pulsing).
   function dotClass(dot) {
     if (dot === "GREEN") return "work";
@@ -698,7 +698,7 @@
   }
 
   // Resolve a beat's (repo basename, agent id) to the stable run KEY(s) the render keys series by, by
-  // cross-referencing the last ledger snapshot. The SSE beat carries only the repo basename, but the
+  // cross-referencing the last safe snapshot. The SSE beat carries only the repo basename, but the
   // series cache is keyed by g.key — so we flag the dirty bit under the matching run's KEY, not the
   // basename. A repo basename can map to several runs (two worktrees of one repo); flag every run that
   // both matches the basename AND actually lists this agent id, so the right card's curve refreshes.
@@ -706,7 +706,7 @@
   // so the dirty bit isn't lost — the next render reconciles once the snapshot includes the run.
   function runKeysForBeat(repo, id) {
     var keys = [];
-    var groups = Array.isArray(lastLedger) ? lastLedger : [];
+    var groups = Array.isArray(lastSnapshot) ? lastSnapshot : [];
     for (var i = 0; i < groups.length; i++) {
       var g = groups[i];
       if (!g || g.repo !== repo) continue;
@@ -1049,7 +1049,7 @@
   }
 
   // ----------------------------------------------------------------------------------------------
-  // RENDER — pure: takes the ledger snapshot + confer list, rebuilds the root. Cheap enough to
+  // RENDER — pure: takes the safe snapshot + confer list, rebuilds the root. Cheap enough to
   // re-run on every (debounced) beat; ack state is re-applied afterwards so it never flashes away.
   // ----------------------------------------------------------------------------------------------
   // `runKey` is the run's stable key (m1's sha256-of-worktree-path) used for ack/series keying + the
@@ -1848,11 +1848,11 @@
   // surfaces freed bytes in an ack on the triggering button. Never throws.
   //
   // IDENTIFIER DECISION: the archive route is BASENAME-based, NOT key-based — it deletes the ephemeral
-  // beats dir at /tmp/claude/ledger/<slug>/, where <slug> is the repo basename (the beats dir's own
-  // name). Sending the run KEY would compute /tmp/claude/ledger/<hash>/, which doesn't exist → "beats
+  // beats dir at /tmp/claude/safe/<slug>/, where <slug> is the repo basename (the beats dir's own
+  // name). Sending the run KEY would compute /tmp/claude/safe/<hash>/, which doesn't exist → "beats
   // dir not found". So unlike compact (key-first pickRun), archive MUST send the repo BASENAME. We pass
   // `repos` = the basenames (g.repo) the caller hands us, never g.key. This clears ONLY the ephemeral
-  // /tmp beats — the route guards the durable .ledger/git, which is never touched.
+  // /tmp beats — the route guards the durable .safe/git, which is never touched.
   // ----------------------------------------------------------------------------------------------
   function archiveRepos(repos, btn, onDone) {
     var list = (repos || []).filter(Boolean);
@@ -1916,7 +1916,7 @@
   // A run-lifecycle STATE SECTION — one collapsible group ("Active" / "Completed" / "Dead") holding
   // the runs whose /api/runs state matches. The section header shows the COUNT; Completed + Dead also
   // carry a "Clear all …" two-click-confirm button that batch-clears every run's ephemeral /tmp beats
-  // in that section (the durable .ledger/git is never touched). The runs themselves render as the
+  // in that section (the durable .safe/git is never touched). The runs themselves render as the
   // normal lazy run cards (buildRunSection): collapsed in Completed/Dead, expanded in Active.
   //
   // `cfg.key` is "active"|"completed"|"dead"; `cfg.open` whether the section starts expanded;
@@ -2324,7 +2324,7 @@
   // each beat — closing itself and losing scroll. So the drawer (backdrop + panel) is built ONCE,
   // appended to document.body, and held in module state (drawerState). render() never touches it.
   // When the open agent's data changes we re-target by its (runKey,id): we re-derive its row fields
-  // from the latest ledger snapshot and repaint the relevant sections in place, preserving scroll.
+  // from the latest safe snapshot and repaint the relevant sections in place, preserving scroll.
   //
   // DATA: lazily GET /api/agent/detail?run=<key>&id=<id> on open, cached per (runKey,id). The beats
   // sparkline reuses the existing drawSparkline + the per-agent series cache (ensureSeries). If the
@@ -2347,10 +2347,10 @@
 
   function detailKey(runKey, id) { return ackKey(runKey, id); }
 
-  // Find the latest row object for (runKey,id) from the last ledger snapshot — so a re-target after a
+  // Find the latest row object for (runKey,id) from the last safe snapshot — so a re-target after a
   // beat folds in fresh status/task/step/blocked/attention without needing another detail fetch.
   function rowFor(runKey, id) {
-    var groups = Array.isArray(lastLedger) ? lastLedger : [];
+    var groups = Array.isArray(lastSnapshot) ? lastSnapshot : [];
     for (var i = 0; i < groups.length; i++) {
       var g = groups[i];
       if (!g) continue;
@@ -3067,28 +3067,28 @@
   // m-v5-2 LAZY MODEL. `lastRuns` is the FAST /api/runs light list (one header/run, NO agent rows) —
   // the primary snapshot the cockpit renders headers + section counts from, INSTANTLY, on every beat.
   // `runDetailCache` holds ONE run's full rows (/api/safe/run?key=) fetched LAZILY when that run is
-  // expanded, cached per run KEY (collapsing keeps the cache). `lastLedger` is now a DERIVED view —
+  // expanded, cached per run KEY (collapsing keeps the cache). `lastSnapshot` is now a DERIVED view —
   // synthesized from the detail cache — so the drawer / sparkline / beat-resolution code that reads
-  // `lastLedger` keeps working unchanged (it only ever needs the EXPANDED runs' rows).
+  // `lastSnapshot` keeps working unchanged (it only ever needs the EXPANDED runs' rows).
   var lastRuns = null;   // last good /api/runs light list (kept on transient fetch failure)
   var runDetailCache = Object.create(null); // runKey -> { detail, at, loading, ok }
-  var lastLedger = null; // DERIVED: [{key, repo, rows[], …}] for runs whose detail is cached (rebuilt each render)
+  var lastSnapshot = null; // DERIVED: [{key, repo, rows[], …}] for runs whose detail is cached (rebuilt each render)
   var lastConfers = [];
   var refreshTimer = null;
   var inFlight = false;
   var refreshPending = false; // a beat arrived during an in-flight fetch → run one catch-up on settle
 
-  // Rebuild the DERIVED `lastLedger` from the per-run detail cache: each EXPANDED-and-loaded run's
-  // full detail (with rows[]) becomes one ledger group. The drawer / sparkline / beat-resolution code
+  // Rebuild the DERIVED `lastSnapshot` from the per-run detail cache: each EXPANDED-and-loaded run's
+  // full detail (with rows[]) becomes one snapshot group. The drawer / sparkline / beat-resolution code
   // reads this — and it only ever needs the rows of runs the operator has actually opened. Runs whose
-  // detail isn't cached simply aren't in the derived ledger (their agents aren't on screen anyway).
-  function rebuildDerivedLedger() {
+  // detail isn't cached simply aren't in the derived snapshot (their agents aren't on screen anyway).
+  function rebuildDerivedSnapshot() {
     var groups = [];
     Object.keys(runDetailCache).forEach(function (k) {
       var ent = runDetailCache[k];
       if (ent && ent.detail && Array.isArray(ent.detail.rows)) groups.push(ent.detail);
     });
-    lastLedger = groups;
+    lastSnapshot = groups;
   }
 
   // ----------------------------------------------------------------------------------------------
@@ -3330,7 +3330,7 @@
   }
 
   function renderInner() {
-    rebuildDerivedLedger();   // keep the derived ledger (drawer/sparkline source) in sync with the cache
+    rebuildDerivedSnapshot();   // keep the derived snapshot (drawer/sparkline source) in sync with the cache
     // Seed each run's per-run collapse DEFAULT (active→expanded, completed/dead→collapsed) ONCE, BEFORE
     // the signature is computed, so the first signature already reflects the seeded collapse state and
     // the structural builder agrees with it (no spurious extra rebuild on the second beat). Idempotent:
@@ -3397,7 +3397,7 @@
 
   // LAZY per-run detail fetch (/api/safe/run?key=) — ONE safe-table spawn, only when a run is
   // expanded. Cached per run KEY; `force` re-fetches an already-loaded run (used by the live refresh
-  // for currently-open runs). On land it rebuilds the derived ledger + re-renders so the table appears.
+  // for currently-open runs). On land it rebuilds the derived snapshot + re-renders so the table appears.
   function fetchRunDetail(runKey, force) {
     if (runKey == null) return;
     var ent = runDetailCache[runKey];

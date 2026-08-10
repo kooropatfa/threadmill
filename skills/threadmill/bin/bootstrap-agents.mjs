@@ -251,7 +251,7 @@ for (const doc of docs) {
     ...(approval ? { approval } : {}),
     // epoch = the incarnation fence (I2): bumped by every `safe-write.mjs --claim`; folds with a
     // stale epoch are refused. resume = the successor's compact state, folded from the local
-    // resume mirror at material transitions (see references/ledger-protocol.md).
+    // resume mirror at material transitions (see references/safe-protocol.md).
     epoch: 0, resume: null,
     status: "idle", current_task: null, blocked_on: null, blocked_since: null,
     open_threads: [], last_heartbeat: null, last_commit_on_branch: null, notes_for_other_agents: null,

@@ -58,8 +58,8 @@ because removing files the user installed is a filesystem action they own).
   fenced by `<!-- THREADMILL-META v1 … -->` / `<!-- /THREADMILL-META -->` (or the legacy
   `<!-- TRAKTOR-META v1 … -->` / `<!-- /TRAKTOR-META -->` from a pre-rebrand install); tell the user they can delete
   those lines by hand, or re-symlink the `threadmill` skill first and re-run this.
-- **Mid-run Ledger present** (`.ledger/` with live agents) → uninstalling the *instruction* doesn't
-  touch a running Ledger; warn that removing the skill symlinks would strip the `bin/` tools the run
+- **Mid-run safe present** (`.safe/` with live agents) → uninstalling the *instruction* doesn't
+  touch a running safe; warn that removing the skill symlinks would strip the `bin/` tools the run
   depends on, and suggest finishing or `/traktor-resume`-ing the run first.
 - **Never delete** anything beyond the fenced block + sentinel; never `git add -A`; never remove the
   source repo. Symlink removal is printed, not executed.
@@ -67,5 +67,5 @@ because removing files the user installed is a filesystem action they own).
 ## Cite, don't re-derive
 
 The marker shape, the install behavior, and the home-write exception are defined in the `threadmill`
-skill's "Self-install" section and `references/ledger-protocol.md` (Phase 0, step 1a). This skill
+skill's "Self-install" section and `references/safe-protocol.md` (Phase 0, step 1a). This skill
 only reverses them via `bin/claude-md.mjs --uninstall`; it duplicates no mechanics.

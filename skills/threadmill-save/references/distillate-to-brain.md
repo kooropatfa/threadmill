@@ -12,7 +12,7 @@ accumulated state. (Decision 0202 — run-finish-only.)
 ## When it fires
 
 At the **run-end ritual** only — the same moment the Threadmill asks the combined "run is green,
-clean the safe + remove the handoff?" question (`threadmill` skill `references/ledger-protocol.md` →
+clean the safe + remove the handoff?" question (`threadmill` skill `references/safe-protocol.md` →
 End-of-run ritual). The distillate ship is one extra, gated step in that ritual. A run abandoned
 mid-way ships nothing (acceptable — abandoned runs rarely carry durable learnings, and the handoff
 still holds them).

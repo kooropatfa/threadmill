@@ -37,12 +37,12 @@ function readJSON(f) { try { return JSON.parse(fs.readFileSync(f, "utf8")); } ca
 const a = process.argv.slice(2);
 const opt = { dead: a.includes("--dead"), json: a.includes("--json") };
 
-// ---- locate repo, Ledger, beats ----
+// ---- locate repo, safe, beats ----
 const topRes = git(["rev-parse", "--show-toplevel"], process.cwd());
 const top = topRes.code === 0 ? topRes.out : process.cwd();
 const repoName = path.basename(top);
 
-function resolveLedger() {
+function resolveSafe() {
   // Root candidates, read-both: the repo top (committed-on-default record), then the coordination
   // worktree under <repo>-worktrees/ — `_safe` first (the new local-`safe`-branch model, where the
   // raw record lives off the default branch), then the legacy `_ledger` / `_hub` worktrees. Without
@@ -59,7 +59,7 @@ function resolveLedger() {
   }
   return null;
 }
-const led = resolveLedger();
+const led = resolveSafe();
 
 function beatsDir() {
   // Env override, highest precedence: SAFE_BEATS_DIR preferred, LEDGER_BEATS_DIR kept as fallback.

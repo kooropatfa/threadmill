@@ -12,19 +12,19 @@ commit, never touch `run.json`, locks, threads, or agent files. Fetch, render, p
 ## The pass
 
 1. **Fetch first.** `git fetch <remote> <base>` (remote/base from `field.yml`, env
-   `LEDGER_REMOTE`/`LEDGER_BASE`, fallback `origin` + default branch). Never report from a stale
+   `SAFE_REMOTE`/`SAFE_BASE`, fallback `origin` + default branch). Never report from a stale
    local view. Fetch fails (auth/offline) → read `<remote>/<base>` anyway and state the staleness
    explicitly ("may be N min behind").
 2. **Render the table.**
    ```sh
-   node ~/.claude/skills/threadmill/bin/ledger-table.mjs
+   node ~/.claude/skills/threadmill/bin/safe-table.mjs
    ```
    Bin tools live at the **skill install path** — never assume they exist in the project repo.
    Any row's dot RED → run again with `--dead` and include the death-candidate list. `--json`
    exists for machine consumption. No model work to render — print what the tool emits.
 3. **Print, in order:**
    - **Run header** — `run <run_id> · wave <n>/<total> · mode <auto|manual> · pass <utc> ·
-     safe @ <sha>` (from the safe's `run.json` (`.safe/run.json`, fallback `.ledger/run.json`); absent → say "no run.json — partial view" and
+     safe @ <sha>` (from the safe's `run.json` (`.safe/run.json`); absent → say "no run.json — partial view" and
      continue from agent files).
    - **The status table** verbatim (columns: dot, id, task, pr/ms, status, help, eta ms/step,
      beat, commit, wt, diff, exit, attn, blocked_on + per-row step lines + sub-peasant rollups).
@@ -57,5 +57,5 @@ commit, never touch `run.json`, locks, threads, or agent files. Fetch, render, p
 
 Dot colors, the three clocks (beat tail vs branch commits vs safety folds), and the R0–R10
 decision tree are defined ONCE in `~/.claude/skills/threadmill/references/peasant-comms.md`
-(clocks, table contract, decision tree) and `references/ledger-protocol.md` (Ledger layout,
+(clocks, table contract, decision tree) and `references/safe-protocol.md` (safe layout,
 threads, escalations, locks). This skill cites them and duplicates nothing.

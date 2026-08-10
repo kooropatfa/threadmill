@@ -12,7 +12,7 @@ the termination math, N-party turn discipline, and the durable outcome.
 run 20+ turns on a hard problem — lives **entirely in the off-git beat tier**
 (`local_beats_dir/confer/`). Routing it through the durable git tier would mean one commit on the
 default branch *per turn* — exactly the per-minute default-branch spam the safe forbids
-(`ledger-protocol.md` → Two tiers). Confer therefore commits to git **exactly once**, at the end:
+(`safe-protocol.md` → Two tiers). Confer therefore commits to git **exactly once**, at the end:
 the distilled outcome, as a single material transition. Minute-grade chatter = beat tier; durable,
 transferable state = git tier. `bin/confer.mjs` enforces this — it **never touches git**.
 
@@ -30,16 +30,16 @@ every other beat-tier file; `field-yml-schema.md` → Beat tier). Three files pe
   lane** the watcher greps to know whose turn it is. Source of truth for turn/convergence/resolution
   state; the `.md` is the source of truth for the argument prose.
 - **`<confer-id>.lock`** — an atomic-mkdir turn-token guard. A **local file lock, never a git lock**
-  — no commits, no network. Mirrors `ledger-write.mjs`'s `withLock` (`bin/ledger-write.mjs:314-344`).
+  — no commits, no network. Mirrors `safe-write.mjs`'s `withLock` (`bin/safe-write.mjs:314-344`).
 
 `<confer-id>` = `<YYYY-MM-DD-HHMM>-<subject-slug>` (UTC, stable — mirrors the thread-id convention,
-`ledger-protocol.md` → Thread file format).
+`safe-protocol.md` → Thread file format).
 
-**Git tier (one commit, at the end).** `.ledger/confer/<confer-id>.md` — the distilled outcome
+**Git tier (one commit, at the end).** `.safe/confer/<confer-id>.md` — the distilled outcome
 record, a new durable subdir, sibling of `threads/`/`backlog/`/`human-escalations/`. Deliberately
 **not** `threads/`: thread files are scanned by `--inbox` and carry per-turn-commit semantics; a
-separate `confer/` dir keeps the inbox scanner clean. Written by `ledger-write.mjs --stage` rendering
-`confer.mjs --render-record` (below). In standalone mode (no `.ledger/`) the record degrades to a
+separate `confer/` dir keeps the inbox scanner clean. Written by `safe-write.mjs --stage` rendering
+`confer.mjs --render-record` (below). In standalone mode (no `.safe/`) the record degrades to a
 `docs/` path — see Durable outcome.
 
 ---
@@ -85,7 +85,7 @@ unresolved: [retry-semantics, ordering-guarantees]
   the END-TURN delimiter.
 - **END-TURN delimiter** is an HTML comment — invisible when rendered, trivially greppable. Its
   presence is the **"I'm done, your turn"** marker. `next=`/`token=` name who acts next; `hash=` is
-  `sha256(body)[:8]`, the ack/dedup handle (the line-hash pattern, `ledger-protocol.md` → Messaging).
+  `sha256(body)[:8]`, the ack/dedup handle (the line-hash pattern, `safe-protocol.md` → Messaging).
 
 ## The signal lane (`<confer-id>.jsonl`)
 
@@ -118,7 +118,7 @@ line has `next == my-role` or `attention != null`.
 then exits **0** (your turn) and prints the new turns. Exits **4** on `--timeout`
 (`CONFER_WAIT_TIMEOUT`, default 1800s), **5** when the foreign side has been silent past
 `CONFER_FOREIGN_SILENT` (default 600s) — "the other model went away", surfaced, never an infinite
-hang (the `--check-traktor` tail-age idea, `bin/ledger-beat.mjs:92-116`).
+hang (the `--check-traktor` tail-age idea, `bin/safe-beat.mjs:92-116`).
 
 **"I'm done, your turn"** is signaled by the END-TURN delimiter in `.md` + the `.jsonl` line with
 `next=<other>` (one atomic append), and detected by the other side's watcher/poll within seconds.
@@ -131,12 +131,12 @@ Claude runs the loop **in-session** (no detached toucher — the clock-1 rule). 
 2. Build the foreign prompt = a fixed brief (role; subject paths; "**read-only**: you may read the
    whole repo for context but only comment — do not edit") + the **entire current `.md` transcript**
    (the foreign model has no session — the running thread IS its context).
-3. Invoke the foreign model through `ledger-run.mjs` (free timeout / stdin-safety / honest exit code
+3. Invoke the foreign model through `safe-run.mjs` (free timeout / stdin-safety / honest exit code
    / beats). For `codex` — **pass the prompt as the positional argument, NOT on stdin**:
 
    ```bash
    AGENT_ID=confer BEACON_CMD_TIMEOUT=300 \
-   node ~/.claude/skills/threadmill/bin/ledger-run.mjs confer "confer turn N → codex" -- \
+   node ~/.claude/skills/threadmill/bin/safe-run.mjs confer "confer turn N → codex" -- \
      codex exec "$(cat <prompt-file>)" \
        --sandbox read-only \
        --skip-git-repo-check \
@@ -146,8 +146,8 @@ Claude runs the loop **in-session** (no detached toucher — the clock-1 rule). 
        -o <local_beats_dir>/confer/<confer-id>.codex-reply.json
    ```
 
-   - **Prompt as the positional arg, not `codex exec -` on stdin.** `ledger-run.mjs` runs every
-     wrapped command with `stdin: "ignore"` (its anti-hang protection, `ledger-run.mjs:102`), so a
+   - **Prompt as the positional arg, not `codex exec -` on stdin.** `safe-run.mjs` runs every
+     wrapped command with `stdin: "ignore"` (its anti-hang protection, `safe-run.mjs:102`), so a
      shell `< prompt-file` redirect is *swallowed by the wrapper* — codex would see empty stdin and
      fail "No prompt provided via stdin". The positional arg sidesteps this and the closed stdin
      still gives codex an immediate EOF (no hang). Verified end-to-end against codex-cli 0.142.0.
@@ -165,7 +165,7 @@ Claude runs the loop **in-session** (no detached toucher — the clock-1 rule). 
      (see "Choosing the foreign model" below). Both are stored in the confer frontmatter (`models` /
      `reasoning`) at `--open`, so every turn replays the same choice. Omit the `-c` flag when
      `<reasoning>` is blank (use the model's own default).
-4. `ledger-run.mjs` stamps the real exit code into a beat. Non-zero → retry once, else escalate to
+4. `safe-run.mjs` stamps the real exit code into a beat. Non-zero → retry once, else escalate to
    the user. Exit 0 → Claude reads `<…>.codex-reply.json`, takes the signals straight from the JSON
    fields (no guessing), and appends codex's turn on its behalf:
    `confer.mjs --append --as codex --turn-body-file <prose> --convergence <…> --resolved <…> …`.
@@ -296,7 +296,7 @@ copilot: { manual_only: true, brief: "<paste-instructions>" }          # no veri
 ```
 
 Adapter fields: **`cmd`** (the base command), **`positional_prompt: true`** (pass the prompt as the
-positional arg — required, because `ledger-run.mjs` forces `stdin:ignore`, so `cmd - < prompt-file`
+positional arg — required, because `safe-run.mjs` forces `stdin:ignore`, so `cmd - < prompt-file`
 is swallowed), **`args`** (fixed flags), **`model_flag`** (how the per-run model is passed —
 codex `-m <slug>`, agy `--model "<name>"`), **`reasoning_flag`** (codex
 `-c model_reasoning_effort=<effort>`; agy bakes reasoning INTO the model name e.g. "Gemini 3.5 Flash
@@ -325,23 +325,23 @@ flags — "don't hard-depend on any one CLI except the verified Auto-Codex path"
 ## Durable outcome (one git commit)
 
 Exactly one git-tier write, the single material transition, via the existing helper's general
-`--stage` mode (no new `ledger-write` mode):
+`--stage` mode (no new `safe-write` mode):
 
 ```bash
-AGENT_ID=confer node ~/.claude/skills/threadmill/bin/ledger-write.mjs \
-  --stage ".ledger/confer/<confer-id>.md" \
-  --edit-cmd "mkdir -p .ledger/confer && LEDGER_BEATS_DIR=<beats-dir> node ~/.claude/skills/threadmill/bin/confer.mjs --render-record <confer-id> > .ledger/confer/<confer-id>.md" \
-  --message "ledger(confer): outcome — <subject-slug> (<turns> turns, <status>)"
+AGENT_ID=confer node ~/.claude/skills/threadmill/bin/safe-write.mjs \
+  --stage ".safe/confer/<confer-id>.md" \
+  --edit-cmd "mkdir -p .safe/confer && SAFE_BEATS_DIR=<beats-dir> node ~/.claude/skills/threadmill/bin/confer.mjs --render-record <confer-id> > .safe/confer/<confer-id>.md" \
+  --message "safe(confer): outcome — <subject-slug> (<turns> turns, <status>)"
 ```
 
-`--stage`'s `--edit-cmd` runs inside `_ledger` (`ledger-write.mjs:830`) — a worktree whose
-git-toplevel basename is `_ledger`, not the repo. Two things the edit-cmd MUST therefore carry: (1)
-`mkdir -p .ledger/confer &&` — after `_ledger` resets to the base branch, `.ledger/confer/` does not
+`--stage`'s `--edit-cmd` runs inside `_safe` (`safe-write.mjs:830`) — a worktree whose
+git-toplevel basename is `_safe`, not the repo. Two things the edit-cmd MUST therefore carry: (1)
+`mkdir -p .safe/confer &&` — after `_safe` resets to the base branch, `.safe/confer/` does not
 exist on the FIRST confer in a repo, so the `>` redirect would fail and the only durable write would
-never land; (2) `LEDGER_BEATS_DIR=<the resolved beats dir>` explicitly — otherwise
-`confer.mjs --render-record` resolves a different beats dir (basename `_ledger`), can't find the
+never land; (2) `SAFE_BEATS_DIR=<the resolved beats dir>` explicitly — otherwise
+`confer.mjs --render-record` resolves a different beats dir (basename `_safe`), can't find the
 off-git transcript, and the `--stage` commit fails ("edit-cmd failed"). With the env set, `--render-record` reads the
-off-git transcript from `local_beats_dir` and emits the condensed record into `.ledger/confer/`.
+off-git transcript from `local_beats_dir` and emits the condensed record into `.safe/confer/`.
 The record carries the subject, participants, models, mode, status, turn count, the
 decision/consensus, key tradeoffs, and unresolved/deferred items (each with the models'
 recommendations). The orchestrating agent fills the prose sections from the discussion before the
@@ -357,10 +357,10 @@ A record that just says "we agreed on X" with empty tradeoffs/unresolved section
 fill them.
 
 **Link back.** When the subject is a writable plan/RFC, append one line to it:
-`> Reviewed via confer <confer-id> — see .ledger/confer/<confer-id>.md (status: …).` In a Threadmill
+`> Reviewed via confer <confer-id> — see .safe/confer/<confer-id>.md (status: …).` In a Threadmill
 run the Threadmill also notes it in the handoff "Decisions made".
 
-**Standalone degradation (no `.ledger/`).** The common single-worktree case has no git tier to fold
+**Standalone degradation (no `.safe/`).** The common single-worktree case has no git tier to fold
 into. `confer.mjs --render-record` always emits the record to stdout (it does no path detection); the
 **orchestrating agent** (the runbook) decides where to put it, in order: (1) write to
 `<record_dir_standalone>/<confer-id>.md` (the `field.yml multi_agent.confer.record_dir_standalone`

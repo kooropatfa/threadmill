@@ -1,1 +1,0 @@
-safe-selftest.mjs

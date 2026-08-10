@@ -319,7 +319,7 @@ function buildSchema() {
 
     // ── traktor ──
     k("traktor.user_language", "enum", "en",
-      "Language the Traktor converses with you in. Work is always done in English (code, commits, Ledger, plans) — this only changes the language the Traktor talks to you in.",
+      "Language the Traktor converses with you in. Work is always done in English (code, commits, safe, plans) — this only changes the language the Traktor talks to you in.",
       "traktor", "agent",
       { enum: ["en", "pl"] }),
 
@@ -424,7 +424,7 @@ function buildSchema() {
 
     // ── multi_agent ──
     k("multi_agent.enabled", "enum", "auto",
-      "Multi-agent mode: auto (on when .ledger/ exists) | true | false.",
+      "Multi-agent mode: auto (on when .safe/ exists) | true | false.",
       "multi_agent", "agent",
       { enum: ["auto", "true", "false"] }),
     k("multi_agent.deadlock_policy", "enum", "auto-break",
@@ -438,7 +438,7 @@ function buildSchema() {
       "Reclaim gate: state==suspect AND now − suspect_since ≥ this.",
       "multi_agent", "agent"),
     k("multi_agent.beacon_cmd_timeout", "duration", "900s",
-      "Default wall-clock cap on one foreground command (bin/ledger-run.mjs).",
+      "Default wall-clock cap on one foreground command (bin/safe-run.mjs).",
       "multi_agent", "agent"),
 
     // ── multi_agent.timeouts ──
@@ -498,7 +498,7 @@ function buildSchema() {
       "confer", "agent",
       { enum: ["auto", "manual"] }),
     k("multi_agent.confer.record_dir_standalone", "string", "docs/confer",
-      "Where the agent writes the outcome record when there is no .ledger/.",
+      "Where the agent writes the outcome record when there is no .safe/.",
       "confer", "agent"),
     k("multi_agent.confer.adapters", "map", {},
       "Custom/override foreign-CLI adapters the runbook reads; value {cmd, positional_prompt?, manual_only?, args?[], brief?}.",
@@ -506,7 +506,7 @@ function buildSchema() {
 
     // ── panel ──
     k("panel.discovery_roots", "array", [],
-      "Extra filesystem roots the Control Panel scans for .ledger/ runs (empty = built-in defaults ~/projects + ~/.superset/worktrees).",
+      "Extra filesystem roots the Control Panel scans for .safe/ runs (empty = built-in defaults ~/projects + ~/.superset/worktrees).",
       "panel", "bin"),
 
     // ── quirks ──

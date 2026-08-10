@@ -87,7 +87,7 @@ if (!opt.mode) die("no mode — use --report, --get, or --series", 2);
 
 const agentId = opt.id || process.env.AGENT_ID || null;
 
-// ---- local beacon mirror (the public write channel; same convention as ledger-run/-beat) ----
+// ---- local beacon mirror (the public write channel; same convention as safe-run/-beat) ----
 const BEACON = process.env.BEACON_FILE || ".agent-beacon.local.json";
 const beaconAbs = path.isAbsolute(BEACON) ? BEACON : path.join(process.cwd(), BEACON);
 function readBeaconMirror() {
@@ -152,7 +152,7 @@ function readSeries(id, { since, limit } = {}) {
 }
 
 // ---- safe discovery (copied from safe-table.mjs — keep the idiom identical) ----
-function resolveLedger() {
+function resolveSafe() {
   const topRes = git(["rev-parse", "--show-toplevel"], process.cwd());
   const top = topRes.code === 0 ? topRes.out : process.cwd();
   const repoName = path.basename(top);
@@ -218,7 +218,7 @@ if (opt.mode === "get") {
   // local mirror first (freshest, pre-fold), then the committed agent file's beacon.metrics
   const mirror = readBeaconMirror();
   if (mirror && mirror.metrics != null) { console.log(JSON.stringify(mirror.metrics, null, 2)); process.exit(0); }
-  const led = resolveLedger();
+  const led = resolveSafe();
   const af = findAgentFile(led, agentId);
   if (af) {
     const ag = readJSON(af);
@@ -300,7 +300,7 @@ if (opt.mode === "series") {
 
   // Path 2 (fallback): no local mirror — write beacon.metrics directly into the agent's own file
   // (the agent is its sole writer), atomically. Requires an id that resolves to a committed agent file.
-  const led = resolveLedger();
+  const led = resolveSafe();
   const af = findAgentFile(led, agentId);
   if (af) {
     const ag = readJSON(af);

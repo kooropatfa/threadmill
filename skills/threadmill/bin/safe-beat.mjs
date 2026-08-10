@@ -17,12 +17,12 @@
 // LEDGER_TRAKTOR_DEAD_MIN, default 15m) it appends an `attention: "THREADMILL-STALE"`
 // beat and exits 5 — the caller escalates (PushNotification + human-escalations/, see
 // references/peasant-comms.md). A missing traktor.jsonl means no local Traktor beats on THIS
-// machine — cross-machine Traktor liveness is judged from .ledger/run.json instead (exit 0).
+// machine — cross-machine Traktor liveness is judged from .safe/run.json instead (exit 0).
 //
 // Env: SAFE_BEATS_DIR (preferred) / LEDGER_BEATS_DIR (fallback) — default /tmp/claude/safe/<repo>/,
 // read-both with /tmp/claude/ledger/<repo>/; BEACON_FILE (default .agent-beacon.local.json),
 // AGENT_ID (fallback when <id> omitted), SAFE_THREADMILL_DEAD_MIN (preferred) /
-// SAFE_TRAKTOR_DEAD_MIN / LEDGER_TRAKTOR_DEAD_MIN (default 15). CLAUDE_TMP_ROOT overrides /tmp/claude.
+// SAFE_TRAKTOR_DEAD_MIN (default 15). CLAUDE_TMP_ROOT overrides /tmp/claude.
 //
 // Exit codes: 0 ok; 2 usage; 5 THREADMILL-STALE.
 
@@ -107,7 +107,7 @@ function appendBeat(beatId, fields) {
 if (opt.checkTraktor) {
   const tf = path.join(dir, "traktor.jsonl");
   if (!fs.existsSync(tf)) {
-    console.log("no traktor.jsonl on this machine — judge orchestrator liveness from .ledger/run.json");
+    console.log("no traktor.jsonl on this machine — judge orchestrator liveness from .safe/run.json");
     process.exit(0);
   }
   // newest of: last beat line's ts, file mtime (a truncated/garbled tail must not fake staleness)
