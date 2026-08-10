@@ -4,7 +4,7 @@
   "milestone": "final-purge-hard-error",
   "worktree": "/Users/m/projects/threadmill-worktrees/rd2a-final-purge-hard-error",
   "branch": "rd2a/final-purge-hard-error",
-  "scope": "Final live-text purge: strip \"ledger\" wording from live files (48 on base per `git grep -il` \u2014 skill texts, bin messages/comments, panel JS, field.yml, README, feature-catalog, system-demo), keeping only a recorded functional-compat allowlist: `LEDGER_*` env reads (silently accepted, undocumented \u2014 decision 1201), legacy `.ledger`/`.agents-hub` detection + migration code and their messages, and legacy trigger phrases. Flip the `.ledger/` resolver fallback (safe-write.mjs `resolveSafeDir` + read-path precedence) from silent read to a hard error naming one working migrate flag (decision 1204). Remove the five `ledger-*.mjs` bin symlinks, update every caller (resume/pp/save skills, `field.yml commands.test`, docs). Regenerate `skills/_aliases`. Extend selftest: legacy-only, half-migrated, migration paths.",
+  "scope": "Final live-text purge: strip \"ledger\" wording from live files (48 on base per `git grep -il` — skill texts, bin messages/comments, panel JS, field.yml, README, feature-catalog, system-demo), keeping only a recorded functional-compat allowlist: `LEDGER_*` env reads (silently accepted, undocumented — decision 1201), legacy `.ledger`/`.agents-hub` detection + migration code and their messages, and legacy trigger phrases. Flip the `.ledger/` resolver fallback (safe-write.mjs `resolveSafeDir` + read-path precedence) from silent read to a hard error naming one working migrate flag (decision 1204). Remove the five `ledger-*.mjs` bin symlinks, update every caller (resume/pp/save skills, `field.yml commands.test`, docs). Regenerate `skills/_aliases`. Extend selftest: legacy-only, half-migrated, migration paths.",
   "owns": [
     "skills/**",
     "README.md",
@@ -24,7 +24,7 @@
     "rg3",
     "rg4"
   ],
-  "done_when": "`git grep -il ledger -- skills/ README.md field.yml docs/feature-catalog.md docs/system-demo.html` returns only files whose every match is on the functional-compat allowlist recorded in a committed audit note (LEDGER_* env reads, legacy .ledger/.agents-hub detection+migration code and their messages, legacy trigger phrases), rd1's compatibility stubs are REMOVED with `git grep -lE 'ledger-protocol\\.md|planning-ledger\\.md' -- skills/ docs/feature-catalog.md README.md field.yml` returning zero files, the five ledger-*.mjs symlinks are deleted with zero remaining callers, and the full selftest passes including new legacy-only\u2192hard-error, half-migrated\u2192error, and migrate-flag-success cases.",
+  "done_when": "`git grep -il ledger -- skills/ README.md field.yml docs/feature-catalog.md docs/system-demo.html` returns only files whose every match is on the functional-compat allowlist recorded in a committed audit note (LEDGER_* env reads, legacy .ledger/.agents-hub detection+migration code and their messages, legacy trigger phrases), rd1's compatibility stubs are REMOVED with `git grep -lE 'ledger-protocol\\.md|planning-ledger\\.md' -- skills/ docs/feature-catalog.md README.md field.yml` returning zero files, the five ledger-*.mjs symlinks are deleted with zero remaining callers, and the full selftest passes including new legacy-only→hard-error, half-migrated→error, and migrate-flag-success cases.",
   "approval": {
     "required": [
       "engineer"
@@ -32,12 +32,12 @@
     "spec_path": ".safe/planning/milestones/rd2a-final-purge-hard-error.md",
     "spec_sha": "d8a80ba903f81fd632e1f3b80ff0bc5228976b307c05b52725151468fc7c295d"
   },
-  "epoch": 0,
+  "epoch": 1,
   "resume": {
-    "next_step": "W4 dispatch 2026-08-10T20:56:50Z \u2014 rd2a alone, final live-text purge",
+    "next_step": "W4 dispatch 2026-08-10T20:56:50Z — rd2a alone, final live-text purge",
     "updated": "2026-08-10T20:56:50Z"
   },
-  "status": "dispatched",
+  "status": "done",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -46,15 +46,9 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "booting",
-    "step": null,
-    "last_tool": null,
-    "last_cmd": null,
-    "last_exit_code": null,
-    "last_step_started": "2026-07-13T21:30:41Z",
-    "expected_done_by": null,
-    "quiet_until": null,
-    "progress_counter": 0,
-    "subagents": null
+    "phase": "done",
+    "step": "final purge complete: 51->33 files, all survivors allowlisted; 5 symlinks + 2 stubs deleted; safe-selftest 77/77, panel-selftest 41/41; aliases idempotent; farm verified unchanged",
+    "progress_counter": 6,
+    "status": "done"
   }
 }
