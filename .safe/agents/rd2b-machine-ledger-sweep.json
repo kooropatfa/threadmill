@@ -4,14 +4,14 @@
   "milestone": "machine-ledger-sweep",
   "worktree": "/Users/m/projects/threadmill-worktrees/rd2b-machine-ledger-sweep",
   "branch": "rd2b/machine-ledger-sweep",
-  "scope": "Machine-wide sweep of live `.ledger/` records: enumerate repos on this machine (`~/projects`, known worktree roots such as `~/projects/threadmill-worktrees` and `~/.superset/worktrees`, plus a filesystem search for stragglers), and for each live `.ledger/` run the documented one-command migration to `.safe` \u2014 or, where `.safe` already exists alongside it, archive `.ledger/` to `.ledger.bak/` (backup posture, decision 1203). This includes the threadmill dev repo's OWN committed historical `.ledger/` (v9 run record, verified present at repo root next to `.safe/`). Verify the post-purge toolchain end-to-end through the `~/.claude/skills` symlink farm. Commit the sweep report in the same step that produces it (\u00a79.1). Owns note: only the committed sweep report under docs/audits/ \u2014 all other work is off-repo (machine-level).",
+  "scope": "Machine-wide sweep of live `.ledger/` records: enumerate repos on this machine (`~/projects`, known worktree roots such as `~/projects/threadmill-worktrees` and `~/.superset/worktrees`, plus a filesystem search for stragglers), and for each live `.ledger/` run the documented one-command migration to `.safe` — or, where `.safe` already exists alongside it, archive `.ledger/` to `.ledger.bak/` (backup posture, decision 1203). This includes the threadmill dev repo's OWN committed historical `.ledger/` (v9 run record, verified present at repo root next to `.safe/`). Verify the post-purge toolchain end-to-end through the `~/.claude/skills` symlink farm. Commit the sweep report in the same step that produces it (§9.1). Owns note: only the committed sweep report under docs/audits/ — all other work is off-repo (machine-level).",
   "owns": [
     "docs/audits/**"
   ],
   "depends_on": [
     "rd2a"
   ],
-  "done_when": "A committed sweep report under docs/audits/ enumerates every repo scanned on this machine and shows zero repos left with a live unmigrated .ledger/ (non-.bak) \u2014 including this dev repo, whose committed historical record moves via the ONE sanctioned repo edit `git mv .ledger .ledger.bak` (content untouched per 1202; backup posture per 1203) \u2014 and safe-selftest.mjs plus confer.mjs invoked through a symlink to THIS run's checkout succeed with non-empty output (a temp symlink \u2014 the ~/.claude/skills farm resolves to the pre-fix MAIN checkout until promote, where exit-0-with-no-output would false-positive on the very bug rd0 fixed; the farm-path check re-runs at promote).",
+  "done_when": "A committed sweep report under docs/audits/ enumerates every repo scanned on this machine and shows zero repos left with a live unmigrated .ledger/ (non-.bak) — including this dev repo, whose committed historical record moves via the ONE sanctioned repo edit `git mv .ledger .ledger.bak` (content untouched per 1202; backup posture per 1203) — and safe-selftest.mjs plus confer.mjs invoked through a symlink to THIS run's checkout succeed with non-empty output (a temp symlink — the ~/.claude/skills farm resolves to the pre-fix MAIN checkout until promote, where exit-0-with-no-output would false-positive on the very bug rd0 fixed; the farm-path check re-runs at promote).",
   "approval": {
     "required": [
       "engineer"
@@ -19,12 +19,12 @@
     "spec_path": ".safe/planning/milestones/rd2b-machine-ledger-sweep.md",
     "spec_sha": "8e8fe87818baad60e6c4b0463b93f8a9e8a5a7637597a1af8d2f5ee9b9f87c59"
   },
-  "epoch": 0,
+  "epoch": 1,
   "resume": {
-    "next_step": "W5 dispatch 2026-08-10T23:32:33Z \u2014 rd2b, scope NARROWED by the user to threadmill + personal repos",
+    "next_step": "W5 dispatch 2026-08-10T23:32:33Z — rd2b, scope NARROWED by the user to threadmill + personal repos",
     "updated": "2026-08-10T23:32:33Z"
   },
-  "status": "dispatched",
+  "status": "working",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -33,15 +33,7 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "booting",
-    "step": null,
-    "last_tool": null,
-    "last_cmd": null,
-    "last_exit_code": null,
-    "last_step_started": "2026-07-13T21:30:41Z",
-    "expected_done_by": null,
-    "quiet_until": null,
-    "progress_counter": 0,
-    "subagents": null
+    "phase": "working",
+    "step": "sweep enumeration + classifier done; probing breakage"
   }
 }
