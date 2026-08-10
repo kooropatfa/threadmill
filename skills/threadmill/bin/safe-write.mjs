@@ -1633,9 +1633,20 @@ await withLock(async () => {
     if (!hasFrom && hasTo) { console.log(`safe-write: already migrated (${to}/ present) — nothing to do`); return; }
     if (!hasFrom) die(`nothing to migrate — no ${from} in ${safeWt}`);
 
-    // git mv preserves blobs — lock fences and thread history survive the rename.
-    const mv = git(["mv", from, to], safeWt);
-    if (mv.code !== 0) die(`git mv ${from} ${to} failed: ` + mv.err);
+    // git mv preserves blobs — lock fences and thread history survive the rename. But it REFUSES a
+    // source with nothing tracked under it ("fatal: source directory is empty"), and an untracked
+    // legacy record is exactly the population this migration targets: the hard error added by rd2a
+    // hands the user this command, so it must work on a record git has never seen. When nothing is
+    // tracked there is no index entry to preserve, so a plain rename is the correct equivalent.
+    const tracked = git(["ls-files", "--", from], safeWt);
+    if (tracked.code === 0 && !tracked.out.trim()) {
+      try { fs.renameSync(fromAbs, toAbs); }
+      catch (e) { die(`rename ${from} -> ${to} failed (untracked record): ` + e.message); }
+      console.log(`safe-write: ${from}/ was untracked — renamed on disk (no index entry to move)`);
+    } else {
+      const mv = git(["mv", from, to], safeWt);
+      if (mv.code !== 0) die(`git mv ${from} ${to} failed: ` + mv.err);
+    }
     // Our held write-lock directory travelled with the rename; release the right path on exit.
     writeLockDir = path.join(toAbs, ".write-lock");
 
