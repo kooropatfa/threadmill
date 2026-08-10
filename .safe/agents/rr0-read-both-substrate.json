@@ -2,7 +2,7 @@
   "id": "rr0",
   "name": "rr0-read-both-substrate",
   "milestone": "read-both-substrate",
-  "worktree": null,
+  "worktree": "/Users/m/projects/threadmill-worktrees/rr0-read-both-substrate",
   "branch": "rr0/read-both-substrate",
   "scope": "Dual-key read-both substrate in the safe bins: run.json written with `threadmill:` canonical AND `traktor:` alias copy (same values, one writer, one commit); readers prefer `threadmill:`, accept `traktor:`. `AGENT_ID` accepts both spellings everywhere `traktor` is required today. Run mirror: read both filenames, write `.threadmill-run.local.json`; gitignore both. Env: `SAFE_THREADMILL_DEAD_MIN` canonical (existing read-both chain kept). Add the resume-smoke selftest case (decision 1503 enforcement: kill \u2192 classify \u2192 CAS takeover on both fixture shapes) and the `.ledger.bak` read-isolation case. This is the FIRST area-R milestone; every later rr* keeps these cases green.",
   "owns": [
@@ -23,8 +23,11 @@
     "spec_sha": "f0056f0150cb15a284631d41a29365e875559995d13f0a59a1021e97ef1b9150"
   },
   "epoch": 0,
-  "resume": null,
-  "status": "idle",
+  "resume": {
+    "next_step": "w6 dispatch 2026-08-10T23:53:30Z \u2014 rr0 alone, rebrand substrate",
+    "updated": "2026-08-10T23:53:30Z"
+  },
+  "status": "dispatched",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
