@@ -40,7 +40,7 @@ Whichever mode: the Threadmill never becomes a peasant, and **no peasant ever la
 (in-session sub-peasants via `superpowers:subagent-driven-development` don't count — not safe members).
 A launched agent **verifies its pre-created worktree** (path, branch, base — it never creates one),
 then comes up through the rest of Phases 2–2.5 (DB scope, env) and runs the Phase-0 boot ritual
-(`ledger-protocol.md`).
+(`safe-protocol.md`).
 
 ### NEVER hand a peasant `isolation: "worktree"` — the orchestrator creates the worktree (anti-pattern)
 
@@ -171,9 +171,9 @@ silent-peasant decision tree starts judging a healthy Peasant off beats it canno
 Drive waves off the `depends_on` DAG:
 
 0. **Wave 0 — open the run handoff + `run.json`** *before launching anyone*: create the handoff
-   (`docs/handoffs/<date>-<slug>.md` in the working repo, via `ledger-write.mjs` —
-   `references/handoffs.md`) AND `.ledger/run.json` (run metadata: run id, launch mode, base branch,
-   waves — single writer: the Threadmill; shape in `ledger-protocol.md`) in the same wave-0 setup. Then
+   (`docs/handoffs/<date>-<slug>.md` in the working repo, via `safe-write.mjs` —
+   `references/handoffs.md`) AND `.safe/run.json` (run metadata: run id, launch mode, base branch,
+   waves — single writer: the Threadmill; shape in `safe-protocol.md`) in the same wave-0 setup. Then
    update the handoff at every wave launch, milestone `done`, escalation, plan change, and at run
    end (then propose the combined handoff + safe cleanup).
 1. **Wave 1:** launch agents whose `depends_on` is empty (typically the foundational milestone, `m1`).
@@ -194,7 +194,7 @@ wave boundary (neither ⇒ this whole block is inert and the runbook above reads
   `approval` metadata is UNMET approval — never launch it. Unapproved members are held back while
   the rest of the wave proceeds; one that slips through anyway stops itself at boot step 8 with
   `waiting_for_human` + `blocked_on: {type: "human", ref: "approval:<id>"}`
-  (`ledger-protocol.md` → Ready-to-build gate).
+  (`safe-protocol.md` → Ready-to-build gate).
 - **The minimal read-schema — `status, approver, timestamp, cites`.** Those four fields are the
   gate's **required fetch-first READ floor**: what a reader MUST be able to answer about a member
   before launching it. They are a *view over* the existing `<SAFE>/approvals/<id>-<slug>.json`
@@ -214,7 +214,7 @@ wave boundary (neither ⇒ this whole block is inert and the runbook above reads
   `references/field-yml-schema.md` → Approvals record — this section documents the read view only
   and never redefines the record.
 - **Ask one wave early.** When launching wave N, print (or relay) the approval one-liners for wave
-  N+1's members (the one-liner is specified in `ledger-protocol.md` → Ready-to-build gate) — the
+  N+1's members (the one-liner is specified in `safe-protocol.md` → Ready-to-build gate) — the
   human approves while wave N works, so the gate overlaps the run instead of serializing it.
 - **Sha-stale ⇒ escalate, never launch.** A record whose `spec_sha` no longer matches the current
   spec bytes derives `stale` (decision 0503): re-print the ask with the fresh sha and escalate to
@@ -241,11 +241,11 @@ Between wave events, monitoring is **watcher-first**: arm a file watcher (the ha
 facility where available) over `local_beats_dir` — beat staleness and `attention` flags wake the
 Threadmill ≤60s after a change. Time-based wakeup-polling is the FALLBACK, used only where the harness
 allows free wakeups (some reserve `ScheduleWakeup` for `/loop` — check before relying on it). On
-EVERY wakeup: render the table via `ledger-table.mjs`, append the Threadmill's own beat via
+EVERY wakeup: render the table via `safe-table.mjs`, append the Threadmill's own beat via
 `safe-beat.mjs traktor "<step>"` (never a hand-rolled append) — one command grows both
 `traktor.jsonl` and `traktor.metrics.jsonl`, the dashboard's orchestrator fill meter (decision
 1404) — run the silent-peasant decision tree (`peasant-comms.md`), plus the deadlock /
-lock-recovery procedures (`ledger-protocol.md`) as needed. Cross-machine view: `git fetch` at a
+lock-recovery procedures (`safe-protocol.md`) as needed. Cross-machine view: `git fetch` at a
 ≥60s floor. Monitoring is the default activity, not a side effect of happening to wake up.
 
 ---
@@ -259,7 +259,7 @@ by who owns the process.
 
 **Manual mode (user owns the process).** The Threadmill can't inject input into a peasant it didn't spawn
 and can't restart it. A nudge therefore is:
-- A safe-thread one-liner — `ledger-write.mjs --send m3 --topic nudge --message "nudge: your last
+- A safe-thread one-liner — `safe-write.mjs --send m3 --topic nudge --message "nudge: your last
   command exited 1, are you still waiting on it?"` — durable and cross-machine; the live peasant's
   thread scan picks it up within ~5 min.
 - Same machine, faster: append the same line to `inbox-m3.md` in `local_beats_dir` — the local fast

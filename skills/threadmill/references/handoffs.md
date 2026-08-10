@@ -4,7 +4,7 @@ A **run handoff** is the one document a successor agent needs to take over a run
 restart, a context reset, an account switch, a machine change, or a human deciding to continue
 tomorrow. The safe answers "what is every agent doing *right now*"; the handoff answers "what is this
 whole run *about*, where does it stand, and what happens next." Both must exist; neither substitutes
-for the other. A successor reads the handoff FIRST, then `.ledger/run.json` — the story before the
+for the other. A successor reads the handoff FIRST, then `.safe/run.json` — the story before the
 state.
 
 **The test of a good handoff:** a fresh agent that reads ONLY the handoff and then runs the Phase 0
@@ -45,7 +45,7 @@ Copy this block verbatim into the handoff and fill it — absolute paths only, n
 - **Repo (ABS):** `<git rev-parse --show-toplevel>` — `cd` here before ANY command. HEAD `<sha>` on `<branch>`.
 - **This session's cwd is NOT the repo:** `<abs path of what it actually is>`  <!-- state it whenever true -->
 - **Do NOT write these siblings:** `<abs>` · `<abs>` · …  <!-- one per line when the list is long -->
-- safe dir: `<abs path to .safe/ (or legacy .ledger/) on the default branch>`
+- safe dir: `<abs path to .safe/ on the default branch>`
 - peasant worktrees root: `<abs, e.g. /Users/<u>/projects/<project>-worktrees/>`
 - main clone: `<abs path to the main checkout, when it differs from the run worktree>`
 - base_branch: `<e.g. main>` · code_base_branch: `<omit if same as base_branch>`
@@ -71,12 +71,12 @@ Read it before writing your own.
 - **Always in the repo the run works on** — the handoff must travel with the project, so any future
   agent opening that repo finds it. Never in a user-home folder, never in a scratch dir, never only
   in the chat. Threadmill deliberately keeps **no local state outside the repo**: the profile is
-  `field.yml` (repo root), coordination is `.ledger/` (default branch), worktrees are siblings
+  `field.yml` (repo root), coordination is `.safe/` (default branch), worktrees are siblings
   (`../<project>-worktrees/`), and the handoff is `docs/handoffs/` — all of it in or beside the repo,
   nothing in `~`. (When the traktor skill repo is itself the project being worked on, the same rule
   puts its handoffs in its own `docs/handoffs/` — that is the rule applying, not an exception.)
-- **Multi-agent run:** the handoff lives **on the default branch**, written via `bin/ledger-write.mjs`
-  (`--stage docs/handoffs/<file> --edit-cmd … --message "ledger(traktor): handoff — <what changed>"`),
+- **Multi-agent run:** the handoff lives **on the default branch**, written via `bin/safe-write.mjs`
+  (`--stage docs/handoffs/<file> --edit-cmd … --message "safe(traktor): handoff — <what changed>"`),
   same as every safe write — so a successor sees it regardless of any feature branch's state.
 - **Single-agent run (single-member safe, no multi-agent protocol):** the handoff lives in the
   agent's worktree on the feature branch, committed with normal atomic commits (the agent created it,
@@ -184,13 +184,13 @@ exact body that ships to the bound Brain **once, at run end** (decisions 0202 ru
 ask-once-default-yes) as a `source: other` `_inbox/` capture — gated on a Brain being bound
 (`field.yml` `brain.choice` != `solo`), asked once, default yes. The full mechanism (gate, ask,
 capture shape) lives in the `threadmill-save` skill, `references/distillate-to-brain.md`, and fires
-inside the run-end ritual (`references/ledger-protocol.md`). Until then it is just the run's growing
+inside the run-end ritual (`references/safe-protocol.md`). Until then it is just the run's growing
 memo to its own future.
 
 ## Update cadence (Threadmill duty)
 
 Update + commit the handoff on **every material transition**: run start (create it — wave 0, the
-same setup step that creates `.ledger/run.json`, before launching anyone), a wave launched, a
+same setup step that creates `.safe/run.json`, before launching anyone), a wave launched, a
 milestone flipping `done`, a deadlock broken / lock taken over, a `human-escalations/` entry, a
 decision made with the user, a change of plan, run end. Between material transitions monitor
 wakeups do NOT rewrite the handoff (that's the safe's and the beat tier's job) — but if a wakeup
@@ -204,11 +204,11 @@ handoff as if the next reader knows nothing you haven't committed.
 | File | Question it answers | Writer | Lifetime |
 |---|---|---|---|
 | `docs/handoffs/<date>-<slug>.md` | what is this run, where does it stand, what's next | Threadmill (or solo agent) | until work done → cleanup |
-| `.ledger/run.json` | what run is this — mode, waves, Threadmill liveness | Threadmill (single writer) | the run |
-| `.ledger/agents/<id>.json` | what is agent X doing right now | each agent | the run |
-| `.ledger/checklist.md` | which roadmap boxes are ticked | each agent, own section | the run |
+| `.safe/run.json` | what run is this — mode, waves, Threadmill liveness | Threadmill (single writer) | the run |
+| `.safe/agents/<id>.json` | what is agent X doing right now | each agent | the run |
+| `.safe/checklist.md` | which roadmap boxes are ticked | each agent, own section | the run |
 | `.agent-session.md` | who am I, my worktree/branch/db facts | each agent, own worktree | the worktree |
-| `.ledger/threads/` | agent↔agent conversations | opener (+repliers) | the run |
+| `.safe/threads/` | agent↔agent conversations | opener (+repliers) | the run |
 | `<local_beats_dir>/<id>.jsonl` | live telemetry — what is agent X doing this minute | each agent | the machine/session (ephemeral, off-git) |
 
 ## Cleanup ritual (handoffs must not accumulate)
@@ -229,7 +229,7 @@ reader. Rules:
 
 **End-of-run: ONE combined ask.** When the run this handoff describes ends green, the handoff
 cleanup and the safe cleanup are the SAME question, asked once by the Threadmill: *"Run <run_id> is
-verifiably green. Clean the safe and remove the finished handoff?"* (`ledger-protocol.md` →
+verifiably green. Clean the safe and remove the finished handoff?"* (`safe-protocol.md` →
 End-of-run ritual — the handoff removal is its own commit inside that ritual, per rule 3). Rules
 1–4 govern stale handoffs found *outside* a run end, e.g. at the boot-time scan.
 

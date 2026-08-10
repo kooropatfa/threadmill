@@ -19,7 +19,7 @@ project:
   remote: gh                             # DETECTED: this repo's single remote (github.com/kooropatfa/traktor)
   base_branch: main                      # DETECTED via symbolic-ref HEAD
   deploy_branch: null                    # no separate deploy branch — promote = merge PR to main
-  branch_naming: "<type>/<kebab-desc>"   # peasants use m<N>/<slug> per the Ledger
+  branch_naming: "<type>/<kebab-desc>"   # peasants use m<N>/<slug> per the safe
   stack:
     language: node                       # DETECTED: .mjs bins, no Gemfile/pyproject/Cargo
     package_manager: none                # zero-dependency repo (no package.json, Node stdlib only)
@@ -27,7 +27,7 @@ project:
     install: null                        # nothing to install — zero deps
     smoke_test: "node --version"         # smallest proof Node runs (+ per-bin parse on build)
     lint: "node --check skills/traktor/bin/confer.mjs"  # confer bin parses (from improve/traktor-confer)
-    test: "node skills/traktor/bin/ledger-selftest.mjs"  # DETECTED: repo ships a selftest
+    test: "node skills/traktor/bin/safe-selftest.mjs"  # DETECTED: repo ships a selftest
   database:
     kind: none
     engine: null
@@ -46,7 +46,7 @@ safe:
                                          # remote-backed, so it must ask for the mirror explicitly.
 
 multi_agent:
-  enabled: auto                          # true once .ledger/ exists (it will)
+  enabled: auto                          # true once .safe/ exists (it will)
   deadlock_policy: auto-break            # Traktor auto-breaks cycles + logs; escalate would stall the orchestra
   lock_ttl: 30m
   lock_takeover_grace: 5m

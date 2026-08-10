@@ -1,16 +1,16 @@
-# The planning tier — `.ledger/planning/`
+# The planning tier — `<SAFE>/planning/`
 
 This is the one new mechanic `/traktor-parallel-planning` owns. Everything else (the `--stage`
 write path, git threads, the boot ritual, the milestone contract, the sanity gate, end-of-run
 cleanup) is cited from the `traktor` skill's `references/` and `SKILL.md`. The planning tier is
 durable git-tier state: it lives on the default branch, is committed from the first moment via
-`bin/ledger-write.mjs --stage`, and survives restart/sleep/crash/branch-switch. It is **not** the
+`bin/safe-write.mjs --stage`, and survives restart/sleep/crash/branch-switch. It is **not** the
 beat tier — nothing about planning lives in `/tmp` or in a session's memory.
 
 ## Layout
 
 ```
-.ledger/planning/
+<SAFE>/planning/
   index.md                          # planning handoff + state. SOLE WRITER: orchestrator (planner).
   decisions/
     0007-auth-session-store.md      # ONE decision per file. SOLE WRITER: the planner that raised it;
@@ -36,11 +36,11 @@ beat tier — nothing about planning lives in `/tmp` or in a session's memory.
 
 ## Single-writer rules (this is the concurrency model)
 
-The Ledger's invariant is **one writer per file**. The planning tier keeps it, which is what makes
+The safe's invariant is **one writer per file**. The planning tier keeps it, which is what makes
 parallel planners safe without any new locking:
 
 - **No shared `decisions.md`.** One decision per file → two planners never touch the same file, so
-  the only serialization needed is the cross-OS write-lock `ledger-write.mjs` already holds (it
+  the only serialization needed is the cross-OS write-lock `safe-write.mjs` already holds (it
   serializes the commit/push, not the content). There is no merge conflict because there is no
   shared file.
 - **`decisions/<NNNN>-<area>-<slug>.md`** — sole writer is the raising planner. The single
@@ -54,7 +54,7 @@ parallel planners safe without any new locking:
 - **`index.md`** and the final **`milestones/`** — sole writer is the orchestrator (exactly the
   `run.json` single-writer rule, but for planning).
 
-All writes go through `ledger-write.mjs --stage`, so each is one atomic commit on the default
+All writes go through `safe-write.mjs --stage`, so each is one atomic commit on the default
 branch with the cross-OS `mkdir` write-lock + fetch/reset-to-base + rebase-retry — identical to
 how Peasants write today. Per-file ownership means writes rarely even contend; when they do, the
 lock resolves it.
@@ -107,20 +107,21 @@ Field notes:
   the milestones in `affects_milestones` and re-runs the sanity gate.
 - **`affects_milestones`** bounds the re-plan blast radius. Keep it honest — a decision can
   transitively affect dependents, which the whole-set sanity gate re-check catches.
-- **`artifact`** is a path relative to `.ledger/planning/`; the orchestrator reads it and feeds it
+- **`artifact`** is a path relative to `<SAFE>/planning/`; the orchestrator reads it and feeds it
   to `AskUserQuestion`'s `preview`.
 
 ### Confirming a decision (orchestrator, after batch review)
 
 ```sh
-AGENT_ID=planner node ~/.claude/skills/traktor/bin/ledger-write.mjs \
-  --stage ".ledger/planning/decisions/0007-auth-session-store.md" \
-  --edit-cmd 'sed -i "" -e "s/^status: to-confirm/status: confirmed/" -e "s/^chosen: null/chosen: redis/" .ledger/planning/decisions/0007-auth-session-store.md' \
+SAFE=$(test -d .safe && echo .safe || (test -d .ledger && echo .ledger || echo .safe))
+AGENT_ID=planner node ~/.claude/skills/traktor/bin/safe-write.mjs \
+  --stage "$SAFE/planning/decisions/0007-auth-session-store.md" \
+  --edit-cmd "sed -i '' -e 's/^status: to-confirm/status: confirmed/' -e 's/^chosen: null/chosen: redis/' $SAFE/planning/decisions/0007-auth-session-store.md" \
   --message "planning(planner): decision 0007 confirmed by user — Redis"
 ```
 
 (Use whatever in-place edit the platform supports inside `--edit-cmd`; the point is the patch runs
-in the `_ledger` worktree and the file stays the source of truth.)
+in the `_safe` coordination worktree (legacy `_ledger`) and the file stays the source of truth.)
 
 ## `index.md` — schema (planning handoff)
 
@@ -336,7 +337,7 @@ milestone**; the decision queue is the only add-path:
 
 ## Resume
 
-A fresh session that finds `.ledger/planning/index.md` reads it FIRST (STATUS, area states, next
+A fresh session that finds `<SAFE>/planning/index.md` reads it FIRST (STATUS, area states, next
 step), then every `decisions/*.md`, then each area's drafts/artifacts — and continues with zero
 re-discovery questions:
 
@@ -352,7 +353,7 @@ different files (`index.md` vs `agents/*.json` + `run.json`) and never collide.
 
 ## Lifecycle
 
-`.ledger/planning/` survives on its own: the `traktor` end-of-run ritual
+`<SAFE>/planning/` survives on its own: the `traktor` end-of-run ritual
 (`references/safe-protocol.md`) deletes `agents/*`, `threads/*`, `checklist.md`, `run.json`, and
 resolved escalations — but NOT `backlog/` and NOT `planning/`. The planning tier is the audit
 trail of *why* the plan looks the way it does (decisions, rejected options, sketches), so it

@@ -15,8 +15,8 @@ a flaky check. On any of these, walk the decision below in order.
 
 A workflow flaw is the agent's own *way of working* failing, not the product. Examples:
 - ran an interactive command in the foreground (hung on a prompt — catalogue C3);
-- skipped `bin/ledger-run.mjs` and so didn't notice a command failed (C1);
-- blocked on a thread while holding a lock (a deadlock contributor — `ledger-protocol.md` 4a prevention);
+- skipped `bin/safe-run.mjs` and so didn't notice a command failed (C1);
+- blocked on a thread while holding a lock (a deadlock contributor — `safe-protocol.md` 4a prevention);
 - forgot `quiet_until` before a long build (caused a false dead-peasant alarm);
 - skipped the fence re-check before DDL (4b);
 - a branch-switch / stray-branch mishap mid-session (verify the branch before *every* commit, not after).
@@ -37,7 +37,7 @@ If yes:
 minute-cadence commits landing on the default branch, a monitor that wakes only on events (and so
 never notices silence), bin tooling silently assumed to exist in the consumer repo — is a category-1
 workflow flaw like any other. Fix forward via the safe protocol: move minute-grade telemetry to the
-beat tier, run the tooling preflight before relying on bin scripts (`ledger-protocol.md`), and file
+beat tier, run the tooling preflight before relying on bin scripts (`safe-protocol.md`), and file
 the skill-gap escalation as usual ("proposing a workflow fix", step 3 above).
 
 ---
@@ -107,7 +107,7 @@ Every remediation leaves a trail, sized by durability:
   type: bug-filed            # self-improvement | bug-fixed | blocking-fix | bug-filed
   agent: m3
   created: 2026-06-05T15:20:00Z
-  ref: .ledger/backlog/2026-06-05-1520-null-deref-in-parser.md   # ticket / commit / brain-PR
+  ref: .safe/backlog/2026-06-05-1520-null-deref-in-parser.md     # ticket / commit / brain-PR
   ---
   # What
   <one line: what was detected>
@@ -152,7 +152,7 @@ When the Threadmill sees a **repeated** pattern across peasants (e.g. three diff
 the same cause — say all three ran an interactive command in the foreground, catalogue C3), it treats
 that as a flaw in the **brief it issues to peasants**, not three isolated incidents. It:
 1. fixes the brief for the next wave (e.g. adds "never run interactive commands in the foreground; use
-   `ledger-run.mjs`" to the launch instructions);
+   `safe-run.mjs`" to the launch instructions);
 2. logs a `self-improvement` escalation;
 3. if the lesson is durable, opens a Brain PR so the knowledge outlives this run.
 

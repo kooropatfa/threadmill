@@ -1,7 +1,7 @@
-# safe protocol — `.ledger/`, threads, locks, escalations, deadlock + lock recovery
+# safe protocol — `.safe/`, threads, locks, escalations, deadlock + lock recovery
 
 The multi-agent coordination layer. Loaded on demand when a run has more than one agent (a
-`.ledger/` directory exists on the default branch). The per-agent isolation/autonomy layer
+`.safe/` directory exists on the default branch). The per-agent isolation/autonomy layer
 (Phases 0–6) and the three status clocks are in `SKILL.md` and `peasant-comms.md`; this file is the
 **social** layer: how agents present state, talk, share serialized resources, and how the Threadmill
 detects + recovers from deadlocks and dead-held locks.
@@ -9,7 +9,7 @@ detects + recovers from deadlocks and dead-held locks.
 **Invariant (the foundation of section 4):** only the **Threadmill** does cross-agent reasoning and the
 irreversible acts (breaking a cycle, taking over a lock). Peasants only (a) write their own
 `blocked_on`/`beacon` truthfully and (b) **flag** suspicions. One writer per irreversible act, plus
-re-validation against fresh `<remote>/main` inside the ledger-write.mjs write-lock right before committing →
+re-validation against fresh `<remote>/main` inside the safe-write.mjs write-lock right before committing →
 deterministic and corruption-safe even though every reader may see slightly-stale committed state.
 
 ---
@@ -19,7 +19,7 @@ deterministic and corruption-safe even though every reader may see slightly-stal
 The safe is two tiers, split by the cost of a write:
 
 **Beat tier — local, off-git, minute-grade.** Lives in `local_beats_dir` (`field.yml
-multi_agent.local_beats_dir`, default `/tmp/claude/ledger/<repo-slug>/`):
+multi_agent.local_beats_dir`, default `/tmp/claude/safe/<repo-slug>/`):
 
 - `<id>.jsonl` — append-only, one line per beat, written by the agent's OWN loop at step
   boundaries targeting ≤60s (detached `while sleep` touchers stay forbidden — they mask hangs).
@@ -30,14 +30,14 @@ multi_agent.local_beats_dir`, default `/tmp/claude/ledger/<repo-slug>/`):
 Ephemeral by design: it dies with the machine — a dead machine means everything on it is dead
 anyway. Durability lives in the git tier. Beat-tier content is **never committed**.
 
-**Git tier — `.ledger/` on the default branch, committable, transferable.** **Material transitions
+**Git tier — `.safe/` on the default branch, committable, transferable.** **Material transitions
 ONLY** — status changes, milestone done, blocked/unblocked, PR opened/merged, lock ops,
 resume-block changes, threads, escalations, `run.json` — plus a slow **safety fold every ≥10 min**
 (`multi_agent.safety_fold`) while working, keeping the cross-machine view ≤10 min stale.
 
 The same split governs a **confer** (a cross-model design discussion, `confer-protocol.md`): its
 rapid turns — possibly 20+ — live entirely in the beat tier (`local_beats_dir/confer/`); only the
-distilled **outcome** folds to `.ledger/confer/`, as ONE commit. Routing per-turn chatter through
+distilled **outcome** folds to `.safe/confer/`, as ONE commit. Routing per-turn chatter through
 the git tier would be exactly the per-minute default-branch spam this rule forbids.
 
 **This replaces the old "publish a beacon every ~60s" rule.** Field-proven: minute-cadence folds
@@ -52,9 +52,9 @@ transitions (full clock semantics: `peasant-comms.md`).
 
 ```
 <repo>/
-  .ledger/                                # lives on the default branch
+  .safe/                                  # lives on the default branch
     README.md                             # protocol summary, links to this skill
-    checklist.md                          # roadmap progress (edits via ledger-write)
+    checklist.md                          # roadmap progress (edits via safe-write)
     run.json                              # run metadata, single writer = the Threadmill (see Run metadata)
     field-defaults.yml                    # optional: push/promote/notif defaults for all peasants
     agents/
@@ -80,21 +80,22 @@ transitions (full clock semantics: `peasant-comms.md`).
 
 The safe lives on the default branch (check `git symbolic-ref refs/remotes/<remote>/HEAD`). Every
 agent has read-only awareness of the whole safe and write access only to its own files plus shared
-locks (acquired/released through the helper). A `_ledger` worktree (always on the default branch) lets
+locks (acquired/released through the helper). A `_safe` worktree (always on the default branch) lets
 agents read the latest safe state without disturbing their own branch.
 
-**Legacy migration (`.agents-hub/` → `.ledger/`).** Older runs used `.agents-hub/` for this same
-directory. On detecting a `.agents-hub/` (and no `.ledger/`), the tooling warns and the Threadmill
-**offers** the one-time rename — `node bin/ledger-write.mjs --migrate-legacy` (a `git mv` under the
-write-lock, so blobs and lock fences survive) — never migrates silently, and never mid-run unless the
-user explicitly confirms. Both directories present = a corrupted half-migration: stop and escalate to
-the user; never guess which one is live.
+**Legacy migration (`.agents-hub/` / `.ledger/` → `.safe/`).** Older runs used `.agents-hub/`, then
+`.ledger/`, for this same directory. Finding only a legacy record dir and no `.safe/` is a **hard
+error** — the toolchain never silently reads, writes, or falls back to a legacy dir — and it prints
+the one-command migrate hint: `node bin/safe-write.mjs --migrate-legacy` (a `git mv` under the
+write-lock, so blobs and lock fences survive), which migrates whichever legacy dir exists straight to
+`.safe/`. More than one record dir present = a corrupted half-migration: stop and escalate to the
+user; never guess which one is live.
 
 ---
 
 ## Run metadata (run.json)
 
-**One safe = one run.** `.ledger/run.json` is the run's identity card on the default branch —
+**One safe = one run.** `.safe/run.json` is the run's identity card on the default branch —
 **single writer: the Threadmill.** Shape (schema-level field docs in `field-yml-schema.md` → run.json):
 
 ```json
@@ -115,7 +116,7 @@ the user; never guess which one is live.
   `takeover_at`) are older than **`T_traktor_dead`** (default 15m,
   `field.yml multi_agent.timeouts.T_traktor_dead`). Cross-machine observers judge by `run.json`;
   same-machine observers judge by `traktor.jsonl` tail age.
-- **Writing (`--run` mode).** `ledger-write.mjs --run` folds the local mirror
+- **Writing (`--run` mode).** `safe-write.mjs --run` folds the local mirror
   `.traktor-run.local.json` (env `RUN_FILE`) into `run.json`. Requires `AGENT_ID=traktor`; refuses
   when the committed `traktor.session_label` is not yours — unless you are performing the CAS
   takeover below.
@@ -189,19 +190,19 @@ Every step is cheap and idempotent. Before any feature work or any response to t
 
 1. **Tooling preflight.** Bin tools are invoked from the skill install path
    (`~/.claude/skills/traktor/bin/…`) — **NEVER assume they exist in the project repo** (the
-   field-proven root cause of silent telemetry loss). Run a no-op `ledger-write.mjs` check and
+   field-proven root cause of silent telemetry loss). Run a no-op `safe-write.mjs` check and
    append one test beat to `local_beats_dir/<id>.jsonl`. Tools unavailable → degrade to
    material-only git cadence and escalate; **never emulate the minute cadence with default-branch
    commits (git or API).**
    1a. **Global self-install check (consented, ask once).** `node ~/.claude/skills/traktor/bin/claude-md.mjs --check ~/.claude/CLAUDE.md`. Exit 0 (the `THREADMILL-META` block — or a legacy `TRAKTOR-META` block — is present) or the output reports `declined` → do nothing, move on. Exit 3 and *not* declined → **ask the user once, in their language**, whether to add traktor's meta-instruction to the top of their global `~/.claude/CLAUDE.md` (so every session routes build/dev work through traktor). On **yes**: `claude-md.mjs --install ~/.claude/CLAUDE.md`. On **no**: `claude-md.mjs --decline ~/.claude/CLAUDE.md` (records the sentinel so we never re-ask) and give the in-character nudge + `/traktor-uninstall` pointer (SKILL.md "Self-install"). This is the ONE permitted `~/home` write (Hard rules); it is idempotent and consented. Cheap — skip silently once present/declined.
 2. **Confirm identity.** From your launch brief or `.agent-session.md` in your worktree —
-   `agent-id` must match `.ledger/agents/<id>-*.json`. The two disagree → stop and ask. Neither
+   `agent-id` must match `.safe/agents/<id>-*.json`. The two disagree → stop and ask. Neither
    exists → you weren't started under this protocol; stop and ask.
    2b. **Read the run handoff** (`docs/handoffs/<date>-<slug>.md`, on the default branch — read via
-   `_ledger` after step 4's fetch; full contract in `references/handoffs.md`). It is the resume
+   `_safe` after step 4's fetch; full contract in `references/handoffs.md`). It is the resume
    contract: STATUS, decisions already locked, next step. Read it before acting, *especially* if
    this session is a restart/takeover. **Threadmill only:** you are its single writer — update it via
-   `ledger-write.mjs` on every material transition. While sweeping, flag any handoff describing
+   `safe-write.mjs` on every material transition. While sweeping, flag any handoff describing
    verifiably-finished work as a cleanup proposal to the user (never delete silently).
 3. **Duplicate guard + epoch claim.** Is another session already live as you? Your own beat tail
    fresher than 2×`status_cadence`, OR `progress_counter` advanced past your brief's value →
@@ -215,13 +216,13 @@ Every step is cheap and idempotent. Before any feature work or any response to t
 4. **Refresh the safe view — FETCH FIRST — then load compact state.** Other agents publish their
    status by committing `agents/<id>.json` to the default branch and pushing. Your local view is
    frozen until you pull their commits, so **always `git fetch <remote> <base>` before you read.**
-   Then read agent files from the `_ledger` worktree *after* fast-forwarding it to the
+   Then read agent files from the `_safe` worktree *after* fast-forwarding it to the
    freshly-fetched base:
    ```sh
    git fetch <remote> <base>
-   git -C ../<project>-worktrees/_ledger fetch <remote> <base> && \
-     git -C ../<project>-worktrees/_ledger reset --hard <remote>/<base>   # _ledger is detached; safe to reset
-   ls ../<project>-worktrees/_ledger/.ledger/agents/
+   git -C ../<project>-worktrees/_safe fetch <remote> <base> && \
+     git -C ../<project>-worktrees/_safe reset --hard <remote>/<base>     # _safe is detached; safe to reset
+   ls ../<project>-worktrees/_safe/.safe/agents/
    ```
    You do NOT switch your own branch.
    - **NEVER read another agent's status from your own working tree / feature branch.** Your branch
@@ -229,7 +230,7 @@ Every step is cheap and idempotent. Before any feature work or any response to t
      reports everyone as un-started even when they're `done`. This is the #1 status-reporting bug.
    - **If `fetch` fails (auth / offline):** do NOT silently fall back to stale local state and present it
      as current. Read from the freshest ref you *do* have (`<remote>/<base>` via
-     `git show <remote>/<base>:.ledger/agents/<id>.json`, or the `_ledger` worktree) and **state the
+     `git show <remote>/<base>:.safe/agents/<id>.json`, or the `_safe` worktree) and **state the
      staleness explicitly** ("read from local `<remote>/<base>` @ <sha>, fetch failed — may be N min
      behind"). Ask the human to run `! git fetch <remote> <base>` in-session if a fresh read matters.
 
@@ -249,7 +250,7 @@ Every step is cheap and idempotent. Before any feature work or any response to t
    not yours → decide if in scope (your `owns`/`scope`); threads you opened with no reply >10 min →
    escalation ladder. A takeover, deadlock break, or fleet-wide fix may have happened while you
    were dead — the inbox knows before you do.
-8. **Start the beat loop, check the gate, go.** Beats via `ledger-run.mjs`/`ledger-beat.mjs` at
+8. **Start the beat loop, check the gate, go.** Beats via `safe-run.mjs`/`safe-beat.mjs` at
    step boundaries, targeting ≤60s; every beat also (a) polls your local inbox and (b) checks
    `traktor.jsonl` age — older than `T_traktor_dead` → append `attention: "THREADMILL-STALE"`,
    `PushNotification` the user, and write a `human-escalations/` entry (a stale Threadmill must be
@@ -271,7 +272,7 @@ Every step is cheap and idempotent. Before any feature work or any response to t
    **material transition** — the ≥10-min safety fold and the PR gate — so a mid-flight spec edit
    stops you at your NEXT material transition, not instantly (see Ready-to-build gate above).
    Fold material changes via
-   `bin/ledger-write.mjs`, then continue from `resume.next_step` / your checklist section. When you
+   `bin/safe-write.mjs`, then continue from `resume.next_step` / your checklist section. When you
    need help, jump to "Asking another agent."
 
 ---
@@ -312,7 +313,7 @@ scope — try @<other-id> because …". Don't edit prior messages or rewrite fro
 
 Two lanes, picked by durability need.
 
-**Lane 1 — git threads (durable, cross-machine, Peasant↔Peasant).** One-liners in `ledger-write.mjs`;
+**Lane 1 — git threads (durable, cross-machine, Peasant↔Peasant).** One-liners in `safe-write.mjs`;
 each is one atomic commit:
 
 - **`--send <to> --topic <kebab 1–4 words> --message "<text>"`** (or `-` to read the body from
@@ -341,7 +342,7 @@ each is one atomic commit:
   immediately.
 - Human matters never ride the fast lane: anything for the user → `human-escalations/`.
 
-**User→Peasant is direct:** `AGENT_ID=user node ~/.claude/skills/traktor/bin/ledger-write.mjs
+**User→Peasant is direct:** `AGENT_ID=user node ~/.claude/skills/traktor/bin/safe-write.mjs
 --send m3 --topic … --message …` from any session; Peasants treat `from: user` threads as
 top-of-triage. `--on-behalf-of user` survives as optional provenance when the Threadmill relays for
 the user. In Manual mode, typing in the Peasant's own terminal stays the zero-latency path.
@@ -361,13 +362,13 @@ restart re-enters everyone cheaply and losslessly, not just the Threadmill. It r
 existing transports** (no new mechanism): the local fast lane, the file-watcher attention wake, and
 the durable git thread.
 
-### The wire (`ledger-write.mjs --broadcast-save`)
+### The wire (`safe-write.mjs --broadcast-save`)
 
 The Threadmill (`AGENT_ID=traktor`, the single broadcaster — same discipline as `--run`) runs one
 command:
 
 ```sh
-AGENT_ID=traktor node ~/.claude/skills/traktor/bin/ledger-write.mjs --broadcast-save \
+AGENT_ID=traktor node ~/.claude/skills/traktor/bin/safe-write.mjs --broadcast-save \
   [--targets "m1,m2,…"] [--liveness-min <m>] [--message "<text>"|-]
 ```
 
@@ -397,7 +398,7 @@ It does, in ONE write-lock/commit:
 3. **Write the durable broadcast record (decision 0404).**
    `broadcast-save/<ts>-broadcast-save.json` — `{ id, opened_by: traktor, created, liveness_min,
    status: "fanned", command: "/threadmill-scr", targets: [{id, thread, inbox_hash, fast_lane,
-   acked, ack_at}], skipped: [...], unacked: [<all target ids>] }`. It is the ledger the
+   acked, ack_at}], skipped: [...], unacked: [<all target ids>] }`. It is the record the
    bounded-block wait reads and updates.
 
 Output: `BROADCAST-SAVE <record-id> targets=<id,…>` (plus the skipped reasons). No live Peasant → a
@@ -450,7 +451,7 @@ SKILL.md). After `--broadcast-save` returns the record id and target set, the or
 ## Asking another agent
 
 **You know who:** read their `agents/<id>.json` (alive, topic in scope), then one line:
-`node ~/.claude/skills/traktor/bin/ledger-write.mjs --send <them> --topic <topic> --message
+`node ~/.claude/skills/traktor/bin/safe-write.mjs --send <them> --topic <topic> --message
 "<question>"`. Add `--block` ONLY if you genuinely cannot continue — it atomically appends the
 thread to your `open_threads` and sets `status: waiting_for_agent`,
 `blocked_on: {type:"agent", ref:"<thread-id>"}`, **and `blocked_since: <utc-now>`** in the same
@@ -476,23 +477,23 @@ poll the user; record the resolution in the file even if the answer comes via ch
 
 ---
 
-## Writing to the safe — `bin/ledger-write.mjs`
+## Writing to the safe — `bin/safe-write.mjs`
 
-All safe writes go through this helper (run it with `node ~/.claude/skills/traktor/bin/ledger-write.mjs …`
+All safe writes go through this helper (run it with `node ~/.claude/skills/traktor/bin/safe-write.mjs …`
 — the skill install path, never assumed in the project repo; it ships as a portable Node script so
 it works on macOS, Linux, and Windows). The only race in the design is two agents pushing to the
 default branch at the same millisecond; the helper closes it. It: acquires a **cross-OS
-write-lock** (an atomic `mkdir` of `.ledger/.write-lock`, with a stale-lock TTL and exit/signal
+write-lock** (an atomic `mkdir` of `.safe/.write-lock`, with a stale-lock TTL and exit/signal
 cleanup so a failure mid-section can't orphan it — no `flock` dependency); `git fetch <remote> <base>
-&& git reset --hard <remote>/<base>` in `_ledger` (so `_ledger` is always exactly the default branch); runs
+&& git reset --hard <remote>/<base>` in `_safe` (so `_safe` is always exactly the default branch); runs
 your edits; `git add` only the paths you touched (never `-A`); commits with the Claude co-author
 trailer; pushes. **Push-retry preserves validation:** on a non-fast-forward push of a JSON mutation
-(`--run`, the lock modes, a `--send --block` agent-file edit) the helper resets `_ledger` to the
+(`--run`, the lock modes, a `--send --block` agent-file edit) the helper resets `_safe` to the
 fresh remote and **re-runs the mutation plus its validation** — never rebase-replays a stale
 mutation onto new state; plain content merges (`--stage`, `--beacon`) may `fetch && rebase && push`.
-Up to 5 backoff retries either way; then it releases the lock. Reading in `_ledger` directly is
+Up to 5 backoff retries either way; then it releases the lock. Reading in `_safe` directly is
 fine; **all writing must go through the helper.** Modes:
-`--stage "<p1,p2>" --edit-cmd "<shell>" --message "<msg>"` (general — `<shell>` runs in `_ledger` and
+`--stage "<p1,p2>" --edit-cmd "<shell>" --message "<msg>"` (general — `<shell>` runs in `_safe` and
 mutates the named paths); `--beacon` (fold the local `.agent-beacon.local.json` +
 `.agent-resume.local.json` into your `agents/<id>.json`; enforces the epoch fence, refreshes holder
 fields of locks you hold in the same commit); `--run [--takeover --predecessor <label>] [--force]`
@@ -504,7 +505,7 @@ above); `--acquire-lock <name> --reason <text>
 [--ttl <min>]`, `--release-lock <name>`, `--suspect-lock <name>`,
 `--check-lock <name> [--fence <n>]` (read-only), `--reclaim-lock <name> --dead-holder <id>
 [--grace <s>] [--force]` (Threadmill-only takeover, see Lock recovery below); `--migrate-legacy`. The
-real implementation is in `bin/ledger-write.mjs`.
+real implementation is in `bin/safe-write.mjs`.
 
 ---
 
@@ -512,11 +513,11 @@ real implementation is in `bin/ledger-write.mjs`.
 
 When the project uses ONE shared database (or any globally-serialized resource), guard it:
 
-1. **Acquire** before any DDL: `node bin/ledger-write.mjs --acquire-lock migration --reason "m3 adds <table>"`.
+1. **Acquire** before any DDL: `node bin/safe-write.mjs --acquire-lock migration --reason "m3 adds <table>"`.
    This writes `locks/migration.lock.json` (schema in `field-yml-schema.md`) with you as `holder`,
    `state: held`, a fresh `fence` (returned to you — **record it locally in `.agent-session.md`
    AND in `resume.locks_held`**, the fence source when the session file is gone),
-   `expires = acquired + lock_ttl` (REQUIRED, never null; `--ttl`/`LEDGER_LOCK_TTL_MIN` to tune),
+   `expires = acquired + lock_ttl` (REQUIRED, never null; `--ttl`/`SAFE_LOCK_TTL_MIN` to tune),
    and your `holder_branch`/`holder_last_commit`/`holder_last_heartbeat`/`holder_beacon`. Already
    held → the helper prints the current holder plus a ready-made `--send <holder> --topic lock-eta`
    one-liner; ask for the ETA or work on something that doesn't touch migrations. While you hold
@@ -524,7 +525,7 @@ When the project uses ONE shared database (or any globally-serialized resource),
    updates held locks in the same commit).
 2. **Write + apply** the migration locally; commit the migration file on YOUR branch (not in the safe).
 3. **Before the irreversible step (DDL / `--release-lock`): re-check the fence** with
-   `node ~/.claude/skills/traktor/bin/ledger-write.mjs --check-lock migration --fence <your recorded fence>`
+   `node ~/.claude/skills/traktor/bin/safe-write.mjs --check-lock migration --fence <your recorded fence>`
    (read-only, lock-free; exit 0 `HELD-BY-YOU` / exit 3 `LOST`). `LOST` — live `fence` moved,
    `holder != you`, or `state != held` — means **you lost the lock** (it was taken over while you
    were unresponsive). Do NOT run DDL; roll back any local-only DDL; open a `human-escalations/`
@@ -532,7 +533,7 @@ When the project uses ONE shared database (or any globally-serialized resource),
    reconciliation." Exit 0 → proceed.
 4. **Broadcast** "schema moved" (`threads/<ts>-<you>-asks-broadcast-migration-applied.md`) so others
    pull the latest schema before their next session.
-5. **Release immediately** after apply + broadcast: `node bin/ledger-write.mjs --release-lock migration`.
+5. **Release immediately** after apply + broadcast: `node bin/safe-write.mjs --release-lock migration`.
 
 **Rule of thumb:** hold the lock for minutes, not hours — it covers create→apply→push only. Do schema
 *thinking* before grabbing it.
@@ -565,9 +566,9 @@ to print the exact path. Advisory + idempotent (read-only) — run it on every T
 shapes: mutual-thread (2-cycle A→B, B→A) and mixed thread+lock.
 
 ```bash
-# Run read-only from the _ledger worktree. Prints "CYCLE: a -> b -> ... -> a" or "NO_CYCLE".
+# Run read-only from the _safe worktree. Prints "CYCLE: a -> b -> ... -> a" or "NO_CYCLE".
 detect_cycle() {
-  local ledger=".ledger"
+  local safe=".safe"
   # 1. For each agents/*.json with blocked_on != null, resolve ref -> target id (rules above),
   #    emit "<from> <to>" edges (jq over agent files; thread/lock lookups to resolve the ref).
   # 2. Iterative DFS over the edge set with WHITE/GRAY/BLACK colouring; a GRAY target is a
@@ -592,7 +593,7 @@ act is still gated through the single Threadmill writer inside the write-lock, w
 
 ### Break (Threadmill-only, `deadlock_policy: auto-break`)
 
-1. **Re-validate inside the write-lock.** `ledger-write.mjs` resets `_ledger` to fresh `<remote>/<base>`; re-run
+1. **Re-validate inside the write-lock.** `safe-write.mjs` resets `_safe` to fresh `<remote>/<base>`; re-run
    `detect_cycle`. Cycle gone (someone replied) → abort, commit nothing.
 2. **Don't delete the victim's `blocked_on`** (you never edit another agent's file). Instead append a
    Threadmill message to the victim's **blocking thread** (an orchestration write, the same allowance the
@@ -658,9 +659,9 @@ no live Threadmill" routes through `/traktor-resume` (below).
 A would-be claimant that finds the lock held runs a **read-only liveness probe** before doing anything:
 
 ```bash
-# probe_lock_holder <name> -> ALIVE | SUSPECT | DEAD   (read-only, from _ledger)
+# probe_lock_holder <name> -> ALIVE | SUSPECT | DEAD   (read-only, from _safe)
 probe_lock_holder() {
-  local lock=".ledger/locks/$1.lock.json"
+  local lock=".safe/locks/$1.lock.json"
   # ALIVE   if holder_branch committed within ~T_liveness, OR holder_beacon.expected_done_by is
   #         in the future, OR holder_beacon.quiet_until in the future (announced long migration).
   # SUSPECT if no heartbeat >= ~T_liveness AND no branch commit in that window AND beacon frozen
@@ -684,10 +685,10 @@ holder still looks dead inside the write-lock), notifies the Threadmill (thread
 `addressed_to: traktor` or a `human-escalations`-style note), and goes to work on something else.
 It NEVER seizes the lock itself.
 
-### Safe takeover (Threadmill-only, one atomic ledger-write)
+### Safe takeover (Threadmill-only, one atomic safe-write)
 
-`node bin/ledger-write.mjs --reclaim-lock <name> --dead-holder <id>` does the following, after the helper
-acquires the write-lock and resets `_ledger` to fresh `<remote>/<base>`:
+`node bin/safe-write.mjs --reclaim-lock <name> --dead-holder <id>` does the following, after the helper
+acquires the write-lock and resets `_safe` to fresh `<remote>/<base>`:
 
 1. **Gate, then re-probe on the freshest state.** The reclaim REFUSES unless `state == suspect`
    AND `now − suspect_since ≥ lock_takeover_grace` (`--grace <s>` to tune, `--force` to override
@@ -788,7 +789,7 @@ Run it from the root of the checkout that carries the record, **on the new branc
 other work:
 
 ```sh
-SAFE=.safe          # a legacy .ledger/ record: migrate it first (safe-write.mjs --migrate-ledger)
+SAFE=.safe          # a legacy .ledger/ record: migrate it first (safe-write.mjs --migrate-legacy)
 OWN=~/.claude/skills/threadmill/bin/safe-ownership.mjs
 
 # 1. VERDICT — ask the normative classifier. Never re-derive the rules by hand.
@@ -871,7 +872,7 @@ flag.)
 ## Roadmap checklist (`checklist.md`)
 
 Lightweight progress tracking: one `## M<n> — <title>` section per milestone, `- [x]`/`- [ ]` items,
-each agent owns its own section, edits via `bin/ledger-write.mjs`. This is the file the human checks for
+each agent owns its own section, edits via `bin/safe-write.mjs`. This is the file the human checks for
 "where are we." Keep entries terse.
 
 ## Bootstrap (`bin/bootstrap-agents.mjs`)
@@ -880,4 +881,4 @@ Reads safe-ready milestone documents (the "For planners" shape in `SKILL.md`) fr
 location and prefills `agents/*.json` (`id`, `scope`, `owns`, `depends_on`, `done_when`, seeding
 `"epoch": 0` and `"resume": null`) so a peasant started against the roadmap has everything from the
 moment it loads. Optional convenience; the Threadmill
-can also write the agent files directly via `ledger-write.mjs`.
+can also write the agent files directly via `safe-write.mjs`.

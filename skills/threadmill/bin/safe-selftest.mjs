@@ -1,20 +1,23 @@
 #!/usr/bin/env node
-// ledger-selftest.mjs — a repeatable PASS/FAIL drill proving the whole Ledger toolchain on THIS
-// machine: ledger-write (folds, epoch CAS, locks, messaging, run.json, migration, the
-// reset-and-rerun push), ledger-run, ledger-beat, ledger-table, bootstrap-agents, confer. Zero
+// safe-selftest.mjs — a repeatable PASS/FAIL drill proving the whole safe toolchain on THIS
+// machine: safe-write (folds, epoch CAS, locks, messaging, run.json, migration, the
+// reset-and-rerun push), safe-run, safe-beat, safe-table, bootstrap-agents, confer. Zero
 // deps, portable Node. Run it before a run, after any bin/ edit, or from CI.
 //
-//   Usage:  node ledger-selftest.mjs            (KEEP_TMP=1 keeps the fixture dir for inspection)
+//   Usage:  node safe-selftest.mjs             (KEEP_TMP=1 keeps the fixture dir for inspection)
 //
 // Fixture: a temp dir with a bare `remote.git`, a seed clone, two agent clones (m1, m2), a Traktor
-// clone (trk), a shared `_ledger` clone (hub) and a SECOND hub clone (hub2) that simulates another
+// clone (trk), a shared `_safe` clone (hub) and a SECOND hub clone (hub2) that simulates another
 // machine — hub2 advances the remote mid-write (via a one-shot pre-push hook on hub) to force the
-// cross-machine race deterministically. Agents are faked purely via env (AGENT_ID, LEDGER_*).
-// Scenarios S1–S47 (Ledger + confer) + S48–S54 (claude-md self-install) + S55 (confer id guard) +
+// cross-machine race deterministically. Agents are faked purely via env (AGENT_ID, SAFE_*).
+// The shared fixture's record dir is `.safe/`; the cases that still build a LEGACY record dir do so
+// deliberately and in their own isolated fixtures (S28, S59, S60, S63, S76-S78, S59b's beat tier).
+// Scenarios S1–S47 (safe + confer) + S48–S54 (claude-md self-install) + S55 (confer id guard) +
 // S56–S58 (field-config) + S59–S67 (migration/resolver, worktree roots, panel, runbook prose) +
 // S68–S75 (ownership classifier matrix, safe.push, the 1004 write guard, the entrypoint-guard pair,
-// the fresh-repo no-`.ledger` simulation, status folding, handoff-template order). Exit 0 iff zero
-// FAILs.
+// the fresh-repo no-`.ledger` simulation, status folding, handoff-template order) +
+// S76–S78 (decision 1204: legacy-only hard error, half-migrated error, the migrate hint run
+// verbatim). Exit 0 iff zero FAILs.
 //
 // NUMBERING: an S-number is a NAME, not an index — a FAIL line has to identify exactly one case.
 // New cases take the next free number; a collision keeps the earlier holder and the newcomer takes
@@ -33,7 +36,7 @@ const isoAgo = (s) => new Date(Date.now() - s * 1000).toISOString().replace(/\.\
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---- fixture root + git isolation (no user/global config, no hooks, no gpg) ----
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ledger-selftest-"));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "safe-selftest-"));
 const emptyCfg = path.join(tmp, "gitconfig-empty");
 fs.writeFileSync(emptyCfg, "");
 const emptyHooks = path.join(tmp, "hooks-empty");
@@ -56,7 +59,7 @@ function mustGit(args, cwd) {
   return r.out;
 }
 function configRepo(dir) {
-  for (const [k, v] of [["user.name", "Ledger Selftest"], ["user.email", "selftest@example.invalid"],
+  for (const [k, v] of [["user.name", "Safe Selftest"], ["user.email", "selftest@example.invalid"],
                         ["commit.gpgsign", "false"], ["core.hooksPath", emptyHooks]])
     mustGit(["config", k, v], dir);
 }
@@ -88,17 +91,17 @@ const agentSeed = (id, slug) => ({
             last_step_started: nowISO(), expected_done_by: null, quiet_until: null, progress_counter: 0, subagents: null },
 });
 {
-  fs.mkdirSync(path.join(seed, ".ledger", "agents"), { recursive: true });
+  fs.mkdirSync(path.join(seed, ".safe", "agents"), { recursive: true });
   for (const d of ["threads", "locks", "human-escalations", "backlog"]) {
-    fs.mkdirSync(path.join(seed, ".ledger", d), { recursive: true });
-    fs.writeFileSync(path.join(seed, ".ledger", d, ".gitkeep"), "");
+    fs.mkdirSync(path.join(seed, ".safe", d), { recursive: true });
+    fs.writeFileSync(path.join(seed, ".safe", d, ".gitkeep"), "");
   }
-  writeJSON(path.join(seed, ".ledger", "agents", "m1-alpha.json"), agentSeed("m1", "alpha"));
-  writeJSON(path.join(seed, ".ledger", "agents", "m2-beta.json"), agentSeed("m2", "beta"));
-  fs.writeFileSync(path.join(seed, ".ledger", "checklist.md"), "# Roadmap\n\n- [ ] m1 alpha\n- [ ] m2 beta\n");
+  writeJSON(path.join(seed, ".safe", "agents", "m1-alpha.json"), agentSeed("m1", "alpha"));
+  writeJSON(path.join(seed, ".safe", "agents", "m2-beta.json"), agentSeed("m2", "beta"));
+  fs.writeFileSync(path.join(seed, ".safe", "checklist.md"), "# Roadmap\n\n- [ ] m1 alpha\n- [ ] m2 beta\n");
   fs.writeFileSync(path.join(seed, "README.md"), "selftest fixture\n");
-  mustGit(["add", ".ledger", "README.md"], seed);
-  mustGit(["commit", "-q", "-m", "seed the Ledger"], seed);
+  mustGit(["add", ".safe", "README.md"], seed);
+  mustGit(["commit", "-q", "-m", "seed the safe"], seed);
   mustGit(["push", "-q", "origin", "main"], seed);
 }
 
@@ -191,30 +194,30 @@ const eq = (got, want, msg) => { if (got !== want) throw new Error(`${msg} (got 
 // ════════════════════════════════════════════════════════════════════════════════════════════
 // S1 — seed visibility + bootstrap seeds epoch/resume
 await check("S1 seed visibility + bootstrap seeds epoch 0 / resume null", () => {
-  const a1 = remoteJSON(".ledger/agents/m1-alpha.json");
+  const a1 = remoteJSON(".safe/agents/m1-alpha.json");
   eq(a1.id, "m1", "m1 agent file on remote");
   eq(a1.epoch, 0, "seeded epoch");
   eq(a1.resume, null, "seeded resume");
-  ok(remoteHas(".ledger/agents/m2-beta.json"), "m2 agent file on remote");
+  ok(remoteHas(".safe/agents/m2-beta.json"), "m2 agent file on remote");
   // bootstrap-agents.mjs in a scratch repo dir with one milestone doc
   const bs = path.join(tmp, "bsroot");
   fs.mkdirSync(path.join(bs, "milestones"), { recursive: true });
-  fs.mkdirSync(path.join(bs, ".ledger"), { recursive: true });
+  fs.mkdirSync(path.join(bs, ".safe"), { recursive: true });
   fs.writeFileSync(path.join(bs, "milestones", "m9.md"),
     "---\nid: m9\nslug: gamma\ndepends_on: []\nowns: []\ndone_when: tests green\n---\n\n## Scope\n\nGamma milestone.\n");
   // Clear the worktree-override env the run() helper injects (LEDGER_WORKTREE: hub) so this
   // exercises pure cwd-derivation: with no SAFE_WORKTREE/LEDGER_WORKTREE set, safeWt falls back to
-  // cwd (bs) and the output lands under bs/.ledger/. (bootstrap now honors the same worktree
+  // cwd (bs) and the output lands under bs/.safe/. (bootstrap now honors the same worktree
   // override its siblings do — S1b covers that path explicitly.)
   const r = run("bootstrap-agents.mjs", [path.join(bs, "milestones")],
     { cwd: bs, env: { LEDGER_WORKTREE: "", SAFE_WORKTREE: "", HUB_WORKTREE: "" } });
   eq(r.code, 0, "bootstrap exits 0: " + r.err);
-  const g = readJSON(path.join(bs, ".ledger", "agents", "m9-gamma.json"));
+  const g = readJSON(path.join(bs, ".safe", "agents", "m9-gamma.json"));
   eq(g.epoch, 0, "bootstrap seeds epoch");
   eq(g.resume, null, "bootstrap seeds resume");
 });
 
-// S1b — bootstrap on a half-migrated repo (BOTH .safe and .ledger in cwd): the SAFE_WORKTREE
+// S1b — bootstrap on a half-migrated repo (BOTH .safe and .safe in cwd): the SAFE_WORKTREE
 // override rescues it, and without the lever the guard still bites. Regression for the bug where
 // bootstrap-agents.mjs was the only guarded bin lacking the override its siblings have — it
 // dead-ended at the half-migrated die() with no escape hatch. See docs/bugs/2026-07-04-*.
@@ -392,8 +395,8 @@ await check("S68 ownership classifier: 1001 matrix, archival, seam contract", ()
   eq(rEc.code, 10, "--exit-code opts INTO verdict-as-status (10 = inherited) for shell consumers");
 });
 
-// S2 — ledger-run honesty (ok) + beat start/close lines
-await check("S2 ledger-run ok: exit 0, mirror updated, beat opened+closed", () => {
+// S2 — safe-run honesty (ok) + beat start/close lines
+await check("S2 safe-run ok: exit 0, mirror updated, beat opened+closed", () => {
   const r = run("safe-run.mjs", ["S2 ok step", "--", NODE, "-e", "process.exit(0)"], { cwd: m1, agent: "m1" });
   eq(r.code, 0, "wrapper exit");
   const b = readJSON(path.join(m1, ".agent-beacon.local.json"));
@@ -408,8 +411,8 @@ await check("S2 ledger-run ok: exit 0, mirror updated, beat opened+closed", () =
   ok(lines[lines.length - 1].last_cmd.includes("process.exit(0)"), "beat carries the command");
 });
 
-// S3 — ledger-run honesty (fail): the wrapper, not the model, stamps the exit
-await check("S3 ledger-run failure: exit 3 stamped in mirror + beat", () => {
+// S3 — safe-run honesty (fail): the wrapper, not the model, stamps the exit
+await check("S3 safe-run failure: exit 3 stamped in mirror + beat", () => {
   const r = run("safe-run.mjs", ["S3 fail step", "--", NODE, "-e", "process.exit(3)"], { cwd: m1, agent: "m1" });
   eq(r.code, 3, "wrapper propagates exit");
   eq(readJSON(path.join(m1, ".agent-beacon.local.json")).last_exit_code, 3, "mirror exit");
@@ -417,8 +420,8 @@ await check("S3 ledger-run failure: exit 3 stamped in mirror + beat", () => {
   eq(lines[lines.length - 1].last_exit_code, 3, "close beat exit 3");
 });
 
-// S4 — ledger-run timeout: wall-clock cap → 124
-await check("S4 ledger-run timeout: exit 124 within the cap", () => {
+// S4 — safe-run timeout: wall-clock cap → 124
+await check("S4 safe-run timeout: exit 124 within the cap", () => {
   const r = run("safe-run.mjs", ["S4 hang step", "--", NODE, "-e", "setTimeout(()=>{},10000)"],
     { cwd: m1, agent: "m1", env: { BEACON_CMD_TIMEOUT: "1" } });
   eq(r.code, 124, "timeout exit");
@@ -443,13 +446,13 @@ await check("S5 beacon fold: beacon + resume folded, G10 strip, single commit", 
   const r = lw(["--beacon"], { cwd: m1, agent: "m1" });
   eq(r.code, 0, "fold exits 0: " + r.err);
   eq(commitCount(), before + 1, "exactly one commit");
-  const ag = remoteJSON(".ledger/agents/m1-alpha.json");
+  const ag = remoteJSON(".safe/agents/m1-alpha.json");
   eq(ag.beacon.step, "S5 fold", "beacon folded");
   eq(ag.last_heartbeat, hb, "heartbeat lifted to top level");
   ok(!("last_heartbeat" in ag.beacon), "G10: no embedded last_heartbeat");
   eq(ag.resume.pr.number, 7, "resume mirror folded same commit");
   eq(ag.resume.next_step, "wire the parser", "resume next_step");
-  ok(/ledger\(m1\): beacon update/.test(git(["log", "-1", "--format=%s", "main"], remoteGit).out), "commit message");
+  ok(/safe\(m1\): beacon update/.test(git(["log", "-1", "--format=%s", "main"], remoteGit).out), "commit message");
 });
 
 // S74 — a fold must move the agent file's TOP-LEVEL `status`, not just `beacon.phase`. The status
@@ -505,7 +508,7 @@ await check("S6 --claim CAS: epoch 0 -> 1, status booting, CLAIMED printed", () 
   const r = lw(["--claim", "m1", "--epoch", "0"], { cwd: m1, agent: "m1" });
   eq(r.code, 0, "claim exits 0: " + r.err);
   ok(r.out.includes("CLAIMED epoch=1"), "CLAIMED printed: " + r.out);
-  const ag = remoteJSON(".ledger/agents/m1-alpha.json");
+  const ag = remoteJSON(".safe/agents/m1-alpha.json");
   eq(ag.epoch, 1, "epoch bumped");
   eq(ag.status, "booting", "status booting");
   eq(ag.beacon.phase, "booting", "phase booting");
@@ -518,7 +521,7 @@ await check("S7 second --claim with stale epoch: EPOCH-MOVED exit 4, no commit",
   eq(r.code, 4, "exit 4");
   ok(r.err.includes("EPOCH-MOVED"), "EPOCH-MOVED named: " + r.err);
   eq(commitCount(), before, "nothing committed");
-  eq(remoteJSON(".ledger/agents/m1-alpha.json").epoch, 1, "epoch unchanged");
+  eq(remoteJSON(".safe/agents/m1-alpha.json").epoch, 1, "epoch unchanged");
 });
 
 // S8 — a stale-epoch fold is refused WITHOUT committing (zombie session guard)
@@ -543,12 +546,12 @@ await check("S9 --send: one commit creates thread + updates open_threads", () =>
   ok(m, "SENT <id> printed: " + r.out);
   threadId = m[1];
   eq(commitCount(), before + 1, "exactly one commit");
-  const text = remoteShow(`.ledger/threads/${threadId}.md`);
+  const text = remoteShow(`.safe/threads/${threadId}.md`);
   ok(/^opened_by: m1$/m.test(text), "opened_by m1");
   ok(/^addressed_to: m2$/m.test(text), "addressed_to m2");
   ok(/^status: open$/m.test(text), "status open");
   ok(text.includes("what shape do you emit"), "body present");
-  ok(remoteJSON(".ledger/agents/m1-alpha.json").open_threads.includes(threadId), "open_threads tracks it (same commit)");
+  ok(remoteJSON(".safe/agents/m1-alpha.json").open_threads.includes(threadId), "open_threads tracks it (same commit)");
 });
 
 // S10 — inbox lists the thread; the next fold prints the INBOX summary (read cadence hook)
@@ -567,7 +570,7 @@ await check("S10 --inbox lists the thread; fold prints INBOX summary", () => {
 await check("S11 --reply --resolve: append-only, status resolved, updated bumped", () => {
   const r = lw(["--reply", threadId, "--message", "events carry {ts, id, payload}", "--resolve"], { cwd: m2, agent: "m2" });
   eq(r.code, 0, "reply exits 0: " + r.err);
-  const text = remoteShow(`.ledger/threads/${threadId}.md`);
+  const text = remoteShow(`.safe/threads/${threadId}.md`);
   ok(text.includes("what shape do you emit"), "original body preserved verbatim");
   ok(/^## m2 @ /m.test(text), "m2 section appended");
   ok(/^status: resolved$/m.test(text), "resolved");
@@ -586,10 +589,10 @@ await check("S12 permission set + user lane (sender yes, addressee no, traktor a
   eq(remoteTreeHash(), treeBefore, "remote tree unchanged after refusal");
   const rt = lw(["--reply", tid2, "--message", "deadlock-break note"], { cwd: trk, agent: "traktor" });
   eq(rt.code, 0, "traktor allowance: " + rt.err);
-  ok(/^## traktor @ /m.test(remoteShow(`.ledger/threads/${tid2}.md`)), "traktor section appended");
+  ok(/^## traktor @ /m.test(remoteShow(`.safe/threads/${tid2}.md`)), "traktor section appended");
   const us = lw(["--send", "m1", "--topic", "user-direct", "--message", "please prioritize the parser"], { cwd: trk, agent: "user" });
   eq(us.code, 0, "user sends directly: " + us.err);
-  ok(!remoteHas(".ledger/agents/user.json") && !remoteHas(".ledger/agents/user-user.json"), "no agent file invented for user");
+  ok(!remoteHas(".safe/agents/user.json") && !remoteHas(".safe/agents/user-user.json"), "no agent file invented for user");
   const ua = lw(["--send", "user", "--topic", "status-ping", "--message", "hi"], { cwd: m1, agent: "m1" });
   ok(ua.code !== 0, "user as addressee refused");
   ok(ua.err.includes("sender, not an addressee"), "explains the user lane: " + ua.err);
@@ -603,13 +606,13 @@ await check("S13 --block bundle same-commit; opener --resolve clears it", () => 
   eq(r.code, 0, "blocking send: " + r.err);
   const tid = r.out.match(/SENT (\S+)/)[1];
   eq(commitCount(), before + 1, "one commit for thread + block bundle");
-  const ag = remoteJSON(".ledger/agents/m1-alpha.json");
+  const ag = remoteJSON(".safe/agents/m1-alpha.json");
   eq(ag.status, "waiting_for_agent", "status");
   eq(ag.blocked_on.ref, tid, "blocked_on ref");
   ok(ag.blocked_since != null, "blocked_since set");
   const rr = lw(["--reply", tid, "--message", "got it elsewhere, never mind", "--resolve"], { cwd: m1, agent: "m1" });
   eq(rr.code, 0, "opener resolve: " + rr.err);
-  const ag2 = remoteJSON(".ledger/agents/m1-alpha.json");
+  const ag2 = remoteJSON(".safe/agents/m1-alpha.json");
   eq(ag2.blocked_on, null, "blocked_on cleared");
   eq(ag2.blocked_since, null, "blocked_since cleared");
   eq(ag2.status, "working", "status back to working");
@@ -621,7 +624,7 @@ await check("S14 acquire: fence 1, expires=acquired+TTL, holder fields, HELD-BY-
   const r = lw(["--acquire-lock", "migration", "--reason", "schema change", "--ttl", "30"], { cwd: m1, agent: "m1" });
   eq(r.code, 0, "acquire: " + r.err);
   ok(r.out.includes("ACQUIRED fence=1"), "fence printed: " + r.out);
-  const lock = remoteJSON(".ledger/locks/migration.lock.json");
+  const lock = remoteJSON(".safe/locks/migration.lock.json");
   eq(lock.holder, "m1", "holder");
   eq(lock.state, "held", "state");
   eq(lock.fence, 1, "fence");
@@ -642,7 +645,7 @@ await check("S15 conflict refused + negotiation one-liner printed", () => {
   ok(r.err.includes("already held by m1"), "names the holder: " + r.err);
   ok(r.err.includes("--send m1 --topic lock-eta"), "negotiation one-liner: " + r.err);
   ok(!r.err.includes(".claude/skills"), "runtime-neutral helper path: " + r.err);
-  ok(r.err.includes("safe-write.mjs") || r.err.includes("ledger-write.mjs"),
+  ok(r.err.includes("safe-write.mjs"),
     "names the active helper: " + r.err);
   eq(remoteTreeHash(), before, "remote unchanged");
 });
@@ -661,7 +664,7 @@ await check("S16 --block refused while holding a lock", () => {
 await check("S17 release tombstone preserves fence", () => {
   const r = lw(["--release-lock", "migration"], { cwd: m1, agent: "m1" });
   eq(r.code, 0, "release: " + r.err);
-  const lock = remoteJSON(".ledger/locks/migration.lock.json");
+  const lock = remoteJSON(".safe/locks/migration.lock.json");
   eq(lock.state, "released", "tombstone state");
   eq(lock.holder, null, "holder cleared");
   eq(lock.fence, 1, "fence preserved");
@@ -672,17 +675,17 @@ await check("S18 re-acquire bumps fence to 2", () => {
   const r = lw(["--acquire-lock", "migration", "--reason", "my turn"], { cwd: m2, agent: "m2" });
   eq(r.code, 0, "acquire: " + r.err);
   ok(r.out.includes("ACQUIRED fence=2"), "fence 2: " + r.out);
-  eq(remoteJSON(".ledger/locks/migration.lock.json").holder, "m2", "holder m2");
+  eq(remoteJSON(".safe/locks/migration.lock.json").holder, "m2", "holder m2");
 });
 
 // S19 — G6: a fold refreshes the holder fields of the holder's own held locks, same commit
 await check("S19 G6: fold refreshes held-lock heartbeat in the same commit", async () => {
-  const before = remoteJSON(".ledger/locks/migration.lock.json").holder_last_heartbeat;
+  const before = remoteJSON(".safe/locks/migration.lock.json").holder_last_heartbeat;
   await sleep(1100);                       // ISO timestamps are second-resolution
   writeJSON(path.join(m2, ".agent-beacon.local.json"), { phase: "apply-migration", step: "running DDL", progress_counter: 2, last_heartbeat: nowISO() });
   const r = lw(["--beacon"], { cwd: m2, agent: "m2" });
   eq(r.code, 0, "fold: " + r.err);
-  const lock = remoteJSON(".ledger/locks/migration.lock.json");
+  const lock = remoteJSON(".safe/locks/migration.lock.json");
   ok(lock.holder_last_heartbeat !== before, "holder_last_heartbeat refreshed");
   eq(lock.holder_beacon.step, "running DDL", "holder_beacon snapshot");
   ok(lastCommitFiles().some((f) => f.endsWith("locks/migration.lock.json")), "lock staged in the fold commit");
@@ -693,7 +696,7 @@ await check("S19 G6: fold refreshes held-lock heartbeat in the same commit", asy
 await check("S20 --suspect-lock sets state+since; idempotent (no new commit)", () => {
   const r = lw(["--suspect-lock", "migration"], { cwd: trk, agent: "traktor" });
   eq(r.code, 0, "suspect: " + r.err);
-  const lock = remoteJSON(".ledger/locks/migration.lock.json");
+  const lock = remoteJSON(".safe/locks/migration.lock.json");
   eq(lock.state, "suspect", "state");
   ok(lock.suspect_since != null, "suspect_since set");
   eq(lock.suspect_by, "traktor", "suspect_by");
@@ -712,7 +715,7 @@ await check("S21 reclaim guards: grace not elapsed; wrong dead holder refused", 
   const r2 = lw(["--reclaim-lock", "migration", "--dead-holder", "m1", "--grace", "0"], { cwd: trk, agent: "traktor" });
   ok(r2.code !== 0, "wrong holder refused");
   ok(r2.err.includes("holder is m2"), "race guard message: " + r2.err);
-  const lock = remoteJSON(".ledger/locks/migration.lock.json");
+  const lock = remoteJSON(".safe/locks/migration.lock.json");
   eq(lock.state, "suspect", "lock untouched");
   eq(lock.fence, 2, "fence untouched");
 });
@@ -720,17 +723,17 @@ await check("S21 reclaim guards: grace not elapsed; wrong dead holder refused", 
 // S22 — false-alarm restore: grace elapsed but the holder heartbeat is FRESH → state back to held
 await check("S22 false-alarm restore on fresh holder heartbeat", () => {
   hub2Edit("fixture: age the suspicion, fresh heartbeat", (wt) => {
-    const p = path.join(wt, ".ledger", "locks", "migration.lock.json");
+    const p = path.join(wt, ".safe", "locks", "migration.lock.json");
     const l = readJSON(p);
     l.suspect_since = isoAgo(600);
     l.holder_last_heartbeat = nowISO();      // m2 is actually alive
     writeJSON(p, l);
-    return [".ledger/locks/migration.lock.json"];
+    return [".safe/locks/migration.lock.json"];
   });
   const r = lw(["--reclaim-lock", "migration", "--dead-holder", "m2"], { cwd: trk, agent: "traktor" });
   ok(r.code !== 0, "takeover aborted");
   ok(r.err.includes("false alarm"), "false alarm named: " + r.err);
-  const lock = remoteJSON(".ledger/locks/migration.lock.json");
+  const lock = remoteJSON(".safe/locks/migration.lock.json");
   eq(lock.state, "held", "restored to held (own commit)");
   eq(lock.suspect_since, null, "suspicion cleared");
   eq(lock.holder, "m2", "holder intact");
@@ -740,19 +743,19 @@ await check("S22 false-alarm restore on fresh holder heartbeat", () => {
 // S23 — reclaim succeeds after suspect+grace with a dead heartbeat; revived holder loses
 await check("S23 reclaim fence 3 + audit; revived holder: --check-lock LOST exit 3, release refused", () => {
   hub2Edit("fixture: suspect again, holder heartbeat dead", (wt) => {
-    const p = path.join(wt, ".ledger", "locks", "migration.lock.json");
+    const p = path.join(wt, ".safe", "locks", "migration.lock.json");
     const l = readJSON(p);
     l.state = "suspect";
     l.suspect_since = isoAgo(600);
     l.suspect_by = "traktor";
     l.holder_last_heartbeat = isoAgo(3600);
     writeJSON(p, l);
-    return [".ledger/locks/migration.lock.json"];
+    return [".safe/locks/migration.lock.json"];
   });
   const r = lw(["--reclaim-lock", "migration", "--dead-holder", "m2", "--reason", "machine dead"], { cwd: trk, agent: "traktor" });
   eq(r.code, 0, "reclaim: " + r.err);
   ok(r.out.includes("RECLAIMED fence=3"), "fence printed: " + r.out);
-  const lock = remoteJSON(".ledger/locks/migration.lock.json");
+  const lock = remoteJSON(".safe/locks/migration.lock.json");
   eq(lock.state, "released", "tombstone");
   eq(lock.fence, 3, "fence bumped exactly +1");
   eq(lock.taken_over_from, "m2", "audit: from");
@@ -769,7 +772,7 @@ await check("S23 reclaim fence 3 + audit; revived holder: --check-lock LOST exit
 
 // S24 — fence history is non-decreasing across the whole life of the lock
 await check("S24 fence history non-decreasing (1,2,3 across acquire/reacquire/reclaim)", () => {
-  const log = git(["log", "-p", "--reverse", "main", "--", ".ledger/locks/migration.lock.json"], remoteGit).out;
+  const log = git(["log", "-p", "--reverse", "main", "--", ".safe/locks/migration.lock.json"], remoteGit).out;
   const fences = [...log.matchAll(/^\+\s*"fence": (\d+)/gm)].map((m) => Number(m[1]));
   ok(fences.length >= 3, `enough fence writes (got ${fences.length})`);
   for (let i = 1; i < fences.length; i++) ok(fences[i] >= fences[i - 1], `non-decreasing at ${i}: ${fences.join(",")}`);
@@ -790,7 +793,7 @@ await check("S25 --run fold + label guard + I1 CAS takeover", () => {
   ok(notTraktor.code !== 0, "--run requires AGENT_ID=traktor");
   const r = lw(["--run"], { cwd: trk, agent: "traktor" });
   eq(r.code, 0, "fold: " + r.err);
-  eq(remoteJSON(".ledger/run.json").traktor.session_label, "alpha", "run.json created");
+  eq(remoteJSON(".safe/run.json").traktor.session_label, "alpha", "run.json created");
   // a different session without takeover → die
   mirror.traktor = { session_label: "beta", last_monitor_pass: nowISO(), takeover_at: null, predecessor: null };
   writeJSON(path.join(trk, ".traktor-run.local.json"), mirror);
@@ -808,7 +811,7 @@ await check("S25 --run fold + label guard + I1 CAS takeover", () => {
   // dead predecessor (threshold 0 for determinism) → takeover lands, stamped
   const take = lw(["--run", "--takeover", "--predecessor", "alpha"], { cwd: trk, agent: "traktor", env: { LEDGER_TRAKTOR_DEAD_MIN: "0" } });
   eq(take.code, 0, "takeover: " + take.err);
-  const rj = remoteJSON(".ledger/run.json");
+  const rj = remoteJSON(".safe/run.json");
   eq(rj.traktor.session_label, "beta", "new session label");
   eq(rj.traktor.predecessor, "alpha", "predecessor stamped");
   ok(rj.traktor.takeover_at != null, "takeover_at stamped");
@@ -821,54 +824,54 @@ await check("S25 --run fold + label guard + I1 CAS takeover", () => {
 await check("S26 cross-machine race: re-run lands benign; stale takeover + revived-holder reclaim do NOT land", () => {
   // (a) benign: a checklist line lands mid-fold → both the line and the fold reach the remote
   armPushRace(
-    `fs.appendFileSync(path.join(HUB2, ".ledger", "checklist.md"), "race line S26a\\n");`,
-    [".ledger/checklist.md"]);
+    `fs.appendFileSync(path.join(HUB2, ".safe", "checklist.md"), "race line S26a\\n");`,
+    [".safe/checklist.md"]);
   writeJSON(path.join(m1, ".agent-beacon.local.json"), { phase: "implement", step: "S26a fold", progress_counter: 9, last_heartbeat: nowISO() });
   const r = lw(["--beacon", "--epoch", "1"], { cwd: m1, agent: "m1" });
   disarmPushRace();
   eq(r.code, 0, "fold survives the race: " + r.err);
   ok(r.err.includes("push rejected"), "race actually happened (re-run path taken): " + r.err);
-  ok(remoteShow(".ledger/checklist.md").includes("race line S26a"), "other machine's write survived");
-  eq(remoteJSON(".ledger/agents/m1-alpha.json").beacon.step, "S26a fold", "fold landed after re-run");
+  ok(remoteShow(".safe/checklist.md").includes("race line S26a"), "other machine's write survived");
+  eq(remoteJSON(".safe/agents/m1-alpha.json").beacon.step, "S26a fold", "fold landed after re-run");
 
   // (b) stale takeover: another successor wins mid-write → the re-run CAS must refuse
   const mirror = readJSON(path.join(trk, ".traktor-run.local.json"));
   mirror.traktor = { session_label: "gamma", last_monitor_pass: nowISO(), takeover_at: null, predecessor: null };
   writeJSON(path.join(trk, ".traktor-run.local.json"), mirror);
   armPushRace(`
-const p = path.join(HUB2, ".ledger", "run.json");
+const p = path.join(HUB2, ".safe", "run.json");
 const r = JSON.parse(fs.readFileSync(p, "utf8"));
 r.traktor.session_label = "delta";
 r.traktor.last_monitor_pass = new Date().toISOString();
 fs.writeFileSync(p, JSON.stringify(r, null, 2));`,
-    [".ledger/run.json"]);
+    [".safe/run.json"]);
   const t = lw(["--run", "--takeover", "--predecessor", "beta"], { cwd: trk, agent: "traktor", env: { LEDGER_TRAKTOR_DEAD_MIN: "0" } });
   disarmPushRace();
   ok(t.code !== 0, "stale takeover refused on re-run");
   ok(t.err.includes("CAS failed"), "CAS failure named: " + t.err);
-  const rj = remoteJSON(".ledger/run.json");
+  const rj = remoteJSON(".safe/run.json");
   eq(rj.traktor.session_label, "delta", "the racing successor's write stands");
   ok(!JSON.stringify(rj).includes("gamma"), "nothing of the stale takeover landed");
 
   // (c) stale reclaim: the holder revives mid-write → the re-run state check must refuse
   hub2Edit("fixture: m2 holds again, suspect + grace elapsed, heartbeat dead", (wt) => {
-    const p = path.join(wt, ".ledger", "locks", "migration.lock.json");
+    const p = path.join(wt, ".safe", "locks", "migration.lock.json");
     const l = readJSON(p);
     Object.assign(l, { holder: "m2", state: "suspect", suspect_since: isoAgo(600), suspect_by: "traktor", holder_last_heartbeat: isoAgo(3600) });
     writeJSON(p, l);
-    return [".ledger/locks/migration.lock.json"];
+    return [".safe/locks/migration.lock.json"];
   });
   armPushRace(`
-const p = path.join(HUB2, ".ledger", "locks", "migration.lock.json");
+const p = path.join(HUB2, ".safe", "locks", "migration.lock.json");
 const l = JSON.parse(fs.readFileSync(p, "utf8"));
 l.state = "held"; l.suspect_since = null; l.suspect_by = null;
 l.holder_last_heartbeat = new Date().toISOString();
 fs.writeFileSync(p, JSON.stringify(l, null, 2));`,
-    [".ledger/locks/migration.lock.json"]);
+    [".safe/locks/migration.lock.json"]);
   const rec = lw(["--reclaim-lock", "migration", "--dead-holder", "m2"], { cwd: trk, agent: "traktor" });
   disarmPushRace();
   ok(rec.code !== 0, "stale reclaim refused on re-run");
-  const lock = remoteJSON(".ledger/locks/migration.lock.json");
+  const lock = remoteJSON(".safe/locks/migration.lock.json");
   eq(lock.state, "held", "revived holder keeps the lock");
   eq(lock.holder, "m2", "holder intact");
   eq(lock.fence, 3, "no fence bump from the stale reclaim");
@@ -879,7 +882,7 @@ await check("S27 concurrent folds both land (write-lock serializes); stale write
   writeJSON(path.join(m1, ".agent-beacon.local.json"), { phase: "implement", step: "S27 m1", progress_counter: 10, last_heartbeat: nowISO() });
   writeJSON(path.join(m2, ".agent-beacon.local.json"), { phase: "implement", step: "S27 m2", progress_counter: 3, last_heartbeat: nowISO() });
   const spawnFold = (cwd, agent, extra) => new Promise((resolve) => {
-    const c = spawn(NODE, [path.join(BIN, "ledger-write.mjs"), "--beacon", ...extra], {
+    const c = spawn(NODE, [path.join(BIN, "safe-write.mjs"), "--beacon", ...extra], {
       cwd, stdio: ["ignore", "pipe", "pipe"],
       env: { ...process.env, AGENT_ID: agent, LEDGER_REMOTE: "origin", LEDGER_BASE: "main", LEDGER_WORKTREE: hub, LOCK_TIMEOUT: "30", LEDGER_BEATS_DIR: beats },
     });
@@ -890,10 +893,10 @@ await check("S27 concurrent folds both land (write-lock serializes); stale write
   const [a, b] = await Promise.all([spawnFold(m1, "m1", ["--epoch", "1"]), spawnFold(m2, "m2", [])]);
   eq(a.code, 0, "m1 fold: " + a.err);
   eq(b.code, 0, "m2 fold: " + b.err);
-  eq(remoteJSON(".ledger/agents/m1-alpha.json").beacon.step, "S27 m1", "m1 update on remote");
-  eq(remoteJSON(".ledger/agents/m2-beta.json").beacon.step, "S27 m2", "m2 update on remote (no lost write)");
+  eq(remoteJSON(".safe/agents/m1-alpha.json").beacon.step, "S27 m1", "m1 update on remote");
+  eq(remoteJSON(".safe/agents/m2-beta.json").beacon.step, "S27 m2", "m2 update on remote (no lost write)");
   // stale write-lock: an orphaned .write-lock older than 2 min must be broken, not waited out
-  const stale = path.join(hub, ".ledger", ".write-lock");
+  const stale = path.join(hub, ".safe", ".write-lock");
   fs.mkdirSync(stale, { recursive: true });
   fs.writeFileSync(path.join(stale, "owner"), "dead 2026-01-01T00:00:00Z\n");
   const old = new Date(Date.now() - 180000);
@@ -1100,8 +1103,10 @@ await check("S70 write guard (1004): an INHERITED checkout is refused with the c
   ok(amb.code !== 0, "an explicit base that is NOT this checkout's branch is still refused: " + amb.err);
 });
 
-// S28 — migrate-legacy: git mv preserves fences; idempotent; both-dirs refuses
-await check("S28 migrate-legacy: fence preserved, idempotent, both-dirs die", () => {
+// S28 — migrate-legacy (.agents-hub -> .safe): git mv preserves fences; idempotent; both-dirs refuses.
+// Decision 1204 retargeted this flag: it used to land on .ledger/, which after the resolver hard
+// error would have migrated a repo straight INTO the dead state. It now always lands on .safe/.
+await check("S28 migrate-legacy: .agents-hub -> .safe, fence preserved, idempotent, both-dirs die", () => {
   const remote2 = path.join(tmp, "remote2.git");
   mustGit(["init", "-q", "--bare", remote2], tmp);
   mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], remote2);
@@ -1125,9 +1130,9 @@ await check("S28 migrate-legacy: fence preserved, idempotent, both-dirs die", ()
   const envm = { LEDGER_WORKTREE: hubm };
   const r = lw(["--migrate-legacy"], { cwd: hubm, agent: "traktor", env: envm });
   eq(r.code, 0, "migrate: " + r.err);
-  eq(remoteJSON(".ledger/locks/migration.lock.json", remote2).fence, 5, "fence survived the git mv");
+  eq(remoteJSON(".safe/locks/migration.lock.json", remote2).fence, 5, "fence survived the git mv");
   ok(!remoteHas(".agents-hub/checklist.md", remote2), "no .agents-hub left");
-  ok(remoteShow(".ledger/threads/old-thread.md", remote2).includes(".ledger/checklist.md"), "literal sweep applied");
+  ok(remoteShow(".safe/threads/old-thread.md", remote2).includes(".safe/checklist.md"), "literal sweep applied");
   const r2 = lw(["--migrate-legacy"], { cwd: hubm, agent: "traktor", env: envm });
   eq(r2.code, 0, "second run idempotent: " + r2.err);
   ok(r2.out.includes("already migrated"), "says so: " + r2.out);
@@ -1142,8 +1147,8 @@ await check("S28 migrate-legacy: fence preserved, idempotent, both-dirs die", ()
   ok(r3.err.includes("half-migrated"), "half-migrated named: " + r3.err);
 });
 
-// S59 — migrate-ledger (.ledger -> .safe): same mechanism as S28, the new direction. git mv preserves
-// the lock fence + sweeps literal .ledger/ -> .safe/ refs; idempotent; both-dirs refuses. This is the
+// S59 — migrate-ledger (.safe -> .safe): same mechanism as S28, the new direction. git mv preserves
+// the lock fence + sweeps literal .safe/ -> .safe/ refs; idempotent; both-dirs refuses. This is the
 // proof the user's safe rename does not lose work — history + fences travel with the rename.
 await check("S59 migrate-ledger: .ledger -> .safe, fence preserved, idempotent, both-dirs die", () => {
   const remote3 = path.join(tmp, "remote3.git");
@@ -1186,11 +1191,15 @@ await check("S59 migrate-ledger: .ledger -> .safe, fence preserved, idempotent, 
   ok(r3.err.includes("half-migrated"), "half-migrated named: " + r3.err);
 });
 
-// S60 — resolver precedence (read-both, write-new): a .ledger-only repo still resolves (old runs
-// unbroken), and once a .safe/ sits alongside the resolver SEES it first (the half-migrated guard
-// fires — proving .safe is checked before .ledger). Driven via a real --send write, which goes
-// through the same resolveLedgerDir() the whole tool uses.
-await check("S60 resolver: .ledger-only resolves (old runs unbroken); .safe is seen first", () => {
+// S60 — resolver precedence, REVERSED BY DECISION 1204. This case used to assert the opposite: that
+// a `.ledger`-only repo still resolved, so old runs stayed unbroken. That silent fallback is exactly
+// what let legacy repos never converge — they quietly accreted more `.ledger/` history and nobody
+// ever learned a migration existed ("silent compat hides stragglers"). The contract now is: a
+// legacy-only record dir is a HARD ERROR carrying its own one-command fix. The second half is
+// unchanged and still proves `.safe` is checked FIRST — once a `.safe/` sits alongside, the
+// half-migrated guard fires instead of the legacy-only error. Driven via a real --send write, which
+// goes through the same resolveSafeDir() the whole tool uses.
+await check("S60 resolver: .ledger-only is a hard error (never silent); .safe is seen first", () => {
   const remote4 = path.join(tmp, "remote4.git");
   mustGit(["init", "-q", "--bare", remote4], tmp);
   mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], remote4);
@@ -1208,10 +1217,14 @@ await check("S60 resolver: .ledger-only resolves (old runs unbroken); .safe is s
   mustGit(["clone", "-q", remote4, wt], tmp);
   configRepo(wt);
   const env = { LEDGER_WORKTREE: wt };
-  // a --send write resolves against the .ledger-only repo (old runs unbroken) and lands in .ledger/threads
+  // a --send write against the .ledger-only repo must REFUSE, name the legacy dir it found, and
+  // print the migrate command — and it must not have written anything on the way out.
   const r = lw(["--send", "broadcast", "--topic", "ping", "--message", "hi"], { cwd: wt, agent: "user", env });
-  eq(r.code, 0, ".ledger-only send should resolve: " + r.err);
-  ok(git(["show", "main:.ledger/threads"], remote4).code === 0, "wrote into .ledger/threads (fallback) — old run unbroken");
+  ok(r.code !== 0, ".ledger-only send must NOT silently resolve (decision 1204): " + r.out);
+  ok(/legacy \.ledger\/ record found/.test(r.err), "the error names the legacy dir it found: " + r.err);
+  ok(r.err.includes("--migrate-legacy"), "the error carries the one-command migrate hint: " + r.err);
+  eq(git(["show", "main:.ledger/threads"], remote4).out.trim(), "",
+    "refused BEFORE writing — no thread landed in the legacy dir");
   // add a .safe/ alongside on fresh state → the resolver must SEE .safe (half-migrated guard fires)
   mustGit(["fetch", "-q", "origin", "main"], wt);
   mustGit(["reset", "--hard", "origin/main"], wt);
@@ -1224,9 +1237,120 @@ await check("S60 resolver: .ledger-only resolves (old runs unbroken); .safe is s
   ok(r2.code !== 0 && /half-migrated|both/.test(r2.err), "both .safe+.ledger present → resolver refuses (sees .safe first): " + r2.err);
 });
 
-// S73 — the PR #28 fresh-repo simulation (decision 1205). The read-both resolver (S60, S59b) exists
-// so runs already living in `.ledger` are never orphaned — but the price of "we still understand the
-// old name" is that the old name keeps leaking into places that have no business seeing it. In a
+// ════════════════════════════════════════════════════════════════════════════════════════════
+// S76 / S77 / S78 — the decision-1204 contract in full: legacy-only is a HARD ERROR, half-migrated
+// is an ERROR, and the hint the error prints ACTUALLY WORKS. S60 pins the `.ledger` half of S76;
+// these three add the `.agents-hub` half, the half-migrated matrix, and — the load-bearing one —
+// proof that the flag named in the error text is a flag that exists and converges the repo in ONE
+// run. A hard error whose hint is wrong is worse than the silent fallback it replaced: it strands
+// the operator with no way forward. So S78 does not hardcode the flag; it PARSES it out of the
+// error message and runs that, which is what makes the hint self-verifying.
+
+// Build a throwaway repo whose committed record dir is `legacyDir` (and nothing else).
+function legacyRepoFixture(tag, legacyDir) {
+  const remote = path.join(tmp, `remote-${tag}.git`);
+  mustGit(["init", "-q", "--bare", remote], tmp);
+  mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], remote);
+  const seed = path.join(tmp, `seed-${tag}`);
+  mustGit(["clone", "-q", remote, seed], tmp);
+  configRepo(seed);
+  mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], seed);
+  fs.mkdirSync(path.join(seed, legacyDir, "locks"), { recursive: true });
+  writeJSON(path.join(seed, legacyDir, "locks", "migration.lock.json"),
+    { holder: null, state: "released", fence: 11, acquired: isoAgo(9000), expires: null });
+  fs.writeFileSync(path.join(seed, legacyDir, "checklist.md"), "# Roadmap\n");
+  mustGit(["add", legacyDir], seed);
+  mustGit(["commit", "-q", "-m", `${legacyDir} seed`], seed);
+  mustGit(["push", "-q", "origin", "main"], seed);
+  const wt = path.join(tmp, `wt-${tag}`);
+  mustGit(["clone", "-q", remote, wt], tmp);
+  configRepo(wt);
+  return { remote, wt, env: { LEDGER_WORKTREE: wt } };
+}
+
+// S76 — legacy-ONLY (no .safe) → hard error on a normal write, for BOTH legacy dir names. The error
+// must name the dir it actually found (so the operator knows which repo state they are in) and must
+// carry the migrate hint. Nothing may be written.
+await check("S76 legacy-only .ledger/.agents-hub: normal writes hard-error and name a migrate hint", () => {
+  for (const dir of [".ledger", ".agents-hub"]) {
+    const tag = "s76" + dir.replace(/\W/g, "");
+    const f = legacyRepoFixture(tag, dir);
+    const r = lw(["--send", "broadcast", "--topic", "ping", "--message", "hi"],
+      { cwd: f.wt, agent: "user", env: f.env });
+    ok(r.code !== 0, `${dir}-only write must refuse, not fall back silently: ` + r.out);
+    ok(r.err.includes(`legacy ${dir}/ record found`),
+      `${dir}: the error names the legacy dir it found: ` + r.err);
+    ok(r.err.includes("--migrate-legacy"), `${dir}: the error carries the migrate hint: ` + r.err);
+    ok(r.err.includes("safe-write.mjs"),
+      `${dir}: the hint names a bin that still exists (never the deleted ledger-* shim): ` + r.err);
+    ok(!remoteHas(".safe/threads", f.remote), `${dir}: refused before writing — no .safe/ minted`);
+  }
+});
+
+// S77 — half-migrated → error, both shapes. This is the one state where guessing is unforgivable:
+// two record dirs mean two candidate truths, and picking either can strand a live run's history.
+await check("S77 half-migrated (.safe+.ledger, .ledger+.agents-hub): writes refuse and say so", () => {
+  const f = legacyRepoFixture("s77both", ".ledger");
+  fs.mkdirSync(path.join(f.wt, ".safe"), { recursive: true });
+  fs.writeFileSync(path.join(f.wt, ".safe", ".keep"), "");
+  mustGit(["add", ".safe/.keep"], f.wt);
+  mustGit(["commit", "-q", "-m", "fixture: .safe alongside .ledger"], f.wt);
+  mustGit(["push", "-q", "origin", "HEAD:main"], f.wt);
+  const r = lw(["--send", "broadcast", "--topic", "ping", "--message", "hi"],
+    { cwd: f.wt, agent: "user", env: f.env });
+  ok(r.code !== 0, ".safe+.ledger must refuse: " + r.out);
+  ok(/half-migrated/.test(r.err), "names the half-migrated state: " + r.err);
+
+  // .ledger + .agents-hub — the older pair, same discipline.
+  const g = legacyRepoFixture("s77old", ".ledger");
+  fs.mkdirSync(path.join(g.wt, ".agents-hub"), { recursive: true });
+  fs.writeFileSync(path.join(g.wt, ".agents-hub", ".keep"), "");
+  mustGit(["add", ".agents-hub/.keep"], g.wt);
+  mustGit(["commit", "-q", "-m", "fixture: .agents-hub alongside .ledger"], g.wt);
+  mustGit(["push", "-q", "origin", "HEAD:main"], g.wt);
+  const r2 = lw(["--send", "broadcast", "--topic", "ping", "--message", "hi"],
+    { cwd: g.wt, agent: "user", env: g.env });
+  ok(r2.code !== 0, ".ledger+.agents-hub must refuse: " + r2.out);
+  ok(/half-migrated/.test(r2.err), "names the half-migrated state: " + r2.err);
+});
+
+// S78 — THE HINT WORKS VERBATIM. Take the flag straight out of the error text the resolver printed,
+// run exactly that, and require the repo to be fully converged afterwards: record at .safe/, fence
+// preserved through the git mv, legacy dir gone, and the write that failed a moment ago now
+// succeeding. Run for BOTH legacy dirs, because 1204's hint is one command for either state — that
+// is precisely why --migrate-legacy auto-detects its source instead of being pinned to one dir.
+await check("S78 migrate hint runs verbatim: both legacy dirs converge to .safe in ONE command", () => {
+  for (const dir of [".ledger", ".agents-hub"]) {
+    const tag = "s78" + dir.replace(/\W/g, "");
+    const f = legacyRepoFixture(tag, dir);
+    const blocked = lw(["--send", "broadcast", "--topic", "ping", "--message", "hi"],
+      { cwd: f.wt, agent: "user", env: f.env });
+    ok(blocked.code !== 0, `${dir}: precondition — the write is blocked`);
+
+    // Parse the flag OUT of the message rather than hardcoding it: if someone edits the hint to name
+    // a flag that does not exist, this case fails instead of shipping a dead-end error.
+    const m = blocked.err.match(/--migrate-[a-z-]+/);
+    ok(m, `${dir}: the error actually prints a --migrate-* flag: ` + blocked.err);
+    const flag = m[0];
+    const mig = lw([flag], { cwd: f.wt, agent: "traktor", env: f.env });
+    eq(mig.code, 0, `${dir}: the printed flag "${flag}" must succeed as-is: ` + mig.err);
+
+    eq(remoteJSON(".safe/locks/migration.lock.json", f.remote).fence, 11,
+      `${dir}: fence survived the git mv into .safe/`);
+    ok(!remoteHas(`${dir}/checklist.md`, f.remote), `${dir}: no legacy dir left behind`);
+    ok(remoteHas(".safe/checklist.md", f.remote), `${dir}: the record really is at .safe/ now`);
+
+    // ONE command was enough: the write that was refused before now goes through.
+    const after = lw(["--send", "broadcast", "--topic", "ping", "--message", "hi"],
+      { cwd: f.wt, agent: "user", env: f.env });
+    eq(after.code, 0, `${dir}: after the hinted migration the write succeeds: ` + after.err);
+  }
+});
+
+// S73 — the PR #28 fresh-repo simulation (decision 1205). The legacy-only resolver path (S60, S76)
+// is now a hard error, and the beats tier still reads both (S59b) — but the price of "we still
+// understand the old name" is that the old name keeps leaking into places that have no business
+// seeing it. In a
 // repo created TODAY, with no legacy directory anywhere, no bin may mint a `.ledger` path: not on
 // disk, not in the commit, and not under the beats root (where the fallback deliberately prefers an
 // existing <root>/ledger). The whole rebrand is only finished if a brand-new repo never learns the
@@ -1294,11 +1418,13 @@ await check("S63 worktree-root: write from a worktree resolves _ledger via the m
   mustGit(["clone", "-q", remote5, mainClone], tmp);
   configRepo(mainClone);
   mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], mainClone);
-  // Seed a .ledger/ so the resolved worktree actually has a record dir inside it (resolveLedgerDir).
-  fs.mkdirSync(path.join(mainClone, ".ledger", "locks"), { recursive: true });
-  fs.writeFileSync(path.join(mainClone, ".ledger", "locks", ".gitkeep"), "");
-  mustGit(["add", ".ledger"], mainClone);
-  mustGit(["commit", "-q", "-m", "seed .ledger"], mainClone);
+  // Seed a .safe/ so the resolved worktree actually has a record dir inside it (resolveSafeDir).
+  // The WORKTREE is still named _ledger on purpose: the legacy basename stays accepted (with a
+  // rename warning), and this case is about deriving the worktrees ROOT, not about the record name.
+  fs.mkdirSync(path.join(mainClone, ".safe", "locks"), { recursive: true });
+  fs.writeFileSync(path.join(mainClone, ".safe", "locks", ".gitkeep"), "");
+  mustGit(["add", ".safe"], mainClone);
+  mustGit(["commit", "-q", "-m", "seed .safe"], mainClone);
   mustGit(["push", "-q", "origin", "main"], mainClone);
   // Sibling worktrees-root with BOTH the _ledger worktree and a peasant worktree we will run FROM.
   const wtRoot = path.join(parent, `${repoName}-worktrees`);      // <parent>/wtfix-repo-worktrees  (the CORRECT root)
@@ -1318,7 +1444,7 @@ await check("S63 worktree-root: write from a worktree resolves _ledger via the m
     { cwd: peasantWt, agent: "m1", env: { LEDGER_WORKTREE: "", LEDGER_REMOTE: "origin", LEDGER_BASE: "main" } });
   ok(!/_ledger worktree not found/.test(r.err), "did NOT die '_ledger worktree not found' (root derived from the main clone): " + r.err);
   eq(r.code, 0, "acquire from the worktree resolves and lands: " + r.err);
-  ok(fs.existsSync(path.join(ledgerWt, ".ledger", "locks", "schema.lock.json")), "lock landed in the CORRECT _ledger worktree");
+  ok(fs.existsSync(path.join(ledgerWt, ".safe", "locks", "schema.lock.json")), "lock landed in the CORRECT _ledger worktree");
 });
 
 // ════════════════════════════════════════════════════════════════════════════════════════════
@@ -1396,7 +1522,7 @@ await check("S64 _safe worktree: write resolves+uses it (local `safe` branch), r
 
 // S65 — READ side (safe-table.mjs), f4's back-compat fix (01b7a1f): under the local-`safe`-branch
 // model the raw record lives in <repo>-worktrees/_safe/.safe, NOT at the repo top. safe-table's
-// resolveLedger() must search the `_safe` worktree root or it renders "no agents in the safe" for a
+// resolveSafe() must search the `_safe` worktree root or it renders "no agents in the safe" for a
 // run on f1's write path. This pins that the table FINDS the agent there.
 //
 // SELF-ADAPTING (cross-area): f4's `_safe`-root fix lives on branch f4/safe-readboth-compat and may
@@ -1453,8 +1579,8 @@ await check("S65 safe-table finds an agent whose record lives in the _safe workt
   }
 });
 
-// S29 — ledger-beat: append + mirror refresh + inbox-ack roundtrip + THREADMILL-STALE (exit 5)
-await check("S29 ledger-beat: beat append + mtime, mirror refresh, ack roundtrip, THREADMILL-STALE", () => {
+// S29 — safe-beat: append + mirror refresh + inbox-ack roundtrip + THREADMILL-STALE (exit 5)
+await check("S29 safe-beat: beat append + mtime, mirror refresh, ack roundtrip, THREADMILL-STALE", () => {
   const lb = (args, env = {}) => run("safe-beat.mjs", args, { cwd: m1, agent: "m1", env });
   const beatFile = path.join(beats, "m1.jsonl");
   const r = lb(["m1", "S29 step", "--phase", "verify", "--cmd", "node -e 1", "--exit", "0"]);
@@ -1521,10 +1647,10 @@ await check("S61 safe-beat context-fill: report fires on EVERY beat; --report-fi
 await check("S62 panel: stale status:'working' (old beat) is DEAD, not active; fresh beat is active", () => {
   // scratch repo with one status:"working" agent (id m1) + a dedicated, isolated beats dir
   const pr = path.join(tmp, "panel-run");
-  fs.mkdirSync(path.join(pr, ".ledger", "agents"), { recursive: true });
+  fs.mkdirSync(path.join(pr, ".safe", "agents"), { recursive: true });
   mustGit(["init", "-q", pr], tmp);
   configRepo(pr);
-  writeJSON(path.join(pr, ".ledger", "agents", "m1-alpha.json"),
+  writeJSON(path.join(pr, ".safe", "agents", "m1-alpha.json"),
     { id: "m1", name: "m1-alpha", status: "working", beacon: {} });
   mustGit(["add", "-A"], pr);
   mustGit(["commit", "-q", "-m", "panel-run seed"], pr);
@@ -1560,20 +1686,20 @@ await check("S62 panel: stale status:'working' (old beat) is DEAD, not active; f
   ok(runsOut[0].state !== "active", "no beat file → not active (got " + runsOut[0].state + ")");
 });
 
-// S30 — ledger-table: all columns render, attention surfaces, --dead lists exactly the killed peasant
-await check("S30 ledger-table: columns + attn + --dead exactly the dead peasant", () => {
+// S30 — safe-table: all columns render, attention surfaces, --dead lists exactly the killed peasant
+await check("S30 safe-table: columns + attn + --dead exactly the dead peasant", () => {
   // fixture: m1 alive (fresh beat from S29, fresh heartbeat, real worktree + uncommitted diff);
   // m2 dead (no beats, heartbeat 30m old, branch never pushed → all three clocks stale)
   hub2Edit("fixture: m1 alive with worktree, m2 stale", (wt) => {
-    const p1 = path.join(wt, ".ledger", "agents", "m1-alpha.json");
+    const p1 = path.join(wt, ".safe", "agents", "m1-alpha.json");
     const a1 = readJSON(p1);
     a1.worktree = m1; a1.last_heartbeat = nowISO(); a1.status = "working";
     writeJSON(p1, a1);
-    const p2 = path.join(wt, ".ledger", "agents", "m2-beta.json");
+    const p2 = path.join(wt, ".safe", "agents", "m2-beta.json");
     const a2 = readJSON(p2);
     a2.last_heartbeat = isoAgo(30 * 60); a2.status = "working";
     writeJSON(p2, a2);
-    return [".ledger/agents/m1-alpha.json", ".ledger/agents/m2-beta.json"];
+    return [".safe/agents/m1-alpha.json", ".safe/agents/m2-beta.json"];
   });
   mustGit(["fetch", "-q", "origin", "main"], m1);
   mustGit(["reset", "-q", "--hard", "origin/main"], m1);
@@ -1704,10 +1830,10 @@ await check("S34 confer judge LOOPING→ESCALATE on repeating argument", () => {
   eq(conferFm(id, "status"), "escalated", "status escalated");
 });
 
-// S35 — Manual reconciler (--sync) + the SINGLE durable git write via ledger-write --stage.
+// S35 — Manual reconciler (--sync) + the SINGLE durable git write via safe-write --stage.
 //        --sync ingests a foreign-edited .md block; --render-record distills it; --stage commits
-//        it to .ledger/confer/ as exactly ONE commit (the iron two-tier rule).
-await check("S35 confer --sync reconciler + ONE --stage commit to .ledger/confer/", () => {
+//        it to .safe/confer/ as exactly ONE commit (the iron two-tier rule).
+await check("S35 confer --sync reconciler + ONE --stage commit to .safe/confer/", () => {
   const id = "2026-06-23-1200-api-shape";
   cf(["--open", id, "--subject", "docs/api.md", "--participants", "claude,codex", "--mode", "manual", "--repo-root", m1]);
   cf(["--append", id, "--as", "claude", "--turn-body-file", conferBody("Proposing a REST surface."),
@@ -1734,16 +1860,16 @@ await check("S35 confer --sync reconciler + ONE --stage commit to .ledger/confer
   ok(rec.out.includes("status: consensus"), "record carries status");
   ok(rec.out.includes("docs/api.md"), "record links the subject");
 
-  // the ONE durable git write: ledger-write --stage runs --render-record inside _ledger and commits
+  // the ONE durable git write: safe-write --stage runs --render-record inside _safe and commits
   const before2 = commitCount();
-  const edit = `${JSON.stringify(NODE)} ${JSON.stringify(path.join(BIN, "confer.mjs"))} --render-record ${id} > .ledger/confer/${id}.md`;
-  const st = lw(["--stage", `.ledger/confer/${id}.md`, "--edit-cmd",
-    `mkdir -p .ledger/confer && ${edit}`, "--message", `ledger(confer): outcome — api-shape (consensus)`],
+  const edit = `${JSON.stringify(NODE)} ${JSON.stringify(path.join(BIN, "confer.mjs"))} --render-record ${id} > .safe/confer/${id}.md`;
+  const st = lw(["--stage", `.safe/confer/${id}.md`, "--edit-cmd",
+    `mkdir -p .safe/confer && ${edit}`, "--message", `safe(confer): outcome — api-shape (consensus)`],
     { cwd: m1, agent: "confer", env: { LEDGER_BEATS_DIR: beats } });
   eq(st.code, 0, "stage commit: " + st.err);
   eq(commitCount(), before2 + 1, "EXACTLY one git commit for the whole discussion");
-  ok(remoteHas(`.ledger/confer/${id}.md`), "record landed in .ledger/confer/");
-  ok(remoteShow(`.ledger/confer/${id}.md`).includes("status: consensus"), "committed record carries the outcome");
+  ok(remoteHas(`.safe/confer/${id}.md`), "record landed in .safe/confer/");
+  ok(remoteShow(`.safe/confer/${id}.md`).includes("status: consensus"), "committed record carries the outcome");
 });
 
 // S36 — field.yml multi_agent.confer knobs are actually READ by confer.mjs (not a silent no-op).
@@ -2094,10 +2220,11 @@ await check("S71 confer through a symlinked bin dir: real command works, bad fla
 //      appear verbatim in this file and the audit red-lines the selftest itself. So the patterns are
 //      ASSEMBLED AT RUNTIME from fragments: no line here contains the searched-for form, and the
 //      prose above deliberately does not spell it either. Do not inline them back.
-//   2. bin/ contains rd1's compat SYMLINKS (ledger-selftest.mjs → safe-selftest.mjs, and siblings).
-//      readdir sees them as separate files, so a naive scan reads the same source twice and reports
-//      one offender twice. Entries are deduped by realpath, which also means the audit judges each
-//      REAL bin exactly once no matter how many legacy names point at it.
+//   2. The realpath dedup below is DELIBERATE even though bin/ currently holds no symlinks. It was
+//      written when bin/ still carried the legacy compat shims (a ledger-*.mjs symlink per bin),
+//      where readdir saw them as separate files and a naive scan read the same source twice and
+//      reported one offender twice. Those shims are gone, but the dedup stays: it is what keeps the
+//      audit judging each REAL bin exactly once no matter how many names ever point at it again.
 await check("S72 audit: no bin/*.mjs ships an UNREALPATHED entrypoint guard", () => {
   const ARGV1 = "process\\.argv\\[1\\]";
   const RAW = new RegExp("pathToFile" + "URL\\(\\s*" + ARGV1 + "\\s*\\)");
@@ -2311,7 +2438,7 @@ await check("S75 handoff template: `## Filesystem context` comes first, above ST
 
 // ---- summary ----
 const total = pass + fail + skip;
-console.log(`ledger-selftest: ${pass}/${total} PASS, ${fail} FAIL, ${skip} SKIP`);
+console.log(`safe-selftest: ${pass}/${total} PASS, ${fail} FAIL, ${skip} SKIP`);
 if (process.env.KEEP_TMP === "1") console.log("fixture kept: " + tmp);
 else fs.rmSync(tmp, { recursive: true, force: true });
 process.exit(fail ? 1 : 0);

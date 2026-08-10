@@ -476,7 +476,7 @@ function discoverRunsUncached() {
     runs.push(rec);
   }
 
-  // 2) Attach /tmp beats dirs to ledger runs by repo-basename (liveness), and keep the orphans
+  // 2) Attach /tmp beats dirs to safe runs by repo-basename (liveness), and keep the orphans
   //    (no matching .safe/.ledger/) as legacy origin:"beats-only" rows (the Archive lane).
   //    READ-BOTH: scan BOTH the new <base>/safe and the legacy <base>/ledger roots, merge, and dedup
   //    by slug (prefer safe) so a run present under EITHER root surfaces exactly once.
@@ -490,7 +490,7 @@ function discoverRunsUncached() {
       if (seenSlugs.has(slug)) continue;   // already handled from the preferred (safe) root
       seenSlugs.add(slug);
       const beats_dir = beatsDirFor(slug);  // read-both: the /safe dir wins, else this /ledger one
-      // Attach to the first ledger run whose repo basename matches and that has no beats yet.
+      // Attach to the first safe run whose repo basename matches and that has no beats yet.
       const match = runs.find((r) => r.origin === "safe" && r.repo === slug && !r.beats_dir);
       if (match) { match.beats_dir = beats_dir; continue; }
       // Already attached to some run? then it isn't an orphan.
@@ -2168,7 +2168,7 @@ async function apiCompact(req, res) {
 
 // ================================================================================================
 // /api/runs/archive — archive (clear) a dead run by DELETING its ephemeral /tmp beats directory
-// (<beats_dir> == /tmp/claude/ledger/<slug>/). Body {repo:<slug>} or {repos:[<slug>,…]} for batch.
+// (<beats_dir> == /tmp/claude/safe/<slug>/). Body {repo:<slug>} or {repos:[<slug>,…]} for batch.
 // Returns {archived:[{repo, freed_bytes}], errors:[{repo, error}]}.
 //
 // This is the ONE genuinely destructive op in the whole server — it removes a directory tree — so it
@@ -2176,10 +2176,10 @@ async function apiCompact(req, res) {
 //   1. SLUG SANITIZE  — the slug is a single path component; reject anything with / \ or .. (the same
 //      ID_TRAVERSAL guard the other id-bearing routes use). 400 on an invalid slug.
 //   2. UNDER-BEATS-ROOT — resolve the run's beats_dir and require it to live strictly UNDER
-//      beatsRoot() (/tmp/claude/ledger). A dir resolving outside the root is refused, never deleted.
+//      beatsRoot() (/tmp/claude/safe, or the legacy /tmp/claude/ledger). A dir resolving outside the root is refused, never deleted.
 // We delete ONLY the /tmp beats tier (the ephemeral beat files). We NEVER touch the repo's .ledger/
 // git dir — that is durable git state. A best-effort archival line is appended to
-// <safe_path>/archived-runs.jsonl when that ledger dir exists + is writable (a log-write failure
+// <safe_path>/archived-runs.jsonl when that safe dir exists + is writable (a log-write failure
 // never fails the request). A missing/already-gone beats dir is reported in `errors`, never a 500.
 // ================================================================================================
 
@@ -2304,7 +2304,7 @@ function readMdDir(dir) {
 //
 // Belonging is decided by the confer .md frontmatter `repo_root:` — it names the repo the confer was
 // opened in. We accept a confer iff its repo_root resolves to this run's worktree (or the parent of
-// its safe_path). We scan both the durable ledger confer dir and the run's own beats confer dir;
+// its safe_path). We scan both the durable safe confer dir and the run's own beats confer dir;
 // confers from OTHER runs' dirs are never reachable here because we only read this run's two dirs AND
 // re-check repo_root. Returns {verdict?, confer_id?} for the chosen confer, or {} when this run has
 // none — which is the correct answer (no spurious cross-project link).
@@ -2339,7 +2339,7 @@ function conferVerdictForRun(run) {
       const conferId = (text.match(/^confer_id:\s*(\S+)/m) || [])[1] || f.replace(/\.md$/, "");
       const repoRoot = (text.match(/^repo_root:\s*(\S+)/m) || [])[1] || null;
       // Scope to THIS run: if the confer names a repo_root, it must resolve to one of the run's own
-      // roots. A confer with NO repo_root is only trusted when it lives in the run's OWN ledger dir
+      // roots. A confer with NO repo_root is only trusted when it lives in the run's OWN safe dir
       // (the durable, run-local tier) — never when found loose in a shared beats dir.
       let belongs = false;
       if (repoRoot) {
@@ -2392,7 +2392,7 @@ function latestApproval(run) {
 // signal layer, by design — actually running the plan needs a live Traktor). It records the
 // decision two ways so a Traktor — live now or started later — picks it up deterministically:
 //   1) a durable marker .ledger/planning/approvals/<ts>-plan.json {decision, note, by, at}
-//   2) an open Ledger thread to "traktor" (via sendThread) carrying the decision + note, so it
+//   2) an open safe thread to "traktor" (via sendThread) carrying the decision + note, so it
 //      shows in --inbox and the conversation record.
 // Returns {ok, decision, repo, marker, thread, next} where `next` tells the UI what happens now.
 // ================================================================================================
@@ -2419,7 +2419,7 @@ async function apiPlanApprove(req, res) {
   } catch (e) {
     return sendJSON(res, 500, { ok: false, error: `could not write approval marker: ${String(e && e.message || e)}` });
   }
-  // 2) Ledger thread to the Traktor (best-effort — the marker is the source of truth)
+  // 2) safe thread to the Traktor (best-effort — the marker is the source of truth)
   const msg = (decision === "approve"
     ? "PLAN APPROVED — execute. The user approved the plan; a Traktor should bootstrap the milestones and launch the peasants by wave."
     : "PLAN REJECTED — do not execute yet.") + (note ? `\n\nNote: ${note}` : "");

@@ -23,9 +23,9 @@ alert. This asymmetry shapes the nudge semantics (`launch-modes.md`).
 
 At **every step boundary**, targeting ≤60s between beats (`status_cadence` in `field.yml`), the
 agent's **own work loop** appends one JSON line to `<local_beats_dir>/<id>.jsonl` (default
-`/tmp/claude/ledger/<repo-slug>/` — the `local_beats_dir` knob in `field.yml multi_agent`): as a
-side effect of `bin/ledger-run.mjs` for every wrapped command, or explicitly via
-`bin/ledger-beat.mjs <id> "<step>"` for a boundary that runs no command. Line schema in
+`/tmp/claude/safe/<repo-slug>/` — the `local_beats_dir` knob in `field.yml multi_agent`): as a
+side effect of `bin/safe-run.mjs` for every wrapped command, or explicitly via
+`bin/safe-beat.mjs <id> "<step>"` for a boundary that runs no command. Line schema in
 `field-yml-schema.md` — never duplicated here. The beat file's tail timestamp (and mtime)
 **supersedes the old `.agent-heartbeat` file** — one artifact fewer; "heartbeat" anywhere below
 means the beat tail. Never interrupt a running tool call just to beat — a single call that
@@ -48,7 +48,7 @@ and clock 2.
 
 Two side duties ride every beat, in the same cheap shell step: glance at your local inbox
 `inbox-<id>.md` in `local_beats_dir` and ack what you act on (messaging section of
-`ledger-protocol.md`), and check `traktor.jsonl` age for the Threadmill-staleness protocol (below).
+`safe-protocol.md`), and check `traktor.jsonl` age for the Threadmill-staleness protocol (below).
 
 **Report your context fill (drives the panel's per-Peasant fill chart + the 75%/95% save baton).**
 The contract has two tiers (decision 1404):
@@ -84,8 +84,8 @@ exactly that command.
 
 A structured `beacon` object inside `agents/<id>.json` (schema + enum in `field-yml-schema.md`).
 Updated **locally every step** — the gitignored `.agent-beacon.local.json` mirror, refreshed by
-`ledger-run.mjs`/`ledger-beat.mjs` alongside each beat — but **folded to the git safe
-(`node bin/ledger-write.mjs --beacon`) only at material transitions plus a slow safety fold**:
+`safe-run.mjs`/`safe-beat.mjs` alongside each beat — but **folded to the git safe
+(`node bin/safe-write.mjs --beacon`) only at material transitions plus a slow safety fold**:
 
 - **Material transitions — fold immediately:** status change, milestone done, blocked/unblocked,
   PR opened/merged, lock ops, a `resume`-block change (`resume.pr`, `resume.milestone_eta`,
@@ -99,11 +99,11 @@ nothing on the same machine, where the beat tier already carries `step`/`last_ex
 `progress_counter`/`attention` live. Minute-grade legibility = beat tier; durable, transferable
 state = git tier. Never emulate the minute cadence with default-branch commits (git or API).
 
-Each fold still leaves `_ledger` freshly reset — in the same pass, glance at threads `addressed_to`
+Each fold still leaves `_safe` freshly reset — in the same pass, glance at threads `addressed_to`
 you and open broadcasts (fleet-fixes especially): **the fold cadence is your git-thread triage
 cadence** (plus the slow scan, at least every ~5 min). Your **every-beat (≤60s) triage is the local
 inbox** `inbox-<id>.md` — both lanes and the full read-cadence contract are in the messaging
-section of `ledger-protocol.md`. The committed beacon may lag local reality by up to `safety_fold`;
+section of `safe-protocol.md`. The committed beacon may lag local reality by up to `safety_fold`;
 the Threadmill combines it with the beat tail and `last_commit` rather than trusting any one signal.
 
 The fields and what each is *for* (the beat line carries the live subset of the same names —
@@ -120,16 +120,16 @@ schemas for both in `field-yml-schema.md`):
   is happening" signal and the clean way to catch livelock (C5): beats fresh + counter not advancing.
 - **`subagents`** — sub-peasant rollup (section below).
 
-#### `bin/ledger-run.mjs` — keeping `last_exit_code` honest (defeats the canonical case)
+#### `bin/safe-run.mjs` — keeping `last_exit_code` honest (defeats the canonical case)
 
 The peasant must never run a bare foreground command and then "reason about whether it worked." It
 runs every shell command through a wrapper that records the exit code and completion **as a side
 effect of the shell**, so the beacon reflects reality even if the model misreads the output.
 
-The real wrapper is **`bin/ledger-run.mjs`** — a portable Node script (macOS + Linux + Windows; no
+The real wrapper is **`bin/safe-run.mjs`** — a portable Node script (macOS + Linux + Windows; no
 `jq`, no `timeout`, no bash), invoked from the **skill install path**
 (`~/.claude/skills/traktor/bin/…` — never assume it exists in the project repo; the Phase-0
-preflight verifies it). Run it as `node ~/.claude/skills/traktor/bin/ledger-run.mjs <id>
+preflight verifies it). Run it as `node ~/.claude/skills/traktor/bin/safe-run.mjs <id>
 "<step label>" -- <command...>`. What it does on each call: (1) appends a beat line
 (`step`/`last_cmd` set, `last_exit_code: null`) and refreshes the local beacon mirror with
 `step`/`last_step_started`/`last_cmd`; (2) spawns the command with **stdin set to `ignore`** and a
@@ -150,11 +150,11 @@ What this buys, mapped to the catalogue:
 4. **Pure Node** — no external tool to be missing; it runs wherever Claude Code runs.
 
 SKILL.md rule the peasant follows: *"Run every shell command through
-`node ~/.claude/skills/traktor/bin/ledger-run.mjs <id> "<what this step is>" -- <cmd>`. Never run a
+`node ~/.claude/skills/traktor/bin/safe-run.mjs <id> "<what this step is>" -- <cmd>`. Never run a
 long-running or interactive command in the foreground; for a server/watcher use a background task,
 never a bare foreground call. Before any op you expect to exceed ~3 min, set `quiet_until` +
 `expected_done_by` and raise `BEACON_CMD_TIMEOUT`."*
-Fold the local mirror into the safe (`node bin/ledger-write.mjs --beacon`) immediately on any
+Fold the local mirror into the safe (`node bin/safe-write.mjs --beacon`) immediately on any
 material transition and at least every `safety_fold` — never on a minute cadence (clock-2 rule
 above).
 
@@ -185,7 +185,7 @@ outside, the beacon is missing a field.** Four categories. Each maps to a decisi
   held by a live agent (`blocked_on_lock`) · **B3** waiting on a human (`waiting_for_human` — the clock
   is on the *user*) · **B4** waiting on an upstream milestone not yet `done` (wave dep; the Threadmill's
   own scheduling, not a hang) · **B5** transitive blockage (the counterparty is itself blocked) — becomes
-  C-class only if the chain closes into a cycle (bridge to deadlock, `ledger-protocol.md`).
+  C-class only if the chain closes into a cycle (bridge to deadlock, `safe-protocol.md`).
 
 ### C — Truly hung (the model/loop is stuck; the user's core target)
 - **C1** waiting on the result of a command that **already failed** and wasn't noticed (the canonical
@@ -193,16 +193,16 @@ outside, the beacon is missing a field.** Four categories. Each maps to a decisi
 - **C2** command succeeded but the model "thinks" forever about unexpected/empty output (`last_exit_code
   == 0`, `step` frozen, no commit).
 - **C3** waiting on interactive input that will never come (pager, `y/n`, password, `rebase -i`, ssh
-  host-key) — `ledger-run.mjs`'s stdin-`ignore` turns this into an immediate fail.
+  host-key) — `safe-run.mjs`'s stdin-`ignore` turns this into an immediate fail.
 - **C4** a command that never terminates by design (`tail -f`, dev server, `watch`, REPL in foreground)
-  — bounded by `ledger-run.mjs timeout`.
+  — bounded by `safe-run.mjs timeout`.
 - **C5** retry-loop / livelock (re-running a failing command expecting a different result) — beats
   fresh, `last_tool` cycling, **`progress_counter` not advancing**, no `quiet_until`.
 - **C6** context exhaustion / compaction stall.
 - **C7** analysis-paralysis (no tool calls, no commits, no step boundary reached).
 - **C8** a sub-peasant hung and silently hung the parent (user called this out) — the parent looks
   frozen; the cause is one level down, visible only via the subagent rollup.
-- **C9** deadlock between peasants (`ledger-protocol.md` → 4a) — each looks like B1/B2 individually; only
+- **C9** deadlock between peasants (`safe-protocol.md` → 4a) — each looks like B1/B2 individually; only
   the Threadmill's global wait-for graph reveals the cycle.
 - **C10** beats fresh but loop dead — only possible if the beats were emitted by a detached toucher;
   **forbidden by the clock-1 rule**, which is why that rule is hard.
@@ -215,7 +215,7 @@ outside, the beacon is missing a field.** Four categories. Each maps to a decisi
 - **D1** process killed (Ctrl-C / closed terminal) · **D2** machine slept / lid closed (tell-tale:
   *every* peasant's beats go stale at the same timestamp) · **D3** OOM/crash · **D4** Auto-mode
   background task ended (the Threadmill sees it via `TaskOutput`/task list — no beat needed) ·
-  **D5** dead while holding a lock (`ledger-protocol.md` → 4b) · **D6** worktree/branch destroyed under it.
+  **D5** dead while holding a lock (`safe-protocol.md` → 4b) · **D6** worktree/branch destroyed under it.
 
 **Compact view:** A = self-terminating + announced (`quiet_until`); B = blocked on a named live ref;
 C = no `quiet_until`, no advancing `phase/step`, no new commit — regardless of whether the beats
@@ -255,11 +255,11 @@ Every wakeup, whatever woke it:
    its own fold boundaries and threshold crossings the Threadmill passes real values the same way
    Peasants do: `panel-metrics.mjs --report --id traktor --fill <0..1>` (tier 2 of the fill
    contract above).
-2. `git fetch <remote> <base>` + fast-forward `_ledger` — at a **≥60s floor**, never tighter
+2. `git fetch <remote> <base>` + fast-forward `_safe` — at a **≥60s floor**, never tighter
    (cross-machine state only moves at fold cadence anyway).
 3. Read every `agents/*.json` + every beat tail; run the decision tree below.
 4. **Render the status table — every wakeup, no exceptions.** It is produced by
-   `bin/ledger-table.mjs`, not model work, so there is no cost argument for skipping it; the old
+   `bin/safe-table.mjs`, not model work, so there is no cost argument for skipping it; the old
    "print on change + at least every ~5 passes" rule is dead. The user must never wonder whether
    the picture is current.
 
@@ -269,12 +269,12 @@ idle with neither watcher nor fallback armed. `run.json`'s `traktor.last_monitor
 material transitions + the safety-fold cadence, NOT per wakeup — minute-grade Threadmill liveness
 lives in `traktor.jsonl`.
 
-### Status table v2 (rendered by `bin/ledger-table.mjs`)
+### Status table v2 (rendered by `bin/safe-table.mjs`)
 
 Run header line first:
 
 ```
-run <run_id> · wave 2/3 · mode auto · pass <utc> · ledger @ <sha>
+run <run_id> · wave 2/3 · mode auto · pass <utc> · safe @ <sha>
 ```
 
 Then one row per peasant + an indented step line under it:
@@ -285,10 +285,10 @@ Then one row per peasant + an indented step line under it:
 | 🟢  | m3 | event-subscript… | #41/2 | working    |      | 16:00/15:10 | 0:25 | 1m     | 312M | 41   | 0    | —    | —                      |
 |     |    |   step: failing test for event subscription (since 14:02Z) · subagents: 2/3 done, slowest s2                                |
 | 🟢  | m4 | status-table-v2  | —/1   | blocked ⏳ | [!]  | 15:30/—     | 0:55 | 14m    | 298M | 0    | 0    | —    | thread → m3            |
-| 🔴  | m5 | ledger-tools     | #43/3 | working    |      | 16:30/—     | 12m  | 18m    | 301M | 116  | 1    | —    | dead → /traktor-resume |
+| 🔴  | m5 | safe-tools       | #43/3 | working    |      | 16:30/—     | 12m  | 18m    | 301M | 116  | 1    | —    | dead → /traktor-resume |
 ```
 
-Column sources — everything is derivable by `ledger-table.mjs` from the beat files + git + the git
+Column sources — everything is derivable by `safe-table.mjs` from the beat files + git + the git
 tier; no model work to render:
 
 | column | source |
@@ -352,11 +352,11 @@ R3  beacon.last_exit_code != 0 (and != null)  AND  last_commit_age > T_step_susp
     -> C1. NUDGE NOW with evidence: "Your last command `<last_cmd>` exited <code> at
        <last_step_started>. Did you handle that failure? If you're waiting on its result, it already
        returned non-zero." STOP.
-    GUARD (adversarial review): R3 fires only when the non-zero is the LATEST stamp. ledger-run.mjs
+    GUARD (adversarial review): R3 fires only when the non-zero is the LATEST stamp. safe-run.mjs
     nulls last_exit_code — it appends a fresh beat with last_exit_code=null at the start of every
     step — so a non-zero persists ONLY if the agent has not started a next command — exactly the C1
     condition. A stale non-zero from an already-handled earlier step cannot trip R3 because the next
-    ledger-run.mjs call nulled it.
+    safe-run.mjs call nulled it.
 
 R4  beat_age > T_liveness  AND  quiet_until not in future
     - many peasants' beats stale at the same timestamp -> D2 (machine slept). Escalate machine-level,
@@ -371,10 +371,10 @@ R6  p.status in {waiting_for_agent, blocked_on_lock} AND the referenced agent/lo
     - no cycle -> B1/B2: block age < T_block_window -> WAIT; >= -> escalate the THREAD/LOCK (ping the
       counterparty / re-broadcast / file escalation), never restart p. STOP.
   R6a build the wait-for graph (edge p->q when p.blocked_on references a thread addressed_to q OPEN, or
-      a lock whose holder is q); DFS for a cycle. Cycle -> C9 -> auto-break (ledger-protocol.md). STOP.
+      a lock whose holder is q); DFS for a cycle. Cycle -> C9 -> auto-break (safe-protocol.md). STOP.
 
 R7  p blocked but the referenced agent/holder is PRESUMED DEAD:
-    - lock held by a dead holder -> lock-reclaim path (ledger-protocol.md 4b); do NOT wait for the TTL.
+    - lock held by a dead holder -> lock-reclaim path (safe-protocol.md 4b); do NOT wait for the TTL.
     - else re-target p's thread to a live agent or the user; file human-escalation. STOP.
 
 R8  last_exit_code 0/null  AND  step unchanged  AND  last_commit_age in (T_step_suspect, T_step_hung)
@@ -392,7 +392,7 @@ R10 none matched -> ordinary short-lived state. WAIT to next pass.
 
 **Coverage:** A1-A5,A8→R1; A3,A6→R5; A7→R5 via rollup. B1,B2→R6; B3→R2; B4→wave scheduling (not this
 tree); B5→R6/R6a. C1→R3; C2,C5,C7→R8→R9; C3,C6,C10,C11(frozen loop)→R4; C4→caught earlier as a
-ledger-run timeout (non-zero)→R3, backstop R4; C8→rollup + surfaces as R8/R9 on the parent; C9→R6a;
+safe-run timeout (non-zero)→R3, backstop R4; C8→rollup + surfaces as R8/R9 on the parent; C9→R6a;
 C12→frozen loop→R4 (lock-reclaim in R7 clears the root). D1,D3,D6→R4; D2→R4 same-timestamp branch;
 D4→R0; D5→R7. Every catalogue entry has a leaf.
 
@@ -435,7 +435,7 @@ A sub-peasant is a `Task`/subagent **inside** a peasant's session: not a safe me
 `agents/<id>.json`. The parent peasant is the **sole** representative of everything under it.
 
 **Sub-peasant → parent (in-session, structured):** each gets a slot id (`s1`, `s2`…); the parent
-instructs it (in its brief) to run commands through the same `ledger-run.mjs` pattern writing to
+instructs it (in its brief) to run commands through the same `safe-run.mjs` pattern writing to
 `.agent-beacon.s<n>.json`, and to return a terminal line `result: ok|failed|blocked|need-parent`.
 Because subagents return their result to the parent's context anyway, the parent always learns the
 outcome; the per-slot beacon file is what gives the parent (and via rollup, the Threadmill) liveness
@@ -468,11 +468,11 @@ it via R4, and the last committed `subagents.worst` tells the successor's brief 
 
 ---
 
-## Broadcast-save — the Peasant receive contract (full wire: `references/ledger-protocol.md` → Broadcast-save)
+## Broadcast-save — the Peasant receive contract (full wire: `references/safe-protocol.md` → Broadcast-save)
 
 When the **Threadmill goes down** it fans a save signal to every live Peasant so a restart re-enters
 the whole fleet cheaply, not just the orchestrator (the orchestrator side — enumerate → fan →
-bounded-block wait → no-ack fallback — is in SKILL.md → "Going down" and `ledger-protocol.md`). This is
+bounded-block wait → no-ack fallback — is in SKILL.md → "Going down" and `safe-protocol.md`). This is
 the **Peasant's half**: how you receive it, act, and ack.
 
 A Peasant that finds a broadcast-save signal — a `save` thread `addressed_to` it, **or** an
@@ -486,7 +486,7 @@ restart) — acts at its next **clean step boundary**:
 2. **Ack both lanes** so the orchestrator's bounded-block wait (~60-90s, decision 0401) sees you saved:
    - **Fast lane:** ack the consumed inbox line with `safe-beat.mjs <id> "<step>" --ack <hash>` (records
      `ack: <hash>` in your `<id>.jsonl`) — the fast same-machine signal.
-   - **Durable thread:** `ledger-write.mjs --reply <save-thread> --message "saved — handoff written"
+   - **Durable thread:** `safe-write.mjs --reply <save-thread> --message "saved — handoff written"
      --resolve` — the thread `resolved` is the durable ack a cross-machine / restarted observer reads.
 
 Acking **before** `/clear` is correct: the ack is a beat/thread write, not part of the context you're
