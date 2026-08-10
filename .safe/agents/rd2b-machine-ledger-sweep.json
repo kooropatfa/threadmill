@@ -34,6 +34,6 @@
   "notes_for_other_agents": null,
   "beacon": {
     "phase": "working",
-    "step": "enumeration verified (58 live .ledger; 22 in scope); classifier run"
+    "step": "sweep enumeration + classifier done; probing breakage"
   }
 }
