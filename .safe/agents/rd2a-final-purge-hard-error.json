@@ -37,7 +37,7 @@
     "next_step": "W4 dispatch 2026-08-10T20:56:50Z — rd2a alone, final live-text purge",
     "updated": "2026-08-10T20:56:50Z"
   },
-  "status": "booting",
+  "status": "done",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -46,15 +46,9 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "booting",
-    "step": null,
-    "last_tool": null,
-    "last_cmd": null,
-    "last_exit_code": null,
-    "last_step_started": "2026-07-13T21:30:41Z",
-    "expected_done_by": null,
-    "quiet_until": null,
-    "progress_counter": 0,
-    "subagents": null
+    "phase": "done",
+    "step": "final purge complete: 51->33 files, all survivors allowlisted; 5 symlinks + 2 stubs deleted; safe-selftest 77/77, panel-selftest 41/41; aliases idempotent; farm verified unchanged",
+    "progress_counter": 6,
+    "status": "done"
   }
 }
