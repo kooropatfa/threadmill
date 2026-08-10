@@ -14,9 +14,27 @@ neither peasant owns that file).
 
 **W1 and W2 COMPLETE — 10/10 collected.** Baselines: safe-selftest **66/66**, panel-selftest **41/41**.
 
-**Next action: collect W3** — ra4, rb5, rc4 dispatched (`3c87b7c`), all dependencies satisfied,
-all approvals ready. Then W4 (rd2a alone) → W5 (rd2b) → rr0..rr5 sequential (the rebrand) →
-finisher → PR train → promote gate.
+**W1, W2 and W3 COMPLETE — 13/31 milestones collected.** Baselines: safe-selftest **74/74**,
+panel-selftest **41/41**.
+
+**Next action: collect W4 = rd2a, running ALONE** (dispatched `df55dcf`). Its fan-in is verified
+complete: all ten depends_on carry `beacon.phase: done` and a `collect(<id>)` merge. Then W5
+(rd2b, machine-wide sweep) → rr0..rr5 sequential (the rebrand) → finisher → PR train → promote gate.
+
+**HAZARD rd2a carries:** `generate-aliases.mjs` repoints the `~/.claude/skills` symlink farm at
+whatever checkout it runs from. It is briefed to snapshot `readlink` before, restore after, and
+prove each entry resolves. Verify that in its report before collecting — this exact failure already
+happened on this machine (see below).
+
+**Machine-state repair done this session (out-of-repo, on the user's explicit go-ahead):** all 11
+SHORT alias entries in `~/.claude/skills` were dangling — an installer run from a since-deleted
+temp checkout (`tm-pp-caffeinate`) had repointed them there, so every short slash-command was dead
+machine-wide while the canonical entries kept working, i.e. invisible unless you typed one. All 11
+relinked to `/Users/m/projects/threadmill/skills/<alias>` and verified to serve a readable
+SKILL.md; zero dangling entries remain. Root cause ticketed
+(`.safe/backlog/20260808-0700-alias-farm-repointed-to-temp-dir.md`) and routed to rr3/rr4.
+NOTE: the farm serves MAIN-checkout content, so the run's own improvements (ra2's repo-anchor
+guard, ra4's regenerated bodies) reach the user only at promote. That is by design (§11.4).
 
 **Landed at W2 collection, by the orchestrator (peasants could not — not their files):**
 - rc3's status-fold fix in `safe-write.mjs` (`mutBeacon` now advances top-level `status`). It was
