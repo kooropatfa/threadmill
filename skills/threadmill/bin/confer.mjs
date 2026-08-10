@@ -7,7 +7,7 @@
 // Portable: macOS + Linux + Windows (pure Node — no jq, no bash). **NEVER touches git.** The rapid
 // back-and-forth lives entirely in the off-git beat tier (under local_beats_dir/confer/); only the
 // distilled OUTCOME is folded to the durable git tier, once, by `safe-write.mjs --stage`
-// (rendered by `--render-record` here). This is the iron two-tier rule (references/ledger-protocol.md):
+// (rendered by `--render-record` here). This is the iron two-tier rule (references/safe-protocol.md):
 // minute-grade chatter = beat tier; durable, transferable state = git tier.
 //
 //   Files (all under <local_beats_dir>/confer/):
@@ -260,7 +260,7 @@ if (opt.id && (!/^[A-Za-z0-9._-]+$/.test(opt.id) || opt.id.includes("..")))
 }
 
 // Knob resolution: env CONFER_* (highest) → field.yml multi_agent.confer.<key> → literal default.
-// Reading field.yml directly matches the repo convention (ledger-table.mjs reads it the same way),
+// Reading field.yml directly matches the repo convention (safe-table.mjs reads it the same way),
 // so the documented field.yml knobs are actually honored — not a silent no-op.
 const fieldYmlConfer = (() => {
   try {

@@ -10,7 +10,7 @@
 // It serves the shell + named assets from the sibling panel/ dir (read from disk, never crashing
 // on a missing asset — a placeholder shell is served for / when panel/index.html is absent), and
 // defines the COMPLETE /api/* route table up front so no downstream tab ever edits this bin. Data
-// comes from shelling out to the EXISTING bins (ledger-table.mjs, confer.mjs, ledger-write.mjs,
+// comes from shelling out to the EXISTING bins (safe-table.mjs, confer.mjs, safe-write.mjs,
 // panel-config.mjs) — this server reimplements none of them.
 //
 // Discovery is a pluggable AGGREGATOR (see discoverRuns) scanning a set of ROOTS for `.ledger/`
@@ -27,7 +27,7 @@
 //     GET  /                         the shell (panel/index.html, or an inline placeholder)
 //     GET  /<name>.js|.css|.html      a named static asset from panel/
 //     GET  /api/stream                SSE — heartbeat (~3s) + beat + confer events for all runs
-//     GET  /api/runs                  FAST light list — one header/run (state+counts, NO ledger-table; ~3s TTL cache)
+//     GET  /api/runs                  FAST light list — one header/run (state+counts, NO safe-table; ~3s TTL cache)
 //                                     each row also carries `inherited` + `ownership` (decision 1001/1402: the
 //                                     panel-side OWNED/INHERITED classification of the run's safe record)
 //     GET  /api/safe/run?key=         ONE run's full rows (the lazy detail, one safe-table spawn) — the
@@ -44,7 +44,7 @@
 //     GET  /api/config/schema         wraps panel-config.mjs --schema
 //     GET  /api/comments?plan=        durable on-disk comment store (read)
 //     POST /api/comments              durable on-disk comment store (append/update)
-//     POST /api/messages/send         wraps ledger-write.mjs --send (body {to,topic,message})
+//     POST /api/messages/send         wraps safe-write.mjs --send (body {to,topic,message})
 //     GET  /api/plan                  plan + decisions + confer verdict + latest approval
 //     POST /api/plan/approve          durable plan approve/reject (marker + Traktor thread)
 //     GET  /api/agent/beats?repo=&id=&since=&limit=  per-agent context_fill metrics series
@@ -52,7 +52,7 @@
 //                                     last cmd + threads + inbox), resolved via the run's stable key
 //     POST /api/compact               save baton — per-Peasant (body {id,repo?}, a `compact` thread)
 //                                     OR fleet-wide (body {fleet:true|all:true|id:"*"}[,targets,
-//                                     liveness_min]) firing ledger-write --broadcast-save to all live
+//                                     liveness_min]) firing safe-write --broadcast-save to all live
 //     POST /api/runs/archive          delete a dead run's /tmp beats dir (body {repo} | {repos:[…]})
 //
 //   Env: SAFE_BEATS_DIR / legacy LEDGER_BEATS_DIR (override the scan to a single run's beats);
@@ -120,7 +120,7 @@ function runBin(name, args, { cwd, env } = {}) {
 // ASYNC twin of runBin (the v6 performance fix). Same contract — resolves to {ok, code, stdout,
 // stderr, missing} and NEVER rejects — but built on child_process.spawn so it does NOT block the
 // Node event loop. spawnSync stalls every concurrent SSE poll / header read / config request behind
-// one ~0.2s ledger-table spawn; awaiting THIS in the request handlers lets those interleave instead.
+// one ~0.2s safe-table spawn; awaiting THIS in the request handlers lets those interleave instead.
 // Shares binPath with the sync runBin and mirrors its cwd/env handling. The 32 MiB cap stands in for
 // spawnSync's maxBuffer: once collected stdout+stderr crosses it we stop appending and kill the child
 // (the child can't blow up the server's heap). Used by the request handlers ONLY — discovery-internal
@@ -266,7 +266,7 @@ function scanLedgerDirs(root, depth, acc) {
   // never-pushed local `safe` branch checked out in `_safe`, so the run's OWN feature worktree no longer
   // contains a `.safe/`. The old code SKIPPED this dir as a phantom run; that skip now FLIPS — the
   // `.safe/` inside `_safe` IS where we read the record. The phantom-run problem it guarded against (a
-  // bare "familyhub > _safe · 9 peasants" row) is instead solved downstream in ledgerRunRecord, which
+  // bare "familyhub > _safe · 9 peasants" row) is instead solved downstream in safeRunRecord, which
   // re-keys this record to its FEATURE run (the main clone on run.json's base_branch) and NEVER surfaces
   // `_safe` itself as a run. So we no longer return early here: we collect the record exactly like any
   // other worktree, then keep recursing (a coordination worktree has no child runs, but the walk is cheap
@@ -373,7 +373,7 @@ function featureWorktreeForCoordRecord(coordWorktree) {
 // FEATURE worktree (the main clone on run.json's base_branch), NOT from `_safe` — so the dashboard
 // attaches the record to the real run and never shows a phantom `_safe` row. `safe_path` still points
 // at where the record actually lives (the `_safe` worktree's checked-out dir).
-function ledgerRunRecord(safePath) {
+function safeRunRecord(safePath) {
   let worktree = path.dirname(safePath);
   // Re-key a record found in a coordination worktree to its feature run (the main clone).
   if (COORD_WORKTREE_BASES.has(path.basename(worktree))) {
@@ -397,21 +397,21 @@ function ledgerRunRecord(safePath) {
     safe_path: safePath,
     run_json_path,
     beats_dir: null, // attached below if a same-basename /tmp beats dir exists
-    origin: "ledger",
+    origin: "safe",
   };
 }
 
-// TTL memo for the whole discovery pass. Discovery is the real cost once ledger-table is off the hot
+// TTL memo for the whole discovery pass. Discovery is the real cost once safe-table is off the hot
 // path: the bounded disk walk (~0.5s at ~28 runs) + ~4 `git` spawns per run in projectName/
-// ledgerRunRecord, and it BLOCKS the event loop (spawnSync). What it returns — which .ledger/ dirs
+// safeRunRecord, and it BLOCKS the event loop (spawnSync). What it returns — which .ledger/ dirs
 // exist, their keys/project/branch/beats attachment — is STRUCTURAL and changes only when a run is
 // created/removed (rare relative to dashboard interaction), so we memoize it for ~15s. A brand-new run
 // surfaces within 15s; in exchange every pickRun / SSE poll / lazy-detail call and the /api/runs list
 // build hit a sub-ms warm memo instead of re-walking the disk. The VOLATILE per-run data — agent
 // statuses/counts (/api/runs) and full rows (/api/ledger/run) — is NOT cached here: those routes read
-// agents/*.json (and ledger-table) live off the cached structural list, so state stays fresh on its
+// agents/*.json (and safe-table) live off the cached structural list, so state stays fresh on its
 // own shorter cadence (RUNS_TTL_MS = 3s). Keyed on the LEDGER_BEATS_DIR override (the one input that
-// changes the shape); a single pin re-derives cheaply. Callers treat the list as immutable (apiLedger /
+// changes the shape); a single pin re-derives cheaply. Callers treat the list as immutable (apiSafeSnapshot /
 // computeRunsList map it to fresh objects; the LEDGER_BEATS_DIR fast path returns its own fresh record).
 const DISCOVER_TTL_MS = 30000; // m-push-2: widened 15s→30s to match the hub's 30s backstop (the rare re-scan that catches new/resurrected runs); the live fs.watch carries real-time changes between refreshes
 let _discoverMemo = null; // { at:<ms>, key:<string>, runs:[…] }
@@ -445,9 +445,9 @@ function discoverRunsUncached() {
       } catch { return null; }
     })();
     if (safePath) {
-      const rec = ledgerRunRecord(safePath);
+      const rec = safeRunRecord(safePath);
       rec.beats_dir = beats_dir;
-      rec.origin = "ledger";
+      rec.origin = "safe";
       return [rec];
     }
     const repo = path.basename(beats_dir.replace(/[\\/]+$/, "")) || "run";
@@ -470,7 +470,7 @@ function discoverRunsUncached() {
   const runs = [];
   const seenKeys = new Set();
   for (const lp of ledgerDirs) {
-    const rec = ledgerRunRecord(lp);
+    const rec = safeRunRecord(lp);
     if (seenKeys.has(rec.key)) continue; // a root listed twice / overlapping roots
     seenKeys.add(rec.key);
     runs.push(rec);
@@ -491,10 +491,10 @@ function discoverRunsUncached() {
       seenSlugs.add(slug);
       const beats_dir = beatsDirFor(slug);  // read-both: the /safe dir wins, else this /ledger one
       // Attach to the first ledger run whose repo basename matches and that has no beats yet.
-      const match = runs.find((r) => r.origin === "ledger" && r.repo === slug && !r.beats_dir);
+      const match = runs.find((r) => r.origin === "safe" && r.repo === slug && !r.beats_dir);
       if (match) { match.beats_dir = beats_dir; continue; }
       // Already attached to some run? then it isn't an orphan.
-      if (runs.some((r) => r.repo === slug && r.origin === "ledger")) continue;
+      if (runs.some((r) => r.repo === slug && r.origin === "safe")) continue;
       // Orphan beats dir → legacy run.
       runs.push({
         key: runKey(beats_dir), repo: slug, branch: null, worktree: null,
@@ -551,7 +551,7 @@ function pickRun(keyOrRepo) {
   return runs.find((r) => r.safe_path) || runs[0] || null;
 }
 
-// Resolve a run's base branch (the field ledger-write.mjs needs as LEDGER_BASE), falling back
+// Resolve a run's base branch (the field safe-write.mjs needs as LEDGER_BASE), falling back
 // through a chain so a run WITHOUT a run.json (e.g. the `traktor` run, any Auto-in-session run)
 // still resolves a usable base instead of dead-ending at 400:
 //   1. the run's run.json base_branch (the original, authoritative source — kept first);
@@ -655,7 +655,7 @@ const PLACEHOLDER_HTML = `<!-- placeholder shell — panel/index.html not built 
   <p>The server is up. The UI shell (<code>panel/index.html</code>) has not been built yet — milestone m2 owns it.</p>
   <p>Live API endpoints:</p>
   <ul>
-    <li><a href="/api/runs">/api/runs</a> — light run list (state + counts; ledger-table-free)</li>
+    <li><a href="/api/runs">/api/runs</a> — light run list (state + counts; safe-table-free)</li>
     <li><a href="/api/confer/list">/api/confer/list</a> — active confers</li>
     <li><a href="/api/plan">/api/plan</a> — plan + decisions</li>
     <li><a href="/api/stream">/api/stream</a> — SSE event stream</li>
@@ -729,13 +729,13 @@ function serveStatic(req, res, pathname) {
 }
 
 // ================================================================================================
-// /api/ledger — multi-run snapshot. For each discovered run, shell out to ledger-table.mjs --json
+// /api/ledger — multi-run snapshot. For each discovered run, shell out to safe-table.mjs --json
 // with cwd = run.worktree (so it resolves THAT run's .ledger/ and reads its agents/*.json — works
 // even with zero /tmp beats) and LEDGER_BEATS_DIR pinned to the run's beats dir when one exists.
 // Returns [{key, repo, branch, worktree, origin, run, rows[], …active-vs-archive fields}].
 //
 // BEATLESS FALLBACK: a run can have a `.ledger/agents/*.json` but no run.json and no /tmp beats (an
-// idle/finished run, a fresh worktree). If ledger-table yields no rows, we read agents/*.json
+// idle/finished run, a fresh worktree). If safe-table yields no rows, we read agents/*.json
 // directly into the same row keys so the run still shows its agents (beat_age_ms:null).
 //
 // Alongside {key, repo, branch, worktree, origin, run, rows} we add the fields the dashboard uses to
@@ -784,8 +784,8 @@ function runStaleSummary(rows, thresholds) {
 // (m-res-2 pid collection is now folded into scanAgents() below — one pass produces both the status
 // tally and the resource-attribution pids, carried on the cached run record. No separate re-read.)
 
-// Read a run's .ledger/agents/*.json directly into ledger-table-shaped rows. The BEATLESS fallback:
-// used when ledger-table.mjs yields no rows but agent files exist (no run.json, no /tmp beats). We
+// Read a run's .ledger/agents/*.json directly into safe-table-shaped rows. The BEATLESS fallback:
+// used when safe-table.mjs yields no rows but agent files exist (no run.json, no /tmp beats). We
 // surface only the fields we can know statically — beat_age_ms is null (no beats to age).
 function rowsFromAgentFiles(safePath) {
   if (!safePath) return [];
@@ -816,7 +816,7 @@ function rowsFromAgentFiles(safePath) {
 
 // ================================================================================================
 // /api/runs — THE FAST light list (the v5 performance fix). One light header per discovered run,
-// computed WITHOUT spawning ledger-table even once. Where the old /api/ledger spawned ledger-table
+// computed WITHOUT spawning safe-table even once. Where the old /api/ledger spawned safe-table
 // ~28× (one per run, ~0.19s each, serially, BLOCKING the event loop → 6.3s and a 58s page), this
 // reads each run's .ledger/agents/*.json statuses DIRECTLY (cheap fs reads) and tallies them.
 //
@@ -995,7 +995,7 @@ function sampleResources() {
         continue;
       }
       let cpu = 0, rss_kb = 0, proc_count = 0;
-      // PRECISE attribution: the run's agent pids (beacon.pid/last_child_pid, seeded by ledger-run,
+      // PRECISE attribution: the run's agent pids (beacon.pid/last_child_pid, seeded by safe-run,
       // m-res-2) come straight off the cached record — walk each one's ps SUBTREE and sum.
       // WORKTREE-SUBSTRING is the labeled FALLBACK for procs the pid-walk misses (or runs with no
       // seeded pid yet). The union is deduped by pid so a process counted by both paths is counted once.
@@ -1055,13 +1055,13 @@ function agentBeatFresh(beatsDir, id) {
 }
 
 // Tally a run's agents/*.json statuses into {working, done, dead, total} WITHOUT building full rows
-// or spawning ledger-table. Cheap fs reads only. A run with no .ledger/agents dir → all-zero tally.
+// or spawning safe-table. Cheap fs reads only. A run with no .ledger/agents dir → all-zero tally.
 // ONE pass over a run's agents/*.json producing BOTH the status tally AND the resource-attribution
 // pids — so the run list and the resource sampler never read+parse the same files twice in a cycle
 // (the doubled I/O was a /simplify finding, squarely on the heat-fix hot path). `done` stays INCLUSIVE
 // of merged (the run-state machine treats them together); `merged` is tracked separately so the
 // dead-run safety classifier (m-ui-2) can tell "work landed in main" from "finished but maybe
-// unmerged". `done` always ≥ `merged`. pids = the beacon.pid (ledger-run wrapper) + last_child_pid
+// unmerged". `done` always ≥ `merged`. pids = the beacon.pid (safe-run wrapper) + last_child_pid
 // (currently-executing command) the sampler walks for precise per-run CPU/RSS (m-res-2).
 // `beatsDir` (from the run record) gates the working tally: a working-ish status only counts toward
 // `working` when that agent has a FRESH beat (agentBeatFresh) — a stale status:"working" with no
@@ -1433,13 +1433,13 @@ function liveRunKeys() {
 
 // ================================================================================================
 // /api/ledger/run?key=<key> — ONE run's full rows (the lazy detail the dashboard fetches when a run
-// is EXPANDED). Resolves the run via the key-first pickRun, runs the SINGLE ledger-table --json spawn
+// is EXPANDED). Resolves the run via the key-first pickRun, runs the SINGLE safe-table --json spawn
 // for THAT run (cwd = its worktree, LEDGER_BEATS_DIR when beats exist) with the beatless
 // rowsFromAgentFiles fallback, and returns the SAME shape one element of /api/ledger carries:
 // { key, project, branch, worktree, origin, run, rows, …summary }. ~0.19s — one spawn, not 28.
 // SECURITY: the key is a path-resolution component to pickRun → ID_TRAVERSAL-guarded (400).
 // ================================================================================================
-async function ledgerForRun(run) {
+async function safeForRun(run) {
   const cwd = run.worktree || (run.safe_path ? path.dirname(run.safe_path) : (run.beats_dir || process.cwd()));
   const env = run.beats_dir ? { SAFE_BEATS_DIR: run.beats_dir } : {};
   const r = await runBinAsync("safe-table", ["--json"], { cwd, env });
@@ -1461,13 +1461,13 @@ async function ledgerForRun(run) {
     ...summary,
   };
 }
-// m-flk-4: a short per-run TTL cache over the detail (one ledger-table spawn). The client already
+// m-flk-4: a short per-run TTL cache over the detail (one safe-table spawn). The client already
 // throttles its refetch to RUN_DETAIL_TTL_MS=6s, but this also collapses concurrent reads (drawer +
 // table) and any sub-6s manual reload into ONE spawn, mirroring the _runsCache idiom. Keyed by run
 // key; an in-flight fetch is shared so two near-simultaneous requests never double-spawn.
 const RUN_DETAIL_TTL_MS = 2500;
 const _runDetailCache = new Map(); // key -> { at:<ms>, body } ; while loading: { at, promise }
-async function apiLedgerRun(res, query) {
+async function apiSafeRun(res, query) {
   const key = query.get("key");
   if (!key) return sendJSON(res, 400, { error: "missing ?key" });
   if (ID_TRAVERSAL.test(key)) return sendJSON(res, 400, { error: "invalid key" });
@@ -1477,7 +1477,7 @@ async function apiLedgerRun(res, query) {
   const hit = _runDetailCache.get(key);
   if (hit && hit.body && now - hit.at <= RUN_DETAIL_TTL_MS) return sendJSON(res, 200, hit.body);
   if (hit && hit.promise) return sendJSON(res, 200, await hit.promise); // a fetch is already in flight — share it
-  const entry = { at: now, promise: ledgerForRun(run) };
+  const entry = { at: now, promise: safeForRun(run) };
   _runDetailCache.set(key, entry);
   let body;
   try { body = await entry.promise; }
@@ -1488,7 +1488,7 @@ async function apiLedgerRun(res, query) {
 
 // ================================================================================================
 // m-b2 — Chat command-center READ routes. The chat tab needs to LIST a run's threads and READ one
-// thread's messages. Threads are the durable .ledger/threads/*.md record (written by ledger-write
+// thread's messages. Threads are the durable .ledger/threads/*.md record (written by safe-write
 // --send/--reply and directWriteThread); these routes are READ-ONLY (sending stays on the existing
 // POST /api/messages/send). Runs resolve via the same pickRun() + ID_TRAVERSAL guard as every other
 // id-bearing route. The chat module renders these as the per-target conversation bubbles (m-b3).
@@ -1498,7 +1498,7 @@ async function apiLedgerRun(res, query) {
 //   GET /api/thread?run=<key>&id=<tid>    → {thread_id, frontmatter:{…}, messages:[{from, ts, message}]}
 // ================================================================================================
 
-// Parse a thread .md (the format directWriteThread / ledger-write write): YAML-ish frontmatter between
+// Parse a thread .md (the format directWriteThread / safe-write write): YAML-ish frontmatter between
 // the first two '---', then append-only `## <author> @ <ts>` sections. Returns {fm, messages}.
 function parseThreadDoc(text) {
   const fm = {};
@@ -1650,16 +1650,16 @@ async function apiConfigDump(res, query) {
 }
 
 // ================================================================================================
-// /api/ledger — RETIRED (v8 m-heat-2). This full multi-run snapshot spawned ONE ledger-table child
-// process PER RUN on every call (Promise.all(discoverRuns().map(ledgerForRun))) — at 22 runs that was
+// /api/ledger — RETIRED (v8 m-heat-2). This full multi-run snapshot spawned ONE safe-table child
+// process PER RUN on every call (Promise.all(discoverRuns().map(safeForRun))) — at 22 runs that was
 // 22 spawns every ~3s from the header poll, the panel's single worst heat source AND the "100 LIVE"
 // counter-inconsistency source. The header now reads the cheap /api/runs list (run-state counts); the
 // dashboard + chat use /api/runs + the lazy /api/ledger/run?key= (one run on expand). Nothing needs the
 // full snapshot anymore. We return 410 Gone (not 404) so any stale client gets a clear signal instead of
-// silently re-summoning the spawn bomb. The per-run helper ledgerForRun stays — /api/ledger/run uses it.
+// silently re-summoning the spawn bomb. The per-run helper safeForRun stays — /api/ledger/run uses it.
 // ================================================================================================
-function apiLedger(res) {
-  sendJSON(res, 410, { error: "gone", detail: "/api/ledger (full snapshot) is retired — it spawned a ledger-table per run. Use /api/runs (light list) + /api/ledger/run?key=<key> (one run, lazy)." });
+function apiSafeSnapshot(res) {
+  sendJSON(res, 410, { error: "gone", detail: "/api/ledger (full snapshot) is retired — it spawned a safe-table per run. Use /api/runs (light list) + /api/ledger/run?key=<key> (one run, lazy)." });
 }
 
 // ================================================================================================
@@ -1682,7 +1682,7 @@ function conferParticipants(beatsDir, conferId) {
 // frontmatter but NOT `plan:` — that field is populated later when the plan⇄confer back-link is
 // written, so `plan:` reads null (⇒ "no plan yet") until then. `--judge` flips `status:` to
 // `consensus` on CONSENSUS. Graceful: no .md ⇒ {plan:null, status:null}, never a throw
-// (planning-ledger.md decision 0203).
+// (planning-safe.md decision 0203).
 function conferRecordFields(beatsDir, conferId) {
   const md = path.join(beatsDir, "confer", `${conferId}.md`);
   try {
@@ -1696,7 +1696,7 @@ function conferRecordFields(beatsDir, conferId) {
   } catch { return { plan: null, status: null }; }
 }
 // U4 — collect the set of confer gids that this run's PLANS point back at. f2's join key
-// (planning-ledger.md): a plan's `index.md` frontmatter carries `confer_id: <gid>` (scalar; "" when
+// (planning-safe.md): a plan's `index.md` frontmatter carries `confer_id: <gid>` (scalar; "" when
 // solo). A milestone file may also carry one. We glob the run's planning tier and gather every
 // non-empty `confer_id`. review_ready then tests membership: a plan links back to a confer iff that
 // confer's own gid is in this set (plan.confer_id === confer.confer_id). Graceful: no planning dir ⇒
@@ -1944,20 +1944,20 @@ function panelFastLaneDeliver(run, to, text) {
 }
 
 function tsForThreadId() {
-  // ledger-write's fmtTs → compact ISO without separators, e.g. 20260626T051203Z. Match it loosely.
+  // safe-write's fmtTs → compact ISO without separators, e.g. 20260626T051203Z. Match it loosely.
   return nowISO().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
 }
 
 function directWriteThread(run, to, topic, message) {
   // SECURITY: `to` and `topic` become filename components (`-user-asks-<to>-<topic>.md`), so they
   // must be safe single tokens — never path separators or `..` (else an arbitrary-file write escapes
-  // threadsDir). Mirror ledger-write's own validation: `to` is a single id, `topic` is 1-4 kebab words.
+  // threadsDir). Mirror safe-write's own validation: `to` is a single id, `topic` is 1-4 kebab words.
   if (/[\\/]|\.\./.test(String(to))) throw new Error("invalid 'to'");
   if (!/^[a-z0-9]+(-[a-z0-9]+){0,3}$/.test(String(topic))) throw new Error("invalid 'topic' (1-4 kebab words)");
   const threadsDir = path.join(run.safe_path, "threads");
   fs.mkdirSync(threadsDir, { recursive: true });
   const t = nowISO();
-  // Follow up on an open thread on the same (from=user, to, topic), like ledger-write does.
+  // Follow up on an open thread on the same (from=user, to, topic), like safe-write does.
   let existing = null;
   try {
     existing = fs.readdirSync(threadsDir)
@@ -2097,7 +2097,7 @@ function isFleetCompact(body) {
 }
 
 // Fire f8's --broadcast-save wire for the resolved run. Returns a structured result (never throws).
-// Degrades gracefully: a safe-write/ledger-write that predates the wire ("no mode"/"unknown") surfaces
+// Degrades gracefully: a safe-write/safe-write that predates the wire ("no mode"/"unknown") surfaces
 // a clear error instead of a 500, and a missing bin is reported as such.
 async function broadcastSave(repo, { targets, livenessMin } = {}) {
   const run = pickRun(repo);
@@ -2125,12 +2125,12 @@ async function broadcastSave(repo, { targets, livenessMin } = {}) {
   // the caller's git-toplevel basename — which is the (re-keyed) MAIN CLONE here, NOT the slug the
   // peasants actually beat under. Without this, beatAge() finds no beat file for any peasant, every
   // one is skipped as "no-beat-file", and the fleet save fans to NOBODY while the orchestrator clears.
-  // run.beats_dir is the exact dir discovery attached for this run; ledgerForRun forwards it the same way.
+  // run.beats_dir is the exact dir discovery attached for this run; safeForRun forwards it the same way.
   const cwd = run.worktree || path.dirname(run.safe_path);
   const env = { AGENT_ID: "traktor", LEDGER_BASE: base };
   if (run.beats_dir) env.SAFE_BEATS_DIR = run.beats_dir;
-  const r = await runBinAsync("ledger-write", args, { cwd, env });
-  if (r.missing) return { ok: false, error: "ledger-write.mjs not found" };
+  const r = await runBinAsync("safe-write", args, { cwd, env });
+  if (r.missing) return { ok: false, error: "safe-write.mjs not found" };
   const out = (r.stdout || "").trim();
   const line = out.split("\n").map((s) => s.trim()).find((s) => s.startsWith("BROADCAST-SAVE")) || "";
   const m = line.match(/^BROADCAST-SAVE\s+(\S+)\s+targets=(.*)$/);
@@ -2143,7 +2143,7 @@ async function broadcastSave(repo, { targets, livenessMin } = {}) {
   // A non-zero exit with no recognizable BROADCAST-SAVE line is most likely an older wire (the mode
   // doesn't exist) — make that legible rather than a bare 500.
   if (!r.ok && !m && !result.no_live) {
-    result.error = result.stderr || "broadcast-save failed (the installed ledger-write may predate --broadcast-save)";
+    result.error = result.stderr || "broadcast-save failed (the installed safe-write may predate --broadcast-save)";
   }
   return result;
 }
@@ -2485,7 +2485,7 @@ function apiAgentBeats(res, query) {
 // ================================================================================================
 // Resolve an agent's .ledger/agents/*.json by its id. Agent files are named <id>-<milestone>.json
 // (NOT <id>.json), so we try the exact <id>.json fast path first, then scan the dir and match the
-// file whose parsed `id` equals the requested id (the same resolution ledger-table.mjs uses).
+// file whose parsed `id` equals the requested id (the same resolution safe-table.mjs uses).
 function readAgentJson(safePath, id) {
   if (!safePath) return null;
   const agentsDir = path.join(safePath, "agents");
@@ -2718,7 +2718,7 @@ function hubDrain(absFile, repo) {
 }
 
 // m-b4 (fixed): a thread .md grows by appended `## <from> @ <ts>` sections — BUT the file is REWRITTEN
-// WHOLE on every reply (directWriteThread / ledger-write rewrite the doc + mutate the `updated:`
+// WHOLE on every reply (directWriteThread / safe-write rewrite the doc + mutate the `updated:`
 // frontmatter), so byte-offset tailing (used for append-only .jsonl beats) is WRONG here: a frontmatter
 // length change shifts every offset → duplicate/truncated/missed sections. Instead we track the COUNT
 // of sections already emitted per thread file: on a change, parse the WHOLE file and emit only the
@@ -2865,11 +2865,11 @@ async function handle(req, res) {
     if (p === "/api/resources" && method === "GET") return apiResources(res);
     // /api/safe/run is primary; /api/ledger/run is kept as a read-both alias (same handler) for the
     // rename transition — an in-flight panel JS calling the old path still works.
-    if ((p === "/api/safe/run" || p === "/api/ledger/run") && method === "GET") return apiLedgerRun(res, q);
+    if ((p === "/api/safe/run" || p === "/api/ledger/run") && method === "GET") return apiSafeRun(res, q);
     if (p === "/api/threads" && method === "GET") return apiThreads(res, q);
     if (p === "/api/thread" && method === "GET") return apiThread(res, q);
     if (p === "/api/backlog" && method === "GET") return apiBacklog(res, q);
-    if (p === "/api/ledger" && method === "GET") return apiLedger(res);
+    if (p === "/api/ledger" && method === "GET") return apiSafeSnapshot(res);
     if (p === "/api/config/dump" && method === "GET") return apiConfigDump(res, q);
     if (p === "/api/confer/list" && method === "GET") return apiConferList(res);
     if (p === "/api/confer/transcript" && method === "GET") return apiConferTranscript(res, q);

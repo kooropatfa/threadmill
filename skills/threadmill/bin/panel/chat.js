@@ -4,8 +4,8 @@
 // ONE place to talk to every traktor/peasant across ALL discovered runs, instead of juggling 50
 // terminal tabs. Two panes: a left SIDEBAR (runs → their agents + the synthetic "traktor" /
 // "broadcast" targets) and a right CONVERSATION area (a thread rendered as chat bubbles, newest at
-// bottom, with a composer). The durable transport is the .ledger/threads/ git record (written by
-// ledger-write --send/--reply); this tab is the human surface over it.
+// bottom, with a composer). The durable transport is the .safe/threads/ git record (written by
+// safe-write --send/--reply); this tab is the human surface over it.
 //
 // Built in waves on the m2 runtime + m1 routes (I own EXACTLY this one served file, chat.js →
 // /chat.js; I never touch server code or other modules):
@@ -151,7 +151,7 @@
     return pool.length ? pool[0] : null;
   }
   // The send topic = the loaded thread's frontmatter tag (reply-in-place), else "chat" (fresh thread).
-  // ledger-write appends to an open same-(to,topic) thread, so this keeps a conversation in one file.
+  // safe-write appends to an open same-(to,topic) thread, so this keeps a conversation in one file.
   function topicFromFrontmatter(fm) {
     if (fm && fm.tags) {
       var m = String(fm.tags).match(/[a-z0-9]+(?:-[a-z0-9]+){0,3}/);
@@ -673,7 +673,7 @@
   }
 
   // ---------------------------------------------------------------------------------------------
-  // m-b4: live append. The server watches .ledger/threads/ and emits a 'thread-update' per new
+  // m-b4: live append. The server watches .safe/threads/ and emits a 'thread-update' per new
   // `## <from> @` section. If it belongs to the open conversation (same run + addressed_to == the
   // selected target, OR the user's own echo), append a bubble live; otherwise it's a future has-new
   // signal (m-b5 lights the sidebar badge). A user's own message already showed optimistically, so we

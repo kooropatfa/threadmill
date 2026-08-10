@@ -189,7 +189,7 @@
   // -----------------------------------------------------------------------------------------------
   // Header stat chips — the global counter cluster in the Mission-Control header is MY chrome. They
   // now count RUNS BY LIFECYCLE STATE, read from the CHEAP /api/runs light list (one header per run,
-  // NO ledger-table spawn) — the SAME source + semantics the dashboard's own counter uses, so the two
+  // NO safe-table spawn) — the SAME source + semantics the dashboard's own counter uses, so the two
   // headers agree (this kills the old "100 LIVE vs 9 active" contradiction). The chips:
   //
   //   #stat-runs  = number of runs            (the array length)
@@ -199,7 +199,7 @@
   //
   // (The chip element IDs keep their historical names; the index.html labels are relabeled to
   // active/completed/dead.) CRITICAL: we no longer touch /api/ledger — that deprecated full-snapshot
-  // route spawned one ledger-table CHILD PROCESS PER RUN on every header refresh (22 spawns/3s = the
+  // route spawned one safe-table CHILD PROCESS PER RUN on every header refresh (22 spawns/3s = the
   // panel's worst heat source). /api/runs is a cheap fs-read list. Throttled to HEADER_REFRESH_MS with
   // a trailing call; any failure → real zeros (not the em-dash, which reads as "broken").
   // -----------------------------------------------------------------------------------------------
@@ -244,7 +244,7 @@
     setStat("stat-dead", c.dead);
   }
 
-  // Fetch the CHEAP /api/runs list and repaint the header chips (NO ledger-table spawn — see the note
+  // Fetch the CHEAP /api/runs list and repaint the header chips (NO safe-table spawn — see the note
   // above). Any failure → real zeros (never a fabricated dash).
   function fetchHeaderCounts() {
     headerLastFetch = Date.now();

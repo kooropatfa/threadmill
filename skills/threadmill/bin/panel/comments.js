@@ -46,7 +46,7 @@
   "use strict";
 
   // The plan id this tab reviews. The m1 store keys comments by `plan`; the plan route aggregates
-  // the whole .ledger/planning, so we use a single stable id for "the whole plan" review surface.
+  // the whole .safe/planning, so we use a single stable id for "the whole plan" review surface.
   var PLAN_ID = "plan";
   var AUTHOR = "user";
   var QUOTE_CAP = 4000;
@@ -492,7 +492,7 @@
       });
     }
     if (!milestones.length && !decisions.length) {
-      parts.push('<p class="muted cm-empty-doc">No plan documents in .ledger/planning/ (milestones/decisions). The tab is ready — they will appear here once the planner adds them.</p>');
+      parts.push('<p class="muted cm-empty-doc">No plan documents in .safe/planning/ (milestones/decisions). The tab is ready — they will appear here once the planner adds them.</p>');
     }
     state.docEl.innerHTML = parts.join("\n");
   }
@@ -907,7 +907,7 @@
             ? "Plan approved" + (when ? " — " + when : "")
             : "Plan rejected" + (when ? " — " + when : "") }),
           el("span", { class: "cm-approve-state-sub muted", text: approval.decision === "approve"
-            ? "Waiting for the Traktor to execute — the signal is saved durably (.ledger/planning/approvals/) plus a thread to the Traktor."
+            ? "Waiting for the Traktor to execute — the signal is saved durably (.safe/planning/approvals/) plus a thread to the Traktor."
             : "Execution will not start. Saved durably." }),
         ]),
       ]);
@@ -1057,7 +1057,7 @@
       el("span", { class: "cm-composer-ico", "aria-hidden": "true", text: "➤" }),
       el("div", {}, [
         el("h2", { class: "cm-section-title", text: "Send a message" }),
-        el("p", { class: "muted cm-section-sub", text: "Write to an agent or a thread as you (user). The message is saved as a durable thread in the Ledger." }),
+        el("p", { class: "muted cm-section-sub", text: "Write to an agent or a thread as you (user). The message is saved as a durable thread in the safe." }),
       ]),
     ]));
 
@@ -1091,7 +1091,7 @@
     setAck(ack, "sending…", false);
     window.panel.fetchJSON("/api/messages/send", { method: "POST", body: { to: to, topic: topic, message: message } })
       .then(function (resp) {
-        if (resp && resp.ok) { setAck(ack, "✓ sent to " + to + " (durable thread in the Ledger)", false); if (onOk) onOk(); }
+        if (resp && resp.ok) { setAck(ack, "✓ sent to " + to + " (durable thread in the safe)", false); if (onOk) onOk(); }
         else setAck(ack, "Not sent: " + ((resp && resp.stderr) || "server error"), true);
       })
       .catch(function (err) { setAck(ack, "Not sent: " + (err.message || err), true); });

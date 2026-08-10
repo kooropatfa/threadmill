@@ -5,7 +5,7 @@
 // the ONE source of truth, shared by --install and --uninstall so they can never drift apart.
 //
 // Why a bin tool and not in-prose edits: the skill's philosophy is that mutations go through a
-// tested, idempotent helper (cf. ledger-write.mjs). Inserting/removing a fenced block by hand risks
+// tested, idempotent helper (cf. safe-write.mjs). Inserting/removing a fenced block by hand risks
 // duplicate blocks, clobbered user content, or partial writes. This tool guarantees: detect by
 // marker, insert ONCE at the top (after a leading H1 if present), atomic temp-file-then-rename,
 // never reorder or rewrite the user's existing content, and remove EXACTLY the fenced block.
@@ -62,7 +62,7 @@ const META_BLOCK = [
   CLOSE_MARKER,
 ].join("\n");
 
-// ── atomic write (same discipline as ledger-write.mjs writeJSON) ─────────────
+// ── atomic write (same discipline as safe-write.mjs writeJSON) ─────────────
 function writeAtomic(file, text) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const t = file + ".tmp";

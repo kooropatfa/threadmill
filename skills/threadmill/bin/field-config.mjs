@@ -253,10 +253,10 @@ const SCHEMA = [
   { path: "multi_agent.deadlock_policy", type: "enum", default: "auto-break", enum: ["auto-break", "escalate"], group: "multi_agent", reader: "agent", help: "Auto-break deadlocks or escalate." },
   { path: "multi_agent.lock_ttl", type: "duration", default: "30m", group: "multi_agent", reader: "agent", help: "Lock expiry backstop." },
   { path: "multi_agent.lock_takeover_grace", type: "duration", default: "5m", group: "multi_agent", reader: "agent", help: "Grace before reclaiming a suspect lock." },
-  { path: "multi_agent.local_beats_dir", type: "string", default: "/tmp/claude/ledger/<repo-slug>/", group: "multi_agent", reader: "bin", help: "Beat tier dir (off-git)." },
+  { path: "multi_agent.local_beats_dir", type: "string", default: "/tmp/claude/safe/<repo-slug>/", group: "multi_agent", reader: "bin", help: "Beat tier dir (off-git)." },
   { path: "multi_agent.status_cadence", type: "duration", default: "60s", group: "multi_agent", reader: "bin", help: "Beat cadence target." },
   { path: "multi_agent.safety_fold", type: "duration", default: "10m", group: "multi_agent", reader: "agent", help: "Max gap between git folds." },
-  { path: "multi_agent.beacon_cmd_timeout", type: "duration", default: "900s", group: "multi_agent", reader: "bin", help: "Wall-clock cap per ledger-run command." },
+  { path: "multi_agent.beacon_cmd_timeout", type: "duration", default: "900s", group: "multi_agent", reader: "bin", help: "Wall-clock cap per safe-run command." },
   // multi_agent.timeouts
   { path: "multi_agent.timeouts.T_step_suspect", type: "duration", default: "8m", group: "multi_agent.timeouts", reader: "agent", help: "Step frozen this long → suspect." },
   { path: "multi_agent.timeouts.T_step_hung", type: "duration", default: "15m", group: "multi_agent.timeouts", reader: "agent", help: "Step frozen this long → hung." },
@@ -281,7 +281,7 @@ const SCHEMA = [
   { path: "multi_agent.confer.ask_models_on_implement", type: "boolean", default: true, group: "multi_agent.confer", reader: "agent", help: "Before implementing, ask whether to invite a cross-model review (never fires a CLI without consent)." },
   { path: "multi_agent.confer.live_summary", type: "boolean", default: true, group: "multi_agent.confer", reader: "agent", help: "Print a concise per-turn line in-session so you watch the discussion live." },
   { path: "multi_agent.confer.live_summary_detail", type: "enum", default: "concise", enum: ["concise", "full"], group: "multi_agent.confer", reader: "agent", help: "concise (one-line gist) | full (the foreign turn's full prose)." },
-  { path: "multi_agent.confer.record_dir_standalone", type: "string", default: "docs/confer", group: "multi_agent.confer", reader: "agent", help: "Where the outcome record lands when no .ledger/." },
+  { path: "multi_agent.confer.record_dir_standalone", type: "string", default: "docs/confer", group: "multi_agent.confer", reader: "agent", help: "Where the outcome record lands when no .safe/." },
   { path: "multi_agent.confer.adapters", type: "map", default: {}, group: "multi_agent.confer", reader: "agent", help: "Custom/override foreign-CLI adapters (merged over built-ins)." },
   // brain — the once-asked Brain bootstrap choice (0301). Scalar: "solo" or a bound Brain name.
   // <name> is free-form (a Brain clone basename), so this is a string, not a fixed enum.
