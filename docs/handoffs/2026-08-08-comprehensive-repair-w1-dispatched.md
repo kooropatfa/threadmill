@@ -136,6 +136,37 @@ safe-write.mjs:816/:916/:936), but the fix lands in rb4's file while rb4 is live
 **Apply it as an orchestrator commit right after rb4 collects**, then route its suggested
 `status === "done"` assertion to rb5 (W3, owns safe-selftest.mjs).
 
+## Rebrand chain rr0–rr5 — prepared, and one continuity trap
+
+Sequential, one per wave (w6–w11), rr5 strictly LAST. Shape of the chain:
+- **rr0** read-both substrate: dual-key `run.json` (`threadmill:` canonical + `traktor:` alias),
+  AGENT_ID read-both, a resume-smoke drill against BOTH a legacy `traktor:`-only fixture and a
+  dual-key one. Owns safe-write/safe-table/safe-selftest/.gitignore.
+- **rr1** identity renames: `ledger(` → `safe(` commit prefixes, orchestrator beat file
+  `traktor.jsonl` → `threadmill.jsonl` (read-both), `traktor-panel.mjs`.
+- **rr2** the big prose sweep (`skills/**`, README, feature-catalog) down to a committed allowlist.
+- **rr3** farm/install/config — incl. correcting `field.yml`'s remote comment, which still says
+  `github.com/kooropatfa/traktor` while the real remote is `threadmill`.
+- **rr4** machine sweep + symlink farm canonicalisation + re-registering the shared write-worktree
+  git-dir from `_ledger` to `_safe`.
+- **rr5** shim removal: LAST. `AGENT_ID=traktor` rejected with a hint, `traktor:`-only run.json
+  becomes a hard error. Trigger phrases stay recognised forever (confer ruling) — never advertised.
+
+**CONTINUITY TRAP — rr4 inherits rd2b's narrowed scope.** rd2b's milestone said "machine-wide",
+but the measured reality was 52 live `.ledger` dirs of which ~31 sit in the user's WORK repos
+(`hooper-api` ~26, `tonsser-api` 5). The user was shown the number and **narrowed the scope** to
+threadmill + their own projects; the work repos are enumerated in rd2b's report as deliberately
+skipped. **rr4's `done_when` demands "zero live unmigrated `.ledger/`" machine-wide and is
+therefore unsatisfiable as literally worded** — brief rr4 the same way: honor the narrowing,
+satisfy the clause for the in-scope set, and enumerate the skipped work repos rather than quietly
+widening back. Do not let a later wave re-open a scope the user closed.
+
+**TOOLING TRAP for every remaining brief:** `fd` is NOT installed on this machine (nor `bat`,
+`eza`, `sd`, `delta`, `tokei`, `fzf` — only `rg` and `jq` exist). It fails silently inside a
+pipeline: `fd … | wc -l` prints `0` because the error goes to stderr. I reported "zero live
+.ledger dirs" from exactly that before `find` listed 52. Use `find` for filesystem enumeration and
+cross-check every "nothing found" with a second method.
+
 ## Collection protocol (unchanged from W0, proven)
 On each peasant's done: `git merge --no-ff <id>/<slug>` into repair/comprehensive → selftest 65/65
 + panel 25/25 → tick checklist → `git pull --no-rebase gh repair/comprehensive` then push (folds
