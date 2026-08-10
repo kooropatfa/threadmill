@@ -24,7 +24,7 @@
     "next_step": "W5 dispatch 2026-08-10T23:32:33Z — rd2b, scope NARROWED by the user to threadmill + personal repos",
     "updated": "2026-08-10T23:32:33Z"
   },
-  "status": "working",
+  "status": "done",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -33,7 +33,7 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "working",
-    "step": "sweep enumeration + classifier done; probing breakage"
+    "phase": "done",
+    "step": "sweep audit committed (a340219); 58 enumerated, 0 mutated, 5 escalations"
   }
 }
