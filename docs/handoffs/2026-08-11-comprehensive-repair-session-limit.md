@@ -69,7 +69,11 @@ brief when re-dispatching; self-detection via `safe-ownership.mjs` is fine, this
    a leftover `.ledger/` and leave the repo half-migrated and hard-erroring — the exact state the
    migration exists to prevent, and it would bury the one file a human wrote by hand. Ticket:
    `.safe/backlog/20260811-0300-migrate-orphans-untracked-files-in-a-partly-tracked-record.md`.
-   The repo is UNTOUCHED. Original framing (kept for the record): The only *operative* legacy record left in scope: 3 linked
+   The repo is UNTOUCHED. **A second, independent reason to hold:** the ejajowanie record exists in
+   TWO checkouts — the main repo (288 files) and a `_ledger` coordination worktree under
+   `/Users/m/.superset/worktrees/ejajowanie/…` (287 files). Migrating one and not the other creates
+   a split-brain the ownership guard would reject anyway; both must move together, in one operation.
+   Original framing (kept for the record): The only *operative* legacy record left in scope: 3 linked
    records of one dormant run (`base_branch: main`, untouched since 2026-06-28). The next threadmill
    invocation in that repo will hard-error. Not done unilaterally because `--migrate-legacy`
    COMMITS, the repo sits on `main`, and its own `field.yml` says `promote_policy: explicit`
@@ -84,7 +88,20 @@ brief when re-dispatching; self-detection via `safe-ownership.mjs` is fine, this
    `--migrate-legacy` insists on creating a coordination worktree even for a pure untracked rename
    that needs none, so the rename was performed by hand replicating the bin's untracked path.
    Worth folding into the migration ticket.
-3. **The 11 half-migrated checkouts (`f1`–`f10` + the live session worktree) — DEFAULT IS LEAVE.**
+3. **RESOLVED BY VERIFICATION — the `f1` worry is answered, and merging f1 would be HARMFUL.**
+   A peer suggested inspecting f1's 2 commits (`cb902e7` race-safe `_safe` creation, `bbfe53a`
+   never-pushed local `safe` branch) before touching that worktree, since they touch safe-write.mjs.
+   Checked: **rb4's milestone already absorbed them deliberately** as prior art via SELECTIVE PORT
+   (decision 1303), and its own text warns why a merge is forbidden — merge-tree shows ~425
+   conflicting lines in safe-write.mjs, and f1 carries `f8ab6b9` adding a FOREIGN `.safe/run.json`
+   (run `safe-brain-and-skill-fixes`) that "would merge cleanly and silently — the exact
+   cross-branch leak this run repairs". Content confirmed present in the run's safe-write.mjs.
+   Also verified: **f2, f5, f10 have ZERO commits beyond `integration/safe-brain-and-skill-fixes`**
+   — the f-series work is already absorbed there, so removing those worktrees would lose nothing
+   (a worktree removal does not delete its branch). Not doing it in this session: this run's record
+   marks peasant worktrees "keep until run-end", and the user has not asked.
+
+4. **The 11 half-migrated checkouts (`f1`–`f10` + the live session worktree) — DEFAULT IS LEAVE.**
    They are broken today (every threadmill call there dies on `both .safe and .ledger exist`), but
    unbreaking them costs 11 unrequested commits on live unmerged feature branches (`f1` +13
    commits, `f5` +23, `f10` +13) plus rename/rename conflict surface against this run's promote —
