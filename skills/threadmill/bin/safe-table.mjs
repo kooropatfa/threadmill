@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // safe-table.mjs — render the status table v2 from the beat tier + git + .safe/ state. Pure
-// read: zero safe writes, no write-lock, safe from any session (the Traktor runs it every wakeup;
+// read: zero safe writes, no write-lock, safe from any session (the Threadmill runs it every wakeup;
 // /threadmill-report runs it one-shot; the legacy /traktor-* trigger still reaches the same skill).
 // Portable: macOS + Linux + Windows (pure Node — no jq, no du,
 // no bash; spawnSync git only).

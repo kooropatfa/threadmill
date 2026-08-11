@@ -2,7 +2,7 @@
 // field-config.mjs — the single, comment-preserving read/write helper for field.yml.
 //
 // Today every bin re-implements its own regex reader of field.yml and NOTHING writes it (except a
-// test fixture). The Traktor Control Panel (and any future tool) needs ONE helper that can both
+// test fixture). The Threadmill Control Panel (and any future tool) needs ONE helper that can both
 // read the whole config as JSON and write a single knob back WITHOUT destroying comments or key
 // order. This is that helper. It is the seam the panel renders from and writes through.
 //
@@ -263,7 +263,7 @@ const SCHEMA = [
   { path: "multi_agent.timeouts.T_liveness", type: "duration", default: "10m", group: "multi_agent.timeouts", reader: "bin", help: "No beat this long → presumed dead." },
   { path: "multi_agent.timeouts.T_block_window", type: "duration", default: "10m", group: "multi_agent.timeouts", reader: "agent", help: "Block older than this → escalate." },
   { path: "multi_agent.timeouts.T_nudge_grace", type: "duration", default: "5m", group: "multi_agent.timeouts", reader: "agent", help: "Wait after a nudge before escalating." },
-  { path: "multi_agent.timeouts.T_traktor_dead", type: "duration", default: "15m", group: "multi_agent.timeouts", reader: "bin", help: "Traktor beat older → presumed dead." },
+  { path: "multi_agent.timeouts.T_traktor_dead", type: "duration", default: "15m", group: "multi_agent.timeouts", reader: "bin", help: "Threadmill beat older → presumed dead." },
   // multi_agent.confer — read by confer.mjs
   { path: "multi_agent.confer.loop_window", type: "number", default: 6, min: 2, max: 40, group: "multi_agent.confer", reader: "bin", help: "Turns the unresolved set must stay flat to suspect looping." },
   { path: "multi_agent.confer.loop_similarity", type: "number", default: 0.8, min: 0, max: 1, group: "multi_agent.confer", reader: "bin", help: "Mean Jaccard → repeating arguments." },

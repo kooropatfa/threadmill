@@ -6,7 +6,7 @@
 //
 //   Usage:  node safe-selftest.mjs             (KEEP_TMP=1 keeps the fixture dir for inspection)
 //
-// Fixture: a temp dir with a bare `remote.git`, a seed clone, two agent clones (m1, m2), a Traktor
+// Fixture: a temp dir with a bare `remote.git`, a seed clone, two agent clones (m1, m2), a Threadmill
 // clone (trk), a shared `_safe` clone (hub) and a SECOND hub clone (hub2) that simulates another
 // machine — hub2 advances the remote mid-write (via a one-shot pre-push hook on hub) to force the
 // cross-machine race deterministically. Agents are faked purely via env (AGENT_ID, SAFE_*).
@@ -2094,7 +2094,7 @@ await check("S29 safe-beat: beat append + mtime, mirror refresh, ack roundtrip, 
   ok(Date.now() - fs.statSync(beatFile).mtimeMs < 10000, "beat file mtime fresh");
   const mirror = readJSON(path.join(m1, ".agent-beacon.local.json"));
   eq(mirror.step, "S29 step", "mirror refreshed");
-  // inbox-ack roundtrip: Traktor drops a line in the local fast lane; the peasant acks by hash
+  // inbox-ack roundtrip: the Threadmill drops a line in the local fast lane; the peasant acks by hash
   fs.writeFileSync(path.join(beats, "inbox-m1.md"), "- prioritize the parser fix (hash: 4f2a91)\n");
   const ack = lb(["m1", "ack inbox", "--ack", "4f2a91"]);
   eq(ack.code, 0, "ack beat: " + ack.err);
@@ -2140,7 +2140,7 @@ await check("S61 safe-beat context-fill: report fires on EVERY beat; --report-fi
   eq(JSON.parse(lines2[lines2.length - 1]).context_fill, 0.51, "the every-beat report carries the fresh figure");
 });
 
-// S62 — traktor-panel run-state: status:"working" alone is NOT "active" — a run is active ONLY if a
+// S62 — threadmill-panel run-state: status:"working" alone is NOT "active" — a run is active ONLY if a
 // working-ish agent still has a FRESH beat (mtime within DEFAULT_STALE_MS). Drives computeRunsList()
 // hermetically via the panel's --print-runs surface (no HTTP server), pinned at a scratch repo +
 // beats dir. Three states: stale beat → dead, fresh beat → active, missing beat file → dead.
@@ -2544,7 +2544,7 @@ await check("S39 confer --emit-schema (valid contract; enum matches --append)", 
 });
 
 // ════════════════════════════════════════════════════════════════════════════════════════════
-// S48–S54 — claude-md.mjs: the idempotent self-install of traktor's meta-instruction into a
+// S48–S54 — claude-md.mjs: the idempotent self-install of Threadmill's meta-instruction into a
 // CLAUDE.md. Pure file mechanics (no git), so these run against scratch files under `tmp`.
 const cmDir = path.join(tmp, "claude-md");
 fs.mkdirSync(cmDir, { recursive: true });
@@ -3166,6 +3166,111 @@ await check("S89 commit prefixes are `safe(<id>):` — no legacy `ledger`/`hub` 
   ok(wrote.length > 0, "the fixture's history actually contains helper-written commits to judge");
   const bad = wrote.filter((s) => !s.startsWith("safe("));
   eq(bad.length, 0, "commits landed with a non-`safe(` prefix: " + bad.slice(0, 5).join(" | "));
+});
+
+// S90 — THE PROSE SURFACE SAYS THREADMILL, THE TRIGGERS STILL SAY TRAKTOR (rr2; confer
+// .safe/confer/2026-08-06-2324-area-r-rebrand-approach.md, amendment 1 — the "R5 split").
+//
+// The consensus put a line through the middle of the old name: MECHANICAL uses die at rr5, but the
+// USER-FACING `/traktor-*` trigger phrases stay matchable forever, because muscle memory and pasted
+// pre-rename handoffs are consumers no repo sweep can prove absent. That split only holds if BOTH
+// halves are enforced — a sweep that also ate the triggers would break activation for exactly the
+// people the rename inconveniences most, and a sweep that stopped at the triggers would leave the
+// runbooks teaching a name that no longer exists.
+//
+// So this audits both halves over the NORMATIVE surface (every SKILL.md body — canonical and
+// generated mirror — plus every reference doc), and it is deliberately two-sided: it fails if the
+// prose regresses AND it fails if the compat triggers are swept away later by someone reading only
+// half the story. The `docs/traktor-purge-allowlist.md` audit note enumerates the survivors; this
+// test is the executable half of that note.
+await check("S90 rr2 prose/trigger split: SKILL.md bodies + references teach Threadmill, frontmatter still triggers on /traktor-*", () => {
+  const SKILLS = path.resolve(BIN, "..", "..");          // <repo>/skills
+
+  // The survivors, verbatim. Each is a LITERAL the code must still recognize, never prose that
+  // teaches the old name — the same "reads stay, instructions go" line rd2a drew for `ledger`.
+  const ALLOWED = [
+    "T_traktor_dead",                       // the live field.yml timeout key (rr3 moves the schema)
+    "TRAKTOR-META",                         // pre-rebrand CLAUDE.md marker stem — still detected
+    "TRAKTOR-STALE",                        // pre-rebrand attention token — still detected
+    "(legacy /traktor* still works)",       // VERBATIM quote of claude-md.mjs's OPEN_MARKER
+    "`~/.claude/skills/traktor` is pre-rebrand syntax",   // the one line whose SUBJECT is the old path
+  ];
+
+  const bodyOf = (text) => {
+    if (!text.startsWith("---\n")) return text;
+    const close = text.indexOf("\n---\n", 4);
+    return close === -1 ? text : text.slice(close + 5);
+  };
+  const frontmatterOf = (text) => {
+    if (!text.startsWith("---\n")) return "";
+    const close = text.indexOf("\n---\n", 4);
+    return close === -1 ? "" : text.slice(0, close + 5);
+  };
+  const strip = (s) => ALLOWED.reduce((acc, lit) => acc.split(lit).join(""), s);
+
+  // ---- collect the normative surface ----
+  const skillMds = [];
+  const referenceMds = [];
+  for (const d of fs.readdirSync(SKILLS)) {
+    const dir = path.join(SKILLS, d);
+    let st; try { st = fs.lstatSync(dir); } catch { continue; }
+    if (st.isSymbolicLink() || !st.isDirectory()) continue;   // traktor* are symlinks; rr5 deletes them
+    const sm = path.join(dir, "SKILL.md");
+    if (fs.existsSync(sm)) skillMds.push(sm);
+    const refs = path.join(dir, "references");
+    if (fs.existsSync(refs)) {
+      for (const r of fs.readdirSync(refs).filter((n) => n.endsWith(".md")))
+        referenceMds.push(path.join(refs, r));
+    }
+  }
+  ok(skillMds.length >= 15, `the audit is NOT vacuous — found ${skillMds.length} SKILL.md files`);
+  ok(referenceMds.length >= 5, `the audit is NOT vacuous — found ${referenceMds.length} reference docs`);
+
+  // ---- half 1: no live prose teaches the old name ----
+  const NEEDLE = new RegExp("traktor", "i");
+  const offenders = [];
+  for (const f of skillMds) {
+    const rel = path.relative(SKILLS, f);
+    strip(bodyOf(fs.readFileSync(f, "utf8"))).split("\n").forEach((line, i) => {
+      if (NEEDLE.test(line)) offenders.push(`${rel} body:${i + 1}: ${line.trim().slice(0, 90)}`);
+    });
+  }
+  for (const f of referenceMds) {
+    const rel = path.relative(SKILLS, f);
+    strip(fs.readFileSync(f, "utf8")).split("\n").forEach((line, i) => {
+      if (NEEDLE.test(line)) offenders.push(`${rel}:${i + 1}: ${line.trim().slice(0, 90)}`);
+    });
+  }
+  eq(offenders.length, 0, "live prose still names the pre-rebrand orchestrator:\n  " + offenders.slice(0, 8).join("\n  "));
+
+  // ---- half 2: the compat triggers survived the sweep ----
+  // Only the CANONICAL skills ever carried `/traktor-*` phrasing; the 11 short aliases are generated
+  // mirrors whose descriptions are minted by _aliases/generate-aliases.mjs and only ever named the
+  // short forms. Judging them would make this assertion meaningless, so they are partitioned out by
+  // the header the generator stamps — and their presence is asserted separately, because a run that
+  // deleted the mirrors would otherwise sail through by having nothing left to judge.
+  const canonical = [], mirrors = [];
+  for (const f of skillMds) {
+    const text = fs.readFileSync(f, "utf8");
+    (bodyOf(text).includes("<!-- GENERATED MIRROR of skills/") ? mirrors : canonical).push([f, text]);
+  }
+  ok(mirrors.length >= 11, `expected the generated alias mirrors to be present, found ${mirrors.length}`);
+  ok(canonical.length >= 7, `expected the canonical skills to be present, found ${canonical.length}`);
+  const noTrigger = canonical
+    .filter(([, text]) => !/\/traktor-|be the traktor|traktora|uninstall traktor/i.test(frontmatterOf(text)))
+    .map(([f]) => path.relative(SKILLS, f));
+  eq(noTrigger.length, 0,
+    "these canonical skills lost their legacy activation phrases — the R5 split says they are permanent: " + noTrigger.join(", "));
+
+  // ---- half 3: the marker-block quote is not paraphrased ----
+  // threadmill/SKILL.md renders the CLAUDE.md block verbatim; a rename applied to the doc but not to
+  // claude-md.mjs (rr3's file) would desync the two and make the runbook describe a block that is
+  // never written. Pin them to the same literal.
+  const quote = "(legacy /traktor* still works)";
+  const skillText = fs.readFileSync(path.join(SKILLS, "threadmill", "SKILL.md"), "utf8");
+  const cmText = fs.readFileSync(path.join(BIN, "claude-md.mjs"), "utf8");
+  ok(skillText.includes(quote), "threadmill/SKILL.md no longer quotes the marker block verbatim");
+  ok(cmText.includes(quote), "claude-md.mjs's OPEN_MARKER changed — re-sync the SKILL.md rendering of it");
 });
 
 // ---- summary ----
