@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // safe-table.mjs — render the status table v2 from the beat tier + git + .safe/ state. Pure
 // read: zero safe writes, no write-lock, safe from any session (the Traktor runs it every wakeup;
-// /traktor-report runs it one-shot). Portable: macOS + Linux + Windows (pure Node — no jq, no du,
+// /threadmill-report runs it one-shot; the legacy /traktor-* trigger still reaches the same skill).
+// Portable: macOS + Linux + Windows (pure Node — no jq, no du,
 // no bash; spawnSync git only).
 //
 //   Usage:  node safe-table.mjs [--dead] [--json]
@@ -17,7 +18,8 @@
 // 2×status_cadence or ETA overshoot; GREEN = else; blocked-but-alive renders GREEN + [!].
 //
 // Thresholds come from field.yml multi_agent (status_cadence, timeouts.T_liveness,
-// timeouts.T_traktor_dead) when present; defaults 60s / 10m / 15m.
+// timeouts.T_threadmill_dead, legacy spelling T_traktor_dead still read) when present;
+// defaults 60s / 10m / 15m.
 // Env: SAFE_BEATS_DIR (preferred) / LEDGER_BEATS_DIR (fallback), then the run record's own
 // `local_beats_dir`, then /tmp/claude/safe/<repo>/ read-both with /tmp/claude/ledger/<repo>/
 // (CLAUDE_TMP_ROOT overrides /tmp/claude). <repo> is the SHARED repo's name, so every worktree of a
@@ -143,7 +145,11 @@ function parseDur(s) {
   if (!m) return null;
   return Number(m[1]) * { s: 1000, m: 60000, h: 3600000, d: 86400000 }[m[2]];
 }
-const thresholds = { status_cadence: 60000, T_liveness: 600000, T_traktor_dead: 900000 };
+const thresholds = { status_cadence: 60000, T_liveness: 600000, T_threadmill_dead: 900000 };
+// Read-both on the KEY spelling, canonical first (rr1): a field.yml that still says
+// `T_traktor_dead` keeps configuring the same clock until rr3 rewrites the schema and rr5 drops the
+// alias. First spelling present wins, so a file carrying both is read the canonical way.
+const THRESHOLD_ALIASES = { T_threadmill_dead: ["T_threadmill_dead", "T_traktor_dead"] };
 {
   // Read the field.yml that sits WITH the record we resolved, falling back to this checkout's own.
   // Same reason as the beats dir: two cwds must not classify the same run against different clocks.
@@ -152,9 +158,11 @@ const thresholds = { status_cadence: 60000, T_liveness: 600000, T_traktor_dead: 
   if (fs.existsSync(fy)) {
     const text = fs.readFileSync(fy, "utf8");
     for (const key of Object.keys(thresholds)) {
-      const m = text.match(new RegExp(`^\\s*${key}:\\s*(\\S+)`, "m"));
-      const v = m && parseDur(m[1]);
-      if (v) thresholds[key] = v;
+      for (const spelling of THRESHOLD_ALIASES[key] || [key]) {
+        const m = text.match(new RegExp(`^\\s*${spelling}:\\s*(\\S+)`, "m"));
+        const v = m && parseDur(m[1]);
+        if (v) { thresholds[key] = v; break; }
+      }
     }
   }
 }
@@ -303,7 +311,7 @@ const ledSha = led ? (git(["log", "-1", "--format=%h", "--", led.name], led.root
 const orch = run ? (run.threadmill ?? run.traktor ?? null) : null;
 const header = run
   ? `run ${run.run_id} · wave ${run.waves ? `${run.waves.current}/${run.waves.total}` : "?"} · mode ${run.launch_mode || "?"} · pass ${orch && orch.last_monitor_pass ? orch.last_monitor_pass : "?"} · safe @ ${ledSha}`
-  : `run ? · no run.json${led ? " (reconstruct: /traktor-resume)" : " (no .safe/ found)"} · safe @ ${ledSha}`;
+  : `run ? · no run.json${led ? " (reconstruct: /threadmill-resume)" : " (no .safe/ found)"} · safe @ ${ledSha}`;
 
 // ---- output ----
 if (opt.json) {
@@ -319,7 +327,7 @@ if (opt.dead) {
   for (const r of dead) {
     console.log(`${r.id}${r.milestone ? ` (${r.milestone})` : ""}: beat ${fmtAge(r.beat_age_ms)} · last commit ${fmtAge(r.commit_age_ms)} · heartbeat ${fmtAge(r.heartbeat_age_ms)} — all three clocks stale (> T_liveness ${fmtAge(thresholds.T_liveness)}) → DEAD candidate`);
     console.log(`   last step: ${r.step ?? "—"}${r.step_since ? ` @ ${r.step_since}` : ""} · branch ${r.branch ?? "—"} · worktree ${r.worktree ?? "—"}`);
-    console.log(`   next: confirm via grace + task output, then /traktor-resume (never wipe the worktree)`);
+    console.log(`   next: confirm via grace + task output, then /threadmill-resume (never wipe the worktree)`);
   }
   process.exit(0);
 }
@@ -352,7 +360,7 @@ console.log(line(cols.map(([name]) => name)));
 console.log("|" + widths.map((w) => "-".repeat(w + 2)).join("|") + "|");
 rows.forEach((r, i) => {
   console.log(line(cells[i]));
-  const deadNote = r.dot === "RED" ? "  — dead → /traktor-resume" : "";
+  const deadNote = r.dot === "RED" ? "  — dead → /threadmill-resume" : "";
   console.log(`     step: ${r.step ?? "—"}${r.step_since ? ` (since ${r.step_since})` : ""}${deadNote}`);
   if (r.subagents) {
     const subs = Array.isArray(r.subagents) ? r.subagents : [r.subagents];
