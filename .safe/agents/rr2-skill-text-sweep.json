@@ -2,7 +2,7 @@
   "id": "rr2",
   "name": "rr2-skill-text-sweep",
   "milestone": "skill-text-sweep",
-  "worktree": null,
+  "worktree": "/Users/m/projects/threadmill-worktrees/rr2-skill-text-sweep",
   "branch": "rr2/skill-text-sweep",
   "scope": "The word-level `traktor` prose sweep over live text (mirror of rd2a's ledger sweep, same discipline): every SKILL.md, reference, bin comment, panel UI copy, README and feature-catalog says Threadmill; `/traktor-*` trigger phrases STAY recognized in frontmatter (invisible compat allowlist \u2014 recognized, never advertised in prose); `~/.claude/skills/traktor/bin/...` path citations flip to `~/.claude/skills/threadmill/bin/...` (rr3 guarantees the farm path exists). Swap by meaning, never blind sed \u2014 normative instruction texts. Regenerate `skills/_aliases` (single source); second run byte-identical. Historical docs untouched (1202).",
   "owns": [
@@ -22,8 +22,11 @@
     "spec_sha": "54d034514d4cfb016fa613d7350714fd0b1775959edf6135f87fba5041bd2934"
   },
   "epoch": 0,
-  "resume": null,
-  "status": "idle",
+  "resume": {
+    "next_step": "w8 dispatch 2026-08-11T12:22:20Z \u2014 rr2 alone, traktor text sweep",
+    "updated": "2026-08-11T12:22:20Z"
+  },
+  "status": "dispatched",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
