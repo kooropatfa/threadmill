@@ -92,8 +92,7 @@ function binPath(name) {
   const candidates = [
     path.join(SELF_DIR, file),
     path.join(os.homedir(), ".claude", "skills", "threadmill", "bin", file),
-    // legacy farm entry — still probed until rr5 drops the `traktor*` skill symlinks
-    path.join(os.homedir(), ".claude", "skills", "traktor", "bin", file),
+    // (rr5: the legacy `~/.claude/skills/traktor/bin` farm entry is gone with the symlinks it probed)
   ];
   for (const c of candidates) {
     if (fs.existsSync(c)) return c;
@@ -608,9 +607,9 @@ function resolveBase(run) {
   if (run && run.run_json_path) {
     const rj = readJSON(run.run_json_path);
     if (rj) {
-      // Dual-key read (confer R0 / decision 1503) — canonical first, legacy alias still accepted
-      // until rr5 removes the shims. traktor-panel.mjs delegates here, so one edit covers both.
-      const rjOrch = rj.threadmill || rj.traktor || null;
+      // ONE key (rr5 closed the transition alias): the orchestrator block is `threadmill:`. A
+      // pre-rebrand record is not read here — safe-write names the one-command migration for it.
+      const rjOrch = rj.threadmill || null;
       const fromRunJson = rj.base_branch || (rjOrch && rjOrch.base_branch) || null;
       if (fromRunJson) return fromRunJson;
     }

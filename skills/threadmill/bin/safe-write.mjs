@@ -41,14 +41,19 @@
 //                     +1, sets status/phase booting. Prints `CLAIMED epoch=<new>` (exit 0) or dies
 //                     EPOCH-MOVED (exit 4) — two resumers cannot both become <id>.
 //   --run [--takeover --predecessor <label>] [--force]
-//                     fold the orchestrator's local run mirror (.threadmill-run.local.json, legacy
-//                     .traktor-run.local.json, or RUN_FILE) into .safe/run.json. Requires
-//                     AGENT_ID=threadmill (legacy `traktor` still accepted — see DUAL-KEY below);
-//                     run.json has ONE writer. A
-//                     committed session_label that isn't yours → die, unless the I1 CAS takeover:
-//                     committed label must equal --predecessor AND its last_monitor_pass/takeover_at
+//                     fold the orchestrator's local run mirror (.threadmill-run.local.json, or
+//                     RUN_FILE) into .safe/run.json. Requires AGENT_ID=threadmill — run.json has
+//                     ONE writer. A committed session_label that isn't yours → die, unless the I1
+//                     CAS takeover: the committed label must equal --predecessor AND its
+//                     last_monitor_pass/takeover_at must be older than T_threadmill_dead.
 //                     --force (explicit user approval only) skips the deadness gate, never the
 //                     label CAS. Stamps takeover_at + predecessor.
+//   --run --migrate-orch-key
+//                     one-time, idempotent migration of a PRE-REBRAND .safe/run.json: renames its
+//                     `traktor:` orchestrator block to `threadmill:` in place (values, session
+//                     label and takeover audit untouched), or drops the dead alias when both keys
+//                     are present. This is the command the legacy-record hard error names. Needs no
+//                     run mirror; after it, the normal --run fold proceeds.
 //   --acquire-lock <name> --reason "<text>" [--ttl <min>]
 //                     create locks/<name>.lock.json (refused while held/suspect; expires = acquired+TTL)
 //   --release-lock <name>                     released tombstone, fence preserved (only the holder)
@@ -133,20 +138,21 @@
 // renaming it by hand breaks the very link `repair` just fixed. This tool already read-boths the
 // worktree NAME (`_safe`, then `_ledger`, then legacy `_hub`), so a repo mid-ritual keeps writing.
 //
-// DUAL-KEY ORCHESTRATOR IDENTITY, the traktor→threadmill transition window (confer
-// .safe/confer/2026-08-06-2324-area-r-rebrand-approach.md ruling R0; decision 1503). For as long as
-// the window is open this tool is BILINGUAL and adds nothing it does not also keep:
-//   - AGENT_ID: `threadmill` (canonical) and `traktor` (legacy alias) are the SAME identity
-//     everywhere the orchestrator is named — --run, --broadcast-save, the --send/--reply addressee
-//     and the deadlock-break allowance, the --inbox lane.
-//   - run.json: written with a `threadmill:` block AND a `traktor:` alias copy carrying the same
-//     values, by ONE writer in ONE commit. Readers prefer `threadmill:` and accept `traktor:`.
-//     A threadmill-only write while any pre-rebrand reader/writer is still live would split
-//     liveness and takeover — so the alias stays until the shim-removal milestone (rr5) drops it,
-//     which is AFTER the run that is itself a legacy-key consumer has ended.
-//   - the run mirror: BOTH `.threadmill-run.local.json` (preferred) and `.traktor-run.local.json`
-//     (legacy) are read; only the canonical name is ever advertised. RUN_FILE outranks both.
-// Nothing here REMOVES a legacy spelling — that is rr5's job, and only rr5's.
+// ORCHESTRATOR IDENTITY: ONE NAME. The traktor→threadmill transition window (confer
+// .safe/confer/2026-08-06-2324-area-r-rebrand-approach.md ruling R0; decision 1503) opened a set of
+// mechanical aliases so a resume could cross the rename; rr5 CLOSED it, the run that was itself the
+// last legacy-key consumer having ended. What that means here, each following rd2a's hard-error
+// pattern (decision 1204) — a legacy spelling is diagnosed by name, never silently interpreted:
+//   - AGENT_ID: `threadmill` is the orchestrator. `AGENT_ID=traktor` is REFUSED, with a hint naming
+//     the canonical spelling (--run, --broadcast-save; see rejectLegacyOrch).
+//   - run.json: ONE `threadmill:` block, written by one writer in one commit. A record carrying
+//     ONLY the pre-rebrand `traktor:` key is not read — it hard-errors and names the one-command
+//     migration (`--run --migrate-orch-key`, implemented below, which rewrites the key in place).
+//     A record carrying BOTH keys reads canonical; the next fold drops the dead alias, so the
+//     legacy key can never linger as a second, drifting truth.
+//   - the run mirror: ONE filename, `.threadmill-run.local.json`. The legacy mirror name is neither
+//     read nor gitignored. RUN_FILE still outranks the filename (the documented override).
+// The `/traktor-*` TRIGGER PHRASES are untouched by all of this and stay forever (confer R5).
 //
 // Env: SAFE_REMOTE, SAFE_BASE, SAFE_WORKTREE, SAFE_PUSH (1|0|true|false — outranks the override
 // file and field.yml `safe.push`), AGENT_ID, BEACON_FILE, RESUME_FILE, RUN_FILE, LOCK_TIMEOUT
@@ -247,6 +253,7 @@ for (let i = 0; i < a.length; i++) {
   else if (k === "--epoch") opt.epoch = a[++i];
   else if (k === "--takeover") opt.takeover = true;
   else if (k === "--predecessor") opt.predecessor = a[++i];
+  else if (k === "--migrate-orch-key") opt.migrateOrchKey = true;
   else die("unknown arg: " + k);
 }
 if (!opt.mode) die("no mode (--stage/--beacon/--acquire-lock/--release-lock/--suspect-lock/--reclaim-lock/--check-lock/--send/--reply/--inbox/--broadcast-save/--migrate-legacy/--migrate-ledger)");
@@ -1475,6 +1482,48 @@ function mutClaim() {
   };
 }
 
+// `--run --migrate-orch-key` — the ONE command the pre-rebrand-record hard error names, and the
+// only reason that error is a diagnosis rather than a dead end (decision 1204's pattern: refuse
+// loudly, then hand over a migration that actually runs). It renames the committed run.json's
+// orchestrator block from the legacy key to the canonical one IN PLACE: same values, same session
+// label, same takeover audit trail, so the very next `--run` fold sees a record it owns and the run
+// carries on. It needs no run mirror — an operator meeting the error has a record, not a session.
+// Idempotent by construction: already-canonical is a no-op, and a record carrying BOTH keys keeps
+// the canonical block and drops the dead alias (the canonical one has always been the truth).
+function mutMigrateOrchKey() {
+  const rj = path.join(safeDir, "run.json");
+  if (!fs.existsSync(rj)) die(`no ${safeDirName}/run.json to migrate`);
+  const record = readJSON(rj);                      // raw — orchBlock() would die on the very shape
+  if (!record || typeof record !== "object") die(`${safeDirName}/run.json is not a JSON object`);
+  const hasCanonical = Boolean(record[ORCH]);
+  const hasLegacy = Boolean(record[ORCH_LEGACY]);
+  if (!hasLegacy) {
+    if (!hasCanonical) die(`${safeDirName}/run.json has no orchestrator block under either name — nothing to migrate`);
+    console.log(`ALREADY-MIGRATED — ${safeDirName}/run.json already carries '${ORCH}:' and no '${ORCH_LEGACY}:' key`);
+    return null;                                    // validated no-op: no commit, exit 0
+  }
+  // Key ORDER is preserved: the legacy slot becomes the canonical one where it already sat, so the
+  // migration reads as a rename in the diff rather than a rewrite of the whole record.
+  const out = {};
+  for (const [k, v] of Object.entries(record)) {
+    if (k === ORCH_LEGACY) { if (!hasCanonical) out[ORCH] = v; }   // rename in place…
+    else out[k] = v;                                               // …or drop, canonical already set
+  }
+  if (hasCanonical) out[ORCH] = record[ORCH];
+  out.updated = nowISO();
+  writeJSON(rj, out);
+  const what = hasCanonical
+    ? `dropped the dead '${ORCH_LEGACY}:' alias (canonical block kept)`
+    : `renamed '${ORCH_LEGACY}:' -> '${ORCH}:'`;
+  return {
+    paths: [rj], message: `safe(${agentId}): migrate run.json orchestrator key (${ORCH_LEGACY} -> ${ORCH})`,
+    success: () => {
+      console.log(`MIGRATED run.json orchestrator key — ${what}`);
+      console.log(`Session label unchanged ('${out[ORCH] && out[ORCH].session_label}') — re-run your normal --run fold now.`);
+    },
+  };
+}
+
 // D3: fold the Threadmill's run mirror into .safe/run.json — single writer, label-fenced, with the
 // I1 CAS takeover as the ONLY way to adopt someone else's run (I4: any successor's first write).
 function mutRun() {
@@ -1482,6 +1531,7 @@ function mutRun() {
     rejectLegacyOrch(agentId, "--run");
     die(`--run requires AGENT_ID=${ORCH} — run.json has one writer`);
   }
+  if (opt.migrateOrchKey) return mutMigrateOrchKey();
   // Read-both on the mirror filename: RUN_FILE outranks everything, then the canonical name, then
   // the legacy one. An orchestrator mid-rebrand may still be writing the old file.
   const abs = (n) => (path.isAbsolute(n) ? n : path.join(callerCwd, n));
