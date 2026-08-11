@@ -316,3 +316,90 @@ not have been satisfiable even machine-wide:
 
 Reported rather than widened back to the machine, per the milestone's instruction to say so plainly
 instead of quietly re-widening.
+
+---
+
+# ADDENDUM (2026-08-11, later the same night) — the narrowing was LIFTED
+
+**The user reversed the scope narrowing: "rr4 wchodzi normalnie" — rr4 executes the full decision
+1502 machine-wide mandate, including the work repos.** The "Out-of-scope work repos" section above
+records the state under the *previous* instruction and stays as written (it is a dated record). This
+addendum supersedes its disposition: those 36 records are now **in scope for rr4**.
+
+So that rr4 does not have to re-derive any of it, the 36 were re-analyzed here with the same method
+— read-only, `find` for enumeration, the decision-1001 classifier for the verdict, and an explicit
+tracked-vs-on-disk reconciliation per repo.
+
+## Inventory of the 36 (all in `hooper` / `tonsser`)
+
+| property | finding |
+|---|---|
+| records | **36** |
+| carrying a `.safe/` alongside | **0** |
+| OWNED (operative) | **13** |
+| INHERITED (ghosts) | **22** |
+| UNCLASSIFIED, fully untracked | **1** |
+
+**This set is structurally simpler than the threadmill family.** Not one of the 36 has a `.safe/`
+next to its `.ledger/`, so there are **zero half-migrated cases** here — no `both .safe and .ledger`
+refusals to resolve by hand. Every one is plain legacy-only, i.e. the straightforward
+`--migrate-legacy` path.
+
+The 13 OWNED: `.superset/…/hooper-api/avatar-handoff`; `hooper-api-worktrees/` → `_ledger`,
+`ai-review-required`, `fb1-team-generalization`, `fb2-football-app-sport-seeds`,
+`fb3-football-datasets`, `fb4-second-app-verification`, `fb5-teams-read-endpoint`,
+`fb7-admin-players-multi-app`, `mu2b-storage-purge-contract`, `rn1-profile-picture-rename`,
+`sc1-composer-home`; `projects/tonsser-api`; `projects/tonsser-api/tonsser-api-worktrees/_ledger`.
+
+## The one thing rr4 must not get wrong
+
+`git mv` moves **only tracked files**. A record that is *partly* tracked therefore strands its
+untracked files in a leftover `.ledger/`, leaving the repo half-migrated and hard-erroring — the
+exact state the migration exists to prevent — while burying hand-written content in there. This
+already almost happened: the `ejajowanie` migration was authorized and then **stopped** at
+`d37a111`, because its `.ledger/` held 287 tracked files plus **one untracked thread the user had
+written by hand**.
+
+Across the 36, the reconciliation finds exactly **one** repo with the same shape:
+
+> **`projects/hooper/hooper-api-worktrees/ai-review-required`** — 77 tracked, 78 on disk. The extra
+> file is `.ledger/threads/20260629T155152Z-user-asks-m4b-ai-review-required-chat.md`, an untracked
+> **user-authored thread**, the same `user-asks-…-chat.md` shape as the `ejajowanie` one. Migrating
+> this repo with a plain `git mv` **will strand it.**
+
+And exactly one repo that looks like the trap but is not:
+
+> **`projects/hooper/hooper-api`** — 404 tracked, 409 on disk. The five extra files are all
+> `.DS_Store`, gitignored via `.gitignore:2`. macOS junk, no user content, safe to leave behind.
+> `git status --porcelain` shows nothing because they are ignored, not untracked — which is why the
+> reconciliation must compare `git ls-files` against `find`, **not** rely on `git status` alone.
+
+And one that takes the untracked path wholesale:
+
+> **`projects/tonsser-api/tonsser-api`** — 0 tracked, 2 on disk. Fully untracked, so it uses the
+> `fs.renameSync` fallback added at `b08d66d` (the fix for the bug this milestone found). No commit
+> is produced on anyone's branch.
+
+## Pre-flight check rr4 should run in every repo, before migrating it
+
+```sh
+# real strand risk = on-disk files that are neither tracked NOR ignored
+comm -13 <(git ls-files -- .ledger | sort) <(find .ledger -type f | sort) \
+  | while read -r f; do git check-ignore -q "$f" || echo "STRAND RISK: $f"; done
+```
+
+Empty output ⇒ safe to `--migrate-legacy`. Any line ⇒ commit or relocate those files first, then
+migrate. Do not rely on `git status --porcelain -- .ledger`: it is silent for ignored files, and it
+was silent for all five `.DS_Store` hits above.
+
+## Standing constraints that still apply to rr4
+
+- **`.ledger.bak/` (33 on this machine) is never touched** — decision 1203, unchanged by the lift.
+- **`fd` is not installed** and fails silently inside a pipeline (`fd … | wc -l` prints `0`). Use
+  `find`, and cross-check any "nothing found" with a second method.
+- 22 of the 36 classify INHERITED. The write-side leak guard refuses writes from an inherited
+  checkout, so rr4 should expect to migrate those from their canonical checkout or with an explicit
+  base, not by driving each ghost worktree.
+- These are the user's **active work repos**. Coordination state changes under live feature work, so
+  the 1502 breadcrumb (`MIGRATED.md` inside each created `.ledger.bak/`) matters most here: a
+  returning agent that finds its record renamed must be able to read why.
