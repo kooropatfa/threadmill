@@ -52,19 +52,19 @@ const ALIASES = {
     canonicalDir: "threadmill-resume",
     canonicalName: "threadmill-resume",
     description:
-      "Alias of /threadmill-resume — revive a Traktor run after restart/sleep/crash/usage-limit. Triggers on /t-resume, t-resume. Carries the FULL resume contract inline.",
+      "Alias of /threadmill-resume — revive a Threadmill run after restart/sleep/crash/usage-limit. Triggers on /t-resume, t-resume. Carries the FULL resume contract inline.",
   },
   "t-r": {
     canonicalDir: "threadmill-resume",
     canonicalName: "threadmill-resume",
     description:
-      "Alias of /threadmill-resume — revive a Traktor run after restart/sleep/crash/usage-limit. Triggers on /t-r, t-r. Carries the FULL resume contract inline.",
+      "Alias of /threadmill-resume — revive a Threadmill run after restart/sleep/crash/usage-limit. Triggers on /t-r, t-r. Carries the FULL resume contract inline.",
   },
   "threadmill-r": {
     canonicalDir: "threadmill-resume",
     canonicalName: "threadmill-resume",
     description:
-      "Alias of /threadmill-resume — revive a Traktor run after restart/sleep/crash/usage-limit. Triggers on /threadmill-r, threadmill-r. Carries the FULL resume contract inline.",
+      "Alias of /threadmill-resume — revive a Threadmill run after restart/sleep/crash/usage-limit. Triggers on /threadmill-r, threadmill-r. Carries the FULL resume contract inline.",
   },
 
   // threadmill-confer
@@ -100,7 +100,7 @@ const ALIASES = {
     canonicalDir: "threadmill-report",
     canonicalName: "threadmill-report",
     description:
-      "Alias of /threadmill-report — read-only Peasant status table for a Traktor run, from any session. Triggers on /t-report, t-report. Carries the FULL report contract inline.",
+      "Alias of /threadmill-report — read-only Peasant status table for a Threadmill run, from any session. Triggers on /t-report, t-report. Carries the FULL report contract inline.",
   },
 };
 

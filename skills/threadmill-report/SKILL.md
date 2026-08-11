@@ -1,11 +1,11 @@
 ---
 name: threadmill-report
-description: Read-only status report for a Traktor multi-agent run — renders the full Peasant status table from the safe, from any session with repo access, no live Traktor needed. Triggers on "/threadmill-report", "/traktor-report", "/t-report", "show the peasants", "status table", "state of the orchestra", "how are the agents doing". Never writes to the safe; reviving fallen agents is the resume skill's job.
+description: Read-only status report for a Threadmill multi-agent run — renders the full Peasant status table from the safe, from any session with repo access, no live Threadmill needed. Triggers on "/threadmill-report", "/traktor-report", "/t-report", "show the peasants", "status table", "state of the orchestra", "how are the agents doing". Never writes to the safe; reviving fallen agents is the resume skill's job.
 ---
 
 # /threadmill-report — read-only state of the orchestra
 
-One-shot, read-only pass. Works from ANY session with repo access — the Traktor may be dead, you
+One-shot, read-only pass. Works from ANY session with repo access — the Threadmill may be dead, you
 may be a fresh terminal, or a Peasant mid-milestone. **Zero safe writes:** never fold, never
 commit, never touch `run.json`, locks, threads, or agent files. Fetch, render, print, stop.
 
@@ -32,26 +32,26 @@ commit, never touch `run.json`, locks, threads, or agent files. Fetch, render, p
    - **Open threads** — one line each: from→to, topic, age, awaiting-reply flag.
    - **Tripped decision-tree verdicts** — the `← R<n> …` annotations the table appends, restated
      so the user knows which rule fired and on whom.
-4. **Traktor liveness one-liner.** Age of `traktor.last_monitor_pass` (`run.json`) vs
-   `T_traktor_dead`; on the run's machine, also the `traktor.jsonl` tail age in `local_beats_dir`.
-   Past the threshold → say "Traktor presumed dead — run /traktor-resume". Do NOT resume from here.
+4. **Threadmill liveness one-liner.** Age of `threadmill.last_monitor_pass` (`run.json`) vs
+   `T_traktor_dead`; on the run's machine, also the `threadmill.jsonl` tail age in `local_beats_dir`.
+   Past the threshold → say "Threadmill presumed dead — run /threadmill-resume". Do NOT resume from here.
 
 ## Quick legend (display only — the rules live in the references)
 
 - GREEN — alive, progressing. GREEN + `[!]` — alive but blocked / asking for help.
 - YELLOW — suspect band (R3/R8, ETA overshoot, or stale beat tail).
-- RED — dead-class verdict (R0/R4/R9); row carries `dead → /traktor-resume`.
+- RED — dead-class verdict (R0/R4/R9); row carries `dead → /threadmill-resume`.
 
 ## Edge cases
 
-- **No safe dir (`.safe/`/`.ledger/`/`.agents-hub/`)** → say "no safe in this repo — nothing to report" and point at the `traktor`
+- **No safe dir (`.safe/`/`.ledger/`/`.agents-hub/`)** → say "no safe in this repo — nothing to report" and point at the `threadmill`
   skill (it bootstraps runs). Legacy `.agents-hub/` only → report from it read-only, note that the
-  `traktor` skill offers `--migrate-legacy`. Never migrate from here.
+  `threadmill` skill offers `--migrate-legacy`. Never migrate from here.
 - **Invoked inside a Peasant worktree** → still report-only. Do NOT claim an identity, bump an
   epoch, fold, or continue work — reviving a fallen agent (yourself included) is
-  `/traktor-resume`'s job; point the user there.
-- **Live Traktor present** → fine. This pass is lock-free and independent; it cannot collide with
-  the Traktor's own monitor.
+  `/threadmill-resume`'s job; point the user there.
+- **Live Threadmill present** → fine. This pass is lock-free and independent; it cannot collide with
+  the Threadmill's own monitor.
 
 ## Classification semantics — cite, don't re-derive
 

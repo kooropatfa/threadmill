@@ -1,6 +1,6 @@
 ---
 name: threadmill-confer
-description: Use to have a foreign AI CLI (Codex first; Gemini/Copilot/custom later) discuss a plan or solution with you in the SAME worktree until you reach consensus on the best approach — a threaded, turn-disciplined cross-model conversation that ends on agreement or escalates to the user, never loops forever. Works standalone (a single worktree, no safe run) and as an optional plan-review hook inside a Traktor run. Triggers on "/threadmill-confer", "/traktor-confer", "/threadmill-c", "/t-confer", "/t-c", "confer with codex", "have codex review the plan", "discuss the design with another model", "cross-model review", "let various models discuss the solution", "get a second model's opinion on this plan". Read-only for the foreign model — it comments, never edits.
+description: Use to have a foreign AI CLI (Codex first; Gemini/Copilot/custom later) discuss a plan or solution with you in the SAME worktree until you reach consensus on the best approach — a threaded, turn-disciplined cross-model conversation that ends on agreement or escalates to the user, never loops forever. Works standalone (a single worktree, no safe run) and as an optional plan-review hook inside a Threadmill run. Triggers on "/threadmill-confer", "/traktor-confer", "/threadmill-c", "/t-confer", "/t-c", "confer with codex", "have codex review the plan", "discuss the design with another model", "cross-model review", "let various models discuss the solution", "get a second model's opinion on this plan". Read-only for the foreign model — it comments, never edits.
 ---
 
 # /threadmill-confer — cross-model design discussion
@@ -9,7 +9,7 @@ You and a foreign AI CLI talk through a plan or solution **in turn**, in one wor
 **reach consensus on the best approach** — politely, fast, and without talking over each other. The
 rapid back-and-forth lives in the off-git beat tier; only the distilled outcome is committed, once.
 This file is the **runbook**; all formats, the handshake, the termination math, N-party discipline,
-and the durable record are in the `traktor` skill — `references/confer-protocol.md`. Tools are
+and the durable record are in the `threadmill` skill — `references/confer-protocol.md`. Tools are
 invoked from the skill install path — `~/.claude/skills/threadmill/bin/confer.mjs` and
 `~/.claude/skills/threadmill/bin/safe-run.mjs` / `safe-write.mjs` — never assumed in the project repo.
 
@@ -38,7 +38,7 @@ the paste-brief says so explicitly.
   foreign CLI live in a second terminal). Default `auto` for codex, `manual` for the rest.
 - **as** — your display role (default `claude`).
 
-If a Traktor run is present, read `field.yml multi_agent.confer` for the defaults: **`default_cli`**
+If a Threadmill run is present, read `field.yml multi_agent.confer` for the defaults: **`default_cli`**
 (the foreign CLI when `--with` is omitted), **`default_participants`** (extra models invited by
 default, e.g. `[codex, agy]`; `[]` → just `default_cli`), `default_model`, `default_reasoning`,
 `default_mode`, and the loop knobs. Env mirrors are `CONFER_*` (loop knobs only; the rest are
@@ -209,7 +209,7 @@ Run this loop **in this session** — never a detached process (the clock-1 rule
    alternatives that a reader who never saw the transcript understands *why*, not just *what*. Empty
    tradeoff/unresolved sections fail this bar.
 2. Commit it — **the single git write**:
-   - **In a Traktor run (a record dir exists — `.safe/`, or a legacy `.ledger/`):** `--edit-cmd` runs
+   - **In a Threadmill run (a record dir exists — `.safe/`, or a legacy `.ledger/`):** `--edit-cmd` runs
      inside the coordination worktree (`_safe`, or a legacy `_ledger`), whose git-toplevel basename is
      that worktree, NOT your repo — so `confer.mjs` there would resolve the WRONG beats dir and not
      find the transcript. **Pass the resolved beats dir into the edit-cmd explicitly** (substitute
@@ -264,7 +264,7 @@ The judge returned `ESCALATE` (looping past the grace window, two `diverging` tu
     the right model on the right CLI.
   For N>2 set `--moderator <role>` so one side owns declaring consensus. Default 2-party needs none of
   this. **Models the user invites by default** come from `field.yml multi_agent.confer.default_participants`
-  (default `[]` → just the 2-party `default_cli`); a `/traktor discuss X with codex and gemini`
+  (default `[]` → just the 2-party `default_cli`); a `/threadmill discuss X with codex and gemini`
   invocation overrides it (gemini → the agy adapter).
 - **Never per-turn git.** The whole discussion is off-git; a 15-turn confer leaves **one** commit on
   the branch (the record). If you ever find yourself running `safe-write --send`/`--reply` per
