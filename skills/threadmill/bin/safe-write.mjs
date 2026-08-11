@@ -67,19 +67,19 @@
 //                     with --fence, exit 0 `HELD-BY-YOU` iff you hold it at that fence, else exit 3 `LOST`
 //   --send <to> --topic <kebab 1-4 words> --message "<text>"|- [--block] [--on-behalf-of user]
 //                     open a durable git thread (append when you already have an open one on the
-//                     topic). <to> = an agent id, `traktor`, or `broadcast` — `user` is a SENDER
+//                     topic). <to> = an agent id, `threadmill`, or `broadcast` — `user` is a SENDER
 //                     (AGENT_ID=user), never an addressee; the user's lane back is escalations + the
 //                     table. --block additionally sets your status/blocked_on/blocked_since in the
 //                     SAME commit; it dies while you hold any lock (never block holding a lock) and
-//                     for senders without an agent file (user, traktor).
+//                     for senders without an agent file (user, threadmill).
 //   --reply <thread-id> --message "<text>"|- [--resolve | --redirect <id> | --reopen]
 //                     append to a thread you may write to (opener, addressee, redirected_to,
-//                     broadcast self-claim, or traktor). Opener + --resolve also clears its own
+//                     broadcast self-claim, or threadmill). Opener + --resolve also clears its own
 //                     open_threads/blocked_on/blocked_since in the same commit.
 //   --inbox [<id>] [--json]   read-only via `git show` (no write-lock, no worktree): open threads
 //                     addressed to <id> (+ redirected), open broadcasts, own threads waiting >10m
 //   --broadcast-save [--targets "id1,id2,…"] [--liveness-min <m>] [--message "<text>"|-]
-//                     one-shot: the orchestrator (AGENT_ID=traktor) going down fans the save signal
+//                     one-shot: the orchestrator (AGENT_ID=threadmill) going down fans the save signal
 //                     (/threadmill-scr) to every LIVE Peasant over all three existing transports — no
 //                     new transport. LIVE (decision 0403) = beat-fresh (newest of <id>.jsonl
 //                     last-line ts / mtime under T_liveness, --liveness-min, default 10) AND status
@@ -1142,7 +1142,7 @@ function localInboxSummary(id) {
 }
 
 // Beat freshness for decision 0403's liveness gate: newest of the <id>.jsonl last-line ts and the
-// file mtime (a truncated/garbled tail must not fake staleness — same rule as safe-beat --check-traktor).
+// file mtime (a truncated/garbled tail must not fake staleness — same rule as safe-beat --check-threadmill).
 // Returns { hasBeat, ageMs }. hasBeat=false ⇒ no beat file ⇒ never beat ⇒ ephemeral subagent / dead.
 function beatAge(dir, id) {
   const bf = path.join(dir, `${id}.jsonl`);
@@ -1404,7 +1404,7 @@ function mutSend() {
     paths.push(tf);
     message = `safe(${from}): open thread with ${to} re ${opt.topic}`;
     // Same commit: track the thread in the sender's own agent file. Senders without an agent file
-    // (user, traktor) simply skip this — the thread itself is the record.
+    // (user, threadmill) simply skip this — the thread itself is the record.
     const af = agentFile(from);
     if (af) {
       const agent = readJSON(af);
