@@ -4,7 +4,7 @@
   "milestone": "skill-text-sweep",
   "worktree": "/Users/m/projects/threadmill-worktrees/rr2-skill-text-sweep",
   "branch": "rr2/skill-text-sweep",
-  "scope": "The word-level `traktor` prose sweep over live text (mirror of rd2a's ledger sweep, same discipline): every SKILL.md, reference, bin comment, panel UI copy, README and feature-catalog says Threadmill; `/traktor-*` trigger phrases STAY recognized in frontmatter (invisible compat allowlist \u2014 recognized, never advertised in prose); `~/.claude/skills/traktor/bin/...` path citations flip to `~/.claude/skills/threadmill/bin/...` (rr3 guarantees the farm path exists). Swap by meaning, never blind sed \u2014 normative instruction texts. Regenerate `skills/_aliases` (single source); second run byte-identical. Historical docs untouched (1202).",
+  "scope": "The word-level `traktor` prose sweep over live text (mirror of rd2a's ledger sweep, same discipline): every SKILL.md, reference, bin comment, panel UI copy, README and feature-catalog says Threadmill; `/traktor-*` trigger phrases STAY recognized in frontmatter (invisible compat allowlist — recognized, never advertised in prose); `~/.claude/skills/traktor/bin/...` path citations flip to `~/.claude/skills/threadmill/bin/...` (rr3 guarantees the farm path exists). Swap by meaning, never blind sed — normative instruction texts. Regenerate `skills/_aliases` (single source); second run byte-identical. Historical docs untouched (1202).",
   "owns": [
     "skills/**",
     "README.md",
@@ -21,12 +21,12 @@
     "spec_path": ".safe/planning/milestones/rr2-skill-text-sweep.md",
     "spec_sha": "54d034514d4cfb016fa613d7350714fd0b1775959edf6135f87fba5041bd2934"
   },
-  "epoch": 0,
+  "epoch": 1,
   "resume": {
-    "next_step": "w8 dispatch 2026-08-11T12:22:20Z \u2014 rr2 alone, traktor text sweep",
+    "next_step": "w8 dispatch 2026-08-11T12:22:20Z — rr2 alone, traktor text sweep",
     "updated": "2026-08-11T12:22:20Z"
   },
-  "status": "dispatched",
+  "status": "done",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -35,15 +35,7 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "booting",
-    "step": null,
-    "last_tool": null,
-    "last_cmd": null,
-    "last_exit_code": null,
-    "last_step_started": null,
-    "expected_done_by": null,
-    "quiet_until": null,
-    "progress_counter": 0,
-    "subagents": null
+    "phase": "done",
+    "step": "prose sweep complete: 50 files -> 31 allowlisted survivors; S90 added; selftests 90/90 + 41/41"
   }
 }
