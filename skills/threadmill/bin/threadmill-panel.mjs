@@ -747,8 +747,8 @@ function serveStatic(req, res, pathname) {
 // split runs into "active" (shown by default) vs "archive" (collapsed):
 //   stale                 — true when the run looks dead: it has NO live/working agent (no GREEN
 //                           dot, no working status) AND its freshest beat is older than the run's
-//                           own T_traktor_dead threshold (else DEFAULT_STALE_MS). A run with zero
-//                           rows counts as stale.
+//                           own T_threadmill_dead threshold (legacy spelling T_traktor_dead still
+//                           read; else DEFAULT_STALE_MS). A run with zero rows counts as stale.
 //   freshest_beat_age_ms  — MIN beat_age_ms across the run's rows (the most-recently-active agent),
 //                           or null when no row carries a numeric beat_age_ms.
 //   agent_count           — number of rows.
@@ -756,7 +756,7 @@ function serveStatic(req, res, pathname) {
 //   dead_count            — rows whose dot is RED.
 // Everything is null-tolerant (rows may lack dot / status / beat_age_ms).
 // ================================================================================================
-const DEFAULT_STALE_MS = 30 * 60 * 1000; // 30 min — fallback when the run reports no T_traktor_dead.
+const DEFAULT_STALE_MS = 30 * 60 * 1000; // 30 min — fallback when the run reports no dead-threshold.
 
 // Compute the active-vs-archive summary for one run's rows + thresholds. Pure + null-tolerant so it
 // is trivially testable and never throws on a malformed table.
@@ -777,9 +777,13 @@ function runStaleSummary(rows, thresholds) {
     const age = typeof row.beat_age_ms === "number" && Number.isFinite(row.beat_age_ms) ? row.beat_age_ms : null;
     if (age != null && (freshest_beat_age_ms === null || age < freshest_beat_age_ms)) freshest_beat_age_ms = age;
   }
-  const deadMs = (thresholds && typeof thresholds.T_traktor_dead === "number" && thresholds.T_traktor_dead > 0)
-    ? thresholds.T_traktor_dead
-    : DEFAULT_STALE_MS;
+  // READ-BOTH on the threshold key, canonical first. safe-table.mjs emits this block, and rr1
+  // renamed what it emits to T_threadmill_dead — a canonical-only reader here silently fell back to
+  // DEFAULT_STALE_MS (30m) and archived runs on the wrong clock, with nothing failing. The legacy
+  // spelling stays readable for a cached/older table; rr5 drops it.
+  const dead = [thresholds && thresholds.T_threadmill_dead, thresholds && thresholds.T_traktor_dead]
+    .find((v) => typeof v === "number" && v > 0);
+  const deadMs = dead === undefined ? DEFAULT_STALE_MS : dead;
   // Stale = no live/working agent AND (no rows, or the freshest beat is older than the dead threshold).
   const beatsOld = freshest_beat_age_ms === null || freshest_beat_age_ms > deadMs;
   const stale = !hasLive && beatsOld;

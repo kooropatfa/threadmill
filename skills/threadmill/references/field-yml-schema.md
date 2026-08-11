@@ -131,8 +131,10 @@ multi_agent:
     T_liveness: 10m                      # no heartbeat this long (beats are ~1 min) → presumed not-alive
     T_block_window: 10m                  # a legitimate block older than this → escalate the thread/lock (not the peasant)
     T_nudge_grace: 5m                    # after a nudge, wait this long for movement before escalating
-    T_traktor_dead: 15m                  # threadmill.jsonl tail (same-machine) / run.json last_monitor_pass
-                                         #   (cross-machine) older than this → Threadmill presumed dead
+    T_threadmill_dead: 15m               # threadmill.jsonl tail (same-machine) / run.json last_monitor_pass
+                                         #   (cross-machine) older than this → Threadmill presumed dead.
+                                         #   A pre-rebrand `T_traktor_dead:` still configures the same
+                                         #   clock (read-both); write the canonical name in new files.
   beacon_cmd_timeout: 900s               # default wall-clock cap on one foreground command (bin/safe-run.mjs)
 
 # ── safe: the record's remote mirror (decision 1302; normative design:
@@ -372,7 +374,7 @@ One safe = one run. Protocol rules — lifecycle, `--run` mode, CAS takeover, re
   committed label isn't yours (unless the CAS takeover).
 - **`threadmill.last_monitor_pass`** — folded on material transitions + the `safety_fold` cadence
   (the minute-grade Threadmill clock is `threadmill.jsonl`, Beat tier below). This (with `takeover_at`)
-  older than `timeouts.T_traktor_dead` → Threadmill presumed dead; cross-machine observers judge by
+  older than `timeouts.T_threadmill_dead` → Threadmill presumed dead; cross-machine observers judge by
   this file, same-machine by `threadmill.jsonl`.
 - **`threadmill.takeover_at` / `threadmill.predecessor`** — audit of the last CAS takeover.
 
@@ -461,7 +463,7 @@ design — never committed, dies with the machine; durability lives in the git t
   `"THREADMILL-STALE"` (legacy `"TRAKTOR-STALE"` still detected), `"blocked: <why>"`, `"ack:<line-hash>"`, `"done"` — the Threadmill's watcher
   greps it and wakes immediately.
 - **`threadmill.jsonl`** — the Threadmill's own beats, appended on every wakeup/pass; its tail age is the
-  same-machine Threadmill-liveness clock (`timeouts.T_traktor_dead`).
+  same-machine Threadmill-liveness clock (`timeouts.T_threadmill_dead`).
 - **`inbox-<id>.md`** — the Threadmill→Peasant fast lane; polled by the Peasant at every beat, each
   consumed line acked with `ack: <line-hash>` in its `<id>.jsonl`.
 - **`confer/<confer-id>.{md,jsonl,lock}`** — a cross-model discussion's off-git transcript, signal

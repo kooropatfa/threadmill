@@ -74,17 +74,27 @@ to `traktor.jsonl` when the rename landed keeps its history instead of reading a
 fires on the peasant beat loop and would pollute output that agents parse. S87 and S89's neighbours
 pin this.
 
-### 4. `T_traktor_dead` — still the real field.yml key
+### 4. `T_traktor_dead` / top-level `traktor:` — legacy SPELLINGS, no longer the live keys
 
-`field.yml` carries a top-level `traktor:` block and
-`multi_agent.timeouts.T_traktor_dead`, and `field-config.mjs` registers only that spelling.
-`safe-table.mjs` already reads `T_threadmill_dead` with `T_traktor_dead` as an alias, but **the
-schema has no new home yet** — rr1 flagged this and it is rr3's to move.
+**Superseded by rr3, which moved them.** `field.yml` now carries a top-level `threadmill:` block and
+`multi_agent.timeouts.T_threadmill_dead`; `field-config.mjs`'s schema registers the canonical
+spelling ONLY, carrying `legacy_path` to name what it replaced; and both config bins
+(`field-config.mjs`, `panel-config.mjs`) resolve EITHER spelling against whichever the file actually
+carries, canonical first. `safe-table.mjs` has done the same since rr1.
 
-Documenting `T_threadmill_dead` before rr3 lands would be documenting a key that nothing writes. So
-the references, the two SKILL.mds that cite the threshold, and `panel-config.mjs`'s
-`traktor.user_language` path all still name the live key. The *help text* around them does not:
-that reads "Threadmill beat older → presumed dead."
+So the old names survive here purely as READ paths, for the field.yml files already on disk — which
+is every one of them, since nothing rewrites a user's profile on upgrade. They live in
+`LEGACY_ALIASES` in the two config bins, in `safe-table.mjs`'s `THRESHOLD_ALIASES`, and in S91's
+fixtures, which BUILD a pre-rename profile and assert both spellings resolve to one knob — including
+the case that matters most, a file carrying BOTH, where the canonical line must win on read *and* on
+write so the alias can never become a second, drifting truth.
+
+Prose that merely *cites* the threshold is a different class and no longer protected: the schema
+reference now teaches `T_threadmill_dead`. A handful of descriptive mentions in
+`references/safe-protocol.md`, `references/peasant-comms.md`, `docs/feature-catalog.md`, the
+resume/report SKILL.mds and a `safe-write.mjs` comment still spell it the old way; they are harmless
+(the key they name still resolves) and are routed to the finisher sweep. rr5 deletes the alias maps
+and S91 with them.
 
 ### 4b. Scratchpad-directory prefix detection
 

@@ -149,7 +149,36 @@ function parseYaml(text) {
 // ───────────────────────────────────────────────────────────────────────────
 // Path helpers
 // ───────────────────────────────────────────────────────────────────────────
+// ── legacy key spellings (rebrand read-both; rr5 removes) ──────────────────
+// The Traktor→Threadmill rename moved two dotted paths. field-config.mjs carries the same map for
+// the same reason, and this bin needs its own copy because it has its OWN reader: a canonical-only
+// lookup here would read null off a perfectly valid pre-rename field.yml, and the Config UI would
+// silently render the default over the setting the user actually has. CANONICAL FIRST, so a file
+// carrying both spellings is read AND written the canonical way and the alias can never drift into
+// a second truth.
+const LEGACY_ALIASES = {
+  "multi_agent.timeouts.T_threadmill_dead": "multi_agent.timeouts.T_traktor_dead",
+  "threadmill.user_language": "traktor.user_language",
+};
+const CANONICAL_FOR = Object.fromEntries(
+  Object.entries(LEGACY_ALIASES).map(([canonical, legacy]) => [legacy, canonical]),
+);
+// Every spelling a dotted path may take in the file, CANONICAL FIRST.
+function pathSpellings(dotted) {
+  if (LEGACY_ALIASES[dotted]) return [dotted, LEGACY_ALIASES[dotted]];
+  if (CANONICAL_FOR[dotted]) return [CANONICAL_FOR[dotted], dotted];
+  return [dotted];
+}
+
 function getPath(obj, dotted) {
+  for (const spelling of pathSpellings(dotted)) {
+    const v = getPathExact(obj, spelling);
+    if (v !== null) return v;
+  }
+  return null;
+}
+
+function getPathExact(obj, dotted) {
   const parts = dotted.split(".");
   let cur = obj;
   for (const p of parts) {
@@ -291,7 +320,7 @@ const BASIC = new Set([
   "project.database.migrations_serialized", "project.secrets.method",
   "multi_agent.confer.review_plans", "multi_agent.confer.default_cli",
   "multi_agent.confer.default_model", "multi_agent.confer.default_reasoning",
-  "multi_agent.confer.default_mode", "traktor.user_language",
+  "multi_agent.confer.default_mode", "threadmill.user_language",
 ]);
 
 function k(path, type, def, help, group, reader, extra = {}) {
@@ -317,10 +346,10 @@ function buildSchema() {
     // ── meta ──
     k("schema_version", "number", 1, "Profile schema version (bump on breaking field changes).", "meta", "bin"),
 
-    // ── traktor ──
-    k("traktor.user_language", "enum", "en",
+    // ── threadmill ──
+    k("threadmill.user_language", "enum", "en",
       "Language the Threadmill converses with you in. Work is always done in English (code, commits, safe, plans) — this only changes the language the Threadmill talks to you in.",
-      "traktor", "agent",
+      "threadmill", "agent",
       { enum: ["en", "pl"] }),
 
     // ── workflow ──
@@ -643,8 +672,14 @@ if (opt.mode === "set") {
   const { text } = readDoc();
   const parsedValue = parseSetArg(rawValue);
   const yamlValue = serializeValue(parsedValue, rawValue);
-  const res = setPathSurgical(text, dotted, yamlValue);
-  if (!res.found) die("unknown path (no matching leaf line): " + dotted);
+  // Read-both on the key SPELLING, canonical first: --set through either name lands on whichever
+  // line the file actually carries, so a pre-rename profile is edited IN PLACE, never duplicated.
+  let res = null;
+  for (const spelling of pathSpellings(dotted)) {
+    res = setPathSurgical(text, spelling, yamlValue);
+    if (res.found) break;
+  }
+  if (!res || !res.found) die("unknown path (no matching leaf line): " + dotted);
   try { fs.writeFileSync(fieldPath, res.text); }
   catch (e) { die("cannot write " + fieldPath + ": " + e.message); }
   // re-read and print the new value (proving the edit round-trips through the parser)

@@ -2816,6 +2816,69 @@ await check("S58 field-config --schema (well-formed; covers all sections)", () =
   ok(s.every((k) => k.path && k.type && "default" in k && k.reader), "every knob has path/type/default/reader");
 });
 
+// S91 — LEGACY KEY SPELLINGS RESOLVE BOTH WAYS (rr3). The Traktor→Threadmill rename moved two
+// field.yml paths. Every field.yml already on the machine still spells them the old way, so the
+// schema going canonical-only is safe ONLY as long as the reader resolves either spelling against
+// whichever the file actually carries — in BOTH directions, because the callers are split too
+// (panel-config.mjs still asks for `traktor.user_language`; a pre-rename runbook still pastes
+// `T_traktor_dead`).
+//
+// The sharp edge is the file that carries BOTH keys. rr0's first cut of the dual-key run.json had
+// this same bug in mirror image — writer and reader disagreed about which spelling was the truth —
+// and it let a second machine take over a live run. So this pins CANONICAL-WINS on the read AND the
+// WRITE side: with both keys present, both spellings resolve to the canonical line, and --set
+// through either name rewrites the canonical line. An alias that can be written independently is a
+// second, drifting truth.
+//
+// It also pins that --set onto a legacy line stays SURGICAL (S57's contract, reached through the
+// alias): a rename that reformatted the user's file while "helpfully" migrating it would be worse
+// than not migrating at all. rr5 deletes the alias map and this case with it.
+await check("S91 field-config legacy key spellings: read-both, canonical wins, --set still surgical", () => {
+  const fy = path.join(m1, "field.yml");
+  const schema = JSON.parse(fc(["--schema", "--json"]).out);
+  const byPath = Object.fromEntries(schema.map((k) => [k.path, k]));
+  ok(byPath["multi_agent.timeouts.T_threadmill_dead"], "schema registers the CANONICAL timeout key");
+  ok(!byPath["multi_agent.timeouts.T_traktor_dead"],
+    "schema is canonical-ONLY — a legacy row would render a second control for one knob");
+  eq(byPath["multi_agent.timeouts.T_threadmill_dead"].legacy_path, "multi_agent.timeouts.T_traktor_dead",
+    "the canonical knob still names the spelling it replaced (what rr5 deletes)");
+
+  // ---- a pre-rename field.yml: the OLD spellings, reached through the NEW paths ----
+  fs.writeFileSync(fy,
+    "multi_agent:\n" +
+    "  timeouts:\n" +
+    "    T_traktor_dead: 15m                  # aligned + trailing comment\n" +
+    "traktor:\n" +
+    "  user_language: pl\n");
+  eq(fc(["--get", "multi_agent.timeouts.T_threadmill_dead"]).out, "15m", "canonical path reads a legacy line");
+  eq(fc(["--get", "threadmill.user_language"]).out, "pl", "canonical path reads a legacy top-level block");
+  eq(fc(["--get", "multi_agent.timeouts.T_traktor_dead"]).out, "15m", "legacy path still reads its own line");
+  eq(fc(["--set", "multi_agent.timeouts.T_threadmill_dead", "20m"]).out, "20m", "--set through the canonical path");
+  const after = fs.readFileSync(fy, "utf8");
+  ok(/^    T_traktor_dead: 20m                  # aligned \+ trailing comment$/m.test(after),
+    "legacy line rewritten IN PLACE, alignment + comment intact: " + JSON.stringify(after));
+  ok(!after.includes("T_threadmill_dead"), "no second key invented beside the one the file already had");
+
+  // ---- a post-rename field.yml: the NEW spellings, reached through the OLD paths ----
+  fs.writeFileSync(fy, "multi_agent:\n  timeouts:\n    T_threadmill_dead: 15m\nthreadmill:\n  user_language: en\n");
+  eq(fc(["--get", "multi_agent.timeouts.T_traktor_dead"]).out, "15m", "legacy path reads a canonical line");
+  eq(fc(["--get", "traktor.user_language"]).out, "en", "legacy path reads the canonical top-level block");
+  eq(fc(["--set", "traktor.user_language", "pl"]).out, "pl", "--set through the legacy path");
+  ok(/^  user_language: pl$/m.test(fs.readFileSync(fy, "utf8")), "…landed on the canonical line");
+
+  // ---- both keys present: canonical wins on read AND on write ----
+  fs.writeFileSync(fy, "multi_agent:\n  timeouts:\n    T_threadmill_dead: 11m\n    T_traktor_dead: 99m\n");
+  eq(fc(["--get", "multi_agent.timeouts.T_threadmill_dead"]).out, "11m", "canonical read wins");
+  eq(fc(["--get", "multi_agent.timeouts.T_traktor_dead"]).out, "11m", "the ALIAS resolves to the canonical value, not its own");
+  fc(["--set", "multi_agent.timeouts.T_traktor_dead", "12m"]);
+  const both = fs.readFileSync(fy, "utf8");
+  ok(/T_threadmill_dead: 12m/.test(both), "a write through the alias landed on the CANONICAL line");
+  ok(/T_traktor_dead: 99m/.test(both), "…and left the alias line untouched — no second, drifting truth");
+
+  eq(fc(["--get", "nope.nope"]).code, 3, "an unrelated missing path is still a plain exit 3");
+  fs.rmSync(fy, { force: true });
+});
+
 // S59b — READ-BOTH beats root: /tmp/claude/ledger → /tmp/claude/safe, never orphan an in-flight run.
 // (Numbered S59b, not S59: rr0's read-both case and S28's migrate-ledger sibling at l.749 both
 // landed as "S59" from different branches. A duplicate scenario id makes a FAIL line ambiguous —
