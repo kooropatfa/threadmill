@@ -20,7 +20,8 @@ worktree). This is a clean stopping point, not a crash.
 
 - **16 of 31 milestones collected.** Waves W0–W5 are COMPLETE.
 - Baselines: `safe-selftest` **77/77 PASS**, `panel-selftest` **41/41 PASS**.
-- **Next action: re-dispatch `rr0`** (worktree and branch already exist, agent file already claimed
+- **Next step:** `cd /Users/m/projects/threadmill-worktrees/comprehensive-repair` FIRST, then
+  re-dispatch `rr0` (worktree and branch already exist, agent file already claimed
   epoch 1 — see "Resuming rr0" below). Then rr1 → rr2 → rr3 → rr4 → rr5, one per wave, rr5 LAST.
   Then finisher (`/simplify` → `/code-review` once over the whole run diff) → PR train → promote.
 
@@ -89,3 +90,15 @@ The farm serves MAIN-checkout content, so this run's improvements reach the user
 - Still open on GitHub, to close as "absorbed" at PR-train time: #22, #26, #27, #28, #30, #32.
 - A capture of this session's engineering learnings is open as a Brain PR:
   `kooropatfa/muzg-knowledge` PR #34 (never merged by the agent — a human lands it).
+
+## Ephemeral state folded in
+- `/tmp/claude/safe/comprehensive-repair/` — this run's beat tier (`threadmill.jsonl` = the
+  orchestrator's own beats). Recoverable elsewhere: **yes** — every material transition is also
+  folded to `.safe/` in git; the beat tier is minute-grade telemetry only. Dies with the machine
+  by design; nothing here is needed to resume.
+- `/tmp/claude/safe/_safe/` and
+  `/tmp/claude/safe/deferred-zezwalam-paralelizm-max-w-obrbie-fal-kro/` — session-scoped beat files
+  from the write worktree and the invoking session. Recoverable: **yes**, same reason.
+- The confer transcripts under `/tmp/claude/safe/threadmill/confer/` are ephemeral, but the one that
+  mattered was folded to `.safe/confer/2026-08-07-0230-confer-plan-panel-delivery-review.md` and the
+  rebrand consensus lives at `.safe/confer/2026-08-06-2324-area-r-rebrand-approach.md`. Both durable.
