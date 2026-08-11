@@ -61,17 +61,29 @@ brief when re-dispatching; self-detection via `safe-ownership.mjs` is fine, this
 
 ## Open user decisions (nothing blocks on them) — refined by rd2b after re-checking
 
-1. **`ejajowanie` — needs a yes/no.** The only *operative* legacy record left in scope: 3 linked
+1. **`ejajowanie` — AUTHORISED BY THE USER, THEN STOPPED BY THE ORCHESTRATOR. Do not retry until
+   the migration bug below is fixed.** The user said yes; executing it would have BROKEN the repo.
+   It carries 287 TRACKED files under `.ledger/` plus exactly one UNTRACKED file — an open thread
+   from the user to the orchestrator (`…-user-asks-traktor-maze-db-seed-followup.md`) that was
+   never committed. `git mv` moves only tracked files, so the migration would strand that thread in
+   a leftover `.ledger/` and leave the repo half-migrated and hard-erroring — the exact state the
+   migration exists to prevent, and it would bury the one file a human wrote by hand. Ticket:
+   `.safe/backlog/20260811-0300-migrate-orphans-untracked-files-in-a-partly-tracked-record.md`.
+   The repo is UNTOUCHED. Original framing (kept for the record): The only *operative* legacy record left in scope: 3 linked
    records of one dormant run (`base_branch: main`, untouched since 2026-06-28). The next threadmill
    invocation in that repo will hard-error. Not done unilaterally because `--migrate-legacy`
    COMMITS, the repo sits on `main`, and its own `field.yml` says `promote_policy: explicit`
    ("never merge to main without go-ahead") — another repo's gate, not ours to break. Push stays
    off (`safe.push` absent ⇒ OFF, decision 1302), so the change never leaves the disk and is
    reversible. rd2b recommends yes.
-2. **`scrapy-scrapers` + `traktor-worktrees/improve-traktor-confer` — needs a yes/no.** Unblocked by
-   the untracked-record fix. Both records are 100% untracked (10 and 2 files), so this is a pure
-   on-disk rename with **no commit on anyone's branch** — the cheapest and safest item on the list.
-   rd2b recommends yes.
+2. **`scrapy-scrapers` + `traktor-worktrees/improve-traktor-confer` — DONE.** Both were 100%
+   untracked (10 and 2 files) and were migrated in this session with the user's go-ahead: renamed
+   to `.safe/`, file counts preserved, the literal `.ledger/`→`.safe/` text sweep applied (1 file in
+   scrapy-scrapers, 0 in the confer worktree), and `git status` in both shows only `?? .safe/` —
+   nothing tracked was touched, no commit made anywhere. NOTE: the bin refused to do this itself —
+   `--migrate-legacy` insists on creating a coordination worktree even for a pure untracked rename
+   that needs none, so the rename was performed by hand replicating the bin's untracked path.
+   Worth folding into the migration ticket.
 3. **The 11 half-migrated checkouts (`f1`–`f10` + the live session worktree) — DEFAULT IS LEAVE.**
    They are broken today (every threadmill call there dies on `both .safe and .ledger exist`), but
    unbreaking them costs 11 unrequested commits on live unmerged feature branches (`f1` +13
