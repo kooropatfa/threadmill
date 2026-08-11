@@ -22,7 +22,7 @@
     "spec_path": ".safe/planning/milestones/rr0-read-both-substrate.md",
     "spec_sha": "f0056f0150cb15a284631d41a29365e875559995d13f0a59a1021e97ef1b9150"
   },
-  "epoch": 1,
+  "epoch": 2,
   "resume": {
     "next_step": "w6 dispatch 2026-08-10T23:53:30Z — rr0 alone, rebrand substrate",
     "updated": "2026-08-10T23:53:30Z"
