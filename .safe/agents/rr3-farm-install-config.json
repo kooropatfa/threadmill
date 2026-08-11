@@ -36,7 +36,7 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "boot",
-    "step": "read contracts, claimed epoch 1"
+    "phase": "implement",
+    "step": "config keys landed (90/90); farm contract documented; writing patch blocks"
   }
 }
