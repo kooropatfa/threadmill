@@ -85,6 +85,8 @@ function beatsDir() {
   const mainCloneDir = (commonRes.status === 0 && (commonRes.stdout || "").trim())
     ? path.dirname(path.resolve(cwd, (commonRes.stdout || "").trim()))
     : top;
+  const recorded = recordedBeatsDirFor(top) || recordedBeatsDirFor(mainCloneDir);
+  if (recorded) return recorded;
   const repo = path.basename(mainCloneDir);
   const root = process.platform === "win32" ? path.join(os.tmpdir(), "claude") : "/tmp/claude";
   const base = process.env.CLAUDE_TMP_ROOT || root;

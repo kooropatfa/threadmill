@@ -1147,10 +1147,16 @@ function classifyOwnership(run) {
 }
 
 function classifyOwnershipUncached(run) {
-  // Seam first: Area B's shared bin is the single normative source when present.
-  if (run && run.safe_path && binPath("safe-ownership")) {
-    const r = runBin("safe-ownership", ["--safe-root", run.safe_path, "--json"],
-      { cwd: run.worktree || path.dirname(run.safe_path) });
+  // Seam first: Area B's shared module is the single normative source. Call it IN-PROCESS — it
+  // exports classify() for exactly this. The spawn this replaced ran once per run on /api/runs,
+  // and because the whole cache is filled in one pass every entry expires together: at fleet size
+  // that is N serial blocking spawns every 30s on the event loop, stalling SSE heartbeats and
+  // queueing concurrent requests — the stall this file was rewritten to remove.
+  if (run && run.safe_path) {
+    const r = (() => {
+      try { return { ok: true, stdout: JSON.stringify(ownershipClassify({ safeRoot: run.safe_path, cwd: run.worktree || path.dirname(run.safe_path) })) }; }
+      catch { return { ok: false, stdout: "" }; }
+    })();
     if (r.ok) {
       try {
         const v = JSON.parse(r.stdout);

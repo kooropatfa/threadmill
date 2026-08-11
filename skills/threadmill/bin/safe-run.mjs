@@ -47,6 +47,20 @@ function beatsDir() {
   if (_beatsDirCache !== undefined) return _beatsDirCache;
   return (_beatsDirCache = computeBeatsDir());
 }
+
+// The run's RECORDED beats dir outranks anything derived from first principles — safe-beat,
+// safe-write and safe-table all honour it, and a writer that ignores it lands its lines where no
+// reader looks. Cheap: one file read, only when a record is present.
+function recordedBeatsDirFor(dir) {
+  for (const name of [".safe", ".ledger", ".agents-hub"]) {
+    try {
+      const rj = JSON.parse(fs.readFileSync(path.join(dir, name, "run.json"), "utf8"));
+      const d = rj && rj.local_beats_dir;
+      if (d && typeof d === "string") return d;
+    } catch { /* no record here */ }
+  }
+  return null;
+}
 function computeBeatsDir() {
   // Env override, highest precedence: SAFE_BEATS_DIR preferred, LEDGER_BEATS_DIR kept as fallback.
   if (process.env.SAFE_BEATS_DIR) return process.env.SAFE_BEATS_DIR;
@@ -64,6 +78,8 @@ function computeBeatsDir() {
   const mainCloneDir = (commonRes.status === 0 && (commonRes.stdout || "").trim())
     ? path.dirname(path.resolve(cwd, (commonRes.stdout || "").trim()))
     : top;
+  const recorded = recordedBeatsDirFor(top) || recordedBeatsDirFor(mainCloneDir);
+  if (recorded) return recorded;
   const repo = path.basename(mainCloneDir);
   const root = process.platform === "win32" ? path.join(os.tmpdir(), "claude") : "/tmp/claude";
   const base = process.env.CLAUDE_TMP_ROOT || root;

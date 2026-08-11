@@ -821,6 +821,12 @@ const STALE_LOCK_MS = 120000;                                          // a lock
 // a die() inside the critical section would orphan the lock (catalogue C12, flock starvation).
 let lockHeld = false;
 function releaseLock() { if (lockHeld) { try { fs.rmSync(writeLockDir, { recursive: true, force: true }); } catch {} lockHeld = false; } }
+// ORDERING IS LOAD-BEARING. Node fires exit listeners in registration order, so the worktree
+// rollback must be registered BEFORE the lock release — otherwise a writer dying mid-mutation
+// releases the lock and only then reconciles the worktree, unlocked, and reverts the file the
+// next writer has just legitimately written. `rollbackUncommitted` is defined further down; the
+// thunk defers the lookup to call time (hoisting gives us the binding, not the value).
+process.on("exit", () => rollbackUncommitted());
 process.on("exit", releaseLock);
 for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { releaseLock(); process.exit(1); });
 
@@ -860,6 +866,14 @@ const agentFile = (id) => {
 function stageAndCommit(paths, message) {
   if (!paths.length) die("nothing to stage");
   if (!message) die("no commit message");
+  // Commit ONLY the named paths. `git commit` without pathspecs commits the WHOLE INDEX, so
+  // anything another code path left staged rides along — and one does: a reconcile whose re-run
+  // die()s leaves the paths it restored with `git checkout <ref> -- p` sitting in the index, and
+  // rollbackUncommitted early-returns once the local commit landed. The next writer would then
+  // commit stale copies of OTHER agents' files, breaking the "stage only what this call names,
+  // never -A" invariant this bin states in its header. Resetting first makes the invariant true
+  // by construction instead of by everyone-else's-good-behaviour.
+  git(["reset", "-q"], safeWt);
   const add = git(["add", ...paths], safeWt);
   if (add.code !== 0) die("git add failed: " + add.err);
   if (git(["diff", "--cached", "--quiet"], safeWt).code === 0) return false;  // genuinely nothing staged
@@ -911,7 +925,15 @@ function rollbackUncommitted() {
     git(["checkout", "HEAD", "--", p], safeWt);            // per-path: a pathspec absent from HEAD must not abort the rest
   }
 }
-process.on("exit", rollbackUncommitted);
+// The rollback MUST run while we still hold the write-lock. Node fires exit listeners in
+// REGISTRATION order, and releaseLock is registered earlier (see the note beside it), so
+// registering this one here would release the lock first and then reconcile the worktree
+// unlocked: a writer that died mid-mutation would recompute trackedModified() while the next
+// writer — polling every 200ms — had already acquired the lock and written its own agent file,
+// and would `git checkout HEAD --` that file as "modified and not mine". The victim's
+// stageAndCommit then finds nothing staged, prints "nothing to commit" and exits 0. A silently
+// dropped write is exactly the corruption the G7 note above exists to prevent, so the ordering
+// is load-bearing: rollback is wired at the same place the lock is taken, not here.
 
 // Uncommitted OPERATOR edits under the record dir, sampled once before the mutation runs. Decision
 // 1004's "an operator-corrected run.json must actually stick": the old write path checked out the
