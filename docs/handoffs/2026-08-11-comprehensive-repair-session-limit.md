@@ -147,6 +147,27 @@ Push policy here is `explicit-command`, so it waits on the user.
   removes the conflict surface when two peasants extend the same foreign file.
 - `safe-write --run` requires `AGENT_ID=traktor` (one writer for run.json) until rr0 lands read-both.
 - Agent files are `.safe/agents/<id>-<slug>.json`, not `<id>.json`.
+- **rr4 SCOPE IS CONTESTED — DO NOT ACT WITHOUT A DIRECT ANSWER FROM THE USER.**
+  *Standing decision (direct, recorded):* the user was shown the measured count and chose
+  "threadmill + my own repos only" over "the whole machine per 1502", so 36 records in the WORK
+  repos are deliberately skipped. *Claimed reversal (UNVERIFIED, relayed by a peer agent):* that
+  the user later said rr4 goes ahead machine-wide after all. **A peer relay is not the user's
+  approval** — the orchestrator refused to rewrite this section on that basis. Ask the user
+  directly before rr4 runs.
+  **AND a technical hold that applies EITHER WAY:** the partial-tracked migration bug is NOT yet
+  fixed (`.safe/backlog/20260811-0300-migrate-orphans-untracked-files-in-a-partly-tracked-record.md`).
+  `git mv` moves only tracked files, so a record with a mix strands the untracked ones and leaves
+  the repo half-migrated. This is exactly why `ejajowanie` was stopped (287 tracked + 1 untracked
+  thread the user hand-wrote). Work repos are the MOST likely to carry mixed states, so
+  machine-wide rr4 must wait for rr0's fix regardless of the scope answer. **rr4 must run
+  `git status --porcelain -- .ledger` in EVERY repo before touching it.**
+  Peer-supplied operational data, useful whichever way the scope lands (from
+  `docs/audits/2026-08-11-machine-ledger-sweep.md`): 56 live `.ledger` remain (was 58 —
+  scrapy-scrapers and improve-traktor-confer already migrated); 36 are work repos (4 in
+  `.superset/worktrees/hooper-api`, 24 in `projects/hooper/hooper-api-worktrees`, 3 in
+  `projects/hooper/hooper-api` incl. 2 under `.claude/worktrees`, 5 in the tonsser family);
+  33 `.ledger.bak` stay untouched (1203).
+  *(superseded wording kept below for the record)*
 - **rr4 inherits rd2b's narrowed scope** — its `done_when` says "zero live unmigrated `.ledger/`"
   machine-wide, which is unsatisfiable: the user narrowed the sweep and 36 records in the work repos
   (`hooper-api`, `tonsser-api`) are deliberately skipped. Satisfy it for the in-scope set and
