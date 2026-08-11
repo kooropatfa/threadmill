@@ -3096,14 +3096,50 @@ await check("S88 beat tier: every worktree of one run writes to ONE beats dir (r
   eq(beat(peasantWt, ["p1", "S88 with a run record"]).code, 0, "beat from the peasant worktree with a record present");
   ok(fs.existsSync(path.join(runBeats, "p1.jsonl")),
     "the run record's local_beats_dir won from the Peasant worktree (readers and writers now agree)");
+
+  // (C) SAFE-WRITE resolves the same dir. It is the THIRD writer of this tier and the one where a
+  // wrong answer is not cosmetic: `--broadcast-save` reads beat ages FROM THIS DIR to decide who is
+  // live (wrong dir ⇒ every Peasant reads "no-beat-file" and the save signal fans at nobody), and
+  // the fast-lane `inbox-<id>.md` lines land here (wrong dir ⇒ messages no Peasant ever polls). It
+  // was keyed on basename(--show-toplevel) too — caught in the live run by a stray
+  // /tmp/claude/safe/<peasant-worktree>/safe-push.status.json sitting beside the run's real dir.
+  const wmain = path.join(tmp, "s88w-main");
+  fs.mkdirSync(wmain, { recursive: true });
+  mustGit(["init", "-q", "-b", "main", wmain], tmp);
+  configRepo(wmain);
+  fs.writeFileSync(path.join(wmain, "README.md"), "s88w\n");
+  mustGit(["add", "README.md"], wmain);
+  mustGit(["commit", "-q", "-m", "seed"], wmain);
+  const coordWt88 = path.join(tmp, "s88w-main-worktrees", "_safe");
+  fs.mkdirSync(path.dirname(coordWt88), { recursive: true });
+  mustGit(["worktree", "add", "-q", "-B", "safe", coordWt88, "HEAD"], wmain);
+  configRepo(coordWt88);
+  const wBeats = path.join(sroot, "s88w-run-dir");
+  fs.mkdirSync(path.join(coordWt88, ".safe", "agents"), { recursive: true });
+  writeJSON(path.join(coordWt88, ".safe", "run.json"),
+    { run_id: "s88w", base_branch: "main", local_beats_dir: wBeats, threadmill: { session_label: "s88w" } });
+  writeJSON(path.join(coordWt88, ".safe", "agents", "w1-slice.json"), agentSeed("w1", "slice"));
+  mustGit(["add", ".safe"], coordWt88);
+  mustGit(["commit", "-q", "-m", "seed the safe"], coordWt88);
+  // A fold from the MAIN clone with no beats-dir env at all — safe-write must resolve the run's dir.
+  fs.writeFileSync(path.join(wmain, ".agent-beacon.local.json"),
+    JSON.stringify({ phase: "implement", step: "S88 fold", last_heartbeat: nowISO() }));
+  const wenv = { ...process.env, AGENT_ID: "w1", SAFE_BASE: "main", SAFE_REMOTE: "origin", SAFE_PUSH: "0", CLAUDE_TMP_ROOT: sroot };
+  for (const k of ["LEDGER_BEATS_DIR", "SAFE_BEATS_DIR", "LEDGER_WORKTREE", "SAFE_WORKTREE", "HUB_WORKTREE"]) delete wenv[k];
+  const wr = spawnSync(NODE, [path.join(BIN, "safe-write.mjs"), "--beacon"], { cwd: wmain, encoding: "utf8", env: wenv });
+  eq(wr.status ?? 1, 0, "the fold succeeded: " + (wr.stderr || "").trim());
+  ok(fs.existsSync(path.join(wBeats, "safe-push.status.json")),
+    "safe-write wrote its beat-tier file to the RUN's local_beats_dir, not to a dir keyed on the checkout");
+  ok(!fs.existsSync(path.join(sroot, "safe", "s88w-main")),
+    "…and minted no parallel per-checkout beats dir");
 });
 
 // S89 — COMMIT PREFIX IDENTITY: every safe commit is `safe(<id>): …`.
 // The record's git log is read by humans and by the resume path; a run whose commits are half
-// `ledger(m1):` and half `safe(m1):` is a record you cannot grep. Static audit over the bins plus
+// `ledger`-prefixed and half `safe(m1):` is a record you cannot grep. Static audit over the bins plus
 // one OBSERVED commit — the static half alone would pass on a file that never commits, and the
 // runtime half alone would miss a prefix on a code path this fixture happens not to walk.
-await check("S89 commit prefixes are `safe(<id>):` — no legacy `ledger(`/`hub(` prefix survives in bin/", () => {
+await check("S89 commit prefixes are `safe(<id>):` — no legacy `ledger`/`hub` commit prefix survives in bin/", () => {
   // Assembled at runtime for the same reason S72 assembles its patterns: written as a literal, the
   // needle would appear in THIS file and the audit would red-line the selftest's own source.
   const PREFIX = new RegExp("`" + "(\\w+)\\(\\$\\{[^}]*\\}\\):", "g");

@@ -257,7 +257,9 @@ if (opt.message === "-") opt.message = fs.readFileSync(0, "utf8").replace(/\s+$/
 const callerCwd = process.cwd();
 const topRes = git(["rev-parse", "--show-toplevel"], callerCwd);
 if (topRes.code !== 0) die("not in a git repo");
-const repoName = path.basename(topRes.out);
+// NOTE: there is deliberately no `repoName = basename(topRes.out)` here any more. That name is the
+// WORKTREE's, not the repo's, and every place that once used it (the beat tier) fragmented per
+// worktree. `mainRepoName` below is the one repo identity this tool has.
 // The `_ledger`/`_safe` worktree lives at <main-clone>/../<repo>-worktrees/. We must derive that root
 // from the MAIN CLONE, never from --show-toplevel: when the caller (an orchestrator/peasant) sits in
 // a git WORKTREE, --show-toplevel is the WORKTREE path, so the old guess <worktree>-worktrees/_ledger
@@ -394,15 +396,32 @@ const RUN_MIRROR_LEGACY = ".traktor-run.local.json";
 // same read-both /safe ⇄ /ledger fallback, so a broadcast lands in the dir the Peasants actually poll.
 // It is also where the mirror's machine-local override + status files live (rf1's toggle contract):
 // beat-tier = ephemeral by design, and the durable setting is field.yml.
+// The run record's own answer, when it recorded one — read from the record already resolved above,
+// so this bin, safe-beat and safe-table cannot disagree about where the fleet's beat tier lives.
+function recordedBeatsDir() {
+  if (!runInfo.root) return null;
+  try {
+    const v = JSON.parse(fs.readFileSync(path.join(runInfo.root, "run.json"), "utf8")).local_beats_dir;
+    return (typeof v === "string" && v && path.isAbsolute(v)) ? v : null;
+  } catch { return null; }
+}
 function beatsDir() {
   if (process.env.SAFE_BEATS_DIR) return process.env.SAFE_BEATS_DIR;
   if (process.env.LEDGER_BEATS_DIR) return process.env.LEDGER_BEATS_DIR;
+  // THE RUN'S ANSWER OUTRANKS ANYTHING DERIVED (rr1). Getting this dir wrong is not cosmetic here:
+  // it is where `--broadcast-save` reads beat ages to decide who is LIVE (wrong dir ⇒ every Peasant
+  // looks like "no-beat-file" and the save signal fans at nobody) and where the fast-lane
+  // `inbox-<id>.md` lines land (wrong dir ⇒ messages no Peasant ever polls). Both have to resolve
+  // to the SAME directory the Peasants' own beats use.
+  const recorded = recordedBeatsDir();
+  if (recorded) return recorded;
   const root = process.platform === "win32" ? path.join(os.tmpdir(), "claude") : "/tmp/claude";
   const baseRoot = process.env.CLAUDE_TMP_ROOT || root;
-  // safe-beat keys the dir on `git rev-parse --show-toplevel`'s basename in the CALLER's cwd — the
-  // worktree path, which is the same repo basename a Peasant's own beat used. Mirror it.
-  const safeBeats = path.join(baseRoot, "safe", repoName);
-  const ledgerBeats = path.join(baseRoot, "ledger", repoName);
+  // Keyed on the SHARED repo (the main clone's name, via --git-common-dir), never on
+  // basename(--show-toplevel): the latter is the WORKTREE name, and keying on it is precisely what
+  // fragmented the beat tier into one directory per worktree. safe-beat.mjs derives it the same way.
+  const safeBeats = path.join(baseRoot, "safe", mainRepoName);
+  const ledgerBeats = path.join(baseRoot, "ledger", mainRepoName);
   if (!fs.existsSync(safeBeats) && fs.existsSync(ledgerBeats)) return ledgerBeats;
   return safeBeats;
 }
