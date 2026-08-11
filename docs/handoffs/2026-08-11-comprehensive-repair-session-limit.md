@@ -119,6 +119,21 @@ brief when re-dispatching; self-detection via `safe-ownership.mjs` is fine, this
    E2BIG. Deferred deliberately: this run marks peasant worktrees "keep until run-end". The clean
    moment is after promote — one prune plus one Claude Code restart.
 
+## BIGGEST OPEN RISK — 142 commits exist only on this disk
+
+`git log --all --not --remotes=gh` counts **142 unique commits** in this repo with no copy on the
+remote; 58 local branches have no remote counterpart. This is NOT the run in flight
+(`repair/comprehensive` is pushed, and its peasant branches are contained in it). It is older work:
+`threadmill-repairs-and-solutions` (122), `m1`–`m4` (99–109 each), `planning/`+`integration/
+confer-plan-panel` (93/84), the f1–f5 confer-plan-panel series (~72–74 each),
+`integration/safe-brain-and-skill-fixes` (59) — heavily overlapping, 142 deduplicated.
+
+Nothing local flags it: many refs hold the work, `gc` will not touch it, and worktree removal does
+not delete branches. Only asking "is this anywhere else?" surfaces it. **Treat remote-reachability
+as a precondition before ANY future worktree or branch cleanup** — including the pruning deferred
+in this handoff. Ticket: `.safe/backlog/20260811-0400-142-commits-exist-only-on-this-disk.md`.
+Push policy here is `explicit-command`, so it waits on the user.
+
 ## Traps that cost real time this run — do not re-learn them
 - **`fd` is NOT installed** (nor `bat`/`eza`/`sd`/`delta`/`tokei`/`fzf`; only `rg` and `jq`). It
   fails silently in a pipeline: `fd … | wc -l` prints `0`. I reported "zero live `.ledger` dirs"
