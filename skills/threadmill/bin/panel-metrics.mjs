@@ -105,8 +105,15 @@ function beatsDir() {
   // Env override, highest precedence: SAFE_BEATS_DIR preferred, LEDGER_BEATS_DIR kept as fallback.
   if (process.env.SAFE_BEATS_DIR) return process.env.SAFE_BEATS_DIR;
   if (process.env.LEDGER_BEATS_DIR) return process.env.LEDGER_BEATS_DIR;
-  const top = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" });
-  const repo = path.basename(((top.stdout || "").trim()) || process.cwd());
+  // rr1: the SHARED repo, never the worktree — basename(--show-toplevel) is what fragmented the
+  // beat tier into one dir per worktree. safe-beat.mjs/safe-write.mjs derive it the same way.
+  const cwd = process.cwd();
+  const common = spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd, encoding: "utf8" });
+  const top = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8" });
+  const mainCloneDir = (common.status === 0 && (common.stdout || "").trim())
+    ? path.dirname(path.resolve(cwd, (common.stdout || "").trim()))
+    : (((top.stdout || "").trim()) || cwd);
+  const repo = path.basename(mainCloneDir);
   const root = process.platform === "win32" ? path.join(os.tmpdir(), "claude") : "/tmp/claude";
   const base = process.env.CLAUDE_TMP_ROOT || root;
   const safeDir = path.join(base, "safe", repo);
