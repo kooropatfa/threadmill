@@ -583,9 +583,9 @@ await check("S11 --reply --resolve: append-only, status resolved, updated bumped
   ok(/^status: resolved$/m.test(text), "resolved");
 });
 
-// S12 — permission set: a stranger is refused (tree unchanged); traktor allowance passes;
-//        `user` is a sender (no agent file touched) and never an addressee
-await check("S12 permission set + user lane (sender yes, addressee no, traktor allowance)", () => {
+// S12 — permission set: a stranger is refused (tree unchanged); the orchestrator's deadlock-break
+//        allowance passes; `user` is a sender (no agent file touched) and never an addressee
+await check("S12 permission set + user lane (sender yes, addressee no, orchestrator allowance)", () => {
   const s = lw(["--send", "m1", "--topic", "perm-check", "--message", "ping"], { cwd: m2, agent: "m2" });
   eq(s.code, 0, "m2 opens thread: " + s.err);
   const tid2 = s.out.match(/SENT (\S+)/)[1];
@@ -595,8 +595,8 @@ await check("S12 permission set + user lane (sender yes, addressee no, traktor a
   ok(r9.err.includes("neither opener nor addressee"), "permission message: " + r9.err);
   eq(remoteTreeHash(), treeBefore, "remote tree unchanged after refusal");
   const rt = lw(["--reply", tid2, "--message", "deadlock-break note"], { cwd: trk, agent: "threadmill" });
-  eq(rt.code, 0, "traktor allowance: " + rt.err);
-  ok(/^## traktor @ /m.test(remoteShow(`.safe/threads/${tid2}.md`)), "traktor section appended");
+  eq(rt.code, 0, "orchestrator allowance: " + rt.err);
+  ok(/^## threadmill @ /m.test(remoteShow(`.safe/threads/${tid2}.md`)), "orchestrator section appended");
   const us = lw(["--send", "m1", "--topic", "user-direct", "--message", "please prioritize the parser"], { cwd: trk, agent: "user" });
   eq(us.code, 0, "user sends directly: " + us.err);
   ok(!remoteHas(".safe/agents/user.json") && !remoteHas(".safe/agents/user-user.json"), "no agent file invented for user");
@@ -797,7 +797,7 @@ await check("S25 --run fold + label guard + I1 CAS takeover", () => {
   };
   writeJSON(path.join(trk, ".threadmill-run.local.json"), mirror);
   const notTraktor = lw(["--run"], { cwd: trk, agent: "m1" });
-  ok(notTraktor.code !== 0, "--run requires AGENT_ID=traktor");
+  ok(notTraktor.code !== 0, "--run requires the orchestrator identity (a Peasant is refused)");
   const r = lw(["--run"], { cwd: trk, agent: "threadmill" });
   eq(r.code, 0, "fold: " + r.err);
   eq(remoteJSON(".safe/run.json").threadmill.session_label, "alpha", "run.json created");
@@ -820,8 +820,9 @@ await check("S25 --run fold + label guard + I1 CAS takeover", () => {
   eq(take.code, 0, "takeover: " + take.err);
   const rj = remoteJSON(".safe/run.json");
   eq(rj.threadmill.session_label, "beta", "new session label");
-  eq(rj.traktor.predecessor, "alpha", "predecessor stamped");
-  ok(rj.traktor.takeover_at != null, "takeover_at stamped");
+  eq(rj.threadmill.predecessor, "alpha", "predecessor stamped");
+  ok(rj.threadmill.takeover_at != null, "takeover_at stamped");
+  ok(!("traktor" in rj), "rr5: the fold writes ONE orchestrator key, no legacy alias copy");
 });
 
 // S26 — the cross-machine race, forced deterministically with a one-shot pre-push hook on hub:
@@ -849,7 +850,7 @@ await check("S26 cross-machine race: re-run lands benign; stale takeover + reviv
 const p = path.join(HUB2, ".safe", "run.json");
 const r = JSON.parse(fs.readFileSync(p, "utf8"));
 r.threadmill.session_label = "delta";
-r.traktor.last_monitor_pass = new Date().toISOString();
+r.threadmill.last_monitor_pass = new Date().toISOString();
 fs.writeFileSync(p, JSON.stringify(r, null, 2));`,
     [".safe/run.json"]);
   const t = lw(["--run", "--takeover", "--predecessor", "beta"], { cwd: trk, agent: "threadmill", env: { LEDGER_TRAKTOR_DEAD_MIN: "0" } });
@@ -1466,18 +1467,23 @@ await check("S80 migrate-legacy on a MIXED tracked+untracked record: every file 
 });
 
 // ════════════════════════════════════════════════════════════════════════════════════════════
-// S81–S85 — THE DUAL-KEY REBRAND SUBSTRATE (confer .safe/confer/2026-08-06-2324-area-r-rebrand-
-// approach.md ruling R0; decision 1503). During the traktor→threadmill transition the toolchain is
-// bilingual: `threadmill` is canonical and is what gets WRITTEN, `traktor` is a legacy alias that is
-// still READ and ACCEPTED. The point is that a resume can cross the rename — an orchestrator writing
-// under one spelling must stay recognisable to a reader expecting the other, or liveness and CAS
-// takeover split and a mid-run rename strands the run. These five cases ARE that contract; every
-// later rebrand milestone keeps them green, and the shim-removal milestone is the only one allowed
-// to change what they assert.
+// S81–S85 — THE REBRAND SUBSTRATE, AFTER THE WINDOW CLOSED (confer .safe/confer/2026-08-06-2324-
+// area-r-rebrand-approach.md ruling R0; decisions 1503 and 1204). rr0 opened a bilingual window so a
+// resume could cross the traktor→threadmill rename: both spellings were read, and run.json was
+// written under both. rr5 — this milestone, the run's last, running after the only live legacy-key
+// consumer has finished — CLOSES it. These five cases are the contract on the far side of that:
+//   • ONE spelling is written and read: `threadmill:`, one key, one mirror filename.
+//   • a pre-rebrand record is never silently interpreted. It is REFUSED, by name, and the refusal
+//     hands over a migration that actually runs (rd2a's decision-1204 pattern) — so the shape rr0
+//     protected still resumes, via one explicit command instead of a silent alias.
+//   • nothing about the `/traktor-*` TRIGGER PHRASES changes here; they are permanent (R5, S90).
 const MIRROR_CANON = ".threadmill-run.local.json";
-const MIRROR_LEGACY = ".threadmill-run.local.json";
-// Read the orchestrator block the way every reader in the toolchain must: canonical, then alias.
-const orchOf = (o) => (o && typeof o === "object" ? (o.threadmill ?? o.traktor ?? null) : null);
+// The pre-rebrand mirror name. It is named here ONLY so the cases below can prove it is dead — no
+// fixture may fold through it, and .gitignore must no longer carry it.
+const MIRROR_LEGACY = ".traktor-run.local.json";
+// Read the orchestrator block the way every reader in the toolchain must AFTER rr5: canonical only.
+// (A read-both helper here would let a case pass on a legacy key the toolchain no longer writes.)
+const orchOf = (o) => (o && typeof o === "object" ? (o.threadmill ?? null) : null);
 
 // A repo whose committed `.safe/` carries `runJson` and `agents` — the shape a resume reads.
 function runRepoFixture(tag, runJson, agents = []) {
@@ -1499,29 +1505,36 @@ function runRepoFixture(tag, runJson, agents = []) {
   return { remote, wt, env: { LEDGER_WORKTREE: wt } };
 }
 
-// S81 — THE RESUME-SMOKE DRILL, the safety net the whole rebrand chain leans on (decision 1503).
-// A successor arrives at a run whose orchestrator is gone and takes it over, END TO END, against
-// BOTH committed shapes: a pre-rebrand run.json carrying ONLY `traktor:`, and a transition-era one
-// carrying both keys. Each shape is driven by a DIFFERENT AGENT_ID spelling, so the matrix that
-// actually matters — old record + new name, new record + old name — is what gets exercised.
+// S81 — THE RESUME-SMOKE DRILL, the safety net the whole rebrand chain leans on (decision 1503),
+// re-aimed at the post-window contract. A successor arrives at a run whose orchestrator is gone and
+// takes it over, END TO END, against both committed shapes the rename can leave on disk:
+//   • `transition` — the shape rr0-rr4 wrote: `threadmill:` plus a `traktor:` alias copy. Reads
+//     canonical, takes over normally, and the fold DROPS the dead alias, so a record can never
+//     linger with two orchestrator blocks that could drift apart.
+//   • `legacyonly` — the pre-rebrand shape, carrying ONLY `traktor:`. This is the one rr5 changes:
+//     it is no longer read. The fold REFUSES it and names the one-command migration; the migration
+//     RUNS, verbatim, renaming the key in place; and only then does the same takeover succeed. The
+//     drill is what proves the hard error is a diagnosis and not a dead end for a real record.
+// Each shape runs the same beats:
 //   kill      : the committed orchestrator's last pass is 2h old, its Peasant's clocks all stale
-//   classify  : safe-table reports the dead orchestrator's pass and a RED Peasant, whichever key
-//               the run.json used (a reader blind to the other spelling prints "?" here)
+//   classify  : safe-table reports a RED Peasant either way, and reports the dead orchestrator's
+//               pass for a canonical record / names the migration for a pre-rebrand one
 //   take over : --run --takeover --predecessor <label>, with the label CAS proven to bite first
-//   fold      : run.json written with `threadmill:` canonical AND the `traktor:` alias copy,
-//               byte-identical, in ONE commit
-await check("S81 resume-smoke: CAS takeover over a legacy traktor-only AND a dual-key run.json, folding both keys in one commit", () => {
+//   fold      : run.json written with ONE `threadmill:` block, in ONE commit
+await check("S81 resume-smoke: a transition record is taken over and de-aliased; a legacy-only one is refused, migrated, then taken over", () => {
   const emptyBeats = path.join(tmp, "s81-beats");
   fs.mkdirSync(emptyBeats, { recursive: true });
   const tableEnv = { SAFE_BEATS_DIR: emptyBeats, LEDGER_BEATS_DIR: "" };
   const deadPass = isoAgo(7200);
-  for (const [shape, agent] of [["legacyonly", "threadmill"], ["dualkey", "threadmill"]]) {
+  for (const shape of ["transition", "legacyonly"]) {
+    const legacyOnly = shape === "legacyonly";
+    const agent = "threadmill";                                              // the ONE orchestrator id
     const dead = { session_label: `dead-${shape}`, last_monitor_pass: deadPass, takeover_at: null, predecessor: null };
     const committed = {
       schema_version: 1, run_id: `resume-smoke-${shape}`, base_branch: "main", launch_mode: "auto",
       waves: { current: 1, total: 1, members: { 1: ["m1"] }, launched: {} },
     };
-    if (shape === "legacyonly") committed.traktor = dead;                    // pre-rebrand record
+    if (legacyOnly) committed.traktor = dead;                                // pre-rebrand record
     else { committed.threadmill = dead; committed.traktor = { ...dead }; }   // transition-era record
     const m1 = agentSeed("m1", "alpha");
     m1.status = "working";
@@ -1529,14 +1542,17 @@ await check("S81 resume-smoke: CAS takeover over a legacy traktor-only AND a dua
     const f = runRepoFixture("s81" + shape, committed, [m1]);
     const env = { ...f.env, ...tableEnv };
 
-    // ── classify: the table must SEE this run, under either key ──────────────────────────────
+    // ── classify: the table SEES the run either way, and is honest about which shape it found ──
     const t = run("safe-table.mjs", ["--json"], { cwd: f.wt, agent: "", env: tableEnv });
     eq(t.code, 0, `${shape}: safe-table exits 0: ` + t.err);
     const table = JSON.parse(t.out);
     ok(table.header.includes(`resume-smoke-${shape}`), `${shape}: the table found the run: ` + table.header);
-    ok(table.header.includes(deadPass),
-      `${shape}: the table read the orchestrator's last pass through the ` +
-      `${shape === "legacyonly" ? "LEGACY traktor:" : "canonical threadmill:"} key: ` + table.header);
+    if (legacyOnly)
+      ok(!table.header.includes(deadPass) && /--migrate-orch-key/.test(table.header),
+        "legacyonly: the reporter does NOT read the pass through the dead key — it names the migration: " + table.header);
+    else
+      ok(table.header.includes(deadPass),
+        "transition: the pass is read through the canonical threadmill: key: " + table.header);
     const row = table.rows.find((r) => r.id === "m1");
     ok(row && row.dot === "RED", `${shape}: the orphaned Peasant classifies RED (all three clocks stale)`);
 
@@ -1546,6 +1562,31 @@ await check("S81 resume-smoke: CAS takeover over a legacy traktor-only AND a dua
       schema_version: 1, run_id: committed.run_id, base_branch: "main", launch_mode: "auto",
       threadmill: { session_label: successor, last_monitor_pass: nowISO() },
     });
+
+    // ── a pre-rebrand record is REFUSED, and the refusal is a diagnosis: it names the record's
+    //    problem and the exact command that fixes it. Then that command RUNS, verbatim. ────────
+    if (legacyOnly) {
+      for (const args of [["--run"], ["--run", "--takeover", "--predecessor", `dead-${shape}`]]) {
+        const r = lw(args, { cwd: f.wt, agent, env });
+        ok(r.code !== 0, `legacyonly: \`${args.join(" ")}\` must refuse a pre-rebrand record: ` + r.out);
+        ok(/only the pre-rebrand 'traktor:' key/.test(r.err), "legacyonly: it names the shape it found: " + r.err);
+        ok(/--run --migrate-orch-key/.test(r.err), "legacyonly: …and the one-command migration: " + r.err);
+      }
+      // --takeover cannot be used to sneak past the refusal either: the record is not READ at all.
+      eq(remoteJSON(".safe/run.json", f.remote).traktor.session_label, `dead-${shape}`,
+        "legacyonly: the refused record is untouched on the remote");
+
+      const mig = lw(["--run", "--migrate-orch-key"], { cwd: f.wt, agent, env });
+      eq(mig.code, 0, "legacyonly: the advertised migration RUNS: " + mig.err);
+      ok(mig.out.includes("MIGRATED"), "legacyonly: and reports what it did: " + mig.out);
+      const migrated = remoteJSON(".safe/run.json", f.remote);
+      ok(migrated.threadmill && !migrated.traktor, "legacyonly: the key was RENAMED, not copied");
+      eq(migrated.threadmill.session_label, `dead-${shape}`, "legacyonly: the migration preserves the session label");
+      eq(migrated.threadmill.last_monitor_pass, deadPass, "legacyonly: …and the liveness clock the takeover fences on");
+      const again = lw(["--run", "--migrate-orch-key"], { cwd: f.wt, agent, env });
+      eq(again.code, 0, "legacyonly: the migration is idempotent: " + again.err);
+      ok(again.out.includes("ALREADY-MIGRATED"), "legacyonly: …and says so instead of committing again: " + again.out);
+    }
 
     // ── the single-writer label guard bites before any takeover ──────────────────────────────
     const plain = lw(["--run"], { cwd: f.wt, agent, env });
@@ -1562,13 +1603,12 @@ await check("S81 resume-smoke: CAS takeover over a legacy traktor-only AND a dua
     eq(take.code, 0, `${shape}: takeover as AGENT_ID=${agent}: ` + take.err);
     ok(take.out.includes("TOOK-OVER"), `${shape}: reports the takeover: ` + take.out);
 
-    // ── the fold: BOTH keys, identical values, ONE commit ────────────────────────────────────
-    eq(commitCount(f.remote) - before, 1, `${shape}: the dual key costs exactly ONE commit`);
+    // ── the fold: ONE key, ONE commit ────────────────────────────────────────────────────────
+    eq(commitCount(f.remote) - before, 1, `${shape}: the fold costs exactly ONE commit`);
     eq(lastCommitFiles(f.remote).join(","), ".safe/run.json", `${shape}: and that commit touches only run.json`);
     const rj = remoteJSON(".safe/run.json", f.remote);
     ok(rj.threadmill, `${shape}: canonical threadmill: block written`);
-    ok(rj.traktor, `${shape}: legacy traktor: alias written alongside it (rr5 removes this, nobody earlier)`);
-    eq(JSON.stringify(rj.traktor), JSON.stringify(rj.threadmill), `${shape}: the alias is a copy, not a drifting second truth`);
+    ok(!("traktor" in rj), `${shape}: rr5 — no legacy alias key survives the fold (one truth, not two)`);
     eq(rj.threadmill.session_label, successor, `${shape}: the successor owns the run`);
     eq(rj.threadmill.predecessor, `dead-${shape}`, `${shape}: predecessor stamped`);
     ok(rj.threadmill.takeover_at != null, `${shape}: takeover_at stamped`);
@@ -1579,66 +1619,92 @@ await check("S81 resume-smoke: CAS takeover over a legacy traktor-only AND a dua
   }
 });
 
-// S81b — the split-record guard, the failure mode the alias exists to prevent. Preferring
-// `threadmill:` on read is not enough to FENCE a takeover: a writer from the other era can move one
-// key and leave the other, and a successor consulting only its favourite key would then take over a
-// run that another session still owns under the spelling IT reads. So ownership is asked of every
-// present spelling, and disagreement is treated as owned-by-someone.
-await check("S81b split run.json (keys disagree) is never taken over on the strength of one key", () => {
+// S81b — THE DEAD KEY IS INERT, and gets erased. While the window was open this case guarded the
+// split record: with two spellings live, a takeover fenced on only the reader's favourite key could
+// steal a run another session still owned under the other one, so ownership was asked of every
+// spelling and disagreement meant owned-by-someone.
+//
+// rr5 removes the second spelling, which removes that whole failure mode — but only if the legacy
+// key is genuinely inert. A record left over from the window can carry a `traktor:` block naming a
+// DIFFERENT session, and the danger inverts: a leftover key that still counted for anything would
+// now be a stale ghost fencing (or authorising) a takeover on behalf of a session that no longer
+// exists. So this case pins the new contract in the same spirit as the old one — ONE truth: the
+// legacy block cannot own the run, cannot satisfy the CAS, cannot block a rightful successor, and
+// does not survive the fold that lands on top of it.
+await check("S81b a leftover traktor: block is inert — it cannot own, cannot fence, and the fold erases it", () => {
+  const stale = isoAgo(7200);
   const f = runRepoFixture("s81split", {
     schema_version: 1, run_id: "s81split", base_branch: "main",
-    threadmill: { session_label: "new-side", last_monitor_pass: isoAgo(7200) },
-    threadmill: { session_label: "old-side", last_monitor_pass: isoAgo(7200) },
+    threadmill: { session_label: "canonical-owner", last_monitor_pass: stale },
+    traktor: { session_label: "ghost-from-the-window", last_monitor_pass: stale },
   }, []);
   const env = { ...f.env, SAFE_THREADMILL_DEAD_MIN: "0" };
   writeJSON(path.join(f.wt, MIRROR_CANON), { schema_version: 1, run_id: "s81split", base_branch: "main",
     threadmill: { session_label: "opportunist", last_monitor_pass: nowISO() } });
 
+  // Ownership is the canonical key's answer alone — the ghost is never consulted, so it is never named.
   const plain = lw(["--run"], { cwd: f.wt, agent: "threadmill", env });
-  ok(plain.code !== 0, "a plain fold onto a split record refuses: " + plain.out);
-  ok(plain.err.includes("new-side") && plain.err.includes("old-side"), "and names BOTH claimants: " + plain.err);
-  for (const pred of ["new-side", "old-side"]) {
-    const t = lw(["--run", "--takeover", "--predecessor", pred], { cwd: f.wt, agent: "threadmill", env });
-    ok(t.code !== 0 && t.err.includes("CAS failed"),
-      `--takeover --predecessor '${pred}' cannot satisfy a record whose keys disagree: ` + t.err);
-  }
-  eq(orchOf(remoteJSON(".safe/run.json", f.remote)).session_label, "new-side", "nothing landed — the record is untouched");
+  ok(plain.code !== 0, "a plain fold over someone else's run still refuses: " + plain.out);
+  ok(plain.err.includes("canonical-owner"), "and names the CANONICAL owner: " + plain.err);
+  ok(!plain.err.includes("ghost-from-the-window"), "the dead key is not a second claimant: " + plain.err);
+
+  // The ghost cannot satisfy the CAS: naming it as the predecessor is naming nobody.
+  const asGhost = lw(["--run", "--takeover", "--predecessor", "ghost-from-the-window"], { cwd: f.wt, agent: "threadmill", env });
+  ok(asGhost.code !== 0 && asGhost.err.includes("CAS failed"),
+    "a takeover fenced on the legacy key is refused: " + asGhost.err);
+  eq(orchOf(remoteJSON(".safe/run.json", f.remote)).session_label, "canonical-owner", "…and nothing landed");
+
+  // …and it cannot block one either: the rightful successor takes over, and the fold leaves ONE key.
+  const take = lw(["--run", "--takeover", "--predecessor", "canonical-owner"], { cwd: f.wt, agent: "threadmill", env });
+  eq(take.code, 0, "the canonical predecessor still satisfies the CAS: " + take.err);
+  const rj = remoteJSON(".safe/run.json", f.remote);
+  eq(rj.threadmill.session_label, "opportunist", "the successor owns the run");
+  ok(!("traktor" in rj), "the leftover key did not survive the fold — one record, one truth");
 });
 
-// S82 — AGENT_ID accepts BOTH spellings. `--run` is the single-writer gate that used to hardcode
-// `traktor`; left hardcoded, the first orchestrator to adopt the new name could not fold its own
-// run. The negative half matters just as much: a PEASANT is still refused — read-both widened the
-// identity, not the permission.
-await check("S82 AGENT_ID read-both: --run and --claim accept threadmill AND traktor; a Peasant is still refused", () => {
+// S82 — AGENT_ID IS ONE NAME. `--run` once hardcoded `traktor`; rr0 widened it so the first
+// orchestrator to adopt the new name could fold its own run, and rr5 narrows it again — to the
+// canonical spelling only. `AGENT_ID=traktor` is now a diagnosable mistake, not an identity: it is
+// refused with a hint naming `AGENT_ID=threadmill`, because an operator pasting a pre-rebrand
+// command needs to be told what changed, not silently served. Two negatives ride along, and both
+// predate the rebrand: a PEASANT still cannot write run.json (the rename never widened the
+// PERMISSION), and the refusals name the canonical spelling.
+await check("S82 AGENT_ID is one name: threadmill works, traktor is refused with a hint, a Peasant is still refused", () => {
   const m1 = agentSeed("m1", "alpha");
   const f = runRepoFixture("s82", {
     schema_version: 1, run_id: "s82", base_branch: "main", launch_mode: "auto",
-    threadmill: { session_label: "boot", last_monitor_pass: isoAgo(7200) },
     threadmill: { session_label: "boot", last_monitor_pass: isoAgo(7200) },
   }, [m1]);
   const env = { ...f.env, SAFE_THREADMILL_DEAD_MIN: "0" };
 
   // --claim: the incarnation CAS is identity-agnostic and must STAY that way (a resume claims an
-  // agent under whatever name the resuming session happens to run as).
+  // agent under whatever id the resuming session runs as — that is not the orchestrator gate).
   const c1 = lw(["--claim", "m1", "--epoch", "0"], { cwd: f.wt, agent: "threadmill", env });
   eq(c1.code, 0, "--claim as AGENT_ID=threadmill: " + c1.err);
   ok(c1.out.includes("CLAIMED epoch=1"), c1.out);
-  const c2 = lw(["--claim", "m1", "--epoch", "1"], { cwd: f.wt, agent: "threadmill", env });
-  eq(c2.code, 0, "--claim as AGENT_ID=traktor (the legacy spelling still works): " + c2.err);
+  const c2 = lw(["--claim", "m1", "--epoch", "1"], { cwd: f.wt, agent: "m1", env });
+  eq(c2.code, 0, "--claim is not gated on the orchestrator identity: " + c2.err);
   ok(c2.out.includes("CLAIMED epoch=2"), c2.out);
 
-  // --run under each spelling, each taking over from the other in turn.
+  // --run under the canonical spelling: the one identity that folds.
   writeJSON(path.join(f.wt, MIRROR_CANON), { schema_version: 1, run_id: "s82", base_branch: "main",
     threadmill: { session_label: "as-threadmill", last_monitor_pass: nowISO() } });
   const r1 = lw(["--run", "--takeover", "--predecessor", "boot"], { cwd: f.wt, agent: "threadmill", env });
   eq(r1.code, 0, "--run as AGENT_ID=threadmill (the canonical spelling MUST work): " + r1.err);
-  writeJSON(path.join(f.wt, MIRROR_CANON), { schema_version: 1, run_id: "s82", base_branch: "main",
-    threadmill: { session_label: "as-traktor", last_monitor_pass: nowISO() } });
-  const r2 = lw(["--run", "--takeover", "--predecessor", "as-threadmill"], { cwd: f.wt, agent: "threadmill", env });
-  eq(r2.code, 0, "--run as AGENT_ID=traktor (the legacy spelling is still accepted): " + r2.err);
-  eq(orchOf(remoteJSON(".safe/run.json", f.remote)).session_label, "as-traktor", "the legacy-named writer's fold landed");
+  eq(orchOf(remoteJSON(".safe/run.json", f.remote)).session_label, "as-threadmill", "its fold landed");
 
-  // Widened identity, NOT widened permission.
+  // The legacy spelling: refused, and the refusal TEACHES — it names the replacement, and says the
+  // trigger phrases are untouched, so nobody reads this as "/traktor-* stopped working" (confer R5).
+  for (const flag of ["--run", "--broadcast-save"]) {
+    const legacy = lw([flag], { cwd: f.wt, agent: "traktor", env });
+    ok(legacy.code !== 0, `AGENT_ID=traktor is no longer an identity for ${flag}: ` + legacy.out);
+    ok(/AGENT_ID=traktor is no longer accepted/.test(legacy.err), `${flag}: the refusal names the mistake: ` + legacy.err);
+    ok(/use AGENT_ID=threadmill/.test(legacy.err), `${flag}: …and the replacement: ` + legacy.err);
+    ok(/\/traktor-\*/.test(legacy.err), `${flag}: …and that the trigger phrases still work: ` + legacy.err);
+  }
+  eq(orchOf(remoteJSON(".safe/run.json", f.remote)).session_label, "as-threadmill", "nothing the legacy id did landed");
+
+  // Narrowed identity, and the permission was never wide to begin with.
   const peasant = lw(["--run"], { cwd: f.wt, agent: "m1", env });
   ok(peasant.code !== 0, "a Peasant still cannot write run.json: " + peasant.out);
   ok(peasant.err.includes("threadmill"), "and the refusal names the CANONICAL spelling: " + peasant.err);
@@ -1646,9 +1712,11 @@ await check("S82 AGENT_ID read-both: --run and --claim accept threadmill AND tra
   ok(bs.code !== 0 && bs.err.includes("threadmill"), "--broadcast-save is orchestrator-only too: " + bs.err);
 });
 
-// S83 — the run MIRROR: both filenames are READ (canonical preferred) and the fold writes neither of
-// them back. Plus the .gitignore half — an un-ignored mirror is a local session file one `git add -A`
-// away from being committed into the run, under whichever name the era used.
+// S83 — the run MIRROR: ONE filename is read, and the fold never writes a mirror back. rr0 opened
+// the legacy name so the rebrand could not strand a live run; rr5 closes it, and closing it has to
+// be LOUD — a silent fallback would leave a renamed fleet half-migrated with nothing to show for it,
+// and a silent refusal would look like a broken tool. Plus the .gitignore half: an un-ignored mirror
+// is a local session file one `git add -A` away from being committed into the run.
 await check("S83 run mirror: ONE name (rr5 closed the alias) — legacy neither read nor ignored", () => {
   const f = runRepoFixture("s83", {
     schema_version: 1, run_id: "s83", base_branch: "main",
@@ -2812,24 +2880,26 @@ await check("S58 field-config --schema (well-formed; covers all sections)", () =
   ok(s.every((k) => k.path && k.type && "default" in k && k.reader), "every knob has path/type/default/reader");
 });
 
-// S91 — LEGACY KEY SPELLINGS RESOLVE BOTH WAYS (rr3). The Traktor→Threadmill rename moved two
-// field.yml paths. Every field.yml already on the machine still spells them the old way, so the
-// schema going canonical-only is safe ONLY as long as the reader resolves either spelling against
-// whichever the file actually carries — in BOTH directions, because the callers are split too
-// (panel-config.mjs still asks for `traktor.user_language`; a pre-rename runbook still pastes
-// `T_traktor_dead`).
+// S91 — ONE KEY SPELLING (rr3 opened the alias, rr5 closes it). The Traktor→Threadmill rename moved
+// two field.yml paths. rr3 made the reader bilingual so the rename could not invalidate every
+// field.yml already on the machine; this milestone deletes that map, and what has to be pinned
+// flips with it. The schema was canonical-only from the start, so the assertions that mattered then
+// still matter now — a knob renders ONE control, and --set stays surgical (S57's contract): a
+// rename that reformatted the user's file while "helpfully" migrating it would be worse than not
+// migrating at all.
 //
-// The sharp edge is the file that carries BOTH keys. rr0's first cut of the dual-key run.json had
-// this same bug in mirror image — writer and reader disagreed about which spelling was the truth —
-// and it let a second machine take over a live run. So this pins CANONICAL-WINS on the read AND the
-// WRITE side: with both keys present, both spellings resolve to the canonical line, and --set
-// through either name rewrites the canonical line. An alias that can be written independently is a
-// second, drifting truth.
+// What is new is the shape of a MISS. Both spellings are now just dotted paths, and a path the file
+// does not carry is a plain exit 3 — the same answer for `T_traktor_dead` as for `nope.nope`.
+// That is deliberate, and it is the one place rr5 does NOT use a hard error: field-config answers
+// per-knob for a UI that renders defaults for absent knobs, so a legacy line means "this knob is
+// unset", not "this record is unreadable" (contrast run.json, where the orchestrator block IS the
+// record's identity and being wrong about it splits a run — see S81).
 //
-// It also pins that --set onto a legacy line stays SURGICAL (S57's contract, reached through the
-// alias): a rename that reformatted the user's file while "helpfully" migrating it would be worse
-// than not migrating at all. rr5 deletes the alias map and this case with it.
-await check("S91 field-config legacy key spellings: read-both, canonical wins, --set still surgical", () => {
+// The file carrying BOTH spellings is still the sharp edge, for the opposite reason: with no alias
+// there is no "canonical wins" rule to lean on, so what must be proven is that the two lines are
+// simply two different paths — reads and writes land on the one they name, and neither drifts into
+// the other.
+await check("S91 field-config: one key spelling — a legacy line is an absent knob, and --set stays surgical", () => {
   const fy = path.join(m1, "field.yml");
   const schema = JSON.parse(fc(["--schema", "--json"]).out);
   const byPath = Object.fromEntries(schema.map((k) => [k.path, k]));
@@ -2839,39 +2909,51 @@ await check("S91 field-config legacy key spellings: read-both, canonical wins, -
   eq(byPath["multi_agent.timeouts.T_threadmill_dead"].legacy_path, undefined,
     "rr5 deleted the legacy spelling: the canonical knob names no predecessor");
 
-  // ---- a pre-rename field.yml: the OLD spellings, reached through the NEW paths ----
+  // ---- a pre-rename field.yml: the old lines no longer answer to the canonical paths ----
   fs.writeFileSync(fy,
     "multi_agent:\n" +
     "  timeouts:\n" +
     "    T_traktor_dead: 15m                  # aligned + trailing comment\n" +
     "traktor:\n" +
     "  user_language: pl\n");
-  eq(fc(["--get", "multi_agent.timeouts.T_threadmill_dead"]).out, "15m", "canonical path reads a legacy line");
-  eq(fc(["--get", "threadmill.user_language"]).out, "pl", "canonical path reads a legacy top-level block");
-  ok(fc(["--get", "multi_agent.timeouts.T_traktor_dead"]).code !== 0, "rr5: the legacy spelling no longer resolves");
+  eq(fc(["--get", "multi_agent.timeouts.T_threadmill_dead"]).code, 3,
+    "rr5: a legacy line does not answer to the canonical path — it reads as an absent knob");
+  eq(fc(["--get", "threadmill.user_language"]).code, 3, "…same for the legacy top-level block");
+  eq(fc(["--get", "multi_agent.timeouts.T_traktor_dead"]).code, 3,
+    "…and the legacy spelling is not a path this tool knows either — the alias is gone in BOTH directions");
+  eq(fc(["--set", "multi_agent.timeouts.T_threadmill_dead", "20m"]).code, 3,
+    "--set does not silently migrate the file by inventing the canonical key beside the legacy one");
+  eq(fs.readFileSync(fy, "utf8").match(/T_traktor_dead: 15m/) ? "untouched" : "changed", "untouched",
+    "…and the refused --set left the file exactly as it was");
+
+  // ---- a post-rename field.yml: the canonical paths, and --set still SURGICAL (S57 through rr5) ----
+  fs.writeFileSync(fy,
+    "multi_agent:\n" +
+    "  timeouts:\n" +
+    "    T_threadmill_dead: 15m               # aligned + trailing comment\n" +
+    "threadmill:\n" +
+    "  user_language: en\n");
+  eq(fc(["--get", "multi_agent.timeouts.T_threadmill_dead"]).out, "15m", "the canonical path reads its own line");
+  eq(fc(["--get", "threadmill.user_language"]).out, "en", "…and the canonical top-level block");
+  eq(fc(["--get", "traktor.user_language"]).code, 3, "the legacy path resolves to nothing");
   eq(fc(["--set", "multi_agent.timeouts.T_threadmill_dead", "20m"]).out, "20m", "--set through the canonical path");
   const after = fs.readFileSync(fy, "utf8");
-  ok(/^    T_traktor_dead: 20m                  # aligned \+ trailing comment$/m.test(after),
-    "legacy line rewritten IN PLACE, alignment + comment intact: " + JSON.stringify(after));
-  ok(!after.includes("T_threadmill_dead"), "no second key invented beside the one the file already had");
+  ok(/^    T_threadmill_dead: 20m               # aligned \+ trailing comment$/m.test(after),
+    "line rewritten IN PLACE, alignment + comment intact: " + JSON.stringify(after));
+  eq(fc(["--set", "threadmill.user_language", "pl"]).out, "pl", "--set on the top-level block");
+  ok(/^  user_language: pl$/m.test(fs.readFileSync(fy, "utf8")), "…landed on its own line");
 
-  // ---- a post-rename field.yml: the NEW spellings, reached through the OLD paths ----
-  fs.writeFileSync(fy, "multi_agent:\n  timeouts:\n    T_threadmill_dead: 15m\nthreadmill:\n  user_language: en\n");
-  eq(fc(["--get", "multi_agent.timeouts.T_traktor_dead"]).out, "15m", "legacy path reads a canonical line");
-  eq(fc(["--get", "traktor.user_language"]).out, "en", "legacy path reads the canonical top-level block");
-  eq(fc(["--set", "traktor.user_language", "pl"]).out, "pl", "--set through the legacy path");
-  ok(/^  user_language: pl$/m.test(fs.readFileSync(fy, "utf8")), "…landed on the canonical line");
-
-  // ---- both keys present: canonical wins on read AND on write ----
+  // ---- both lines present: two paths, no aliasing, no drift in either direction ----
   fs.writeFileSync(fy, "multi_agent:\n  timeouts:\n    T_threadmill_dead: 11m\n    T_traktor_dead: 99m\n");
-  eq(fc(["--get", "multi_agent.timeouts.T_threadmill_dead"]).out, "11m", "canonical read wins");
-  eq(fc(["--get", "multi_agent.timeouts.T_traktor_dead"]).out, "11m", "the ALIAS resolves to the canonical value, not its own");
-  fc(["--set", "multi_agent.timeouts.T_traktor_dead", "12m"]);
+  eq(fc(["--get", "multi_agent.timeouts.T_threadmill_dead"]).out, "11m", "the canonical path reads the canonical line");
+  eq(fc(["--get", "multi_agent.timeouts.T_traktor_dead"]).code, 3,
+    "the leftover legacy line is not reachable — it is inert text, not a second name for the knob");
+  fc(["--set", "multi_agent.timeouts.T_threadmill_dead", "12m"]);
   const both = fs.readFileSync(fy, "utf8");
-  ok(/T_threadmill_dead: 12m/.test(both), "a write through the alias landed on the CANONICAL line");
-  ok(/T_traktor_dead: 99m/.test(both), "…and left the alias line untouched — no second, drifting truth");
+  ok(/T_threadmill_dead: 12m/.test(both), "a canonical write landed on the canonical line");
+  ok(/T_traktor_dead: 99m/.test(both), "…and never touched the leftover — no second, drifting truth");
 
-  eq(fc(["--get", "nope.nope"]).code, 3, "an unrelated missing path is still a plain exit 3");
+  eq(fc(["--get", "nope.nope"]).code, 3, "an unrelated missing path is the same plain exit 3");
   fs.rmSync(fy, { force: true });
 });
 

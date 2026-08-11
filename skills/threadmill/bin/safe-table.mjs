@@ -306,11 +306,16 @@ for (const f of agentFiles) {
 
 // ---- header ----
 const ledSha = led ? (git(["log", "-1", "--format=%h", "--", led.name], led.root).out || git(["log", "-1", "--format=%h"], led.root).out || "?") : "?";
-// Dual-key read (confer R0 / decision 1503): prefer the canonical `threadmill:` block, accept the
-// legacy `traktor:` alias. rr5 deletes the second half of the ?? chain and nothing else here.
-const orch = run ? (run.threadmill ?? run.traktor ?? null) : null;
+// ONE orchestrator key (rr5 closed the transition alias). A pre-rebrand record is NOT read through
+// its legacy key — but this is the read-only reporter, so it says so in the header instead of
+// printing a bare "?" that reads like a missing pass. Diagnose, never silently interpret.
+const orch = run ? (run.threadmill ?? null) : null;
+const legacyOnlyRun = Boolean(run && !run.threadmill && run.traktor);
+const passCell = orch && orch.last_monitor_pass ? orch.last_monitor_pass
+  : legacyOnlyRun ? "? (pre-rebrand run.json — migrate: safe-write.mjs --run --migrate-orch-key)"
+  : "?";
 const header = run
-  ? `run ${run.run_id} · wave ${run.waves ? `${run.waves.current}/${run.waves.total}` : "?"} · mode ${run.launch_mode || "?"} · pass ${orch && orch.last_monitor_pass ? orch.last_monitor_pass : "?"} · safe @ ${ledSha}`
+  ? `run ${run.run_id} · wave ${run.waves ? `${run.waves.current}/${run.waves.total}` : "?"} · mode ${run.launch_mode || "?"} · pass ${passCell} · safe @ ${ledSha}`
   : `run ? · no run.json${led ? " (reconstruct: /threadmill-resume)" : " (no .safe/ found)"} · safe @ ${ledSha}`;
 
 // ---- output ----

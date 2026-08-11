@@ -1429,9 +1429,7 @@ function mutReply() {
   let text = fs.readFileSync(tf, "utf8");
   const { fm } = parseThread(text);
   // Permission set — the single-writer rule, enforced in code: opener, addressee, redirected_to,
-  // broadcast self-claim, or traktor (the documented deadlock-break allowance).
-  // Read-both: a thread addressed to either orchestrator spelling is the same lane, so the
-  // orchestrator can always answer its own mail no matter which name the opener typed.
+  // broadcast self-claim, or the orchestrator (the documented deadlock-break allowance).
   const addressedToMe = fm.addressed_to === from || (isOrchestrator(from) && isOrchestrator(fm.addressed_to));
   const permitted = from === fm.opened_by || addressedToMe || fm.addressed_to === "broadcast"
     || fm.redirected_to === from || isOrchestrator(from);
