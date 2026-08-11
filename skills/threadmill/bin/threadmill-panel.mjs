@@ -606,7 +606,10 @@ function resolveBase(run) {
   if (run && run.run_json_path) {
     const rj = readJSON(run.run_json_path);
     if (rj) {
-      const fromRunJson = rj.base_branch || (rj.traktor && rj.traktor.base_branch) || null;
+      // Dual-key read (confer R0 / decision 1503) — canonical first, legacy alias still accepted
+      // until rr5 removes the shims. traktor-panel.mjs symlinks here, so one edit covers both.
+      const rjOrch = rj.threadmill || rj.traktor || null;
+      const fromRunJson = rj.base_branch || (rjOrch && rjOrch.base_branch) || null;
       if (fromRunJson) return fromRunJson;
     }
   }

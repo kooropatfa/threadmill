@@ -61,25 +61,18 @@ brief when re-dispatching; self-detection via `safe-ownership.mjs` is fine, this
 
 ## Open user decisions (nothing blocks on them) — refined by rd2b after re-checking
 
-1. **`ejajowanie` — AUTHORISED BY THE USER, THEN STOPPED BY THE ORCHESTRATOR. Do not retry until
-   the migration bug below is fixed.** The user said yes; executing it would have BROKEN the repo.
-   It carries 287 TRACKED files under `.ledger/` plus exactly one UNTRACKED file — an open thread
-   from the user to the orchestrator (`…-user-asks-traktor-maze-db-seed-followup.md`) that was
-   never committed. `git mv` moves only tracked files, so the migration would strand that thread in
-   a leftover `.ledger/` and leave the repo half-migrated and hard-erroring — the exact state the
-   migration exists to prevent, and it would bury the one file a human wrote by hand. Ticket:
-   `.safe/backlog/20260811-0300-migrate-orphans-untracked-files-in-a-partly-tracked-record.md`.
-   The repo is UNTOUCHED. **A second, independent reason to hold:** the ejajowanie record exists in
-   TWO checkouts — the main repo (288 files) and a `_ledger` coordination worktree under
-   `/Users/m/.superset/worktrees/ejajowanie/…` (287 files). Migrating one and not the other creates
-   a split-brain the ownership guard would reject anyway; both must move together, in one operation.
-   Original framing (kept for the record): The only *operative* legacy record left in scope: 3 linked
-   records of one dormant run (`base_branch: main`, untouched since 2026-06-28). The next threadmill
-   invocation in that repo will hard-error. Not done unilaterally because `--migrate-legacy`
-   COMMITS, the repo sits on `main`, and its own `field.yml` says `promote_policy: explicit`
-   ("never merge to main without go-ahead") — another repo's gate, not ours to break. Push stays
-   off (`safe.push` absent ⇒ OFF, decision 1302), so the change never leaves the disk and is
-   reversible. rd2b recommends yes.
+1. **`ejajowanie` — still held, but for ONE reason, not two. My first reason was WRONG.**
+   I stopped this user-authorised migration claiming `git mv` would orphan the user's hand-written
+   untracked thread. **That premise is false and I never tested it** — rr0 challenged it, and the
+   experiment (2 tracked + 1 untracked under `.ledger/`, then `git mv`) shows the untracked file
+   travels: `.ledger` gone, file intact at the new path. Ticket
+   `.safe/backlog/20260811-0300-…` is WITHDRAWN and kept only as a record of the error.
+   **The remaining hold is real:** the same record lives in TWO checkouts — the main repo (288
+   files) and a `_ledger` coordination worktree under `/Users/m/.superset/worktrees/ejajowanie/…`
+   (287). Migrating one side split-brains it and the ownership guard would reject it anyway. Both
+   must move in one operation. So: proceed when someone does both together; the mixed-tracked fear
+   is not a blocker.
+
 2. **`scrapy-scrapers` + `traktor-worktrees/improve-traktor-confer` — DONE.** Both were 100%
    untracked (10 and 2 files) and were migrated in this session with the user's go-ahead: renamed
    to `.safe/`, file counts preserved, the literal `.ledger/`→`.safe/` text sweep applied (1 file in

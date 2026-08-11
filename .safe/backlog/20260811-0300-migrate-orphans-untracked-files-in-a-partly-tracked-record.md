@@ -1,31 +1,28 @@
 id: bk-migrate-orphans-untracked-in-partly-tracked-record
 slug: migrate-orphans-untracked-files-in-a-partly-tracked-record
-scope: --migrate-legacy takes the `git mv` path whenever ANY file under the legacy dir is tracked.
-  git mv moves only TRACKED files, so every untracked file under the record is left behind — which
-  leaves the old directory in place next to the new one, i.e. it puts the repo into exactly the
-  half-migrated state (`both .safe and .ledger exist`) that the migration exists to prevent, and
-  that later hard-errors on every threadmill invocation.
-owns:
-  - skills/threadmill/bin/safe-write.mjs
-  - skills/threadmill/bin/safe-selftest.mjs
-done_when: Migrating a record with BOTH tracked and untracked files moves all of them (tracked via
-  git mv so blobs and lock fences survive, untracked via a rename afterwards), leaves no residual
-  legacy directory, and a selftest scenario pins the mixed case explicitly — with an assertion that
-  the legacy dir does not exist after a successful migration.
-out_of_scope:
-  - The all-untracked path, fixed and verified (falls back to fs.renameSync).
-  - The all-tracked path, which is correct today.
-  - The half-migrated hard error itself, which is right — it is the SYMPTOM this bug produces.
-Repro (real, found before it did damage): `/Users/m/projects/ejajowanie` on `main` carries 287
-  TRACKED files under `.ledger/` plus exactly ONE untracked file —
-  `.ledger/threads/20260628T094411Z-user-asks-traktor-maze-db-seed-followup.md`, an OPEN thread
-  from the user to the orchestrator that was never committed. Running the migration there would
-  move the 287, strand that thread in a leftover `.ledger/`, and leave the repo half-migrated and
-  hard-erroring — destroying the usefulness of the one file a human actually wrote by hand.
-Proposed fix: after the git mv, move any remaining entries under `<from>` with fs.rename, then
-  assert `<from>` is gone; if anything cannot be moved, die BEFORE committing rather than leaving a
-  half state. Consider warning when the record contains untracked files at all — in a coordination
-  record an untracked open thread is itself a bug worth surfacing.
-Provenance: the orchestrator hit this while executing the user-authorised ejajowanie migration.
-  Migration was STOPPED rather than completed; the repo is untouched. The two all-untracked repos
-  (scrapy-scrapers, improve-traktor-confer) were migrated successfully in the same pass.
+status: WITHDRAWN — the premise was FALSE. Kept as a record of the error, not as work.
+scope: This ticket claimed that --migrate-legacy strands untracked files when a record is partly
+  tracked, because `git mv` "moves only tracked files". THAT IS WRONG. `git mv <dir> <dest>`
+  renames the WHOLE DIRECTORY on disk and updates the index for the tracked entries — untracked
+  files travel with it.
+CORRECTION (orchestrator, 2026-08-11): I filed this from reasoning and never tested it. rr0
+  challenged the premise while implementing; I then ran the experiment I should have run first —
+  a repo with 2 tracked + 1 untracked file under `.ledger/`, then `git mv .ledger .safe`:
+  exit 0, `.ledger` gone, and the untracked file present at `.safe/threads/user-thread.md` with
+  its content intact. The premise does not reproduce.
+  What WAS real and remains fixed: the ALL-untracked case, where `git mv` refuses outright
+  ("fatal: source directory is empty"). That fix (fs.renameSync fallback, b08d66d) was correct and
+  necessary — it is a different failure and this ticket conflated the two.
+Consequence I got wrong: I HELD the user-authorised `ejajowanie` migration on this premise,
+  telling them their hand-written thread would be orphaned. It would not have been. The hold was
+  still not wasted — the OTHER reason stands untouched: the same record lives in two checkouts
+  (main repo 288 files + a `_ledger` coordination worktree 287), so a one-sided migration
+  split-brains it. But I presented a false reason as the primary one.
+What shipped anyway, and is worth keeping: rr0 added S79 (all-untracked) and S80 (mixed, incl. a
+  nested untracked file) asserting on the FILESYSTEM as well as the remote — untracked files never
+  reach a remote, so a remote-only assertion would score a lost file as a pass — plus a guard in
+  safe-write.mjs that sweeps anything left under `<from>/` after the git mv and REFUSES to commit
+  if the source dir still exists. The invariant is now enforced rather than incidental. So the
+  wrong ticket produced a right test.
+Lesson: I verified rd2b's claims and rr0's claims, but not my own. A premise about tool behaviour
+  is a claim like any other — the cost of testing it here was one throwaway repo and thirty seconds.
