@@ -1,7 +1,7 @@
 // =================================================================================================
-// dashboard.js — the Traktor Control Panel DASHBOARD tab (milestone m4 · v2 "Command Center"). THE HEART.
+// dashboard.js — the Threadmill Control Panel DASHBOARD tab (milestone m4 · v2 "Command Center"). THE HEART.
 //
-// This is the mission-control COCKPIT the operator stares at. I render every Traktor run discovered on
+// This is the mission-control COCKPIT the operator stares at. I render every Threadmill run discovered on
 // this machine as a frosted "command card" (.panel.run): a header whose STAR is the PROJECT (the real
 // repo name — familyhub/hooper-api/ejajowanie — prominent + peasant-blue, distinct from the branch,
 // the worktree and the agent count), a sub-line carrying the ⎇ branch chip + a small dim worktree
@@ -20,7 +20,7 @@
 //   • context_fill ≥ 0.75 (and < 0.95) → a blinking .baton "⚠ force compact" beside that agent;
 //     clicking it POSTs /api/compact {id, repo} and flashes a "signal sent ✓" ack.
 //   • context_fill ≥ 0.95 → a blinking .banner-attention for that agent carrying the continuation
-//     command (traktor continue / traktor resume) prominently + a "compact now" button that ALSO
+//     command (threadmill continue / threadmill resume) prominently + a "compact now" button that ALSO
 //     POSTs /api/compact. The banner explains the handoff: the agent dumps to the safe + writes a
 //     handoff + compacts, then the user runs that command to continue on the next agent.
 //
@@ -57,7 +57,7 @@
 //
 // I own ONLY this served file. I touch no server code, no other tab, no shared CSS — I reuse m2's
 // class vocabulary (.panel .st/.stt .baton .banner-attention .btn .pill .badge .tag, the table idiom,
-// the --ok/--warn/--bad/--traktor + --chart-* + --glow-* palette vars). I never throw on missing
+// the --ok/--warn/--bad/--brand + --chart-* + --glow-* palette vars). I never throw on missing
 // fields, and I render a calm, powerful empty state when there are no runs.
 // =================================================================================================
 
@@ -819,7 +819,7 @@
     var gid = "spk-" + (svg.__sparkGid || (svg.__sparkGid = "g" + Math.random().toString(36).slice(2, 9)));
     var defs = svgEl("defs", null, [
       svgEl("linearGradient", { id: gid, x1: "0", y1: "0", x2: "0", y2: "1" }, [
-        svgEl("stop", { offset: "0", "stop-color": "var(--traktor)" }),            // very top (≥95%) → orange/traktor
+        svgEl("stop", { offset: "0", "stop-color": "var(--brand)" }),            // very top (≥95%) → orange/brand
         svgEl("stop", { offset: String(1 - BANNER_AT), "stop-color": "var(--chart-warn)" }), // 95% line → warn
         svgEl("stop", { offset: String(1 - BATON_AT), "stop-color": "var(--chart-warn)" }),  // 75% line → warn
         svgEl("stop", { offset: "1", "stop-color": "var(--chart-ok)" }),           // bottom (low) → green
@@ -2760,12 +2760,12 @@
       "@keyframes run-expand{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}" +
       // banner inside the card ----------------------------------------------------------------------
       ".dash .banner-attention{margin:14px 18px 2px}" +
-      ".dash .banner-icon{flex:0 0 auto;color:var(--traktor);font-size:13px;line-height:1;text-shadow:0 0 10px rgba(244,162,89,.6)}" +
+      ".dash .banner-icon{flex:0 0 auto;color:var(--brand);font-size:13px;line-height:1;text-shadow:0 0 10px rgba(244,162,89,.6)}" +
       ".dash .banner-body{display:flex;flex-direction:column;gap:7px;min-width:0}" +
       ".dash .banner-lead{line-height:1.5}" +
       ".dash .banner-fill{font-weight:600;color:var(--warn)}" +
-      ".dash .banner-cmd{align-self:flex-start;font-size:12.5px;font-weight:600;color:var(--traktor);" +
-        "background:rgba(0,0,0,.4);border-color:var(--traktor)}" +
+      ".dash .banner-cmd{align-self:flex-start;font-size:12.5px;font-weight:600;color:var(--brand);" +
+        "background:rgba(0,0,0,.4);border-color:var(--brand)}" +
       // the agent grid ------------------------------------------------------------------------------
       ".dash .run-table-wrap{overflow-x:auto}" +
       ".dash .run-table{font-size:12.5px}" +
@@ -2825,16 +2825,16 @@
       // hover hit-targets: invisible but capture the pointer so the per-point <title> tooltip shows.
       ".dash .ctx-spark .spark-hit{fill:transparent;stroke:none;cursor:crosshair}" +
       ".dash .ctx-spark .spark-hit:hover{fill:rgba(255,255,255,.10)}" +
-      // latest-point dot glows by the curve's current severity (warn→traktor as it climbs).
+      // latest-point dot glows by the curve's current severity (warn→brand as it climbs).
       ".dash .ctx-spark[data-sev='warn'] .spark-dot{fill:var(--warn);filter:drop-shadow(0 0 5px var(--glow-warn))}" +
-      ".dash .ctx-spark[data-sev='crit'] .spark-dot{fill:var(--traktor);filter:drop-shadow(0 0 6px var(--glow-traktor))}" +
+      ".dash .ctx-spark[data-sev='crit'] .spark-dot{fill:var(--brand);filter:drop-shadow(0 0 6px var(--glow-brand))}" +
       ".dash .ctx-meter{position:relative;height:18px;border-radius:999px;background:rgba(0,0,0,.5);" +
         "border:1px solid var(--glass-edge);overflow:hidden;box-shadow:inset 0 1px 3px rgba(0,0,0,.5);min-width:130px}" +
       ".dash .ctx-fill{position:absolute;inset:1px auto 1px 1px;height:auto;width:0;border-radius:999px;" +
         "transition:width .5s var(--ease),background .4s var(--ease);" +
         "background:linear-gradient(90deg,var(--chart-ok),#7fe0b4);box-shadow:0 0 12px var(--glow-ok)}" +
       ".dash .ctx-meter[data-sev='warn'] .ctx-fill{background:linear-gradient(90deg,var(--chart-warn),#ffd86b);box-shadow:0 0 12px var(--glow-warn)}" +
-      ".dash .ctx-meter[data-sev='crit'] .ctx-fill{background:linear-gradient(90deg,var(--chart-warn),var(--traktor));box-shadow:0 0 16px var(--glow-traktor)}" +
+      ".dash .ctx-meter[data-sev='crit'] .ctx-fill{background:linear-gradient(90deg,var(--chart-warn),var(--brand));box-shadow:0 0 16px var(--glow-brand)}" +
       ".dash .ctx-sheen{position:absolute;inset:0;border-radius:999px;" +
         "background:linear-gradient(180deg,rgba(255,255,255,.35),rgba(255,255,255,0) 55%)}" +
       ".dash .ctx-pct{position:absolute;right:9px;top:50%;transform:translateY(-50%);font-size:10px;font-weight:600;" +
@@ -2886,8 +2886,8 @@
       ".dash .arch-del{font-size:10.5px;padding:4px 9px;animation:none!important;" +
         "background:var(--glass-2);border-color:var(--glass-edge);color:var(--dim)}" +
       ".dash .arch-del:hover{color:var(--ink);border-color:rgba(244,162,89,.4)}" +
-      ".dash .sec-clear.armed,.dash .arch-del.armed{color:var(--traktor);border-color:var(--traktor);" +
-        "background:rgba(244,162,89,.12);box-shadow:0 0 12px -2px var(--glow-traktor)}" +
+      ".dash .sec-clear.armed,.dash .arch-del.armed{color:var(--brand);border-color:var(--brand);" +
+        "background:rgba(244,162,89,.12);box-shadow:0 0 12px -2px var(--glow-brand)}" +
       ".dash .sec-clear.sent,.dash .arch-del.sent{animation:none!important;filter:none;cursor:default;opacity:.9;" +
         "background:rgba(90,209,154,.16);border-color:rgba(90,209,154,.5);color:var(--ok)}" +
       // m-ui-2 · dead-section select-clear: quick-select chips + the disabled-when-empty clear button.
@@ -2924,7 +2924,7 @@
         "user-select:all;cursor:text}" +
       // the per-run selection checkbox (sits in run-instruments, left of 🗑).
       ".dash .dead-cb{display:inline-flex;align-items:center;cursor:pointer}" +
-      ".dash .dead-cb-input{width:15px;height:15px;cursor:pointer;accent-color:var(--traktor);margin:0}" +
+      ".dash .dead-cb-input{width:15px;height:15px;cursor:pointer;accent-color:var(--brand);margin:0}" +
       // m-v5-2 · per-run header COUNTER (N RUNS · ● A · ✓ C · ✕ D) -----------------------------------
       ".dash .header-counter{display:inline-flex;align-items:center;gap:11px;align-self:flex-start;padding:6px 13px;" +
         "border-radius:var(--r-pill);background:var(--glass-3);border:1px solid var(--glass-edge);box-shadow:var(--inner-hi)}" +
@@ -3042,7 +3042,7 @@
       ".dash .dash-empty{text-align:center;padding:46px 24px;display:flex;flex-direction:column;align-items:center;gap:10px}" +
       ".dash .empty-orb{width:64px;height:64px;border-radius:50%;margin-bottom:6px;" +
         "background:radial-gradient(circle at 50% 42%,rgba(244,162,89,.5),rgba(244,162,89,.06) 62%,transparent 72%);" +
-        "box-shadow:0 0 50px -6px var(--glow-traktor);animation:breathe 3.4s ease-in-out infinite}" +
+        "box-shadow:0 0 50px -6px var(--glow-brand);animation:breathe 3.4s ease-in-out infinite}" +
       ".dash .dash-empty .ph-title{font-weight:600;color:var(--ink);font-size:17px;margin:0}" +
       ".dash .empty-lead{max-width:440px;margin:0;line-height:1.55}" +
       ".dash .run-empty{margin:0;padding:14px 20px}" +

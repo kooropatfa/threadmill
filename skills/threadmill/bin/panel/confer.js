@@ -1,5 +1,5 @@
 // =================================================================================================
-// confer.js — the Traktor Control Panel CONFER / REVIEW tab (milestone m7).
+// confer.js — the Threadmill Control Panel CONFER / REVIEW tab (milestone m7).
 //
 // The live confer view — the second "wow": watching Claude (the main model) discuss a design with
 // invited review models (Codex, Gemini, …) and seeing a model JOIN the discussion live. I render
@@ -78,7 +78,7 @@
 
   // ---------------------------------------------------------------------------------------------
   // Scoped "Command Center" stylesheet. Injected ONCE, scoped under `.confer`, inheriting every
-  // palette + glow + glass var from styles.css (--traktor / --ok / --warn / --glass-* / --glow-* /
+  // palette + glow + glass var from styles.css (--brand / --ok / --warn / --glass-* / --glow-* /
   // --ease-out …). I add nothing to styles.css; this lives entirely in my one owned file. Motion is
   // gated behind prefers-reduced-motion to honour the shared contract.
   // ---------------------------------------------------------------------------------------------
@@ -129,7 +129,7 @@
         "text-shadow:0 0 12px var(--cc-glow,rgba(95,176,230,.4))}",
       ".confer .cc-lbl .cc-role{color:var(--faint);text-transform:uppercase;letter-spacing:.6px;font-size:9px;" +
         "border:1px solid var(--glass-edge);border-radius:999px;padding:1px 7px}",
-      ".confer .cc-lbl.cc-role-main .cc-role{color:var(--traktor);border-color:rgba(244,162,89,.4)}",
+      ".confer .cc-lbl.cc-role-main .cc-role{color:var(--brand);border-color:rgba(244,162,89,.4)}",
       ".confer .cc-lbl .cc-turnno{color:var(--faint);margin-left:auto;font-size:9.5px}",
 
       ".confer .cc-meta{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 7px}",
@@ -230,7 +230,7 @@
   // A stable, distinct accent per foreign model so two reviewers don't blur together. Each entry pairs
   // the CSS palette var with its matching glow rgba (both already defined in styles.css) so the bubble
   // border, the label text-shadow, and the chip halo all light up in one coherent hue. We cycle a
-  // small palette; the MAIN model is reserved its own traktor accent (handled in renderTurn).
+  // small palette; the MAIN model is reserved its own brand accent (handled in renderTurn).
   var FOREIGN_ACCENTS = [
     { accent: "var(--peasant)", glow: "var(--glow-peasant)" },
     { accent: "var(--sub)",     glow: "rgba(139,127,214,.32)" },
@@ -238,7 +238,7 @@
     { accent: "var(--human)",   glow: "var(--glow-human)" },
     { accent: "var(--ok)",      glow: "var(--glow-ok)" },
   ];
-  var MAIN_ACCENT = { accent: "var(--traktor)", glow: "var(--glow-traktor)" };
+  var MAIN_ACCENT = { accent: "var(--brand)", glow: "var(--glow-brand)" };
   function accentFor(state, from) {
     if (isMain(from)) return MAIN_ACCENT;
     var key = roleName(from).toLowerCase();
@@ -257,7 +257,7 @@
 
   // ---------------------------------------------------------------------------------------------
   // Convergence chip — converging / stuck / diverging. A glowing pill keyed by an accent pair from
-  // the m2 palette, NEVER alarm-red for a normal "stuck"/"diverging" (those are warn/dim/traktor,
+  // the m2 palette, NEVER alarm-red for a normal "stuck"/"diverging" (those are warn/dim/brand,
   // per the non-red rule).
   // ---------------------------------------------------------------------------------------------
   function convergenceChip(convergence) {
@@ -265,7 +265,7 @@
     var pair = { accent: "var(--dim)", glow: "transparent" }, label = c || "—", cls = "";
     if (c === "converging") { pair = { accent: "var(--ok)", glow: "var(--glow-ok)" }; cls = " cc-converging"; }
     else if (c === "stuck") { pair = { accent: "var(--warn)", glow: "var(--glow-warn)" }; }
-    else if (c === "diverging") { pair = { accent: "var(--traktor)", glow: "var(--glow-traktor)" }; }
+    else if (c === "diverging") { pair = { accent: "var(--brand)", glow: "var(--glow-brand)" }; }
     var chip = el("span", { class: "cc-chip" + cls, title: "convergence: " + label }, [
       el("span", { class: "cc-pulse" }),
       el("span", { text: label }),
@@ -289,13 +289,13 @@
 
   // ---------------------------------------------------------------------------------------------
   // Judge verdict styling. CONSENSUS reads positive (ok-green); LOOPING/ESCALATE/NEED-USER read as
-  // attention (warn/traktor) — NEVER alarm-red (the contract's non-red rule). We reuse .banner-attention.
+  // attention (warn/brand) — NEVER alarm-red (the contract's non-red rule). We reuse .banner-attention.
   // ---------------------------------------------------------------------------------------------
   var VERDICTS = {
     CONSENSUS: { icon: "🤝", accent: "var(--ok)", glow: "var(--glow-ok)", note: "The models agree — consensus reached." },
     LOOPING: { icon: "🔁", accent: "var(--warn)", glow: "var(--glow-warn)", note: "Going in circles — the judge nudged a summarize-and-decide." },
-    ESCALATE: { icon: "🆙", accent: "var(--traktor)", glow: "var(--glow-traktor)", note: "No consensus — escalated for a decision." },
-    "NEED-USER": { icon: "🙋", accent: "var(--traktor)", glow: "var(--glow-traktor)", note: "The discussion needs your input." },
+    ESCALATE: { icon: "🆙", accent: "var(--brand)", glow: "var(--glow-brand)", note: "No consensus — escalated for a decision." },
+    "NEED-USER": { icon: "🙋", accent: "var(--brand)", glow: "var(--glow-brand)", note: "The discussion needs your input." },
   };
 
   // ---------------------------------------------------------------------------------------------
@@ -418,7 +418,7 @@
     // copy-this command) + a dim closing line that promises live streaming once turns start.
     function howToStartNodes(closingNote) {
       return [
-        el("span", { class: "pill", text: "/traktor-confer --subject <plan> --with codex" }),
+        el("span", { class: "pill", text: "/threadmill-confer --subject <plan> --with codex" }),
         el("p", { class: "ph-note", style: "margin-top:10px", text: closingNote }),
       ];
     }
@@ -541,7 +541,7 @@
 
       var main = isMain(turn.from);
       var pair = accentFor(state, turn.from);
-      // Main model → the protagonist bubble (warmer field, traktor accent); review models → their own
+      // Main model → the protagonist bubble (warmer field, brand accent); review models → their own
       // accent, inset to read as the invited voice. The whole skin keys off the bubble's --cc-accent.
       var bub = paintAccent(el("div", { class: "cc-turn " + (main ? "cc-main" : "cc-review") }), pair);
 
@@ -587,8 +587,8 @@
           showStreamMessage(
             "Confer open — but still quiet",
             "This confer is open, but no model has spoken yet — the discussion will appear here live " +
-              "as the models start exchanging turns (run /traktor-confer).",
-            [el("span", { class: "pill", text: "/traktor-confer --subject <plan> --with codex" })]
+              "as the models start exchanging turns (run /threadmill-confer).",
+            [el("span", { class: "pill", text: "/threadmill-confer --subject <plan> --with codex" })]
           );
         }
       }, function () {
@@ -599,8 +599,8 @@
           showStreamMessage(
             "Confer open — but still quiet",
             "This confer is open, but no model has spoken yet — the discussion will appear here live " +
-              "as the models start exchanging turns (run /traktor-confer).",
-            [el("span", { class: "pill", text: "/traktor-confer --subject <plan> --with codex" })]
+              "as the models start exchanging turns (run /threadmill-confer).",
+            [el("span", { class: "pill", text: "/threadmill-confer --subject <plan> --with codex" })]
           );
         }
       });
@@ -673,7 +673,7 @@
             "No confer to watch",
             "This tab shows a cross-model design review — the main model (Claude) discusses a plan " +
               "with invited review models (codex, gemini). No such review is running right now. " +
-              "To start one, run the traktor-confer skill, e.g.:",
+              "To start one, run the threadmill-confer skill, e.g.:",
             howToStartNodes("Once it starts, turns will appear here live — bubbles, model joins, and the judge verdict.")
           );
         }

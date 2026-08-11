@@ -319,7 +319,7 @@ function buildSchema() {
 
     // ── traktor ──
     k("traktor.user_language", "enum", "en",
-      "Language the Traktor converses with you in. Work is always done in English (code, commits, safe, plans) — this only changes the language the Traktor talks to you in.",
+      "Language the Threadmill converses with you in. Work is always done in English (code, commits, safe, plans) — this only changes the language the Threadmill talks to you in.",
       "traktor", "agent",
       { enum: ["en", "pl"] }),
 
@@ -481,7 +481,7 @@ function buildSchema() {
       "Seconds between --wait poll ticks when no file watcher (CONFER_POLL).",
       "confer", "bin"),
     k("multi_agent.confer.review_plans", "boolean", false,
-      "The thin Traktor hook: confer a freshly authored plan before executing it. Default OFF.",
+      "The thin Threadmill hook: confer a freshly authored plan before executing it. Default OFF.",
       "confer", "agent"),
     k("multi_agent.confer.default_cli", "string", "codex",
       "Which foreign CLI the hook uses (codex verified-headless).",

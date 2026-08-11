@@ -1,5 +1,5 @@
 // =================================================================================================
-// app.js — the Traktor Control Panel CLIENT RUNTIME (milestone m2).
+// app.js — the Threadmill Control Panel CLIENT RUNTIME (milestone m2).
 //
 // This is the firm contract the four feature tabs (m4 dashboard, m5 config, m6 comments, m7 confer)
 // attach to. I own:
@@ -29,7 +29,7 @@
 
   // The tabs this shell knows about. `scene` is the mount element id; the data-tab / data-scene
   // attributes in index.html mirror these names. `chat` (m-b1) is the command-center: one place to
-  // talk to every traktor/peasant across all discovered runs.
+  // talk to every Threadmill/peasant across all discovered runs.
   // `backlog` (rg4) is the read-only §8.3 view of the safe's `<SAFE>/backlog/*.md` tickets — its own
   // top-level tab per decision 1403.
   var TAB_NAMES = ["dashboard", "chat", "config", "confer", "comments", "backlog"];

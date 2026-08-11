@@ -1,5 +1,5 @@
 // =================================================================================================
-// config-ui.js — the Traktor Control Panel CONFIG TAB (milestone m5 · v2 "Command Center" reskin).
+// config-ui.js — the Threadmill Control Panel CONFIG TAB (milestone m5 · v2 "Command Center" reskin).
 //
 // A SCHEMA-DRIVEN form over the WHOLE field.yml. Nothing here is hard-coded per-knob: I fetch the
 // config schema from m1's /api/config/schema, fetch the whole config in ONE /api/config/dump, read
@@ -857,20 +857,20 @@
     var css = [
       // ---- loading ----
       "#mount-config .cfg-loading{display:flex;align-items:center;gap:12px}",
-      "#mount-config .cfg-spinner{width:15px;height:15px;border-radius:50%;border:2px solid var(--glass-edge);border-top-color:var(--traktor);animation:cfg-spin .8s linear infinite;flex:0 0 auto}",
+      "#mount-config .cfg-spinner{width:15px;height:15px;border-radius:50%;border:2px solid var(--glass-edge);border-top-color:var(--brand);animation:cfg-spin .8s linear infinite;flex:0 0 auto}",
       "@keyframes cfg-spin{to{transform:rotate(360deg)}}",
 
       // ---- intro ----
       "#mount-config .cfg-intro{display:flex;align-items:center;gap:13px;margin:0 0 18px}",
       "#mount-config .cfg-intro p{margin:0;font-size:13px}",
-      "#mount-config .cfg-intro-mark{font-size:18px;color:var(--traktor);filter:drop-shadow(0 0 8px var(--glow-traktor));flex:0 0 auto;animation:cfg-cog 14s linear infinite}",
+      "#mount-config .cfg-intro-mark{font-size:18px;color:var(--brand);filter:drop-shadow(0 0 8px var(--glow-brand));flex:0 0 auto;animation:cfg-cog 14s linear infinite}",
       "@keyframes cfg-cog{to{transform:rotate(360deg)}}",
 
       // ---- section heads ----
       "#mount-config .cfg-section-head{display:flex;align-items:baseline;gap:12px;margin:24px 0 12px}",
       "#mount-config .cfg-section-head:first-of-type{margin-top:8px}",
-      "#mount-config .cfg-section-title{font-size:12px;font-weight:600;letter-spacing:1.4px;text-transform:uppercase;color:var(--traktor);font-family:var(--font-mono);position:relative;padding-left:14px}",
-      "#mount-config .cfg-section-title::before{content:'';position:absolute;left:0;top:50%;transform:translateY(-50%);width:7px;height:7px;border-radius:2px;background:var(--traktor);box-shadow:0 0 10px var(--glow-traktor)}",
+      "#mount-config .cfg-section-title{font-size:12px;font-weight:600;letter-spacing:1.4px;text-transform:uppercase;color:var(--brand);font-family:var(--font-mono);position:relative;padding-left:14px}",
+      "#mount-config .cfg-section-title::before{content:'';position:absolute;left:0;top:50%;transform:translateY(-50%);width:7px;height:7px;border-radius:2px;background:var(--brand);box-shadow:0 0 10px var(--glow-brand)}",
       "#mount-config .cfg-section-head-adv .cfg-section-title{color:var(--peasant)}",
       "#mount-config .cfg-section-head-adv .cfg-section-title::before{background:var(--peasant);box-shadow:0 0 10px var(--glow-peasant)}",
       "#mount-config .cfg-section-note{font-size:12px}",
@@ -886,7 +886,7 @@
       "#mount-config details[open] .group-summary::after{transform:rotate(90deg)}",
       "#mount-config .group-adv:not([open]) .group-header,#mount-config .group-adv:not([open]) .group-summary{border-bottom:0}",
       "#mount-config .group-icon{font-size:13px;color:var(--faint);width:18px;text-align:center;flex:0 0 auto}",
-      "#mount-config .group-basic .group-icon{color:var(--traktor);filter:drop-shadow(0 0 5px var(--glow-traktor))}",
+      "#mount-config .group-basic .group-icon{color:var(--brand);filter:drop-shadow(0 0 5px var(--glow-brand))}",
       "#mount-config .group-title{font-weight:600;font-size:14px;color:var(--ink)}",
       "#mount-config .group-count{font-size:11px;color:var(--faint);font-family:var(--font-mono);margin-left:6px}",
       "#mount-config .group-summary .group-count{margin-left:0}",
@@ -920,7 +920,7 @@
       "#mount-config .seg{appearance:none;border:1px solid transparent;background:transparent;color:var(--dim);cursor:pointer;font-family:var(--font-ui);font-size:12.5px;font-weight:500;letter-spacing:-.1px;padding:6px 13px;border-radius:7px;text-transform:capitalize;white-space:nowrap;transition:color .18s var(--ease),background .18s var(--ease),border-color .18s var(--ease),box-shadow .18s var(--ease)}",
       "#mount-config .seg:hover{color:var(--ink);background:rgba(255,255,255,.05)}",
       "#mount-config .seg:focus-visible{outline:2px solid var(--peasant);outline-offset:2px}",
-      "#mount-config .seg[aria-checked='true']{color:#1a1205;font-weight:600;background:linear-gradient(180deg,#f7b574,var(--traktor));border-color:rgba(244,162,89,.7);box-shadow:0 5px 14px -6px rgba(244,162,89,.6),0 0 0 1px rgba(244,162,89,.22),inset 0 1px 0 rgba(255,255,255,.35)}",
+      "#mount-config .seg[aria-checked='true']{color:#1a1205;font-weight:600;background:linear-gradient(180deg,#f7b574,var(--brand));border-color:rgba(244,162,89,.7);box-shadow:0 5px 14px -6px rgba(244,162,89,.6),0 0 0 1px rgba(244,162,89,.22),inset 0 1px 0 rgba(255,255,255,.35)}",
 
       // ---- custom select (large enums) ----
       "#mount-config .select-wrap{display:block;max-width:340px}",
@@ -929,7 +929,7 @@
       "#mount-config .dial-row{display:flex;align-items:center;gap:16px}",
       "#mount-config .dial{flex:0 0 auto;line-height:0}",
       "#mount-config .dial-svg{cursor:ns-resize;touch-action:none;outline:none;display:block}",
-      "#mount-config .dial-svg:focus-visible{filter:drop-shadow(0 0 4px var(--glow-traktor))}",
+      "#mount-config .dial-svg:focus-visible{filter:drop-shadow(0 0 4px var(--glow-brand))}",
       "#mount-config .dial-svg.dragging{cursor:grabbing}",
       "#mount-config .dial-thumb{fill:#ffd9ad;stroke:#1a1205;stroke-width:1.5;filter:drop-shadow(0 0 6px rgba(244,162,89,.7))}",
       "#mount-config .dial-svg:hover .dial-thumb,#mount-config .dial-svg.dragging .dial-thumb{fill:#fff}",
