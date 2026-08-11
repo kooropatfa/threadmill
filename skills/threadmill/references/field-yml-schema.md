@@ -76,7 +76,7 @@ multi_agent:
   lock_takeover_grace: 5m                # reclaim gate: state == suspect AND now − suspect_since ≥ this
   local_beats_dir: /tmp/claude/safe/<repo-slug>/
                                          # beat tier (local, off-git, ephemeral): <id>.jsonl beats,
-                                         #   traktor.jsonl, inbox-<id>.md — never committed
+                                         #   threadmill.jsonl, inbox-<id>.md — never committed
   status_cadence: 60s                    # BEAT cadence — local beat lines at step boundaries, ≤60s
                                          #   target. Git folds are NOT on this clock: material
                                          #   transitions only, plus the safety fold below
@@ -84,7 +84,7 @@ multi_agent:
                                          #   cross-machine staleness of agents/<id>.json + run.json
                                          #   (cross-machine only when the safe.push mirror is ON —
                                          #   see the safe: block below)
-  confer:                                # cross-model design discussion (traktor-confer skill; confer-protocol.md)
+  confer:                                # cross-model design discussion (threadmill-confer skill; confer-protocol.md)
     # ── read by bin/confer.mjs directly (env CONFER_* overrides field.yml overrides the default) ──
     loop_window: 6                       # participant turns the unresolved set must stay flat to suspect looping (CONFER_LOOP_WINDOW)
     loop_similarity: 0.8                 # mean pairwise Jaccard over turn bodies → repeating arguments (CONFER_LOOP_SIMILARITY)
@@ -97,7 +97,7 @@ multi_agent:
                                          #   executing it (Phase 4). Default OFF — purely opt-in
     default_cli: codex                   # which foreign CLI the hook uses (codex | agy; both verified-headless)
     default_participants: []             # extra foreign models invited by default (e.g. [codex, agy]);
-                                         #   [] → just the 2-party default_cli. A "/traktor discuss X with
+                                         #   [] → just the 2-party default_cli. A "/threadmill discuss X with
                                          #   codex and gemini" invocation overrides it (gemini → agy adapter)
     default_model: ""                    # pin a model slug (e.g. gpt-5.5) to SKIP the "which model?" prompt;
                                          #   blank → the agent asks the user (confer.mjs --list-models)
@@ -131,7 +131,7 @@ multi_agent:
     T_liveness: 10m                      # no heartbeat this long (beats are ~1 min) → presumed not-alive
     T_block_window: 10m                  # a legitimate block older than this → escalate the thread/lock (not the peasant)
     T_nudge_grace: 5m                    # after a nudge, wait this long for movement before escalating
-    T_traktor_dead: 15m                  # traktor.jsonl tail (same-machine) / run.json last_monitor_pass
+    T_traktor_dead: 15m                  # threadmill.jsonl tail (same-machine) / run.json last_monitor_pass
                                          #   (cross-machine) older than this → Threadmill presumed dead
   beacon_cmd_timeout: 900s               # default wall-clock cap on one foreground command (bin/safe-run.mjs)
 
@@ -144,7 +144,7 @@ multi_agent:
 #    stages; plain push to <remote>/<base_branch>, never --force. Network failures are SOFT (warn +
 #    retry on the next write; grep-able MIRROR-* markers); local commit/lock failures stay hard.
 #    MULTI-MACHINE RUNS REQUIRE push: true — with it off, cross-machine liveness clocks
-#    (run.json.traktor.last_monitor_pass observation, last_heartbeat folds) DO NOT EXIST.
+#    (run.json.threadmill.last_monitor_pass observation, last_heartbeat folds) DO NOT EXIST.
 #    The dashboard toggle sets a machine-local RUNTIME override (beat-tier file
 #    safe-push.override.json) — it never edits this block; persist explicitly with
 #    `field-config.mjs --set safe.push true`. Effective-value precedence per write:
@@ -351,8 +351,8 @@ One safe = one run. Protocol rules — lifecycle, `--run` mode, CAS takeover, re
     "members": { "1": ["m1"], "2": ["m2", "m3", "m4"] },
     "launched": { "m1": "2026-06-12T09:05:00Z", "m2": "2026-06-12T11:02:00Z" }
   },
-  "traktor": {
-    "session_label": "traktor-2026-06-12-a",
+  "threadmill": {
+    "session_label": "threadmill-2026-06-12-a",
     "last_monitor_pass": "2026-06-12T14:32:00Z",
     "takeover_at": null,
     "predecessor": null
@@ -368,16 +368,16 @@ One safe = one run. Protocol rules — lifecycle, `--run` mode, CAS takeover, re
 - **`waves.members` is a CACHE** — the agents' `depends_on` DAG is the truth. On mismatch,
   recompute from the DAG; never trust `members` over it. `waves.launched` stamps the dispatch UTC
   per agent.
-- **`traktor.session_label`** — the current Threadmill incarnation; `--run` refuses to fold when the
+- **`threadmill.session_label`** — the current Threadmill incarnation; `--run` refuses to fold when the
   committed label isn't yours (unless the CAS takeover).
-- **`traktor.last_monitor_pass`** — folded on material transitions + the `safety_fold` cadence
-  (the minute-grade Threadmill clock is `traktor.jsonl`, Beat tier below). This (with `takeover_at`)
+- **`threadmill.last_monitor_pass`** — folded on material transitions + the `safety_fold` cadence
+  (the minute-grade Threadmill clock is `threadmill.jsonl`, Beat tier below). This (with `takeover_at`)
   older than `timeouts.T_traktor_dead` → Threadmill presumed dead; cross-machine observers judge by
-  this file, same-machine by `traktor.jsonl`.
-- **`traktor.takeover_at` / `traktor.predecessor`** — audit of the last CAS takeover.
+  this file, same-machine by `threadmill.jsonl`.
+- **`threadmill.takeover_at` / `threadmill.predecessor`** — audit of the last CAS takeover.
 
-Written only via `safe-write.mjs --run` (folds the local mirror `.traktor-run.local.json`, env
-`RUN_FILE`; requires `AGENT_ID=traktor`). Created at wave 0 in the same ritual step as the handoff;
+Written only via `safe-write.mjs --run` (folds the local mirror `.threadmill-run.local.json`, env
+`RUN_FILE`; requires `AGENT_ID=threadmill`). Created at wave 0 in the same ritual step as the handoff;
 deleted by the end-of-run ritual.
 
 ---
@@ -460,12 +460,12 @@ design — never committed, dies with the machine; durability lives in the git t
   Enums/ranges as in `beacon` above. `attention` is `null` or a short reason —
   `"THREADMILL-STALE"` (legacy `"TRAKTOR-STALE"` still detected), `"blocked: <why>"`, `"ack:<line-hash>"`, `"done"` — the Threadmill's watcher
   greps it and wakes immediately.
-- **`traktor.jsonl`** — the Threadmill's own beats, appended on every wakeup/pass; its tail age is the
+- **`threadmill.jsonl`** — the Threadmill's own beats, appended on every wakeup/pass; its tail age is the
   same-machine Threadmill-liveness clock (`timeouts.T_traktor_dead`).
 - **`inbox-<id>.md`** — the Threadmill→Peasant fast lane; polled by the Peasant at every beat, each
   consumed line acked with `ack: <line-hash>` in its `<id>.jsonl`.
 - **`confer/<confer-id>.{md,jsonl,lock}`** — a cross-model discussion's off-git transcript, signal
-  lane, and turn-token guard (the `traktor-confer` skill; `confer-protocol.md`). Like the rest of
+  lane, and turn-token guard (the `threadmill-confer` skill; `confer-protocol.md`). Like the rest of
   the tier, ephemeral — only the discussion's distilled outcome is folded to git, once.
 
 The old `.agent-heartbeat` file is **superseded by the beat file's mtime** — one artifact fewer.
@@ -514,7 +514,7 @@ corruption-safe takeover (`safe-protocol.md` → Lock recovery):
   multi_agent.lock_takeover_grace`.
 - **`expires`** — **REQUIRED, never null**: `acquired + multi_agent.lock_ttl` (30m default;
   `--ttl` / `SAFE_LOCK_TTL_MIN` to tune). The backstop only — liveness does the real detection.
-  TTL expired AND no live Threadmill → run `/traktor-resume`; a claimant never seizes the lock itself.
+  TTL expired AND no live Threadmill → run `/threadmill-resume`; a claimant never seizes the lock itself.
 - **`holder_branch` / `holder_last_commit`** — let an observer cross-check liveness via `git log -1 holder_branch` (the most-trusted liveness signal).
 - **`holder_last_heartbeat`** — copy of the holder's liveness clock, refreshed on every git fold while held (`--beacon` updates held locks in the same commit), so a claimant doesn't have to open the holder's whole agent file.
 - **`holder_beacon`** — snapshot of the holder's beacon (`phase`/`step`/`expected_done_by`); what distinguishes "a migration legitimately taking a while" from "hung."

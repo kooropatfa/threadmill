@@ -73,10 +73,10 @@ Read it before writing your own.
   in the chat. Threadmill deliberately keeps **no local state outside the repo**: the profile is
   `field.yml` (repo root), coordination is `.safe/` (default branch), worktrees are siblings
   (`../<project>-worktrees/`), and the handoff is `docs/handoffs/` — all of it in or beside the repo,
-  nothing in `~`. (When the traktor skill repo is itself the project being worked on, the same rule
+  nothing in `~`. (When the threadmill skill repo is itself the project being worked on, the same rule
   puts its handoffs in its own `docs/handoffs/` — that is the rule applying, not an exception.)
 - **Multi-agent run:** the handoff lives **on the default branch**, written via `bin/safe-write.mjs`
-  (`--stage docs/handoffs/<file> --edit-cmd … --message "safe(traktor): handoff — <what changed>"`),
+  (`--stage docs/handoffs/<file> --edit-cmd … --message "safe(threadmill): handoff — <what changed>"`),
   same as every safe write — so a successor sees it regardless of any feature branch's state.
 - **Single-agent run (single-member safe, no multi-agent protocol):** the handoff lives in the
   agent's worktree on the feature branch, committed with normal atomic commits (the agent created it,
@@ -132,7 +132,7 @@ get the picture from the first screen:
 > session-independent mapping is **worktree abs-path → branch → PR** — fill those columns for every agent.
 
 ## Ephemeral state folded in
-- Scratchpad abs path: <!-- e.g. $TMPDIR/traktor-m1-abc123 -->
+- Scratchpad abs path: <!-- e.g. $TMPDIR/threadmill-m1-abc123 -->
 - What it contained: <!-- bullet list of artifacts that lived only here -->
 - Recoverable elsewhere: <!-- "yes — PR bodies on GitHub" / "no — reproduced below" -->
 

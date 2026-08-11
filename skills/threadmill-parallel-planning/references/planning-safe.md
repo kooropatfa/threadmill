@@ -1,8 +1,8 @@
 # The planning tier — `<SAFE>/planning/`
 
-This is the one new mechanic `/traktor-parallel-planning` owns. Everything else (the `--stage`
+This is the one new mechanic `/threadmill-parallel-planning` owns. Everything else (the `--stage`
 write path, git threads, the boot ritual, the milestone contract, the sanity gate, end-of-run
-cleanup) is cited from the `traktor` skill's `references/` and `SKILL.md`. The planning tier is
+cleanup) is cited from the `threadmill` skill's `references/` and `SKILL.md`. The planning tier is
 durable git-tier state: it lives on the default branch, is committed from the first moment via
 `bin/safe-write.mjs --stage`, and survives restart/sleep/crash/branch-switch. It is **not** the
 beat tier — nothing about planning lives in `/tmp` or in a session's memory.
@@ -114,7 +114,7 @@ Field notes:
 
 ```sh
 SAFE=$(test -d .safe && echo .safe || (test -d .ledger && echo .ledger || echo .safe))
-AGENT_ID=planner node ~/.claude/skills/traktor/bin/safe-write.mjs \
+AGENT_ID=planner node ~/.claude/skills/threadmill/bin/safe-write.mjs \
   --stage "$SAFE/planning/decisions/0007-auth-session-store.md" \
   --edit-cmd "sed -i '' -e 's/^status: to-confirm/status: confirmed/' -e 's/^chosen: null/chosen: redis/' $SAFE/planning/decisions/0007-auth-session-store.md" \
   --message "planning(planner): decision 0007 confirmed by user — Redis"
@@ -348,12 +348,12 @@ re-discovery questions:
 
 Because every artifact is a committed git blob on the default branch, the boot ritual's
 `git fetch <remote> <base>` first guarantees the latest state, and branch-switch/sleep/crash lose
-nothing. This is the *planning* resume; `/traktor-resume` is the *execution* resume — they key off
+nothing. This is the *planning* resume; `/threadmill-resume` is the *execution* resume — they key off
 different files (`index.md` vs `agents/*.json` + `run.json`) and never collide.
 
 ## Lifecycle
 
-`<SAFE>/planning/` survives on its own: the `traktor` end-of-run ritual
+`<SAFE>/planning/` survives on its own: the `threadmill` end-of-run ritual
 (`references/safe-protocol.md`) deletes `agents/*`, `threads/*`, `checklist.md`, `run.json`, and
 resolved escalations — but NOT `backlog/` and NOT `planning/`. The planning tier is the audit
 trail of *why* the plan looks the way it does (decisions, rejected options, sketches), so it
