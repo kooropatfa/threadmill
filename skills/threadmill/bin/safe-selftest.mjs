@@ -2888,17 +2888,18 @@ await check("S58 field-config --schema (well-formed; covers all sections)", () =
 // rename that reformatted the user's file while "helpfully" migrating it would be worse than not
 // migrating at all.
 //
-// What is new is the shape of a MISS. Both spellings are now just dotted paths, and a path the file
-// does not carry is a plain exit 3 — the same answer for `T_traktor_dead` as for `nope.nope`.
-// That is deliberate, and it is the one place rr5 does NOT use a hard error: field-config answers
-// per-knob for a UI that renders defaults for absent knobs, so a legacy line means "this knob is
-// unset", not "this record is unreadable" (contrast run.json, where the orchestrator block IS the
-// record's identity and being wrong about it splits a run — see S81).
+// What is new is that a dotted path is now nothing but a dotted path: it names the line it spells,
+// in either spelling, and maps to nothing else. So a pre-rename file answers exit 3 on the canonical
+// knob (that knob is UNSET there) while still answering literally on its own legacy line. That is
+// the one place rr5 does NOT use a hard error, deliberately: field-config answers per-knob for a UI
+// that renders defaults for absent knobs, so a legacy line means "this knob is unset", not "this
+// record is unreadable" (contrast run.json, where the orchestrator block IS the record's identity
+// and being wrong about it splits a run — see S81).
 //
 // The file carrying BOTH spellings is still the sharp edge, for the opposite reason: with no alias
 // there is no "canonical wins" rule to lean on, so what must be proven is that the two lines are
-// simply two different paths — reads and writes land on the one they name, and neither drifts into
-// the other.
+// simply two different paths — each read and each write lands on the one it names, and neither
+// drifts into the other.
 await check("S91 field-config: one key spelling — a legacy line is an absent knob, and --set stays surgical", () => {
   const fy = path.join(m1, "field.yml");
   const schema = JSON.parse(fc(["--schema", "--json"]).out);
@@ -2919,8 +2920,9 @@ await check("S91 field-config: one key spelling — a legacy line is an absent k
   eq(fc(["--get", "multi_agent.timeouts.T_threadmill_dead"]).code, 3,
     "rr5: a legacy line does not answer to the canonical path — it reads as an absent knob");
   eq(fc(["--get", "threadmill.user_language"]).code, 3, "…same for the legacy top-level block");
-  eq(fc(["--get", "multi_agent.timeouts.T_traktor_dead"]).code, 3,
-    "…and the legacy spelling is not a path this tool knows either — the alias is gone in BOTH directions");
+  eq(fc(["--get", "multi_agent.timeouts.T_traktor_dead"]).out, "15m",
+    "…while the legacy path reads that line LITERALLY — a dotted path names a line, and nothing maps " +
+    "it to the canonical knob any more (before rr5 this same read answered for T_threadmill_dead)");
   eq(fc(["--set", "multi_agent.timeouts.T_threadmill_dead", "20m"]).code, 3,
     "--set does not silently migrate the file by inventing the canonical key beside the legacy one");
   eq(fs.readFileSync(fy, "utf8").match(/T_traktor_dead: 15m/) ? "untouched" : "changed", "untouched",
@@ -2946,8 +2948,9 @@ await check("S91 field-config: one key spelling — a legacy line is an absent k
   // ---- both lines present: two paths, no aliasing, no drift in either direction ----
   fs.writeFileSync(fy, "multi_agent:\n  timeouts:\n    T_threadmill_dead: 11m\n    T_traktor_dead: 99m\n");
   eq(fc(["--get", "multi_agent.timeouts.T_threadmill_dead"]).out, "11m", "the canonical path reads the canonical line");
-  eq(fc(["--get", "multi_agent.timeouts.T_traktor_dead"]).code, 3,
-    "the leftover legacy line is not reachable — it is inert text, not a second name for the knob");
+  eq(fc(["--get", "multi_agent.timeouts.T_traktor_dead"]).out, "99m",
+    "the leftover line reads as ITSELF, not as the canonical value — the alias that used to make " +
+    "these two paths one knob (canonical-wins, 11m) is gone");
   fc(["--set", "multi_agent.timeouts.T_threadmill_dead", "12m"]);
   const both = fs.readFileSync(fy, "utf8");
   ok(/T_threadmill_dead: 12m/.test(both), "a canonical write landed on the canonical line");
