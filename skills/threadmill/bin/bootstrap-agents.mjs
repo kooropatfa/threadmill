@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // bootstrap-agents.mjs — prefill .safe/agents/*.json from safe-ready milestone documents, so a
 // peasant started against the roadmap has its scope/owns/depends_on/done_when from the moment it loads.
-// Portable: macOS + Linux + Windows (pure Node). Optional convenience; the Traktor can also write the
+// Portable: macOS + Linux + Windows (pure Node). Optional convenience; the Threadmill can also write the
 // agent files directly via safe-write.mjs.
 //
 //   Usage:  node bootstrap-agents.mjs <milestones-dir> [--ready-gate <tier[,tier]>]

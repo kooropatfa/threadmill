@@ -16,7 +16,7 @@
 //     For a legitimate long op, raise BEACON_CMD_TIMEOUT and set beacon.quiet_until + expected_done_by first.
 //   - the BEAT TIER (two-tier safe): one JSON line appended to <local_beats_dir>/<AGENT_ID>.jsonl
 //     at command start (exit null) and at close (real exit) — local, off-git, minute-grade liveness.
-//     The Traktor's watcher reads beats; nothing here touches the default branch.
+//     The Threadmill's watcher reads beats; nothing here touches the default branch.
 //
 // Env:
 //   BEACON_FILE        local beacon mirror   (default .agent-beacon.local.json)

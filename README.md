@@ -158,10 +158,15 @@ circle to power a mill has a name: a **treadmill** (a horse-mill, *kierat*).
 
 That's the machine. That's the name. **Threadmill.**
 
-**One deliberate fossil.** The orchestrator's own heartbeat file on disk is `traktor.jsonl` — kept
-on purpose, not missed in the rename. It's the file through which the orchestrator **tracks** every
-Peasant — *track → trak → traktor*. The Threadmill watches its team through the *traktor*; the name
-is the job.
+**What happened to the old name.** This thing was called *Traktor* — from *track*, because the
+orchestrator's job is to **track** every Peasant. Everything it writes now says Threadmill: the
+orchestrator's heartbeat file is `threadmill.jsonl`, its identity is `AGENT_ID=threadmill`, its
+commits read `safe(<id>):`.
+
+Nothing you typed before stopped working, though. The `/traktor-*` slash commands still reach their
+skills, "be the traktor" still starts a run, and a run already beating into `traktor.jsonl` when the
+rename landed keeps being read there instead of being orphaned. Those are recognized, not
+advertised — you will not see the old name anywhere in the docs, and you never have to learn it.
 
 ## Where it sits
 
