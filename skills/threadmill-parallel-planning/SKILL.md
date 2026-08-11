@@ -1,6 +1,6 @@
 ---
 name: threadmill-parallel-planning
-description: Use to turn a large, unstructured goal into a safe-ready plan (the milestone documents the traktor skill's bootstrap consumes) when the PLANNING ITSELF should run as parallel cooperating agents — one Plan/Explore planner per research AREA (auth, payments, data, UI…), each drafting its milestones inside its own slice of the repo. This is the traktor skill's "Regime 2 → Regime 3" path made parallel. Product decisions are recorded async to a durable queue (a recommended option + "to confirm") and never block a planner; the user reviews them in BATCH. Every decision, sketch and milestone is a committed file under <SAFE>/planning/ from the first moment — survives restart/sleep/crash/branch-switch. Triggers on "/threadmill-parallel-planning", "/traktor-parallel-planning", "/threadmill-pp", "/traktor-pp", "/t-pp", "parallel planning", "plan this in parallel", "zaplanuj równolegle", "rozpisz plan", "rozpisz to na milestone'y", "przygotuj plan dla threadmilla", "przygotuj plan dla traktora", "plan the milestones", "decompose this goal", "make this Seif-ready", "make this Ledger-ready", or a large goal handed to the threadmill/traktor skill that classifies as Regime 2 (large + unstructured). Hands off to the traktor skill for execution.
+description: Use to turn a large, unstructured goal into a safe-ready plan (the milestone documents the threadmill skill's bootstrap consumes) when the PLANNING ITSELF should run as parallel cooperating agents — one Plan/Explore planner per research AREA (auth, payments, data, UI…), each drafting its milestones inside its own slice of the repo. This is the threadmill skill's "Regime 2 → Regime 3" path made parallel. Product decisions are recorded async to a durable queue (a recommended option + "to confirm") and never block a planner; the user reviews them in BATCH. Every decision, sketch and milestone is a committed file under <SAFE>/planning/ from the first moment — survives restart/sleep/crash/branch-switch. Triggers on "/threadmill-parallel-planning", "/traktor-parallel-planning", "/threadmill-pp", "/traktor-pp", "/t-pp", "parallel planning", "plan this in parallel", "zaplanuj równolegle", "rozpisz plan", "rozpisz to na milestone'y", "przygotuj plan dla threadmilla", "przygotuj plan dla traktora", "plan the milestones", "decompose this goal", "make this Seif-ready", "make this Ledger-ready", or a large goal handed to the threadmill skill that classifies as Regime 2 (large + unstructured). Hands off to the threadmill skill for execution.
 ---
 
 # Threadmill parallel planning
@@ -10,21 +10,21 @@ description: Use to turn a large, unstructured goal into a safe-ready plan (the 
 before P0. Parallel planning may degrade to sequential isolated planners when no agent API exists.
 
 Turns a big, unstructured goal into a safe-ready roadmap — where the **planning** runs as
-parallel cooperating agents, not just the build. This is the `traktor` skill's **Regime 2 → Regime
-3** bridge (`traktor` skill, "Classifying the request"): it produces exactly the milestone
-documents `bin/bootstrap-agents.mjs` consumes, then hands off to `traktor` for execution. **This
+parallel cooperating agents, not just the build. This is the `threadmill` skill's **Regime 2 → Regime
+3** bridge (`threadmill` skill, "Classifying the request"): it produces exactly the milestone
+documents `bin/bootstrap-agents.mjs` consumes, then hands off to `threadmill` for execution. **This
 file is the runbook only;** every mechanic — `.safe/` writes, git threads, escalations, the
-Phase 0 boot ritual, the milestone contract + sanity gate — lives in the `traktor` skill's
+Phase 0 boot ritual, the milestone contract + sanity gate — lives in the `threadmill` skill's
 `references/`. The one thing this skill owns and defines is the `<SAFE>/planning/` subtree →
 `references/planning-safe.md`. Tools are invoked from the detected Threadmill skill root, never
 assumed to exist in the project repo.
 
-**Two roles in a planning run** (mirrors Traktor/Peasant, but for planning, and nobody is a safe
+**Two roles in a planning run** (mirrors Threadmill/Peasant, but for planning, and nobody is a safe
 member):
 - **Planning orchestrator** (`AGENT_ID=planner`) — the session the user chats with. Runs the
   intake, decomposes the goal into research AREAS, dispatches the parallel planners, relays
   cross-area threads, runs the batch review, synthesizes the final milestone set, and hands off to
-  `traktor`. Sole writer of `index.md` and the final `milestones/`.
+  `threadmill`. Sole writer of `index.md` and the final `milestones/`.
 - **Area planner** (`AGENT_ID=plan-<area>`) — an in-session agent (like a sub-peasant), one per
   area, that explores its slice of the repo and drafts its milestones. Owns its own
   `areas/<area>/` subtree. **Not** a safe member: no worktree, no execution boot ritual, no
@@ -34,7 +34,7 @@ member):
 
 - This skill **plans; it does not execute.** It writes ONLY under `<SAFE>/planning/`. It never
   creates a worktree, never launches a Peasant, never writes `agents/<id>.json` or `run.json` —
-  that is the `traktor` skill's job (Regime 3), invoked at handoff (P7).
+  that is the `threadmill` skill's job (Regime 3), invoked at handoff (P7).
 - **Resolve the record dir once.** Before staging anything, determine the dir name: `.safe/` if it
   exists, else `.ledger/`, else `.agents-hub/`, else (fresh planning) create `.safe/`. Call it
   `<SAFE>`. All planning files live under `<SAFE>/planning/`. This matches the resolver the bins
@@ -55,7 +55,7 @@ member):
 ## Phase overview
 
 ```
-P0   Preflight + boot      → cite traktor Phase 0; identities; index.md exists? → RESUME, not re-plan
+P0   Preflight + boot      → cite threadmill Phase 0; identities; index.md exists? → RESUME, not re-plan
 P1   Intake (inline)       → light Q&A for intent/constraints/non-goals + the source-of-truth doc
                              ("none" valid → unanchored); write index.md (committed)
 P1.5 Confer-first (HARD)   → 2nd model bound? ASK-ONCE (enforced) → /threadmill-confer over the WHOLE
@@ -68,14 +68,14 @@ P4   Async decisions       → decisions/*.md + artifacts/ + milestone drafts, e
 P5   Batch review          → AskUserQuestion + preview; click → patch status:confirmed back to file
 P6   Synthesis + finisher  → final milestones/<id>-<slug>.md; For-planners sanity gate; bootstrap-parser
                              lint; REQUIRED finisher: /simplify → /code-review before handoff
-P7   Handoff to /traktor   → bootstrap-agents.mjs <SAFE>/planning/milestones, then load traktor (Regime 3)
+P7   Handoff to /threadmill   → bootstrap-agents.mjs <SAFE>/planning/milestones, then load threadmill (Regime 3)
 ```
 
 ## The runbook
 
 ### P0 — Preflight + boot
 
-Run the **merged Phase 0 boot ritual** (`traktor` skill, `references/safe-protocol.md`):
+Run the **merged Phase 0 boot ritual** (`threadmill` skill, `references/safe-protocol.md`):
 keep-awake, set the tab title (`[plan] <goal-slug>`), tooling preflight (verify
 `~/.claude/skills/threadmill/bin/safe-write.mjs` is reachable), and `git fetch <remote> <base>`
 FIRST so you read committed state, not a stale feature branch. Identities: the orchestrator takes
@@ -107,7 +107,7 @@ goal, hard constraints, explicit non-goals, a seed area decomposition, and confi
 mode (planners proceed under a recommended option; the user reviews later). This is the **one**
 upfront confirmation; everything after is autonomous. Write the distilled intent durably to
 `<SAFE>/planning/index.md` via `safe-write.mjs --stage` **before launching anyone** — the
-analog of the Traktor's wave-0 handoff. `index.md` is STATUS-first (schema in
+analog of the Threadmill's wave-0 handoff. `index.md` is STATUS-first (schema in
 `references/planning-safe.md`).
 
 **Source-of-truth anchor (one intake question, decision 0601).** Ask which document this plan
@@ -200,7 +200,7 @@ files under `<SAFE>/planning/`.
 Each planner gets a **brief** (template below) carrying: its charter + owns prefix; the distilled
 intent + locked constraints from `index.md`; the **output contract** (milestone drafts under
 `areas/<area>/milestones/`, any sketch under `areas/<area>/artifacts/`, one decision-queue entry
-per product decision it hits); the **milestone shape** = the `traktor` "For planners" contract *by
+per product decision it hits); the **milestone shape** = the `threadmill` "For planners" contract *by
 reference* (id, slug, ≤80-word scope, disjoint owns, depends_on DAG, testable done_when, ≥3
 out_of_scope, optional expected_coordination) + the "Planners must NOT" rules; the **anchoring
 rules** when the plan is anchored (`index.md` `source_of_truth` non-empty) — `cites:` on every
@@ -225,7 +225,7 @@ SOURCE OF TRUTH: <index.md frontmatter `source_of_truth` verbatim; "" = unanchor
 
 YOUR JOB:
 1. Explore your slice of the repo. Understand what exists; reuse before inventing.
-2. Draft milestones for your area in the traktor "For planners" shape (cite that contract; do NOT
+2. Draft milestones for your area in the threadmill "For planners" shape (cite that contract; do NOT
    redefine it): id, slug, ≤80-word scope under a `## Scope` heading (the real scope on the FIRST
    non-empty line under it — the bootstrap parser reads that line), owns globs disjoint WITHIN your
    area, depends_on (DAG), one-sentence testable done_when, ≥3 out_of_scope bullets, optional
@@ -327,7 +327,7 @@ set** (planners only guaranteed within-area disjointness), build the global `dep
 the cross-area threads + decisions, fold confirmed decisions into milestone scopes, drop
 milestones a decision invalidated, and carry each draft's `cites:` through to its final milestone
 (required iff the plan is anchored — `source_of_truth` non-empty). Run the **sanity gate** from
-the `traktor` "For planners" section — **cite it, do not restate it** (on an anchored plan its
+the `threadmill` "For planners" section — **cite it, do not restate it** (on an anchored plan its
 citation-coverage point spot-checks `cites:` against the `source_of_truth` doc, decision 0605's
 enforcement hook). Then **lint against the real
 `bootstrap-agents.mjs` parser**: flat YAML frontmatter only (scalars, `- ` lists, inline `[...]`);
@@ -346,9 +346,9 @@ lean), then **`/code-review`** (a correctness pass over the final `milestones/` 
 has run and its findings are folded in (or explicitly dismissed). This is the finisher gate: a hard
 pre-handoff checkpoint, in the same spirit as the For-planners sanity gate above.
 
-### P7 — Handoff to /traktor
+### P7 — Handoff to /threadmill
 
-Announce "plan is safe-ready," print the bootstrap command, and load the `traktor` skill
+Announce "plan is safe-ready," print the bootstrap command, and load the `threadmill` skill
 (Regime 3 — it verifies disjointness + the DAG, runs bootstrap, creates `run.json` + the run
 handoff, and launches Peasants by wave):
 
@@ -372,22 +372,22 @@ is durable at `areas/<area>/brief.md`, re-dispatchable verbatim), present any ne
 decisions in batch review, or proceed to synthesis. The boot ritual's `git fetch` first guarantees
 the latest committed state; branch-switch/sleep/crash lose nothing.
 
-**Distinction:** `/traktor-resume` resumes *execution* (it keys off `agents/*.json` + `run.json`);
+**Distinction:** `/threadmill-resume` resumes *execution* (it keys off `agents/*.json` + `run.json`);
 re-invoking this skill resumes *planning* (it keys off `<SAFE>/planning/index.md`). They don't
 collide — one revives Peasants, the other revives planners.
 
 ## What this skill does NOT do
 
 - **Does not execute** — no worktrees, no Peasants, no `agents/*.json`, no `run.json`. It produces
-  milestone documents and stops; building them is the `traktor` skill's job (Regime 3).
+  milestone documents and stops; building them is the `threadmill` skill's job (Regime 3).
 - **Does not block on the user** — a planner never sits in `waiting_for_human` as its primary
   record of a decision; the file is the record.
 - **Does not keep decisions in chat or `/tmp`** — every decision, sketch and milestone is a
   committed file under `<SAFE>/planning/`. `AskUserQuestion` is a convenience over the files.
-- **Does not redefine the milestone contract or the sanity gate** — it cites the `traktor` "For
+- **Does not redefine the milestone contract or the sanity gate** — it cites the `threadmill` "For
   planners" section. One source of truth.
 - **Does not reimplement** the safe write path, git threads, escalations, or the boot ritual —
-  all via `safe-write.mjs` and the `traktor` references.
+  all via `safe-write.mjs` and the `threadmill` references.
 - **Does not edit another planner's area subtree or decision files** — cross-area needs go through
   git threads (the same one-writer-per-file invariant as Peasants).
 - **Planner agents are not safe members** — in-session planning workers (like sub-peasants), not

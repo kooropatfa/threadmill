@@ -48,7 +48,7 @@ and clock 2.
 
 Two side duties ride every beat, in the same cheap shell step: glance at your local inbox
 `inbox-<id>.md` in `local_beats_dir` and ack what you act on (messaging section of
-`safe-protocol.md`), and check `traktor.jsonl` age for the Threadmill-staleness protocol (below).
+`safe-protocol.md`), and check `threadmill.jsonl` age for the Threadmill-staleness protocol (below).
 
 **Report your context fill (drives the panel's per-Peasant fill chart + the 75%/95% save baton).**
 The contract has two tiers (decision 1404):
@@ -128,8 +128,8 @@ effect of the shell**, so the beacon reflects reality even if the model misreads
 
 The real wrapper is **`bin/safe-run.mjs`** — a portable Node script (macOS + Linux + Windows; no
 `jq`, no `timeout`, no bash), invoked from the **skill install path**
-(`~/.claude/skills/traktor/bin/…` — never assume it exists in the project repo; the Phase-0
-preflight verifies it). Run it as `node ~/.claude/skills/traktor/bin/safe-run.mjs <id>
+(`~/.claude/skills/threadmill/bin/…` — never assume it exists in the project repo; the Phase-0
+preflight verifies it). Run it as `node ~/.claude/skills/threadmill/bin/safe-run.mjs <id>
 "<step label>" -- <command...>`. What it does on each call: (1) appends a beat line
 (`step`/`last_cmd` set, `last_exit_code: null`) and refreshes the local beacon mirror with
 `step`/`last_step_started`/`last_cmd`; (2) spawns the command with **stdin set to `ignore`** and a
@@ -150,7 +150,7 @@ What this buys, mapped to the catalogue:
 4. **Pure Node** — no external tool to be missing; it runs wherever Claude Code runs.
 
 SKILL.md rule the peasant follows: *"Run every shell command through
-`node ~/.claude/skills/traktor/bin/safe-run.mjs <id> "<what this step is>" -- <cmd>`. Never run a
+`node ~/.claude/skills/threadmill/bin/safe-run.mjs <id> "<what this step is>" -- <cmd>`. Never run a
 long-running or interactive command in the foreground; for a server/watcher use a background task,
 never a bare foreground call. Before any op you expect to exceed ~3 min, set `quiet_until` +
 `expected_done_by` and raise `BEACON_CMD_TIMEOUT`."*
@@ -245,15 +245,15 @@ Every wakeup, whatever woke it:
 1. **Append the Threadmill's own beat VIA `safe-beat.mjs`** — never a hand-rolled `echo >>`:
 
    ```
-   node ~/.claude/skills/threadmill/bin/safe-beat.mjs traktor "<step>"
+   node ~/.claude/skills/threadmill/bin/safe-beat.mjs threadmill "<step>"
    ```
 
-   One command feeds two series in `local_beats_dir`: the beat line in `traktor.jsonl` (Peasants
+   One command feeds two series in `local_beats_dir`: the beat line in `threadmill.jsonl` (Peasants
    judge Threadmill liveness from its age — staleness protocol below) AND the automatic
-   context-fill report appended to `traktor.metrics.jsonl` — the orchestrator reports its own fill
+   context-fill report appended to `threadmill.metrics.jsonl` — the orchestrator reports its own fill
    exactly like a Peasant (§8.2), which is what feeds the dashboard's orchestrator fill meter. At
    its own fold boundaries and threshold crossings the Threadmill passes real values the same way
-   Peasants do: `panel-metrics.mjs --report --id traktor --fill <0..1>` (tier 2 of the fill
+   Peasants do: `panel-metrics.mjs --report --id threadmill --fill <0..1>` (tier 2 of the fill
    contract above).
 2. `git fetch <remote> <base>` + fast-forward `_safe` — at a **≥60s floor**, never tighter
    (cross-machine state only moves at fold cadence anyway).
@@ -265,9 +265,9 @@ Every wakeup, whatever woke it:
 
 Only a more urgent supervisory task in flight (an active deadlock break, a lock takeover, a wave
 launch, answering the user, relaying an escalation) defers a pass — finish it and resume; never sit
-idle with neither watcher nor fallback armed. `run.json`'s `traktor.last_monitor_pass` is folded at
+idle with neither watcher nor fallback armed. `run.json`'s `threadmill.last_monitor_pass` is folded at
 material transitions + the safety-fold cadence, NOT per wakeup — minute-grade Threadmill liveness
-lives in `traktor.jsonl`.
+lives in `threadmill.jsonl`.
 
 ### Status table v2 (rendered by `bin/safe-table.mjs`)
 
@@ -285,7 +285,7 @@ Then one row per peasant + an indented step line under it:
 | 🟢  | m3 | event-subscript… | #41/2 | working    |      | 16:00/15:10 | 0:25 | 1m     | 312M | 41   | 0    | —    | —                      |
 |     |    |   step: failing test for event subscription (since 14:02Z) · subagents: 2/3 done, slowest s2                                |
 | 🟢  | m4 | status-table-v2  | —/1   | blocked ⏳ | [!]  | 15:30/—     | 0:55 | 14m    | 298M | 0    | 0    | —    | thread → m3            |
-| 🔴  | m5 | safe-tools       | #43/3 | working    |      | 16:30/—     | 12m  | 18m    | 301M | 116  | 1    | —    | dead → /traktor-resume |
+| 🔴  | m5 | safe-tools       | #43/3 | working    |      | 16:30/—     | 12m  | 18m    | 301M | 116  | 1    | —    | dead → /threadmill-resume |
 ```
 
 Column sources — everything is derivable by `safe-table.mjs` from the beat files + git + the git
@@ -306,7 +306,7 @@ tier; no model work to render:
 | `diff` | uncommitted diff lines in the worktree — large `diff` + old `commit` = salvage risk |
 | `exit` | `last_exit_code` from the beat tail |
 | `attn` | the beat `attention` reason, or `—` |
-| `blocked_on` | git-tier `blocked_on`; dead rows show `dead → /traktor-resume` |
+| `blocked_on` | git-tier `blocked_on`; dead rows show `dead → /threadmill-resume` |
 
 Reach lives in the **legend**, not a column — the run's mode/remote is global, identical on every
 row. The step line carries `step: <step from the beat tail> (since <ts>)`; a parent in
@@ -324,7 +324,7 @@ dot never changes it:
 - A row that trips a rule still gets the verdict appended (e.g. `← R3 nudged: npm test exited 1`).
 
 The table is regenerated each time; it is NOT copied into the run handoff (`handoffs.md`).
-`/traktor-report` renders the identical table on demand from any session.
+`/threadmill-report` renders the identical table on demand from any session.
 
 ## The Threadmill's "peasant is silent" decision tree
 
@@ -385,7 +385,7 @@ R8  last_exit_code 0/null  AND  step unchanged  AND  last_commit_age in (T_step_
 R9  p was nudged a pass ago AND nothing changed (same step/counter/commit) after T_nudge_grace,
     OR step frozen > T_step_hung with no quiet and no progress
     -> C-class CONFIRMED HUNG. Treat like presumed-dead for action: Auto -> TaskStop + restart once;
-       Manual -> escalate with the /traktor-resume paste-block (dead-peasant handler, step 6). STOP.
+       Manual -> escalate with the /threadmill-resume paste-block (dead-peasant handler, step 6). STOP.
 
 R10 none matched -> ordinary short-lived state. WAIT to next pass.
 ```
@@ -414,17 +414,17 @@ D4→R0; D5→R7. Every catalogue entry has a leaf.
    Phase-0 boot ritual and continues. Dies/hangs again → `PushNotification` +
    `human-escalations/` — no restart loops.
 6. Manual: the Threadmill can't resurrect a user-owned process → escalate with the paste-block:
-   `cd <worktree> && claude`, then "type: `/traktor-resume`". Symmetric on purpose — the same
+   `cd <worktree> && claude`, then "type: `/threadmill-resume`". Symmetric on purpose — the same
    command revives either side.
 
-Nudge semantics per mode are in `launch-modes.md`; the full revival runbook is `/traktor-resume`.
+Nudge semantics per mode are in `launch-modes.md`; the full revival runbook is `/threadmill-resume`.
 
 **The other direction — Threadmill staleness (both sides self-heal):** every peasant beat checks
-`traktor.jsonl` age. Older than `T_traktor_dead` (default 15m, a `field.yml multi_agent.timeouts`
+`threadmill.jsonl` age. Older than `T_traktor_dead` (default 15m, a `field.yml multi_agent.timeouts`
 knob) → the peasant appends a beat with `attention: "THREADMILL-STALE"`, fires `PushNotification`, and
 files a `human-escalations/` entry — a stale Threadmill must be visible without anyone being asked.
-Cross-machine peasants judge by `run.json`'s `traktor.last_monitor_pass` instead. The returning (or
-successor — `/traktor-resume`, CAS takeover) Threadmill clears the flag and logs the cause in its
+Cross-machine peasants judge by `run.json`'s `threadmill.last_monitor_pass` instead. The returning (or
+successor — `/threadmill-resume`, CAS takeover) Threadmill clears the flag and logs the cause in its
 first wakeup beat.
 
 ---
@@ -480,7 +480,7 @@ A Peasant that finds a broadcast-save signal — a `save` thread `addressed_to` 
 picked up at every beat ≤60s; the git thread is the durable mirror that survives a mid-broadcast
 restart) — acts at its next **clean step boundary**:
 
-1. **Run `/threadmill-scr`** (the `traktor-save` save→`/clear`→resume move): write a resume-ready handoff
+1. **Run `/threadmill-scr`** (the `threadmill-save` save→`/clear`→resume move): write a resume-ready handoff
    to the safe in exactly the shape `/threadmill-resume` consumes, then `/clear`, then resume from
    `next_step`. Finishing the current atomic step first is fine — save at a clean boundary, not mid-edit.
 2. **Ack both lanes** so the orchestrator's bounded-block wait (~60-90s, decision 0401) sees you saved:

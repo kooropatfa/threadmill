@@ -1,6 +1,6 @@
 ---
 name: threadmill-resume
-description: Use to revive a Traktor run after a machine restart, sleep, crash, or a usage-limit re-login — one command that reads the safe (`.safe/` on the default branch, falling back to legacy `.ledger/`/`.agents-hub/`) plus the local beat tier, classifies every agent LIVE/SUSPECT/DEAD, and resumes whatever fell — a successor Traktor takes over via the CAS takeover, dead Peasants are re-dispatched (Auto) or given paste-commands (Manual), and when invoked inside a Peasant worktree it resumes AS that Peasant. Triggers on "/threadmill-resume", "/traktor-resume", "/threadmill-r", "/t-resume", "/t-r", "resume the run", "resume from seif", "resume from ledger", "revive the agents", "the machine restarted", "I hit the usage limit", "continue the orchestra", or stale beats in a repo with .safe/ or .ledger/. Idempotent — when nothing is dead it just renders the status table.
+description: Use to revive a Threadmill run after a machine restart, sleep, crash, or a usage-limit re-login — one command that reads the safe (`.safe/` on the default branch, falling back to legacy `.ledger/`/`.agents-hub/`) plus the local beat tier, classifies every agent LIVE/SUSPECT/DEAD, and resumes whatever fell — a successor Threadmill takes over via the CAS takeover, dead Peasants are re-dispatched (Auto) or given paste-commands (Manual), and when invoked inside a Peasant worktree it resumes AS that Peasant. Triggers on "/threadmill-resume", "/traktor-resume", "/threadmill-r", "/t-resume", "/t-r", "resume the run", "resume from seif", "resume from ledger", "revive the agents", "the machine restarted", "I hit the usage limit", "continue the orchestra", or stale beats in a repo with .safe/ or .ledger/. Idempotent — when nothing is dead it just renders the status table.
 ---
 
 # Threadmill resume
@@ -26,7 +26,7 @@ invoked from the detected Threadmill skill root, never assumed to exist in the p
    `node ~/.claude/skills/threadmill/bin/safe-write.mjs --migrate-legacy` (one command for either
    legacy dir; `git mv`, so lock fences and thread history survive).
 3. None of `.safe/`/`.ledger/`/`.agents-hub/` → "no safe here — nothing to resume; to start a
-   run, load the `traktor` skill." Stop.
+   run, load the `threadmill` skill." Stop.
 4. **Repo-anchor guard — the handoff's repo ABS vs this checkout.** Runs BEFORE any
    classification, takeover, or write; the only thing allowed before it is step 1's read-only
    fetch. A `/clear` resets the shell to the session's *original* cwd, which is very often NOT the
@@ -179,13 +179,13 @@ invoked from the detected Threadmill skill root, never assumed to exist in the p
 
 ## Detect who you are (first match wins)
 
-- `./.agent-session.md` with `agent-id: <id>` ≠ traktor → **you are that Peasant.** Run the
-  **merged Phase 0** (`traktor` skill, `references/safe-protocol.md`) — it already covers the
+- `./.agent-session.md` with `agent-id: <id>` ≠ threadmill → **you are that Peasant.** Run the
+  **merged Phase 0** (`threadmill` skill, `references/safe-protocol.md`) — it already covers the
   duplicate guard, the in-lock epoch CAS claim, dirty-worktree salvage, lock re-validation, and
   inbox catch-up. Done here.
 - cwd inside `../<project>-worktrees/<id>-<slug>` but no session file → infer `<id>` from the
   path, confirm against `agents/<id>.json`, ask the user one yes/no, then run the merged Phase 0.
-- cwd is the main repo → **Traktor candidate**; continue below.
+- cwd is the main repo → **Threadmill candidate**; continue below.
 
 ## Classify every agent (read-only — write nothing yet)
 
@@ -197,23 +197,23 @@ Run `node ~/.claude/skills/threadmill/bin/safe-table.mjs --dead` after the fetch
 - **(Auto) task handle** — the dispatched agent's task status/output.
 
 Verdicts LIVE / SUSPECT / DEAD per the thresholds in `field.yml multi_agent.timeouts`; agents
-with `status: done` are excluded. The Traktor itself: same machine → `traktor.jsonl` tail age;
-cross-machine → `run.json` `traktor.last_monitor_pass` older than `T_traktor_dead` → dead.
+with `status: done` are excluded. The Threadmill itself: same machine → `threadmill.jsonl` tail age;
+cross-machine → `run.json` `threadmill.last_monitor_pass` older than `T_traktor_dead` → dead.
 **Machine-sleep tell:** ALL beat tails stale at the same timestamp → everything died together,
 worktrees and branches intact → full takeover, no per-agent debugging.
 
-## Successor-Traktor takeover (Traktor dead, or no live Traktor)
+## Successor-Threadmill takeover (Threadmill dead, or no live Threadmill)
 
 1. **Read the newest `docs/handoffs/*.md` FIRST** — STATUS, locked decisions, next step.
    Also surface the **`## Review & backlog`** section (per-PR verdicts + deferred tickets) so you
    do not re-review work already assessed or silently drop deferred items.
 2. Read `run.json` — launch mode, remote/base, wave state, worktrees root.
-3. **CAS takeover, as your FIRST git-safe write** (takeover IS the act of becoming Traktor):
-   `AGENT_ID=traktor node ~/.claude/skills/threadmill/bin/safe-write.mjs --run --takeover
+3. **CAS takeover, as your FIRST git-safe write** (takeover IS the act of becoming Threadmill):
+   `AGENT_ID=threadmill node ~/.claude/skills/threadmill/bin/safe-write.mjs --run --takeover
    --predecessor "<old session_label>"` — it dies if the committed `session_label` ≠ the
    predecessor, or if the committed `last_monitor_pass`/`takeover_at` is fresher than
    `T_traktor_dead` (deadness re-validated inside the write-lock); `--force` only with explicit
-   user confirmation. Two concurrent resumers cannot both become Traktor.
+   user confirmation. Two concurrent resumers cannot both become Threadmill.
 4. Arm the beat watcher over `local_beats_dir` (time-based wakeups only where the harness allows
    them — fallback, not default), render the table (`safe-table.mjs`) immediately, append your
    own orchestrator beat, clear any `THREADMILL-STALE` attention flags (also recognise the legacy
@@ -234,7 +234,7 @@ state — never blind-relaunch, never wipe or recreate an existing worktree.
 re-check its `<SAFE>/approvals/<id>-<slug>.json` fetch-first BEFORE re-dispatching (Auto) or
 printing its paste-block (Manual): record not `ready` (missing, tier-incomplete, or sha-stale —
 e.g. the spec was edited while the Peasant was down) ⇒ do NOT relaunch; print the approval
-one-liner with the fresh sha and escalate instead (`traktor` skill,
+one-liner with the fresh sha and escalate instead (`threadmill` skill,
 `references/launch-modes.md` → wave gate; `references/field-yml-schema.md` → Approvals record).
 A revived Peasant re-checks the same gate itself at boot step 8 — this pre-check just avoids
 launching a session that would immediately block.
@@ -258,7 +258,7 @@ You are Peasant <id>, epoch <n+1> to CAS-claim (committed epoch: <n>). Resume; d
 - Locks: <none | locks_held: "<name>" fence=<n> — run --check-lock <name> --fence <n> before ANY
   DDL/release; locks_held is your fence source whenever .agent-session.md is absent>
 - Assumptions: <resume.assumptions | none>
-First action: run the merged Phase 0 boot ritual (traktor skill, references/safe-protocol.md)
+First action: run the merged Phase 0 boot ritual (threadmill skill, references/safe-protocol.md)
 — it claims your epoch, salvages any dirty worktree, re-validates locks — then continue from
 next_step.
 ```
@@ -272,7 +272,7 @@ next_step.
 ```
 # m3 — dead 22m (beat tail: step "running tests", last_cmd "npm test", exit 1)
 cd ../<project>-worktrees/m3-chat-api && claude
-# then type: /traktor-resume     (it detects the worktree and resumes as m3)
+# then type: /threadmill-resume     (it detects the worktree and resumes as m3)
 ```
 
 Symmetric on purpose: the Peasant-side resume is this same command.
@@ -289,7 +289,7 @@ Edge cases:
 
 - Nothing dead → render the table + "all <n> agents live — nothing to resume." Zero safe
   writes, zero dispatches.
-- A live Traktor exists and you were invoked in the main repo → do NOT take over; report-only.
+- A live Threadmill exists and you were invoked in the main repo → do NOT take over; report-only.
 - Two resumers in parallel → the takeover is one CAS commit; the loser sees it land and
   downgrades to report-only.
 
@@ -304,4 +304,4 @@ Edge cases:
 - Never edits another agent's files.
 - Never launches anything in Manual mode.
 - Duplicates no protocol mechanics — clocks, epoch CAS, locks, messaging, and the merged Phase 0
-  all live in the `traktor` skill's `references/`.
+  all live in the `threadmill` skill's `references/`.

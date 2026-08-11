@@ -1,9 +1,9 @@
 ---
 name: threadmill-uninstall
-description: Reverse traktor's self-install — remove the TRAKTOR-META meta-instruction block (and any decline sentinel) from the user's global ~/.claude/CLAUDE.md and from the current project's .claude/CLAUDE.md, then print the symlink-teardown commands that fully remove the skills. Triggers on "/threadmill-uninstall", "/traktor-uninstall", "uninstall threadmill", "uninstall traktor", "remove the threadmill instruction", "remove the traktor instruction", "turn threadmill off", "turn traktor off", or the Polish "odinstaluj threadmilla", "odinstaluj traktora", "wyłącz traktora", "usuń instrukcję traktora". Idempotent and read-back-verified; never deletes anything else. Speaks in the user's language.
+description: Reverse Threadmill's self-install — remove the THREADMILL-META meta-instruction block (and a legacy TRAKTOR-META block, and any decline sentinel) from the user's global ~/.claude/CLAUDE.md and from the current project's .claude/CLAUDE.md, then print the symlink-teardown commands that fully remove the skills. Triggers on "/threadmill-uninstall", "/traktor-uninstall", "uninstall threadmill", "uninstall traktor", "remove the threadmill instruction", "remove the traktor instruction", "turn threadmill off", "turn traktor off", or the Polish "odinstaluj threadmilla", "odinstaluj traktora", "wyłącz traktora", "usuń instrukcję traktora". Idempotent and read-back-verified; never deletes anything else. Speaks in the user's language.
 ---
 
-# /traktor-uninstall — take Threadmill's meta-instruction back out
+# /threadmill-uninstall — take Threadmill's meta-instruction back out
 
 Reverses what the `threadmill` skill's "Self-install" puts in. Two parts: the **meta-instruction**
 (text Threadmill manages in CLAUDE.md files — this skill removes it) and the **skills themselves**
@@ -34,7 +34,7 @@ because removing files the user installed is a filesystem action they own).
    Same idempotent removal. If the project file ends up effectively empty, leave it; do not delete a
    file the user may want. In a git repo, stage `.claude/CLAUDE.md` by name and commit the removal
    like any other edit (don't `git add -A`); mention the commit. **Other projects** keep their own
-   block until `/traktor-uninstall` is run there too — say so (this skill only sees the current
+   block until `/threadmill-uninstall` is run there too — say so (this skill only sees the current
    repo + the global file).
 
 4. **Print the skill teardown for the user to run.** Removing the symlinks is the user's call —
@@ -60,7 +60,7 @@ because removing files the user installed is a filesystem action they own).
   those lines by hand, or re-symlink the `threadmill` skill first and re-run this.
 - **Mid-run safe present** (`.safe/` with live agents) → uninstalling the *instruction* doesn't
   touch a running safe; warn that removing the skill symlinks would strip the `bin/` tools the run
-  depends on, and suggest finishing or `/traktor-resume`-ing the run first.
+  depends on, and suggest finishing or `/threadmill-resume`-ing the run first.
 - **Never delete** anything beyond the fenced block + sentinel; never `git add -A`; never remove the
   source repo. Symlink removal is printed, not executed.
 

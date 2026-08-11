@@ -24,7 +24,7 @@ multi_agent.local_beats_dir`, default `/tmp/claude/safe/<repo-slug>/`):
 - `<id>.jsonl` — append-only, one line per beat, written by the agent's OWN loop at step
   boundaries targeting ≤60s (detached `while sleep` touchers stay forbidden — they mask hangs).
   Line schema in `field-yml-schema.md` → Beat tier.
-- `traktor.jsonl` — the Threadmill's own beats, appended on every wakeup/pass.
+- `threadmill.jsonl` — the Threadmill's own beats, appended on every wakeup/pass.
 - `inbox-<id>.md` — the Threadmill→Peasant fast lane (see Messaging below).
 
 Ephemeral by design: it dies with the machine — a dead machine means everything on it is dead
@@ -68,7 +68,7 @@ transitions (full clock semantics: `peasant-comms.md`).
     backlog/
       <ts>-<slug>.md                      # discovered-but-out-of-scope tickets (see remediation.md)
     confer/
-      <confer-id>.md                      # cross-model discussion OUTCOMEs only (traktor-confer; confer-protocol.md)
+      <confer-id>.md                      # cross-model discussion OUTCOMEs only (threadmill-confer; confer-protocol.md)
     broadcast-save/
       <ts>-broadcast-save.json            # going-down fan record: targets + acks + unacked (see Broadcast-save)
     locks/
@@ -104,21 +104,21 @@ user; never guess which one is live.
   "remote": "origin", "base_branch": "main", "worktrees_root": "../<project>-worktrees",
   "handoff": "docs/handoffs/<date>-<slug>.md", "plan_source": "<dir>",
   "waves": { "current": 2, "total": 3, "members": {"1": ["m1"]}, "launched": {"m1": "<utc>"} },
-  "traktor": { "session_label": "…", "last_monitor_pass": "<utc>", "takeover_at": null, "predecessor": null } }
+  "threadmill": { "session_label": "…", "last_monitor_pass": "<utc>", "takeover_at": null, "predecessor": null } }
 ```
 
 - **Lifecycle.** Created at wave 0, in the same ritual step that creates the run handoff. `updated`
-  and `traktor.last_monitor_pass` are folded on material transitions plus the `safety_fold` cadence —
-  NOT every minute (the minute-grade Threadmill liveness clock is `traktor.jsonl` in the beat tier).
+  and `threadmill.last_monitor_pass` are folded on material transitions plus the `safety_fold` cadence —
+  NOT every minute (the minute-grade Threadmill liveness clock is `threadmill.jsonl` in the beat tier).
   Deleted by the end-of-run ritual (below). `waves.members` is a **cache** — the agents' `depends_on`
   DAG is the truth.
 - **Threadmill deadness.** The Threadmill is presumed dead when the committed `last_monitor_pass` (and
   `takeover_at`) are older than **`T_traktor_dead`** (default 15m,
   `field.yml multi_agent.timeouts.T_traktor_dead`). Cross-machine observers judge by `run.json`;
-  same-machine observers judge by `traktor.jsonl` tail age.
+  same-machine observers judge by `threadmill.jsonl` tail age.
 - **Writing (`--run` mode).** `safe-write.mjs --run` folds the local mirror
-  `.traktor-run.local.json` (env `RUN_FILE`) into `run.json`. Requires `AGENT_ID=traktor`; refuses
-  when the committed `traktor.session_label` is not yours — unless you are performing the CAS
+  `.threadmill-run.local.json` (env `RUN_FILE`) into `run.json`. Requires `AGENT_ID=threadmill`; refuses
+  when the committed `threadmill.session_label` is not yours — unless you are performing the CAS
   takeover below.
 - **CAS takeover (`--run --takeover --predecessor <label>`).** A compare-and-swap: after the
   helper's in-lock fetch+reset it DIES if the committed `session_label != <predecessor>` OR if the
@@ -126,7 +126,7 @@ user; never guess which one is live.
   plus explicit user confirmation). Deadness is re-validated inside the write-lock, so two
   concurrent resumers cannot both become Threadmill.
 - **Takeover is the act of becoming Threadmill, not a command feature.** ANY Threadmill session adopting
-  an in-flight run — via `/traktor-resume`, the cold-boot "continue" path, or any other route —
+  an in-flight run — via `/threadmill-resume`, the cold-boot "continue" path, or any other route —
   performs this CAS write as its **FIRST git-safe write**. Command or no command, no exceptions.
 - **Reconstruction.** `run.json` absent but `agents/*.json` exist (a pre-run.json safe) → the
   Threadmill reconstructs it once from the newest handoff + the agent files, asking the user only for
@@ -150,7 +150,7 @@ explicitly gave (decision 0501). The one-liner is a normal staged safe write —
 in every placeholder (id, slug, tier, the spec's **current** sha256) so the human pastes it verbatim:
 
 ```sh
-AGENT_ID=user node ~/.claude/skills/traktor/bin/safe-write.mjs \
+AGENT_ID=user node ~/.claude/skills/threadmill/bin/safe-write.mjs \
   --stage "<SAFE>/approvals/<id>-<slug>.json" \
   --edit-cmd "<node one-liner writing/merging the tier's approval entry — shape: field-yml-schema.md → Approvals record>" \
   --message "approve <id> <tier> @ <spec-sha256, first 12>"
@@ -189,12 +189,12 @@ This is the ONE boot ritual — the resume steps are folded in; there is no sepa
 Every step is cheap and idempotent. Before any feature work or any response to the user:
 
 1. **Tooling preflight.** Bin tools are invoked from the skill install path
-   (`~/.claude/skills/traktor/bin/…`) — **NEVER assume they exist in the project repo** (the
+   (`~/.claude/skills/threadmill/bin/…`) — **NEVER assume they exist in the project repo** (the
    field-proven root cause of silent telemetry loss). Run a no-op `safe-write.mjs` check and
    append one test beat to `local_beats_dir/<id>.jsonl`. Tools unavailable → degrade to
    material-only git cadence and escalate; **never emulate the minute cadence with default-branch
    commits (git or API).**
-   1a. **Global self-install check (consented, ask once).** `node ~/.claude/skills/traktor/bin/claude-md.mjs --check ~/.claude/CLAUDE.md`. Exit 0 (the `THREADMILL-META` block — or a legacy `TRAKTOR-META` block — is present) or the output reports `declined` → do nothing, move on. Exit 3 and *not* declined → **ask the user once, in their language**, whether to add traktor's meta-instruction to the top of their global `~/.claude/CLAUDE.md` (so every session routes build/dev work through traktor). On **yes**: `claude-md.mjs --install ~/.claude/CLAUDE.md`. On **no**: `claude-md.mjs --decline ~/.claude/CLAUDE.md` (records the sentinel so we never re-ask) and give the in-character nudge + `/traktor-uninstall` pointer (SKILL.md "Self-install"). This is the ONE permitted `~/home` write (Hard rules); it is idempotent and consented. Cheap — skip silently once present/declined.
+   1a. **Global self-install check (consented, ask once).** `node ~/.claude/skills/threadmill/bin/claude-md.mjs --check ~/.claude/CLAUDE.md`. Exit 0 (the `THREADMILL-META` block — or a legacy `TRAKTOR-META` block — is present) or the output reports `declined` → do nothing, move on. Exit 3 and *not* declined → **ask the user once, in their language**, whether to add threadmill's meta-instruction to the top of their global `~/.claude/CLAUDE.md` (so every session routes build/dev work through threadmill). On **yes**: `claude-md.mjs --install ~/.claude/CLAUDE.md`. On **no**: `claude-md.mjs --decline ~/.claude/CLAUDE.md` (records the sentinel so we never re-ask) and give the in-character nudge + `/threadmill-uninstall` pointer (SKILL.md "Self-install"). This is the ONE permitted `~/home` write (Hard rules); it is idempotent and consented. Cheap — skip silently once present/declined.
 2. **Confirm identity.** From your launch brief or `.agent-session.md` in your worktree —
    `agent-id` must match `.safe/agents/<id>-*.json`. The two disagree → stop and ask. Neither
    exists → you weren't started under this protocol; stop and ask.
@@ -252,7 +252,7 @@ Every step is cheap and idempotent. Before any feature work or any response to t
    were dead — the inbox knows before you do.
 8. **Start the beat loop, check the gate, go.** Beats via `safe-run.mjs`/`safe-beat.mjs` at
    step boundaries, targeting ≤60s; every beat also (a) polls your local inbox and (b) checks
-   `traktor.jsonl` age — older than `T_traktor_dead` → append `attention: "THREADMILL-STALE"`,
+   `threadmill.jsonl` age — older than `T_traktor_dead` → append `attention: "THREADMILL-STALE"`,
    `PushNotification` the user, and write a `human-escalations/` entry (a stale Threadmill must be
    visible without being asked). Before feature work, check your **`depends_on` gate**: re-read
    (per step 4, post-fetch) the `agents/<id>.json` of every id you depend on; start **only** when
@@ -317,17 +317,17 @@ Two lanes, picked by durability need.
 each is one atomic commit:
 
 - **`--send <to> --topic <kebab 1–4 words> --message "<text>"`** (or `-` to read the body from
-  stdin). `<to>` ∈ agent ids ∪ {`broadcast`, `traktor`}. **`user` is a sender, not an addressee** —
+  stdin). `<to>` ∈ agent ids ∪ {`broadcast`, `threadmill`}. **`user` is a sender, not an addressee** —
   the user's lane back is `human-escalations/` + the status table. Sender = `AGENT_ID` (fallback:
   the `agent-id:` line of `.agent-session.md`). An existing OPEN thread on the same topic → the
   message is appended there, no duplicate thread.
   - **`--block`** — the same commit sets the sender's `status`/`blocked_on`/`blocked_since` (the
     same-commit rule, now enforced structurally). It **dies when the sender holds any lock** —
     "never block on a thread while holding a lock" is structural, not advice. Senders without an
-    agent file (`user`, `traktor`): the agent-file mutation is skipped, and `--block` dies.
+    agent file (`user`, `threadmill`): the agent-file mutation is skipped, and `--block` dies.
 - **`--reply <thread-id> --message … [--resolve | --redirect <id> | --reopen]`** — append-only,
   bumps `updated`. Permission set: the opener, the addressee, the `redirected_to` id, a broadcast
-  self-claim, or `traktor` (the deadlock-break allowance); anyone else → die. The opener replying
+  self-claim, or `threadmill` (the deadlock-break allowance); anyone else → die. The opener replying
   with `--resolve` clears its own `open_threads`/`blocked_on`/`blocked_since` in the same commit.
 - **`--inbox [<id>] [--json]`** — read-only, lock-free, worktree-free (reads via `git show`): open
   threads addressed to me (+ redirected to me), open broadcasts, and my own threads awaiting a
@@ -342,7 +342,7 @@ each is one atomic commit:
   immediately.
 - Human matters never ride the fast lane: anything for the user → `human-escalations/`.
 
-**User→Peasant is direct:** `AGENT_ID=user node ~/.claude/skills/traktor/bin/safe-write.mjs
+**User→Peasant is direct:** `AGENT_ID=user node ~/.claude/skills/threadmill/bin/safe-write.mjs
 --send m3 --topic … --message …` from any session; Peasants treat `from: user` threads as
 top-of-triage. `--on-behalf-of user` survives as optional provenance when the Threadmill relays for
 the user. In Manual mode, typing in the Peasant's own terminal stays the zero-latency path.
@@ -364,11 +364,11 @@ the durable git thread.
 
 ### The wire (`safe-write.mjs --broadcast-save`)
 
-The Threadmill (`AGENT_ID=traktor`, the single broadcaster — same discipline as `--run`) runs one
+The Threadmill (`AGENT_ID=threadmill`, the single broadcaster — same discipline as `--run`) runs one
 command:
 
 ```sh
-AGENT_ID=traktor node ~/.claude/skills/traktor/bin/safe-write.mjs --broadcast-save \
+AGENT_ID=threadmill node ~/.claude/skills/threadmill/bin/safe-write.mjs --broadcast-save \
   [--targets "m1,m2,…"] [--liveness-min <m>] [--message "<text>"|-]
 ```
 
@@ -380,11 +380,11 @@ It does, in ONE write-lock/commit:
    `T_liveness` (`--liveness-min`, default 10 min), and **(c)** it **has a beat file at all**. The
    beat-file requirement is the structural exclusion of **ephemeral in-session subagents** — they
    never beat, so they're never targeted (their work returns through the parent's commits). The
-   orchestrator (`traktor`) and `user` are never targets. `--targets` overrides enumeration but the
+   orchestrator (`threadmill`) and `user` are never targets. `--targets` overrides enumeration but the
    same non-terminal + beat-file filter still applies.
 2. **Fan over all three transports (decision 0402, *fast-lane-plus-attention*), per target:**
    - **Durable git thread (the mirror).** One open thread per target —
-     `threads/<ts>-traktor-asks-<id>-save.md`, topic `save` — carrying the exact `/threadmill-scr`
+     `threads/<ts>-threadmill-asks-<id>-save.md`, topic `save` — carrying the exact `/threadmill-scr`
      command. This is `apiCompact`'s single-id `sendThread` **generalized to N ids**, all opened in
      the one commit. It is the durable record: a Peasant that *restarts mid-broadcast* still finds
      the signal in the safe. Re-running appends to the open thread (no fork) — idempotent.
@@ -396,7 +396,7 @@ It does, in ONE write-lock/commit:
    The fast lane is **best-effort** (off-git, same-machine); the git thread is the durable mirror, so
    a beat-dir write failure never fails the broadcast.
 3. **Write the durable broadcast record (decision 0404).**
-   `broadcast-save/<ts>-broadcast-save.json` — `{ id, opened_by: traktor, created, liveness_min,
+   `broadcast-save/<ts>-broadcast-save.json` — `{ id, opened_by: threadmill, created, liveness_min,
    status: "fanned", command: "/threadmill-scr", targets: [{id, thread, inbox_hash, fast_lane,
    acked, ack_at}], skipped: [...], unacked: [<all target ids>] }`. It is the record the
    bounded-block wait reads and updates.
@@ -451,7 +451,7 @@ SKILL.md). After `--broadcast-save` returns the record id and target set, the or
 ## Asking another agent
 
 **You know who:** read their `agents/<id>.json` (alive, topic in scope), then one line:
-`node ~/.claude/skills/traktor/bin/safe-write.mjs --send <them> --topic <topic> --message
+`node ~/.claude/skills/threadmill/bin/safe-write.mjs --send <them> --topic <topic> --message
 "<question>"`. Add `--block` ONLY if you genuinely cannot continue — it atomically appends the
 thread to your `open_threads` and sets `status: waiting_for_agent`,
 `blocked_on: {type:"agent", ref:"<thread-id>"}`, **and `blocked_since: <utc-now>`** in the same
@@ -479,7 +479,7 @@ poll the user; record the resolution in the file even if the answer comes via ch
 
 ## Writing to the safe — `bin/safe-write.mjs`
 
-All safe writes go through this helper (run it with `node ~/.claude/skills/traktor/bin/safe-write.mjs …`
+All safe writes go through this helper (run it with `node ~/.claude/skills/threadmill/bin/safe-write.mjs …`
 — the skill install path, never assumed in the project repo; it ships as a portable Node script so
 it works on macOS, Linux, and Windows). The only race in the design is two agents pushing to the
 default branch at the same millisecond; the helper closes it. It: acquires a **cross-OS
@@ -497,7 +497,7 @@ fine; **all writing must go through the helper.** Modes:
 mutates the named paths); `--beacon` (fold the local `.agent-beacon.local.json` +
 `.agent-resume.local.json` into your `agents/<id>.json`; enforces the epoch fence, refreshes holder
 fields of locks you hold in the same commit); `--run [--takeover --predecessor <label>] [--force]`
-(Threadmill-only: fold `.traktor-run.local.json` into `run.json`, see Run metadata above);
+(Threadmill-only: fold `.threadmill-run.local.json` into `run.json`, see Run metadata above);
 `--send`/`--reply`/`--inbox` (see Messaging above);
 `--broadcast-save [--targets …] [--liveness-min <m>]` (Threadmill-only: fan the going-down save
 signal to N live Peasants over the three transports + write the durable record, see Broadcast-save
@@ -525,7 +525,7 @@ When the project uses ONE shared database (or any globally-serialized resource),
    updates held locks in the same commit).
 2. **Write + apply** the migration locally; commit the migration file on YOUR branch (not in the safe).
 3. **Before the irreversible step (DDL / `--release-lock`): re-check the fence** with
-   `node ~/.claude/skills/traktor/bin/safe-write.mjs --check-lock migration --fence <your recorded fence>`
+   `node ~/.claude/skills/threadmill/bin/safe-write.mjs --check-lock migration --fence <your recorded fence>`
    (read-only, lock-free; exit 0 `HELD-BY-YOU` / exit 3 `LOST`). `LOST` — live `fence` moved,
    `holder != you`, or `state != held` — means **you lost the lock** (it was taken over while you
    were unresponsive). Do NOT run DDL; roll back any local-only DDL; open a `human-escalations/`
@@ -610,7 +610,7 @@ act is still gated through the single Threadmill writer inside the write-lock, w
 ---
 type: deadlock
 break_id: 2026-06-05-1500-cycle-m3-m9
-observer: traktor
+observer: threadmill
 created: 2026-06-05T15:00:00Z
 cycle: [m9, m3]
 victim: m9
@@ -652,7 +652,7 @@ reproducible across Threadmill restarts.
 Liveness-based takeover with a fencing token. Lock state is a three-value enum —
 **`state ∈ {held, suspect, released}`** (a takeover ends in a `released` tombstone, not a fourth
 state). The TTL is only a backstop, and even then nobody seizes a lock directly: "TTL expired AND
-no live Threadmill" routes through `/traktor-resume` (below).
+no live Threadmill" routes through `/threadmill-resume` (below).
 
 ### Detect — who, and what proves death (not slowness)
 
@@ -682,7 +682,7 @@ Both detect; **only the Threadmill acts.** A claimant that probes SUSPECT/DEAD r
 `--suspect-lock <name>` (allowed for ANY agent; requires the lock `held` and the holder not
 yourself; sets `state: suspect` + `suspect_since`/`suspect_by`; idempotent — re-validates the
 holder still looks dead inside the write-lock), notifies the Threadmill (thread
-`addressed_to: traktor` or a `human-escalations`-style note), and goes to work on something else.
+`addressed_to: threadmill` or a `human-escalations`-style note), and goes to work on something else.
 It NEVER seizes the lock itself.
 
 ### Safe takeover (Threadmill-only, one atomic safe-write)
@@ -699,7 +699,7 @@ acquires the write-lock and resets `_safe` to fresh `<remote>/<base>`:
    delete the file — deleting would reset the fence and let a revived stale holder match a future
    acquire's fence; monotonicity of the token must hold across the resource's whole life): set
    `holder: null`, `state: released`, **`fence` +1**, and fill `taken_over_from/by`, `takeover_reason`,
-   `takeover_observer: traktor`, `takeover_at`. A waiting claimant then `--acquire-lock`s fresh (which
+   `takeover_observer: threadmill`, `takeover_at`. A waiting claimant then `--acquire-lock`s fresh (which
    reads the tombstone's fence and bumps it again).
 3. **Write `human-escalations/<ts>-lock-takeover.md`** (audit): `type: lock-takeover`, `dead_holder`,
    `holder_branch`, the three-clock `proof` (`last_heartbeat`, `last_branch_commit`,
@@ -714,7 +714,7 @@ on a `released` tombstone, and aborts.
 
 - **Liveness is the real signal** (~10–15 min); **TTL (30m) is the backstop.** `expires` is
   REQUIRED on every lock (`acquired + lock_ttl`). **TTL expired AND no live Threadmill → run
-  `/traktor-resume`** — it revives or replaces the Threadmill, which then reclaims through the same
+  `/threadmill-resume`** — it revives or replaces the Threadmill, which then reclaims through the same
   suspect → grace → fence-bump path. A claimant never takes a lock over itself: self-takeover was
   the one un-audited irreversible write in the system, and it is gone.
 - **Revival safety = fencing (keystone).** Step 3 of "Migration lock" above is mandatory: immediately

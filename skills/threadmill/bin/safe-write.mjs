@@ -155,9 +155,9 @@
 // SAFE_TRAKTOR_DEAD_MIN (default 15), THREADMILL_COMMIT_TRAILER (optional).
 // (Each SAFE_* name also has an older spelling that is still read as a silent fallback for
 // environments that still export it; the SAFE_* name always wins. Use the SAFE_* names.)
-// The Traktor MUST re-probe holder liveness before --reclaim-lock; this tool adds the structural
+// The Threadmill MUST re-probe holder liveness before --reclaim-lock; this tool adds the structural
 // backstops (suspect state + grace + heartbeat re-check), the liveness verdict is still the
-// Traktor's (see references/safe-protocol.md 4b).
+// Threadmill's (see references/safe-protocol.md 4b).
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -1459,7 +1459,7 @@ function mutClaim() {
   };
 }
 
-// D3: fold the Traktor's run mirror into .safe/run.json — single writer, label-fenced, with the
+// D3: fold the Threadmill's run mirror into .safe/run.json — single writer, label-fenced, with the
 // I1 CAS takeover as the ONLY way to adopt someone else's run (I4: any successor's first write).
 function mutRun() {
   if (!isOrchestrator(agentId))
@@ -1842,7 +1842,7 @@ await withLock(async () => {
     localCommitted = true;                 // the rename landed — never roll it back
     await mirrorPhase("content", null, null);
     console.log(`MIGRATED ${from} -> ${to}${changed.length ? ` (swept ${changed.length} file(s))` : ""}`);
-    console.log(`NOT done here: docs/handoffs and field.yml comments may still say ${from} — the Traktor sweeps those.`);
+    console.log(`NOT done here: docs/handoffs and field.yml comments may still say ${from} — the Threadmill sweeps those.`);
     return;
   }
 

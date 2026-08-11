@@ -1,7 +1,7 @@
 // =================================================================================================
-// chat.js — the Traktor Control Panel CHAT command-center tab (milestone m-b1 … m-b5).
+// chat.js — the Threadmill Control Panel CHAT command-center tab (milestone m-b1 … m-b5).
 //
-// ONE place to talk to every traktor/peasant across ALL discovered runs, instead of juggling 50
+// ONE place to talk to every Threadmill/peasant across ALL discovered runs, instead of juggling 50
 // terminal tabs. Two panes: a left SIDEBAR (runs → their agents + the synthetic "traktor" /
 // "broadcast" targets) and a right CONVERSATION area (a thread rendered as chat bubbles, newest at
 // bottom, with a composer). The durable transport is the .safe/threads/ git record (written by
@@ -181,8 +181,8 @@
       ".chat .chat-awaiting{display:flex;align-items:center;gap:7px;margin:0 0 8px;padding:6px 8px;border-radius:7px;cursor:pointer;" +
         "font-size:11.5px;color:var(--dim);border:1px solid var(--glass-edge);background:transparent;user-select:none}",
       ".chat .chat-awaiting:hover{color:var(--ink)}",
-      ".chat .chat-awaiting.on{color:var(--traktor);border-color:rgba(244,162,89,.42);background:rgba(244,162,89,.1)}",
-      ".chat .chat-awaiting-cb{margin:0;accent-color:var(--traktor);cursor:pointer}",
+      ".chat .chat-awaiting.on{color:var(--brand);border-color:rgba(244,162,89,.42);background:rgba(244,162,89,.1)}",
+      ".chat .chat-awaiting-cb{margin:0;accent-color:var(--brand);cursor:pointer}",
       ".chat .chat-awaiting-n{margin-left:auto;font-variant-numeric:tabular-nums;opacity:.8}",
       ".chat .chat-side-list{overflow-y:auto;min-height:0;flex:1;display:flex;flex-direction:column;gap:2px}",
       ".chat .chat-side-empty,.chat .chat-conv-empty{color:var(--dim);font-size:13px;line-height:1.5;padding:18px 4px}",
@@ -194,7 +194,7 @@
       ".chat .chat-ctx-row{color:var(--dim)}",
       ".chat .chat-ctx-row b{color:var(--ink);font-weight:600}",
       ".chat .chat-ctx-row .mono{font-family:var(--font-mono);color:var(--ink)}",
-      ".chat .chat-ctx-attn{color:var(--traktor)}.chat .chat-ctx-attn b{color:var(--traktor)}",
+      ".chat .chat-ctx-attn{color:var(--brand)}.chat .chat-ctx-attn b{color:var(--brand)}",
       ".chat .chat-ctx-blocked{color:var(--bad)}.chat .chat-ctx-blocked b{color:var(--bad)}",
       ".chat .chat-ctx-note{margin-top:6px;color:var(--dim);font-size:11px;font-style:italic}",
       ".chat .chat-stream{flex:1;overflow-y:auto;min-height:0;display:flex;flex-direction:column;gap:10px;padding:4px 2px}",
@@ -230,9 +230,9 @@
       ".chat .chat-run[data-state='active'] .chat-run-state{background:var(--ok)}",
       ".chat .chat-run[data-state='dead'] .chat-run-state{background:var(--bad)}",
       // a run waiting on you: amber accent + a ⚑ flag, so it stands out in a long list.
-      ".chat .chat-run.needs-you > .chat-run-h{color:var(--traktor)}",
-      ".chat .chat-run.needs-you > .chat-run-h .chat-run-state{background:var(--traktor);box-shadow:0 0 8px var(--glow-traktor)}",
-      ".chat .chat-run-flag{margin-left:auto;color:var(--traktor);font-size:12px}",
+      ".chat .chat-run.needs-you > .chat-run-h{color:var(--brand)}",
+      ".chat .chat-run.needs-you > .chat-run-h .chat-run-state{background:var(--brand);box-shadow:0 0 8px var(--glow-brand)}",
+      ".chat .chat-run-flag{margin-left:auto;color:var(--brand);font-size:12px}",
       ".chat .chat-target{display:flex;align-items:center;gap:7px;padding:5px 6px 5px 18px;border-radius:7px;cursor:pointer;font-size:12.5px;color:var(--dim);transition:background .15s var(--ease),color .15s var(--ease)}",
       ".chat .chat-target:hover{background:rgba(255,255,255,.04);color:var(--ink)}",
       ".chat .chat-target.on{background:var(--peasant);color:#06121d;font-weight:600}",
@@ -246,14 +246,14 @@
       ".chat .chat-bubble .chat-bubble-h{font-size:10.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);margin-bottom:3px;font-family:var(--font-mono)}",
       ".chat .chat-bubble.from-user{align-self:flex-end;background:var(--peasant);color:#06121d;border-color:transparent}",
       ".chat .chat-bubble.from-user .chat-bubble-h{color:rgba(6,18,29,.6)}",
-      ".chat .chat-bubble.from-traktor{align-self:flex-start;border-color:var(--traktor);box-shadow:0 0 10px rgba(244,162,89,.12)}",
+      ".chat .chat-bubble.from-traktor{align-self:flex-start;border-color:var(--brand);box-shadow:0 0 10px rgba(244,162,89,.12)}",
       ".chat .chat-bubble.from-agent{align-self:flex-start;border-color:var(--sub)}",
       ".chat .chat-conv-head{font-size:13px;color:var(--ink);font-weight:600;padding:2px 2px 10px;border-bottom:1px solid var(--line);margin-bottom:4px}",
       ".chat .chat-conv-head .chat-conv-sub{font-weight:400;color:var(--dim);font-size:11px;margin-left:8px;font-family:var(--font-mono)}",
       ".chat .chat-err{color:var(--bad);font-size:12px;padding:4px 2px}",
       // m-b5 has-new badge + the local/remote-horizon footer label
       ".chat .chat-target-name{flex:1}",
-      ".chat .chat-target-new{width:8px;height:8px;border-radius:50%;background:var(--traktor);box-shadow:0 0 8px var(--glow-traktor);flex:0 0 auto;animation:chatnew 1.6s var(--ease) infinite}",
+      ".chat .chat-target-new{width:8px;height:8px;border-radius:50%;background:var(--brand);box-shadow:0 0 8px var(--glow-brand);flex:0 0 auto;animation:chatnew 1.6s var(--ease) infinite}",
       "@keyframes chatnew{0%,100%{opacity:1}50%{opacity:.45}}",
       ".chat .chat-horizon{margin-top:auto;padding:10px 6px 2px;font-size:10.5px;line-height:1.4;color:var(--dim);border-top:1px solid var(--line)}",
       ".chat .chat-horizon b{color:var(--ink);font-weight:600}",
@@ -279,7 +279,7 @@
   }
   window.addEventListener("resize", measureChatHeight);
 
-  // m-tree-2: a run's chat targets as the full agent TREE — the parent Traktor, each peasant, and (one
+  // m-tree-2: a run's chat targets as the full agent TREE — the parent Threadmill, each peasant, and (one
   // level deeper) each peasant's light-trace sub-peasants from beacon.subagents (m-tree-1). Each target
   // is {to, kind:'traktor'|'peasant'|'sub'|'broadcast', parent}. A sub-peasant is addressed by routing to
   // its PARENT's inbox tagged with the sub id (sub-peasants are light/beat-tier, not their own git file),

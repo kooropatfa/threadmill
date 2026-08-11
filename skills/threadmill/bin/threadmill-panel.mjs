@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// traktor-panel.mjs — the Traktor Control Panel server (milestone m1). A dependency-free
+// threadmill-panel.mjs — the Threadmill Control Panel server (milestone m1). A dependency-free
 // (Node stdlib only) localhost HTTP + SSE server that is a MACHINE SINGLETON and an AGGREGATOR
-// of every Traktor run on this machine. It owns the panel's process + the conventions every
+// of every Threadmill run on this machine. It owns the panel's process + the conventions every
 // other slice (the shell, the YAML config CLI, the tab modules) plugs into.
 //
 // Binds 127.0.0.1:4317 (--port <n> overrides). On EADDRINUSE it does NOT start a second server —
@@ -21,7 +21,7 @@
 // overrides to a single run's beats. The resolver is the seam reserved for future remote /
 // shared-repo aggregation — MVP scans only the local machine.
 //
-//   Usage: node traktor-panel.mjs [--port <n>]
+//   Usage: node threadmill-panel.mjs [--port <n>]
 //
 //   Routes (the acceptance set; every /api/* returns valid JSON, empty-but-valid when no data):
 //     GET  /                         the shell (panel/index.html, or an inline placeholder)
@@ -46,7 +46,7 @@
 //     POST /api/comments              durable on-disk comment store (append/update)
 //     POST /api/messages/send         wraps safe-write.mjs --send (body {to,topic,message})
 //     GET  /api/plan                  plan + decisions + confer verdict + latest approval
-//     POST /api/plan/approve          durable plan approve/reject (marker + Traktor thread)
+//     POST /api/plan/approve          durable plan approve/reject (marker + Threadmill thread)
 //     GET  /api/agent/beats?repo=&id=&since=&limit=  per-agent context_fill metrics series
 //     GET  /api/agent/detail?run=&id= read-only deep view of one agent (agent.json + beats tail +
 //                                     last cmd + threads + inbox), resolved via the run's stable key
@@ -91,6 +91,8 @@ function binPath(name) {
   const file = name.endsWith(".mjs") ? name : `${name}.mjs`;
   const candidates = [
     path.join(SELF_DIR, file),
+    path.join(os.homedir(), ".claude", "skills", "threadmill", "bin", file),
+    // legacy farm entry — still probed until rr5 drops the `traktor*` skill symlinks
     path.join(os.homedir(), ".claude", "skills", "traktor", "bin", file),
   ];
   for (const c of candidates) {
@@ -552,7 +554,7 @@ function pickRun(keyOrRepo) {
 }
 
 // Resolve a run's base branch (the field safe-write.mjs needs as LEDGER_BASE), falling back
-// through a chain so a run WITHOUT a run.json (e.g. the `traktor` run, any Auto-in-session run)
+// through a chain so a run WITHOUT a run.json (e.g. the `threadmill` run, any Auto-in-session run)
 // still resolves a usable base instead of dead-ending at 400:
 //   1. the run's run.json base_branch (the original, authoritative source — kept first);
 //   2. env LEDGER_BASE, when set;
@@ -607,7 +609,7 @@ function resolveBase(run) {
     const rj = readJSON(run.run_json_path);
     if (rj) {
       // Dual-key read (confer R0 / decision 1503) — canonical first, legacy alias still accepted
-      // until rr5 removes the shims. traktor-panel.mjs symlinks here, so one edit covers both.
+      // until rr5 removes the shims. traktor-panel.mjs delegates here, so one edit covers both.
       const rjOrch = rj.threadmill || rj.traktor || null;
       const fromRunJson = rj.base_branch || (rjOrch && rjOrch.base_branch) || null;
       if (fromRunJson) return fromRunJson;
@@ -654,7 +656,7 @@ const CONTENT_TYPES = {
 
 const PLACEHOLDER_HTML = `<!-- placeholder shell — panel/index.html not built yet (m2 owns it) -->
 <main style="font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;max-width:42rem;margin:3rem auto;padding:0 1rem;color:#ddd;background:#111">
-  <h1>Traktor Control Panel</h1>
+  <h1>Threadmill Control Panel</h1>
   <p>The server is up. The UI shell (<code>panel/index.html</code>) has not been built yet — milestone m2 owns it.</p>
   <p>Live API endpoints:</p>
   <ul>
@@ -889,7 +891,7 @@ function psSnapshot() {
 
 // A full `ps` command line → a short, readable label for the top-procs list. Takes the program's
 // basename (last path segment of argv[0]); for interpreted runtimes (node/python/ruby) it appends the
-// script's basename so "node …/traktor-panel.mjs" reads as "node traktor-panel.mjs", not just "node".
+// script's basename so "node …/threadmill-panel.mjs" reads as "node threadmill-panel.mjs", not just "node".
 function procLabel(cmd) {
   if (!cmd) return "?";
   const parts = cmd.trim().split(/\s+/);
@@ -1427,7 +1429,7 @@ function apiRuns(res) {
 // with a working/blocked agent (state==="active"). Completed and dead runs are NOT live — neither is
 // doing work, so neither needs watching or sampling. Returns a Set of run.key, free off the shared
 // _runsCache memo (zero extra disk reads within the TTL). A dead→live transition (e.g. a run
-// resurrected via /traktor-resume starts a working agent) re-enters the live set on the next refresh.
+// resurrected via /threadmill-resume starts a working agent) re-enters the live set on the next refresh.
 function liveRunKeys() {
   const live = new Set();
   for (const r of runsListCached()) if (r.state === "active") live.add(r.key);
@@ -2005,7 +2007,7 @@ async function sendThread(repo, to, topic, message) {
     const base = resolveBase(run);
     // AGENT_ID=user is the sender identity (opened_by: user in the thread frontmatter). NOTE: no
     // --on-behalf-of here — that flag is Threadmill-relay provenance ONLY (safe-write dies unless
-    // the sender is traktor); passing it with AGENT_ID=user made EVERY panel Layer-1 send fail (§8.1).
+    // the sender is the orchestrator); passing it with AGENT_ID=user made EVERY panel Layer-1 send fail (§8.1).
     const env = { AGENT_ID: "user", LEDGER_BASE: base || "main" };
     // Forward this run's beats dir so any beat-tier resolution inside safe-write matches the slug
     // the peasants actually beat under (same class of bug as broadcastSave — see its comment).
@@ -2121,7 +2123,7 @@ async function broadcastSave(repo, { targets, livenessMin } = {}) {
   }
   // The wire resolves its `_safe`/`_ledger` worktree from the caller's repo via git-common-dir, so run
   // it in the feature worktree (re-keyed safe_path → its parent both resolve the same shared .git).
-  // AGENT_ID=traktor is REQUIRED by the wire — only the going-down orchestrator fans the save signal.
+  // AGENT_ID=threadmill is REQUIRED by the wire — only the going-down orchestrator fans the save signal.
   //
   // CRITICAL: forward this run's beats dir as SAFE_BEATS_DIR. The wire enumerates LIVE peasants by
   // reading <beats>/<id>.jsonl, and its own beatsDir() otherwise falls back to a slug derived from
@@ -2130,7 +2132,7 @@ async function broadcastSave(repo, { targets, livenessMin } = {}) {
   // one is skipped as "no-beat-file", and the fleet save fans to NOBODY while the orchestrator clears.
   // run.beats_dir is the exact dir discovery attached for this run; safeForRun forwards it the same way.
   const cwd = run.worktree || path.dirname(run.safe_path);
-  const env = { AGENT_ID: "traktor", LEDGER_BASE: base };
+  const env = { AGENT_ID: "threadmill", LEDGER_BASE: base };
   if (run.beats_dir) env.SAFE_BEATS_DIR = run.beats_dir;
   const r = await runBinAsync("safe-write", args, { cwd, env });
   if (r.missing) return { ok: false, error: "safe-write.mjs not found" };
@@ -2378,7 +2380,7 @@ function apiPlan(res, query) {
 }
 
 // Read the most recent durable plan-approval marker for a run (or null). Lets the UI show
-// "plan approved <when> — awaiting a Traktor to execute" on reload, across sessions.
+// "plan approved <when> — awaiting a Threadmill to execute" on reload, across sessions.
 function latestApproval(run) {
   try {
     if (!run || !run.safe_path) return null;
@@ -2392,10 +2394,10 @@ function latestApproval(run) {
 // ================================================================================================
 // POST /api/plan/approve — the human's "approve this plan & execute" decision, made DURABLE. Body
 // {repo?, decision?:"approve"|"reject", note?}. This does NOT itself launch agents (the panel is a
-// signal layer, by design — actually running the plan needs a live Traktor). It records the
-// decision two ways so a Traktor — live now or started later — picks it up deterministically:
+// signal layer, by design — actually running the plan needs a live Threadmill). It records the
+// decision two ways so a Threadmill — live now or started later — picks it up deterministically:
 //   1) a durable marker .ledger/planning/approvals/<ts>-plan.json {decision, note, by, at}
-//   2) an open safe thread to "traktor" (via sendThread) carrying the decision + note, so it
+//   2) an open safe thread to "threadmill" (via sendThread) carrying the decision + note, so it
 //      shows in --inbox and the conversation record.
 // Returns {ok, decision, repo, marker, thread, next} where `next` tells the UI what happens now.
 // ================================================================================================
@@ -2422,17 +2424,17 @@ async function apiPlanApprove(req, res) {
   } catch (e) {
     return sendJSON(res, 500, { ok: false, error: `could not write approval marker: ${String(e && e.message || e)}` });
   }
-  // 2) safe thread to the Traktor (best-effort — the marker is the source of truth)
+  // 2) safe thread to the Threadmill (best-effort — the marker is the source of truth)
   const msg = (decision === "approve"
-    ? "PLAN APPROVED — execute. The user approved the plan; a Traktor should bootstrap the milestones and launch the peasants by wave."
+    ? "PLAN APPROVED — execute. The user approved the plan; a Threadmill should bootstrap the milestones and launch the peasants by wave."
     : "PLAN REJECTED — do not execute yet.") + (note ? `\n\nNote: ${note}` : "");
-  const thread = await sendThread(run.repo, "traktor", "plan-approval", msg);
+  const thread = await sendThread(run.repo, "threadmill", "plan-approval", msg);
 
   sendJSON(res, 200, {
     ok: true, decision, repo: run.repo, at, marker,
     thread: thread.ok ? { mode: thread.mode, tid: thread.tid || null } : { error: thread.error },
     next: decision === "approve"
-      ? "Plan approved and recorded durably. A live Traktor will pick this up and start execution; if none is running, start one (it reads .ledger/planning/approvals/ + its inbox on boot) and it will execute from here."
+      ? "Plan approved and recorded durably. A live Threadmill will pick this up and start execution; if none is running, start one (it reads .ledger/planning/approvals/ + its inbox on boot) and it will execute from here."
       : "Rejection recorded. No execution will start.",
   });
 }
@@ -2656,7 +2658,7 @@ function apiStream(req, res) {
     Connection: "keep-alive",
     "X-Accel-Buffering": "no",
   });
-  res.write(`event: hello\ndata: ${JSON.stringify({ ts: nowISO(), server: "traktor-panel" })}\n\n`);
+  res.write(`event: hello\ndata: ${JSON.stringify({ ts: nowISO(), server: "threadmill-panel" })}\n\n`);
 
   // This connection is just a writer registered with the shared hub. All scanning/watching is the
   // hub's job (shared across every client), so a second/third tab adds a writer, NOT another scan loop.
@@ -2755,7 +2757,7 @@ function hubDrainThread(absFile, runKey, repo) {
 
 // Seed offsets for everything currently present, then watch + poll. Re-resolve runs each pass so a run
 // A DEAD run is never watched or drained (the heat lever) — but its peasants may have appended a final
-// `attention` beat (THREADMILL-STALE: "the traktor died, a human is needed") right as the run went dead, so
+// `attention` beat (THREADMILL-STALE: "the threadmill died, a human is needed") right as the run went dead, so
 // the instant-attention SSE (m-push-4) would otherwise MISS exactly the case it exists for. This closes
 // that gap WITHOUT re-introducing dead-run grinding: it only looks at a beat file whose mtime is RECENT
 // (a long-cold dead run is skipped with one cheap statSync, no content read), reads just that file's

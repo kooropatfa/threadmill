@@ -195,7 +195,7 @@ to **"the tool refused."** Run it after Step 1's three writes are committed and 
 anything prints the `/clear` instruction:
 
 ```sh
-AGENT_ID=<your-id> node ~/.claude/skills/traktor/bin/scr-audit.mjs
+AGENT_ID=<your-id> node ~/.claude/skills/threadmill/bin/scr-audit.mjs
 ```
 
 (Canonical invocation path — decision 0901. Inside a live Threadmill run the symlink farm still

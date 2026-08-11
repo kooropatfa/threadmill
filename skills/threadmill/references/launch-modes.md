@@ -18,7 +18,7 @@ paste-commands, one per peasant:
 ```
 # paste into a new terminal, one per peasant:
 cd ../<project>-worktrees/m3-<slug> && claude
-# then tell it: "load traktor, run the Phase 0 boot ritual, you are m3"
+# then tell it: "load threadmill, run the Phase 0 boot ritual, you are m3"
 ```
 
 Each peasant is a FULL independent session with its **own remote-control endpoint** → the user can
@@ -242,8 +242,8 @@ facility where available) over `local_beats_dir` — beat staleness and `attenti
 Threadmill ≤60s after a change. Time-based wakeup-polling is the FALLBACK, used only where the harness
 allows free wakeups (some reserve `ScheduleWakeup` for `/loop` — check before relying on it). On
 EVERY wakeup: render the table via `safe-table.mjs`, append the Threadmill's own beat via
-`safe-beat.mjs traktor "<step>"` (never a hand-rolled append) — one command grows both
-`traktor.jsonl` and `traktor.metrics.jsonl`, the dashboard's orchestrator fill meter (decision
+`safe-beat.mjs threadmill "<step>"` (never a hand-rolled append) — one command grows both
+`threadmill.jsonl` and `threadmill.metrics.jsonl`, the dashboard's orchestrator fill meter (decision
 1404) — run the silent-peasant decision tree (`peasant-comms.md`), plus the deadlock /
 lock-recovery procedures (`safe-protocol.md`) as needed. Cross-machine view: `git fetch` at a
 ≥60s floor. Monitoring is the default activity, not a side effect of happening to wake up.
@@ -295,15 +295,15 @@ nothing. This makes the whole design robust to the open question either way.
 Machine restart, usage-limit logout, a killed terminal — sessions die; the run state doesn't. In BOTH
 modes: **diagnose first from the dead peasant's beat tail** (`<id>.jsonl` in `local_beats_dir` —
 last step, last_cmd, exit code, `attention`), build the successor **from commit state only** (the
-resume brief comes from the safe — see the `traktor-resume` skill), and **never wipe a worktree**:
+resume brief comes from the safe — see the `threadmill-resume` skill), and **never wipe a worktree**:
 uncommitted work in it is salvage, not garbage.
 
 - **Auto:** `TaskStop` the old task handle FIRST (no zombie next to its replacement), then
   re-dispatch the resume brief built from the safe into the *same* worktree/branch.
 - **Manual:** print one paste-block per dead peasant — `cd <worktree> && claude`, then type
-  `/traktor-resume` — the command rebuilds identity, epoch claim, and next step from the safe.
+  `/threadmill-resume` — the command rebuilds identity, epoch claim, and next step from the safe.
 
-Full runbook (agent classification, Threadmill takeover, edge cases): the `traktor-resume` skill.
+Full runbook (agent classification, Threadmill takeover, edge cases): the `threadmill-resume` skill.
 
 ---
 

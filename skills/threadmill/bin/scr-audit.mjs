@@ -26,7 +26,7 @@
 //   2  heuristic findings present and not bypassed
 //   3  usage / environment error (e.g. --force without --reason, no safe dir resolvable)
 //
-// Canonical invocation (decision 0901): node ~/.claude/skills/traktor/bin/scr-audit.mjs
+// Canonical invocation (decision 0901): node ~/.claude/skills/threadmill/bin/scr-audit.mjs
 // (During a Threadmill run, test via the run-worktree real path — the install farm resolves to
 // the main checkout until promote, §11.4.)
 //
@@ -71,7 +71,7 @@ const opt = { sinceHours: 24 };
 if (opt.help) {
   console.log(`scr-audit.mjs — /threadmill-scr completeness audit; gates /clear (PR #22)
 
-Usage: node ~/.claude/skills/traktor/bin/scr-audit.mjs [options]
+Usage: node ~/.claude/skills/threadmill/bin/scr-audit.mjs [options]
 
   --agent <id>      agent id (default: AGENT_ID env, then ./.agent-session.md 'agent-id:' line)
   --handoff <path>  audit this handoff (default: newest docs/handoffs/*.md across the working

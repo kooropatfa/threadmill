@@ -4,8 +4,8 @@ The coordination layer for a **confer**: a threaded conversation in which two or
 (Claude + a foreign model — `codex` first, `gemini`/`copilot`/custom later) discuss a plan or
 solution **until they reach consensus on the best approach**, politely, in turn, and fast. It works
 **standalone** (a single worktree, no safe run) and as an **optional plan-review hook** inside a
-Threadmill run. The runbook (how the `/traktor-confer` skill drives it) is in
-`skills/traktor-confer/SKILL.md`; this file is the **protocol**: file formats, the turn handshake,
+Threadmill run. The runbook (how the `/threadmill-confer` skill drives it) is in
+`skills/threadmill-confer/SKILL.md`; this file is the **protocol**: file formats, the turn handshake,
 the termination math, N-party turn discipline, and the durable outcome.
 
 **The load-bearing rule (why confer mirrors the beat tier).** The rapid back-and-forth — which may
@@ -118,7 +118,7 @@ line has `next == my-role` or `attention != null`.
 then exits **0** (your turn) and prints the new turns. Exits **4** on `--timeout`
 (`CONFER_WAIT_TIMEOUT`, default 1800s), **5** when the foreign side has been silent past
 `CONFER_FOREIGN_SILENT` (default 600s) — "the other model went away", surfaced, never an infinite
-hang (the `--check-traktor` tail-age idea, `bin/safe-beat.mjs:92-116`).
+hang (the `--check-threadmill` tail-age idea, `bin/safe-beat.mjs:92-116`).
 
 **"I'm done, your turn"** is signaled by the END-TURN delimiter in `.md` + the `.jsonl` line with
 `next=<other>` (one atomic append), and detected by the other side's watcher/poll within seconds.
@@ -268,7 +268,7 @@ not a guessed one:
   The Auto loop replays them on every foreign call via `-m <model> -c model_reasoning_effort=<effort>`;
   the Manual paste-brief tells the user to launch `codex -m <model>`.
 - **Skipping the prompt:** `field.yml multi_agent.confer.default_model` + `default_reasoning` pin the
-  choice (no prompt); blank → ask. This applies both to standalone `/traktor-confer` and to the
+  choice (no prompt); blank → ask. This applies both to standalone `/threadmill-confer` and to the
   Threadmill plan-review hook.
 
 ---
