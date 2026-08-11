@@ -20,7 +20,10 @@
 // verbatim) + S79–S80 (what the migration MOVES: an all-untracked record, a mixed tracked+untracked
 // one) + S81–S85 (the traktor→threadmill dual-key substrate: the resume-smoke takeover drill on both
 // run.json shapes, the split-record guard, AGENT_ID read-both, the run-mirror filenames + .gitignore,
-// `.ledger.bak` read isolation, and the table reading the same run from a Peasant worktree).
+// `.ledger.bak` read isolation, and the table reading the same run from a Peasant worktree) +
+// S86–S89 (rr1's identity renames: every fatal path exits non-zero, the orchestrator's single beat
+// file read under both spellings, one beats dir per RUN rather than per worktree, `safe(<id>):`
+// commit prefixes).
 // Exit 0 iff zero FAILs.
 //
 // NUMBERING: an S-number is a NAME, not an index — a FAIL line has to identify exactly one case.
@@ -2931,6 +2934,202 @@ await check("S75 handoff template: `## Filesystem context` comes first, above ST
 
   ok(/^- Next step: `cd <repo-abs>`/m.test(doc),
     "the template's Next step opens with a HARD cd — a next step you cannot run from the wrong cwd is not a next step");
+});
+
+// S86–S89 — RR1'S IDENTITY RENAMES (confer .safe/confer/2026-08-06-2324-area-r-rebrand-approach.md
+// ruling R1, on top of rr0's dual-key substrate). What these four hold down: a fatal always reports
+// a fatal STATUS; the orchestrator has ONE beat file under either spelling and BOTH are read; every
+// worktree of one run writes its beats to ONE directory; and the commit prefix is `safe(<id>):`.
+
+// S86 — EVERY FATAL PATH EXITS NON-ZERO. On 2026-07-14 a refused takeover printed its error and the
+// process still exited 0, so the caller read success and carried on past a refusal — the whole
+// silent-exit class, and the most dangerous kind of bug in a tool whose exit status IS its verdict.
+// `die()` now normalizes anything unusable (0, undefined, NaN, out of range) to 1, but a
+// normalization nobody drives is a comment: this case walks the fatal paths themselves.
+// The matrix deliberately spans every VALIDATION LAYER, because they fail in different places —
+// argv parsing (before any git), identity/permission gates, record lookups, lock state, thread
+// state. Each entry must also PRINT something on stderr: a fatal that is silent AND non-zero is
+// only half-diagnosable. And two documented non-1 statuses are asserted exactly, proving the
+// normalization floors the meaningless codes without flattening the meaningful ones.
+await check("S86 every fatal path in safe-write exits NON-ZERO, names itself, and keeps its documented status", () => {
+  const fatal = [
+    ["unknown arg", ["--definitely-not-a-flag"], "m1"],
+    ["no mode at all", [], "m1"],
+    ["--stage without --edit-cmd", ["--stage", "x"], "m1"],
+    ["--claim of an agent with no file", ["--claim", "zzz", "--epoch", "0"], "zzz"],
+    ["--beacon with no agent file", ["--beacon"], "zzz"],
+    ["--acquire-lock without AGENT_ID", ["--acquire-lock", "s86-lock"], ""],
+    ["--release-lock on a lock nobody holds", ["--release-lock", "s86-absent"], "m1"],
+    ["--suspect-lock on an absent lock", ["--suspect-lock", "s86-absent"], "m1"],
+    ["--reclaim-lock on an absent lock", ["--reclaim-lock", "s86-absent", "--dead-holder", "m2"], "m1"],
+    ["--check-lock on an absent lock", ["--check-lock", "s86-absent"], "m1"],
+    ["--send to an unknown addressee", ["--send", "ghost", "--topic", "t", "--message", "m"], "m1"],
+    ["--reply into a thread that does not exist", ["--reply", "s86-no-such-thread", "--message", "m"], "m1"],
+    ["--on-behalf-of user from a Peasant", ["--send", "m2", "--topic", "t", "--message", "m", "--on-behalf-of", "user"], "m1"],
+    ["--run without the orchestrator identity", ["--run"], "m1"],
+    ["--broadcast-save without the orchestrator identity", ["--broadcast-save"], "m1"],
+  ];
+  for (const [what, args, agent] of fatal) {
+    const r = lw(args, { cwd: m1, agent });
+    ok(r.code !== 0, `${what}: exited 0 — a refusal that reports success is the 2026-07-14 bug`);
+    ok(/^safe-write: /m.test(r.err), `${what}: exited ${r.code} but printed nothing on stderr (silent fatal)`);
+  }
+  // The meaningful statuses survive the normalization: EPOCH-MOVED is 4 (the CAS fence a successor
+  // keys on), a LOST lock check is 3. Flooring everything to 1 would break both callers.
+  const moved = lw(["--claim", "m1", "--epoch", "999"], { cwd: m1, agent: "m1" });
+  eq(moved.code, 4, "EPOCH-MOVED keeps its documented exit 4: " + moved.err);
+  ok(moved.err.includes("EPOCH-MOVED"), "…and says so: " + moved.err);
+  // And `die` is structurally incapable of exit 0 — not merely correct at today's call sites.
+  const src = fs.readFileSync(path.join(BIN, "safe-write.mjs"), "utf8");
+  const dieBody = src.slice(src.indexOf("const die = (m, code = 1)"));
+  ok(/Number\.isInteger\(code\)/.test(dieBody.slice(0, 400)) && /: 1;/.test(dieBody.slice(0, 400)),
+    "die() normalizes its status — an unusable code (0/undefined/NaN) must floor to 1, not pass through");
+});
+
+// S87 — ORCHESTRATOR BEAT IDENTITY: one file, either spelling, both read.
+// The orchestrator's heartbeat file is `threadmill.jsonl`. Two properties, and the second is the
+// one that makes the rename safe to land mid-run: a session that invokes the tool by the OLD name
+// must not open a second liveness clock (that is a split-brain in the one signal the staleness
+// protocol reads), and a run whose history STARTS in traktor.jsonl must not read as suddenly dead
+// because the newest beat moved to the other file. So: write canonical, read the newest of both.
+await check("S87 orchestrator beats: written as threadmill.jsonl under either spelling, read from both", () => {
+  const bdir = fs.mkdtempSync(path.join(tmp, "s87-beats-"));
+  const wt = fs.mkdtempSync(path.join(tmp, "s87-wt-"));
+  const lb = (args, env = {}) => run("safe-beat.mjs", args, { cwd: wt, agent: "", env: { LEDGER_BEATS_DIR: bdir, ...env } });
+  const canonical = path.join(bdir, "threadmill.jsonl");
+  const legacy = path.join(bdir, "traktor.jsonl");
+
+  // The LEGACY spelling writes the CANONICAL file — one identity, one clock.
+  eq(lb(["traktor", "S87 monitor pass"]).code, 0, "a beat under the legacy spelling exits 0");
+  ok(fs.existsSync(canonical), "…and landed in threadmill.jsonl");
+  ok(!fs.existsSync(legacy), "…and did NOT mint a second traktor.jsonl clock");
+  eq(JSON.parse(fs.readFileSync(canonical, "utf8").trim().split("\n").pop()).id, "threadmill",
+    "the beat LINE also carries the canonical id — no spelling drift inside the file either");
+  eq(lb(["threadmill", "S87 second pass"]).code, 0, "the canonical spelling exits 0");
+  eq(fs.readFileSync(canonical, "utf8").trim().split("\n").length, 2,
+    "both spellings appended to the SAME file (2 lines), never to two files");
+
+  // READ-BOTH (a): a run whose only history is the LEGACY file is still seen.
+  fs.rmSync(canonical);
+  fs.writeFileSync(legacy, JSON.stringify({ ts: nowISO(), id: "traktor", step: "legacy history" }) + "\n");
+  const legacyOnly = lb(["m1", "--check-threadmill"]);
+  eq(legacyOnly.code, 0, "a fresh legacy-only traktor.jsonl reads FRESH, not missing: " + legacyOnly.err);
+
+  // READ-BOTH (b): the split history — legacy file stale, canonical fresh. The NEWEST of the two is
+  // the clock, so the moment of the rename is not a staleness cliff.
+  const old = new Date(Date.now() - 30 * 60000);
+  fs.utimesSync(legacy, old, old);
+  fs.writeFileSync(legacy, JSON.stringify({ ts: isoAgo(30 * 60), id: "traktor", step: "before the rename" }) + "\n");
+  fs.utimesSync(legacy, old, old);
+  fs.writeFileSync(canonical, JSON.stringify({ ts: nowISO(), id: "threadmill", step: "after the rename" }) + "\n");
+  const split = lb(["m1", "--check-threadmill"]);
+  eq(split.code, 0, "split history (stale legacy + fresh canonical) reads FRESH: " + split.err);
+
+  // …and both stale is still a real THREADMILL-STALE, with the attention beat.
+  fs.writeFileSync(canonical, JSON.stringify({ ts: isoAgo(30 * 60), id: "threadmill", step: "gone" }) + "\n");
+  fs.utimesSync(canonical, old, old);
+  const stale = lb(["m1", "--check-threadmill"]);
+  eq(stale.code, 5, "both files stale → exit 5: " + stale.err);
+  ok(stale.err.includes("THREADMILL-STALE"), "names THREADMILL-STALE: " + stale.err);
+  eq(JSON.parse(fs.readFileSync(path.join(bdir, "m1.jsonl"), "utf8").trim().split("\n").pop()).attention,
+    "THREADMILL-STALE", "the prober's own attention beat was appended");
+
+  // --check-traktor is a SILENT alias: identical verdict, and NOT one word of deprecation noise —
+  // it fires on the peasant beat loop, where a per-beat warning would be pure spam.
+  fs.utimesSync(canonical, old, old);
+  const alias = lb(["m1", "--check-traktor"]);
+  eq(alias.code, stale.code, "--check-traktor returns the same verdict as --check-threadmill");
+  ok(!/deprecat/i.test(alias.err), "…silently: no deprecation noise on the beat loop: " + alias.err);
+});
+
+// S88 — THE BEAT TIER IS ONE DIRECTORY PER RUN, not one per worktree.
+// This is the writer half of the fix rr0 made on the reader side. `safe-beat` used to key its
+// directory on `basename(git rev-parse --show-toplevel)` — the WRITER's own checkout — so a run
+// spread over an orchestrator worktree and N Peasant worktrees scattered its beats across N+1
+// directories, and the status table (looking in exactly one of them) rendered working agents with
+// "—" in every liveness column. Two rules restore one tier: the run record's `local_beats_dir` when
+// it names one, else a repo name derived from the SHARED git dir, which every worktree agrees on.
+await check("S88 beat tier: every worktree of one run writes to ONE beats dir (record first, shared repo name second)", () => {
+  const sroot = fs.mkdtempSync(path.join(tmp, "s88-root-"));
+  const main = path.join(tmp, "s88-main");
+  fs.mkdirSync(main, { recursive: true });
+  mustGit(["init", "-q", main], tmp);
+  configRepo(main);
+  fs.writeFileSync(path.join(main, "f"), "x\n");
+  mustGit(["add", "f"], main);
+  mustGit(["commit", "-q", "-m", "seed"], main);
+  // A Peasant worktree, exactly as dispatch creates one.
+  const peasantWt = path.join(tmp, "s88-main-worktrees", "p1-slice");
+  fs.mkdirSync(path.dirname(peasantWt), { recursive: true });
+  mustGit(["worktree", "add", "-q", "-B", "p1/slice", peasantWt, "HEAD"], main);
+
+  const beat = (cwd, args) => {
+    const env = { ...process.env, AGENT_ID: "", CLAUDE_TMP_ROOT: sroot };
+    delete env.LEDGER_BEATS_DIR;
+    delete env.SAFE_BEATS_DIR;
+    const r = spawnSync(NODE, [path.join(BIN, "safe-beat.mjs"), ...args], { cwd, encoding: "utf8", env });
+    return { code: r.status ?? 1, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() };
+  };
+
+  // (A) No run record yet: both checkouts still derive the SAME dir, from the MAIN clone's name.
+  eq(beat(main, ["orch", "S88 from the main clone"]).code, 0, "beat from the main clone");
+  eq(beat(peasantWt, ["p1", "S88 from the peasant worktree"]).code, 0, "beat from the peasant worktree");
+  const shared = path.join(sroot, "safe", "s88-main");
+  ok(fs.existsSync(path.join(shared, "orch.jsonl")), "the main clone wrote to <root>/safe/<main-repo>");
+  ok(fs.existsSync(path.join(shared, "p1.jsonl")),
+    "the PEASANT WORKTREE wrote to the same dir — not <root>/safe/p1-slice, the fragmentation bug");
+  ok(!fs.existsSync(path.join(sroot, "safe", "p1-slice")),
+    "no per-worktree beats dir was minted (that is what made liveness columns read '—')");
+  // …including by the CHILD. safe-beat fires panel-metrics.mjs on every beat, and that bin derives
+  // its own dir from the cwd — the first cut of this case caught it minting <root>/safe/p1-slice for
+  // the metrics series alone, which would have left the panel's fill meter empty for a live agent.
+  ok(fs.existsSync(path.join(shared, "p1.metrics.jsonl")),
+    "the per-beat metrics series landed in the SAME dir as the beat (the child is told the answer)");
+
+  // (B) With a record naming `local_beats_dir`, the RUN's answer wins from every checkout — and the
+  // writer CREATES the dir, which is what lets the reader (which requires existence) agree.
+  const runBeats = path.join(sroot, "the-runs-own-dir");
+  fs.mkdirSync(path.join(main, ".safe"), { recursive: true });
+  writeJSON(path.join(main, ".safe", "run.json"),
+    { run_id: "s88-run", base_branch: "main", local_beats_dir: runBeats, threadmill: { session_label: "s88" } });
+  ok(!fs.existsSync(runBeats), "the recorded dir does not exist yet — the first writer must create it");
+  eq(beat(peasantWt, ["p1", "S88 with a run record"]).code, 0, "beat from the peasant worktree with a record present");
+  ok(fs.existsSync(path.join(runBeats, "p1.jsonl")),
+    "the run record's local_beats_dir won from the Peasant worktree (readers and writers now agree)");
+});
+
+// S89 — COMMIT PREFIX IDENTITY: every safe commit is `safe(<id>): …`.
+// The record's git log is read by humans and by the resume path; a run whose commits are half
+// `ledger(m1):` and half `safe(m1):` is a record you cannot grep. Static audit over the bins plus
+// one OBSERVED commit — the static half alone would pass on a file that never commits, and the
+// runtime half alone would miss a prefix on a code path this fixture happens not to walk.
+await check("S89 commit prefixes are `safe(<id>):` — no legacy `ledger(`/`hub(` prefix survives in bin/", () => {
+  // Assembled at runtime for the same reason S72 assembles its patterns: written as a literal, the
+  // needle would appear in THIS file and the audit would red-line the selftest's own source.
+  const PREFIX = new RegExp("`" + "(\\w+)\\(\\$\\{[^}]*\\}\\):", "g");
+  const selfName = path.basename(fileURLToPath(import.meta.url));
+  const seen = new Map();
+  for (const f of fs.readdirSync(BIN).filter((n) => n.endsWith(".mjs"))) {
+    if (f === selfName) continue;                       // the audit never judges its own source
+    let real; try { real = fs.realpathSync(path.join(BIN, f)); } catch { continue; }
+    seen.set(real, path.basename(real));
+  }
+  const offenders = [];
+  let found = 0;
+  for (const [real, name] of seen) {
+    for (const m of fs.readFileSync(real, "utf8").matchAll(PREFIX)) {
+      found++;
+      if (m[1] !== "safe") offenders.push(`${name}: ${m[0]}`);
+    }
+  }
+  ok(found > 0, "the audit is NOT vacuous — it found commit-message templates to judge");
+  eq(offenders.length, 0, "commit messages still built with a legacy prefix: " + offenders.join(", "));
+  // Observed: the record's own history, written by this fixture's real folds.
+  const subjects = git(["log", "--format=%s", "main"], remoteGit).out.split("\n").filter(Boolean);
+  const wrote = subjects.filter((s) => /^\w+\([^)]*\):/.test(s));
+  ok(wrote.length > 0, "the fixture's history actually contains helper-written commits to judge");
+  const bad = wrote.filter((s) => !s.startsWith("safe("));
+  eq(bad.length, 0, "commits landed with a non-`safe(` prefix: " + bad.slice(0, 5).join(" | "));
 });
 
 // ---- summary ----

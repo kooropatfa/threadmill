@@ -227,8 +227,13 @@ appendBeat(id, {
 // Without a real signal this reports an honest "unknown" (context_fill 0, estimated) — agents with
 // a real figure pass it via `panel-metrics.mjs --report --id <id> --fill <0..1>` at fold
 // boundaries / ~75%/~95% crossings (decision 1404; contract: references/peasant-comms.md).
+// SAFE_BEATS_DIR is passed EXPLICITLY, not inherited: panel-metrics.mjs resolves its own beats dir
+// from `basename(git rev-parse --show-toplevel)` — the cwd-keyed derivation that fragmented this
+// tier in the first place — so a metrics series written from a Peasant worktree would land in a
+// different directory than the beat line we just appended, and the panel would read a live agent's
+// fill meter as empty. The parent has already done the resolution; the child is told the answer.
 try {
   spawnSync(process.execPath,
     [path.join(BIN, "panel-metrics.mjs"), "--report", "--id", id],
-    { stdio: "ignore", env: process.env });
+    { stdio: "ignore", env: { ...process.env, SAFE_BEATS_DIR: dir } });
 } catch { /* non-fatal */ }
