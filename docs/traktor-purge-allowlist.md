@@ -86,6 +86,13 @@ the references, the two SKILL.mds that cite the threshold, and `panel-config.mjs
 `traktor.user_language` path all still name the live key. The *help text* around them does not:
 that reads "Threadmill beat older → presumed dead."
 
+### 4b. Scratchpad-directory prefix detection
+
+`scr-audit.mjs` sweeps `$TMPDIR` for agent scratchpads and matches
+`/^(claude|scratch|traktor|threadmill)/i`. A scratchpad minted before the rename is still named
+`traktor-<id>-<hash>` and would otherwise stop being audited — the same read-both shape as the beat
+file. Documentation of the naming convention names `threadmill-…` only.
+
 ### 5. `TRAKTOR-META` — the pre-rebrand CLAUDE.md marker stem
 
 New installs write `THREADMILL-META v1`; detection and uninstall match **both** stems so a block
