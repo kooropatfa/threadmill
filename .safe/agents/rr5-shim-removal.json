@@ -4,7 +4,7 @@
   "milestone": "shim-removal",
   "worktree": "/Users/m/projects/threadmill-worktrees/rr5-shim-removal",
   "branch": "rr5/shim-removal",
-  "scope": "Terminal shim removal, mirroring rd2a's hard-error pattern: drop every MECHANICAL traktor shim opened by rr0-rr4 (AGENT_ID acceptance, run.json alias write AND legacy-key read \u2192 hard error + working migrate hint, old mirror name, `--check-traktor`, `T_traktor_dead`, repo traktor* symlinks, traktor-panel shim, farm traktor* entries via a machine note) while PERMANENTLY keeping `/traktor-*` trigger-phrase recognition (asserted present, never advertised). Runs as the run's LAST content milestone: the alias window closes exactly when this run ends (promote = run-end), satisfying the consensus constraint that the live legacy-key consumer has finished. Final alias regen; second run byte-identical.",
+  "scope": "Terminal shim removal, mirroring rd2a's hard-error pattern: drop every MECHANICAL traktor shim opened by rr0-rr4 (AGENT_ID acceptance, run.json alias write AND legacy-key read → hard error + working migrate hint, old mirror name, `--check-traktor`, `T_traktor_dead`, repo traktor* symlinks, traktor-panel shim, farm traktor* entries via a machine note) while PERMANENTLY keeping `/traktor-*` trigger-phrase recognition (asserted present, never advertised). Runs as the run's LAST content milestone: the alias window closes exactly when this run ends (promote = run-end), satisfying the consensus constraint that the live legacy-key consumer has finished. Final alias regen; second run byte-identical.",
   "owns": [
     "skills/**",
     ".gitignore",
@@ -14,7 +14,7 @@
   "depends_on": [
     "rr4"
   ],
-  "done_when": "the full selftest passes (incl. rr0 resume-smoke and new legacy\u2192hard-error cases) with mechanical shims REMOVED \u2014 AGENT_ID=traktor rejected with a hint naming AGENT_ID=threadmill, a `traktor:`-only run.json read produces a hard error naming the one-command migration, `.traktor-run.local.json` is neither read nor gitignore-needed, `--check-traktor` and `T_traktor_dead` aliases are gone, repo `skills/traktor*` symlinks and the traktor-panel.mjs shim are deleted with `git grep -l traktor -- skills/` returning ONLY the trigger-phrase frontmatter lines and THREADMILL-META legacy detection recorded in a final allowlist audit note \u2014 and `/traktor-*` trigger phrases are asserted STILL PRESENT (permanent invisible compat).",
+  "done_when": "the full selftest passes (incl. rr0 resume-smoke and new legacy→hard-error cases) with mechanical shims REMOVED — AGENT_ID=traktor rejected with a hint naming AGENT_ID=threadmill, a `traktor:`-only run.json read produces a hard error naming the one-command migration, `.traktor-run.local.json` is neither read nor gitignore-needed, `--check-traktor` and `T_traktor_dead` aliases are gone, repo `skills/traktor*` symlinks and the traktor-panel.mjs shim are deleted with `git grep -l traktor -- skills/` returning ONLY the trigger-phrase frontmatter lines and THREADMILL-META legacy detection recorded in a final allowlist audit note — and `/traktor-*` trigger phrases are asserted STILL PRESENT (permanent invisible compat).",
   "approval": {
     "required": [
       "engineer"
@@ -22,12 +22,12 @@
     "spec_path": ".safe/planning/milestones/rr5-shim-removal.md",
     "spec_sha": "abc2b3ea6311b513ba9e1eccb166e063e9309bda2a51577e3146e4fbc7634020"
   },
-  "epoch": 0,
+  "epoch": 1,
   "resume": {
-    "next_step": "w11 dispatch 2026-08-11T14:27:08Z \u2014 rr5 alone, shim removal (LAST content milestone)",
+    "next_step": "w11 dispatch 2026-08-11T14:27:08Z — rr5 alone, shim removal (LAST content milestone)",
     "updated": "2026-08-11T14:27:08Z"
   },
-  "status": "dispatched",
+  "status": "booting",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
