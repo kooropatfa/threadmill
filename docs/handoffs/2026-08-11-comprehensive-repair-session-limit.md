@@ -119,20 +119,31 @@ brief when re-dispatching; self-detection via `safe-ownership.mjs` is fine, this
    E2BIG. Deferred deliberately: this run marks peasant worktrees "keep until run-end". The clean
    moment is after promote — one prune plus one Claude Code restart.
 
-## BIGGEST OPEN RISK — 142 commits exist only on this disk
+## RESOLVED — the no-remote-backup risk is closed
 
-`git log --all --not --remotes=gh` counts **142 unique commits** in this repo with no copy on the
-remote; 58 local branches have no remote counterpart. This is NOT the run in flight
-(`repair/comprehensive` is pushed, and its peasant branches are contained in it). It is older work:
-`threadmill-repairs-and-solutions` (122), `m1`–`m4` (99–109 each), `planning/`+`integration/
-confer-plan-panel` (93/84), the f1–f5 confer-plan-panel series (~72–74 each),
-`integration/safe-brain-and-skill-fixes` (59) — heavily overlapping, 142 deduplicated.
+Was: 142 (recount: 143) unique commits in this repo unreachable from any `gh` ref, i.e. existing
+only on this disk. **Now zero.** A peer session pushed the holders; the orchestrator verified the
+outcome independently rather than on report: `git log --all --not --remotes=gh` returns nothing
+beyond the in-flight rr0 commit (normal — peasants never push, the orchestrator collects), 28
+branches on the remote, **no forced-update anywhere**, and `gh/main` + `gh/repair/comprehensive`
+unmoved. Nothing was overwritten.
 
-Nothing local flags it: many refs hold the work, `gc` will not touch it, and worktree removal does
-not delete branches. Only asking "is this anywhere else?" surfaces it. **Treat remote-reachability
-as a precondition before ANY future worktree or branch cleanup** — including the pruning deferred
-in this handoff. Ticket: `.safe/backlog/20260811-0400-142-commits-exist-only-on-this-disk.md`.
-Push policy here is `explicit-command`, so it waits on the user.
+Only 9 branches needed pushing, not the ~30 first estimated: 47 local branches were already fully
+contained in `repair/comprehensive`, and `threadmill-repairs-and-solutions` alone carried 122 of
+the 143 commits.
+
+Two scripting traps the pushing session hit and self-reported, worth keeping:
+- **zsh does not word-split unquoted variables**, so a containment loop compared each branch against
+  one long string instead of a list and concluded "nothing is contained in anything" — nearly
+  pushing 30 branches. It was caught only because the result CONTRADICTED an earlier verified fact
+  (`f2` IS contained in `integration`). A disagreement between two measurements is a signal; the
+  right move was to recount in bash, not to trust the fresher number.
+- **`mapfile` does not exist in macOS bash 3.2**, so an array came out empty and a bare
+  `git push --atomic gh` pushed the current branch instead. Verified harmless (clean fast-forward,
+  and that branch was on the list anyway) — but the method was unsound.
+
+**Standing rule this leaves behind:** remote-reachability is a precondition for ANY branch or
+worktree cleanup, including the pruning still deferred to after promote.
 
 ## Traps that cost real time this run — do not re-learn them
 - **`fd` is NOT installed** (nor `bat`/`eza`/`sd`/`delta`/`tokei`/`fzf`; only `rg` and `jq`). It
