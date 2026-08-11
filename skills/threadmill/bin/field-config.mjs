@@ -25,8 +25,15 @@
 //                                prints the new value. Booleans/numbers written bare; strings that
 //                                need it are quoted; inline lists accept a,b,c or [a, b, c].
 //     --schema [--json]          print the config schema (every knob: path/type/default/enum/min/
-//                                max/help/group/reader). The Control Panel renders its UI from THIS,
-//                                so a knob added here shows up in the panel with no UI change.
+//                                max/help/group/reader, plus `legacy_path` on a knob the rebrand
+//                                renamed). The Control Panel renders its UI from THIS, so a knob
+//                                added here shows up in the panel with no UI change.
+//
+//   Legacy key spellings: the Traktor→Threadmill rename moved two dotted paths. The schema is
+//   CANONICAL-ONLY (one knob, one row in the panel), while --get/--set accept EITHER spelling and
+//   resolve it against whichever the file actually carries, canonical first (see LEGACY_ALIASES).
+//   That is what lets this milestone rename the keys without invalidating every field.yml already on
+//   the machine. rr5 deletes the map; the schema needs no further change.
 //
 //   Env: FIELD_YML (override the path; default <repo-root>/field.yml).
 //   Exit: 0 ok; 2 usage; 3 not-found (file for --get/--set on a missing path, or unplaceable path).
@@ -182,7 +189,14 @@ function setKey(filePath, dottedPath, value) {
   if (!fs.existsSync(filePath)) die(`field.yml not found at ${filePath}`, 3);
   const text = fs.readFileSync(filePath, "utf8");
   const lines = text.split("\n");
-  const hit = findKeyLine(lines, dottedPath);
+  // Read-both on the KEY SPELLING, canonical first: --set on the new path rewrites a file that still
+  // carries the legacy line IN PLACE — surgically, like any other edit — rather than dying or
+  // inventing a second key beside it. See LEGACY_ALIASES.
+  let hit = null;
+  for (const spelling of pathSpellings(dottedPath)) {
+    hit = findKeyLine(lines, spelling);
+    if (hit) break;
+  }
   if (!hit) die(`path not found (and auto-create of new paths is intentionally unsupported): ${dottedPath}`, 3);
   const line = lines[hit.line];
   const indent = line.match(/^(\s*)/)[1];
@@ -205,13 +219,45 @@ function setKey(filePath, dottedPath, value) {
   fs.writeFileSync(filePath, lines.join("\n"));
 }
 
-function getKey(obj, dottedPath) {
+function getKeyExact(obj, dottedPath) {
   let cur = obj;
   for (const part of dottedPath.split(".")) {
     if (cur == null || typeof cur !== "object" || !(part in cur)) return undefined;
     cur = cur[part];
   }
   return cur;
+}
+
+// ───────────────────────── legacy key aliases (rebrand read-both) ─────────────────────────
+// The Traktor→Threadmill rename moved two dotted paths. Until rr5 removes the shims, BOTH spellings
+// name the SAME knob, in both directions:
+//   • a field.yml written before the rename still resolves when a caller asks for the new path
+//     (that is what keeps every existing profile on the machine working after this milestone), and
+//   • a caller still passing the old path (panel-config.mjs's `traktor.user_language`, a pasted
+//     command, a pre-rename runbook) still lands on the new line.
+// CANONICAL WINS: when a file carries both spellings the canonical line is the one read and the one
+// --set rewrites, so an alias can never become a second, drifting truth. Removing this map is rr5's
+// job — the schema below is already canonical-only, so nothing here has to move again.
+const LEGACY_ALIASES = {
+  "multi_agent.timeouts.T_threadmill_dead": "multi_agent.timeouts.T_traktor_dead",
+  "threadmill.user_language": "traktor.user_language",
+};
+const CANONICAL_FOR = Object.fromEntries(
+  Object.entries(LEGACY_ALIASES).map(([canonical, legacy]) => [legacy, canonical]),
+);
+// Every spelling a dotted path may take in the file, CANONICAL FIRST.
+function pathSpellings(dottedPath) {
+  if (LEGACY_ALIASES[dottedPath]) return [dottedPath, LEGACY_ALIASES[dottedPath]];
+  if (CANONICAL_FOR[dottedPath]) return [CANONICAL_FOR[dottedPath], dottedPath];
+  return [dottedPath];
+}
+
+function getKey(obj, dottedPath) {
+  for (const spelling of pathSpellings(dottedPath)) {
+    const v = getKeyExact(obj, spelling);
+    if (v !== undefined) return v;
+  }
+  return undefined;
 }
 
 // ───────────────────────── the config schema (single source for the panel UI) ─────────────────
@@ -263,7 +309,7 @@ const SCHEMA = [
   { path: "multi_agent.timeouts.T_liveness", type: "duration", default: "10m", group: "multi_agent.timeouts", reader: "bin", help: "No beat this long → presumed dead." },
   { path: "multi_agent.timeouts.T_block_window", type: "duration", default: "10m", group: "multi_agent.timeouts", reader: "agent", help: "Block older than this → escalate." },
   { path: "multi_agent.timeouts.T_nudge_grace", type: "duration", default: "5m", group: "multi_agent.timeouts", reader: "agent", help: "Wait after a nudge before escalating." },
-  { path: "multi_agent.timeouts.T_traktor_dead", type: "duration", default: "15m", group: "multi_agent.timeouts", reader: "bin", help: "Threadmill beat older → presumed dead." },
+  { path: "multi_agent.timeouts.T_threadmill_dead", type: "duration", default: "15m", group: "multi_agent.timeouts", reader: "bin", help: "Threadmill beat older → presumed dead.", legacy_path: "multi_agent.timeouts.T_traktor_dead" },
   // multi_agent.confer — read by confer.mjs
   { path: "multi_agent.confer.loop_window", type: "number", default: 6, min: 2, max: 40, group: "multi_agent.confer", reader: "bin", help: "Turns the unresolved set must stay flat to suspect looping." },
   { path: "multi_agent.confer.loop_similarity", type: "number", default: 0.8, min: 0, max: 1, group: "multi_agent.confer", reader: "bin", help: "Mean Jaccard → repeating arguments." },

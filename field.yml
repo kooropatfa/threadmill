@@ -1,6 +1,6 @@
-# field.yml — Traktor project profile for the `traktor` repo itself.
+# field.yml — Threadmill project profile for the `threadmill` repo itself.
 # Values below were AUTO-DETECTED (git remote, branch HEAD, stack markers) + skill defaults; every
-# field is documented in skills/traktor/references/field-yml-schema.md. The Control Panel renders
+# field is documented in skills/threadmill/references/field-yml-schema.md. The Control Panel renders
 # this file and shows where each value comes from. NOTE: remote/base/stack are per-repo DETECTED,
 # never hardcoded — most repos use `origin`; this repo's single remote happens to be `gh`.
 
@@ -16,7 +16,7 @@ workflow:
   profile_committed: true
 
 project:
-  remote: gh                             # DETECTED: this repo's single remote (github.com/kooropatfa/traktor)
+  remote: gh                             # DETECTED: this repo's single remote (github.com/kooropatfa/threadmill)
   base_branch: main                      # DETECTED via symbolic-ref HEAD
   deploy_branch: null                    # no separate deploy branch — promote = merge PR to main
   branch_naming: "<type>/<kebab-desc>"   # peasants use m<N>/<slug> per the safe
@@ -26,8 +26,8 @@ project:
     version_manager: null
     install: null                        # nothing to install — zero deps
     smoke_test: "node --version"         # smallest proof Node runs (+ per-bin parse on build)
-    lint: "node --check skills/traktor/bin/confer.mjs"  # confer bin parses (from improve/traktor-confer)
-    test: "node skills/traktor/bin/safe-selftest.mjs"  # DETECTED: repo ships a selftest
+    lint: "node --check skills/threadmill/bin/confer.mjs"  # confer bin parses (from improve/traktor-confer)
+    test: "node skills/threadmill/bin/safe-selftest.mjs"  # DETECTED: repo ships a selftest
   database:
     kind: none
     engine: null
@@ -47,7 +47,7 @@ safe:
 
 multi_agent:
   enabled: auto                          # true once .safe/ exists (it will)
-  deadlock_policy: auto-break            # Traktor auto-breaks cycles + logs; escalate would stall the orchestra
+  deadlock_policy: auto-break            # Threadmill auto-breaks cycles + logs; escalate would stall the orchestra
   lock_ttl: 30m
   lock_takeover_grace: 5m
   timeouts:
@@ -56,8 +56,9 @@ multi_agent:
     T_liveness: 10m
     T_block_window: 10m
     T_nudge_grace: 5m
+    T_threadmill_dead: 15m               # canonical since rr3; legacy spelling T_traktor_dead still read
   beacon_cmd_timeout: 900s
-  confer:                                # cross-model design discussion (traktor-confer; confer-protocol.md)
+  confer:                                # cross-model design discussion (threadmill-confer; confer-protocol.md)
     # read by bin/confer.mjs (env CONFER_* > field.yml > default):
     loop_window: 6
     loop_similarity: 0.8
@@ -78,7 +79,7 @@ multi_agent:
     record_dir_standalone: docs/confer
     adapters: {}                         # built-in codex/agy adapters apply; override/add here
 
-traktor:
+threadmill:                              # canonical since rr3; a legacy `traktor:` block still reads
   user_language: pl                      # language the Threadmill converses in with you (work stays English)
 
 quirks: {}
