@@ -1426,20 +1426,32 @@ function mutRun() {
   const committed = fs.existsSync(rj) ? readJSON(rj) : null;
   const committedBlock = orchBlock(committed);
   const committedLabel = committedBlock && committedBlock.session_label;
+  // EVERY spelling present in the committed record, not just the preferred one. Preferring
+  // `threadmill:` on read is right, but a single-key read is NOT enough to fence a takeover: a
+  // writer from the other era (or a partial hand-edit) can move one key and leave the other, and a
+  // successor that consults only its favourite key would then take over a run another session still
+  // owns under the spelling IT reads. The ownership question is therefore asked of ALL keys, and a
+  // record whose keys disagree is treated as owned-by-someone — the conservative answer.
+  const committedLabels = [...new Set(
+    [ORCH, ORCH_LEGACY].map((k) => committed && committed[k] && committed[k].session_label).filter(Boolean),
+  )];
+  const isMine = committedLabels.length === 1 && committedLabels[0] === myLabel;
   // Dual-key write: the SAME block under both spellings, one writer, one commit. `self` is the
   // single object every mutation below touches; both keys are stamped from it at the end, so they
   // can never drift apart (that drift is the split-brain the alias exists to prevent).
   const self = { ...mine };
   const out = { ...mirror, updated: nowISO() };
   let message = `safe(${agentId}): run fold (${myLabel})`;
-  if (committedLabel && committedLabel !== myLabel) {
+  if (committedLabels.length && !isMine) {
+    const owner = committedLabels.length > 1 ? committedLabels.map((l) => `'${l}'`).join(" / ") : `'${committedLabels[0]}'`;
     if (!opt.takeover)
-      die(`run.json belongs to session '${committedLabel}' (you are '${myLabel}') — a live Traktor may exist. ` +
+      die(`run.json belongs to session ${owner} (you are '${myLabel}') — a live orchestrator may exist. ` +
           `Takeover: --run --takeover --predecessor '${committedLabel}' (I1; verify deadness first)`);
-    // I1 CAS, re-validated on the freshest committed state on every push re-run: the label must
-    // still be the predecessor we observed, and the predecessor must still look dead.
-    if (committedLabel !== opt.predecessor)
-      die(`takeover CAS failed — committed session_label is '${committedLabel}', not your --predecessor '${opt.predecessor}' (another successor won the race?)`);
+    // I1 CAS, re-validated on the freshest committed state on every push re-run: EVERY committed
+    // spelling must still name the predecessor we observed, and the predecessor must still look
+    // dead. (`.every` on a split record can never pass — which is the point.)
+    if (!committedLabels.every((l) => l === opt.predecessor))
+      die(`takeover CAS failed — committed session_label is ${owner}, not your --predecessor '${opt.predecessor}' (another successor won the race?)`);
     const deadMin = Number(process.env.SAFE_THREADMILL_DEAD_MIN || process.env.SAFE_TRAKTOR_DEAD_MIN || process.env.LEDGER_TRAKTOR_DEAD_MIN || process.env.HUB_TRAKTOR_DEAD_MIN || 15);
     const freshest = Math.max(
       Date.parse(committedBlock.last_monitor_pass || "") || 0,
@@ -1461,7 +1473,8 @@ function mutRun() {
   out[ORCH] = self;
   out[ORCH_LEGACY] = { ...self };
   writeJSON(rj, out);
-  return { paths: [rj], message, success: () => console.log(opt.takeover && committedLabel && committedLabel !== myLabel ? `TOOK-OVER from ${opt.predecessor}` : `RUN-FOLDED ${myLabel}`) };
+  const tookOver = opt.takeover && committedLabels.length > 0 && !isMine;
+  return { paths: [rj], message, success: () => console.log(tookOver ? `TOOK-OVER from ${opt.predecessor}` : `RUN-FOLDED ${myLabel}`) };
 }
 
 // ---- broadcast-save (m-bs2) — the one-shot fan + durable record the going-down orchestrator runs.

@@ -17,7 +17,11 @@
 // S68–S75 (ownership classifier matrix, safe.push, the 1004 write guard, the entrypoint-guard pair,
 // the fresh-repo no-`.ledger` simulation, status folding, handoff-template order) +
 // S76–S78 (decision 1204: legacy-only hard error, half-migrated error, the migrate hint run
-// verbatim). Exit 0 iff zero FAILs.
+// verbatim) + S79–S80 (what the migration MOVES: an all-untracked record, a mixed tracked+untracked
+// one) + S81–S85 (the traktor→threadmill dual-key substrate: the resume-smoke takeover drill on both
+// run.json shapes, the split-record guard, AGENT_ID read-both, the run-mirror filenames + .gitignore,
+// `.ledger.bak` read isolation, and the table reading the same run from a Peasant worktree).
+// Exit 0 iff zero FAILs.
 //
 // NUMBERING: an S-number is a NAME, not an index — a FAIL line has to identify exactly one case.
 // New cases take the next free number; a collision keeps the earlier holder and the newcomer takes
@@ -1345,6 +1349,499 @@ await check("S78 migrate hint runs verbatim: both legacy dirs converge to .safe 
       { cwd: f.wt, agent: "user", env: f.env });
     eq(after.code, 0, `${dir}: after the hinted migration the write succeeds: ` + after.err);
   }
+});
+
+// ════════════════════════════════════════════════════════════════════════════════════════════
+// S79 / S80 — WHAT THE MIGRATION MOVES. S78 proves the hint runs; these two prove it does not
+// LOSE anything on the two record populations the hint is actually pasted at.
+//   S79: an entirely UNTRACKED legacy record. `git mv` refuses a source with nothing tracked
+//        ("fatal: source directory is empty"), and an untracked record is exactly the population
+//        the hard error's hint targets — so the hint used to fail on its own use case.
+//   S80: a record with BOTH tracked and untracked files (the real `ejajowanie` shape: 287 tracked
+//        plus ONE untracked open thread a human wrote by hand). The invariant is that the source
+//        directory is GONE afterwards; anything left there is the half-migrated state the migration
+//        exists to end. Ticket: 20260811-0300-migrate-orphans-untracked-files-in-a-partly-tracked-record.
+// Both assert on the FILESYSTEM as well as the remote, because untracked files by definition never
+// reach the remote — asserting only `remoteHas` would call a lost file a pass.
+
+// A legacy-record repo whose files are seeded per `spec`: {relPath: {text, tracked}}.
+function mixedLegacyFixture(tag, legacyDir, spec) {
+  const remote = path.join(tmp, `remote-${tag}.git`);
+  mustGit(["init", "-q", "--bare", remote], tmp);
+  mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], remote);
+  const wt = path.join(tmp, `wt-${tag}`);
+  mustGit(["clone", "-q", remote, wt], tmp);
+  configRepo(wt);
+  mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], wt);
+  // The repo needs at least one commit for `git ls-files` / `git mv` to behave normally.
+  fs.writeFileSync(path.join(wt, "README.md"), `${tag}\n`);
+  mustGit(["add", "README.md"], wt);
+  mustGit(["commit", "-q", "-m", "seed"], wt);
+  const tracked = [];
+  for (const [rel, { text }] of Object.entries(spec)) {
+    const abs = path.join(wt, legacyDir, rel);
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.writeFileSync(abs, text);
+  }
+  for (const [rel, { tracked: t }] of Object.entries(spec)) if (t) tracked.push(path.join(legacyDir, rel));
+  if (tracked.length) {
+    mustGit(["add", ...tracked], wt);
+    mustGit(["commit", "-q", "-m", `${legacyDir} seed (tracked)`], wt);
+    mustGit(["push", "-q", "origin", "HEAD:main"], wt);
+  }
+  return { remote, wt, env: { LEDGER_WORKTREE: wt } };
+}
+
+// S79 — an ALL-UNTRACKED legacy record migrates. Regression: git mv dies "source directory is
+// empty" on a source with no index entries, and the resolver's hard error hands the operator
+// exactly this command, so it has to work on a record git has never seen.
+await check("S79 migrate-legacy on an UNTRACKED record: renames on disk, nothing lost, no legacy dir", () => {
+  const f = mixedLegacyFixture("s79", ".ledger", {
+    "run.json": { text: JSON.stringify({ run_id: "s79", base_branch: "main" }, null, 2), tracked: false },
+    "locks/migration.lock.json": { text: JSON.stringify({ holder: null, state: "released", fence: 5 }), tracked: false },
+    "threads/20260628-user-asks-orchestrator-followup.md": {
+      text: "---\nid: t79\nstatus: open\n---\n\nhand-written by the user; see .ledger/checklist.md\n", tracked: false },
+  });
+  eq(git(["ls-files", "--", ".ledger"], f.wt).out, "", "precondition: NOTHING under .ledger/ is tracked");
+
+  const mig = lw(["--migrate-legacy"], { cwd: f.wt, agent: "traktor", env: f.env });
+  eq(mig.code, 0, "untracked record migrates (git mv would die 'source directory is empty'): " + mig.err);
+  ok(/untracked/.test(mig.out), "says which path it took: " + mig.out);
+
+  ok(!fs.existsSync(path.join(f.wt, ".ledger")), "no .ledger/ left on disk — the repo is not half-migrated");
+  eq(readJSON(path.join(f.wt, ".safe", "locks", "migration.lock.json")).fence, 5, "fence survived");
+  const thread = fs.readFileSync(path.join(f.wt, ".safe", "threads", "20260628-user-asks-orchestrator-followup.md"), "utf8");
+  ok(thread.includes("hand-written by the user"), "the user's open thread survived the migration");
+  ok(thread.includes(".safe/checklist.md"), "and the literal .ledger/ -> .safe/ sweep reached it: " + thread);
+
+  // A write that the legacy-only hard error was refusing now goes through.
+  const after = lw(["--send", "broadcast", "--topic", "ping", "--message", "hi"], { cwd: f.wt, agent: "user", env: f.env });
+  eq(after.code, 0, "after migrating, writes work: " + after.err);
+});
+
+// S80 — MIXED tracked + untracked. `git mv <dir>` renames the whole directory, so untracked files
+// travel with it; this pins that behaviour rather than assuming it, and pins the invariant that
+// matters either way: <legacy>/ does not exist afterwards. The one untracked file here is modelled
+// on the real find — an open thread from the user that was never committed, i.e. precisely the file
+// a "moved only the tracked ones" migration would bury.
+await check("S80 migrate-legacy on a MIXED tracked+untracked record: every file lands, legacy dir gone", () => {
+  const f = mixedLegacyFixture("s80", ".ledger", {
+    "run.json": { text: JSON.stringify({ run_id: "s80", base_branch: "main" }, null, 2), tracked: true },
+    "locks/migration.lock.json": { text: JSON.stringify({ holder: null, state: "released", fence: 13 }), tracked: true },
+    "checklist.md": { text: "# Roadmap\n", tracked: true },
+    "threads/tracked-thread.md": { text: "---\nid: tt\nstatus: resolved\n---\n\nsee .ledger/checklist.md\n", tracked: true },
+    "threads/20260628T094411Z-user-asks-orchestrator-followup.md": {
+      text: "---\nid: ut\nstatus: open\n---\n\nUNTRACKED, written by hand; see .ledger/checklist.md\n", tracked: false },
+    "backlog/nested/deep-untracked.md": { text: "deep untracked note\n", tracked: false },
+  });
+  const trackedBefore = git(["ls-files", "--", ".ledger"], f.wt).out.split("\n").filter(Boolean);
+  eq(trackedBefore.length, 4, "precondition: 4 tracked files under .ledger/");
+  ok(fs.existsSync(path.join(f.wt, ".ledger", "threads", "20260628T094411Z-user-asks-orchestrator-followup.md")),
+    "precondition: the untracked user thread exists");
+
+  const mig = lw(["--migrate-legacy"], { cwd: f.wt, agent: "traktor", env: f.env });
+  eq(mig.code, 0, "mixed record migrates: " + mig.err);
+
+  // THE invariant: the source is gone. A leftover .ledger/ next to .safe/ is the half-migrated
+  // state that hard-errors on every subsequent threadmill call in that repo.
+  ok(!fs.existsSync(path.join(f.wt, ".ledger")), "no .ledger/ left on disk (not half-migrated)");
+  ok(!remoteHas(".ledger/checklist.md", f.remote), "and nothing tracked was left behind on the remote");
+
+  // Tracked half: blobs preserved through git mv (the fence is the observable proof).
+  eq(remoteJSON(".safe/locks/migration.lock.json", f.remote).fence, 13, "fence survived the git mv");
+  ok(remoteShow(".safe/threads/tracked-thread.md", f.remote).includes(".safe/checklist.md"), "sweep applied to a tracked file");
+
+  // Untracked half: still on disk, in the NEW dir, with its content intact.
+  const userThread = path.join(f.wt, ".safe", "threads", "20260628T094411Z-user-asks-orchestrator-followup.md");
+  ok(fs.existsSync(userThread), "the UNTRACKED user thread moved into .safe/ (not stranded in .ledger/)");
+  ok(fs.readFileSync(userThread, "utf8").includes("written by hand"), "its content is intact");
+  ok(fs.existsSync(path.join(f.wt, ".safe", "backlog", "nested", "deep-untracked.md")),
+    "a NESTED untracked file moved too (the rename is of the whole tree, not the top level)");
+
+  const after = lw(["--send", "broadcast", "--topic", "ping", "--message", "hi"], { cwd: f.wt, agent: "user", env: f.env });
+  eq(after.code, 0, "after migrating, writes work: " + after.err);
+});
+
+// ════════════════════════════════════════════════════════════════════════════════════════════
+// S81–S85 — THE DUAL-KEY REBRAND SUBSTRATE (confer .safe/confer/2026-08-06-2324-area-r-rebrand-
+// approach.md ruling R0; decision 1503). During the traktor→threadmill transition the toolchain is
+// bilingual: `threadmill` is canonical and is what gets WRITTEN, `traktor` is a legacy alias that is
+// still READ and ACCEPTED. The point is that a resume can cross the rename — an orchestrator writing
+// under one spelling must stay recognisable to a reader expecting the other, or liveness and CAS
+// takeover split and a mid-run rename strands the run. These five cases ARE that contract; every
+// later rebrand milestone keeps them green, and the shim-removal milestone is the only one allowed
+// to change what they assert.
+const MIRROR_CANON = ".threadmill-run.local.json";
+const MIRROR_LEGACY = ".traktor-run.local.json";
+// Read the orchestrator block the way every reader in the toolchain must: canonical, then alias.
+const orchOf = (o) => (o && typeof o === "object" ? (o.threadmill ?? o.traktor ?? null) : null);
+
+// A repo whose committed `.safe/` carries `runJson` and `agents` — the shape a resume reads.
+function runRepoFixture(tag, runJson, agents = []) {
+  const remote = path.join(tmp, `remote-${tag}.git`);
+  mustGit(["init", "-q", "--bare", remote], tmp);
+  mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], remote);
+  const wt = path.join(tmp, `wt-${tag}`);
+  mustGit(["clone", "-q", remote, wt], tmp);
+  configRepo(wt);
+  mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], wt);
+  fs.mkdirSync(path.join(wt, ".safe", "agents"), { recursive: true });
+  fs.mkdirSync(path.join(wt, ".safe", "threads"), { recursive: true });
+  fs.writeFileSync(path.join(wt, ".safe", "threads", ".gitkeep"), "");
+  if (runJson) writeJSON(path.join(wt, ".safe", "run.json"), runJson);
+  for (const a of agents) writeJSON(path.join(wt, ".safe", "agents", `${a.id}-${a.milestone}.json`), a);
+  mustGit(["add", ".safe"], wt);
+  mustGit(["commit", "-q", "-m", `${tag} seed`], wt);
+  mustGit(["push", "-q", "origin", "HEAD:main"], wt);
+  return { remote, wt, env: { LEDGER_WORKTREE: wt } };
+}
+
+// S81 — THE RESUME-SMOKE DRILL, the safety net the whole rebrand chain leans on (decision 1503).
+// A successor arrives at a run whose orchestrator is gone and takes it over, END TO END, against
+// BOTH committed shapes: a pre-rebrand run.json carrying ONLY `traktor:`, and a transition-era one
+// carrying both keys. Each shape is driven by a DIFFERENT AGENT_ID spelling, so the matrix that
+// actually matters — old record + new name, new record + old name — is what gets exercised.
+//   kill      : the committed orchestrator's last pass is 2h old, its Peasant's clocks all stale
+//   classify  : safe-table reports the dead orchestrator's pass and a RED Peasant, whichever key
+//               the run.json used (a reader blind to the other spelling prints "?" here)
+//   take over : --run --takeover --predecessor <label>, with the label CAS proven to bite first
+//   fold      : run.json written with `threadmill:` canonical AND the `traktor:` alias copy,
+//               byte-identical, in ONE commit
+await check("S81 resume-smoke: CAS takeover over a legacy traktor-only AND a dual-key run.json, folding both keys in one commit", () => {
+  const emptyBeats = path.join(tmp, "s81-beats");
+  fs.mkdirSync(emptyBeats, { recursive: true });
+  const tableEnv = { SAFE_BEATS_DIR: emptyBeats, LEDGER_BEATS_DIR: "" };
+  const deadPass = isoAgo(7200);
+  for (const [shape, agent] of [["legacyonly", "traktor"], ["dualkey", "threadmill"]]) {
+    const dead = { session_label: `dead-${shape}`, last_monitor_pass: deadPass, takeover_at: null, predecessor: null };
+    const committed = {
+      schema_version: 1, run_id: `resume-smoke-${shape}`, base_branch: "main", launch_mode: "auto",
+      waves: { current: 1, total: 1, members: { 1: ["m1"] }, launched: {} },
+    };
+    if (shape === "legacyonly") committed.traktor = dead;                    // pre-rebrand record
+    else { committed.threadmill = dead; committed.traktor = { ...dead }; }   // transition-era record
+    const m1 = agentSeed("m1", "alpha");
+    m1.status = "working";
+    m1.last_heartbeat = deadPass;
+    const f = runRepoFixture("s81" + shape, committed, [m1]);
+    const env = { ...f.env, ...tableEnv };
+
+    // ── classify: the table must SEE this run, under either key ──────────────────────────────
+    const t = run("safe-table.mjs", ["--json"], { cwd: f.wt, agent: "", env: tableEnv });
+    eq(t.code, 0, `${shape}: safe-table exits 0: ` + t.err);
+    const table = JSON.parse(t.out);
+    ok(table.header.includes(`resume-smoke-${shape}`), `${shape}: the table found the run: ` + table.header);
+    ok(table.header.includes(deadPass),
+      `${shape}: the table read the orchestrator's last pass through the ` +
+      `${shape === "legacyonly" ? "LEGACY traktor:" : "canonical threadmill:"} key: ` + table.header);
+    const row = table.rows.find((r) => r.id === "m1");
+    ok(row && row.dot === "RED", `${shape}: the orphaned Peasant classifies RED (all three clocks stale)`);
+
+    // ── the successor's mirror, written under the CANONICAL name and key ─────────────────────
+    const successor = `successor-${shape}`;
+    writeJSON(path.join(f.wt, MIRROR_CANON), {
+      schema_version: 1, run_id: committed.run_id, base_branch: "main", launch_mode: "auto",
+      threadmill: { session_label: successor, last_monitor_pass: nowISO() },
+    });
+
+    // ── the single-writer label guard bites before any takeover ──────────────────────────────
+    const plain = lw(["--run"], { cwd: f.wt, agent, env });
+    ok(plain.code !== 0, `${shape}: a plain fold over someone else's run must refuse: ` + plain.out);
+    ok(plain.err.includes(`dead-${shape}`), `${shape}: it names the session that owns the run: ` + plain.err);
+
+    // ── the I1 CAS bites on a wrong predecessor ──────────────────────────────────────────────
+    const wrong = lw(["--run", "--takeover", "--predecessor", "somebody-else"], { cwd: f.wt, agent, env });
+    ok(wrong.code !== 0 && wrong.err.includes("CAS failed"), `${shape}: wrong predecessor refused: ` + wrong.err);
+
+    // ── the takeover itself: no --force, because the predecessor really is 2h stale ───────────
+    const before = commitCount(f.remote);
+    const take = lw(["--run", "--takeover", "--predecessor", `dead-${shape}`], { cwd: f.wt, agent, env });
+    eq(take.code, 0, `${shape}: takeover as AGENT_ID=${agent}: ` + take.err);
+    ok(take.out.includes("TOOK-OVER"), `${shape}: reports the takeover: ` + take.out);
+
+    // ── the fold: BOTH keys, identical values, ONE commit ────────────────────────────────────
+    eq(commitCount(f.remote) - before, 1, `${shape}: the dual key costs exactly ONE commit`);
+    eq(lastCommitFiles(f.remote).join(","), ".safe/run.json", `${shape}: and that commit touches only run.json`);
+    const rj = remoteJSON(".safe/run.json", f.remote);
+    ok(rj.threadmill, `${shape}: canonical threadmill: block written`);
+    ok(rj.traktor, `${shape}: legacy traktor: alias written alongside it (rr5 removes this, nobody earlier)`);
+    eq(JSON.stringify(rj.traktor), JSON.stringify(rj.threadmill), `${shape}: the alias is a copy, not a drifting second truth`);
+    eq(rj.threadmill.session_label, successor, `${shape}: the successor owns the run`);
+    eq(rj.threadmill.predecessor, `dead-${shape}`, `${shape}: predecessor stamped`);
+    ok(rj.threadmill.takeover_at != null, `${shape}: takeover_at stamped`);
+
+    // ── and the table now reports the SUCCESSOR — the resume really is complete ───────────────
+    const t2 = JSON.parse(run("safe-table.mjs", ["--json"], { cwd: f.wt, agent: "", env: tableEnv }).out);
+    ok(t2.header.includes(rj.threadmill.last_monitor_pass), `${shape}: the table reads the successor's pass: ` + t2.header);
+  }
+});
+
+// S81b — the split-record guard, the failure mode the alias exists to prevent. Preferring
+// `threadmill:` on read is not enough to FENCE a takeover: a writer from the other era can move one
+// key and leave the other, and a successor consulting only its favourite key would then take over a
+// run that another session still owns under the spelling IT reads. So ownership is asked of every
+// present spelling, and disagreement is treated as owned-by-someone.
+await check("S81b split run.json (keys disagree) is never taken over on the strength of one key", () => {
+  const f = runRepoFixture("s81split", {
+    schema_version: 1, run_id: "s81split", base_branch: "main",
+    threadmill: { session_label: "new-side", last_monitor_pass: isoAgo(7200) },
+    traktor: { session_label: "old-side", last_monitor_pass: isoAgo(7200) },
+  }, []);
+  const env = { ...f.env, SAFE_THREADMILL_DEAD_MIN: "0" };
+  writeJSON(path.join(f.wt, MIRROR_CANON), { schema_version: 1, run_id: "s81split", base_branch: "main",
+    threadmill: { session_label: "opportunist", last_monitor_pass: nowISO() } });
+
+  const plain = lw(["--run"], { cwd: f.wt, agent: "threadmill", env });
+  ok(plain.code !== 0, "a plain fold onto a split record refuses: " + plain.out);
+  ok(plain.err.includes("new-side") && plain.err.includes("old-side"), "and names BOTH claimants: " + plain.err);
+  for (const pred of ["new-side", "old-side"]) {
+    const t = lw(["--run", "--takeover", "--predecessor", pred], { cwd: f.wt, agent: "threadmill", env });
+    ok(t.code !== 0 && t.err.includes("CAS failed"),
+      `--takeover --predecessor '${pred}' cannot satisfy a record whose keys disagree: ` + t.err);
+  }
+  eq(orchOf(remoteJSON(".safe/run.json", f.remote)).session_label, "new-side", "nothing landed — the record is untouched");
+});
+
+// S82 — AGENT_ID accepts BOTH spellings. `--run` is the single-writer gate that used to hardcode
+// `traktor`; left hardcoded, the first orchestrator to adopt the new name could not fold its own
+// run. The negative half matters just as much: a PEASANT is still refused — read-both widened the
+// identity, not the permission.
+await check("S82 AGENT_ID read-both: --run and --claim accept threadmill AND traktor; a Peasant is still refused", () => {
+  const m1 = agentSeed("m1", "alpha");
+  const f = runRepoFixture("s82", {
+    schema_version: 1, run_id: "s82", base_branch: "main", launch_mode: "auto",
+    threadmill: { session_label: "boot", last_monitor_pass: isoAgo(7200) },
+    traktor: { session_label: "boot", last_monitor_pass: isoAgo(7200) },
+  }, [m1]);
+  const env = { ...f.env, SAFE_THREADMILL_DEAD_MIN: "0" };
+
+  // --claim: the incarnation CAS is identity-agnostic and must STAY that way (a resume claims an
+  // agent under whatever name the resuming session happens to run as).
+  const c1 = lw(["--claim", "m1", "--epoch", "0"], { cwd: f.wt, agent: "threadmill", env });
+  eq(c1.code, 0, "--claim as AGENT_ID=threadmill: " + c1.err);
+  ok(c1.out.includes("CLAIMED epoch=1"), c1.out);
+  const c2 = lw(["--claim", "m1", "--epoch", "1"], { cwd: f.wt, agent: "traktor", env });
+  eq(c2.code, 0, "--claim as AGENT_ID=traktor (the legacy spelling still works): " + c2.err);
+  ok(c2.out.includes("CLAIMED epoch=2"), c2.out);
+
+  // --run under each spelling, each taking over from the other in turn.
+  writeJSON(path.join(f.wt, MIRROR_CANON), { schema_version: 1, run_id: "s82", base_branch: "main",
+    threadmill: { session_label: "as-threadmill", last_monitor_pass: nowISO() } });
+  const r1 = lw(["--run", "--takeover", "--predecessor", "boot"], { cwd: f.wt, agent: "threadmill", env });
+  eq(r1.code, 0, "--run as AGENT_ID=threadmill (the canonical spelling MUST work): " + r1.err);
+  writeJSON(path.join(f.wt, MIRROR_CANON), { schema_version: 1, run_id: "s82", base_branch: "main",
+    threadmill: { session_label: "as-traktor", last_monitor_pass: nowISO() } });
+  const r2 = lw(["--run", "--takeover", "--predecessor", "as-threadmill"], { cwd: f.wt, agent: "traktor", env });
+  eq(r2.code, 0, "--run as AGENT_ID=traktor (the legacy spelling is still accepted): " + r2.err);
+  eq(orchOf(remoteJSON(".safe/run.json", f.remote)).session_label, "as-traktor", "the legacy-named writer's fold landed");
+
+  // Widened identity, NOT widened permission.
+  const peasant = lw(["--run"], { cwd: f.wt, agent: "m1", env });
+  ok(peasant.code !== 0, "a Peasant still cannot write run.json: " + peasant.out);
+  ok(peasant.err.includes("threadmill"), "and the refusal names the CANONICAL spelling: " + peasant.err);
+  const bs = lw(["--broadcast-save"], { cwd: f.wt, agent: "m1", env });
+  ok(bs.code !== 0 && bs.err.includes("threadmill"), "--broadcast-save is orchestrator-only too: " + bs.err);
+});
+
+// S83 — the run MIRROR: both filenames are READ (canonical preferred) and the fold writes neither of
+// them back. Plus the .gitignore half — an un-ignored mirror is a local session file one `git add -A`
+// away from being committed into the run, under whichever name the era used.
+await check("S83 run mirror read-both: canonical preferred, legacy accepted, neither written; .gitignore covers both", () => {
+  const f = runRepoFixture("s83", {
+    schema_version: 1, run_id: "s83", base_branch: "main",
+    threadmill: { session_label: "boot", last_monitor_pass: isoAgo(7200) },
+    traktor: { session_label: "boot", last_monitor_pass: isoAgo(7200) },
+  }, []);
+  const env = { ...f.env, SAFE_THREADMILL_DEAD_MIN: "0" };
+  const canon = path.join(f.wt, MIRROR_CANON), legacy = path.join(f.wt, MIRROR_LEGACY);
+  const doc = (label) => ({ schema_version: 1, run_id: "s83", base_branch: "main",
+    threadmill: { session_label: label, last_monitor_pass: nowISO() } });
+
+  // (1) LEGACY filename only — an orchestrator that has not renamed its mirror yet still folds.
+  writeJSON(legacy, doc("from-legacy-file"));
+  const r1 = lw(["--run", "--takeover", "--predecessor", "boot"], { cwd: f.wt, agent: "traktor", env });
+  eq(r1.code, 0, "the legacy mirror filename is still read: " + r1.err);
+  eq(orchOf(remoteJSON(".safe/run.json", f.remote)).session_label, "from-legacy-file", "and its content folded");
+  ok(!fs.existsSync(canon), "the fold did NOT mint a canonical mirror behind the operator's back");
+
+  // (2) BOTH present with different labels — the canonical file wins, unambiguously.
+  writeJSON(legacy, doc("legacy-loses"));
+  writeJSON(canon, doc("canonical-wins"));
+  const r2 = lw(["--run", "--takeover", "--predecessor", "from-legacy-file"], { cwd: f.wt, agent: "threadmill", env });
+  eq(r2.code, 0, "fold with both mirrors present: " + r2.err);
+  eq(orchOf(remoteJSON(".safe/run.json", f.remote)).session_label, "canonical-wins",
+    "the CANONICAL mirror is preferred when both exist");
+  eq(readJSON(legacy).threadmill.session_label, "legacy-loses",
+    "and the loser file is left untouched — the fold READS mirrors, it never writes them");
+
+  // (3) RUN_FILE still outranks both (the documented override).
+  const explicit = path.join(f.wt, "somewhere-else.json");
+  writeJSON(explicit, doc("from-run-file-env"));
+  const r3 = lw(["--run", "--takeover", "--predecessor", "canonical-wins"],
+    { cwd: f.wt, agent: "threadmill", env: { ...env, RUN_FILE: explicit } });
+  eq(r3.code, 0, "RUN_FILE override: " + r3.err);
+  eq(orchOf(remoteJSON(".safe/run.json", f.remote)).session_label, "from-run-file-env", "RUN_FILE outranks both filenames");
+
+  // (4) neither mirror name may be committable — checked on THIS repo's own .gitignore, because
+  // that file is the artifact that has to carry the rule (`.agent-*.local.json` does NOT match a
+  // run mirror: it is not an agent file).
+  const repoRoot = path.resolve(BIN, "..", "..", "..");
+  const gi = path.join(repoRoot, ".gitignore");
+  ok(fs.existsSync(gi), ".gitignore resolves from the bin dir: " + gi);
+  const text = fs.readFileSync(gi, "utf8");
+  for (const name of [MIRROR_CANON, MIRROR_LEGACY])
+    ok(new RegExp(`^${name.replace(/\./g, "\\.")}$`, "m").test(text), `.gitignore lists ${name}`);
+  // …and prove it by SEMANTICS, not by text, wherever git can answer.
+  if (git(["rev-parse", "--is-inside-work-tree"], repoRoot).code === 0)
+    for (const name of [MIRROR_CANON, MIRROR_LEGACY])
+      eq(git(["check-ignore", "-q", name], repoRoot).code, 0, `git agrees ${name} is ignored`);
+});
+
+// S84 — `.ledger.bak/` IS NOT A RECORD. Decision 1203 archives an inherited record by renaming it to
+// `.ledger.bak/`, and the user keeps a hand-made backup under that name too — so the directory sits
+// in real repos, full of record-shaped files, indefinitely. If any resolver or fallback ever matched
+// it by prefix instead of by exact name, an archived run would come back to life: its run.json would
+// answer base-branch questions, its agents would render, its locks would look held. This case
+// poisons a repo with exactly that bait and requires every entry point to ignore it.
+await check("S84 read isolation: no resolver, fallback or migration ever reads .ledger.bak/", () => {
+  const remote = path.join(tmp, "remote-s84.git");
+  mustGit(["init", "-q", "--bare", remote], tmp);
+  mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], remote);
+  const wt = path.join(tmp, "wt-s84");
+  mustGit(["clone", "-q", remote, wt], tmp);
+  configRepo(wt);
+  mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], wt);
+  // The bait: a complete, plausible record under .ledger.bak/ — and NOTHING else.
+  fs.mkdirSync(path.join(wt, ".ledger.bak", "agents"), { recursive: true });
+  fs.mkdirSync(path.join(wt, ".ledger.bak", "locks"), { recursive: true });
+  writeJSON(path.join(wt, ".ledger.bak", "run.json"), { run_id: "POISON-archived-run",
+    base_branch: "poisoned/branch", traktor: { session_label: "ghost", last_monitor_pass: nowISO() } });
+  writeJSON(path.join(wt, ".ledger.bak", "agents", "ghost-archived.json"), agentSeed("ghost", "archived"));
+  writeJSON(path.join(wt, ".ledger.bak", "locks", "migration.lock.json"), { holder: "ghost", state: "held", fence: 99 });
+  mustGit(["add", ".ledger.bak"], wt);
+  mustGit(["commit", "-q", "-m", "archived record (decision 1203)"], wt);
+  mustGit(["push", "-q", "origin", "HEAD:main"], wt);
+  const env = { LEDGER_WORKTREE: wt };
+
+  // (1) the WRITE resolver reports a MISSING record, it does not adopt the archive. The sharp edge
+  //     is the error TEXT: had runJsonInfo() read .ledger.bak/run.json, the write would instead have
+  //     died on the base-branch disagreement ('poisoned/branch' vs LEDGER_BASE=main).
+  const w = lw(["--send", "broadcast", "--topic", "ping", "--message", "hi"], { cwd: wt, agent: "user", env });
+  ok(w.code !== 0, "a write into a repo holding only .ledger.bak/ must not succeed: " + w.out);
+  ok(/no \.safe\/ inside|coordination worktree not found|create\/populate the coordination worktree/.test(w.err),
+    "it reports a MISSING record (it has nothing to resolve, so it tries to make one): " + w.err);
+  ok(!/poisoned\/branch/.test(w.err), "it never read the archive's run.json (no base-branch disagreement): " + w.err);
+  ok(!/legacy \.ledger\/ record found/.test(w.err), "and it did not mistake the archive for a live legacy record: " + w.err);
+
+  // (2) the MIGRATION must not rename the user's backup out from under them.
+  const mig = lw(["--migrate-legacy"], { cwd: wt, agent: "traktor", env });
+  ok(mig.code !== 0, "--migrate-legacy finds no legacy record to migrate: " + mig.out);
+  ok(!/\.ledger\.bak/.test(mig.err), "the archive is not even named as a migration candidate: " + mig.err);
+  ok(fs.existsSync(path.join(wt, ".ledger.bak", "run.json")), "the archive is exactly where it was");
+  ok(!fs.existsSync(path.join(wt, ".safe")), "and no .safe/ was minted from it");
+
+  // (3) the READ side renders an empty run, not the ghost.
+  const beats84 = path.join(tmp, "s84-beats");
+  fs.mkdirSync(beats84, { recursive: true });
+  const tEnv = { SAFE_BEATS_DIR: beats84, LEDGER_BEATS_DIR: "" };
+  const t = run("safe-table.mjs", ["--json"], { cwd: wt, agent: "", env: tEnv });
+  eq(t.code, 0, "safe-table tolerates a repo with no record: " + t.err);
+  const table = JSON.parse(t.out);
+  eq(table.rows.length, 0, "no agents resurrected from the archive: " + JSON.stringify(table.rows.map((r) => r.id)));
+  ok(!table.header.includes("POISON"), "and no archived run in the header: " + table.header);
+
+  // (4) with a REAL record alongside, the live one wins and the archive stays invisible.
+  fs.mkdirSync(path.join(wt, ".safe", "agents"), { recursive: true });
+  writeJSON(path.join(wt, ".safe", "run.json"), { run_id: "live-run", base_branch: "main" });
+  writeJSON(path.join(wt, ".safe", "agents", "m1-alpha.json"), agentSeed("m1", "alpha"));
+  mustGit(["add", ".safe"], wt);
+  mustGit(["commit", "-q", "-m", "the live record"], wt);
+  mustGit(["push", "-q", "origin", "HEAD:main"], wt);
+  const t2 = JSON.parse(run("safe-table.mjs", ["--json"], { cwd: wt, agent: "", env: tEnv }).out);
+  eq(t2.rows.map((r) => r.id).join(","), "m1", "only the live record's agent renders");
+  ok(t2.header.includes("live-run"), "and only the live run is named: " + t2.header);
+  const w2 = lw(["--send", "broadcast", "--topic", "ping", "--message", "hi"], { cwd: wt, agent: "user", env });
+  eq(w2.code, 0, "writes work against the live record, with the archive sitting right there: " + w2.err);
+  ok(remoteHas(".ledger.bak/run.json", remote), "and the archive is still committed, untouched");
+});
+
+// S85 — THE TABLE READS THE SAME RUN FROM ANY CWD (ticket 20260811-0230). /threadmill-resume
+// classifies LIVE/DEAD from these rows, and the resume runbook tells a Peasant to `cd` into its own
+// worktree FIRST — but a Peasant worktree carries its own copy of the record, frozen at its fork
+// point, so the table used to render the run as it was at that commit: working agents as idle, every
+// beat column "—", every dot RED. That is a resume path that spuriously re-dispatches agents which
+// are working fine. The fixture makes the stale copy deliberately DISAGREE with the live record, so
+// a pass can only come from resolving the live one.
+await check("S85 safe-table from a Peasant worktree renders the LIVE record, identical to the coordination render", () => {
+  const parent = path.join(tmp, "s85");
+  fs.mkdirSync(parent, { recursive: true });
+  const repoName = "s85-repo";
+  const mainClone = path.join(parent, repoName);
+  mustGit(["init", "-q", mainClone], tmp);
+  mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], mainClone);
+  configRepo(mainClone);
+  fs.writeFileSync(path.join(mainClone, "README.md"), "s85\n");
+  mustGit(["add", "-A"], mainClone);
+  mustGit(["commit", "-q", "-m", "seed"], mainClone);
+
+  const wtRoot = path.join(parent, `${repoName}-worktrees`);
+  const coordWt = path.join(wtRoot, "_safe");
+  const peasantWt = path.join(wtRoot, "m1-feature");
+  mustGit(["worktree", "add", "-q", "-b", "m1/feature", peasantWt, "main"], mainClone);
+  configRepo(peasantWt);
+  mustGit(["worktree", "add", "-q", "-B", "safe", coordWt, "main"], mainClone);
+  configRepo(coordWt);
+
+  // The run's real beat tier — named in run.json, the only place that knows it: beat files are keyed
+  // on the WRITER's cwd basename, so every worktree of a run derives a different dir on its own.
+  const runBeats = path.join(tmp, "s85-beats");
+  fs.mkdirSync(runBeats, { recursive: true });
+  fs.writeFileSync(path.join(runBeats, "m1.jsonl"),
+    JSON.stringify({ ts: nowISO(), id: "m1", phase: "implement", step: "S85 live step", last_exit_code: 0 }) + "\n");
+
+  const mkRecord = (root, status, step) => {
+    fs.mkdirSync(path.join(root, ".safe", "agents"), { recursive: true });
+    writeJSON(path.join(root, ".safe", "run.json"), {
+      run_id: "s85-run", base_branch: "main", launch_mode: "auto", local_beats_dir: runBeats,
+      threadmill: { session_label: "orch", last_monitor_pass: nowISO() },
+    });
+    writeJSON(path.join(root, ".safe", "agents", "m1-feature.json"), {
+      id: "m1", name: "m1-feature", milestone: "feature", status, branch: "m1/feature", worktree: peasantWt,
+      last_heartbeat: nowISO(), beacon: { phase: "implement", step, last_exit_code: 0 },
+    });
+    mustGit(["add", "-A"], root);
+    mustGit(["commit", "-q", "-m", `record: m1 ${status}`], root);
+  };
+  mkRecord(peasantWt, "idle", "STALE fork-point step");   // the Peasant's own frozen copy — WRONG
+  mkRecord(coordWt, "working", "S85 live step");          // the live coordination record
+
+  const render = (cwd) => {
+    const r = run("safe-table.mjs", ["--json"], { cwd, agent: "", env: { SAFE_BEATS_DIR: "", LEDGER_BEATS_DIR: "" } });
+    eq(r.code, 0, `safe-table --json from ${path.basename(cwd)} exits 0: ` + r.err);
+    return JSON.parse(r.out);
+  };
+  // Precondition: the stale copy really does disagree, so a pass cannot be accidental.
+  eq(readJSON(path.join(peasantWt, ".safe", "agents", "m1-feature.json")).status, "idle",
+    "precondition: the Peasant worktree's own record says idle");
+
+  const fromCoord = render(coordWt);
+  const fromPeasant = render(peasantWt);
+  eq(fromPeasant.rows.length, 1, "the Peasant render has the run's agent");
+  eq(fromPeasant.rows[0].status, "working", "…with the LIVE status, not the frozen 'idle' in its own .safe/");
+  eq(fromPeasant.beats_dir, runBeats, "…and the run's real beats dir, not /tmp/claude/safe/<worktree-name>");
+  ok(fromPeasant.rows[0].beat_age_ms != null, "…so the beat column is populated instead of reading dead");
+  eq(fromPeasant.rows[0].dot, fromCoord.rows[0].dot, "same liveness dot from both cwds");
+  // The three age columns are measured at call time and so differ by the milliseconds between the
+  // two renders; everything else must match exactly. Ages are asserted as a band instead.
+  const AGES = ["beat_age_ms", "heartbeat_age_ms", "commit_age_ms"];
+  const stable = (rows) => JSON.stringify(rows.map((r) => { const c = { ...r }; for (const k of AGES) delete c[k]; return c; }));
+  eq(stable(fromPeasant.rows), stable(fromCoord.rows), "rows are IDENTICAL from both cwds (bar the call-time ages)");
+  for (const k of AGES)
+    ok(Math.abs(fromPeasant.rows[0][k] - fromCoord.rows[0][k]) < 60000,
+      `${k} agrees to within a minute across the two renders (it used to read null/dead from the Peasant cwd)`);
+  eq(fromPeasant.beats_dir, fromCoord.beats_dir, "and so is the beats dir the legend prints");
+  eq(fromPeasant.header.replace(/safe @ \S+/, ""), fromCoord.header.replace(/safe @ \S+/, ""),
+    "and the header (bar the per-checkout record sha)");
 });
 
 // S73 — the PR #28 fresh-repo simulation (decision 1205). The legacy-only resolver path (S60, S76)
