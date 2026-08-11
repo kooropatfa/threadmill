@@ -2,7 +2,7 @@
   "id": "rr1",
   "name": "rr1-identity-renames",
   "milestone": "identity-renames",
-  "worktree": null,
+  "worktree": "/Users/m/projects/threadmill-worktrees/rr1-identity-renames",
   "branch": "rr1/identity-renames",
   "scope": "Bin identity renames behind the rr0 substrate: commit prefixes `ledger(<id>):` \u2192 `safe(<id>):`; orchestrator beat identity `traktor.jsonl` \u2192 `threadmill.jsonl` (write-new read-both); `--check-traktor` \u2192 `--check-threadmill` (alias kept); `traktor-panel.mjs` reduced to a deprecation shim; fix the silent-exit die() class (every fatal path exits non-zero \u2014 repro from the 2026-07-14 takeover attempt) with a selftest regression. Also document (in the bin header) the `_safe` worktree git-dir `_ledger` re-registration ritual that rr4 executes machine-side.",
   "owns": [
@@ -24,8 +24,11 @@
     "spec_sha": "7b18cb6bda322612d7e7ddd84732b5c8b5868526fd2e05ed18e43d17e9670b3c"
   },
   "epoch": 0,
-  "resume": null,
-  "status": "idle",
+  "resume": {
+    "next_step": "w7 dispatch 2026-08-11T11:46:42Z \u2014 rr1 alone, identity renames",
+    "updated": "2026-08-11T11:46:42Z"
+  },
+  "status": "dispatched",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
