@@ -3333,11 +3333,19 @@ await check("S90 rr2 prose/trigger split: SKILL.md bodies + references teach Thr
   // The survivors, verbatim. Each is a LITERAL the code must still recognize, never prose that
   // teaches the old name — the same "reads stay, instructions go" line rd2a drew for `ledger`.
   const ALLOWED = [
-    "T_traktor_dead",                       // the live field.yml timeout key (rr3 moves the schema)
+    // rr5 REMOVED `T_traktor_dead` from this list. It was a survivor because it was the LIVE
+    // field.yml key; rr3 renamed the knob and rr5 deleted the read-both alias, so that spelling now
+    // configures nothing and a doc naming it teaches a dead knob — precisely what half 1 is for.
+    // Its absence here is load-bearing: this audit now FAILS if the old spelling returns to prose.
     "TRAKTOR-META",                         // pre-rebrand CLAUDE.md marker stem — still detected
     "TRAKTOR-STALE",                        // pre-rebrand attention token — still detected
     "(legacy /traktor* still works)",       // VERBATIM quote of claude-md.mjs's OPEN_MARKER
     "`~/.claude/skills/traktor` is pre-rebrand syntax",   // the one line whose SUBJECT is the old path
+    // …and the one line whose subject is the old KNOB (rr5). field-yml-schema.md has to name the
+    // dead spelling to warn that it now silently runs the default — a warning that cannot be
+    // written without quoting the thing it warns about. Teaching the old name is the offence; this
+    // teaches that the old name stopped working.
+    "A pre-rebrand `T_traktor_dead:`",
   ];
 
   const bodyOf = (text) => {
