@@ -41,8 +41,10 @@
 //                     +1, sets status/phase booting. Prints `CLAIMED epoch=<new>` (exit 0) or dies
 //                     EPOCH-MOVED (exit 4) — two resumers cannot both become <id>.
 //   --run [--takeover --predecessor <label>] [--force]
-//                     fold the Traktor's local run mirror (.traktor-run.local.json / RUN_FILE) into
-//                     .safe/run.json. Requires AGENT_ID=traktor; run.json has ONE writer. A
+//                     fold the orchestrator's local run mirror (.threadmill-run.local.json, legacy
+//                     .traktor-run.local.json, or RUN_FILE) into .safe/run.json. Requires
+//                     AGENT_ID=threadmill (legacy `traktor` still accepted — see DUAL-KEY below);
+//                     run.json has ONE writer. A
 //                     committed session_label that isn't yours → die, unless the I1 CAS takeover:
 //                     committed label must equal --predecessor AND its last_monitor_pass/takeover_at
 //                     must be older than T_traktor_dead (SAFE_TRAKTOR_DEAD_MIN, default 15m) —
@@ -105,6 +107,21 @@
 //                     prefer --migrate-legacy everywhere.
 //
 // TTL expired and no Traktor around? Run /traktor-resume — there is no self-service steal mode.
+//
+// DUAL-KEY ORCHESTRATOR IDENTITY, the traktor→threadmill transition window (confer
+// .safe/confer/2026-08-06-2324-area-r-rebrand-approach.md ruling R0; decision 1503). For as long as
+// the window is open this tool is BILINGUAL and adds nothing it does not also keep:
+//   - AGENT_ID: `threadmill` (canonical) and `traktor` (legacy alias) are the SAME identity
+//     everywhere the orchestrator is named — --run, --broadcast-save, the --send/--reply addressee
+//     and the deadlock-break allowance, the --inbox lane.
+//   - run.json: written with a `threadmill:` block AND a `traktor:` alias copy carrying the same
+//     values, by ONE writer in ONE commit. Readers prefer `threadmill:` and accept `traktor:`.
+//     A threadmill-only write while any pre-rebrand reader/writer is still live would split
+//     liveness and takeover — so the alias stays until the shim-removal milestone (rr5) drops it,
+//     which is AFTER the run that is itself a legacy-key consumer has ended.
+//   - the run mirror: BOTH `.threadmill-run.local.json` (preferred) and `.traktor-run.local.json`
+//     (legacy) are read; only the canonical name is ever advertised. RUN_FILE outranks both.
+// Nothing here REMOVES a legacy spelling — that is rr5's job, and only rr5's.
 //
 // Env: SAFE_REMOTE, SAFE_BASE, SAFE_WORKTREE, SAFE_PUSH (1|0|true|false — outranks the override
 // file and field.yml `safe.push`), AGENT_ID, BEACON_FILE, RESUME_FILE, RUN_FILE, LOCK_TIMEOUT
@@ -318,6 +335,22 @@ function resolveSelfId() {
 }
 const agentId = resolveSelfId();
 
+// ---- orchestrator identity, dual-key (confer R0 / decision 1503) ------------------------------
+// ONE identity, two spellings. `threadmill` is canonical and is what we WRITE and ADVERTISE;
+// `traktor` is the legacy alias we still READ and ACCEPT until rr5 removes it. Everything that
+// used to compare against the string "traktor" goes through isOrchestrator() so a rename anywhere
+// in the fleet cannot half-land: an orchestrator writing under one spelling stays recognisable to
+// a peer reading the other, which is exactly what keeps liveness + CAS takeover from splitting
+// mid-transition.
+const ORCH = "threadmill";
+const ORCH_LEGACY = "traktor";
+const isOrchestrator = (id) => id === ORCH || id === ORCH_LEGACY;
+// The orchestrator block of a run.json / run mirror: canonical first, legacy alias accepted.
+const orchBlock = (o) => (o && typeof o === "object" ? (o[ORCH] ?? o[ORCH_LEGACY] ?? null) : null);
+// Run mirror filenames — read both, advertise (and, wherever a name is minted, use) the canonical.
+const RUN_MIRROR = ".threadmill-run.local.json";
+const RUN_MIRROR_LEGACY = ".traktor-run.local.json";
+
 // ---- beat tier (the local fast lane) — resolved EXACTLY as safe-beat.mjs does so the inbox/beat
 // paths line up; this is the off-git half of the broadcast (decision 0402). Same env precedence and
 // same read-both /safe ⇄ /ledger fallback, so a broadcast lands in the dir the Peasants actually poll.
@@ -439,6 +472,10 @@ const relAge = (iso) => {
 // word is still mine and nothing moved for >10 min (the escalation-ladder reminder).
 function scanInbox(id, listFiles, readFile) {
   const rows = [];
+  // Read-both: asking for either orchestrator spelling opens the SAME lane, so a thread opened
+  // against the legacy name is never invisible to a canonically-named successor (and vice versa).
+  const me = new Set(isOrchestrator(id) ? [ORCH, ORCH_LEGACY] : [id]);
+  const mine = (v) => v !== undefined && v !== null && me.has(v);
   let nOpen = 0, nBcast = 0, nWait = 0;
   for (const f of listFiles()) {
     if (!f.endsWith(".md")) continue;
@@ -447,13 +484,13 @@ function scanInbox(id, listFiles, readFile) {
     const { fm, lastAuthor } = parseThread(text);
     if (fm.status !== "open") continue;
     const tid = fm.id || f.replace(/\.md$/, "");
-    if (fm.addressed_to === id || fm.redirected_to === id) {
+    if (mine(fm.addressed_to) || mine(fm.redirected_to)) {
       nOpen++;
       rows.push({ kind: "OPEN", id: tid, from: fm.opened_by, updated: fm.updated });
-    } else if (fm.addressed_to === "broadcast" && fm.opened_by !== id) {
+    } else if (fm.addressed_to === "broadcast" && !mine(fm.opened_by)) {
       nBcast++;
       rows.push({ kind: "BCAST", id: tid, from: fm.opened_by, updated: fm.updated });
-    } else if (fm.opened_by === id && lastAuthor === id && Date.now() - Date.parse(fm.updated || "") > 600000) {
+    } else if (mine(fm.opened_by) && mine(lastAuthor) && Date.now() - Date.parse(fm.updated || "") > 600000) {
       nWait++;
       rows.push({ kind: "WAIT", id: tid, to: fm.addressed_to, updated: fm.updated });
     }
@@ -1229,7 +1266,7 @@ function holdsAnyLock(id) {
 // blocked sender holding a lock is refused — "never block on a thread while holding a lock").
 function applyBlockBundle(from, tid, to, paths) {
   const af = agentFile(from);
-  if (!af) die(`--block needs your agent file — senders without one (user, traktor) cannot block`);
+  if (!af) die(`--block needs your agent file — senders without one (user, the orchestrator) cannot block`);
   const held = holdsAnyLock(from);
   if (held) die(`--block refused — you hold lock '${held}'; never block on a thread while holding a lock (release it first)`);
   const agent = readJSON(af);
@@ -1246,12 +1283,12 @@ function mutSend() {
   const to = opt.to;
   if (!to) die("--send needs an addressee");
   if (to === "user") die("'user' is a sender, not an addressee — reach the user via human-escalations/ and the status table");
-  if (to !== "broadcast" && to !== "traktor" && !agentFile(to)) die(`unknown addressee '${to}' — no agents/${to}-*.json (use an agent id, 'traktor', or 'broadcast')`);
+  if (to !== "broadcast" && !isOrchestrator(to) && !agentFile(to)) die(`unknown addressee '${to}' — no agents/${to}-*.json (use an agent id, '${ORCH}', or 'broadcast')`);
   if (!opt.topic) die("--send needs --topic");
   if (!/^[a-z0-9]+(-[a-z0-9]+){0,3}$/.test(opt.topic)) die(`--topic must be 1-4 kebab words (got '${opt.topic}')`);
   if (!opt.message) die("--send needs --message (use '-' for stdin)");
-  if (opt.onBehalfOf && (opt.onBehalfOf !== "user" || from !== "traktor"))
-    die("--on-behalf-of user is Traktor-relay provenance only (sender must be traktor)");
+  if (opt.onBehalfOf && (opt.onBehalfOf !== "user" || !isOrchestrator(from)))
+    die(`--on-behalf-of user is orchestrator-relay provenance only (sender must be ${ORCH}, legacy '${ORCH_LEGACY}' accepted)`);
   fs.mkdirSync(threadsDir(), { recursive: true });
   const paths = [];
   let tid, message;
@@ -1313,10 +1350,13 @@ function mutReply() {
   const { fm } = parseThread(text);
   // Permission set — the single-writer rule, enforced in code: opener, addressee, redirected_to,
   // broadcast self-claim, or traktor (the documented deadlock-break allowance).
-  const permitted = from === fm.opened_by || fm.addressed_to === from || fm.addressed_to === "broadcast"
-    || fm.redirected_to === from || from === "traktor";
+  // Read-both: a thread addressed to either orchestrator spelling is the same lane, so the
+  // orchestrator can always answer its own mail no matter which name the opener typed.
+  const addressedToMe = fm.addressed_to === from || (isOrchestrator(from) && isOrchestrator(fm.addressed_to));
+  const permitted = from === fm.opened_by || addressedToMe || fm.addressed_to === "broadcast"
+    || fm.redirected_to === from || isOrchestrator(from);
   if (!permitted) die(`you (${from}) are neither opener nor addressee of ${tid} — open your own thread`);
-  if (opt.reopen && from !== fm.opened_by && from !== "traktor") die(`--reopen is the opener's call (opener: ${fm.opened_by})`);
+  if (opt.reopen && from !== fm.opened_by && !isOrchestrator(from)) die(`--reopen is the opener's call (opener: ${fm.opened_by})`);
   text = appendSection(text, from, opt.message);
   text = setFmField(text, "updated", nowISO());
   if (opt.resolve) text = setFmField(text, "status", "resolved");
@@ -1365,18 +1405,33 @@ function mutClaim() {
 // D3: fold the Traktor's run mirror into .safe/run.json — single writer, label-fenced, with the
 // I1 CAS takeover as the ONLY way to adopt someone else's run (I4: any successor's first write).
 function mutRun() {
-  if (agentId !== "traktor") die("--run requires AGENT_ID=traktor (run.json has one writer)");
-  const name = process.env.RUN_FILE || ".traktor-run.local.json";
-  const src = path.isAbsolute(name) ? name : path.join(callerCwd, name);
-  if (!fs.existsSync(src)) die(`run mirror ${name} not found at ${src}`);
+  if (!isOrchestrator(agentId))
+    die(`--run requires AGENT_ID=${ORCH} (legacy '${ORCH_LEGACY}' still accepted) — run.json has one writer`);
+  // Read-both on the mirror filename: RUN_FILE outranks everything, then the canonical name, then
+  // the legacy one. An orchestrator mid-rebrand may still be writing the old file.
+  const abs = (n) => (path.isAbsolute(n) ? n : path.join(callerCwd, n));
+  let src = null;
+  if (process.env.RUN_FILE) {
+    src = abs(process.env.RUN_FILE);
+    if (!fs.existsSync(src)) die(`run mirror ${process.env.RUN_FILE} not found at ${src}`);
+  } else {
+    src = [RUN_MIRROR, RUN_MIRROR_LEGACY].map(abs).find((p) => fs.existsSync(p)) ?? null;
+    if (!src) die(`run mirror not found in ${callerCwd} — looked for ${RUN_MIRROR} (canonical) then ${RUN_MIRROR_LEGACY} (legacy)`);
+  }
   const mirror = readJSON(src);
-  const myLabel = mirror.traktor && mirror.traktor.session_label;
-  if (!myLabel) die("run mirror has no traktor.session_label");
+  const mine = orchBlock(mirror);
+  const myLabel = mine && mine.session_label;
+  if (!myLabel) die(`run mirror has no ${ORCH}.session_label (legacy ${ORCH_LEGACY}.session_label also accepted)`);
   const rj = path.join(safeDir, "run.json");
   const committed = fs.existsSync(rj) ? readJSON(rj) : null;
-  const committedLabel = committed && committed.traktor && committed.traktor.session_label;
-  const out = { ...mirror, updated: nowISO(), traktor: { ...mirror.traktor } };
-  let message = `safe(traktor): run fold (${myLabel})`;
+  const committedBlock = orchBlock(committed);
+  const committedLabel = committedBlock && committedBlock.session_label;
+  // Dual-key write: the SAME block under both spellings, one writer, one commit. `self` is the
+  // single object every mutation below touches; both keys are stamped from it at the end, so they
+  // can never drift apart (that drift is the split-brain the alias exists to prevent).
+  const self = { ...mine };
+  const out = { ...mirror, updated: nowISO() };
+  let message = `safe(${agentId}): run fold (${myLabel})`;
   if (committedLabel && committedLabel !== myLabel) {
     if (!opt.takeover)
       die(`run.json belongs to session '${committedLabel}' (you are '${myLabel}') — a live Traktor may exist. ` +
@@ -1387,20 +1442,24 @@ function mutRun() {
       die(`takeover CAS failed — committed session_label is '${committedLabel}', not your --predecessor '${opt.predecessor}' (another successor won the race?)`);
     const deadMin = Number(process.env.SAFE_THREADMILL_DEAD_MIN || process.env.SAFE_TRAKTOR_DEAD_MIN || process.env.LEDGER_TRAKTOR_DEAD_MIN || process.env.HUB_TRAKTOR_DEAD_MIN || 15);
     const freshest = Math.max(
-      Date.parse((committed.traktor && committed.traktor.last_monitor_pass) || "") || 0,
-      Date.parse((committed.traktor && committed.traktor.takeover_at) || "") || 0,
+      Date.parse(committedBlock.last_monitor_pass || "") || 0,
+      Date.parse(committedBlock.takeover_at || "") || 0,
     );
     if (!opt.force && freshest && Date.now() - freshest < deadMin * 60000)
       die(`takeover refused — '${committedLabel}' showed activity ${Math.round((Date.now() - freshest) / 60000)}m ago ` +
           `(< T_traktor_dead ${deadMin}m). It may be alive. --force only with explicit user confirmation.`);
-    out.traktor.predecessor = opt.predecessor;
-    out.traktor.takeover_at = nowISO();
-    message = `safe(traktor): takeover from '${opt.predecessor}' (${myLabel})`;
-  } else if (committed && committed.traktor) {
+    self.predecessor = opt.predecessor;
+    self.takeover_at = nowISO();
+    message = `safe(${agentId}): takeover from '${opt.predecessor}' (${myLabel})`;
+  } else if (committedBlock) {
     // Normal fold: preserve takeover audit fields the mirror may not carry.
-    if (out.traktor.predecessor === undefined) out.traktor.predecessor = committed.traktor.predecessor ?? null;
-    if (out.traktor.takeover_at === undefined) out.traktor.takeover_at = committed.traktor.takeover_at ?? null;
+    if (self.predecessor === undefined) self.predecessor = committedBlock.predecessor ?? null;
+    if (self.takeover_at === undefined) self.takeover_at = committedBlock.takeover_at ?? null;
   }
+  // The dual key, stamped last so both spellings carry byte-identical values in this one commit.
+  // rr5 deletes the alias line below and nothing else in this function.
+  out[ORCH] = self;
+  out[ORCH_LEGACY] = { ...self };
   writeJSON(rj, out);
   return { paths: [rj], message, success: () => console.log(opt.takeover && committedLabel && committedLabel !== myLabel ? `TOOK-OVER from ${opt.predecessor}` : `RUN-FOLDED ${myLabel}`) };
 }
@@ -1431,17 +1490,23 @@ function listAgents() {
   return out;
 }
 
-// Open (or follow up on) ONE durable git thread from `traktor` to `<to>` on topic `save`, carrying
-// `body`. This is the generalization of apiCompact's single-id sendThread → N ids: mutBroadcastSave
-// calls it once per live Peasant in the SAME write-lock/commit. Mirrors mutSend's thread-file shape
-// exactly (same id grammar, same frontmatter, same append-to-open-thread idempotency) so a Peasant —
-// and a future Threadmill — reads it identically. Sender = traktor has no agent file, so no
-// open_threads tracking (the thread itself is the record), exactly as mutSend already handles
-// agent-file-less senders. Returns the thread id; pushes the touched file onto `paths`.
+// Open (or follow up on) ONE durable git thread from the orchestrator to `<to>` on topic `save`,
+// carrying `body`. This is the generalization of apiCompact's single-id sendThread → N ids:
+// mutBroadcastSave calls it once per live Peasant in the SAME write-lock/commit. Mirrors mutSend's
+// thread-file shape exactly (same id grammar, same frontmatter, same append-to-open-thread
+// idempotency) so a Peasant — and a future Threadmill — reads it identically. The orchestrator has
+// no agent file, so no open_threads tracking (the thread itself is the record), exactly as mutSend
+// already handles agent-file-less senders. Returns the thread id; pushes the touched file onto
+// `paths`.
+// DUAL-KEY: an ALREADY-OPEN save thread is matched under EITHER orchestrator spelling — a successor
+// that renamed itself mid-run must follow up in the predecessor's thread, not fork a second one
+// that the Peasant never sees. New threads are minted under the caller's own id.
 function openSaveThread(to, body, paths) {
   fs.mkdirSync(threadsDir(), { recursive: true });
+  const from = isOrchestrator(agentId) ? agentId : ORCH;
+  const openStems = [ORCH, ORCH_LEGACY].map((o) => `-${o}-asks-${to}-save.md`);
   const existing = fs.readdirSync(threadsDir())
-    .filter((f) => f.endsWith(`-traktor-asks-${to}-save.md`))
+    .filter((f) => openStems.some((s) => f.endsWith(s)))
     .sort().reverse()
     .find((f) => {
       try { return parseThread(fs.readFileSync(path.join(threadsDir(), f), "utf8")).fm.status === "open"; }
@@ -1451,7 +1516,7 @@ function openSaveThread(to, body, paths) {
     const tid = existing.replace(/\.md$/, "");
     const tf = path.join(threadsDir(), existing);
     let text = fs.readFileSync(tf, "utf8");
-    text = appendSection(text, "traktor", body);
+    text = appendSection(text, from, body);
     text = setFmField(text, "updated", nowISO());
     fs.writeFileSync(tf, text);
     paths.push(tf);
@@ -1459,22 +1524,22 @@ function openSaveThread(to, body, paths) {
   }
   // No OPEN save thread → open a fresh one, with a tid that won't clobber an already-resolved
   // same-minute thread (see uniqueStem).
-  const tid = uniqueStem(threadsDir(), `${fmtTs(new Date())}-traktor-asks-${to}-save`, ".md");
+  const tid = uniqueStem(threadsDir(), `${fmtTs(new Date())}-${from}-asks-${to}-save`, ".md");
   const tf = path.join(threadsDir(), `${tid}.md`);
   const t = nowISO();
   const fmLines = [
-    "---", `id: ${tid}`, "opened_by: traktor", `addressed_to: ${to}`, "status: open",
+    "---", `id: ${tid}`, `opened_by: ${from}`, `addressed_to: ${to}`, "status: open",
     `created: ${t}`, `updated: ${t}`, "tags: [save]", "---",
   ];
-  fs.writeFileSync(tf, fmLines.join("\n") + `\n\n## traktor @ ${t}\n\n${body}\n`);
+  fs.writeFileSync(tf, fmLines.join("\n") + `\n\n## ${from} @ ${t}\n\n${body}\n`);
   paths.push(tf);
   return tid;
 }
 
 function mutBroadcastSave() {
   // ONE broadcaster: the orchestrator that is going down. Same single-writer discipline as --run.
-  if (agentId !== "traktor")
-    die("--broadcast-save requires AGENT_ID=traktor (only the going-down orchestrator fans the save signal)");
+  if (!isOrchestrator(agentId))
+    die(`--broadcast-save requires AGENT_ID=${ORCH} (legacy '${ORCH_LEGACY}' still accepted) — only the going-down orchestrator fans the save signal`);
   const body = opt.message || SAVE_COMMAND;
   // livenessMin: validate the parse. A present-but-non-numeric --liveness-min (e.g. the next flag
   // swallowed as its value) makes Number() NaN, and `ageMs > NaN` is always false — silently
@@ -1512,7 +1577,7 @@ function mutBroadcastSave() {
   const skipped = [];
   const live = [];
   for (const c of candidates) {
-    if (c.id === "traktor" || c.id === "user") continue;
+    if (isOrchestrator(c.id) || c.id === "user") continue;   // never fan the signal at yourself, under either spelling
     if (TERMINAL_STATUS.has(c.status)) { skipped.push(`${c.id}(status=${c.status})`); continue; }
     const { hasBeat, ageMs } = beatAge(bdir, c.id);
     if (!hasBeat) { skipped.push(`${c.id}(no-beat-file)`); continue; }   // ephemeral subagent / never started
@@ -1552,7 +1617,7 @@ function mutBroadcastSave() {
   fs.mkdirSync(recDir, { recursive: true });
   const recFile = path.join(recDir, `${recordId}.json`);
   writeJSON(recFile, {
-    schema_version: 1, id: recordId, opened_by: "traktor",
+    schema_version: 1, id: recordId, opened_by: agentId,
     created: nowISO(), liveness_min: livenessMin,
     status: "fanned",                         // fanned | all-acked | timed-out (caller updates)
     command: "/threadmill-scr",
@@ -1563,7 +1628,7 @@ function mutBroadcastSave() {
 
   const ids = live.map((c) => c.id).join(",");
   return {
-    paths, message: `safe(traktor): broadcast-save fan to ${live.length} live Peasant(s) [${ids}]`,
+    paths, message: `safe(${agentId}): broadcast-save fan to ${live.length} live Peasant(s) [${ids}]`,
     success: () => {
       console.log(`BROADCAST-SAVE ${recordId} targets=${ids}`);
       if (skipped.length) console.log(`  skipped: ${skipped.join(", ")}`);
@@ -1646,6 +1711,31 @@ await withLock(async () => {
     } else {
       const mv = git(["mv", from, to], safeWt);
       if (mv.code !== 0) die(`git mv ${from} ${to} failed: ` + mv.err);
+      // BELT AND BRACES on the mixed tracked+untracked record (ticket
+      // 20260811-0300-migrate-orphans-untracked-files-in-a-partly-tracked-record). `git mv <dir>`
+      // renames the whole DIRECTORY, so untracked files under it travel too — verified, and pinned
+      // by S79. But "the source dir is gone" is the invariant the whole migration rests on: if it
+      // ever does not hold (a git that moves entry-by-entry, a partial rename), the repo lands in
+      // the half-migrated state this command exists to END, and the next threadmill call there
+      // hard-errors. So: sweep whatever is left, then REFUSE TO COMMIT unless the source is gone.
+      if (fs.existsSync(fromAbs)) {
+        const stranded = [];
+        const rescue = (srcDir, dstDir) => {
+          for (const e of fs.readdirSync(srcDir, { withFileTypes: true })) {
+            const s = path.join(srcDir, e.name), d = path.join(dstDir, e.name);
+            if (e.isDirectory() && fs.existsSync(d)) { rescue(s, d); continue; }
+            try { fs.mkdirSync(dstDir, { recursive: true }); fs.renameSync(s, d); }
+            catch (err) { stranded.push(`${path.relative(fromAbs, s)} (${err.message})`); }
+          }
+          try { fs.rmdirSync(srcDir); } catch { /* not empty → reported below */ }
+        };
+        rescue(fromAbs, toAbs);
+        if (fs.existsSync(fromAbs))
+          die(`migration incomplete — ${from}/ still exists after the move` +
+              (stranded.length ? `; could not move: ${stranded.join(", ")}` : "") +
+              `. NOTHING was committed; resolve by hand rather than leaving the repo half-migrated.`);
+        console.log(`safe-write: ${from}/ held files git mv left behind — moved them, ${from}/ is gone`);
+      }
     }
     // Our held write-lock directory travelled with the rename; release the right path on exit.
     writeLockDir = path.join(toAbs, ".write-lock");
