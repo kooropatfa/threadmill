@@ -106,7 +106,33 @@
 //                     allowlist, same class as the LEDGER_* env reads). Never advertised in prose —
 //                     prefer --migrate-legacy everywhere.
 //
-// TTL expired and no Traktor around? Run /traktor-resume — there is no self-service steal mode.
+// TTL expired and no orchestrator around? Run /threadmill-resume — there is no self-service steal mode.
+//
+// MOVING THE COORDINATION WORKTREE `_ledger` -> `_safe`: the git RE-REGISTRATION RITUAL.
+// (Documented here because this tool is what dies when the ritual is skipped; rr4 executes it
+// machine-side, once per repo, as part of the .ledger/ -> .safe/ migration.)
+// A plain `mv` leaves git's two links still spelling `_ledger`: the worktree's own `.git` file
+// points at <main-clone>/.git/worktrees/_ledger, and that admin dir's `gitdir` file points back at
+// the OLD path. The moved tree still works by luck — until the next `git worktree prune`, which
+// sees a `gitdir` naming a vanished path and DELETES the registration; from that moment every git
+// command inside the moved worktree answers `fatal: not a git repository`, so every safe write
+// through it dies. Verified on git 2.45.2:
+//     $ mv <repo>-worktrees/_ledger <repo>-worktrees/_safe
+//     $ git -C <main-clone> worktree prune -v
+//     Removing worktrees/_ledger: gitdir file points to non-existent location
+//     $ git -C <repo>-worktrees/_safe rev-parse --abbrev-ref HEAD
+//     fatal: not a git repository: <main-clone>/.git/worktrees/_ledger
+// The ritual, in order — REPAIR BEFORE PRUNE, never the other way round:
+//     git -C <main-clone> worktree move <old> <new>      # preferred: moves AND re-registers
+//   or, when the tree is already moved (or `move` refuses — locked worktree, submodules):
+//     mv <repo>-worktrees/_ledger <repo>-worktrees/_safe
+//     git -C <main-clone> worktree repair <repo>-worktrees/_safe    # rewrites the gitdir link
+//     git -C <repo>-worktrees/_safe rev-parse --abbrev-ref HEAD     # verify: prints the branch
+//     git -C <main-clone> worktree list                             # verify: shows the NEW path
+// `worktree repair` (git >= 2.30) is idempotent and takes the NEW path. It does NOT rename the
+// admin directory — `.git/worktrees/_ledger` keeps that name forever and it is COSMETIC ONLY;
+// renaming it by hand breaks the very link `repair` just fixed. This tool already read-boths the
+// worktree NAME (`_safe`, then `_ledger`, then legacy `_hub`), so a repo mid-ritual keeps writing.
 //
 // DUAL-KEY ORCHESTRATOR IDENTITY, the traktor→threadmill transition window (confer
 // .safe/confer/2026-08-06-2324-area-r-rebrand-approach.md ruling R0; decision 1503). For as long as
@@ -149,7 +175,19 @@ import { classify } from "./safe-ownership.mjs";
 const BIN_DIR = path.dirname(fileURLToPath(import.meta.url));
 const TRAILER = (process.env.THREADMILL_COMMIT_TRAILER || "").trim();
 const HELPER_INVOCATION = `${JSON.stringify(process.execPath)} ${JSON.stringify(path.resolve(process.argv[1]))}`;
-const die = (m, code = 1) => { console.error("safe-write: " + m); process.exit(code); };
+// A FATAL IS ALWAYS NON-ZERO — structurally, not by the discipline of every call site.
+// On 2026-07-14 a refused takeover printed its error and the process still exited 0; the caller (a
+// runbook step, a shell `&&` chain, an orchestrator dispatch) read success and carried on past a
+// refusal. The exit status is this tool's only machine-readable verdict, so `die` normalizes it:
+// anything that is not a usable failure status — 0, undefined, NaN, a non-integer, out of range —
+// becomes 1. `process.exitCode` is set as well as passed, so the status survives even if some later
+// 'exit' listener re-enters the exit path. Selftest S86 drives every fatal path and asserts this.
+const die = (m, code = 1) => {
+  console.error("safe-write: " + m);
+  const c = Number.isInteger(code) && code > 0 && code < 256 ? code : 1;
+  process.exitCode = c;
+  process.exit(c);
+};
 const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -875,7 +913,7 @@ function reconcileJson(rerun, localTip, ownPaths) {
   if (!paths.length) return { ok: true, m };                                        // validated no-op
   // Invariant 5: the common online case mirrors 1:1; a real backlog is consolidated with an audit
   // breadcrumb enumerating the folded local commit subjects.
-  let message = m ? m.message : `safe(${agentId || "traktor"}): mirror reconcile against ${remoteRef()}`;
+  let message = m ? m.message : `safe(${agentId || ORCH}): mirror reconcile against ${remoteRef()}`;
   if (subjects.length > 1) message += "\n\nfolded local commits:\n" + subjects.map((s) => `- ${s}`).join("\n");
   stageAndCommit(paths, message);          // false (nothing changed vs the remote) is fine — push is then a no-op
   return { ok: true, m };
@@ -1181,7 +1219,7 @@ function mutReclaim() {
   const cur = readJSON(lf);
   if (cur.holder !== opt.dead) die(`lock '${opt.lock}' holder is ${cur.holder}, not the claimed dead holder ${opt.dead} — aborting (race)`);
   const graceS = Number(opt.grace ?? process.env.SAFE_TAKEOVER_GRACE ?? process.env.LEDGER_TAKEOVER_GRACE ?? process.env.HUB_TAKEOVER_GRACE ?? 300);
-  const claimant = agentId || "traktor";
+  const claimant = agentId || ORCH;
   if (!opt.force) {
     // G4: structural backstops, re-validated on the freshest committed state (and re-run on every
     // push retry — a takeover that stopped validating must die, not land).
@@ -1779,7 +1817,7 @@ await withLock(async () => {
       if (add.code !== 0) die("git add failed: " + add.err);
     }
 
-    const msg = `safe(${agentId || "traktor"}): migrate ${from} -> ${to} (one-time rename)`;
+    const msg = `safe(${agentId || ORCH}): migrate ${from} -> ${to} (one-time rename)`;
     const ci = git(commitArgs(msg), safeWt);
     if (ci.code !== 0) die("commit failed: " + ci.err);
     localCommitted = true;                 // the rename landed — never roll it back
