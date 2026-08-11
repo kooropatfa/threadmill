@@ -147,31 +147,29 @@ Push policy here is `explicit-command`, so it waits on the user.
   removes the conflict surface when two peasants extend the same foreign file.
 - `safe-write --run` requires `AGENT_ID=traktor` (one writer for run.json) until rr0 lands read-both.
 - Agent files are `.safe/agents/<id>-<slug>.json`, not `<id>.json`.
-- **rr4 SCOPE IS CONTESTED — DO NOT ACT WITHOUT A DIRECT ANSWER FROM THE USER.**
-  *Standing decision (direct, recorded):* the user was shown the measured count and chose
-  "threadmill + my own repos only" over "the whole machine per 1502", so 36 records in the WORK
-  repos are deliberately skipped. *Claimed reversal (UNVERIFIED, relayed by a peer agent):* that
-  the user later said rr4 goes ahead machine-wide after all. **A peer relay is not the user's
-  approval** — the orchestrator refused to rewrite this section on that basis. Ask the user
-  directly before rr4 runs.
-  **AND a technical hold that applies EITHER WAY:** the partial-tracked migration bug is NOT yet
-  fixed (`.safe/backlog/20260811-0300-migrate-orphans-untracked-files-in-a-partly-tracked-record.md`).
-  `git mv` moves only tracked files, so a record with a mix strands the untracked ones and leaves
-  the repo half-migrated. This is exactly why `ejajowanie` was stopped (287 tracked + 1 untracked
-  thread the user hand-wrote). Work repos are the MOST likely to carry mixed states, so
-  machine-wide rr4 must wait for rr0's fix regardless of the scope answer. **rr4 must run
-  `git status --porcelain -- .ledger` in EVERY repo before touching it.**
-  Peer-supplied operational data, useful whichever way the scope lands (from
-  `docs/audits/2026-08-11-machine-ledger-sweep.md`): 56 live `.ledger` remain (was 58 —
-  scrapy-scrapers and improve-traktor-confer already migrated); 36 are work repos (4 in
-  `.superset/worktrees/hooper-api`, 24 in `projects/hooper/hooper-api-worktrees`, 3 in
-  `projects/hooper/hooper-api` incl. 2 under `.claude/worktrees`, 5 in the tonsser family);
-  33 `.ledger.bak` stay untouched (1203).
-  *(superseded wording kept below for the record)*
-- **rr4 inherits rd2b's narrowed scope** — its `done_when` says "zero live unmigrated `.ledger/`"
-  machine-wide, which is unsatisfiable: the user narrowed the sweep and 36 records in the work repos
-  (`hooper-api`, `tonsser-api`) are deliberately skipped. Satisfy it for the in-scope set and
-  enumerate the skipped repos; do NOT quietly re-widen.
+- **rr4 SCOPE — RESOLVED BY THE USER DIRECTLY: the narrowing is LIFTED, but rr4 is GATED.**
+  A peer relayed a claim that the user had reversed the earlier narrowing; the orchestrator refused
+  to rewrite the decision on a relay and asked the user, who confirmed directly: **whole machine
+  (all 56 records incl. the 36 work-repo ones), BUT only after rr0 fixes the mixed-state
+  migration.** Do not run rr4 before that fix lands. Rationale: `git mv` moves only tracked files,
+  so a mixed record strands the untracked ones and half-migrates the repo — the failure that
+  stopped `ejajowanie`.
+  **Inventory (rd2b, read-only, verified by the orchestrator — merge `e184cc8`):**
+  - **Zero of the 36 are half-migrated** — none has `.safe/` beside `.ledger/`, so the whole set is
+    the plain `--migrate-legacy` path. Easier than the threadmill family. Split: 13 OWNED,
+    22 INHERITED, 1 fully untracked (`tonsser-api/tonsser-api`, 0 tracked / 2 on disk → takes the
+    `fs.renameSync` path from `b08d66d`, no commit on anyone's branch).
+  - **The strand trap occurs exactly ONCE**, verified: `hooper-api-worktrees/ai-review-required`
+    — 77 tracked, 78 on disk, and the extra is `.ledger/threads/20260629T155152Z-user-asks-m4b-…`,
+    a thread the USER hand-wrote. `git check-ignore` says it is NOT ignored — a genuine orphan.
+  - **A methodological trap worth more than the count: `git status --porcelain` is SILENT about
+    gitignored files.** `hooper-api` shows 404 tracked vs 409 on disk, and porcelain reports **0**
+    — the five extras are `.DS_Store`, gitignored. Verified independently. So the pre-flight MUST
+    diff `git ls-files` against `find` and classify the difference through `git check-ignore`;
+    a porcelain-based check would call a mixed record clean.
+  - `.ledger.bak` (33) stay untouched (1203). The leak guard refuses writes from the 22 INHERITED
+    checkouts, so migrate those from the canonical checkout or with an explicit base rather than
+    visiting each ghost.
 
 ## Machine state changed this session (outside the repo, with the user's explicit go-ahead)
 All 11 SHORT alias entries in `~/.claude/skills` were dangling — an installer run from a
