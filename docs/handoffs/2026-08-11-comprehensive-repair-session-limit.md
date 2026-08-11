@@ -1,0 +1,91 @@
+# Handoff — comprehensive-repair: 16/31 done, rebrand chain opened, session limit hit
+
+## Filesystem context (READ FIRST — /clear may drop you in the wrong cwd)
+- **Repo (ABS):** `/Users/m/projects/threadmill-worktrees/comprehensive-repair` — cd here before ANY command.
+  HEAD `92b2ba9` on branch `repair/comprehensive`, remote `gh`.
+- Safe dir: `/Users/m/projects/threadmill-worktrees/comprehensive-repair/.safe`
+- Peasant worktrees root: `/Users/m/projects/threadmill-worktrees`
+- Main clone (the live-skills source the `~/.claude/skills` farm points at):
+  `/Users/m/projects/threadmill`
+- Beat tier: `/tmp/claude/safe/threadmill/`
+- **Sibling checkouts that MUST NOT be written:** `/Users/m/projects/threadmill-worktrees/_safe`
+  (the shared write worktree — bins only), `f1-*`..`f10-*`, `m1-*`..`m4-*`, `tscr-impl-pr`,
+  `integration-meeting-controls`, and everything under `/Users/m/.superset/worktrees/**`.
+
+## STATUS (2026-08-11 ~02:00 UTC)
+
+**Stopped by a Claude session limit — resets 03:50 Europe/Warsaw.** Nothing was lost: every
+collection is committed AND pushed, and `rr0` died before writing a single line (no commits, clean
+worktree). This is a clean stopping point, not a crash.
+
+- **16 of 31 milestones collected.** Waves W0–W5 are COMPLETE.
+- Baselines: `safe-selftest` **77/77 PASS**, `panel-selftest` **41/41 PASS**.
+- **Next action: re-dispatch `rr0`** (worktree and branch already exist, agent file already claimed
+  epoch 1 — see "Resuming rr0" below). Then rr1 → rr2 → rr3 → rr4 → rr5, one per wave, rr5 LAST.
+  Then finisher (`/simplify` → `/code-review` once over the whole run diff) → PR train → promote.
+
+## Resuming rr0 — it is half-set-up, do not re-create it
+- Worktree EXISTS: `/Users/m/projects/threadmill-worktrees/rr0-read-both-substrate`, branch
+  `rr0/read-both-substrate`, at `386f8aa`, clean, **zero commits**.
+- Its agent file already reads `epoch 1` (it claimed before dying, commit `92b2ba9`). A re-dispatch
+  should claim the NEXT epoch, not epoch 0 — or the CAS will refuse.
+- The brief it needs is reproduced in the run handoff of 2026-08-08 plus the notes below.
+
+## What rr0 owes (carried over)
+1. Its own milestone: dual-key `run.json` (`threadmill:` canonical + `traktor:` alias), read-both
+   `AGENT_ID`, and a **resume-smoke drill passing against BOTH** a legacy `traktor:`-only fixture
+   and a dual-key one, with the fold writing both keys in one commit. That drill is the safety net
+   the whole rebrand chain leans on.
+2. **A regression test I owe it.** I fixed `--migrate-legacy` for UNTRACKED records (`git mv`
+   refuses a source with nothing tracked — `fatal: source directory is empty` — and an untracked
+   legacy record is exactly the population the migration targets, so rd2a's hard error was printing
+   a command that failed on its own use case). Fix landed in `safe-write.mjs`; the test belongs to
+   rr0, which owns both files. Highest case in use is **S78** — start above it.
+
+## Open user decisions (nothing blocks on them)
+1. **`ejajowanie`** — 3 legacy records, the only operative in-scope ones left. Not migrated because
+   that repo's own `field.yml` sets `promote_policy: explicit` and `--migrate-legacy` commits to
+   `main`. Needs the user's go-ahead.
+2. **The 11 half-migrated threadmill checkouts** (`f1`–`f10` + the live session worktree) carry BOTH
+   `.safe` and `.ledger` and are hard-broken for the tooling today. rd2b recommends leaving them to
+   rebase past promote; the orchestrator agrees. They are unmerged branches with unique commits.
+3. **Worktree pruning** (48 registered in this repo alone) is what makes the Bash sandbox die with
+   E2BIG. Deferred deliberately: this run's handoff marks peasant worktrees "keep until run-end".
+   The clean moment is after promote — then one prune plus one Claude Code restart fixes it.
+
+## Traps that cost real time this run — do not re-learn them
+- **`fd` is NOT installed** (nor `bat`/`eza`/`sd`/`delta`/`tokei`/`fzf`; only `rg` and `jq`). It
+  fails silently in a pipeline: `fd … | wc -l` prints `0`. I reported "zero live `.ledger` dirs"
+  from exactly that; `find` then listed 58. **Enumerate with `find`; cross-check every "nothing
+  found".**
+- **Bash sandbox dies at spawn with E2BIG** — every command needs `dangerouslyDisableSandbox`.
+- **Watchdog kills an agent after 600s with no STREAM progress.** Backgrounding a long selftest is
+  not enough if you then wait quietly — poll in short steps that each emit output.
+- **A brief never widens `owns`.** For a file a peasant does not own, it ships a patch block with an
+  insertion anchor and the ORCHESTRATOR applies it at collection. Used cleanly eight times; it also
+  removes the conflict surface when two peasants extend the same foreign file.
+- `safe-write --run` requires `AGENT_ID=traktor` (one writer for run.json) until rr0 lands read-both.
+- Agent files are `.safe/agents/<id>-<slug>.json`, not `<id>.json`.
+- **rr4 inherits rd2b's narrowed scope** — its `done_when` says "zero live unmigrated `.ledger/`"
+  machine-wide, which is unsatisfiable: the user narrowed the sweep and 36 records in the work repos
+  (`hooper-api`, `tonsser-api`) are deliberately skipped. Satisfy it for the in-scope set and
+  enumerate the skipped repos; do NOT quietly re-widen.
+
+## Machine state changed this session (outside the repo, with the user's explicit go-ahead)
+All 11 SHORT alias entries in `~/.claude/skills` were dangling — an installer run from a
+since-deleted temp checkout had repointed them there, so every short slash-command was dead
+machine-wide while the canonical entries kept working (i.e. invisible unless you typed one).
+Restored to `/Users/m/projects/threadmill/skills/<alias>`, each verified to serve a readable
+SKILL.md; zero dangling entries remain. Root cause ticketed
+(`.safe/backlog/20260808-0700-alias-farm-repointed-to-temp-dir.md`), durable guard routed to rr3/rr4.
+The farm serves MAIN-checkout content, so this run's improvements reach the user only at promote.
+
+## Review & backlog
+- 8 backlog tickets filed this session; five are defects peasants found while doing something else
+  (inert 75/95 context baton, unsettable `agent.status`, silent `--send/--reply`, the
+  `SAFE_WORKTREE` approvals path, the alias farm). One ticket was **wrong when filed and has been
+  corrected in place** (`safe-ownership` guard — it already realpaths; rb5's S72 now audits the
+  whole class).
+- Still open on GitHub, to close as "absorbed" at PR-train time: #22, #26, #27, #28, #30, #32.
+- A capture of this session's engineering learnings is open as a Brain PR:
+  `kooropatfa/muzg-knowledge` PR #34 (never merged by the agent — a human lands it).
