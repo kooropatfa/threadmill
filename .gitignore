@@ -7,6 +7,13 @@ docs/TODO.md
 .agent-session.md
 .agent-*.local.json
 .agent-heartbeat
+# The orchestrator's local run mirror — ephemeral, folded into the safe's run.json by
+# `safe-write.mjs --run`. BOTH spellings are ignored: `.threadmill-run.local.json` is canonical and
+# `.traktor-run.local.json` is the legacy name still read during the rebrand (confer R0 / decision
+# 1503), so neither era's mirror can be committed by accident. `.agent-*.local.json` above does NOT
+# cover these — the run mirror is not an agent file.
+.threadmill-run.local.json
+.traktor-run.local.json
 # NOTE: .ledger/ (the Safe) is INTENTIONALLY tracked — Traktor's core invariant is that
 # everything is committed + restartable from the central Safe at any moment. Cross-branch
 # leak of an inherited Ledger is handled by the resume branch-ownership guard (run.json
