@@ -27,7 +27,7 @@
     "next_step": "w9 dispatch 2026-08-11T13:25:20Z — rr3 alone, farm/install/config",
     "updated": "2026-08-11T13:25:20Z"
   },
-  "status": "booting",
+  "status": "working",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -36,15 +36,7 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "booting",
-    "step": null,
-    "last_tool": null,
-    "last_cmd": null,
-    "last_exit_code": null,
-    "last_step_started": null,
-    "expected_done_by": null,
-    "quiet_until": null,
-    "progress_counter": 0,
-    "subagents": null
+    "phase": "boot",
+    "step": "read contracts, claimed epoch 1"
   }
 }
