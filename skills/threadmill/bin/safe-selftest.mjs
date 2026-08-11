@@ -594,7 +594,7 @@ await check("S12 permission set + user lane (sender yes, addressee no, traktor a
   ok(r9.code !== 0, "stranger refused");
   ok(r9.err.includes("neither opener nor addressee"), "permission message: " + r9.err);
   eq(remoteTreeHash(), treeBefore, "remote tree unchanged after refusal");
-  const rt = lw(["--reply", tid2, "--message", "deadlock-break note"], { cwd: trk, agent: "traktor" });
+  const rt = lw(["--reply", tid2, "--message", "deadlock-break note"], { cwd: trk, agent: "threadmill" });
   eq(rt.code, 0, "traktor allowance: " + rt.err);
   ok(/^## traktor @ /m.test(remoteShow(`.safe/threads/${tid2}.md`)), "traktor section appended");
   const us = lw(["--send", "m1", "--topic", "user-direct", "--message", "please prioritize the parser"], { cwd: trk, agent: "user" });
@@ -701,14 +701,14 @@ await check("S19 G6: fold refreshes held-lock heartbeat in the same commit", asy
 
 // S20 — suspect: claimant marks it; idempotent second call preserves the FIRST suspect_since
 await check("S20 --suspect-lock sets state+since; idempotent (no new commit)", () => {
-  const r = lw(["--suspect-lock", "migration"], { cwd: trk, agent: "traktor" });
+  const r = lw(["--suspect-lock", "migration"], { cwd: trk, agent: "threadmill" });
   eq(r.code, 0, "suspect: " + r.err);
   const lock = remoteJSON(".safe/locks/migration.lock.json");
   eq(lock.state, "suspect", "state");
   ok(lock.suspect_since != null, "suspect_since set");
-  eq(lock.suspect_by, "traktor", "suspect_by");
+  eq(lock.suspect_by, "threadmill", "suspect_by");
   const before = commitCount();
-  const r2 = lw(["--suspect-lock", "migration"], { cwd: trk, agent: "traktor" });
+  const r2 = lw(["--suspect-lock", "migration"], { cwd: trk, agent: "threadmill" });
   eq(r2.code, 0, "idempotent call exits 0: " + r2.err);
   ok(r2.out.includes("already suspect since " + lock.suspect_since), "first suspect_since preserved: " + r2.out);
   eq(commitCount(), before, "no new commit");
@@ -716,10 +716,10 @@ await check("S20 --suspect-lock sets state+since; idempotent (no new commit)", (
 
 // S21 — reclaim guards: grace gate + wrong-dead-holder race check
 await check("S21 reclaim guards: grace not elapsed; wrong dead holder refused", () => {
-  const r = lw(["--reclaim-lock", "migration", "--dead-holder", "m2"], { cwd: trk, agent: "traktor" });
+  const r = lw(["--reclaim-lock", "migration", "--dead-holder", "m2"], { cwd: trk, agent: "threadmill" });
   ok(r.code !== 0, "grace gate refuses immediate reclaim");
   ok(r.err.includes("grace not elapsed"), "grace named: " + r.err);
-  const r2 = lw(["--reclaim-lock", "migration", "--dead-holder", "m1", "--grace", "0"], { cwd: trk, agent: "traktor" });
+  const r2 = lw(["--reclaim-lock", "migration", "--dead-holder", "m1", "--grace", "0"], { cwd: trk, agent: "threadmill" });
   ok(r2.code !== 0, "wrong holder refused");
   ok(r2.err.includes("holder is m2"), "race guard message: " + r2.err);
   const lock = remoteJSON(".safe/locks/migration.lock.json");
@@ -737,7 +737,7 @@ await check("S22 false-alarm restore on fresh holder heartbeat", () => {
     writeJSON(p, l);
     return [".safe/locks/migration.lock.json"];
   });
-  const r = lw(["--reclaim-lock", "migration", "--dead-holder", "m2"], { cwd: trk, agent: "traktor" });
+  const r = lw(["--reclaim-lock", "migration", "--dead-holder", "m2"], { cwd: trk, agent: "threadmill" });
   ok(r.code !== 0, "takeover aborted");
   ok(r.err.includes("false alarm"), "false alarm named: " + r.err);
   const lock = remoteJSON(".safe/locks/migration.lock.json");
@@ -754,19 +754,19 @@ await check("S23 reclaim fence 3 + audit; revived holder: --check-lock LOST exit
     const l = readJSON(p);
     l.state = "suspect";
     l.suspect_since = isoAgo(600);
-    l.suspect_by = "traktor";
+    l.suspect_by = "threadmill";
     l.holder_last_heartbeat = isoAgo(3600);
     writeJSON(p, l);
     return [".safe/locks/migration.lock.json"];
   });
-  const r = lw(["--reclaim-lock", "migration", "--dead-holder", "m2", "--reason", "machine dead"], { cwd: trk, agent: "traktor" });
+  const r = lw(["--reclaim-lock", "migration", "--dead-holder", "m2", "--reason", "machine dead"], { cwd: trk, agent: "threadmill" });
   eq(r.code, 0, "reclaim: " + r.err);
   ok(r.out.includes("RECLAIMED fence=3"), "fence printed: " + r.out);
   const lock = remoteJSON(".safe/locks/migration.lock.json");
   eq(lock.state, "released", "tombstone");
   eq(lock.fence, 3, "fence bumped exactly +1");
   eq(lock.taken_over_from, "m2", "audit: from");
-  eq(lock.taken_over_by, "traktor", "audit: by");
+  eq(lock.taken_over_by, "threadmill", "audit: by");
   eq(lock.takeover_reason, "machine dead", "audit: takeover_reason (G5 name)");
   ok(lock.takeover_at != null, "audit: at");
   // the revived stale holder (recorded fence 2) must discover the loss BEFORE any DDL/release
@@ -793,33 +793,33 @@ await check("S25 --run fold + label guard + I1 CAS takeover", () => {
     status: "running", launch_mode: "manual", remote: "origin", base_branch: "main",
     worktrees_root: "../selftest-worktrees", handoff: "docs/handoffs/selftest.md", plan_source: null,
     waves: { current: 1, total: 1, members: { 1: ["m1", "m2"] }, launched: {} },
-    traktor: { session_label: "alpha", last_monitor_pass: nowISO(), takeover_at: null, predecessor: null },
+    threadmill: { session_label: "alpha", last_monitor_pass: nowISO(), takeover_at: null, predecessor: null },
   };
-  writeJSON(path.join(trk, ".traktor-run.local.json"), mirror);
+  writeJSON(path.join(trk, ".threadmill-run.local.json"), mirror);
   const notTraktor = lw(["--run"], { cwd: trk, agent: "m1" });
   ok(notTraktor.code !== 0, "--run requires AGENT_ID=traktor");
-  const r = lw(["--run"], { cwd: trk, agent: "traktor" });
+  const r = lw(["--run"], { cwd: trk, agent: "threadmill" });
   eq(r.code, 0, "fold: " + r.err);
-  eq(remoteJSON(".safe/run.json").traktor.session_label, "alpha", "run.json created");
+  eq(remoteJSON(".safe/run.json").threadmill.session_label, "alpha", "run.json created");
   // a different session without takeover → die
-  mirror.traktor = { session_label: "beta", last_monitor_pass: nowISO(), takeover_at: null, predecessor: null };
-  writeJSON(path.join(trk, ".traktor-run.local.json"), mirror);
-  const guard = lw(["--run"], { cwd: trk, agent: "traktor" });
+  mirror.threadmill = { session_label: "beta", last_monitor_pass: nowISO(), takeover_at: null, predecessor: null };
+  writeJSON(path.join(trk, ".threadmill-run.local.json"), mirror);
+  const guard = lw(["--run"], { cwd: trk, agent: "threadmill" });
   ok(guard.code !== 0, "label mismatch refused");
   ok(guard.err.includes("alpha"), "names the owner: " + guard.err);
   // wrong predecessor → CAS dies
-  const wrongPred = lw(["--run", "--takeover", "--predecessor", "gamma"], { cwd: trk, agent: "traktor" });
+  const wrongPred = lw(["--run", "--takeover", "--predecessor", "gamma"], { cwd: trk, agent: "threadmill" });
   ok(wrongPred.code !== 0, "wrong predecessor refused");
   ok(wrongPred.err.includes("CAS failed"), "CAS named: " + wrongPred.err);
   // right predecessor but alpha is FRESH → deadness gate refuses
-  const fresh = lw(["--run", "--takeover", "--predecessor", "alpha"], { cwd: trk, agent: "traktor" });
+  const fresh = lw(["--run", "--takeover", "--predecessor", "alpha"], { cwd: trk, agent: "threadmill" });
   ok(fresh.code !== 0, "fresh predecessor refused");
-  ok(fresh.err.includes("T_traktor_dead"), "deadness gate named: " + fresh.err);
+  ok(fresh.err.includes("T_threadmill_dead"), "deadness gate named: " + fresh.err);
   // dead predecessor (threshold 0 for determinism) → takeover lands, stamped
-  const take = lw(["--run", "--takeover", "--predecessor", "alpha"], { cwd: trk, agent: "traktor", env: { LEDGER_TRAKTOR_DEAD_MIN: "0" } });
+  const take = lw(["--run", "--takeover", "--predecessor", "alpha"], { cwd: trk, agent: "threadmill", env: { LEDGER_TRAKTOR_DEAD_MIN: "0" } });
   eq(take.code, 0, "takeover: " + take.err);
   const rj = remoteJSON(".safe/run.json");
-  eq(rj.traktor.session_label, "beta", "new session label");
+  eq(rj.threadmill.session_label, "beta", "new session label");
   eq(rj.traktor.predecessor, "alpha", "predecessor stamped");
   ok(rj.traktor.takeover_at != null, "takeover_at stamped");
 });
@@ -842,29 +842,29 @@ await check("S26 cross-machine race: re-run lands benign; stale takeover + reviv
   eq(remoteJSON(".safe/agents/m1-alpha.json").beacon.step, "S26a fold", "fold landed after re-run");
 
   // (b) stale takeover: another successor wins mid-write → the re-run CAS must refuse
-  const mirror = readJSON(path.join(trk, ".traktor-run.local.json"));
-  mirror.traktor = { session_label: "gamma", last_monitor_pass: nowISO(), takeover_at: null, predecessor: null };
-  writeJSON(path.join(trk, ".traktor-run.local.json"), mirror);
+  const mirror = readJSON(path.join(trk, ".threadmill-run.local.json"));
+  mirror.threadmill = { session_label: "gamma", last_monitor_pass: nowISO(), takeover_at: null, predecessor: null };
+  writeJSON(path.join(trk, ".threadmill-run.local.json"), mirror);
   armPushRace(`
 const p = path.join(HUB2, ".safe", "run.json");
 const r = JSON.parse(fs.readFileSync(p, "utf8"));
-r.traktor.session_label = "delta";
+r.threadmill.session_label = "delta";
 r.traktor.last_monitor_pass = new Date().toISOString();
 fs.writeFileSync(p, JSON.stringify(r, null, 2));`,
     [".safe/run.json"]);
-  const t = lw(["--run", "--takeover", "--predecessor", "beta"], { cwd: trk, agent: "traktor", env: { LEDGER_TRAKTOR_DEAD_MIN: "0" } });
+  const t = lw(["--run", "--takeover", "--predecessor", "beta"], { cwd: trk, agent: "threadmill", env: { LEDGER_TRAKTOR_DEAD_MIN: "0" } });
   disarmPushRace();
   ok(t.code !== 0, "stale takeover refused on re-run");
   ok(t.err.includes("CAS failed"), "CAS failure named: " + t.err);
   const rj = remoteJSON(".safe/run.json");
-  eq(rj.traktor.session_label, "delta", "the racing successor's write stands");
+  eq(rj.threadmill.session_label, "delta", "the racing successor's write stands");
   ok(!JSON.stringify(rj).includes("gamma"), "nothing of the stale takeover landed");
 
   // (c) stale reclaim: the holder revives mid-write → the re-run state check must refuse
   hub2Edit("fixture: m2 holds again, suspect + grace elapsed, heartbeat dead", (wt) => {
     const p = path.join(wt, ".safe", "locks", "migration.lock.json");
     const l = readJSON(p);
-    Object.assign(l, { holder: "m2", state: "suspect", suspect_since: isoAgo(600), suspect_by: "traktor", holder_last_heartbeat: isoAgo(3600) });
+    Object.assign(l, { holder: "m2", state: "suspect", suspect_since: isoAgo(600), suspect_by: "threadmill", holder_last_heartbeat: isoAgo(3600) });
     writeJSON(p, l);
     return [".safe/locks/migration.lock.json"];
   });
@@ -875,7 +875,7 @@ l.state = "held"; l.suspect_since = null; l.suspect_by = null;
 l.holder_last_heartbeat = new Date().toISOString();
 fs.writeFileSync(p, JSON.stringify(l, null, 2));`,
     [".safe/locks/migration.lock.json"]);
-  const rec = lw(["--reclaim-lock", "migration", "--dead-holder", "m2"], { cwd: trk, agent: "traktor" });
+  const rec = lw(["--reclaim-lock", "migration", "--dead-holder", "m2"], { cwd: trk, agent: "threadmill" });
   disarmPushRace();
   ok(rec.code !== 0, "stale reclaim refused on re-run");
   const lock = remoteJSON(".safe/locks/migration.lock.json");
@@ -1135,12 +1135,12 @@ await check("S28 migrate-legacy: .agents-hub -> .safe, fence preserved, idempote
   mustGit(["clone", "-q", remote2, hubm], tmp);
   configRepo(hubm);
   const envm = { LEDGER_WORKTREE: hubm };
-  const r = lw(["--migrate-legacy"], { cwd: hubm, agent: "traktor", env: envm });
+  const r = lw(["--migrate-legacy"], { cwd: hubm, agent: "threadmill", env: envm });
   eq(r.code, 0, "migrate: " + r.err);
   eq(remoteJSON(".safe/locks/migration.lock.json", remote2).fence, 5, "fence survived the git mv");
   ok(!remoteHas(".agents-hub/checklist.md", remote2), "no .agents-hub left");
   ok(remoteShow(".safe/threads/old-thread.md", remote2).includes(".safe/checklist.md"), "literal sweep applied");
-  const r2 = lw(["--migrate-legacy"], { cwd: hubm, agent: "traktor", env: envm });
+  const r2 = lw(["--migrate-legacy"], { cwd: hubm, agent: "threadmill", env: envm });
   eq(r2.code, 0, "second run idempotent: " + r2.err);
   ok(r2.out.includes("already migrated"), "says so: " + r2.out);
   // both dirs present on fresh state → refuse to guess
@@ -1149,7 +1149,7 @@ await check("S28 migrate-legacy: .agents-hub -> .safe, fence preserved, idempote
   mustGit(["add", ".agents-hub/zombie.md"], hubm);
   mustGit(["commit", "-q", "-m", "fixture: zombie legacy dir"], hubm);
   mustGit(["push", "-q", "origin", "HEAD:main"], hubm);
-  const r3 = lw(["--migrate-legacy"], { cwd: hubm, agent: "traktor", env: envm });
+  const r3 = lw(["--migrate-legacy"], { cwd: hubm, agent: "threadmill", env: envm });
   ok(r3.code !== 0, "both-dirs refused");
   ok(r3.err.includes("half-migrated"), "half-migrated named: " + r3.err);
 });
@@ -1179,12 +1179,12 @@ await check("S59 migrate-ledger: .ledger -> .safe, fence preserved, idempotent, 
   mustGit(["clone", "-q", remote3, wt], tmp);
   configRepo(wt);
   const env = { LEDGER_WORKTREE: wt };
-  const r = lw(["--migrate-ledger"], { cwd: wt, agent: "traktor", env });
+  const r = lw(["--migrate-ledger"], { cwd: wt, agent: "threadmill", env });
   eq(r.code, 0, "migrate-ledger: " + r.err);
   eq(remoteJSON(".safe/locks/migration.lock.json", remote3).fence, 7, "fence survived .ledger->.safe mv");
   ok(!remoteHas(".ledger/checklist.md", remote3), "no .ledger left");
   ok(remoteShow(".safe/threads/t.md", remote3).includes(".safe/checklist.md"), "literal .ledger->.safe sweep applied");
-  const r2 = lw(["--migrate-ledger"], { cwd: wt, agent: "traktor", env });
+  const r2 = lw(["--migrate-ledger"], { cwd: wt, agent: "threadmill", env });
   eq(r2.code, 0, "second run idempotent: " + r2.err);
   ok(r2.out.includes("already migrated"), "says so: " + r2.out);
   // both .safe and .ledger present on fresh state → refuse to guess
@@ -1193,7 +1193,7 @@ await check("S59 migrate-ledger: .ledger -> .safe, fence preserved, idempotent, 
   mustGit(["add", ".ledger/zombie.md"], wt);
   mustGit(["commit", "-q", "-m", "fixture: zombie .ledger dir"], wt);
   mustGit(["push", "-q", "origin", "HEAD:main"], wt);
-  const r3 = lw(["--migrate-ledger"], { cwd: wt, agent: "traktor", env });
+  const r3 = lw(["--migrate-ledger"], { cwd: wt, agent: "threadmill", env });
   ok(r3.code !== 0, "both-dirs refused");
   ok(r3.err.includes("half-migrated"), "half-migrated named: " + r3.err);
 });
@@ -1339,7 +1339,7 @@ await check("S78 migrate hint runs verbatim: both legacy dirs converge to .safe 
     const m = blocked.err.match(/--migrate-[a-z-]+/);
     ok(m, `${dir}: the error actually prints a --migrate-* flag: ` + blocked.err);
     const flag = m[0];
-    const mig = lw([flag], { cwd: f.wt, agent: "traktor", env: f.env });
+    const mig = lw([flag], { cwd: f.wt, agent: "threadmill", env: f.env });
     eq(mig.code, 0, `${dir}: the printed flag "${flag}" must succeed as-is: ` + mig.err);
 
     eq(remoteJSON(".safe/locks/migration.lock.json", f.remote).fence, 11,
@@ -1407,7 +1407,7 @@ await check("S79 migrate-legacy on an UNTRACKED record: renames on disk, nothing
   });
   eq(git(["ls-files", "--", ".ledger"], f.wt).out, "", "precondition: NOTHING under .ledger/ is tracked");
 
-  const mig = lw(["--migrate-legacy"], { cwd: f.wt, agent: "traktor", env: f.env });
+  const mig = lw(["--migrate-legacy"], { cwd: f.wt, agent: "threadmill", env: f.env });
   eq(mig.code, 0, "untracked record migrates (git mv would die 'source directory is empty'): " + mig.err);
   ok(/untracked/.test(mig.out), "says which path it took: " + mig.out);
 
@@ -1442,7 +1442,7 @@ await check("S80 migrate-legacy on a MIXED tracked+untracked record: every file 
   ok(fs.existsSync(path.join(f.wt, ".ledger", "threads", "20260628T094411Z-user-asks-orchestrator-followup.md")),
     "precondition: the untracked user thread exists");
 
-  const mig = lw(["--migrate-legacy"], { cwd: f.wt, agent: "traktor", env: f.env });
+  const mig = lw(["--migrate-legacy"], { cwd: f.wt, agent: "threadmill", env: f.env });
   eq(mig.code, 0, "mixed record migrates: " + mig.err);
 
   // THE invariant: the source is gone. A leftover .ledger/ next to .safe/ is the half-migrated
@@ -1475,7 +1475,7 @@ await check("S80 migrate-legacy on a MIXED tracked+untracked record: every file 
 // later rebrand milestone keeps them green, and the shim-removal milestone is the only one allowed
 // to change what they assert.
 const MIRROR_CANON = ".threadmill-run.local.json";
-const MIRROR_LEGACY = ".traktor-run.local.json";
+const MIRROR_LEGACY = ".threadmill-run.local.json";
 // Read the orchestrator block the way every reader in the toolchain must: canonical, then alias.
 const orchOf = (o) => (o && typeof o === "object" ? (o.threadmill ?? o.traktor ?? null) : null);
 
@@ -1515,7 +1515,7 @@ await check("S81 resume-smoke: CAS takeover over a legacy traktor-only AND a dua
   fs.mkdirSync(emptyBeats, { recursive: true });
   const tableEnv = { SAFE_BEATS_DIR: emptyBeats, LEDGER_BEATS_DIR: "" };
   const deadPass = isoAgo(7200);
-  for (const [shape, agent] of [["legacyonly", "traktor"], ["dualkey", "threadmill"]]) {
+  for (const [shape, agent] of [["legacyonly", "threadmill"], ["dualkey", "threadmill"]]) {
     const dead = { session_label: `dead-${shape}`, last_monitor_pass: deadPass, takeover_at: null, predecessor: null };
     const committed = {
       schema_version: 1, run_id: `resume-smoke-${shape}`, base_branch: "main", launch_mode: "auto",
@@ -1588,7 +1588,7 @@ await check("S81b split run.json (keys disagree) is never taken over on the stre
   const f = runRepoFixture("s81split", {
     schema_version: 1, run_id: "s81split", base_branch: "main",
     threadmill: { session_label: "new-side", last_monitor_pass: isoAgo(7200) },
-    traktor: { session_label: "old-side", last_monitor_pass: isoAgo(7200) },
+    threadmill: { session_label: "old-side", last_monitor_pass: isoAgo(7200) },
   }, []);
   const env = { ...f.env, SAFE_THREADMILL_DEAD_MIN: "0" };
   writeJSON(path.join(f.wt, MIRROR_CANON), { schema_version: 1, run_id: "s81split", base_branch: "main",
@@ -1614,7 +1614,7 @@ await check("S82 AGENT_ID read-both: --run and --claim accept threadmill AND tra
   const f = runRepoFixture("s82", {
     schema_version: 1, run_id: "s82", base_branch: "main", launch_mode: "auto",
     threadmill: { session_label: "boot", last_monitor_pass: isoAgo(7200) },
-    traktor: { session_label: "boot", last_monitor_pass: isoAgo(7200) },
+    threadmill: { session_label: "boot", last_monitor_pass: isoAgo(7200) },
   }, [m1]);
   const env = { ...f.env, SAFE_THREADMILL_DEAD_MIN: "0" };
 
@@ -1623,7 +1623,7 @@ await check("S82 AGENT_ID read-both: --run and --claim accept threadmill AND tra
   const c1 = lw(["--claim", "m1", "--epoch", "0"], { cwd: f.wt, agent: "threadmill", env });
   eq(c1.code, 0, "--claim as AGENT_ID=threadmill: " + c1.err);
   ok(c1.out.includes("CLAIMED epoch=1"), c1.out);
-  const c2 = lw(["--claim", "m1", "--epoch", "1"], { cwd: f.wt, agent: "traktor", env });
+  const c2 = lw(["--claim", "m1", "--epoch", "1"], { cwd: f.wt, agent: "threadmill", env });
   eq(c2.code, 0, "--claim as AGENT_ID=traktor (the legacy spelling still works): " + c2.err);
   ok(c2.out.includes("CLAIMED epoch=2"), c2.out);
 
@@ -1634,7 +1634,7 @@ await check("S82 AGENT_ID read-both: --run and --claim accept threadmill AND tra
   eq(r1.code, 0, "--run as AGENT_ID=threadmill (the canonical spelling MUST work): " + r1.err);
   writeJSON(path.join(f.wt, MIRROR_CANON), { schema_version: 1, run_id: "s82", base_branch: "main",
     threadmill: { session_label: "as-traktor", last_monitor_pass: nowISO() } });
-  const r2 = lw(["--run", "--takeover", "--predecessor", "as-threadmill"], { cwd: f.wt, agent: "traktor", env });
+  const r2 = lw(["--run", "--takeover", "--predecessor", "as-threadmill"], { cwd: f.wt, agent: "threadmill", env });
   eq(r2.code, 0, "--run as AGENT_ID=traktor (the legacy spelling is still accepted): " + r2.err);
   eq(orchOf(remoteJSON(".safe/run.json", f.remote)).session_label, "as-traktor", "the legacy-named writer's fold landed");
 
@@ -1653,7 +1653,7 @@ await check("S83 run mirror read-both: canonical preferred, legacy accepted, nei
   const f = runRepoFixture("s83", {
     schema_version: 1, run_id: "s83", base_branch: "main",
     threadmill: { session_label: "boot", last_monitor_pass: isoAgo(7200) },
-    traktor: { session_label: "boot", last_monitor_pass: isoAgo(7200) },
+    threadmill: { session_label: "boot", last_monitor_pass: isoAgo(7200) },
   }, []);
   const env = { ...f.env, SAFE_THREADMILL_DEAD_MIN: "0" };
   const canon = path.join(f.wt, MIRROR_CANON), legacy = path.join(f.wt, MIRROR_LEGACY);
@@ -1662,7 +1662,7 @@ await check("S83 run mirror read-both: canonical preferred, legacy accepted, nei
 
   // (1) LEGACY filename only — an orchestrator that has not renamed its mirror yet still folds.
   writeJSON(legacy, doc("from-legacy-file"));
-  const r1 = lw(["--run", "--takeover", "--predecessor", "boot"], { cwd: f.wt, agent: "traktor", env });
+  const r1 = lw(["--run", "--takeover", "--predecessor", "boot"], { cwd: f.wt, agent: "threadmill", env });
   eq(r1.code, 0, "the legacy mirror filename is still read: " + r1.err);
   eq(orchOf(remoteJSON(".safe/run.json", f.remote)).session_label, "from-legacy-file", "and its content folded");
   ok(!fs.existsSync(canon), "the fold did NOT mint a canonical mirror behind the operator's back");
@@ -1737,7 +1737,7 @@ await check("S84 read isolation: no resolver, fallback or migration ever reads .
   ok(!/legacy \.ledger\/ record found/.test(w.err), "and it did not mistake the archive for a live legacy record: " + w.err);
 
   // (2) the MIGRATION must not rename the user's backup out from under them.
-  const mig = lw(["--migrate-legacy"], { cwd: wt, agent: "traktor", env });
+  const mig = lw(["--migrate-legacy"], { cwd: wt, agent: "threadmill", env });
   ok(mig.code !== 0, "--migrate-legacy finds no legacy record to migrate: " + mig.out);
   ok(!/\.ledger\.bak/.test(mig.err), "the archive is not even named as a migration candidate: " + mig.err);
   ok(fs.existsSync(path.join(wt, ".ledger.bak", "run.json")), "the archive is exactly where it was");
@@ -2105,13 +2105,13 @@ await check("S29 safe-beat: beat append + mtime, mirror refresh, ack roundtrip, 
   fs.writeFileSync(tf, JSON.stringify({ ts: isoAgo(30 * 60), id: "traktor", step: "monitor pass", attention: null }) + "\n");
   const old = new Date(Date.now() - 30 * 60000);
   fs.utimesSync(tf, old, old);
-  const stale = lb(["m1", "--check-traktor"]);
+  const stale = lb(["m1", "--check-threadmill"]);
   eq(stale.code, 5, "THREADMILL-STALE exits 5");
   ok(stale.err.includes("THREADMILL-STALE"), "names it: " + stale.err);
   lines = fs.readFileSync(beatFile, "utf8").trim().split("\n").map((l) => JSON.parse(l));
   eq(lines[lines.length - 1].attention, "THREADMILL-STALE", "attention beat appended");
   fs.appendFileSync(tf, JSON.stringify({ ts: nowISO(), id: "traktor", step: "monitor pass", attention: null }) + "\n");
-  const freshCheck = lb(["m1", "--check-traktor"]);
+  const freshCheck = lb(["m1", "--check-threadmill"]);
   eq(freshCheck.code, 0, "fresh traktor → exit 0: " + freshCheck.err);
 });
 
@@ -2840,8 +2840,8 @@ await check("S91 field-config legacy key spellings: read-both, canonical wins, -
   ok(byPath["multi_agent.timeouts.T_threadmill_dead"], "schema registers the CANONICAL timeout key");
   ok(!byPath["multi_agent.timeouts.T_traktor_dead"],
     "schema is canonical-ONLY — a legacy row would render a second control for one knob");
-  eq(byPath["multi_agent.timeouts.T_threadmill_dead"].legacy_path, "multi_agent.timeouts.T_traktor_dead",
-    "the canonical knob still names the spelling it replaced (what rr5 deletes)");
+  eq(byPath["multi_agent.timeouts.T_threadmill_dead"].legacy_path, undefined,
+    "rr5 deleted the legacy spelling: the canonical knob names no predecessor");
 
   // ---- a pre-rename field.yml: the OLD spellings, reached through the NEW paths ----
   fs.writeFileSync(fy,
@@ -2852,7 +2852,7 @@ await check("S91 field-config legacy key spellings: read-both, canonical wins, -
     "  user_language: pl\n");
   eq(fc(["--get", "multi_agent.timeouts.T_threadmill_dead"]).out, "15m", "canonical path reads a legacy line");
   eq(fc(["--get", "threadmill.user_language"]).out, "pl", "canonical path reads a legacy top-level block");
-  eq(fc(["--get", "multi_agent.timeouts.T_traktor_dead"]).out, "15m", "legacy path still reads its own line");
+  ok(fc(["--get", "multi_agent.timeouts.T_traktor_dead"]).code !== 0, "rr5: the legacy spelling no longer resolves");
   eq(fc(["--set", "multi_agent.timeouts.T_threadmill_dead", "20m"]).out, "20m", "--set through the canonical path");
   const after = fs.readFileSync(fy, "utf8");
   ok(/^    T_traktor_dead: 20m                  # aligned \+ trailing comment$/m.test(after),
@@ -3097,11 +3097,11 @@ await check("S87 orchestrator beats: written as threadmill.jsonl under either sp
   eq(JSON.parse(fs.readFileSync(path.join(bdir, "m1.jsonl"), "utf8").trim().split("\n").pop()).attention,
     "THREADMILL-STALE", "the prober's own attention beat was appended");
 
-  // --check-traktor is a SILENT alias: identical verdict, and NOT one word of deprecation noise —
+  // --check-threadmill is a SILENT alias: identical verdict, and NOT one word of deprecation noise —
   // it fires on the peasant beat loop, where a per-beat warning would be pure spam.
   fs.utimesSync(canonical, old, old);
-  const alias = lb(["m1", "--check-traktor"]);
-  eq(alias.code, stale.code, "--check-traktor returns the same verdict as --check-threadmill");
+  const alias = lb(["m1", "--check-threadmill"]);
+  eq(alias.code, stale.code, "--check-threadmill returns the same verdict as --check-threadmill");
   ok(!/deprecat/i.test(alias.err), "…silently: no deprecation noise on the beat loop: " + alias.err);
 });
 

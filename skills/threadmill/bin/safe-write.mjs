@@ -1478,9 +1478,10 @@ function mutClaim() {
 // D3: fold the Threadmill's run mirror into .safe/run.json — single writer, label-fenced, with the
 // I1 CAS takeover as the ONLY way to adopt someone else's run (I4: any successor's first write).
 function mutRun() {
-  if (!isOrchestrator(agentId))
+  if (!isOrchestrator(agentId)) {
     rejectLegacyOrch(agentId, "--run");
     die(`--run requires AGENT_ID=${ORCH} — run.json has one writer`);
+  }
   // Read-both on the mirror filename: RUN_FILE outranks everything, then the canonical name, then
   // the legacy one. An orchestrator mid-rebrand may still be writing the old file.
   const abs = (n) => (path.isAbsolute(n) ? n : path.join(callerCwd, n));
@@ -1624,9 +1625,10 @@ function openSaveThread(to, body, paths) {
 
 function mutBroadcastSave() {
   // ONE broadcaster: the orchestrator that is going down. Same single-writer discipline as --run.
-  if (!isOrchestrator(agentId))
+  if (!isOrchestrator(agentId)) {
     rejectLegacyOrch(agentId, "--broadcast-save");
     die(`--broadcast-save requires AGENT_ID=${ORCH} — only the going-down orchestrator fans the save signal`);
+  }
   const body = opt.message || SAVE_COMMAND;
   // livenessMin: validate the parse. A present-but-non-numeric --liveness-min (e.g. the next flag
   // swallowed as its value) makes Number() NaN, and `ageMs > NaN` is always false — silently
