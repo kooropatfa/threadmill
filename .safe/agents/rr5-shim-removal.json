@@ -27,16 +27,17 @@
     "next_step": "w11 dispatch 2026-08-11T14:27:08Z — rr5 alone, shim removal (LAST content milestone)",
     "updated": "2026-08-11T14:27:08Z"
   },
-  "status": "booting",
+  "status": "done",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
   "open_threads": [],
-  "last_heartbeat": null,
+  "last_heartbeat": "2026-08-11T21:53:04Z",
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "booting",
-    "step": "survey"
+    "phase": "done",
+    "step": "selftest 91/91 + panel 41/41 — shim removal complete",
+    "progress_counter": 100
   }
 }
