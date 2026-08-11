@@ -2,7 +2,7 @@
   "id": "rr3",
   "name": "rr3-farm-install-config",
   "milestone": "farm-install-config",
-  "worktree": null,
+  "worktree": "/Users/m/projects/threadmill-worktrees/rr3-farm-install-config",
   "branch": "rr3/farm-install-config",
   "scope": "Configuration + install surface: field.yml top-level `traktor:` key \u2192 `threadmill:` (read-both in field-config.mjs), fix the hardcoded `kooropatfa/traktor` remote, `T_traktor_dead` \u2192 `T_threadmill_dead` (alias kept), field.yml.example regenerated with canonical names, claude-md.mjs writes THREADMILL-META (keeps TRAKTOR-META detection for uninstall \u2014 damage-inventory \u00a77). Document the farm contract: `~/.claude/skills/threadmill*` canonical entries with `traktor*` symlinks kept as mechanical shims until rr5 (rr4 executes the machine-side relink).",
   "owns": [
@@ -23,8 +23,11 @@
     "spec_sha": "64b24384665faf398f9cfead7c3302d76bb792249ecd8d7cef1fdee31ec5c63f"
   },
   "epoch": 0,
-  "resume": null,
-  "status": "idle",
+  "resume": {
+    "next_step": "w9 dispatch 2026-08-11T13:25:20Z \u2014 rr3 alone, farm/install/config",
+    "updated": "2026-08-11T13:25:20Z"
+  },
+  "status": "dispatched",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
