@@ -101,7 +101,12 @@ function writeBeaconMirror(obj) {                       // atomic temp-file + re
 
 // ---- beats dir + append-only metrics series (parallel to the beat tier; owned solely by this path) ----
 // Same idiom as safe-beat.mjs/safe-table.mjs: honor SAFE_BEATS_DIR/LEDGER_BEATS_DIR, else /tmp/claude/safe/<repo> (read-both with /ledger/).
+let _beatsDirCache;
 function beatsDir() {
+  if (_beatsDirCache !== undefined) return _beatsDirCache;
+  return (_beatsDirCache = computeBeatsDir());
+}
+function computeBeatsDir() {
   // Env override, highest precedence: SAFE_BEATS_DIR preferred, LEDGER_BEATS_DIR kept as fallback.
   if (process.env.SAFE_BEATS_DIR) return process.env.SAFE_BEATS_DIR;
   if (process.env.LEDGER_BEATS_DIR) return process.env.LEDGER_BEATS_DIR;

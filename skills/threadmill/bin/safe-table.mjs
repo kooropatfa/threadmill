@@ -146,10 +146,8 @@ function parseDur(s) {
   return Number(m[1]) * { s: 1000, m: 60000, h: 3600000, d: 86400000 }[m[2]];
 }
 const thresholds = { status_cadence: 60000, T_liveness: 600000, T_threadmill_dead: 900000 };
-// Read-both on the KEY spelling, canonical first (rr1): a field.yml that still says
-// rr5 dropped the legacy spelling; `T_threadmill_dead` is the only key that configures this clock.
-// alias. First spelling present wins, so a file carrying both is read the canonical way.
-const THRESHOLD_ALIASES = { T_threadmill_dead: ["T_threadmill_dead"] };
+// One spelling per knob: rr5 closed the rebrand alias, so `T_threadmill_dead` is the only key
+// that configures this clock. A pre-rebrand field.yml reads as absent and runs the default.
 {
   // Read the field.yml that sits WITH the record we resolved, falling back to this checkout's own.
   // Same reason as the beats dir: two cwds must not classify the same run against different clocks.
@@ -158,7 +156,7 @@ const THRESHOLD_ALIASES = { T_threadmill_dead: ["T_threadmill_dead"] };
   if (fs.existsSync(fy)) {
     const text = fs.readFileSync(fy, "utf8");
     for (const key of Object.keys(thresholds)) {
-      for (const spelling of THRESHOLD_ALIASES[key] || [key]) {
+      for (const spelling of [key]) {
         const m = text.match(new RegExp(`^\\s*${spelling}:\\s*(\\S+)`, "m"));
         const v = m && parseDur(m[1]);
         if (v) { thresholds[key] = v; break; }

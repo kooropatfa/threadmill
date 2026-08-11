@@ -230,8 +230,17 @@ appendBeat(id, {
 // tier in the first place — so a metrics series written from a Peasant worktree would land in a
 // different directory than the beat line we just appended, and the panel would read a live agent's
 // fill meter as empty. The parent has already done the resolution; the child is told the answer.
-try {
-  spawnSync(process.execPath,
-    [path.join(BIN, "panel-metrics.mjs"), "--report", "--id", id],
-    { stdio: "ignore", env: { ...process.env, SAFE_BEATS_DIR: dir } });
-} catch { /* non-fatal */ }
+// Only spawn when a REAL fill signal exists. Without one, panel-metrics reports
+// `{context_fill: 0, estimated: true}` — which the dashboard explicitly renders as "no data" — so
+// the unconditional spawn paid a full Node startup per beat per agent (~14k/day at fleet size) to
+// append a zero that the render layer then discards, and to grow an unpruned series file. An agent
+// holding a real measurement still reports it directly per references/peasant-comms.md.
+const hasFillSignal = process.env.CONTEXT_FILL
+  || (process.env.CONTEXT_TOKENS_USED && process.env.CONTEXT_WINDOW);
+if (hasFillSignal) {
+  try {
+    spawnSync(process.execPath,
+      [path.join(BIN, "panel-metrics.mjs"), "--report", "--id", id],
+      { stdio: "ignore", env: { ...process.env, SAFE_BEATS_DIR: dir } });
+  } catch { /* non-fatal */ }
+}

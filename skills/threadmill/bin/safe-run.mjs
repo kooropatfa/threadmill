@@ -42,7 +42,12 @@ const AGENT_ID = process.env.AGENT_ID || "agent";
 const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 
 // Beat tier: ephemeral by design — dies with the machine; durability lives in the git tier.
+let _beatsDirCache;
 function beatsDir() {
+  if (_beatsDirCache !== undefined) return _beatsDirCache;
+  return (_beatsDirCache = computeBeatsDir());
+}
+function computeBeatsDir() {
   // Env override, highest precedence: SAFE_BEATS_DIR preferred, LEDGER_BEATS_DIR kept as fallback.
   if (process.env.SAFE_BEATS_DIR) return process.env.SAFE_BEATS_DIR;
   if (process.env.LEDGER_BEATS_DIR) return process.env.LEDGER_BEATS_DIR;

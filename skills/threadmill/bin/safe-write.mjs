@@ -374,7 +374,7 @@ if (base) {
 function resolveSelfId() {
   if (process.env.AGENT_ID) return process.env.AGENT_ID;
   try {
-    const m = fs.readFileSync(path.join(callerCwd, ".agent-session.md"), "utf8").match(/^agent-id:\s*(\S+)/m);
+    const m = fs.readFileSync(path.join(callerCwd, ".agent-session.md"), "utf8").match(/^-?\s*agent-id:\s*(\S+)/m);
     if (m) return m[1];
   } catch { /* no session file */ }
   return "";
@@ -1430,7 +1430,7 @@ function mutReply() {
   const { fm } = parseThread(text);
   // Permission set — the single-writer rule, enforced in code: opener, addressee, redirected_to,
   // broadcast self-claim, or the orchestrator (the documented deadlock-break allowance).
-  const addressedToMe = fm.addressed_to === from || (isOrchestrator(from) && isOrchestrator(fm.addressed_to));
+  const addressedToMe = fm.addressed_to === from;
   const permitted = from === fm.opened_by || addressedToMe || fm.addressed_to === "broadcast"
     || fm.redirected_to === from || isOrchestrator(from);
   if (!permitted) die(`you (${from}) are neither opener nor addressee of ${tid} — open your own thread`);
@@ -1538,7 +1538,7 @@ function mutRun() {
     src = abs(process.env.RUN_FILE);
     if (!fs.existsSync(src)) die(`run mirror ${process.env.RUN_FILE} not found at ${src}`);
   } else {
-    src = [RUN_MIRROR].map(abs).find((p) => fs.existsSync(p)) ?? null;
+    src = fs.existsSync(abs(RUN_MIRROR)) ? abs(RUN_MIRROR) : null;
     if (!src) die(`run mirror not found in ${callerCwd} — looked for ${RUN_MIRROR}`);
   }
   const mirror = readJSON(src);
@@ -1638,10 +1638,10 @@ function listAgents() {
 // that the Peasant never sees. New threads are minted under the caller's own id.
 function openSaveThread(to, body, paths) {
   fs.mkdirSync(threadsDir(), { recursive: true });
-  const from = isOrchestrator(agentId) ? agentId : ORCH;
-  const openStems = [ORCH].map((o) => `-${o}-asks-${to}-save.md`);
+  const from = ORCH;
+  const openStem = `-${ORCH}-asks-${to}-save.md`;
   const existing = fs.readdirSync(threadsDir())
-    .filter((f) => openStems.some((s) => f.endsWith(s)))
+    .filter((f) => f.endsWith(openStem))
     .sort().reverse()
     .find((f) => {
       try { return parseThread(fs.readFileSync(path.join(threadsDir(), f), "utf8")).fm.status === "open"; }
@@ -1714,7 +1714,7 @@ function mutBroadcastSave() {
   const skipped = [];
   const live = [];
   for (const c of candidates) {
-    if (isOrchestrator(c.id) || c.id === "user") continue;   // never fan the signal at yourself, under either spelling
+    if (isOrchestrator(c.id) || c.id === "user") continue;   // never fan the signal at yourself
     if (TERMINAL_STATUS.has(c.status)) { skipped.push(`${c.id}(status=${c.status})`); continue; }
     const { hasBeat, ageMs } = beatAge(bdir, c.id);
     if (!hasBeat) { skipped.push(`${c.id}(no-beat-file)`); continue; }   // ephemeral subagent / never started

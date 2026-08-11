@@ -3208,7 +3208,11 @@ await check("S88 beat tier: every worktree of one run writes to ONE beats dir (r
   mustGit(["worktree", "add", "-q", "-B", "p1/slice", peasantWt, "HEAD"], main);
 
   const beat = (cwd, args) => {
-    const env = { ...process.env, AGENT_ID: "", CLAUDE_TMP_ROOT: sroot };
+    // CONTEXT_FILL is set on purpose: the per-beat metrics spawn is GATED on a real fill signal
+    // (without one panel-metrics only records an estimated zero, which the dashboard renders as
+    // "no data" — a full Node startup per beat per agent for a value the render layer discards).
+    // This case is about the two writers agreeing on ONE directory, so it needs the child to run.
+    const env = { ...process.env, AGENT_ID: "", CLAUDE_TMP_ROOT: sroot, CONTEXT_FILL: "0.42" };
     delete env.LEDGER_BEATS_DIR;
     delete env.SAFE_BEATS_DIR;
     const r = spawnSync(NODE, [path.join(BIN, "safe-beat.mjs"), ...args], { cwd, encoding: "utf8", env });
