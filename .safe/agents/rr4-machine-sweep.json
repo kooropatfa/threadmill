@@ -34,6 +34,6 @@
   "notes_for_other_agents": null,
   "beacon": {
     "phase": "working",
-    "step": "boot: read inventory + farm contract; baseline round-trip before _safe re-registration"
+    "step": "_safe re-registration verified; farm doctor next"
   }
 }
