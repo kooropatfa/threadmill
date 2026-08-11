@@ -199,7 +199,7 @@ Run `node ~/.claude/skills/threadmill/bin/safe-table.mjs --dead` after the fetch
 
 Verdicts LIVE / SUSPECT / DEAD per the thresholds in `field.yml multi_agent.timeouts`; agents
 with `status: done` are excluded. The Threadmill itself: same machine → `threadmill.jsonl` tail age;
-cross-machine → `run.json` `threadmill.last_monitor_pass` older than `T_traktor_dead` → dead.
+cross-machine → `run.json` `threadmill.last_monitor_pass` older than `T_threadmill_dead` → dead.
 **Machine-sleep tell:** ALL beat tails stale at the same timestamp → everything died together,
 worktrees and branches intact → full takeover, no per-agent debugging.
 
@@ -213,7 +213,7 @@ worktrees and branches intact → full takeover, no per-agent debugging.
    `AGENT_ID=threadmill node ~/.claude/skills/threadmill/bin/safe-write.mjs --run --takeover
    --predecessor "<old session_label>"` — it dies if the committed `session_label` ≠ the
    predecessor, or if the committed `last_monitor_pass`/`takeover_at` is fresher than
-   `T_traktor_dead` (deadness re-validated inside the write-lock); `--force` only with explicit
+   `T_threadmill_dead` (deadness re-validated inside the write-lock); `--force` only with explicit
    user confirmation. Two concurrent resumers cannot both become Threadmill.
 4. Arm the beat watcher over `local_beats_dir` (time-based wakeups only where the harness allows
    them — fallback, not default), render the table (`safe-table.mjs`) immediately, append your

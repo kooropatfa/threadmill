@@ -18,7 +18,7 @@
 // 2×status_cadence or ETA overshoot; GREEN = else; blocked-but-alive renders GREEN + [!].
 //
 // Thresholds come from field.yml multi_agent (status_cadence, timeouts.T_liveness,
-// timeouts.T_threadmill_dead, legacy spelling T_traktor_dead still read) when present;
+// timeouts.T_threadmill_dead) when present;
 // defaults 60s / 10m / 15m.
 // Env: SAFE_BEATS_DIR (preferred) / LEDGER_BEATS_DIR (fallback), then the run record's own
 // `local_beats_dir`, then /tmp/claude/safe/<repo>/ read-both with /tmp/claude/ledger/<repo>/
@@ -147,9 +147,9 @@ function parseDur(s) {
 }
 const thresholds = { status_cadence: 60000, T_liveness: 600000, T_threadmill_dead: 900000 };
 // Read-both on the KEY spelling, canonical first (rr1): a field.yml that still says
-// `T_traktor_dead` keeps configuring the same clock until rr3 rewrites the schema and rr5 drops the
+// rr5 dropped the legacy spelling; `T_threadmill_dead` is the only key that configures this clock.
 // alias. First spelling present wins, so a file carrying both is read the canonical way.
-const THRESHOLD_ALIASES = { T_threadmill_dead: ["T_threadmill_dead", "T_traktor_dead"] };
+const THRESHOLD_ALIASES = { T_threadmill_dead: ["T_threadmill_dead"] };
 {
   // Read the field.yml that sits WITH the record we resolved, falling back to this checkout's own.
   // Same reason as the beats dir: two cwds must not classify the same run against different clocks.
@@ -306,11 +306,16 @@ for (const f of agentFiles) {
 
 // ---- header ----
 const ledSha = led ? (git(["log", "-1", "--format=%h", "--", led.name], led.root).out || git(["log", "-1", "--format=%h"], led.root).out || "?") : "?";
-// Dual-key read (confer R0 / decision 1503): prefer the canonical `threadmill:` block, accept the
-// legacy `traktor:` alias. rr5 deletes the second half of the ?? chain and nothing else here.
-const orch = run ? (run.threadmill ?? run.traktor ?? null) : null;
+// ONE orchestrator key (rr5 closed the transition alias). A pre-rebrand record is NOT read through
+// its legacy key — but this is the read-only reporter, so it says so in the header instead of
+// printing a bare "?" that reads like a missing pass. Diagnose, never silently interpret.
+const orch = run ? (run.threadmill ?? null) : null;
+const legacyOnlyRun = Boolean(run && !run.threadmill && run.traktor);
+const passCell = orch && orch.last_monitor_pass ? orch.last_monitor_pass
+  : legacyOnlyRun ? "? (pre-rebrand run.json — migrate: safe-write.mjs --run --migrate-orch-key)"
+  : "?";
 const header = run
-  ? `run ${run.run_id} · wave ${run.waves ? `${run.waves.current}/${run.waves.total}` : "?"} · mode ${run.launch_mode || "?"} · pass ${orch && orch.last_monitor_pass ? orch.last_monitor_pass : "?"} · safe @ ${ledSha}`
+  ? `run ${run.run_id} · wave ${run.waves ? `${run.waves.current}/${run.waves.total}` : "?"} · mode ${run.launch_mode || "?"} · pass ${passCell} · safe @ ${ledSha}`
   : `run ? · no run.json${led ? " (reconstruct: /threadmill-resume)" : " (no .safe/ found)"} · safe @ ${ledSha}`;
 
 // ---- output ----

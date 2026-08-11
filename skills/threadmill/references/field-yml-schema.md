@@ -133,8 +133,10 @@ multi_agent:
     T_nudge_grace: 5m                    # after a nudge, wait this long for movement before escalating
     T_threadmill_dead: 15m               # threadmill.jsonl tail (same-machine) / run.json last_monitor_pass
                                          #   (cross-machine) older than this → Threadmill presumed dead.
-                                         #   A pre-rebrand `T_traktor_dead:` still configures the same
-                                         #   clock (read-both); write the canonical name in new files.
+                                         #   This is the ONLY spelling. A pre-rebrand `T_traktor_dead:`
+                                         #   line no longer configures this clock (the read-both alias
+                                         #   closed with rr5) — such a file silently runs the 15m
+                                         #   default until the line is renamed.
   beacon_cmd_timeout: 900s               # default wall-clock cap on one foreground command (bin/safe-run.mjs)
 
 # ── safe: the record's remote mirror (decision 1302; normative design:

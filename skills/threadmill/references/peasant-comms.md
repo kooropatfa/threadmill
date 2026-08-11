@@ -420,7 +420,7 @@ D4→R0; D5→R7. Every catalogue entry has a leaf.
 Nudge semantics per mode are in `launch-modes.md`; the full revival runbook is `/threadmill-resume`.
 
 **The other direction — Threadmill staleness (both sides self-heal):** every peasant beat checks
-`threadmill.jsonl` age. Older than `T_traktor_dead` (default 15m, a `field.yml multi_agent.timeouts`
+`threadmill.jsonl` age. Older than `T_threadmill_dead` (default 15m, a `field.yml multi_agent.timeouts`
 knob) → the peasant appends a beat with `attention: "THREADMILL-STALE"`, fires `PushNotification`, and
 files a `human-escalations/` entry — a stale Threadmill must be visible without anyone being asked.
 Cross-machine peasants judge by `run.json`'s `threadmill.last_monitor_pass` instead. The returning (or

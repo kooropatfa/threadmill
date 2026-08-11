@@ -33,7 +33,7 @@ commit, never touch `run.json`, locks, threads, or agent files. Fetch, render, p
    - **Tripped decision-tree verdicts** — the `← R<n> …` annotations the table appends, restated
      so the user knows which rule fired and on whom.
 4. **Threadmill liveness one-liner.** Age of `threadmill.last_monitor_pass` (`run.json`) vs
-   `T_traktor_dead`; on the run's machine, also the `threadmill.jsonl` tail age in `local_beats_dir`.
+   `T_threadmill_dead`; on the run's machine, also the `threadmill.jsonl` tail age in `local_beats_dir`.
    Past the threshold → say "Threadmill presumed dead — run /threadmill-resume". Do NOT resume from here.
 
 ## Quick legend (display only — the rules live in the references)
