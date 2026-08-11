@@ -59,20 +59,36 @@ the proposed fix: `.safe/backlog/20260811-0230-safe-table-stale-from-peasant-wor
 **Routed to rr0 — it already owns `safe-table.mjs` AND `safe-selftest.mjs`.** Fold it into rr0's
 brief when re-dispatching; self-detection via `safe-ownership.mjs` is fine, this is the table layer.
 
-## Open user decisions (nothing blocks on them)
-1. **`ejajowanie`** — 3 legacy records, the only operative in-scope ones left. Not migrated because
-   that repo's own `field.yml` sets `promote_policy: explicit` and `--migrate-legacy` commits to
-   `main`. Needs the user's go-ahead.
-2. **The 11 half-migrated threadmill checkouts** (`f1`–`f10` + the live session worktree) carry BOTH
-   `.safe` and `.ledger` and are hard-broken for the tooling today. rd2b recommends leaving them to
-   rebase past promote; the orchestrator agrees. They are unmerged branches with unique commits.
-3. **`scrapy-scrapers` and `traktor-worktrees/improve-traktor-confer` are now UNBLOCKED** by the
-   untracked-record fix — rd2b independently verified it on both branches (untracked fixture
-   renames on disk with content intact; tracked fixture still takes `git mv` with an identical
-   blob set). They can be migrated whenever.
-4. **Worktree pruning** (48 registered in this repo alone) is what makes the Bash sandbox die with
-   E2BIG. Deferred deliberately: this run's handoff marks peasant worktrees "keep until run-end".
-   The clean moment is after promote — then one prune plus one Claude Code restart fixes it.
+## Open user decisions (nothing blocks on them) — refined by rd2b after re-checking
+
+1. **`ejajowanie` — needs a yes/no.** The only *operative* legacy record left in scope: 3 linked
+   records of one dormant run (`base_branch: main`, untouched since 2026-06-28). The next threadmill
+   invocation in that repo will hard-error. Not done unilaterally because `--migrate-legacy`
+   COMMITS, the repo sits on `main`, and its own `field.yml` says `promote_policy: explicit`
+   ("never merge to main without go-ahead") — another repo's gate, not ours to break. Push stays
+   off (`safe.push` absent ⇒ OFF, decision 1302), so the change never leaves the disk and is
+   reversible. rd2b recommends yes.
+2. **`scrapy-scrapers` + `traktor-worktrees/improve-traktor-confer` — needs a yes/no.** Unblocked by
+   the untracked-record fix. Both records are 100% untracked (10 and 2 files), so this is a pure
+   on-disk rename with **no commit on anyone's branch** — the cheapest and safest item on the list.
+   rd2b recommends yes.
+3. **The 11 half-migrated checkouts (`f1`–`f10` + the live session worktree) — DEFAULT IS LEAVE.**
+   They are broken today (every threadmill call there dies on `both .safe and .ledger exist`), but
+   unbreaking them costs 11 unrequested commits on live unmerged feature branches (`f1` +13
+   commits, `f5` +23, `f10` +13) plus rename/rename conflict surface against this run's promote —
+   and one of them is the live session's own worktree. The record sitting there is dead
+   (`traktor-v7-smooth-chat-rebrand`), 1202 protects it, and the run's own leak guard already
+   refuses writes from an INHERITED checkout. Both rd2b and the orchestrator recommend leaving them
+   to rebase past promote. **No action needed unless the user overrides.**
+4. **WITHDRAWN — the main threadmill checkout needed no ruling.** Previously flagged as "`.ledger.bak`
+   target name taken by the user's backup". rd2b compared the two directories: the tracked archive
+   holds `agents/` + `planning/` + `run.json`, the user's backup is only `threads/<one file>` —
+   **zero path collisions**. After promote the tracked `.ledger.bak/` arrives and the user's file
+   sits beside it; nothing is overwritten and 1203 stays intact. Recorded as a correction rather
+   than silently dropped.
+5. **Worktree pruning** (48 registered in this repo alone) is what makes the Bash sandbox die with
+   E2BIG. Deferred deliberately: this run marks peasant worktrees "keep until run-end". The clean
+   moment is after promote — one prune plus one Claude Code restart.
 
 ## Traps that cost real time this run — do not re-learn them
 - **`fd` is NOT installed** (nor `bat`/`eza`/`sd`/`delta`/`tokei`/`fzf`; only `rg` and `jq`). It
