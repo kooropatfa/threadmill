@@ -37,7 +37,7 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "boot",
-    "step": "baseline selftests"
+    "phase": "verify",
+    "step": "final verification"
   }
 }
