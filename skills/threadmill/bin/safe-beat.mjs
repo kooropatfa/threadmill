@@ -7,7 +7,6 @@
 //     node safe-beat.mjs <id> "<step>" [--phase <p>] [--cmd "<c>" --exit <N>] [--attention "<reason>"]
 //     node safe-beat.mjs <id> "<step>" --ack <line-hash>     ack a local inbox-<id>.md line
 //     node safe-beat.mjs <id> --check-threadmill             orchestrator-staleness probe (exit 5 = stale)
-//                                                            (--check-traktor = silent legacy alias)
 //
 // Beat line (one JSON object per line, append-only):
 //   {ts, id, phase, step, last_cmd, last_exit_code, progress_counter, attention}
@@ -127,9 +126,8 @@ for (let i = 0; i < a.length; i++) {
   else if (k === "--exit") opt.exit = Number(a[++i]);
   else if (k === "--attention") opt.attention = a[++i];
   else if (k === "--ack") opt.ack = a[++i];
-  // `--check-traktor` is a SILENT alias — no deprecation noise: it fires on the peasant beat loop,
   // and a warning on every beat would be pure spam. rr5 deletes the alias, not the flag.
-  else if (k === "--check-threadmill" || k === "--check-traktor") opt.checkOrch = true;
+  else if (k === "--check-threadmill") opt.checkOrch = true;
   else if (k === "--report-fill") { /* no-op alias, kept for backward compat: the context-fill report fires on EVERY beat (see below); real values go via panel-metrics.mjs --report --fill (decision 1404) */ }
   else if (k.startsWith("--")) die("unknown arg: " + k);
   else pos.push(k);

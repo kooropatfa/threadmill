@@ -747,7 +747,7 @@ function serveStatic(req, res, pathname) {
 // split runs into "active" (shown by default) vs "archive" (collapsed):
 //   stale                 — true when the run looks dead: it has NO live/working agent (no GREEN
 //                           dot, no working status) AND its freshest beat is older than the run's
-//                           own T_threadmill_dead threshold (legacy spelling T_traktor_dead still
+//                           own T_threadmill_dead threshold
 //                           read; else DEFAULT_STALE_MS). A run with zero rows counts as stale.
 //   freshest_beat_age_ms  — MIN beat_age_ms across the run's rows (the most-recently-active agent),
 //                           or null when no row carries a numeric beat_age_ms.
@@ -781,7 +781,7 @@ function runStaleSummary(rows, thresholds) {
   // renamed what it emits to T_threadmill_dead — a canonical-only reader here silently fell back to
   // DEFAULT_STALE_MS (30m) and archived runs on the wrong clock, with nothing failing. The legacy
   // spelling stays readable for a cached/older table; rr5 drops it.
-  const dead = [thresholds && thresholds.T_threadmill_dead, thresholds && thresholds.T_traktor_dead]
+  const dead = [thresholds && thresholds.T_threadmill_dead]
     .find((v) => typeof v === "number" && v > 0);
   const deadMs = dead === undefined ? DEFAULT_STALE_MS : dead;
   // Stale = no live/working agent AND (no rows, or the freshest beat is older than the dead threshold).

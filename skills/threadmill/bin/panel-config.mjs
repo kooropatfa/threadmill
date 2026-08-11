@@ -157,7 +157,6 @@ function parseYaml(text) {
 // carrying both spellings is read AND written the canonical way and the alias can never drift into
 // a second truth.
 const LEGACY_ALIASES = {
-  "multi_agent.timeouts.T_threadmill_dead": "multi_agent.timeouts.T_traktor_dead",
   "threadmill.user_language": "traktor.user_language",
 };
 const CANONICAL_FOR = Object.fromEntries(

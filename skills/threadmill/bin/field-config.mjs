@@ -239,7 +239,6 @@ function getKeyExact(obj, dottedPath) {
 // --set rewrites, so an alias can never become a second, drifting truth. Removing this map is rr5's
 // job — the schema below is already canonical-only, so nothing here has to move again.
 const LEGACY_ALIASES = {
-  "multi_agent.timeouts.T_threadmill_dead": "multi_agent.timeouts.T_traktor_dead",
   "threadmill.user_language": "traktor.user_language",
 };
 const CANONICAL_FOR = Object.fromEntries(
@@ -309,7 +308,7 @@ const SCHEMA = [
   { path: "multi_agent.timeouts.T_liveness", type: "duration", default: "10m", group: "multi_agent.timeouts", reader: "bin", help: "No beat this long → presumed dead." },
   { path: "multi_agent.timeouts.T_block_window", type: "duration", default: "10m", group: "multi_agent.timeouts", reader: "agent", help: "Block older than this → escalate." },
   { path: "multi_agent.timeouts.T_nudge_grace", type: "duration", default: "5m", group: "multi_agent.timeouts", reader: "agent", help: "Wait after a nudge before escalating." },
-  { path: "multi_agent.timeouts.T_threadmill_dead", type: "duration", default: "15m", group: "multi_agent.timeouts", reader: "bin", help: "Threadmill beat older → presumed dead.", legacy_path: "multi_agent.timeouts.T_traktor_dead" },
+  { path: "multi_agent.timeouts.T_threadmill_dead", type: "duration", default: "15m", group: "multi_agent.timeouts", reader: "bin", help: "Threadmill beat older → presumed dead." },
   // multi_agent.confer — read by confer.mjs
   { path: "multi_agent.confer.loop_window", type: "number", default: 6, min: 2, max: 40, group: "multi_agent.confer", reader: "bin", help: "Turns the unresolved set must stay flat to suspect looping." },
   { path: "multi_agent.confer.loop_similarity", type: "number", default: 0.8, min: 0, max: 1, group: "multi_agent.confer", reader: "bin", help: "Mean Jaccard → repeating arguments." },

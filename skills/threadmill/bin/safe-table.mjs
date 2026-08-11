@@ -18,7 +18,7 @@
 // 2×status_cadence or ETA overshoot; GREEN = else; blocked-but-alive renders GREEN + [!].
 //
 // Thresholds come from field.yml multi_agent (status_cadence, timeouts.T_liveness,
-// timeouts.T_threadmill_dead, legacy spelling T_traktor_dead still read) when present;
+// timeouts.T_threadmill_dead) when present;
 // defaults 60s / 10m / 15m.
 // Env: SAFE_BEATS_DIR (preferred) / LEDGER_BEATS_DIR (fallback), then the run record's own
 // `local_beats_dir`, then /tmp/claude/safe/<repo>/ read-both with /tmp/claude/ledger/<repo>/
@@ -147,9 +147,9 @@ function parseDur(s) {
 }
 const thresholds = { status_cadence: 60000, T_liveness: 600000, T_threadmill_dead: 900000 };
 // Read-both on the KEY spelling, canonical first (rr1): a field.yml that still says
-// `T_traktor_dead` keeps configuring the same clock until rr3 rewrites the schema and rr5 drops the
+// rr5 dropped the legacy spelling; `T_threadmill_dead` is the only key that configures this clock.
 // alias. First spelling present wins, so a file carrying both is read the canonical way.
-const THRESHOLD_ALIASES = { T_threadmill_dead: ["T_threadmill_dead", "T_traktor_dead"] };
+const THRESHOLD_ALIASES = { T_threadmill_dead: ["T_threadmill_dead"] };
 {
   // Read the field.yml that sits WITH the record we resolved, falling back to this checkout's own.
   // Same reason as the beats dir: two cwds must not classify the same run against different clocks.

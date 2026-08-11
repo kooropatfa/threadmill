@@ -47,7 +47,6 @@
 //                     run.json has ONE writer. A
 //                     committed session_label that isn't yours → die, unless the I1 CAS takeover:
 //                     committed label must equal --predecessor AND its last_monitor_pass/takeover_at
-//                     must be older than T_traktor_dead (SAFE_TRAKTOR_DEAD_MIN, default 15m) —
 //                     --force (explicit user approval only) skips the deadness gate, never the
 //                     label CAS. Stamps takeover_at + predecessor.
 //   --acquire-lock <name> --reason "<text>" [--ttl <min>]
@@ -375,21 +374,38 @@ function resolveSelfId() {
 }
 const agentId = resolveSelfId();
 
-// ---- orchestrator identity, dual-key (confer R0 / decision 1503) ------------------------------
-// ONE identity, two spellings. `threadmill` is canonical and is what we WRITE and ADVERTISE;
-// `traktor` is the legacy alias we still READ and ACCEPT until rr5 removes it. Everything that
-// used to compare against the string "traktor" goes through isOrchestrator() so a rename anywhere
-// in the fleet cannot half-land: an orchestrator writing under one spelling stays recognisable to
-// a peer reading the other, which is exactly what keeps liveness + CAS takeover from splitting
-// mid-transition.
+// ---- orchestrator identity (rr5: the transition alias is GONE) --------------------------------
+// ONE identity, ONE spelling. rr0 opened a dual-key window so a rename could not half-land
+// mid-fleet; rr5 closes it, because the window's only purpose was to keep THIS run resumable
+// while it renamed itself. What replaces the alias is a hard error naming the canonical form and
+// the one-command migration — the same pattern rd2a used for the legacy record dir (decision
+// 1204): a silent fallback hides a half-migrated fleet, a loud one gets fixed in a minute.
+// The `/traktor-*` TRIGGER PHRASES are a different thing entirely and stay forever (confer R5) —
+// they are recognised, never advertised. Removing a mechanical shim is not removing a trigger.
 const ORCH = "threadmill";
-const ORCH_LEGACY = "traktor";
-const isOrchestrator = (id) => id === ORCH || id === ORCH_LEGACY;
-// The orchestrator block of a run.json / run mirror: canonical first, legacy alias accepted.
-const orchBlock = (o) => (o && typeof o === "object" ? (o[ORCH] ?? o[ORCH_LEGACY] ?? null) : null);
-// Run mirror filenames — read both, advertise (and, wherever a name is minted, use) the canonical.
+const ORCH_LEGACY = "traktor";   // recognised ONLY to produce the hard error below
+const isOrchestrator = (id) => id === ORCH;
+// A legacy spelling is no longer an identity — it is a diagnosable mistake.
+const rejectLegacyOrch = (id, what) => {
+  if (id === ORCH_LEGACY) {
+    die(`AGENT_ID=${ORCH_LEGACY} is no longer accepted for ${what} — use AGENT_ID=${ORCH}.\n` +
+        `  The transition alias closed with the rebrand; the trigger phrases (/${ORCH_LEGACY}-*) still work.`);
+  }
+};
+// The orchestrator block of a run.json / run mirror. A record carrying ONLY the legacy key is a
+// pre-rebrand record: refuse it loudly and name the fix rather than reading it and pretending.
+const orchBlock = (o) => {
+  if (!o || typeof o !== "object") return null;
+  if (o[ORCH]) return o[ORCH];
+  if (o[ORCH_LEGACY]) {
+    die(`this run.json carries only the pre-rebrand '${ORCH_LEGACY}:' key.\n` +
+        `  migrate it (one command, rewrites the key in place):\n` +
+        `    AGENT_ID=${ORCH} node ${process.argv[1]} --run --migrate-orch-key`);
+  }
+  return null;
+};
+// Run mirror filename — one name; the legacy mirror is neither read nor gitignored.
 const RUN_MIRROR = ".threadmill-run.local.json";
-const RUN_MIRROR_LEGACY = ".traktor-run.local.json";
 
 // ---- beat tier (the local fast lane) — resolved EXACTLY as safe-beat.mjs does so the inbox/beat
 // paths line up; this is the off-git half of the broadcast (decision 0402). Same env precedence and
@@ -531,7 +547,7 @@ function scanInbox(id, listFiles, readFile) {
   const rows = [];
   // Read-both: asking for either orchestrator spelling opens the SAME lane, so a thread opened
   // against the legacy name is never invisible to a canonically-named successor (and vice versa).
-  const me = new Set(isOrchestrator(id) ? [ORCH, ORCH_LEGACY] : [id]);
+  const me = new Set([id]);
   const mine = (v) => v !== undefined && v !== null && me.has(v);
   let nOpen = 0, nBcast = 0, nWait = 0;
   for (const f of listFiles()) {
@@ -1345,7 +1361,7 @@ function mutSend() {
   if (!/^[a-z0-9]+(-[a-z0-9]+){0,3}$/.test(opt.topic)) die(`--topic must be 1-4 kebab words (got '${opt.topic}')`);
   if (!opt.message) die("--send needs --message (use '-' for stdin)");
   if (opt.onBehalfOf && (opt.onBehalfOf !== "user" || !isOrchestrator(from)))
-    die(`--on-behalf-of user is orchestrator-relay provenance only (sender must be ${ORCH}, legacy '${ORCH_LEGACY}' accepted)`);
+    die(`--on-behalf-of user is orchestrator-relay provenance only (sender must be ${ORCH})`);
   fs.mkdirSync(threadsDir(), { recursive: true });
   const paths = [];
   let tid, message;
@@ -1463,7 +1479,8 @@ function mutClaim() {
 // I1 CAS takeover as the ONLY way to adopt someone else's run (I4: any successor's first write).
 function mutRun() {
   if (!isOrchestrator(agentId))
-    die(`--run requires AGENT_ID=${ORCH} (legacy '${ORCH_LEGACY}' still accepted) — run.json has one writer`);
+    rejectLegacyOrch(agentId, "--run");
+    die(`--run requires AGENT_ID=${ORCH} — run.json has one writer`);
   // Read-both on the mirror filename: RUN_FILE outranks everything, then the canonical name, then
   // the legacy one. An orchestrator mid-rebrand may still be writing the old file.
   const abs = (n) => (path.isAbsolute(n) ? n : path.join(callerCwd, n));
@@ -1472,13 +1489,13 @@ function mutRun() {
     src = abs(process.env.RUN_FILE);
     if (!fs.existsSync(src)) die(`run mirror ${process.env.RUN_FILE} not found at ${src}`);
   } else {
-    src = [RUN_MIRROR, RUN_MIRROR_LEGACY].map(abs).find((p) => fs.existsSync(p)) ?? null;
-    if (!src) die(`run mirror not found in ${callerCwd} — looked for ${RUN_MIRROR} (canonical) then ${RUN_MIRROR_LEGACY} (legacy)`);
+    src = [RUN_MIRROR].map(abs).find((p) => fs.existsSync(p)) ?? null;
+    if (!src) die(`run mirror not found in ${callerCwd} — looked for ${RUN_MIRROR}`);
   }
   const mirror = readJSON(src);
   const mine = orchBlock(mirror);
   const myLabel = mine && mine.session_label;
-  if (!myLabel) die(`run mirror has no ${ORCH}.session_label (legacy ${ORCH_LEGACY}.session_label also accepted)`);
+  if (!myLabel) die(`run mirror has no ${ORCH}.session_label`);
   const rj = path.join(safeDir, "run.json");
   const committed = fs.existsSync(rj) ? readJSON(rj) : null;
   const committedBlock = orchBlock(committed);
@@ -1490,7 +1507,7 @@ function mutRun() {
   // owns under the spelling IT reads. The ownership question is therefore asked of ALL keys, and a
   // record whose keys disagree is treated as owned-by-someone — the conservative answer.
   const committedLabels = [...new Set(
-    [ORCH, ORCH_LEGACY].map((k) => committed && committed[k] && committed[k].session_label).filter(Boolean),
+    [ORCH].map((k) => committed && committed[k] && committed[k].session_label).filter(Boolean),
   )];
   const isMine = committedLabels.length === 1 && committedLabels[0] === myLabel;
   // Dual-key write: the SAME block under both spellings, one writer, one commit. `self` is the
@@ -1516,7 +1533,7 @@ function mutRun() {
     );
     if (!opt.force && freshest && Date.now() - freshest < deadMin * 60000)
       die(`takeover refused — '${committedLabel}' showed activity ${Math.round((Date.now() - freshest) / 60000)}m ago ` +
-          `(< T_traktor_dead ${deadMin}m). It may be alive. --force only with explicit user confirmation.`);
+          `(< T_threadmill_dead ${deadMin}m). It may be alive. --force only with explicit user confirmation.`);
     self.predecessor = opt.predecessor;
     self.takeover_at = nowISO();
     message = `safe(${agentId}): takeover from '${opt.predecessor}' (${myLabel})`;
@@ -1528,7 +1545,6 @@ function mutRun() {
   // The dual key, stamped last so both spellings carry byte-identical values in this one commit.
   // rr5 deletes the alias line below and nothing else in this function.
   out[ORCH] = self;
-  out[ORCH_LEGACY] = { ...self };
   writeJSON(rj, out);
   const tookOver = opt.takeover && committedLabels.length > 0 && !isMine;
   return { paths: [rj], message, success: () => console.log(tookOver ? `TOOK-OVER from ${opt.predecessor}` : `RUN-FOLDED ${myLabel}`) };
@@ -1574,7 +1590,7 @@ function listAgents() {
 function openSaveThread(to, body, paths) {
   fs.mkdirSync(threadsDir(), { recursive: true });
   const from = isOrchestrator(agentId) ? agentId : ORCH;
-  const openStems = [ORCH, ORCH_LEGACY].map((o) => `-${o}-asks-${to}-save.md`);
+  const openStems = [ORCH].map((o) => `-${o}-asks-${to}-save.md`);
   const existing = fs.readdirSync(threadsDir())
     .filter((f) => openStems.some((s) => f.endsWith(s)))
     .sort().reverse()
@@ -1609,7 +1625,8 @@ function openSaveThread(to, body, paths) {
 function mutBroadcastSave() {
   // ONE broadcaster: the orchestrator that is going down. Same single-writer discipline as --run.
   if (!isOrchestrator(agentId))
-    die(`--broadcast-save requires AGENT_ID=${ORCH} (legacy '${ORCH_LEGACY}' still accepted) — only the going-down orchestrator fans the save signal`);
+    rejectLegacyOrch(agentId, "--broadcast-save");
+    die(`--broadcast-save requires AGENT_ID=${ORCH} — only the going-down orchestrator fans the save signal`);
   const body = opt.message || SAVE_COMMAND;
   // livenessMin: validate the parse. A present-but-non-numeric --liveness-min (e.g. the next flag
   // swallowed as its value) makes Number() NaN, and `ageMs > NaN` is always false — silently
