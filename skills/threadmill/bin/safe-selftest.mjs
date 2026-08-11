@@ -1649,10 +1649,9 @@ await check("S82 AGENT_ID read-both: --run and --claim accept threadmill AND tra
 // S83 — the run MIRROR: both filenames are READ (canonical preferred) and the fold writes neither of
 // them back. Plus the .gitignore half — an un-ignored mirror is a local session file one `git add -A`
 // away from being committed into the run, under whichever name the era used.
-await check("S83 run mirror read-both: canonical preferred, legacy accepted, neither written; .gitignore covers both", () => {
+await check("S83 run mirror: ONE name (rr5 closed the alias) — legacy neither read nor ignored", () => {
   const f = runRepoFixture("s83", {
     schema_version: 1, run_id: "s83", base_branch: "main",
-    threadmill: { session_label: "boot", last_monitor_pass: isoAgo(7200) },
     threadmill: { session_label: "boot", last_monitor_pass: isoAgo(7200) },
   }, []);
   const env = { ...f.env, SAFE_THREADMILL_DEAD_MIN: "0" };
@@ -1660,44 +1659,41 @@ await check("S83 run mirror read-both: canonical preferred, legacy accepted, nei
   const doc = (label) => ({ schema_version: 1, run_id: "s83", base_branch: "main",
     threadmill: { session_label: label, last_monitor_pass: nowISO() } });
 
-  // (1) LEGACY filename only — an orchestrator that has not renamed its mirror yet still folds.
+  // (1) The LEGACY filename alone is no longer a mirror — the fold refuses rather than reading it.
+  //     rr0 opened this alias so the rebrand could not strand a live run; rr5 closes it, and a
+  //     silent fallback here would leave a renamed fleet half-migrated with nothing to show for it.
   writeJSON(legacy, doc("from-legacy-file"));
   const r1 = lw(["--run", "--takeover", "--predecessor", "boot"], { cwd: f.wt, agent: "threadmill", env });
-  eq(r1.code, 0, "the legacy mirror filename is still read: " + r1.err);
-  eq(orchOf(remoteJSON(".safe/run.json", f.remote)).session_label, "from-legacy-file", "and its content folded");
-  ok(!fs.existsSync(canon), "the fold did NOT mint a canonical mirror behind the operator's back");
+  ok(r1.code !== 0, "the legacy mirror filename is NOT read: " + (r1.err || r1.out));
+  ok(/run mirror not found/.test(r1.err), "and the refusal names what it looked for: " + r1.err);
+  ok(!fs.existsSync(canon), "no canonical mirror was minted behind the operator's back");
 
-  // (2) BOTH present with different labels — the canonical file wins, unambiguously.
-  writeJSON(legacy, doc("legacy-loses"));
-  writeJSON(canon, doc("canonical-wins"));
-  const r2 = lw(["--run", "--takeover", "--predecessor", "from-legacy-file"], { cwd: f.wt, agent: "threadmill", env });
-  eq(r2.code, 0, "fold with both mirrors present: " + r2.err);
-  eq(orchOf(remoteJSON(".safe/run.json", f.remote)).session_label, "canonical-wins",
-    "the CANONICAL mirror is preferred when both exist");
-  eq(readJSON(legacy).threadmill.session_label, "legacy-loses",
-    "and the loser file is left untouched — the fold READS mirrors, it never writes them");
+  // (2) The canonical filename folds normally, and the fold READS mirrors — it never writes them.
+  writeJSON(canon, doc("canonical-folds"));
+  const r2 = lw(["--run", "--takeover", "--predecessor", "boot"], { cwd: f.wt, agent: "threadmill", env });
+  eq(r2.code, 0, "fold from the canonical mirror: " + r2.err);
+  eq(orchOf(remoteJSON(".safe/run.json", f.remote)).session_label, "canonical-folds", "its content folded");
+  eq(readJSON(legacy).threadmill.session_label, "from-legacy-file", "the stale legacy file is left untouched");
 
-  // (3) RUN_FILE still outranks both (the documented override).
+  // (3) RUN_FILE still outranks the filename (the documented override).
   const explicit = path.join(f.wt, "somewhere-else.json");
   writeJSON(explicit, doc("from-run-file-env"));
-  const r3 = lw(["--run", "--takeover", "--predecessor", "canonical-wins"],
+  const r3 = lw(["--run", "--takeover", "--predecessor", "canonical-folds"],
     { cwd: f.wt, agent: "threadmill", env: { ...env, RUN_FILE: explicit } });
   eq(r3.code, 0, "RUN_FILE override: " + r3.err);
-  eq(orchOf(remoteJSON(".safe/run.json", f.remote)).session_label, "from-run-file-env", "RUN_FILE outranks both filenames");
+  eq(orchOf(remoteJSON(".safe/run.json", f.remote)).session_label, "from-run-file-env", "RUN_FILE outranks the filename");
 
-  // (4) neither mirror name may be committable — checked on THIS repo's own .gitignore, because
-  // that file is the artifact that has to carry the rule (`.agent-*.local.json` does NOT match a
-  // run mirror: it is not an agent file).
+  // (4) The canonical mirror must be un-committable; the legacy name no longer needs an entry,
+  //     because nothing reads or writes it any more.
   const repoRoot = path.resolve(BIN, "..", "..", "..");
   const gi = path.join(repoRoot, ".gitignore");
   ok(fs.existsSync(gi), ".gitignore resolves from the bin dir: " + gi);
   const text = fs.readFileSync(gi, "utf8");
-  for (const name of [MIRROR_CANON, MIRROR_LEGACY])
-    ok(new RegExp(`^${name.replace(/\./g, "\\.")}$`, "m").test(text), `.gitignore lists ${name}`);
-  // …and prove it by SEMANTICS, not by text, wherever git can answer.
+  ok(new RegExp(`^${MIRROR_CANON.replace(/\./g, "\\.")}$`, "m").test(text), `.gitignore lists ${MIRROR_CANON}`);
+  ok(!new RegExp(`^${MIRROR_LEGACY.replace(/\./g, "\\.")}$`, "m").test(text),
+    `rr5: .gitignore no longer carries ${MIRROR_LEGACY}`);
   if (git(["rev-parse", "--is-inside-work-tree"], repoRoot).code === 0)
-    for (const name of [MIRROR_CANON, MIRROR_LEGACY])
-      eq(git(["check-ignore", "-q", name], repoRoot).code, 0, `git agrees ${name} is ignored`);
+    eq(git(["check-ignore", "-q", MIRROR_CANON], repoRoot).code, 0, `git agrees ${MIRROR_CANON} is ignored`);
 });
 
 // S84 — `.ledger.bak/` IS NOT A RECORD. Decision 1203 archives an inherited record by renaming it to
