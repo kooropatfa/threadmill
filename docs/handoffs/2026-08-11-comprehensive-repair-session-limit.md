@@ -43,6 +43,22 @@ worktree). This is a clean stopping point, not a crash.
    a command that failed on its own use case). Fix landed in `safe-write.mjs`; the test belongs to
    rr0, which owns both files. Highest case in use is **S78** — start above it.
 
+## MUST FIX BEFORE THE NEXT RESUME — safe-table reads stale from a Peasant worktree
+
+`safe-table.mjs` renders the whole run as dead when invoked from inside a Peasant worktree, and
+that is exactly the path the resume skill tells a Peasant to use (`cd` into its worktree, then
+/threadmill-resume). A resume run there sees live agents as dead and can spuriously re-dispatch
+them. Reproduced by the orchestrator at the same moment with the same flags: from the run worktree
+`rd2b` reads G/done and `rr0` R/booting; from rd2b's worktree both read R/idle, and the legend
+prints the beats dir as `/tmp/claude/safe/rd2b-machine-ledger-sweep` instead of the run's.
+
+Two causes in the locate block (`safe-table.mjs:41-60`): `resolveSafe()` tries `top` first, and a
+Peasant worktree has its OWN `.safe/` frozen at its fork point; and `repoName = basename(top)` uses
+the worktree name, which poisons both the `_safe` fallback path and the beats dir. Full ticket with
+the proposed fix: `.safe/backlog/20260811-0230-safe-table-stale-from-peasant-worktree.md`.
+**Routed to rr0 — it already owns `safe-table.mjs` AND `safe-selftest.mjs`.** Fold it into rr0's
+brief when re-dispatching; self-detection via `safe-ownership.mjs` is fine, this is the table layer.
+
 ## Open user decisions (nothing blocks on them)
 1. **`ejajowanie`** — 3 legacy records, the only operative in-scope ones left. Not migrated because
    that repo's own `field.yml` sets `promote_policy: explicit` and `--migrate-legacy` commits to
@@ -50,7 +66,11 @@ worktree). This is a clean stopping point, not a crash.
 2. **The 11 half-migrated threadmill checkouts** (`f1`–`f10` + the live session worktree) carry BOTH
    `.safe` and `.ledger` and are hard-broken for the tooling today. rd2b recommends leaving them to
    rebase past promote; the orchestrator agrees. They are unmerged branches with unique commits.
-3. **Worktree pruning** (48 registered in this repo alone) is what makes the Bash sandbox die with
+3. **`scrapy-scrapers` and `traktor-worktrees/improve-traktor-confer` are now UNBLOCKED** by the
+   untracked-record fix — rd2b independently verified it on both branches (untracked fixture
+   renames on disk with content intact; tracked fixture still takes `git mv` with an identical
+   blob set). They can be migrated whenever.
+4. **Worktree pruning** (48 registered in this repo alone) is what makes the Bash sandbox die with
    E2BIG. Deferred deliberately: this run's handoff marks peasant worktrees "keep until run-end".
    The clean moment is after promote — then one prune plus one Claude Code restart fixes it.
 
