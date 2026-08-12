@@ -1,6 +1,6 @@
 ---
 name: threadmill-confer
-description: Use to have a foreign AI CLI (Codex first; Gemini/Copilot/custom later) discuss a plan or solution with you in the SAME worktree until you reach consensus on the best approach — a threaded, turn-disciplined cross-model conversation that ends on agreement or escalates to the user, never loops forever. Works standalone (a single worktree, no Ledger run) and as an optional plan-review hook inside a Traktor run. Triggers on "/threadmill-confer", "/traktor-confer", "/threadmill-c", "/t-confer", "/t-c", "confer with codex", "have codex review the plan", "discuss the design with another model", "cross-model review", "let various models discuss the solution", "get a second model's opinion on this plan". Read-only for the foreign model — it comments, never edits.
+description: Use to have a foreign AI CLI (Codex first; Gemini/Copilot/custom later) discuss a plan or solution with you in the SAME worktree until you reach consensus on the best approach — a threaded, turn-disciplined cross-model conversation that ends on agreement or escalates to the user, never loops forever. Works standalone (a single worktree, no safe run) and as an optional plan-review hook inside a Threadmill run. Triggers on "/threadmill-confer", "/traktor-confer", "/threadmill-c", "/t-confer", "/t-c", "confer with codex", "have codex review the plan", "discuss the design with another model", "cross-model review", "let various models discuss the solution", "get a second model's opinion on this plan". Read-only for the foreign model — it comments, never edits.
 ---
 
 # /threadmill-confer — cross-model design discussion
@@ -9,9 +9,9 @@ You and a foreign AI CLI talk through a plan or solution **in turn**, in one wor
 **reach consensus on the best approach** — politely, fast, and without talking over each other. The
 rapid back-and-forth lives in the off-git beat tier; only the distilled outcome is committed, once.
 This file is the **runbook**; all formats, the handshake, the termination math, N-party discipline,
-and the durable record are in the `traktor` skill — `references/confer-protocol.md`. Tools are
+and the durable record are in the `threadmill` skill — `references/confer-protocol.md`. Tools are
 invoked from the skill install path — `~/.claude/skills/threadmill/bin/confer.mjs` and
-`~/.claude/skills/threadmill/bin/ledger-run.mjs` / `ledger-write.mjs` — never assumed in the project repo.
+`~/.claude/skills/threadmill/bin/safe-run.mjs` / `safe-write.mjs` — never assumed in the project repo.
 
 **Read-only is a hard rule.** The foreign model may read the whole repo for context but **only
 comments — never edits**. For codex this is `--sandbox read-only` (the default); for a manual model
@@ -38,7 +38,7 @@ the paste-brief says so explicitly.
   foreign CLI live in a second terminal). Default `auto` for codex, `manual` for the rest.
 - **as** — your display role (default `claude`).
 
-If a Traktor run is present, read `field.yml multi_agent.confer` for the defaults: **`default_cli`**
+If a Threadmill run is present, read `field.yml multi_agent.confer` for the defaults: **`default_cli`**
 (the foreign CLI when `--with` is omitted), **`default_participants`** (extra models invited by
 default, e.g. `[codex, agy]`; `[]` → just `default_cli`), `default_model`, `default_reasoning`,
 `default_mode`, and the loop knobs. Env mirrors are `CONFER_*` (loop knobs only; the rest are
@@ -66,12 +66,14 @@ Unless the model is already fixed (named in the invocation, or `field.yml` pins 
 
 ## Open the confer
 
-1. Resolve the beats dir (env `LEDGER_BEATS_DIR`, else `local_beats_dir` from `field.yml`, else the
-   default `/tmp/claude/ledger/<repo-slug>/`) and **export it for the whole confer session** so
+1. Resolve the beats dir (env `SAFE_BEATS_DIR`, else `local_beats_dir` from `field.yml`, else the
+   default `/tmp/claude/safe/<repo-slug>/`) and **export it for the whole confer session** so
    `confer.mjs` and every path you build (schema file, codex reply, transcript reads) agree on ONE
-   dir — without this, a custom `local_beats_dir` is honored only at Close and the state splits:
+   dir — without this, a custom `local_beats_dir` is honored only at Close and the state splits
+   (a legacy `LEDGER_BEATS_DIR` is still honored on read, but never export it — export the `SAFE_`
+   name so new records land in the current beats tier):
    ```sh
-   export LEDGER_BEATS_DIR=<resolved-beats-dir>
+   export SAFE_BEATS_DIR=<resolved-beats-dir>
    ```
    Mint `<confer-id>` = `<YYYY-MM-DD-HHMM>-<subject-slug>` (slug = `[A-Za-z0-9._-]` only — the bin
    rejects `/` or `..`).
@@ -89,7 +91,7 @@ Unless the model is already fixed (named in the invocation, or `field.yml` pins 
 3. Then write the output schema (Auto only) from the single source of truth — don't hand-author it.
    `--open` already made `<beats>/confer/`, so the redirect lands:
    ```sh
-   node ~/.claude/skills/threadmill/bin/confer.mjs --emit-schema > "$LEDGER_BEATS_DIR/confer/confer-schema.json"
+   node ~/.claude/skills/threadmill/bin/confer.mjs --emit-schema > "$SAFE_BEATS_DIR/confer/confer-schema.json"
    ```
    It is the fixed reply contract `{ convergence: converging|stuck|diverging, resolved: bool,
    unresolved: [string], prose: string }` — the exact fields the judge reads — so it never drifts.
@@ -113,21 +115,21 @@ Run this loop **in this session** — never a detached process (the clock-1 rule
    the entire current transcript** (`local_beats_dir/confer/<confer-id>.md` — the foreign model has
    no session, so the thread IS its context). If the judge raised `LOOPING` last turn, prepend the
    summarize-and-decide directive (`confer.mjs --judge … --json` returns it).
-3. **Call the foreign CLI** through `ledger-run.mjs` (timeout / stdin-safe / honest exit code /
+3. **Call the foreign CLI** through `safe-run.mjs` (timeout / stdin-safe / honest exit code /
    beats), built from the resolved adapter, with the prompt as the **positional arg** when
-   `positional_prompt: true` (`ledger-run.mjs` forces `stdin: ignore`, so a `< prompt-file` redirect
+   `positional_prompt: true` (`safe-run.mjs` forces `stdin: ignore`, so a `< prompt-file` redirect
    is swallowed and `cmd -` would fail "No prompt provided"). How the reply is captured depends on
    the adapter's **`reply`** field:
 
    **`reply: schema` (codex)** — `--output-schema` forces machine-exact JSON to `-o <file>`:
    ```sh
    AGENT_ID=confer BEACON_CMD_TIMEOUT=300 \
-   node ~/.claude/skills/threadmill/bin/ledger-run.mjs confer "confer → codex" -- \
+   node ~/.claude/skills/threadmill/bin/safe-run.mjs confer "confer → codex" -- \
      codex exec "$(cat <prompt-file>)" --sandbox read-only --skip-git-repo-check \
        -m <model> -c model_reasoning_effort=<reasoning> \
        -C "$(git rev-parse --show-toplevel)" \
-       --output-schema "$LEDGER_BEATS_DIR/confer/confer-schema.json" \
-       -o "$LEDGER_BEATS_DIR/confer/<confer-id>.codex-reply.json"
+       --output-schema "$SAFE_BEATS_DIR/confer/confer-schema.json" \
+       -o "$SAFE_BEATS_DIR/confer/<confer-id>.codex-reply.json"
    ```
 
    **`reply: fenced-json` (agy — the Gemini surface)** — agy has no `--output-schema`, so the prompt
@@ -137,9 +139,9 @@ Run this loop **in this session** — never a detached process (the clock-1 rule
    reasoning into the model NAME (e.g. "Gemini 3.5 Flash (High)"), so there is no reasoning flag:
    ```sh
    AGENT_ID=confer BEACON_CMD_TIMEOUT=300 \
-   node ~/.claude/skills/threadmill/bin/ledger-run.mjs confer "confer → agy" -- \
+   node ~/.claude/skills/threadmill/bin/safe-run.mjs confer "confer → agy" -- \
      agy -p "$(cat <prompt-file>)" --model "<model>" --sandbox \
-     > "$LEDGER_BEATS_DIR/confer/<confer-id>.agy-reply.txt"
+     > "$SAFE_BEATS_DIR/confer/<confer-id>.agy-reply.txt"
    ```
 
    `<adapter.cmd> <adapter.args…>` are fixed per CLI; the agent appends the per-run model (via the
@@ -163,7 +165,7 @@ Run this loop **in this session** — never a detached process (the clock-1 rule
    discussion unfold without opening files — built from the just-scribed turn + `confer.mjs --status
    <confer-id> --json`: `· <speaker> (<model>) · <convergence> · resolved <t/f> · <N> open · "<one-line
    gist>"`. With `live_summary_detail: full` print the foreign turn's full prose instead of the gist.
-   On the FIRST turn also print the transcript path (`$LEDGER_BEATS_DIR/confer/<confer-id>.md`) and a
+   On the FIRST turn also print the transcript path (`$SAFE_BEATS_DIR/confer/<confer-id>.md`) and a
    `tail -f` hint so the user can follow the raw thread in another pane. Set `live_summary: false` to
    stay quiet (the record at Close still tells the whole story).
 
@@ -175,7 +177,7 @@ Run this loop **in this session** — never a detached process (the clock-1 rule
    codex -m <model>            # the model the user chose (or: gemini / copilot)
    # (set reasoning in-session if desired, or pass -c model_reasoning_effort=<reasoning>)
    # then paste:
-   Read /tmp/claude/ledger/<repo-slug>/confer/<confer-id>.md — the whole thread is your context.
+   Read /tmp/claude/safe/<repo-slug>/confer/<confer-id>.md — the whole thread is your context.
    You are READ-ONLY: read the repo as needed, but only comment, never edit.
    When the last "END-TURN" line says next=<with>, it's your turn. Append your turn below the last
    block, in exactly this shape:
@@ -207,24 +209,26 @@ Run this loop **in this session** — never a detached process (the clock-1 rule
    alternatives that a reader who never saw the transcript understands *why*, not just *what*. Empty
    tradeoff/unresolved sections fail this bar.
 2. Commit it — **the single git write**:
-   - **In a Traktor run (`.ledger/` exists):** `--edit-cmd` runs inside the `_ledger` worktree, whose
-     git-toplevel basename is `_ledger`, NOT your repo — so `confer.mjs` there would resolve the WRONG
-     beats dir and not find the transcript. **Pass the resolved beats dir into the edit-cmd
-     explicitly** (substitute `<beats-dir>` with the dir you resolved at Open — e.g.
-     `/tmp/claude/ledger/<repo-slug>`):
+   - **In a Threadmill run (a record dir exists — `.safe/`, or a legacy `.ledger/`):** `--edit-cmd` runs
+     inside the coordination worktree (`_safe`, or a legacy `_ledger`), whose git-toplevel basename is
+     that worktree, NOT your repo — so `confer.mjs` there would resolve the WRONG beats dir and not
+     find the transcript. **Pass the resolved beats dir into the edit-cmd explicitly** (substitute
+     `<beats-dir>` with the dir you resolved at Open — e.g. `/tmp/claude/safe/<repo-slug>`), and
+     resolve `<SAFE>` the way the planning skill does:
      ```sh
-     AGENT_ID=confer node ~/.claude/skills/threadmill/bin/ledger-write.mjs \
-       --stage ".ledger/confer/<confer-id>.md" \
-       --edit-cmd "mkdir -p .ledger/confer && LEDGER_BEATS_DIR=<beats-dir> node ~/.claude/skills/threadmill/bin/confer.mjs --render-record <confer-id> > .ledger/confer/<confer-id>.md" \
-       --message "ledger(confer): outcome — <subject-slug> (<turns> turns, consensus)"
+     SAFE=$(test -d .safe && echo .safe || (test -d .ledger && echo .ledger || echo .safe))
+     AGENT_ID=confer node ~/.claude/skills/threadmill/bin/safe-write.mjs \
+       --stage "$SAFE/confer/<confer-id>.md" \
+       --edit-cmd "mkdir -p $SAFE/confer && SAFE_BEATS_DIR=<beats-dir> node ~/.claude/skills/threadmill/bin/confer.mjs --render-record <confer-id> > $SAFE/confer/<confer-id>.md" \
+       --message "safe(confer): outcome — <subject-slug> (<turns> turns, consensus)"
      ```
-     The `mkdir -p .ledger/confer &&` is REQUIRED: `--edit-cmd` runs after `_ledger` resets to the
-     base branch, where `.ledger/confer/` does not exist on the FIRST confer in a repo — without it
-     the `>` redirect fails ("No such file or directory") and the confer's only durable write never
-     lands.
-     (Then hand-fill the prose sections in `.ledger/confer/<confer-id>.md` and amend, or render to a
+     The `mkdir -p $SAFE/confer &&` is REQUIRED: `--edit-cmd` runs after the coordination worktree
+     resets to the base branch, where `<SAFE>/confer/` does not exist on the FIRST confer in a repo —
+     without it the `>` redirect fails ("No such file or directory") and the confer's only durable
+     write never lands.
+     (Then hand-fill the prose sections in `<SAFE>/confer/<confer-id>.md` and amend, or render to a
      temp file, fill, and stage that — either way one commit.)
-   - **Standalone (no `.ledger/`):** write the filled record to `<record_dir_standalone>/<confer-id>.md`
+   - **Standalone (no record dir):** write the filled record to `<record_dir_standalone>/<confer-id>.md`
      (the `field.yml multi_agent.confer.record_dir_standalone` knob, default `docs/confer`; if that
      dir's parent doesn't exist, fall back next to the subject) and make one normal atomic commit on
      the current branch. No git repo / user wants no commit → leave it at
@@ -260,9 +264,9 @@ The judge returned `ESCALATE` (looping past the grace window, two `diverging` tu
     the right model on the right CLI.
   For N>2 set `--moderator <role>` so one side owns declaring consensus. Default 2-party needs none of
   this. **Models the user invites by default** come from `field.yml multi_agent.confer.default_participants`
-  (default `[]` → just the 2-party `default_cli`); a `/traktor discuss X with codex and gemini`
+  (default `[]` → just the 2-party `default_cli`); a `/threadmill discuss X with codex and gemini`
   invocation overrides it (gemini → the agy adapter).
 - **Never per-turn git.** The whole discussion is off-git; a 15-turn confer leaves **one** commit on
-  the branch (the record). If you ever find yourself running `ledger-write --send`/`--reply` per
+  the branch (the record). If you ever find yourself running `safe-write --send`/`--reply` per
   turn, stop — that is the anti-pattern this design exists to avoid (`references/confer-protocol.md`).
 - **Idempotent.** Re-invoking on an existing `<confer-id>` resumes it; `--status` shows where it is.

@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "id": "rd0",
+  "slug": "confer-realpath-guard",
+  "spec_path": ".safe/planning/milestones/rd0-confer-realpath-guard.md",
+  "escalated": [],
+  "approvals": {
+    "engineer": {
+      "by": "marek",
+      "at": "2026-08-06T22:58:21Z",
+      "via": "chat-relay",
+      "spec_sha": "a54de3d16f005103d31f680b9d5cc3caf59fdc7dbedc8e1928650567290d6efa",
+      "note": "W0 wave approval \u2014 explicit user approval in session, relayed by successor Threadmill (decision 0501)"
+    }
+  }
+}

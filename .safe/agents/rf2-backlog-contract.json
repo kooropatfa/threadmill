@@ -1,0 +1,35 @@
+{
+  "id": "rf2",
+  "name": "rf2-backlog-contract",
+  "milestone": "backlog-contract",
+  "worktree": "/Users/m/projects/threadmill-worktrees/rf2-backlog-contract",
+  "branch": "rf2/backlog-contract",
+  "scope": "Own the backlog contract. Write `skills/threadmill/references/backlog.md` formalizing",
+  "owns": [
+    "skills/threadmill/references/backlog.md",
+    "skills/threadmill/references/remediation.md"
+  ],
+  "depends_on": [],
+  "done_when": "references/backlog.md fully specifies naming, frontmatter, lifecycle, and the write/read contract such that the seeded example ticket (.safe/backlog/20260711-0200-defer-auto-nudge.md) and remediation.md's updated template pointer both conform, verifiable by reading the files side by side.",
+  "approval": {
+    "required": [
+      "engineer"
+    ],
+    "spec_path": ".safe/planning/milestones/rf2-backlog-contract.md",
+    "spec_sha": "e687b0daae55da300231eddcb5ef6762084392e8b40ff70aa2cab43613644e77"
+  },
+  "epoch": 1,
+  "resume": null,
+  "status": "booting",
+  "current_task": "W0 dispatch 2026-08-06T23:19:47Z by successor orchestrator (Fix C pattern; SAFE_BEATS_DIR=/tmp/claude/safe/threadmill)",
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": "2026-08-07T01:55:00Z",
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "done",
+    "step": "backlog contract shipped: backlog.md added + remediation.md template pointer reconciled; fixture conformance 18/18 PASS"
+  }
+}

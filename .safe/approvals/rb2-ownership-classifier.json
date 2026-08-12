@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "id": "rb2",
+  "slug": "ownership-classifier",
+  "spec_path": ".safe/planning/milestones/rb2-ownership-classifier.md",
+  "escalated": [],
+  "approvals": {
+    "engineer": {
+      "by": "marek",
+      "at": "2026-08-06T23:53:49Z",
+      "via": "chat-relay",
+      "spec_sha": "c7090a35119155aae4eaa095ff55fe8800ed5b27f693f79048d5b612f5e23c7a",
+      "note": "Batch approval W1-W5 + area R \u2014 explicit user approval in session (pre-relogin), relayed per decision 0501"
+    }
+  }
+}

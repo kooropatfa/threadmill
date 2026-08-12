@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "id": "ra1",
+  "slug": "handoff-fscontext-template",
+  "spec_path": ".safe/planning/milestones/ra1-handoff-fscontext-template.md",
+  "escalated": [],
+  "approvals": {
+    "engineer": {
+      "by": "marek",
+      "at": "2026-08-06T23:53:49Z",
+      "via": "chat-relay",
+      "spec_sha": "5ea2207cd312614ef0f876474bb883aa78cf0bf298570ec44be8758774fc3b5b",
+      "note": "Batch approval W1-W5 + area R \u2014 explicit user approval in session (pre-relogin), relayed per decision 0501"
+    }
+  }
+}

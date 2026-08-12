@@ -7,7 +7,7 @@
 // Portable: macOS + Linux + Windows (pure Node — no jq, no bash). **NEVER touches git.** The rapid
 // back-and-forth lives entirely in the off-git beat tier (under local_beats_dir/confer/); only the
 // distilled OUTCOME is folded to the durable git tier, once, by `safe-write.mjs --stage`
-// (rendered by `--render-record` here). This is the iron two-tier rule (references/ledger-protocol.md):
+// (rendered by `--render-record` here). This is the iron two-tier rule (references/safe-protocol.md):
 // minute-grade chatter = beat tier; durable, transferable state = git tier.
 //
 //   Files (all under <local_beats_dir>/confer/):
@@ -62,7 +62,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const die = (m, code = 2) => { console.error("confer: " + m); process.exit(code); };
 const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -72,8 +72,22 @@ function beatsDir() {
   // Env override, highest precedence: SAFE_BEATS_DIR preferred, LEDGER_BEATS_DIR kept as fallback.
   if (process.env.SAFE_BEATS_DIR) return process.env.SAFE_BEATS_DIR;
   if (process.env.LEDGER_BEATS_DIR) return process.env.LEDGER_BEATS_DIR;
-  const top = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" });
-  const repo = path.basename(((top.stdout || "").trim()) || process.cwd());
+  // The SHARED repo, stable from the main clone AND from every linked worktree — the same
+  // derivation safe-beat/safe-write/safe-table use. basename(--show-toplevel) is the WORKTREE name
+  // and is exactly what fragmented the beat tier: a writer in a peasant worktree wrote to
+  // /tmp/claude/safe/<worktree>/ while every reader looked under the repo name, so liveness read
+  // "no beat file" and a working agent classified DEAD. --path-format=absolute normalizes the
+  // main-clone case; an old git that rejects the flag falls back to the toplevel.
+  const cwd = process.cwd();
+  const topRes = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8" });
+  const top = ((topRes.stdout || "").trim()) || cwd;
+  const commonRes = spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd, encoding: "utf8" });
+  const mainCloneDir = (commonRes.status === 0 && (commonRes.stdout || "").trim())
+    ? path.dirname(path.resolve(cwd, (commonRes.stdout || "").trim()))
+    : top;
+  const recorded = recordedBeatsDirFor(top) || recordedBeatsDirFor(mainCloneDir);
+  if (recorded) return recorded;
+  const repo = path.basename(mainCloneDir);
   const root = process.platform === "win32" ? path.join(os.tmpdir(), "claude") : "/tmp/claude";
   const base = process.env.CLAUDE_TMP_ROOT || root;
   const safeDir = path.join(base, "safe", repo);
@@ -260,7 +274,7 @@ if (opt.id && (!/^[A-Za-z0-9._-]+$/.test(opt.id) || opt.id.includes("..")))
 }
 
 // Knob resolution: env CONFER_* (highest) → field.yml multi_agent.confer.<key> → literal default.
-// Reading field.yml directly matches the repo convention (ledger-table.mjs reads it the same way),
+// Reading field.yml directly matches the repo convention (safe-table.mjs reads it the same way),
 // so the documented field.yml knobs are actually honored — not a silent no-op.
 const fieldYmlConfer = (() => {
   try {
@@ -724,17 +738,19 @@ async function main() {
 }
 
 // Entrypoint guard: run the CLI ONLY when this file is the process entrypoint, so `import`ing it
-// (f2/f3 pulling in mintGroupId) runs no arg parsing and no die(). Raw compare first; on mismatch
-// retry with argv[1] realpath'd. Both are needed: Node resolves the ESM main module to its real
-// path by default (so the runbook symlink ~/.claude/skills/traktor → skills/threadmill makes the
-// raw compare miss), but under --preserve-symlinks-main import.meta.url keeps the symlink URL
-// (so the realpath'd compare would miss instead). The realpath syscall runs only on raw mismatch.
+// (f2/f3 pulling in mintGroupId) runs no arg parsing and no die().
+// SYMLINK-PROOF: the two sides can disagree on spelling. By default Node resolves the ESM main
+// module to its REAL path while argv[1] keeps the symlinked spelling (the ~/.claude/skills farm);
+// under --preserve-symlinks-main it is the other way round. Comparing REAL paths settles both, so
+// the guard cannot silently no-op (exit 0, no output) the way it did before rd0/#34.
+// The raw compare runs first purely as a fast path: a direct invocation needs no filesystem work.
 let isEntrypoint = false;
 if (process.argv[1]) {
   isEntrypoint = import.meta.url === pathToFileURL(process.argv[1]).href;
   if (!isEntrypoint) {
-    try { isEntrypoint = import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href; }
-    catch { /* argv[1] unresolvable — not this file's invocation */ }
+    try {
+      isEntrypoint = fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url));
+    } catch { /* argv[1] unresolvable — we were imported, stay quiet */ }
   }
 }
 if (isEntrypoint) {

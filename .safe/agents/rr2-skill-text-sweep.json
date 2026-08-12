@@ -1,0 +1,41 @@
+{
+  "id": "rr2",
+  "name": "rr2-skill-text-sweep",
+  "milestone": "skill-text-sweep",
+  "worktree": "/Users/m/projects/threadmill-worktrees/rr2-skill-text-sweep",
+  "branch": "rr2/skill-text-sweep",
+  "scope": "The word-level `traktor` prose sweep over live text (mirror of rd2a's ledger sweep, same discipline): every SKILL.md, reference, bin comment, panel UI copy, README and feature-catalog says Threadmill; `/traktor-*` trigger phrases STAY recognized in frontmatter (invisible compat allowlist — recognized, never advertised in prose); `~/.claude/skills/traktor/bin/...` path citations flip to `~/.claude/skills/threadmill/bin/...` (rr3 guarantees the farm path exists). Swap by meaning, never blind sed — normative instruction texts. Regenerate `skills/_aliases` (single source); second run byte-identical. Historical docs untouched (1202).",
+  "owns": [
+    "skills/**",
+    "README.md",
+    "docs/feature-catalog.md"
+  ],
+  "depends_on": [
+    "rr1"
+  ],
+  "done_when": "`git grep -il traktor -- skills/ README.md docs/feature-catalog.md` returns only files whose every match is on a committed allowlist audit note (trigger-phrase frontmatter lines kept per consensus, compat code from rr0/rr1, THREADMILL-META legacy detection), all live prose self-describes as Threadmill (no \"Traktor is/the Traktor\" teaching sentences anywhere), the alias generator has been re-run with a byte-identical second run (idempotency gate), and the full selftest stays green.",
+  "approval": {
+    "required": [
+      "engineer"
+    ],
+    "spec_path": ".safe/planning/milestones/rr2-skill-text-sweep.md",
+    "spec_sha": "54d034514d4cfb016fa613d7350714fd0b1775959edf6135f87fba5041bd2934"
+  },
+  "epoch": 1,
+  "resume": {
+    "next_step": "w8 dispatch 2026-08-11T12:22:20Z — rr2 alone, traktor text sweep",
+    "updated": "2026-08-11T12:22:20Z"
+  },
+  "status": "done",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "done",
+    "step": "prose sweep complete: 50 files -> 31 allowlisted survivors; S90 added; selftests 90/90 + 41/41"
+  }
+}

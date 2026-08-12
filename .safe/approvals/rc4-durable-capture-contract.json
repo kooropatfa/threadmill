@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "id": "rc4",
+  "slug": "durable-capture-contract",
+  "spec_path": ".safe/planning/milestones/rc4-durable-capture-contract.md",
+  "escalated": [],
+  "approvals": {
+    "engineer": {
+      "by": "marek",
+      "at": "2026-08-06T23:53:49Z",
+      "via": "chat-relay",
+      "spec_sha": "5b4e1bef0138f275b2015c1d88bea148084313bb269752226755904053a0bc99",
+      "note": "Batch approval W1-W5 + area R \u2014 explicit user approval in session (pre-relogin), relayed per decision 0501"
+    }
+  }
+}

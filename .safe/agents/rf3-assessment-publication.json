@@ -1,0 +1,45 @@
+{
+  "id": "rf3",
+  "name": "rf3-assessment-publication",
+  "milestone": "assessment-publication",
+  "worktree": "/Users/m/projects/threadmill-worktrees/rf3-assessment-publication",
+  "branch": "rf3/assessment-publication",
+  "scope": "Publish the §7.1 deliverable as a repo-first-class document. Promote the planning artifact",
+  "owns": [
+    "docs/rfcs/2026-07-11-safe-architecture-assessment.md"
+  ],
+  "depends_on": [
+    "rf1",
+    "rf2"
+  ],
+  "done_when": "The assessment RFC is committed with zero unresolved UNVERIFIED markers, every drift gap it lists is either cited to an owning milestone of this run or filed as a conforming ticket in <SAFE>/backlog/, and the PR #27 fix-3 deferral (subtree-scoped safe — decision 1004) exists as one such conforming ticket.",
+  "approval": {
+    "required": [
+      "engineer"
+    ],
+    "spec_path": ".safe/planning/milestones/rf3-assessment-publication.md",
+    "spec_sha": "a8f4871b63632de3fe9f0e8ad342f56fdf9bb8f5d61c38ae0aaba7d198167e28"
+  },
+  "epoch": 1,
+  "resume": {
+    "next_step": "W1 dispatch 2026-08-07T22:03:31Z — boot ritual, read inbox, then execute milestone rf3",
+    "updated": "2026-08-07T22:03:31Z"
+  },
+  "status": "booting",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": "2026-08-07T23:00:00Z",
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "done",
+    "step": "published the §7.1 assessment RFC (2 commits); 5/5 no-guess markers resolved; 2 backlog tickets filed; selftest 65/65",
+    "metrics": {
+      "context_fill": 0.42,
+      "reported_at": "2026-08-07T23:00:00Z",
+      "estimated": true
+    }
+  }
+}

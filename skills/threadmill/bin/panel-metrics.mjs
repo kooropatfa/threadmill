@@ -87,7 +87,7 @@ if (!opt.mode) die("no mode — use --report, --get, or --series", 2);
 
 const agentId = opt.id || process.env.AGENT_ID || null;
 
-// ---- local beacon mirror (the public write channel; same convention as ledger-run/-beat) ----
+// ---- local beacon mirror (the public write channel; same convention as safe-run/-beat) ----
 const BEACON = process.env.BEACON_FILE || ".agent-beacon.local.json";
 const beaconAbs = path.isAbsolute(BEACON) ? BEACON : path.join(process.cwd(), BEACON);
 function readBeaconMirror() {
@@ -101,12 +101,24 @@ function writeBeaconMirror(obj) {                       // atomic temp-file + re
 
 // ---- beats dir + append-only metrics series (parallel to the beat tier; owned solely by this path) ----
 // Same idiom as safe-beat.mjs/safe-table.mjs: honor SAFE_BEATS_DIR/LEDGER_BEATS_DIR, else /tmp/claude/safe/<repo> (read-both with /ledger/).
+let _beatsDirCache;
 function beatsDir() {
+  if (_beatsDirCache !== undefined) return _beatsDirCache;
+  return (_beatsDirCache = computeBeatsDir());
+}
+function computeBeatsDir() {
   // Env override, highest precedence: SAFE_BEATS_DIR preferred, LEDGER_BEATS_DIR kept as fallback.
   if (process.env.SAFE_BEATS_DIR) return process.env.SAFE_BEATS_DIR;
   if (process.env.LEDGER_BEATS_DIR) return process.env.LEDGER_BEATS_DIR;
-  const top = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" });
-  const repo = path.basename(((top.stdout || "").trim()) || process.cwd());
+  // rr1: the SHARED repo, never the worktree — basename(--show-toplevel) is what fragmented the
+  // beat tier into one dir per worktree. safe-beat.mjs/safe-write.mjs derive it the same way.
+  const cwd = process.cwd();
+  const common = spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd, encoding: "utf8" });
+  const top = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8" });
+  const mainCloneDir = (common.status === 0 && (common.stdout || "").trim())
+    ? path.dirname(path.resolve(cwd, (common.stdout || "").trim()))
+    : (((top.stdout || "").trim()) || cwd);
+  const repo = path.basename(mainCloneDir);
   const root = process.platform === "win32" ? path.join(os.tmpdir(), "claude") : "/tmp/claude";
   const base = process.env.CLAUDE_TMP_ROOT || root;
   const safeDir = path.join(base, "safe", repo);
@@ -152,7 +164,7 @@ function readSeries(id, { since, limit } = {}) {
 }
 
 // ---- safe discovery (copied from safe-table.mjs — keep the idiom identical) ----
-function resolveLedger() {
+function resolveSafe() {
   const topRes = git(["rev-parse", "--show-toplevel"], process.cwd());
   const top = topRes.code === 0 ? topRes.out : process.cwd();
   const repoName = path.basename(top);
@@ -218,7 +230,7 @@ if (opt.mode === "get") {
   // local mirror first (freshest, pre-fold), then the committed agent file's beacon.metrics
   const mirror = readBeaconMirror();
   if (mirror && mirror.metrics != null) { console.log(JSON.stringify(mirror.metrics, null, 2)); process.exit(0); }
-  const led = resolveLedger();
+  const led = resolveSafe();
   const af = findAgentFile(led, agentId);
   if (af) {
     const ag = readJSON(af);
@@ -300,7 +312,7 @@ if (opt.mode === "series") {
 
   // Path 2 (fallback): no local mirror — write beacon.metrics directly into the agent's own file
   // (the agent is its sole writer), atomically. Requires an id that resolves to a committed agent file.
-  const led = resolveLedger();
+  const led = resolveSafe();
   const af = findAgentFile(led, agentId);
   if (af) {
     const ag = readJSON(af);

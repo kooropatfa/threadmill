@@ -1,0 +1,44 @@
+{
+  "id": "ra2",
+  "name": "ra2-resume-repo-guard",
+  "milestone": "resume-repo-guard",
+  "worktree": "/Users/m/projects/threadmill-worktrees/ra2-resume-repo-guard",
+  "branch": "ra2/resume-repo-guard",
+  "scope": "Add the repo-mismatch guard to the resume runbook: before any classification, takeover, or write, read the newest handoff's `## Filesystem context` repo ABS path and compare (realpath both) against the current `git rev-parse --show-toplevel`; on mismatch — unless the cwd is one of this run's registered worktrees per `agents/*.json` or `.agent-session.md` — print the exact `cd <repo-abs>` line and ABORT report-only, zero writes, no auto-cd (LOCKED §1.2). ALSO carry the wording alignment rb3's thread requests: the runbook's existing branch-ownership guard (step 4) quotes decision 1001's predicate and archive names (`run-<base*>-INHERITED.json`) and prints the classifier's exact cd_hint — wording only, resume stays report-only and never archives.",
+  "owns": [
+    "skills/threadmill-resume/SKILL.md"
+  ],
+  "depends_on": [
+    "ra1"
+  ],
+  "done_when": "Following the runbook in a checkout whose realpathed `git rev-parse --show-toplevel` differs from the newest handoff's Filesystem-context repo ABS path (and which is not a registered worktree of the run) prints the exact `cd <repo-abs>` line and stops with zero safe writes, while a registered Peasant worktree of the same run still resumes normally.",
+  "approval": {
+    "required": [
+      "engineer"
+    ],
+    "spec_path": ".safe/planning/milestones/ra2-resume-repo-guard.md",
+    "spec_sha": "83e7bdd2acfcab458f5e6796d8a40f8a632984a418f040155047e44efe21e33d"
+  },
+  "epoch": 1,
+  "resume": {
+    "next_step": "W2 dispatch 2026-08-07T23:09:52Z — boot ritual, read inbox, execute milestone ra2",
+    "updated": "2026-08-07T23:09:52Z"
+  },
+  "status": "booting",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [
+    "2026-08-07-2320-ra2-asks-rb3-resume-guard-1001-alignment"
+  ],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "done",
+    "step": "repo-anchor guard + 1001 alignment shipped (1bfa329, fbabb57, f1b28e8); rb3 thread resolved; 6 guard cases verified with real output; safe-selftest 65/65, panel-selftest 41/41 at final HEAD",
+    "last_tool": "Bash",
+    "last_exit_code": 0,
+    "progress_counter": 12
+  }
+}

@@ -18,7 +18,7 @@ paste-commands, one per peasant:
 ```
 # paste into a new terminal, one per peasant:
 cd ../<project>-worktrees/m3-<slug> && claude
-# then tell it: "load traktor, run the Phase 0 boot ritual, you are m3"
+# then tell it: "load threadmill, run the Phase 0 boot ritual, you are m3"
 ```
 
 Each peasant is a FULL independent session with its **own remote-control endpoint** → the user can
@@ -28,8 +28,9 @@ it escalates "restart window m3".
 
 ## Auto mode — the Threadmill queues the agents
 
-The Threadmill launches peasants itself as background sessions (`Agent` tool, `run_in_background: true`,
-`isolation: "worktree"`). **Verified limit:** a background session does NOT get its own mobile
+The Threadmill launches peasants itself as background sessions (`Agent` tool, `run_in_background: true`)
+into worktrees **it created itself before dispatch** — never via the harness's own isolation
+parameter (the ban below is mandatory). **Verified limit:** a background session does NOT get its own mobile
 remote-control — it's a task owned by the Threadmill; the user sees only the Threadmill on the phone and
 reaches peasants only through the safe. So a peasant's `PushNotification` surfaces under the Threadmill,
 which re-emits to the user. Upside: the Threadmill can `TaskStop` + re-dispatch a hung peasant. Trade-off:
@@ -37,8 +38,37 @@ lazier, less interactive (no direct phone-to-peasant chat).
 
 Whichever mode: the Threadmill never becomes a peasant, and **no peasant ever launches another peasant**
 (in-session sub-peasants via `superpowers:subagent-driven-development` don't count — not safe members).
-A launched agent comes up through Phases 0–2.5 (worktree, branch, DB scope, env), then runs the Phase-0
-boot ritual (`ledger-protocol.md`).
+A launched agent **verifies its pre-created worktree** (path, branch, base — it never creates one),
+then comes up through the rest of Phases 2–2.5 (DB scope, env) and runs the Phase-0 boot ritual
+(`safe-protocol.md`).
+
+### NEVER hand a peasant `isolation: "worktree"` — the orchestrator creates the worktree (anti-pattern)
+
+**Do not pass `isolation: "worktree"` to the `Agent` tool when dispatching a peasant.** The harness
+creates that worktree from the **repo's default branch**, not from `run.json.base_branch`, so every
+peasant lands on a branch that does not grow out of the run branch: its commits are unmergeable into
+the run, and a `TaskStop` deletes the harness worktree with the uncommitted work still inside it.
+This is a reported production failure, not a hypothetical — familyhub / two-rooms-calendar,
+2026-07-10: six W0 peasants detached, one peasant's work destroyed at `TaskStop`, no PR collectable.
+Full record: `docs/bugs/2026-07-10-isolation-worktree-detaches-peasants.md`.
+
+**The mandatory pattern.** Before dispatch, the Threadmill fetches, then creates the worktree itself:
+
+```
+git fetch <remote> <base_branch>          # base_branch comes from run.json — fetch FIRST
+git worktree add <worktrees_root>/<slug> -b <id>/<slug> <base_branch>
+```
+
+and passes the **READY path + branch** in the peasant's brief ("your worktree is
+`<worktrees_root>/<slug>`, branch `<id>/<slug>`, off `<base_branch>` — work ONLY there"). A
+dispatched peasant **never creates its own worktree**; at boot it only *verifies* the one it was
+handed — `pwd` equals the handed path, `git branch --show-current` equals `<id>/<slug>`, and
+`git merge-base --is-ancestor <base_branch> HEAD` proves the branch grows out of the run's base.
+Any mismatch ⇒ stop and escalate; never "repair" it by creating a second worktree.
+
+Scope of the ban: **dispatched peasants.** A single-agent run that provisions its own workspace still
+delegates to `superpowers:using-git-worktrees` (SKILL.md Phase 2) — there is no orchestrator to hand
+it a worktree, and it bases itself off the freshly-fetched base branch itself.
 
 ### The peasant MUST commit — never tell it not to (anti-pattern)
 
@@ -64,14 +94,86 @@ introduced (not just "build is green" — an empty merge is also green).
 
 ---
 
+## Dispatch bookkeeping — what the Threadmill writes at dispatch (BOTH modes)
+
+Dispatching a Peasant is **two writes and then the launch**, and both writes happen in the *same
+dispatch step*, **before** the Peasant's session exists — in Auto before the `Agent` spawn, in
+Manual before the paste-block is printed. Skipping either half is the recorded peasant-invisibility
+failure (`docs/handoffs/2026-07-01-confer-plan-panel.md`): the run reads dead, the panel never
+attaches to its threads, and user↔peasant chat degrades to durable-commit-only delivery with no
+live render.
+
+### (a) The dispatch stamp — `status: working` + `worktree` + `branch`
+
+At dispatch the Threadmill writes the member's `agents/<id>-<slug>.json`:
+
+```
+status: working                  # top-level status — not beacon.phase
+worktree: <abs path of the worktree the Threadmill pre-created>
+branch: <id>/<slug>
+```
+
+One staged write, committed **before** the launch — never after it, and never left as "the Peasant
+will fill that in when it boots". The worktree path is the one the Threadmill created itself (the
+ban above), so the stamp and the brief hand the Peasant the same path and branch, and its boot-time
+*verification* has something authoritative to verify against.
+
+**This is the ONE sanctioned cross-writer moment.** `agents/<id>-<slug>.json` is otherwise
+strictly single-writer — that agent alone, fenced by `epoch`. The exception is bounded to exactly
+these three fields at exactly this instant: the Peasant has no live window yet, so there is no
+writer to race. Single-writer discipline resumes the moment the Peasant boots and claims its epoch;
+from then on the Threadmill only *reads* that file.
+
+**Who writes `done`.** `status: done` at finish is the **Peasant's own** write, part of its final
+fold. The Threadmill stamps `done` only at collection, and only for a Peasant that exited without
+stamping it — never pre-emptively, and never as a shortcut around one that is still alive.
+
+**Top-level `status` is the field readers read.** The status table, the wave gate and the panel's
+SSE liveness gate all key on top-level `status`; `beacon.phase` is the finer-grained progress clock
+and is **not** a substitute for it. A fold that advances `beacon.phase` to `done` while leaving
+`status: booting` makes a finished Peasant read as booting-or-dead in every one of those views, so
+the two MUST be kept consistent at each material transition. (Enforcing that inside the safe write
+tooling is the tooling's job; this contract states the invariant the tooling has to satisfy.)
+
+### (b) Every dispatch passes `SAFE_BEATS_DIR`
+
+Every dispatch, in both modes, carries `SAFE_BEATS_DIR=<local_beats_dir>` into the Peasant's
+environment, so the whole run's beats land in **one** dir — the dir the panel discovers and attaches
+by repo-basename. Every beat-tier bin already honors this variable at *highest* precedence (above
+`field.yml`'s `local_beats_dir`, above the `/tmp/claude/safe/<repo>/` default), so passing it at
+dispatch is sufficient on its own — no bin change is involved.
+
+- **Auto** — set it in the spawned session's environment where the runtime adapter exposes an env
+  map (`references/agent-runtime-adapters.md`); where it does not, make it the opening line of the
+  brief so it is exported before any bin call:
+
+  ```
+  export SAFE_BEATS_DIR=<local_beats_dir>
+  ```
+
+- **Manual** — prefix it onto the printed paste-command itself, so the human cannot forget it:
+
+  ```
+  # paste into a new terminal, one per peasant:
+  cd <worktrees_root>/m3-<slug> && SAFE_BEATS_DIR=<local_beats_dir> claude
+  # then tell it: "load threadmill, run the Phase 0 boot ritual, you are m3"
+  ```
+
+Why this is not cosmetic: "live" means a working-ish `status` **AND** a fresh beat in the *attached*
+beats dir. (a) supplies the first half, (b) the second — either half missing and the entire liveness
+chain reads dead, the SSE hub never watches that run's threads, and the Threadmill's own
+silent-peasant decision tree starts judging a healthy Peasant off beats it cannot see.
+
+---
+
 ## The wave runbook (Threadmill)
 
 Drive waves off the `depends_on` DAG:
 
 0. **Wave 0 — open the run handoff + `run.json`** *before launching anyone*: create the handoff
-   (`docs/handoffs/<date>-<slug>.md` in the working repo, via `ledger-write.mjs` —
-   `references/handoffs.md`) AND `.ledger/run.json` (run metadata: run id, launch mode, base branch,
-   waves — single writer: the Threadmill; shape in `ledger-protocol.md`) in the same wave-0 setup. Then
+   (`docs/handoffs/<date>-<slug>.md` in the working repo, via `safe-write.mjs` —
+   `references/handoffs.md`) AND `.safe/run.json` (run metadata: run id, launch mode, base branch,
+   waves — single writer: the Threadmill; shape in `safe-protocol.md`) in the same wave-0 setup. Then
    update the handoff at every wave launch, milestone `done`, escalation, plan change, and at run
    end (then propose the combined handoff + safe cleanup).
 1. **Wave 1:** launch agents whose `depends_on` is empty (typically the foundational milestone, `m1`).
@@ -92,9 +194,27 @@ wave boundary (neither ⇒ this whole block is inert and the runbook above reads
   `approval` metadata is UNMET approval — never launch it. Unapproved members are held back while
   the rest of the wave proceeds; one that slips through anyway stops itself at boot step 8 with
   `waiting_for_human` + `blocked_on: {type: "human", ref: "approval:<id>"}`
-  (`ledger-protocol.md` → Ready-to-build gate).
+  (`safe-protocol.md` → Ready-to-build gate).
+- **The minimal read-schema — `status, approver, timestamp, cites`.** Those four fields are the
+  gate's **required fetch-first READ floor**: what a reader MUST be able to answer about a member
+  before launching it. They are a *view over* the existing `<SAFE>/approvals/<id>-<slug>.json`
+  record, **not a replacement for it** (decision 1101, `view-mapping` — zero breaking change, and
+  the `spec_sha` staleness machinery plus multi-tier escalation are preserved). The mapping:
+
+  | minimal field | where it comes from in the record |
+  |---|---|
+  | `status` | **derived, never stored** — `ready` when every effective-required tier is stamped and the sha still matches; `stale` when `spec_sha` ≠ the current spec bytes (decision 0503); `unmet` when a required tier is missing — and absent `approval` metadata is `unmet` too (fail-closed) |
+  | `approver` | `approvals.<tier>.by` |
+  | `timestamp` | `approvals.<tier>.at` |
+  | `cites` | provenance, resolved through `spec_path` + `spec_sha` → the milestone doc's `cites:` frontmatter. An additive **OPTIONAL** `cites` field MAY also be stamped onto the record by the approval one-liner; a record without it is fully valid and derives `cites` the long way |
+
+  Canonical path is `<id>-<slug>.json`; spec §10.3's `.safe/approvals/<id>.json` spelling is
+  shorthand for the same record. The full record shape (`schema_version`, `id`, `slug`,
+  `spec_path`, `escalated`, `approvals.<tier>.{by, at, via, spec_sha, note}`) is defined in
+  `references/field-yml-schema.md` → Approvals record — this section documents the read view only
+  and never redefines the record.
 - **Ask one wave early.** When launching wave N, print (or relay) the approval one-liners for wave
-  N+1's members (the one-liner is specified in `ledger-protocol.md` → Ready-to-build gate) — the
+  N+1's members (the one-liner is specified in `safe-protocol.md` → Ready-to-build gate) — the
   human approves while wave N works, so the gate overlaps the run instead of serializing it.
 - **Sha-stale ⇒ escalate, never launch.** A record whose `spec_sha` no longer matches the current
   spec bytes derives `stale` (decision 0503): re-print the ask with the fresh sha and escalate to
@@ -113,13 +233,19 @@ How "launch" happens:
 - **Auto:** the Threadmill spawns the wave itself, watches `agents/*.json` for `done`, spawns the next wave
   automatically, and surfaces each transition via `PushNotification` so the user is never surprised.
 
+Either way, each launch carries the bookkeeping above it — the `status: working` + `worktree` +
+`branch` stamp and the `SAFE_BEATS_DIR` pass-through ("Dispatch bookkeeping"). They are part of the
+dispatch step, not follow-up chores.
+
 Between wave events, monitoring is **watcher-first**: arm a file watcher (the harness Monitor
 facility where available) over `local_beats_dir` — beat staleness and `attention` flags wake the
 Threadmill ≤60s after a change. Time-based wakeup-polling is the FALLBACK, used only where the harness
 allows free wakeups (some reserve `ScheduleWakeup` for `/loop` — check before relying on it). On
-EVERY wakeup: render the table via `ledger-table.mjs`, append the Threadmill's own beat to
-`traktor.jsonl`, run the silent-peasant decision tree (`peasant-comms.md`), plus the deadlock /
-lock-recovery procedures (`ledger-protocol.md`) as needed. Cross-machine view: `git fetch` at a
+EVERY wakeup: render the table via `safe-table.mjs`, append the Threadmill's own beat via
+`safe-beat.mjs threadmill "<step>"` (never a hand-rolled append) — one command grows both
+`threadmill.jsonl` and `threadmill.metrics.jsonl`, the dashboard's orchestrator fill meter (decision
+1404) — run the silent-peasant decision tree (`peasant-comms.md`), plus the deadlock /
+lock-recovery procedures (`safe-protocol.md`) as needed. Cross-machine view: `git fetch` at a
 ≥60s floor. Monitoring is the default activity, not a side effect of happening to wake up.
 
 ---
@@ -133,7 +259,7 @@ by who owns the process.
 
 **Manual mode (user owns the process).** The Threadmill can't inject input into a peasant it didn't spawn
 and can't restart it. A nudge therefore is:
-- A safe-thread one-liner — `ledger-write.mjs --send m3 --topic nudge --message "nudge: your last
+- A safe-thread one-liner — `safe-write.mjs --send m3 --topic nudge --message "nudge: your last
   command exited 1, are you still waiting on it?"` — durable and cross-machine; the live peasant's
   thread scan picks it up within ~5 min.
 - Same machine, faster: append the same line to `inbox-m3.md` in `local_beats_dir` — the local fast
@@ -169,15 +295,15 @@ nothing. This makes the whole design robust to the open question either way.
 Machine restart, usage-limit logout, a killed terminal — sessions die; the run state doesn't. In BOTH
 modes: **diagnose first from the dead peasant's beat tail** (`<id>.jsonl` in `local_beats_dir` —
 last step, last_cmd, exit code, `attention`), build the successor **from commit state only** (the
-resume brief comes from the safe — see the `traktor-resume` skill), and **never wipe a worktree**:
+resume brief comes from the safe — see the `threadmill-resume` skill), and **never wipe a worktree**:
 uncommitted work in it is salvage, not garbage.
 
 - **Auto:** `TaskStop` the old task handle FIRST (no zombie next to its replacement), then
   re-dispatch the resume brief built from the safe into the *same* worktree/branch.
 - **Manual:** print one paste-block per dead peasant — `cd <worktree> && claude`, then type
-  `/traktor-resume` — the command rebuilds identity, epoch claim, and next step from the safe.
+  `/threadmill-resume` — the command rebuilds identity, epoch claim, and next step from the safe.
 
-Full runbook (agent classification, Threadmill takeover, edge cases): the `traktor-resume` skill.
+Full runbook (agent classification, Threadmill takeover, edge cases): the `threadmill-resume` skill.
 
 ---
 

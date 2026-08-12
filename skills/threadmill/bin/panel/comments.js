@@ -1,5 +1,5 @@
 // =================================================================================================
-// comments.js — the Traktor Control Panel PLAN-REVIEW tab (milestone m6), reskinned to the
+// comments.js — the Threadmill Control Panel PLAN-REVIEW tab (milestone m6), reskinned to the
 // "Command Center" design system (frosted glass · Geist · glow · mission-control callouts).
 //
 // THE WOW-FACTOR TAB: a Google-Docs-style human review of the plan, the phase AFTER the AI-review
@@ -29,7 +29,7 @@
 //      STATUS LIFECYCLE: open → addressed → resolved → wontfix, toggled on the card, persisted
 //      (POST /api/comments re-writes the same id).
 //
-//   2. BIDIRECTIONAL MESSAGING.  A composer: pick a recipient (an agent id, or traktor/broadcast) +
+//   2. BIDIRECTIONAL MESSAGING.  A composer: pick a recipient (an agent id, or threadmill/broadcast) +
 //      a topic + a message → POST /api/messages/send {to, topic, message}. Shows an ack.
 //
 //   3. PLAN-GATE + POST-AI-REVIEW STATUS.  Render the confer verdict (confer.verdict) + a deep-link
@@ -46,7 +46,7 @@
   "use strict";
 
   // The plan id this tab reviews. The m1 store keys comments by `plan`; the plan route aggregates
-  // the whole .ledger/planning, so we use a single stable id for "the whole plan" review surface.
+  // the whole .safe/planning, so we use a single stable id for "the whole plan" review surface.
   var PLAN_ID = "plan";
   var AUTHOR = "user";
   var QUOTE_CAP = 4000;
@@ -492,7 +492,7 @@
       });
     }
     if (!milestones.length && !decisions.length) {
-      parts.push('<p class="muted cm-empty-doc">No plan documents in .ledger/planning/ (milestones/decisions). The tab is ready — they will appear here once the planner adds them.</p>');
+      parts.push('<p class="muted cm-empty-doc">No plan documents in .safe/planning/ (milestones/decisions). The tab is ready — they will appear here once the planner adds them.</p>');
     }
     state.docEl.innerHTML = parts.join("\n");
   }
@@ -831,7 +831,7 @@
     var verdict = confer.verdict || null;
     var conferId = confer.confer_id || null;
 
-    // the readiness signal — non-blocking, draws the eye via .banner-attention (warn/traktor, never red)
+    // the readiness signal — non-blocking, draws the eye via .banner-attention (warn/brand, never red)
     var banner = el("div", { class: "banner-attention cm-banner" });
     banner.appendChild(el("span", { class: "cm-banner-glyph", "aria-hidden": "true", text: "◇" }));
     banner.appendChild(el("span", { html: "<b>PLAN-READY-FOR-REVIEW</b> — the plan is past AI review. Your turn now: review and comment." }));
@@ -907,7 +907,7 @@
             ? "Plan approved" + (when ? " — " + when : "")
             : "Plan rejected" + (when ? " — " + when : "") }),
           el("span", { class: "cm-approve-state-sub muted", text: approval.decision === "approve"
-            ? "Waiting for the Traktor to execute — the signal is saved durably (.ledger/planning/approvals/) plus a thread to the Traktor."
+            ? "Waiting for the Threadmill to execute — the signal is saved durably (.safe/planning/approvals/) plus a thread to the Threadmill."
             : "Execution will not start. Saved durably." }),
         ]),
       ]);
@@ -923,7 +923,7 @@
       el("span", { class: "cm-approve-ico", "aria-hidden": "true", text: "▶" }),
       el("div", {}, [
         el("h2", { class: "cm-approve-title", text: "Approve plan and execute" }),
-        el("p", { class: "cm-approve-sub muted", text: "The decision after review. Approving saves a durable signal and notifies the Traktor — a running Traktor will execute it (the panel does not start agents itself)." }),
+        el("p", { class: "cm-approve-sub muted", text: "The decision after review. Approving saves a durable signal and notifies the Threadmill — a running Threadmill will execute it (the panel does not start agents itself)." }),
       ]),
     ]);
     gate.appendChild(head2);
@@ -964,10 +964,10 @@
     slot.appendChild(el("p", { class: "cm-approve-confirm-q" }, [
       el("span", { class: "cm-approve-confirm-ico " + (isApprove ? "is-go" : "is-no"), "aria-hidden": "true", text: isApprove ? "✓" : "✕" }),
       el("span", { html: isApprove
-        ? "<b>Approve the plan for execution?</b> We'll save a durable signal and notify the Traktor."
+        ? "<b>Approve the plan for execution?</b> We'll save a durable signal and notify the Threadmill."
         : "<b>Reject the plan?</b> Execution will not start." }),
     ]));
-    var note = el("input", { class: "text cm-approve-note", placeholder: isApprove ? "short note for the Traktor (optional)…" : "reason for rejection (optional)…" });
+    var note = el("input", { class: "text cm-approve-note", placeholder: isApprove ? "short note for the Threadmill (optional)…" : "reason for rejection (optional)…" });
     slot.appendChild(el("label", { class: "field cm-approve-note-field" }, [
       el("span", { class: "field-label", text: "Note" }), note,
     ]));
@@ -1057,13 +1057,13 @@
       el("span", { class: "cm-composer-ico", "aria-hidden": "true", text: "➤" }),
       el("div", {}, [
         el("h2", { class: "cm-section-title", text: "Send a message" }),
-        el("p", { class: "muted cm-section-sub", text: "Write to an agent or a thread as you (user). The message is saved as a durable thread in the Ledger." }),
+        el("p", { class: "muted cm-section-sub", text: "Write to an agent or a thread as you (user). The message is saved as a durable thread in the safe." }),
       ]),
     ]));
 
-    var to = el("input", { class: "text cm-to", placeholder: "to whom (e.g. peasant-m6, traktor, broadcast)", list: "cm-to-list" });
+    var to = el("input", { class: "text cm-to", placeholder: "to whom (e.g. peasant-m6, threadmill, broadcast)", list: "cm-to-list" });
     var dl = el("datalist", { id: "cm-to-list" }, [
-      el("option", { value: "traktor" }), el("option", { value: "broadcast" }),
+      el("option", { value: "threadmill" }), el("option", { value: "broadcast" }),
     ]);
     var topic = el("input", { class: "text cm-topic", placeholder: "topic (e.g. review, blocker, question)" });
     var msg = el("textarea", { class: "text cm-msg", placeholder: "Your message…", rows: "3" });
@@ -1091,7 +1091,7 @@
     setAck(ack, "sending…", false);
     window.panel.fetchJSON("/api/messages/send", { method: "POST", body: { to: to, topic: topic, message: message } })
       .then(function (resp) {
-        if (resp && resp.ok) { setAck(ack, "✓ sent to " + to + " (durable thread in the Ledger)", false); if (onOk) onOk(); }
+        if (resp && resp.ok) { setAck(ack, "✓ sent to " + to + " (durable thread in the safe)", false); if (onOk) onOk(); }
         else setAck(ack, "Not sent: " + ((resp && resp.stderr) || "server error"), true);
       })
       .catch(function (err) { setAck(ack, "Not sent: " + (err.message || err), true); });
@@ -1117,7 +1117,7 @@
   // ---------------------------------------------------------------------------------------------
   // scoped styles — the doc/rail two-column layout, the reading surface, glow highlights, connector
   // lines, the glass selection chip, popover, premium composer + banner, toasts. Everything is
-  // scoped under .review and inherits m2's palette vars (--ink/--dim/--traktor/--glass-*/…). Respects
+  // scoped under .review and inherits m2's palette vars (--ink/--dim/--brand/--glass-*/…). Respects
   // prefers-reduced-motion. This only adds what styles.css can't know about (this tab's layout).
   // ---------------------------------------------------------------------------------------------
   function injectScopedStyle() {
@@ -1129,8 +1129,8 @@
       // the SVG connector layer spans the whole grid, behind the cards, above the prose
       ".review .cm-connectors{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;overflow:visible}",
       ".review .cm-conn-path{fill:none;stroke:rgba(244,162,89,.28);stroke-width:1.25;stroke-linecap:round;transition:stroke .2s var(--ease),stroke-width .2s var(--ease)}",
-      ".review .cm-conn-dot{fill:var(--traktor);opacity:.5;transition:opacity .2s var(--ease),r .2s var(--ease)}",
-      ".review .cm-conn-path.cm-conn-on{stroke:var(--traktor);stroke-width:1.9;filter:drop-shadow(0 0 5px rgba(244,162,89,.6))}",
+      ".review .cm-conn-dot{fill:var(--brand);opacity:.5;transition:opacity .2s var(--ease),r .2s var(--ease)}",
+      ".review .cm-conn-path.cm-conn-on{stroke:var(--brand);stroke-width:1.9;filter:drop-shadow(0 0 5px rgba(244,162,89,.6))}",
       ".review .cm-conn-dot.cm-conn-on{opacity:1}",
 
       // ---- the prose document: beautifully typeset, generous measure ---------------------------
@@ -1140,7 +1140,7 @@
         "border-right:1px solid var(--glass-edge)}",
       ".review .cm-doc-head{margin:0 0 22px;padding:0 0 18px;border-bottom:1px solid var(--glass-edge)}",
       ".review .cm-doc-kicker{display:inline-block;font-family:var(--font-mono);font-size:10.5px;letter-spacing:1.4px;" +
-        "text-transform:uppercase;color:var(--traktor);padding:3px 10px;border-radius:var(--r-pill);" +
+        "text-transform:uppercase;color:var(--brand);padding:3px 10px;border-radius:var(--r-pill);" +
         "background:rgba(244,162,89,.10);border:1px solid rgba(244,162,89,.24);margin:0 0 12px}",
       ".review .cm-title{font-size:27px;line-height:1.15;letter-spacing:-.5px;font-weight:600;margin:0 0 8px;color:var(--ink);" +
         "text-shadow:0 0 30px rgba(244,162,89,.10)}",
@@ -1152,8 +1152,8 @@
       ".review .cm-doc h2.md-h{position:relative;font-size:19px;font-weight:600;margin:30px 0 12px;color:var(--ink);" +
         "padding:0 0 7px 14px;border-bottom:1px solid var(--glass-edge)}",
       ".review .cm-doc h2.md-h::before{content:'';position:absolute;left:0;top:3px;bottom:11px;width:3px;border-radius:3px;" +
-        "background:linear-gradient(180deg,var(--traktor),rgba(244,162,89,.2));box-shadow:0 0 10px rgba(244,162,89,.4)}",
-      ".review .cm-doc h3.md-h{font-size:15.5px;font-weight:600;margin:22px 0 8px;color:var(--traktor);letter-spacing:-.2px}",
+        "background:linear-gradient(180deg,var(--brand),rgba(244,162,89,.2));box-shadow:0 0 10px rgba(244,162,89,.4)}",
+      ".review .cm-doc h3.md-h{font-size:15.5px;font-weight:600;margin:22px 0 8px;color:var(--brand);letter-spacing:-.2px}",
       ".review .cm-grouphead{color:var(--peasant)!important;text-transform:uppercase;letter-spacing:1.4px;" +
         "font-size:12px!important;font-family:var(--font-mono);font-weight:500!important;border-bottom:0!important;" +
         "padding-left:0!important;margin:30px 0 4px!important}",
@@ -1162,7 +1162,7 @@
       ".review .cm-doc .md-p{margin:13px 0;color:var(--ink);max-width:74ch}",
       ".review .cm-doc .md-list{margin:13px 0 13px 8px;padding-left:18px;color:var(--ink);max-width:72ch}",
       ".review .cm-doc .md-list li{margin:6px 0;padding-left:4px}",
-      ".review .cm-doc .md-list li::marker{color:var(--traktor)}",
+      ".review .cm-doc .md-list li::marker{color:var(--brand)}",
       ".review .cm-doc .md-pre{background:var(--glass-3);border:1px solid var(--glass-edge);border-radius:var(--r-sm);" +
         "padding:13px 15px;overflow:auto;font-size:12.5px;margin:14px 0;box-shadow:var(--inner-hi)}",
       ".review .cm-doc .md-code,.review .cm-doc code{font-family:var(--font-mono);font-size:.86em;background:var(--glass-3);" +
@@ -1178,7 +1178,7 @@
         "border-radius:3px;cursor:pointer;padding:.5px 2px;box-shadow:inset 0 -2px 0 rgba(244,162,89,.55);" +
         "transition:background .2s var(--ease),box-shadow .2s var(--ease)}",
       ".review mark.cm-hl:hover,.review mark.cm-hl.cm-hl-active{background:linear-gradient(180deg,rgba(244,162,89,.12),rgba(244,162,89,.30));" +
-        "box-shadow:inset 0 -2px 0 var(--traktor),0 0 18px -4px rgba(244,162,89,.55)}",
+        "box-shadow:inset 0 -2px 0 var(--brand),0 0 18px -4px rgba(244,162,89,.55)}",
 
       // ---- the right rail of margin cards ------------------------------------------------------
       ".review .cm-rail{position:relative;z-index:3;min-width:0;max-height:74vh;overflow:auto;padding:30px 22px 40px 26px}",
@@ -1194,7 +1194,7 @@
       ".review .cm-card{margin:0 0 12px;padding:13px 15px;transition:box-shadow .22s var(--ease),border-color .22s var(--ease),transform .22s var(--ease)}",
       ".review .cm-card:hover,.review .cm-card.cm-card-lit{border-color:var(--glass-edge-hi);transform:translateY(-1px);" +
         "box-shadow:0 12px 30px -14px rgba(244,162,89,.4),var(--inner-hi)}",
-      ".review .cm-card-flash{box-shadow:0 0 0 2px rgba(244,162,89,.5),0 12px 30px -10px rgba(244,162,89,.55)!important;border-color:var(--traktor)!important}",
+      ".review .cm-card-flash{box-shadow:0 0 0 2px rgba(244,162,89,.5),0 12px 30px -10px rgba(244,162,89,.55)!important;border-color:var(--brand)!important}",
       ".review .cm-detached{border-style:dashed;border-color:rgba(240,197,74,.6)}",
       ".review .cm-card-head{display:flex;align-items:center;gap:8px;margin-bottom:9px}",
       ".review .cm-avatar{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;flex:0 0 auto;" +
@@ -1222,7 +1222,7 @@
       ".cm-sel-cta{position:absolute;z-index:9999;display:inline-flex;align-items:center;gap:7px;cursor:pointer;" +
         "font-family:var(--font-ui);font-size:12.5px;font-weight:600;letter-spacing:-.1px;color:#1a1205;" +
         "padding:7px 14px;border-radius:var(--r-pill);border:1px solid rgba(244,162,89,.7);" +
-        "background:linear-gradient(180deg,#f7b574,var(--traktor));" +
+        "background:linear-gradient(180deg,#f7b574,var(--brand));" +
         "box-shadow:0 10px 28px -8px rgba(244,162,89,.65),0 0 0 1px rgba(244,162,89,.25),inset 0 1px 0 rgba(255,255,255,.4)}",
       ".cm-sel-cta:hover{filter:brightness(1.05);transform:translateY(-1px)}",
       ".cm-sel-cta.cm-sel-in{animation:cm-chip-in .18s var(--ease-out) both}",
@@ -1235,7 +1235,7 @@
       "@keyframes cm-pop-in{from{opacity:0;transform:translateY(7px) scale(.985)}to{opacity:1;transform:none}}",
       ".cm-pop-head{display:flex;align-items:center;gap:8px;margin:0 0 10px}",
       ".cm-pop-ico{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:7px;" +
-        "background:rgba(244,162,89,.14);border:1px solid rgba(244,162,89,.3);color:var(--traktor);font-size:12px}",
+        "background:rgba(244,162,89,.14);border:1px solid rgba(244,162,89,.3);color:var(--brand);font-size:12px}",
       ".cm-pop-title{font-size:13.5px;font-weight:600;color:var(--ink)}",
       ".cm-pop-quote{margin:0 0 9px;padding:6px 0 6px 11px;border-left:2px solid rgba(244,162,89,.55);" +
         "font-size:12px;font-style:italic;color:var(--dim);line-height:1.5}",
@@ -1246,7 +1246,7 @@
 
       // ---- the post-AI-review console ----------------------------------------------------------
       ".review .cm-banner{align-items:center}",
-      ".review .cm-banner-glyph{flex:0 0 auto;font-size:15px;color:var(--traktor);text-shadow:0 0 12px rgba(244,162,89,.6)}",
+      ".review .cm-banner-glyph{flex:0 0 auto;font-size:15px;color:var(--brand);text-shadow:0 0 12px rgba(244,162,89,.6)}",
       ".review .cm-status-row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-top:0}",
       ".review .cm-status-left{display:flex;align-items:center;gap:10px;flex-wrap:wrap}",
       ".review .cm-status-lbl{font-family:var(--font-mono);font-size:10px;color:var(--faint);text-transform:uppercase;letter-spacing:1.1px}",
@@ -1274,7 +1274,7 @@
         "box-shadow:inset 0 0 0 1px rgba(244,162,89,.05),var(--inner-hi)}",
       ".review .cm-approve-head{display:flex;align-items:flex-start;gap:12px;margin:0 0 14px}",
       ".review .cm-approve-ico{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;flex:0 0 auto;" +
-        "border-radius:9px;background:rgba(244,162,89,.16);border:1px solid rgba(244,162,89,.36);color:var(--traktor);" +
+        "border-radius:9px;background:rgba(244,162,89,.16);border:1px solid rgba(244,162,89,.36);color:var(--brand);" +
         "font-size:12px;box-shadow:var(--inner-hi),0 0 14px -4px rgba(244,162,89,.6)}",
       ".review .cm-approve-title{font-size:16px;font-weight:600;margin:0 0 3px;color:var(--ink);letter-spacing:-.2px}",
       ".review .cm-approve-sub{margin:0;font-size:12.5px;line-height:1.5;max-width:74ch}",
@@ -1282,7 +1282,7 @@
       // the primary action — a strong, confident (non-garish) accent button
       ".review .cm-approve-go{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600;" +
         "padding:10px 18px;color:#1a1205;border:1px solid rgba(244,162,89,.7);" +
-        "background:linear-gradient(180deg,#f7b574,var(--traktor));" +
+        "background:linear-gradient(180deg,#f7b574,var(--brand));" +
         "box-shadow:0 10px 26px -10px rgba(244,162,89,.7),0 0 0 1px rgba(244,162,89,.22),inset 0 1px 0 rgba(255,255,255,.38)}",
       ".review .cm-approve-go:hover{filter:brightness(1.05);transform:translateY(-1px)}",
       ".review .cm-approve-go-ico{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;" +

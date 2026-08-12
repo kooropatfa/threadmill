@@ -1,8 +1,8 @@
-# field.yml — Traktor project profile (EXAMPLE — copy to `field.yml` and fill in).
+# field.yml — Threadmill project profile (EXAMPLE — copy to `field.yml` and fill in).
 #
-# One committable file per repo, at the repo root. The traktor skill reads it on every run so it
-# stays generic and you aren't re-asked. On first run with no field.yml, the Traktor auto-detects
-# what it can and asks only the rest (see skills/traktor/references/field-yml-schema.md → "3 paths").
+# One committable file per repo, at the repo root. The threadmill skill reads it on every run so it
+# stays generic and you aren't re-asked. On first run with no field.yml, the Threadmill auto-detects
+# what it can and asks only the rest (see skills/threadmill/references/field-yml-schema.md → "3 paths").
 # Every field below is documented in that schema file. Placeholders are <angle-bracketed>.
 
 schema_version: 1
@@ -42,7 +42,7 @@ notifications:
   channels: [agent-session-file]         # slack | macos | push | agent-session-file | none
 
 multi_agent:
-  enabled: auto                          # auto (true when .ledger/ exists) | true | false
+  enabled: auto                          # auto (true when .safe/ exists) | true | false
   deadlock_policy: auto-break            # auto-break | escalate
   lock_ttl: 30m
   lock_takeover_grace: 5m
@@ -52,8 +52,9 @@ multi_agent:
     T_liveness: 10m
     T_block_window: 10m
     T_nudge_grace: 5m
+    T_threadmill_dead: 15m               # Threadmill beat older than this → presumed dead
   beacon_cmd_timeout: 900s
-  confer:                                # cross-model design discussion (traktor-confer; confer-protocol.md)
+  confer:                                # cross-model design discussion (threadmill-confer; confer-protocol.md)
     # read by bin/confer.mjs (env CONFER_* > field.yml > default):
     loop_window: 6                       # participant turns the unresolved set must stay flat to suspect looping
     loop_similarity: 0.8                 # mean pairwise Jaccard over turn bodies → repeating arguments
@@ -62,11 +63,11 @@ multi_agent:
     foreign_timeout: 600                 # seconds of foreign-side silence before --wait exit 5
     poll: 3                              # seconds between --wait poll ticks when no file watcher
     # read by the orchestrating agent from the runbook (NOT the bin):
-    review_plans: false                  # the thin Traktor plan-review hook (Phase 4). Default OFF
+    review_plans: false                  # the thin Threadmill plan-review hook (Phase 4). Default OFF
     default_cli: codex                   # which foreign CLI the hook uses (codex | agy)
     default_participants: []             # extra foreign models invited by default to a discussion,
                                          #   e.g. [codex, agy]; [] → just the 2-party default_cli.
-                                         #   "/traktor discuss X with codex and gemini" overrides this
+                                         #   "/threadmill discuss X with codex and gemini" overrides this
                                          #   (gemini → the agy adapter)
     default_model: ""                    # pin a model slug (e.g. gpt-5.5) to skip the "which model?" prompt; blank → ask
     default_reasoning: ""                # pin low|medium|high|xhigh to skip that prompt; blank → model default
@@ -77,12 +78,16 @@ multi_agent:
     live_summary: true                   # print a concise per-turn line in-session so you watch the
                                          #   discussion live. false → quiet (the record still tells all)
     live_summary_detail: concise         # concise (one-line gist) | full (the foreign turn's full prose)
-    record_dir_standalone: docs/confer   # where the outcome record lands when there is no .ledger/
+    record_dir_standalone: docs/confer   # where the outcome record lands when there is no .safe/
     adapters: {}                         # custom/override foreign-CLI adapters the runbook reads for --with
                                          #   (merged over built-in codex/agy/copilot; shape in the schema).
                                          #   built-ins: codex (reply:schema), agy (Gemini surface, reply:fenced-json),
                                          #   copilot (manual_only). e.g. add one:
                                          #   myhttp: { cmd: "mycli ask", positional_prompt: true, manual_only: false,
                                          #             model_flag: "-m", reply: "fenced-json", args: ["--quiet"] }
+
+threadmill:
+  user_language: en                      # en | pl — the language Threadmill TALKS to you in. Work
+                                         #   (code, commits, the safe, plans) is always English.
 
 quirks: {}

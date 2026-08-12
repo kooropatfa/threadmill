@@ -1,0 +1,36 @@
+{
+  "id": "rd0",
+  "name": "rd0-confer-realpath-guard",
+  "milestone": "confer-realpath-guard",
+  "worktree": "/Users/m/projects/threadmill-worktrees/rd0-confer-realpath-guard",
+  "branch": "rd0/confer-realpath-guard",
+  "scope": "Fix the confer.mjs entrypoint guard so CLI invocation through the documented `~/.claude/skills` symlink farm works again. Today the guard compares `import.meta.url` (realpath-resolved by Node) with `pathToFileURL(process.argv[1])` (the literal symlink path); through a symlink they differ, `main()` never runs, and the process exits 0 with no output — the worst failure mode. Realpath the argv side before comparing and keep the import-without-side-effects property (other tools import `mintGroupId`). Consume PR #28's handoff (docs/handoffs/2026-07-12-ledger-eradication-and-silent-entrypoint-guard.md, decision 1205) — it carries the verified repro, the only-confer-affected audit, a ready patch, and the symlink regression-test spec. Owns note: the entrypoint-guard block of confer.mjs ONLY — area B owns other bins' logic; the permanent selftest case is rb5's (single-writer on safe-selftest.mjs — this milestone hands over the spec, it does not edit that file).",
+  "owns": [
+    "skills/threadmill/bin/confer.mjs"
+  ],
+  "depends_on": [],
+  "done_when": "confer.mjs invoked through a symlink (create a temp one for the drill) runs main() — exit 0 WITH non-empty stdout for a real command and non-zero for `--badflag` — while importing confer.mjs as a module still produces no output and no side effects; the EXISTING safe-selftest suite run from this worktree's REAL path stays green after the guard edit (wave-0 regression gate — e.g. realpathSync must not throw when argv[1] is absent); the committed audit note confirms no other bin/*.mjs carries an unrealpathed pathToFileURL entrypoint guard (§11.3); and the symlink + audit regression-case SPECS are handed to rb5 via thread (rb5 owns safe-selftest.mjs and lands both permanent cases).",
+  "approval": {
+    "required": [
+      "engineer"
+    ],
+    "spec_path": ".safe/planning/milestones/rd0-confer-realpath-guard.md",
+    "spec_sha": "a54de3d16f005103d31f680b9d5cc3caf59fdc7dbedc8e1928650567290d6efa"
+  },
+  "epoch": 1,
+  "resume": null,
+  "status": "booting",
+  "current_task": "W0 dispatch 2026-08-06T23:19:47Z by successor orchestrator (Fix C pattern; SAFE_BEATS_DIR=/tmp/claude/safe/threadmill)",
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [
+    "2026-08-06-2329-rd0-asks-rb5-symlink-regression-spec"
+  ],
+  "last_heartbeat": "2026-08-06T23:30:30Z",
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "done",
+    "step": "guard fixed (1b4298d), drills green, selftest 63/63, audit committed, rb5 spec thread SENT (2026-08-06-2329-rd0-asks-rb5-symlink-regression-spec)"
+  }
+}

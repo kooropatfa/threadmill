@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "id": "ra0",
+  "slug": "absorb-pr25-pr26-completeness",
+  "spec_path": ".safe/planning/milestones/ra0-absorb-pr25-pr26-completeness.md",
+  "escalated": [],
+  "approvals": {
+    "engineer": {
+      "by": "marek",
+      "at": "2026-08-06T22:58:21Z",
+      "via": "chat-relay",
+      "spec_sha": "5ff3271faf62ee764f928aef687bd0869d02699cdf1a599d0a00a771585e6721",
+      "note": "W0 wave approval \u2014 explicit user approval in session, relayed by successor Threadmill (decision 0501)"
+    }
+  }
+}

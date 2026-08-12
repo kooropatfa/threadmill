@@ -1,0 +1,44 @@
+{
+  "id": "rr1",
+  "name": "rr1-identity-renames",
+  "milestone": "identity-renames",
+  "worktree": "/Users/m/projects/threadmill-worktrees/rr1-identity-renames",
+  "branch": "rr1/identity-renames",
+  "scope": "Bin identity renames behind the rr0 substrate: commit prefixes `ledger(<id>):` → `safe(<id>):`; orchestrator beat identity `traktor.jsonl` → `threadmill.jsonl` (write-new read-both); `--check-traktor` → `--check-threadmill` (alias kept); `traktor-panel.mjs` reduced to a deprecation shim; fix the silent-exit die() class (every fatal path exits non-zero — repro from the 2026-07-14 takeover attempt) with a selftest regression. Also document (in the bin header) the `_safe` worktree git-dir `_ledger` re-registration ritual that rr4 executes machine-side.",
+  "owns": [
+    "skills/threadmill/bin/safe-write.mjs",
+    "skills/threadmill/bin/safe-beat.mjs",
+    "skills/threadmill/bin/safe-table.mjs",
+    "skills/threadmill/bin/traktor-panel.mjs",
+    "skills/threadmill/bin/safe-selftest.mjs"
+  ],
+  "depends_on": [
+    "rr0"
+  ],
+  "done_when": "`git grep -n 'ledger(' skills/threadmill/bin` shows zero commit-prefix writes (all safe-write commit messages use `safe(<id>):`), the orchestrator beat file is written as `threadmill.jsonl` with `traktor.jsonl` still read (read-both, selftest case), `safe-beat.mjs` accepts `--check-threadmill` with `--check-traktor` as silent alias, `traktor-panel.mjs` is a one-line deprecation shim delegating to threadmill-panel.mjs, every die() path in safe-write exits non-zero (regression case for the 2026-07-14 exit-0 sighting), and the full selftest (incl. rr0 cases) stays green.",
+  "approval": {
+    "required": [
+      "engineer"
+    ],
+    "spec_path": ".safe/planning/milestones/rr1-identity-renames.md",
+    "spec_sha": "7b18cb6bda322612d7e7ddd84732b5c8b5868526fd2e05ed18e43d17e9670b3c"
+  },
+  "epoch": 1,
+  "resume": {
+    "next_step": "w7 dispatch 2026-08-11T11:46:42Z — rr1 alone, identity renames",
+    "updated": "2026-08-11T11:46:42Z"
+  },
+  "status": "done",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "done",
+    "step": "rr1 complete — bin identity renames + beat-tier identity, selftest 89/89, panel 41/41",
+    "last_exit_code": 0
+  }
+}

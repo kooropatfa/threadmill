@@ -1,0 +1,49 @@
+{
+  "id": "rg2",
+  "name": "rg2-fill-alerts-dashboard",
+  "milestone": "fill-alerts-dashboard",
+  "worktree": "/Users/m/projects/threadmill-worktrees/rg2-fill-alerts-dashboard",
+  "branch": "rg2/fill-alerts-dashboard",
+  "scope": "Own the dashboard render layer for the fill + ghost delta. Extend the existing 75/95 baton/banner",
+  "owns": [
+    "skills/threadmill/bin/panel/dashboard.js"
+  ],
+  "depends_on": [
+    "rg1"
+  ],
+  "done_when": "Against the WORKTREE panel instance launched on an ephemeral --port (never 4317 — the singleton there serves MAIN-checkout code; hard-reload the tab), with fixture metrics series: an agent crossing 0.75/0.95 shows a run-level context-fill alert carrying the decision-1401 '/clear now' vs '/t-scr now' recommendation; a traktor.metrics.jsonl fixture renders an orchestrator fill meter on the run row; an estimated-zero (unknown) fill renders as 'no data', not 0%; and runs flagged `inherited: true` by /api/runs render badged per decision 1402 and are excluded from live counts — verified by DOM-level assertions added to rg1's panel-selftest via thread (preferred; curl alone cannot see client-rendered DOM) or, failing that, a recorded manual browser check per criterion in the milestone branch's commit message.",
+  "approval": {
+    "required": [
+      "engineer"
+    ],
+    "spec_path": ".safe/planning/milestones/rg2-fill-alerts-dashboard.md",
+    "spec_sha": "f22d270327708a00755079e39ac268f2d982f215b774e824db668c2a532e7de4"
+  },
+  "epoch": 1,
+  "resume": {
+    "next_step": "W1 dispatch 2026-08-07T22:03:31Z — boot ritual, read inbox, then execute milestone rg2",
+    "updated": "2026-08-07T22:03:31Z"
+  },
+  "status": "booting",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [
+    "2026-08-07-2305-rg2-asks-rg1-fill-ghost-selftest-assertions"
+  ],
+  "last_heartbeat": "2026-08-07T23:06:00Z",
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "done",
+    "step": "milestone complete — run-level fill alert + 1401 recommendation, orchestrator fill meter, 1404 no-data, 1402 ghost badge+demote; 30/30 DOM assertions, selftests 65/65 + 25/25",
+    "last_tool": "Bash",
+    "last_cmd": "node skills/threadmill/bin/panel-selftest.mjs",
+    "last_exit_code": 0,
+    "last_step_started": "2026-08-07T23:05:00Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 6,
+    "subagents": null
+  }
+}

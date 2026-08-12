@@ -2,7 +2,7 @@
 // field-config.mjs — the single, comment-preserving read/write helper for field.yml.
 //
 // Today every bin re-implements its own regex reader of field.yml and NOTHING writes it (except a
-// test fixture). The Traktor Control Panel (and any future tool) needs ONE helper that can both
+// test fixture). The Threadmill Control Panel (and any future tool) needs ONE helper that can both
 // read the whole config as JSON and write a single knob back WITHOUT destroying comments or key
 // order. This is that helper. It is the seam the panel renders from and writes through.
 //
@@ -27,6 +27,12 @@
 //     --schema [--json]          print the config schema (every knob: path/type/default/enum/min/
 //                                max/help/group/reader). The Control Panel renders its UI from THIS,
 //                                so a knob added here shows up in the panel with no UI change.
+//
+//   Key spellings: ONE name per knob. The Traktor→Threadmill rename moved two dotted paths and rr0
+//   opened a read-both alias so the rename could not invalidate the field.yml files already on the
+//   machine; rr5 closed that window with the rest of the mechanical shims. A pre-rename spelling
+//   (`traktor.user_language`, `multi_agent.timeouts.T_traktor_dead`) no longer resolves — --get
+//   exits 3 on it rather than quietly answering for a key the file does not have.
 //
 //   Env: FIELD_YML (override the path; default <repo-root>/field.yml).
 //   Exit: 0 ok; 2 usage; 3 not-found (file for --get/--set on a missing path, or unplaceable path).
@@ -182,6 +188,8 @@ function setKey(filePath, dottedPath, value) {
   if (!fs.existsSync(filePath)) die(`field.yml not found at ${filePath}`, 3);
   const text = fs.readFileSync(filePath, "utf8");
   const lines = text.split("\n");
+  // ONE spelling per knob (rr5 closed the rebrand alias): the path either names a line this file
+  // carries or it does not. Auto-create stays unsupported, so a miss is a 3, never a new key.
   const hit = findKeyLine(lines, dottedPath);
   if (!hit) die(`path not found (and auto-create of new paths is intentionally unsupported): ${dottedPath}`, 3);
   const line = lines[hit.line];
@@ -205,6 +213,10 @@ function setKey(filePath, dottedPath, value) {
   fs.writeFileSync(filePath, lines.join("\n"));
 }
 
+// ONE spelling per knob (rr5). rr0's rebrand alias map lived here so a pre-rename field.yml kept
+// resolving through the new paths; the schema was canonical-only the whole time, so closing the
+// window is a deletion and nothing below had to move. A legacy-spelled line is now simply a line
+// this tool does not know: --get exits 3 instead of answering for a key the file does not carry.
 function getKey(obj, dottedPath) {
   let cur = obj;
   for (const part of dottedPath.split(".")) {
@@ -253,17 +265,17 @@ const SCHEMA = [
   { path: "multi_agent.deadlock_policy", type: "enum", default: "auto-break", enum: ["auto-break", "escalate"], group: "multi_agent", reader: "agent", help: "Auto-break deadlocks or escalate." },
   { path: "multi_agent.lock_ttl", type: "duration", default: "30m", group: "multi_agent", reader: "agent", help: "Lock expiry backstop." },
   { path: "multi_agent.lock_takeover_grace", type: "duration", default: "5m", group: "multi_agent", reader: "agent", help: "Grace before reclaiming a suspect lock." },
-  { path: "multi_agent.local_beats_dir", type: "string", default: "/tmp/claude/ledger/<repo-slug>/", group: "multi_agent", reader: "bin", help: "Beat tier dir (off-git)." },
+  { path: "multi_agent.local_beats_dir", type: "string", default: "/tmp/claude/safe/<repo-slug>/", group: "multi_agent", reader: "bin", help: "Beat tier dir (off-git)." },
   { path: "multi_agent.status_cadence", type: "duration", default: "60s", group: "multi_agent", reader: "bin", help: "Beat cadence target." },
   { path: "multi_agent.safety_fold", type: "duration", default: "10m", group: "multi_agent", reader: "agent", help: "Max gap between git folds." },
-  { path: "multi_agent.beacon_cmd_timeout", type: "duration", default: "900s", group: "multi_agent", reader: "bin", help: "Wall-clock cap per ledger-run command." },
+  { path: "multi_agent.beacon_cmd_timeout", type: "duration", default: "900s", group: "multi_agent", reader: "bin", help: "Wall-clock cap per safe-run command." },
   // multi_agent.timeouts
   { path: "multi_agent.timeouts.T_step_suspect", type: "duration", default: "8m", group: "multi_agent.timeouts", reader: "agent", help: "Step frozen this long → suspect." },
   { path: "multi_agent.timeouts.T_step_hung", type: "duration", default: "15m", group: "multi_agent.timeouts", reader: "agent", help: "Step frozen this long → hung." },
   { path: "multi_agent.timeouts.T_liveness", type: "duration", default: "10m", group: "multi_agent.timeouts", reader: "bin", help: "No beat this long → presumed dead." },
   { path: "multi_agent.timeouts.T_block_window", type: "duration", default: "10m", group: "multi_agent.timeouts", reader: "agent", help: "Block older than this → escalate." },
   { path: "multi_agent.timeouts.T_nudge_grace", type: "duration", default: "5m", group: "multi_agent.timeouts", reader: "agent", help: "Wait after a nudge before escalating." },
-  { path: "multi_agent.timeouts.T_traktor_dead", type: "duration", default: "15m", group: "multi_agent.timeouts", reader: "bin", help: "Traktor beat older → presumed dead." },
+  { path: "multi_agent.timeouts.T_threadmill_dead", type: "duration", default: "15m", group: "multi_agent.timeouts", reader: "bin", help: "Threadmill beat older → presumed dead." },
   // multi_agent.confer — read by confer.mjs
   { path: "multi_agent.confer.loop_window", type: "number", default: 6, min: 2, max: 40, group: "multi_agent.confer", reader: "bin", help: "Turns the unresolved set must stay flat to suspect looping." },
   { path: "multi_agent.confer.loop_similarity", type: "number", default: 0.8, min: 0, max: 1, group: "multi_agent.confer", reader: "bin", help: "Mean Jaccard → repeating arguments." },
@@ -281,7 +293,7 @@ const SCHEMA = [
   { path: "multi_agent.confer.ask_models_on_implement", type: "boolean", default: true, group: "multi_agent.confer", reader: "agent", help: "Before implementing, ask whether to invite a cross-model review (never fires a CLI without consent)." },
   { path: "multi_agent.confer.live_summary", type: "boolean", default: true, group: "multi_agent.confer", reader: "agent", help: "Print a concise per-turn line in-session so you watch the discussion live." },
   { path: "multi_agent.confer.live_summary_detail", type: "enum", default: "concise", enum: ["concise", "full"], group: "multi_agent.confer", reader: "agent", help: "concise (one-line gist) | full (the foreign turn's full prose)." },
-  { path: "multi_agent.confer.record_dir_standalone", type: "string", default: "docs/confer", group: "multi_agent.confer", reader: "agent", help: "Where the outcome record lands when no .ledger/." },
+  { path: "multi_agent.confer.record_dir_standalone", type: "string", default: "docs/confer", group: "multi_agent.confer", reader: "agent", help: "Where the outcome record lands when no .safe/." },
   { path: "multi_agent.confer.adapters", type: "map", default: {}, group: "multi_agent.confer", reader: "agent", help: "Custom/override foreign-CLI adapters (merged over built-ins)." },
   // brain — the once-asked Brain bootstrap choice (0301). Scalar: "solo" or a bound Brain name.
   // <name> is free-form (a Brain clone basename), so this is a string, not a fixed enum.

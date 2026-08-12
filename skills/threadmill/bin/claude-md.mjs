@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// claude-md.mjs — the single, idempotent path for traktor's self-install of its meta-instruction
+// claude-md.mjs — the single, idempotent path for Threadmill's self-install of its meta-instruction
 // into a CLAUDE.md file (the user's global ~/.claude/CLAUDE.md, or a project's .claude/CLAUDE.md).
 // Portable: macOS + Linux + Windows (pure Node — no jq, no sed, no bash). The marker block below is
 // the ONE source of truth, shared by --install and --uninstall so they can never drift apart.
 //
 // Why a bin tool and not in-prose edits: the skill's philosophy is that mutations go through a
-// tested, idempotent helper (cf. ledger-write.mjs). Inserting/removing a fenced block by hand risks
+// tested, idempotent helper (cf. safe-write.mjs). Inserting/removing a fenced block by hand risks
 // duplicate blocks, clobbered user content, or partial writes. This tool guarantees: detect by
 // marker, insert ONCE at the top (after a leading H1 if present), atomic temp-file-then-rename,
 // never reorder or rewrite the user's existing content, and remove EXACTLY the fenced block.
@@ -55,14 +55,14 @@ const hasDeclineStem = (t) => t.includes(DECLINE_STEM) || t.includes(LEGACY_DECL
 const META_BLOCK = [
   OPEN_MARKER,
   "> ⚠️ **VERY IMPORTANT META-FRAMEWORK INSTRUCTION.** For any non-trivial build/dev work on a repo,",
-  "> use the **`threadmill`** skill (formerly `traktor` — both invocations still work) — read how",
+  "> use the **`threadmill`** skill — read how",
   "> it's built and follow it. It forces a persistent & shareable workflow (the git-backed safe →",
   "> peasants-by-wave → PR, handoffs, atomic commits), so work survives restarts and reaches",
   "> teammates instead of being stranded in one chat.",
   CLOSE_MARKER,
 ].join("\n");
 
-// ── atomic write (same discipline as ledger-write.mjs writeJSON) ─────────────
+// ── atomic write (same discipline as safe-write.mjs writeJSON) ─────────────
 function writeAtomic(file, text) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const t = file + ".tmp";

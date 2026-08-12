@@ -149,6 +149,11 @@ function parseYaml(text) {
 // ───────────────────────────────────────────────────────────────────────────
 // Path helpers
 // ───────────────────────────────────────────────────────────────────────────
+// ── ONE key spelling per knob (rr5 closed the rebrand alias) ───────────────
+// rr0's read-both map lived here (a private copy, because this bin has its own reader) so a
+// pre-rename field.yml would not silently render defaults in the Config UI. The alias window closed
+// with the rest of the mechanical shims: a dotted path now names exactly the line it spells, and a
+// path the file does not carry reads null — the same answer as any other absent knob.
 function getPath(obj, dotted) {
   const parts = dotted.split(".");
   let cur = obj;
@@ -291,7 +296,7 @@ const BASIC = new Set([
   "project.database.migrations_serialized", "project.secrets.method",
   "multi_agent.confer.review_plans", "multi_agent.confer.default_cli",
   "multi_agent.confer.default_model", "multi_agent.confer.default_reasoning",
-  "multi_agent.confer.default_mode", "traktor.user_language",
+  "multi_agent.confer.default_mode", "threadmill.user_language",
 ]);
 
 function k(path, type, def, help, group, reader, extra = {}) {
@@ -317,10 +322,10 @@ function buildSchema() {
     // ── meta ──
     k("schema_version", "number", 1, "Profile schema version (bump on breaking field changes).", "meta", "bin"),
 
-    // ── traktor ──
-    k("traktor.user_language", "enum", "en",
-      "Language the Traktor converses with you in. Work is always done in English (code, commits, Ledger, plans) — this only changes the language the Traktor talks to you in.",
-      "traktor", "agent",
+    // ── threadmill ──
+    k("threadmill.user_language", "enum", "en",
+      "Language the Threadmill converses with you in. Work is always done in English (code, commits, safe, plans) — this only changes the language the Threadmill talks to you in.",
+      "threadmill", "agent",
       { enum: ["en", "pl"] }),
 
     // ── workflow ──
@@ -424,7 +429,7 @@ function buildSchema() {
 
     // ── multi_agent ──
     k("multi_agent.enabled", "enum", "auto",
-      "Multi-agent mode: auto (on when .ledger/ exists) | true | false.",
+      "Multi-agent mode: auto (on when .safe/ exists) | true | false.",
       "multi_agent", "agent",
       { enum: ["auto", "true", "false"] }),
     k("multi_agent.deadlock_policy", "enum", "auto-break",
@@ -438,7 +443,7 @@ function buildSchema() {
       "Reclaim gate: state==suspect AND now − suspect_since ≥ this.",
       "multi_agent", "agent"),
     k("multi_agent.beacon_cmd_timeout", "duration", "900s",
-      "Default wall-clock cap on one foreground command (bin/ledger-run.mjs).",
+      "Default wall-clock cap on one foreground command (bin/safe-run.mjs).",
       "multi_agent", "agent"),
 
     // ── multi_agent.timeouts ──
@@ -481,7 +486,7 @@ function buildSchema() {
       "Seconds between --wait poll ticks when no file watcher (CONFER_POLL).",
       "confer", "bin"),
     k("multi_agent.confer.review_plans", "boolean", false,
-      "The thin Traktor hook: confer a freshly authored plan before executing it. Default OFF.",
+      "The thin Threadmill hook: confer a freshly authored plan before executing it. Default OFF.",
       "confer", "agent"),
     k("multi_agent.confer.default_cli", "string", "codex",
       "Which foreign CLI the hook uses (codex verified-headless).",
@@ -498,7 +503,7 @@ function buildSchema() {
       "confer", "agent",
       { enum: ["auto", "manual"] }),
     k("multi_agent.confer.record_dir_standalone", "string", "docs/confer",
-      "Where the agent writes the outcome record when there is no .ledger/.",
+      "Where the agent writes the outcome record when there is no .safe/.",
       "confer", "agent"),
     k("multi_agent.confer.adapters", "map", {},
       "Custom/override foreign-CLI adapters the runbook reads; value {cmd, positional_prompt?, manual_only?, args?[], brief?}.",
@@ -506,7 +511,7 @@ function buildSchema() {
 
     // ── panel ──
     k("panel.discovery_roots", "array", [],
-      "Extra filesystem roots the Control Panel scans for .ledger/ runs (empty = built-in defaults ~/projects + ~/.superset/worktrees).",
+      "Extra filesystem roots the Control Panel scans for .safe/ runs (empty = built-in defaults ~/projects + ~/.superset/worktrees).",
       "panel", "bin"),
 
     // ── quirks ──
@@ -643,8 +648,9 @@ if (opt.mode === "set") {
   const { text } = readDoc();
   const parsedValue = parseSetArg(rawValue);
   const yamlValue = serializeValue(parsedValue, rawValue);
+  // One spelling (rr5): --set edits the line the path names, in place, or reports it missing.
   const res = setPathSurgical(text, dotted, yamlValue);
-  if (!res.found) die("unknown path (no matching leaf line): " + dotted);
+  if (!res || !res.found) die("unknown path (no matching leaf line): " + dotted);
   try { fs.writeFileSync(fieldPath, res.text); }
   catch (e) { die("cannot write " + fieldPath + ": " + e.message); }
   // re-read and print the new value (proving the edit round-trips through the parser)

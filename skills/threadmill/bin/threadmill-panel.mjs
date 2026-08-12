@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// traktor-panel.mjs — the Traktor Control Panel server (milestone m1). A dependency-free
+// threadmill-panel.mjs — the Threadmill Control Panel server (milestone m1). A dependency-free
 // (Node stdlib only) localhost HTTP + SSE server that is a MACHINE SINGLETON and an AGGREGATOR
-// of every Traktor run on this machine. It owns the panel's process + the conventions every
+// of every Threadmill run on this machine. It owns the panel's process + the conventions every
 // other slice (the shell, the YAML config CLI, the tab modules) plugs into.
 //
 // Binds 127.0.0.1:4317 (--port <n> overrides). On EADDRINUSE it does NOT start a second server —
@@ -10,7 +10,7 @@
 // It serves the shell + named assets from the sibling panel/ dir (read from disk, never crashing
 // on a missing asset — a placeholder shell is served for / when panel/index.html is absent), and
 // defines the COMPLETE /api/* route table up front so no downstream tab ever edits this bin. Data
-// comes from shelling out to the EXISTING bins (ledger-table.mjs, confer.mjs, ledger-write.mjs,
+// comes from shelling out to the EXISTING bins (safe-table.mjs, confer.mjs, safe-write.mjs,
 // panel-config.mjs) — this server reimplements none of them.
 //
 // Discovery is a pluggable AGGREGATOR (see discoverRuns) scanning a set of ROOTS for `.ledger/`
@@ -21,14 +21,20 @@
 // overrides to a single run's beats. The resolver is the seam reserved for future remote /
 // shared-repo aggregation — MVP scans only the local machine.
 //
-//   Usage: node traktor-panel.mjs [--port <n>]
+//   Usage: node threadmill-panel.mjs [--port <n>]
 //
 //   Routes (the acceptance set; every /api/* returns valid JSON, empty-but-valid when no data):
 //     GET  /                         the shell (panel/index.html, or an inline placeholder)
 //     GET  /<name>.js|.css|.html      a named static asset from panel/
 //     GET  /api/stream                SSE — heartbeat (~3s) + beat + confer events for all runs
-//     GET  /api/runs                  FAST light list — one header/run (state+counts, NO ledger-table; ~3s TTL cache)
-//     GET  /api/ledger/run?key=       ONE run's full rows (the lazy detail, one ledger-table spawn)
+//     GET  /api/runs                  FAST light list — one header/run (state+counts, NO safe-table; ~3s TTL cache)
+//                                     each row also carries `inherited` + `ownership` (decision 1001/1402: the
+//                                     panel-side OWNED/INHERITED classification of the run's safe record)
+//     GET  /api/safe/run?key=         ONE run's full rows (the lazy detail, one safe-table spawn) — the
+//                                     safe-named CANONICAL route; new client code uses this name
+//     GET  /api/ledger/run?key=       legacy compat alias for /api/safe/run (functional allowlist, rd2a)
+//     GET  /api/backlog?run=          read-only backlog list — <SAFE>/backlog/*.md, frontmatter passed
+//                                     through as-is, newest-first by the filename timestamp prefix (§8.3)
 //     GET  /api/ledger                multi-run snapshot [{repo, run, rows[]}] — DEPRECATED hot path (spawns 1×/run)
 //     GET  /api/config/dump           whole field.yml as JSON in one call (kills ~50 config/get)
 //     GET  /api/confer/list           active confers across runs
@@ -38,18 +44,20 @@
 //     GET  /api/config/schema         wraps panel-config.mjs --schema
 //     GET  /api/comments?plan=        durable on-disk comment store (read)
 //     POST /api/comments              durable on-disk comment store (append/update)
-//     POST /api/messages/send         wraps ledger-write.mjs --send (body {to,topic,message})
+//     POST /api/messages/send         wraps safe-write.mjs --send (body {to,topic,message})
 //     GET  /api/plan                  plan + decisions + confer verdict + latest approval
-//     POST /api/plan/approve          durable plan approve/reject (marker + Traktor thread)
+//     POST /api/plan/approve          durable plan approve/reject (marker + Threadmill thread)
 //     GET  /api/agent/beats?repo=&id=&since=&limit=  per-agent context_fill metrics series
 //     GET  /api/agent/detail?run=&id= read-only deep view of one agent (agent.json + beats tail +
 //                                     last cmd + threads + inbox), resolved via the run's stable key
 //     POST /api/compact               save baton — per-Peasant (body {id,repo?}, a `compact` thread)
 //                                     OR fleet-wide (body {fleet:true|all:true|id:"*"}[,targets,
-//                                     liveness_min]) firing ledger-write --broadcast-save to all live
+//                                     liveness_min]) firing safe-write --broadcast-save to all live
 //     POST /api/runs/archive          delete a dead run's /tmp beats dir (body {repo} | {repos:[…]})
 //
-//   Env: LEDGER_BEATS_DIR (override the scan to a single run's beats).
+//   Env: SAFE_BEATS_DIR / legacy LEDGER_BEATS_DIR (override the scan to a single run's beats);
+//        SAFE_DISCOVERY_ROOTS (hermetic-test seam: replace ALL discovery roots, path.delimiter-separated);
+//        CLAUDE_TMP_ROOT (hermetic-test seam: relocate the /tmp/claude beat tier).
 
 import { spawn, spawnSync } from "node:child_process";
 import crypto from "node:crypto";
@@ -83,7 +91,8 @@ function binPath(name) {
   const file = name.endsWith(".mjs") ? name : `${name}.mjs`;
   const candidates = [
     path.join(SELF_DIR, file),
-    path.join(os.homedir(), ".claude", "skills", "traktor", "bin", file),
+    path.join(os.homedir(), ".claude", "skills", "threadmill", "bin", file),
+    // (rr5: the legacy `~/.claude/skills/traktor/bin` farm entry is gone with the symlinks it probed)
   ];
   for (const c of candidates) {
     if (fs.existsSync(c)) return c;
@@ -112,7 +121,7 @@ function runBin(name, args, { cwd, env } = {}) {
 // ASYNC twin of runBin (the v6 performance fix). Same contract — resolves to {ok, code, stdout,
 // stderr, missing} and NEVER rejects — but built on child_process.spawn so it does NOT block the
 // Node event loop. spawnSync stalls every concurrent SSE poll / header read / config request behind
-// one ~0.2s ledger-table spawn; awaiting THIS in the request handlers lets those interleave instead.
+// one ~0.2s safe-table spawn; awaiting THIS in the request handlers lets those interleave instead.
 // Shares binPath with the sync runBin and mirrors its cwd/env handling. The 32 MiB cap stands in for
 // spawnSync's maxBuffer: once collected stdout+stderr crosses it we stop appending and kill the child
 // (the child can't blow up the server's heap). Used by the request handlers ONLY — discovery-internal
@@ -258,7 +267,7 @@ function scanLedgerDirs(root, depth, acc) {
   // never-pushed local `safe` branch checked out in `_safe`, so the run's OWN feature worktree no longer
   // contains a `.safe/`. The old code SKIPPED this dir as a phantom run; that skip now FLIPS — the
   // `.safe/` inside `_safe` IS where we read the record. The phantom-run problem it guarded against (a
-  // bare "familyhub > _safe · 9 peasants" row) is instead solved downstream in ledgerRunRecord, which
+  // bare "familyhub > _safe · 9 peasants" row) is instead solved downstream in safeRunRecord, which
   // re-keys this record to its FEATURE run (the main clone on run.json's base_branch) and NEVER surfaces
   // `_safe` itself as a run. So we no longer return early here: we collect the record exactly like any
   // other worktree, then keep recursing (a coordination worktree has no child runs, but the walk is cheap
@@ -365,7 +374,7 @@ function featureWorktreeForCoordRecord(coordWorktree) {
 // FEATURE worktree (the main clone on run.json's base_branch), NOT from `_safe` — so the dashboard
 // attaches the record to the real run and never shows a phantom `_safe` row. `safe_path` still points
 // at where the record actually lives (the `_safe` worktree's checked-out dir).
-function ledgerRunRecord(safePath) {
+function safeRunRecord(safePath) {
   let worktree = path.dirname(safePath);
   // Re-key a record found in a coordination worktree to its feature run (the main clone).
   if (COORD_WORKTREE_BASES.has(path.basename(worktree))) {
@@ -389,21 +398,21 @@ function ledgerRunRecord(safePath) {
     safe_path: safePath,
     run_json_path,
     beats_dir: null, // attached below if a same-basename /tmp beats dir exists
-    origin: "ledger",
+    origin: "safe",
   };
 }
 
-// TTL memo for the whole discovery pass. Discovery is the real cost once ledger-table is off the hot
+// TTL memo for the whole discovery pass. Discovery is the real cost once safe-table is off the hot
 // path: the bounded disk walk (~0.5s at ~28 runs) + ~4 `git` spawns per run in projectName/
-// ledgerRunRecord, and it BLOCKS the event loop (spawnSync). What it returns — which .ledger/ dirs
+// safeRunRecord, and it BLOCKS the event loop (spawnSync). What it returns — which .ledger/ dirs
 // exist, their keys/project/branch/beats attachment — is STRUCTURAL and changes only when a run is
 // created/removed (rare relative to dashboard interaction), so we memoize it for ~15s. A brand-new run
 // surfaces within 15s; in exchange every pickRun / SSE poll / lazy-detail call and the /api/runs list
 // build hit a sub-ms warm memo instead of re-walking the disk. The VOLATILE per-run data — agent
 // statuses/counts (/api/runs) and full rows (/api/ledger/run) — is NOT cached here: those routes read
-// agents/*.json (and ledger-table) live off the cached structural list, so state stays fresh on its
+// agents/*.json (and safe-table) live off the cached structural list, so state stays fresh on its
 // own shorter cadence (RUNS_TTL_MS = 3s). Keyed on the LEDGER_BEATS_DIR override (the one input that
-// changes the shape); a single pin re-derives cheaply. Callers treat the list as immutable (apiLedger /
+// changes the shape); a single pin re-derives cheaply. Callers treat the list as immutable (apiSafeSnapshot /
 // computeRunsList map it to fresh objects; the LEDGER_BEATS_DIR fast path returns its own fresh record).
 const DISCOVER_TTL_MS = 30000; // m-push-2: widened 15s→30s to match the hub's 30s backstop (the rare re-scan that catches new/resurrected runs); the live fs.watch carries real-time changes between refreshes
 let _discoverMemo = null; // { at:<ms>, key:<string>, runs:[…] }
@@ -437,9 +446,9 @@ function discoverRunsUncached() {
       } catch { return null; }
     })();
     if (safePath) {
-      const rec = ledgerRunRecord(safePath);
+      const rec = safeRunRecord(safePath);
       rec.beats_dir = beats_dir;
-      rec.origin = "ledger";
+      rec.origin = "safe";
       return [rec];
     }
     const repo = path.basename(beats_dir.replace(/[\\/]+$/, "")) || "run";
@@ -449,20 +458,26 @@ function discoverRunsUncached() {
     }];
   }
 
-  // 1) Scan every root for `.ledger/` dirs → one run per dir.
-  const roots = [...defaultDiscoveryRoots(), ...extraDiscoveryRoots()];
+  // 1) Scan every root for `.safe/`/`.ledger/` dirs → one run per dir.
+  // SAFE_DISCOVERY_ROOTS (hermetic-test seam, same idea as CLAUDE_TMP_ROOT): when set, it REPLACES
+  // both the built-in defaults and the panel.discovery_roots config extras, so the selftest can pin
+  // discovery to a scratch fixture tree without seeing (or heating on) the machine's real runs.
+  const rootsOverride = process.env.SAFE_DISCOVERY_ROOTS;
+  const roots = rootsOverride
+    ? rootsOverride.split(path.delimiter).map((s) => s.trim()).filter(Boolean)
+    : [...defaultDiscoveryRoots(), ...extraDiscoveryRoots()];
   const ledgerDirs = [];
   for (const root of roots) scanLedgerDirs(root, 0, ledgerDirs);
   const runs = [];
   const seenKeys = new Set();
   for (const lp of ledgerDirs) {
-    const rec = ledgerRunRecord(lp);
+    const rec = safeRunRecord(lp);
     if (seenKeys.has(rec.key)) continue; // a root listed twice / overlapping roots
     seenKeys.add(rec.key);
     runs.push(rec);
   }
 
-  // 2) Attach /tmp beats dirs to ledger runs by repo-basename (liveness), and keep the orphans
+  // 2) Attach /tmp beats dirs to safe runs by repo-basename (liveness), and keep the orphans
   //    (no matching .safe/.ledger/) as legacy origin:"beats-only" rows (the Archive lane).
   //    READ-BOTH: scan BOTH the new <base>/safe and the legacy <base>/ledger roots, merge, and dedup
   //    by slug (prefer safe) so a run present under EITHER root surfaces exactly once.
@@ -476,11 +491,11 @@ function discoverRunsUncached() {
       if (seenSlugs.has(slug)) continue;   // already handled from the preferred (safe) root
       seenSlugs.add(slug);
       const beats_dir = beatsDirFor(slug);  // read-both: the /safe dir wins, else this /ledger one
-      // Attach to the first ledger run whose repo basename matches and that has no beats yet.
-      const match = runs.find((r) => r.origin === "ledger" && r.repo === slug && !r.beats_dir);
+      // Attach to the first safe run whose repo basename matches and that has no beats yet.
+      const match = runs.find((r) => r.origin === "safe" && r.repo === slug && !r.beats_dir);
       if (match) { match.beats_dir = beats_dir; continue; }
       // Already attached to some run? then it isn't an orphan.
-      if (runs.some((r) => r.repo === slug && r.origin === "ledger")) continue;
+      if (runs.some((r) => r.repo === slug && r.origin === "safe")) continue;
       // Orphan beats dir → legacy run.
       runs.push({
         key: runKey(beats_dir), repo: slug, branch: null, worktree: null,
@@ -537,8 +552,8 @@ function pickRun(keyOrRepo) {
   return runs.find((r) => r.safe_path) || runs[0] || null;
 }
 
-// Resolve a run's base branch (the field ledger-write.mjs needs as LEDGER_BASE), falling back
-// through a chain so a run WITHOUT a run.json (e.g. the `traktor` run, any Auto-in-session run)
+// Resolve a run's base branch (the field safe-write.mjs needs as LEDGER_BASE), falling back
+// through a chain so a run WITHOUT a run.json (e.g. the `threadmill` run, any Auto-in-session run)
 // still resolves a usable base instead of dead-ending at 400:
 //   1. the run's run.json base_branch (the original, authoritative source — kept first);
 //   2. env LEDGER_BASE, when set;
@@ -592,7 +607,10 @@ function resolveBase(run) {
   if (run && run.run_json_path) {
     const rj = readJSON(run.run_json_path);
     if (rj) {
-      const fromRunJson = rj.base_branch || (rj.traktor && rj.traktor.base_branch) || null;
+      // ONE key (rr5 closed the transition alias): the orchestrator block is `threadmill:`. A
+      // pre-rebrand record is not read here — safe-write names the one-command migration for it.
+      const rjOrch = rj.threadmill || null;
+      const fromRunJson = rj.base_branch || (rjOrch && rjOrch.base_branch) || null;
       if (fromRunJson) return fromRunJson;
     }
   }
@@ -637,11 +655,11 @@ const CONTENT_TYPES = {
 
 const PLACEHOLDER_HTML = `<!-- placeholder shell — panel/index.html not built yet (m2 owns it) -->
 <main style="font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;max-width:42rem;margin:3rem auto;padding:0 1rem;color:#ddd;background:#111">
-  <h1>Traktor Control Panel</h1>
+  <h1>Threadmill Control Panel</h1>
   <p>The server is up. The UI shell (<code>panel/index.html</code>) has not been built yet — milestone m2 owns it.</p>
   <p>Live API endpoints:</p>
   <ul>
-    <li><a href="/api/runs">/api/runs</a> — light run list (state + counts; ledger-table-free)</li>
+    <li><a href="/api/runs">/api/runs</a> — light run list (state + counts; safe-table-free)</li>
     <li><a href="/api/confer/list">/api/confer/list</a> — active confers</li>
     <li><a href="/api/plan">/api/plan</a> — plan + decisions</li>
     <li><a href="/api/stream">/api/stream</a> — SSE event stream</li>
@@ -715,21 +733,21 @@ function serveStatic(req, res, pathname) {
 }
 
 // ================================================================================================
-// /api/ledger — multi-run snapshot. For each discovered run, shell out to ledger-table.mjs --json
+// /api/ledger — multi-run snapshot. For each discovered run, shell out to safe-table.mjs --json
 // with cwd = run.worktree (so it resolves THAT run's .ledger/ and reads its agents/*.json — works
 // even with zero /tmp beats) and LEDGER_BEATS_DIR pinned to the run's beats dir when one exists.
 // Returns [{key, repo, branch, worktree, origin, run, rows[], …active-vs-archive fields}].
 //
 // BEATLESS FALLBACK: a run can have a `.ledger/agents/*.json` but no run.json and no /tmp beats (an
-// idle/finished run, a fresh worktree). If ledger-table yields no rows, we read agents/*.json
+// idle/finished run, a fresh worktree). If safe-table yields no rows, we read agents/*.json
 // directly into the same row keys so the run still shows its agents (beat_age_ms:null).
 //
 // Alongside {key, repo, branch, worktree, origin, run, rows} we add the fields the dashboard uses to
 // split runs into "active" (shown by default) vs "archive" (collapsed):
 //   stale                 — true when the run looks dead: it has NO live/working agent (no GREEN
 //                           dot, no working status) AND its freshest beat is older than the run's
-//                           own T_traktor_dead threshold (else DEFAULT_STALE_MS). A run with zero
-//                           rows counts as stale.
+//                           own T_threadmill_dead threshold
+//                           read; else DEFAULT_STALE_MS). A run with zero rows counts as stale.
 //   freshest_beat_age_ms  — MIN beat_age_ms across the run's rows (the most-recently-active agent),
 //                           or null when no row carries a numeric beat_age_ms.
 //   agent_count           — number of rows.
@@ -737,7 +755,7 @@ function serveStatic(req, res, pathname) {
 //   dead_count            — rows whose dot is RED.
 // Everything is null-tolerant (rows may lack dot / status / beat_age_ms).
 // ================================================================================================
-const DEFAULT_STALE_MS = 30 * 60 * 1000; // 30 min — fallback when the run reports no T_traktor_dead.
+const DEFAULT_STALE_MS = 30 * 60 * 1000; // 30 min — fallback when the run reports no dead-threshold.
 
 // Compute the active-vs-archive summary for one run's rows + thresholds. Pure + null-tolerant so it
 // is trivially testable and never throws on a malformed table.
@@ -758,9 +776,13 @@ function runStaleSummary(rows, thresholds) {
     const age = typeof row.beat_age_ms === "number" && Number.isFinite(row.beat_age_ms) ? row.beat_age_ms : null;
     if (age != null && (freshest_beat_age_ms === null || age < freshest_beat_age_ms)) freshest_beat_age_ms = age;
   }
-  const deadMs = (thresholds && typeof thresholds.T_traktor_dead === "number" && thresholds.T_traktor_dead > 0)
-    ? thresholds.T_traktor_dead
-    : DEFAULT_STALE_MS;
+  // READ-BOTH on the threshold key, canonical first. safe-table.mjs emits this block, and rr1
+  // renamed what it emits to T_threadmill_dead — a canonical-only reader here silently fell back to
+  // DEFAULT_STALE_MS (30m) and archived runs on the wrong clock, with nothing failing. The legacy
+  // spelling stays readable for a cached/older table; rr5 drops it.
+  const dead = [thresholds && thresholds.T_threadmill_dead]
+    .find((v) => typeof v === "number" && v > 0);
+  const deadMs = dead === undefined ? DEFAULT_STALE_MS : dead;
   // Stale = no live/working agent AND (no rows, or the freshest beat is older than the dead threshold).
   const beatsOld = freshest_beat_age_ms === null || freshest_beat_age_ms > deadMs;
   const stale = !hasLive && beatsOld;
@@ -770,8 +792,8 @@ function runStaleSummary(rows, thresholds) {
 // (m-res-2 pid collection is now folded into scanAgents() below — one pass produces both the status
 // tally and the resource-attribution pids, carried on the cached run record. No separate re-read.)
 
-// Read a run's .ledger/agents/*.json directly into ledger-table-shaped rows. The BEATLESS fallback:
-// used when ledger-table.mjs yields no rows but agent files exist (no run.json, no /tmp beats). We
+// Read a run's .ledger/agents/*.json directly into safe-table-shaped rows. The BEATLESS fallback:
+// used when safe-table.mjs yields no rows but agent files exist (no run.json, no /tmp beats). We
 // surface only the fields we can know statically — beat_age_ms is null (no beats to age).
 function rowsFromAgentFiles(safePath) {
   if (!safePath) return [];
@@ -802,7 +824,7 @@ function rowsFromAgentFiles(safePath) {
 
 // ================================================================================================
 // /api/runs — THE FAST light list (the v5 performance fix). One light header per discovered run,
-// computed WITHOUT spawning ledger-table even once. Where the old /api/ledger spawned ledger-table
+// computed WITHOUT spawning safe-table even once. Where the old /api/ledger spawned safe-table
 // ~28× (one per run, ~0.19s each, serially, BLOCKING the event loop → 6.3s and a 58s page), this
 // reads each run's .ledger/agents/*.json statuses DIRECTLY (cheap fs reads) and tallies them.
 //
@@ -872,7 +894,7 @@ function psSnapshot() {
 
 // A full `ps` command line → a short, readable label for the top-procs list. Takes the program's
 // basename (last path segment of argv[0]); for interpreted runtimes (node/python/ruby) it appends the
-// script's basename so "node …/traktor-panel.mjs" reads as "node traktor-panel.mjs", not just "node".
+// script's basename so "node …/threadmill-panel.mjs" reads as "node threadmill-panel.mjs", not just "node".
 function procLabel(cmd) {
   if (!cmd) return "?";
   const parts = cmd.trim().split(/\s+/);
@@ -981,7 +1003,7 @@ function sampleResources() {
         continue;
       }
       let cpu = 0, rss_kb = 0, proc_count = 0;
-      // PRECISE attribution: the run's agent pids (beacon.pid/last_child_pid, seeded by ledger-run,
+      // PRECISE attribution: the run's agent pids (beacon.pid/last_child_pid, seeded by safe-run,
       // m-res-2) come straight off the cached record — walk each one's ps SUBTREE and sum.
       // WORKTREE-SUBSTRING is the labeled FALLBACK for procs the pid-walk misses (or runs with no
       // seeded pid yet). The union is deduped by pid so a process counted by both paths is counted once.
@@ -1041,13 +1063,13 @@ function agentBeatFresh(beatsDir, id) {
 }
 
 // Tally a run's agents/*.json statuses into {working, done, dead, total} WITHOUT building full rows
-// or spawning ledger-table. Cheap fs reads only. A run with no .ledger/agents dir → all-zero tally.
+// or spawning safe-table. Cheap fs reads only. A run with no .ledger/agents dir → all-zero tally.
 // ONE pass over a run's agents/*.json producing BOTH the status tally AND the resource-attribution
 // pids — so the run list and the resource sampler never read+parse the same files twice in a cycle
 // (the doubled I/O was a /simplify finding, squarely on the heat-fix hot path). `done` stays INCLUSIVE
 // of merged (the run-state machine treats them together); `merged` is tracked separately so the
 // dead-run safety classifier (m-ui-2) can tell "work landed in main" from "finished but maybe
-// unmerged". `done` always ≥ `merged`. pids = the beacon.pid (ledger-run wrapper) + last_child_pid
+// unmerged". `done` always ≥ `merged`. pids = the beacon.pid (safe-run wrapper) + last_child_pid
 // (currently-executing command) the sampler walks for precise per-run CPU/RSS (m-res-2).
 // `beatsDir` (from the run record) gates the working tally: a working-ish status only counts toward
 // `working` when that agent has a FRESH beat (agentBeatFresh) — a stale status:"working" with no
@@ -1088,10 +1110,146 @@ function runStateFromCounts(counts) {
   return "dead";
 }
 
+// ================================================================================================
+// OWNED / INHERITED — the panel half of the LOCKED ownership classifier (decision 1001, §2). The
+// panel is an OUTSIDE OBSERVER: it only MARKS records at the render boundary (decision 1402-A —
+// badge + demote, never hide; archival fires ONLY in bootstrap, Area B). The normative rules are
+// decision 1001's, adapted for the observer position:
+//   - W (the checkout under classification) is the run's FEATURE worktree — the discovered record's
+//     re-keyed identity (run.worktree), NOT the panel's own cwd. 1001's "classifying process's cwd"
+//     becomes realpath(W) here (the panel classifies many runs from one process).
+//   - A record living INSIDE a coordination worktree (`_safe`/`_ledger`/`_hub`) is the project's
+//     canonical run record BY CONSTRUCTION (decision 0103-A: the safe moved OUT of the feature
+//     worktree) — never a fork-carried ghost, so it classifies OWNED without the branch predicates.
+//     The ghost class §2 came from is a record committed IN a repo checkout whose branch moved on.
+//   - The rest is 1001 verbatim: OWNED iff (1) current branch === run.json.base_branch (detached
+//     HEAD ⇒ false), or (2) some agents/*.json has branch === current branch OR a non-null worktree
+//     whose realpath === realpath(W), or (3) W/.agent-session.md names an agent-id with an agent
+//     file in the record. No run.json ⇒ UNCLASSIFIED (fresh — never a ghost). Unreadable run.json /
+//     missing base_branch ⇒ INHERITED-unreadable. Otherwise INHERITED.
+// SEAM (decision 1001 "shared-bin"): Area B's rb2 ships the ONE normative implementation as
+// skills/threadmill/bin/safe-ownership.mjs (CLI --json). When that bin exists we CALL it and trust
+// its verdict; the local mirror below is the fallback until rb2 lands (and on any bin failure), so
+// the panel never drifts from the published rules — it consumes them.
+// Cached per run key for ~30s (classification is structural: it changes on branch switch / record
+// change, not per request) so the 3s runs-list cadence never re-spawns git or re-reads agents.
+// ================================================================================================
+const OWNERSHIP_TTL_MS = 30000;
+const _ownershipCache = new Map(); // run.key -> { at:<ms>, verdict:{…} }
+
+function classifyOwnership(run) {
+  const now = Date.now();
+  const hit = _ownershipCache.get(run.key);
+  if (hit && now - hit.at <= OWNERSHIP_TTL_MS) return hit.verdict;
+  const verdict = classifyOwnershipUncached(run);
+  _ownershipCache.set(run.key, { at: now, verdict });
+  return verdict;
+}
+
+function classifyOwnershipUncached(run) {
+  // Seam first: Area B's shared module is the single normative source. Call it IN-PROCESS — it
+  // exports classify() for exactly this. The spawn this replaced ran once per run on /api/runs,
+  // and because the whole cache is filled in one pass every entry expires together: at fleet size
+  // that is N serial blocking spawns every 30s on the event loop, stalling SSE heartbeats and
+  // queueing concurrent requests — the stall this file was rewritten to remove.
+  if (run && run.safe_path) {
+    const r = (() => {
+      try { return { ok: true, stdout: JSON.stringify(ownershipClassify({ safeRoot: run.safe_path, cwd: run.worktree || path.dirname(run.safe_path) })) }; }
+      catch { return { ok: false, stdout: "" }; }
+    })();
+    if (r.ok) {
+      try {
+        const v = JSON.parse(r.stdout);
+        if (v && typeof v.verdict === "string") {
+          const vd = v.verdict.toLowerCase();
+          return {
+            verdict: vd,
+            inherited: vd === "inherited",
+            reason: v.reason ?? null,
+            matched_predicate: v.matched_predicate ?? null,
+            base_branch: v.base_branch ?? null,
+            current_branch: v.current_branch ?? null,
+            source: "safe-ownership",
+          };
+        }
+      } catch { /* unparseable — fall through to the mirror */ }
+    }
+  }
+  return classifyOwnershipMirror(run);
+}
+
+function classifyOwnershipMirror(run) {
+  const out = { source: "panel-mirror", matched_predicate: null, base_branch: null, current_branch: run && run.branch || null };
+  if (!run || !run.safe_path) {
+    return { ...out, verdict: "unclassified", inherited: false, reason: "beats-only row — no safe record to classify" };
+  }
+  // Coordination-worktree record (`_safe`/`_ledger`/`_hub`): the canonical record home, never a ghost.
+  const recordHome = path.basename(path.dirname(run.safe_path));
+  const isCoordRecord = COORD_WORKTREE_BASES.has(recordHome);
+  if (!run.run_json_path) {
+    // 1001: no run.json ⇒ UNCLASSIFIED/fresh — the panel shows no ghost.
+    return { ...out, verdict: "unclassified", inherited: false, reason: "no run.json in the record (fresh/idle) — never a ghost" };
+  }
+  const rj = readJSON(run.run_json_path);
+  const baseBranch = (rj && typeof rj.base_branch === "string" && rj.base_branch) || null;
+  if (!rj || !baseBranch) {
+    // 1001 edge ruling: unreadable run.json / missing base_branch ⇒ the panel marks INHERITED-unreadable.
+    return { ...out, verdict: "inherited", inherited: true, reason: "run.json unreadable or missing base_branch (INHERITED-unreadable)" };
+  }
+  out.base_branch = baseBranch;
+  if (isCoordRecord) {
+    return { ...out, verdict: "owned", inherited: false, matched_predicate: "coordination-record",
+      reason: `record lives in the '${recordHome}' coordination worktree — the canonical safe home (0103-A), not a carried ghost` };
+  }
+  const current = out.current_branch; // discovery already nulls a detached HEAD (predicate 1 ⇒ false)
+  // Predicate 1: exact string equality with run.json.base_branch.
+  if (current && current === baseBranch) {
+    return { ...out, verdict: "owned", inherited: false, matched_predicate: "base-branch",
+      reason: `worktree branch '${current}' === run.json base_branch` };
+  }
+  // Predicates 2 + 3 read the record's agents/*.json once.
+  const wtCanon = canonPath(run.worktree);
+  let sessionId = null;
+  try {
+    const m = fs.readFileSync(path.join(run.worktree, ".agent-session.md"), "utf8").match(/^-?\s*agent-id:\s*(\S+)/m);
+    if (m) sessionId = m[1];
+  } catch { /* no session file */ }
+  let sessionHasAgentFile = false;
+  const agentsDir = path.join(run.safe_path, "agents");
+  for (const f of safeReadDir(agentsDir)) {
+    if (!f.endsWith(".json")) continue;
+    const ag = readJSON(path.join(agentsDir, f));
+    if (!ag) continue;
+    if (current && typeof ag.branch === "string" && ag.branch === current) {
+      return { ...out, verdict: "owned", inherited: false, matched_predicate: "agent-branch",
+        reason: `agent '${ag.id || f}' branch matches worktree branch '${current}'` };
+    }
+    if (ag.worktree && wtCanon && canonPath(ag.worktree) === wtCanon) {
+      return { ...out, verdict: "owned", inherited: false, matched_predicate: "agent-worktree",
+        reason: `agent '${ag.id || f}' worktree realpath matches this checkout` };
+    }
+    if (sessionId && ag.id === sessionId) sessionHasAgentFile = true;
+  }
+  if (sessionId && sessionHasAgentFile) {
+    return { ...out, verdict: "owned", inherited: false, matched_predicate: "agent-session",
+      reason: `.agent-session.md agent-id '${sessionId}' has an agent file in the record` };
+  }
+  return { ...out, verdict: "inherited", inherited: true,
+    reason: `run.json base_branch '${baseBranch}' does not match this worktree's branch '${current ?? "(detached/none)"}' and no agent/session predicate matched` };
+}
+
 function computeRunsList() {
   const out = [];
   for (const run of discoverRuns()) {
-    const { counts, pids } = scanAgents(run.safe_path, run.beats_dir);
+    // Decision 1001/1402 — classify the record OWNED/INHERITED at the panel boundary (read-only).
+    const ownership = classifyOwnership(run);
+    const inherited = !!ownership.inherited;
+    // HONEST COUNTS for an inherited (ghost) record: its beats dir — attached by repo-basename —
+    // belongs to the project's OWNED run, so a ghost must not borrow those fresh beats to count its
+    // stale `working` statuses as live. Classify its agents with NO beat credit (they tally dead),
+    // so a ghost never reads state:"active", never enters liveRunKeys(), and the SSE hub never
+    // watches or grinds it. The row itself stays visible (1402-A: badge + demote, never hide).
+    const { counts, pids } = scanAgents(run.safe_path, inherited ? null : run.beats_dir);
     out.push({
       key: run.key,
       project: run.project || run.repo, // real project name (familyhub, hooper-api, …); beats-only → slug
@@ -1101,6 +1259,8 @@ function computeRunsList() {
       origin: run.origin,
       state: runStateFromCounts(counts),
       counts,
+      inherited,            // decision 1402: rg2 renders the INHERITED badge + demote off this flag
+      ownership,            // {verdict, reason, matched_predicate, base_branch, current_branch, source}
       agent_pids: pids,     // for the resource sampler — collected in the SAME pass (no re-read)
     });
   }
@@ -1259,6 +1419,9 @@ function apiRuns(res) {
     const beatsByKey = new Map(discoverRuns().map((r) => [r.key, r.beats_dir]));
     for (const r of list) {
       if (r.state === "completed") { r.needs_you = false; r.needs_you_reason = null; continue; }
+      // Decision 1402-A: INHERITED records are excluded from the needs-you logic — the beats their
+      // slug matches belong to the project's OWNED run, so a ghost must never raise a human flag.
+      if (r.inherited) { r.needs_you = false; r.needs_you_reason = null; continue; }
       const ny = computeNeedsYou(beatsByKey.get(r.key));
       r.needs_you = ny.needs_you;
       r.needs_you_reason = ny.needs_you_reason;
@@ -1275,7 +1438,7 @@ function apiRuns(res) {
 // with a working/blocked agent (state==="active"). Completed and dead runs are NOT live — neither is
 // doing work, so neither needs watching or sampling. Returns a Set of run.key, free off the shared
 // _runsCache memo (zero extra disk reads within the TTL). A dead→live transition (e.g. a run
-// resurrected via /traktor-resume starts a working agent) re-enters the live set on the next refresh.
+// resurrected via /threadmill-resume starts a working agent) re-enters the live set on the next refresh.
 function liveRunKeys() {
   const live = new Set();
   for (const r of runsListCached()) if (r.state === "active") live.add(r.key);
@@ -1284,13 +1447,13 @@ function liveRunKeys() {
 
 // ================================================================================================
 // /api/ledger/run?key=<key> — ONE run's full rows (the lazy detail the dashboard fetches when a run
-// is EXPANDED). Resolves the run via the key-first pickRun, runs the SINGLE ledger-table --json spawn
+// is EXPANDED). Resolves the run via the key-first pickRun, runs the SINGLE safe-table --json spawn
 // for THAT run (cwd = its worktree, LEDGER_BEATS_DIR when beats exist) with the beatless
 // rowsFromAgentFiles fallback, and returns the SAME shape one element of /api/ledger carries:
 // { key, project, branch, worktree, origin, run, rows, …summary }. ~0.19s — one spawn, not 28.
 // SECURITY: the key is a path-resolution component to pickRun → ID_TRAVERSAL-guarded (400).
 // ================================================================================================
-async function ledgerForRun(run) {
+async function safeForRun(run) {
   const cwd = run.worktree || (run.safe_path ? path.dirname(run.safe_path) : (run.beats_dir || process.cwd()));
   const env = run.beats_dir ? { SAFE_BEATS_DIR: run.beats_dir } : {};
   const r = await runBinAsync("safe-table", ["--json"], { cwd, env });
@@ -1312,13 +1475,13 @@ async function ledgerForRun(run) {
     ...summary,
   };
 }
-// m-flk-4: a short per-run TTL cache over the detail (one ledger-table spawn). The client already
+// m-flk-4: a short per-run TTL cache over the detail (one safe-table spawn). The client already
 // throttles its refetch to RUN_DETAIL_TTL_MS=6s, but this also collapses concurrent reads (drawer +
 // table) and any sub-6s manual reload into ONE spawn, mirroring the _runsCache idiom. Keyed by run
 // key; an in-flight fetch is shared so two near-simultaneous requests never double-spawn.
 const RUN_DETAIL_TTL_MS = 2500;
 const _runDetailCache = new Map(); // key -> { at:<ms>, body } ; while loading: { at, promise }
-async function apiLedgerRun(res, query) {
+async function apiSafeRun(res, query) {
   const key = query.get("key");
   if (!key) return sendJSON(res, 400, { error: "missing ?key" });
   if (ID_TRAVERSAL.test(key)) return sendJSON(res, 400, { error: "invalid key" });
@@ -1328,7 +1491,7 @@ async function apiLedgerRun(res, query) {
   const hit = _runDetailCache.get(key);
   if (hit && hit.body && now - hit.at <= RUN_DETAIL_TTL_MS) return sendJSON(res, 200, hit.body);
   if (hit && hit.promise) return sendJSON(res, 200, await hit.promise); // a fetch is already in flight — share it
-  const entry = { at: now, promise: ledgerForRun(run) };
+  const entry = { at: now, promise: safeForRun(run) };
   _runDetailCache.set(key, entry);
   let body;
   try { body = await entry.promise; }
@@ -1339,7 +1502,7 @@ async function apiLedgerRun(res, query) {
 
 // ================================================================================================
 // m-b2 — Chat command-center READ routes. The chat tab needs to LIST a run's threads and READ one
-// thread's messages. Threads are the durable .ledger/threads/*.md record (written by ledger-write
+// thread's messages. Threads are the durable .ledger/threads/*.md record (written by safe-write
 // --send/--reply and directWriteThread); these routes are READ-ONLY (sending stays on the existing
 // POST /api/messages/send). Runs resolve via the same pickRun() + ID_TRAVERSAL guard as every other
 // id-bearing route. The chat module renders these as the per-target conversation bubbles (m-b3).
@@ -1349,7 +1512,7 @@ async function apiLedgerRun(res, query) {
 //   GET /api/thread?run=<key>&id=<tid>    → {thread_id, frontmatter:{…}, messages:[{from, ts, message}]}
 // ================================================================================================
 
-// Parse a thread .md (the format directWriteThread / ledger-write write): YAML-ish frontmatter between
+// Parse a thread .md (the format directWriteThread / safe-write write): YAML-ish frontmatter between
 // the first two '---', then append-only `## <author> @ <ts>` sections. Returns {fm, messages}.
 function parseThreadDoc(text) {
   const fm = {};
@@ -1428,6 +1591,58 @@ function apiThread(res, query) {
 }
 
 // ================================================================================================
+// GET /api/backlog?run=<key|repo> — the read-only backlog list (§8.3's API half). Serves the run's
+// durable backlog tickets from <SAFE>/backlog/*.md. The ticket FORMAT is Area F's contract
+// (references/backlog.md, §7.3): filenames are `YYYYMMDD-HHMM-slug.md` and the frontmatter keys are
+// theirs to define — this route passes the frontmatter through AS-IS (raw `key: value` strings, no
+// interpretation) so the contract can evolve without a panel change. Sorted NEWEST-FIRST by the
+// filename's timestamp prefix (files without a parseable prefix sort after, by name); the raw
+// `file` rides along so the backlog tab (rg4) can re-sort as it likes.
+// Shape: [{file, ticket_id, frontmatter:{…}, body_preview}] — empty-but-valid ([]) when the run has
+// no backlog dir; 404 only for an explicitly named unknown run.
+// ================================================================================================
+function parseFrontmatterRaw(text) {
+  // Generic `---` block → raw string map. Deliberately does NOT parse YAML types: passthrough only.
+  const fm = {};
+  const m = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
+  if (!m) return { fm, body: text };
+  for (const line of m[1].split(/\r?\n/)) {
+    const kv = line.match(/^([A-Za-z_][\w-]*):\s*(.*)$/);
+    if (kv) fm[kv[1]] = kv[2].trim();
+  }
+  return { fm, body: m[2] || "" };
+}
+const BACKLOG_TS_PREFIX = /^(\d{8}-\d{4})/; // Area F's filename contract: YYYYMMDD-HHMM-slug.md
+function apiBacklog(res, query) {
+  const key = query.get("run") || query.get("repo");
+  if (key && ID_TRAVERSAL.test(key)) return sendJSON(res, 400, { error: "invalid run" });
+  const run = pickRun(key);
+  if (!run) return key ? sendJSON(res, 404, { error: "unknown run", run: key }) : sendJSON(res, 200, []);
+  if (!run.safe_path) return sendJSON(res, 200, []); // beats-only run — no durable record, no backlog
+  const dir = path.join(run.safe_path, "backlog");
+  const out = [];
+  for (const f of safeReadDir(dir)) {
+    if (!f.endsWith(".md")) continue;
+    let text = "";
+    try { text = fs.readFileSync(path.join(dir, f), "utf8"); } catch { continue; } // unreadable → skip, never throw
+    const { fm, body } = parseFrontmatterRaw(text);
+    out.push({
+      file: f,
+      ticket_id: f.replace(/\.md$/, ""),
+      frontmatter: fm,                                      // Area F's keys, passed through as-is
+      body_preview: body.trim().replace(/\s+/g, " ").slice(0, 200),
+    });
+  }
+  out.sort((a, b) => {
+    const ta = (a.file.match(BACKLOG_TS_PREFIX) || [])[1] || "";
+    const tb = (b.file.match(BACKLOG_TS_PREFIX) || [])[1] || "";
+    if (ta !== tb) return tb.localeCompare(ta);            // newest timestamp prefix first
+    return b.file.localeCompare(a.file);                   // stable fallback: filename desc
+  });
+  sendJSON(res, 200, out);
+}
+
+// ================================================================================================
 // /api/config/dump — the whole field.yml as JSON, in ONE call (kills the ~50 /api/config/get
 // requests the config UI used to fire). Wraps `panel-config --dump --json`, run in the relevant repo
 // (?repo=<key|slug> selects the run via pickRun; else the server's own cwd repo). Tolerates the CLI's
@@ -1449,16 +1664,16 @@ async function apiConfigDump(res, query) {
 }
 
 // ================================================================================================
-// /api/ledger — RETIRED (v8 m-heat-2). This full multi-run snapshot spawned ONE ledger-table child
-// process PER RUN on every call (Promise.all(discoverRuns().map(ledgerForRun))) — at 22 runs that was
+// /api/ledger — RETIRED (v8 m-heat-2). This full multi-run snapshot spawned ONE safe-table child
+// process PER RUN on every call (Promise.all(discoverRuns().map(safeForRun))) — at 22 runs that was
 // 22 spawns every ~3s from the header poll, the panel's single worst heat source AND the "100 LIVE"
 // counter-inconsistency source. The header now reads the cheap /api/runs list (run-state counts); the
 // dashboard + chat use /api/runs + the lazy /api/ledger/run?key= (one run on expand). Nothing needs the
 // full snapshot anymore. We return 410 Gone (not 404) so any stale client gets a clear signal instead of
-// silently re-summoning the spawn bomb. The per-run helper ledgerForRun stays — /api/ledger/run uses it.
+// silently re-summoning the spawn bomb. The per-run helper safeForRun stays — /api/ledger/run uses it.
 // ================================================================================================
-function apiLedger(res) {
-  sendJSON(res, 410, { error: "gone", detail: "/api/ledger (full snapshot) is retired — it spawned a ledger-table per run. Use /api/runs (light list) + /api/ledger/run?key=<key> (one run, lazy)." });
+function apiSafeSnapshot(res) {
+  sendJSON(res, 410, { error: "gone", detail: "/api/ledger (full snapshot) is retired — it spawned a safe-table per run. Use /api/runs (light list) + /api/ledger/run?key=<key> (one run, lazy)." });
 }
 
 // ================================================================================================
@@ -1481,7 +1696,7 @@ function conferParticipants(beatsDir, conferId) {
 // frontmatter but NOT `plan:` — that field is populated later when the plan⇄confer back-link is
 // written, so `plan:` reads null (⇒ "no plan yet") until then. `--judge` flips `status:` to
 // `consensus` on CONSENSUS. Graceful: no .md ⇒ {plan:null, status:null}, never a throw
-// (planning-ledger.md decision 0203).
+// (planning-safe.md decision 0203).
 function conferRecordFields(beatsDir, conferId) {
   const md = path.join(beatsDir, "confer", `${conferId}.md`);
   try {
@@ -1495,7 +1710,7 @@ function conferRecordFields(beatsDir, conferId) {
   } catch { return { plan: null, status: null }; }
 }
 // U4 — collect the set of confer gids that this run's PLANS point back at. f2's join key
-// (planning-ledger.md): a plan's `index.md` frontmatter carries `confer_id: <gid>` (scalar; "" when
+// (planning-safe.md): a plan's `index.md` frontmatter carries `confer_id: <gid>` (scalar; "" when
 // solo). A milestone file may also carry one. We glob the run's planning tier and gather every
 // non-empty `confer_id`. review_ready then tests membership: a plan links back to a confer iff that
 // confer's own gid is in this set (plan.confer_id === confer.confer_id). Graceful: no planning dir ⇒
@@ -1679,51 +1894,84 @@ async function apiCommentsPost(req, res) {
 
 
 // ================================================================================================
-// sendThread — open (or follow up on) a durable Ledger thread AS THE USER. Two layers, in order:
-//   1) If a real `_ledger` worktree exists (the canonical multi-agent layout), delegate to
-//      ledger-write.mjs --send — full behaviour (cross-OS write-lock, fetch+reset, agent-file
-//      open_threads tracking). Nothing that already works changes.
-//   2) Otherwise (a run whose .ledger/ lives in the repo itself, e.g. an Auto in-session run with
-//      no _ledger worktree — exactly why /api/messages/send used to 400), write the thread file
-//      DIRECTLY into <safe_path>/threads/, in the SAME format ledger-write uses, so a future
-//      Traktor reads it identically. Append to an open same-topic thread if one exists, else open a
-//      new one. Atomic-ish (tmp+rename). No git push here — the file is the durable record on disk;
-//      it travels with the repo when the .ledger/ is next committed.
-// Returns {ok, mode, repo, tid, ...} or {ok:false, error}.
+// sendThread — open (or follow up on) a durable safe thread AS THE USER. Two layers, in order:
+//   1) If a real coordination worktree exists (`_safe`, legacy `_ledger`/`_hub` — the canonical
+//      multi-agent layout), delegate to safe-write --send — full behaviour (cross-OS write-lock,
+//      fetch+reset, committed safe-branch thread). The panel then appends the fast-lane inbox line
+//      itself (--send has no fast lane of its own; only --broadcast-save delivers one), so a chat
+//      message reaches BOTH tiers: the durable git thread and the ≤60s-polled inbox-<id>.md.
+//   2) Otherwise (a run whose .safe/ lives in the repo itself, e.g. an Auto in-session run with no
+//      coordination worktree — exactly why /api/messages/send used to 400), write the thread file
+//      DIRECTLY into <safe_path>/threads/, in the SAME format safe-write uses, so a future
+//      Threadmill reads it identically — and deliver the fast-lane inbox line here too. This is
+//      DEGRADED MODE: the thread is durable on disk but NOT committed to the safe branch, so the
+//      response says so LOUDLY ({degraded:true, warning}) instead of silently looking equivalent.
+// Returns {ok, mode, repo, tid, fast_lane, ...} or {ok:false, error}.
 // ================================================================================================
-function ledgerWorktreeExists(run) {
-  // ledger-write resolves its worktree at <repoParent>/<repoName>-worktrees/_ledger with .ledger/
-  // (or LEDGER_WORKTREE). Mirror that probe so we only delegate when --send can actually work.
-  // Read-both: a _ledger worktree counts if it holds the new .safe/ OR a legacy .ledger/ / .agents-hub/.
-  // (Bug: this probe was missed in the rename — a .safe-based run with a real _ledger worktree would
-  // fail it and silently fall through to the uncommitted Layer-2 local write, so the message never
-  // reached the branch the peasants read.)
+function safeWorktreeExists(run) {
+  // safe-write resolves its coordination worktree at <mainClone>/../<repoName>-worktrees/, probing
+  // `_safe` first, then legacy `_ledger`/`_hub` (or SAFE_WORKTREE/LEDGER_WORKTREE). Mirror that
+  // probe so we only delegate when --send can actually work.
+  // Read-both: a coordination worktree counts if it holds .safe/ OR a legacy .ledger/ / .agents-hub/.
+  // (Two probe bugs fixed here, §8.1: (a) only `_ledger` was probed, so the CURRENT `_safe` layout
+  // always fell through to the uncommitted Layer-2 local write and the message never reached the
+  // branch the peasants read; (b) the probe derived the repo root from dirname(safe_path) — for a
+  // record LIVING IN `_safe` that is the coordination worktree itself, yielding a garbage sibling
+  // path like `…/_safe-worktrees/_ledger`. A record already inside a coordination worktree IS the
+  // proof the worktree exists.)
   const hasRecordDir = (dir) => fs.existsSync(path.join(dir, ".safe")) ||
     fs.existsSync(path.join(dir, ".ledger")) || fs.existsSync(path.join(dir, ".agents-hub"));
   try {
-    if (process.env.LEDGER_WORKTREE) return hasRecordDir(process.env.LEDGER_WORKTREE);
+    const envWt = process.env.SAFE_WORKTREE || process.env.LEDGER_WORKTREE;
+    if (envWt) return hasRecordDir(envWt);
     if (!run || !run.safe_path) return false;
-    const repoRoot = path.dirname(run.safe_path);
-    const wt = path.join(path.dirname(repoRoot), `${path.basename(repoRoot)}-worktrees`, "_ledger");
-    return hasRecordDir(wt);
+    const recordHome = path.dirname(run.safe_path);
+    if (COORD_WORKTREE_BASES.has(path.basename(recordHome))) return true; // the record IS in _safe/_ledger/_hub
+    // In-repo record: probe the sibling coordination worktrees next to the run's feature worktree.
+    const repoRoot = run.worktree || recordHome;
+    const wtRoot = path.join(path.dirname(repoRoot), `${path.basename(repoRoot)}-worktrees`);
+    for (const name of ["_safe", "_ledger", "_hub"]) {
+      if (hasRecordDir(path.join(wtRoot, name))) return true;
+    }
+    return false;
   } catch { return false; }
 }
 
+// Panel-side fast-lane delivery — the EXACT line shape safe-write's fastLaneDeliver writes and the
+// Peasant already polls + acks (`- <text> (hash: <h>)`, appended to <beats>/inbox-<id>.md). Kept in
+// lockstep with safe-write.mjs (same FNV-1a hash recipe); best-effort — the git thread is the
+// durable record, so a beat-dir write failure degrades to fast_lane:"unavailable", never an error.
+function fnv1a(s) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return (h >>> 0).toString(16).padStart(8, "0");
+}
+function panelFastLaneDeliver(run, to, text) {
+  if (!to || to === "broadcast") return null; // fan-out is the broadcast wire's job, not one inbox file
+  try {
+    const dir = run.beats_dir || beatsDirFor(run.repo); // same slug recipe the writers use
+    fs.mkdirSync(dir, { recursive: true });
+    const h = fnv1a(`${to}:${text}:${nowISO()}`);
+    fs.appendFileSync(path.join(dir, `inbox-${to}.md`), `- ${text} (hash: ${h})\n`);
+    return h;
+  } catch { return null; }
+}
+
 function tsForThreadId() {
-  // ledger-write's fmtTs → compact ISO without separators, e.g. 20260626T051203Z. Match it loosely.
+  // safe-write's fmtTs → compact ISO without separators, e.g. 20260626T051203Z. Match it loosely.
   return nowISO().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
 }
 
 function directWriteThread(run, to, topic, message) {
   // SECURITY: `to` and `topic` become filename components (`-user-asks-<to>-<topic>.md`), so they
   // must be safe single tokens — never path separators or `..` (else an arbitrary-file write escapes
-  // threadsDir). Mirror ledger-write's own validation: `to` is a single id, `topic` is 1-4 kebab words.
+  // threadsDir). Mirror safe-write's own validation: `to` is a single id, `topic` is 1-4 kebab words.
   if (/[\\/]|\.\./.test(String(to))) throw new Error("invalid 'to'");
   if (!/^[a-z0-9]+(-[a-z0-9]+){0,3}$/.test(String(topic))) throw new Error("invalid 'topic' (1-4 kebab words)");
   const threadsDir = path.join(run.safe_path, "threads");
   fs.mkdirSync(threadsDir, { recursive: true });
   const t = nowISO();
-  // Follow up on an open thread on the same (from=user, to, topic), like ledger-write does.
+  // Follow up on an open thread on the same (from=user, to, topic), like safe-write does.
   let existing = null;
   try {
     existing = fs.readdirSync(threadsDir)
@@ -1750,38 +1998,73 @@ function directWriteThread(run, to, topic, message) {
   return { tid, file: path.basename(file), followed_up: !!existing };
 }
 
+// The fast-lane nudge text for one chat message: tells the agent WHICH thread awaits and how to
+// answer (the agent replies with safe-write --reply so the answer lands back in the git thread the
+// panel streams). Bounded — the full message body lives in the thread, not the inbox line.
+function chatFastLaneText(tid, message) {
+  const head = String(message).replace(/\s+/g, " ").slice(0, 80);
+  return `user message in thread ${tid}: "${head}" — reply: safe-write --reply ${tid}`;
+}
+
 async function sendThread(repo, to, topic, message) {
   const run = pickRun(repo);
   if (!run) return { ok: false, error: repo ? `unknown repo '${repo}'` : "no run discovered on this machine" };
   if (!run.safe_path) return { ok: false, error: `run '${run.repo}' has no .safe/ on disk` };
-  // Layer 1: a real _ledger worktree → delegate to ledger-write (unchanged full behaviour).
-  if (ledgerWorktreeExists(run)) {
+  // Layer 1: a real coordination worktree (`_safe`/legacy) → delegate to safe-write --send (the
+  // committed safe-branch thread), then append the fast-lane inbox line ourselves (--send has none).
+  if (safeWorktreeExists(run)) {
     const base = resolveBase(run);
-    // Forward this run's beats dir — --send's fast-lane inbox write (fastLaneDeliver) otherwise
-    // resolves beatsDir() from the caller's git-toplevel basename, which can miss the slug peasants
-    // actually beat under (same class of bug as broadcastSave — see its SAFE_BEATS_DIR comment).
+    // AGENT_ID=user is the sender identity (opened_by: user in the thread frontmatter). NOTE: no
+    // --on-behalf-of here — that flag is Threadmill-relay provenance ONLY (safe-write dies unless
+    // the sender is the orchestrator); passing it with AGENT_ID=user made EVERY panel Layer-1 send fail (§8.1).
     const env = { AGENT_ID: "user", LEDGER_BASE: base || "main" };
+    // Forward this run's beats dir so any beat-tier resolution inside safe-write matches the slug
+    // the peasants actually beat under (same class of bug as broadcastSave — see its comment).
     if (run.beats_dir) env.SAFE_BEATS_DIR = run.beats_dir;
+    // cwd = the FEATURE worktree: safe-write derives repo/worktree names from the caller's repo via
+    // git-common-dir, and dirname(safe_path) can be the `_safe` worktree itself (wrong slug basename).
+    const cwd = run.worktree || path.dirname(run.safe_path);
     const r = await runBinAsync("safe-write", [
-      "--send", to, "--topic", topic, "--message", message, "--on-behalf-of", "user",
-    ], { cwd: path.dirname(run.safe_path), env });
-    if (r.missing) return { ok: false, error: "ledger-write.mjs not found" };
-    return { ok: r.ok, mode: "ledger-write", repo: run.repo, base: base || "main",
-             code: r.code, stdout: (r.stdout || "").trim(), stderr: (r.stderr || "").trim() };
+      "--send", to, "--topic", topic, "--message", message,
+    ], { cwd, env });
+    if (r.missing) return { ok: false, error: "safe-write.mjs not found" };
+    const stdout = (r.stdout || "").trim();
+    // safe-write prints `SENT <tid>` on success — carry the tid so the client and the fast lane know
+    // exactly which thread this message landed in.
+    const tid = (stdout.match(/^SENT\s+(\S+)/m) || [])[1] || null;
+    const result = { ok: r.ok, mode: "safe-write", repo: run.repo, base: base || "main", tid,
+                     code: r.code, stdout, stderr: (r.stderr || "").trim() };
+    if (r.ok) {
+      const hash = panelFastLaneDeliver(run, to, chatFastLaneText(tid || `(topic ${topic})`, message));
+      result.inbox_hash = hash;
+      result.fast_lane = hash ? "delivered" : "unavailable";
+    }
+    return result;
   }
-  // Layer 2: direct durable write into .ledger/threads/ (works for any layout).
+  // Layer 2 (DEGRADED): direct durable write into <safe_path>/threads/ (works for any layout), plus
+  // the same fast-lane inbox delivery. Loud about what it is NOT: the thread is on disk but not
+  // committed to the safe branch — an agent reading the safe from git will not see it until someone
+  // commits the record.
   try {
     const out = directWriteThread(run, to, topic, message);
-    return { ok: true, mode: "direct", repo: run.repo, ...out };
+    const hash = panelFastLaneDeliver(run, to, chatFastLaneText(out.tid, message));
+    const warning = `DEGRADED chat send: no coordination worktree (_safe/_ledger) found for '${run.repo}' — ` +
+      `the thread was written locally to ${path.join(path.basename(run.safe_path), "threads", out.file)} but NOT ` +
+      `committed to the safe branch; fast-lane inbox ${hash ? "delivered" : "UNAVAILABLE"}. ` +
+      `An agent reading the safe from git will not see this message until the record is committed.`;
+    console.error(`threadmill-panel: ${warning}`);
+    return { ok: true, mode: "direct", degraded: true, warning, repo: run.repo, ...out,
+             inbox_hash: hash, fast_lane: hash ? "delivered" : "unavailable" };
   } catch (e) {
     return { ok: false, error: `could not write thread: ${String(e && e.message || e)}` };
   }
 }
 
 // ================================================================================================
-// /api/messages/send — open/append a durable Ledger thread AS THE USER. Body {to, topic, message, repo?}.
-// Works for every run layout (delegates to ledger-write when a _ledger worktree exists, else writes
-// the thread file directly into .ledger/threads/). AGENT_ID/on-behalf-of = user.
+// /api/messages/send — open/append a durable safe thread AS THE USER. Body {to, topic, message, repo?}.
+// Works for every run layout (delegates to safe-write --send when a coordination worktree exists,
+// else writes the thread file directly into <safe_path>/threads/ in DEGRADED mode — see sendThread).
+// Sender identity: AGENT_ID=user. Response carries {tid, fast_lane, degraded?, warning?}.
 // ================================================================================================
 async function apiMessagesSend(req, res) {
   const body = parseJSONBody(await readBody(req));
@@ -1828,7 +2111,7 @@ function isFleetCompact(body) {
 }
 
 // Fire f8's --broadcast-save wire for the resolved run. Returns a structured result (never throws).
-// Degrades gracefully: a safe-write/ledger-write that predates the wire ("no mode"/"unknown") surfaces
+// Degrades gracefully: a safe-write/safe-write that predates the wire ("no mode"/"unknown") surfaces
 // a clear error instead of a 500, and a missing bin is reported as such.
 async function broadcastSave(repo, { targets, livenessMin } = {}) {
   const run = pickRun(repo);
@@ -1849,19 +2132,19 @@ async function broadcastSave(repo, { targets, livenessMin } = {}) {
   }
   // The wire resolves its `_safe`/`_ledger` worktree from the caller's repo via git-common-dir, so run
   // it in the feature worktree (re-keyed safe_path → its parent both resolve the same shared .git).
-  // AGENT_ID=traktor is REQUIRED by the wire — only the going-down orchestrator fans the save signal.
+  // AGENT_ID=threadmill is REQUIRED by the wire — only the going-down orchestrator fans the save signal.
   //
   // CRITICAL: forward this run's beats dir as SAFE_BEATS_DIR. The wire enumerates LIVE peasants by
   // reading <beats>/<id>.jsonl, and its own beatsDir() otherwise falls back to a slug derived from
   // the caller's git-toplevel basename — which is the (re-keyed) MAIN CLONE here, NOT the slug the
   // peasants actually beat under. Without this, beatAge() finds no beat file for any peasant, every
   // one is skipped as "no-beat-file", and the fleet save fans to NOBODY while the orchestrator clears.
-  // run.beats_dir is the exact dir discovery attached for this run; ledgerForRun forwards it the same way.
+  // run.beats_dir is the exact dir discovery attached for this run; safeForRun forwards it the same way.
   const cwd = run.worktree || path.dirname(run.safe_path);
-  const env = { AGENT_ID: "traktor", LEDGER_BASE: base };
+  const env = { AGENT_ID: "threadmill", LEDGER_BASE: base };
   if (run.beats_dir) env.SAFE_BEATS_DIR = run.beats_dir;
-  const r = await runBinAsync("ledger-write", args, { cwd, env });
-  if (r.missing) return { ok: false, error: "ledger-write.mjs not found" };
+  const r = await runBinAsync("safe-write", args, { cwd, env });
+  if (r.missing) return { ok: false, error: "safe-write.mjs not found" };
   const out = (r.stdout || "").trim();
   const line = out.split("\n").map((s) => s.trim()).find((s) => s.startsWith("BROADCAST-SAVE")) || "";
   const m = line.match(/^BROADCAST-SAVE\s+(\S+)\s+targets=(.*)$/);
@@ -1874,7 +2157,7 @@ async function broadcastSave(repo, { targets, livenessMin } = {}) {
   // A non-zero exit with no recognizable BROADCAST-SAVE line is most likely an older wire (the mode
   // doesn't exist) — make that legible rather than a bare 500.
   if (!r.ok && !m && !result.no_live) {
-    result.error = result.stderr || "broadcast-save failed (the installed ledger-write may predate --broadcast-save)";
+    result.error = result.stderr || "broadcast-save failed (the installed safe-write may predate --broadcast-save)";
   }
   return result;
 }
@@ -1899,7 +2182,7 @@ async function apiCompact(req, res) {
 
 // ================================================================================================
 // /api/runs/archive — archive (clear) a dead run by DELETING its ephemeral /tmp beats directory
-// (<beats_dir> == /tmp/claude/ledger/<slug>/). Body {repo:<slug>} or {repos:[<slug>,…]} for batch.
+// (<beats_dir> == /tmp/claude/safe/<slug>/). Body {repo:<slug>} or {repos:[<slug>,…]} for batch.
 // Returns {archived:[{repo, freed_bytes}], errors:[{repo, error}]}.
 //
 // This is the ONE genuinely destructive op in the whole server — it removes a directory tree — so it
@@ -1907,10 +2190,10 @@ async function apiCompact(req, res) {
 //   1. SLUG SANITIZE  — the slug is a single path component; reject anything with / \ or .. (the same
 //      ID_TRAVERSAL guard the other id-bearing routes use). 400 on an invalid slug.
 //   2. UNDER-BEATS-ROOT — resolve the run's beats_dir and require it to live strictly UNDER
-//      beatsRoot() (/tmp/claude/ledger). A dir resolving outside the root is refused, never deleted.
+//      beatsRoot() (/tmp/claude/safe, or the legacy /tmp/claude/ledger). A dir resolving outside the root is refused, never deleted.
 // We delete ONLY the /tmp beats tier (the ephemeral beat files). We NEVER touch the repo's .ledger/
 // git dir — that is durable git state. A best-effort archival line is appended to
-// <safe_path>/archived-runs.jsonl when that ledger dir exists + is writable (a log-write failure
+// <safe_path>/archived-runs.jsonl when that safe dir exists + is writable (a log-write failure
 // never fails the request). A missing/already-gone beats dir is reported in `errors`, never a 500.
 // ================================================================================================
 
@@ -2035,7 +2318,7 @@ function readMdDir(dir) {
 //
 // Belonging is decided by the confer .md frontmatter `repo_root:` — it names the repo the confer was
 // opened in. We accept a confer iff its repo_root resolves to this run's worktree (or the parent of
-// its safe_path). We scan both the durable ledger confer dir and the run's own beats confer dir;
+// its safe_path). We scan both the durable safe confer dir and the run's own beats confer dir;
 // confers from OTHER runs' dirs are never reachable here because we only read this run's two dirs AND
 // re-check repo_root. Returns {verdict?, confer_id?} for the chosen confer, or {} when this run has
 // none — which is the correct answer (no spurious cross-project link).
@@ -2070,7 +2353,7 @@ function conferVerdictForRun(run) {
       const conferId = (text.match(/^confer_id:\s*(\S+)/m) || [])[1] || f.replace(/\.md$/, "");
       const repoRoot = (text.match(/^repo_root:\s*(\S+)/m) || [])[1] || null;
       // Scope to THIS run: if the confer names a repo_root, it must resolve to one of the run's own
-      // roots. A confer with NO repo_root is only trusted when it lives in the run's OWN ledger dir
+      // roots. A confer with NO repo_root is only trusted when it lives in the run's OWN safe dir
       // (the durable, run-local tier) — never when found loose in a shared beats dir.
       let belongs = false;
       if (repoRoot) {
@@ -2106,7 +2389,7 @@ function apiPlan(res, query) {
 }
 
 // Read the most recent durable plan-approval marker for a run (or null). Lets the UI show
-// "plan approved <when> — awaiting a Traktor to execute" on reload, across sessions.
+// "plan approved <when> — awaiting a Threadmill to execute" on reload, across sessions.
 function latestApproval(run) {
   try {
     if (!run || !run.safe_path) return null;
@@ -2120,10 +2403,10 @@ function latestApproval(run) {
 // ================================================================================================
 // POST /api/plan/approve — the human's "approve this plan & execute" decision, made DURABLE. Body
 // {repo?, decision?:"approve"|"reject", note?}. This does NOT itself launch agents (the panel is a
-// signal layer, by design — actually running the plan needs a live Traktor). It records the
-// decision two ways so a Traktor — live now or started later — picks it up deterministically:
+// signal layer, by design — actually running the plan needs a live Threadmill). It records the
+// decision two ways so a Threadmill — live now or started later — picks it up deterministically:
 //   1) a durable marker .ledger/planning/approvals/<ts>-plan.json {decision, note, by, at}
-//   2) an open Ledger thread to "traktor" (via sendThread) carrying the decision + note, so it
+//   2) an open safe thread to "threadmill" (via sendThread) carrying the decision + note, so it
 //      shows in --inbox and the conversation record.
 // Returns {ok, decision, repo, marker, thread, next} where `next` tells the UI what happens now.
 // ================================================================================================
@@ -2150,17 +2433,17 @@ async function apiPlanApprove(req, res) {
   } catch (e) {
     return sendJSON(res, 500, { ok: false, error: `could not write approval marker: ${String(e && e.message || e)}` });
   }
-  // 2) Ledger thread to the Traktor (best-effort — the marker is the source of truth)
+  // 2) safe thread to the Threadmill (best-effort — the marker is the source of truth)
   const msg = (decision === "approve"
-    ? "PLAN APPROVED — execute. The user approved the plan; a Traktor should bootstrap the milestones and launch the peasants by wave."
+    ? "PLAN APPROVED — execute. The user approved the plan; a Threadmill should bootstrap the milestones and launch the peasants by wave."
     : "PLAN REJECTED — do not execute yet.") + (note ? `\n\nNote: ${note}` : "");
-  const thread = await sendThread(run.repo, "traktor", "plan-approval", msg);
+  const thread = await sendThread(run.repo, "threadmill", "plan-approval", msg);
 
   sendJSON(res, 200, {
     ok: true, decision, repo: run.repo, at, marker,
     thread: thread.ok ? { mode: thread.mode, tid: thread.tid || null } : { error: thread.error },
     next: decision === "approve"
-      ? "Plan approved and recorded durably. A live Traktor will pick this up and start execution; if none is running, start one (it reads .ledger/planning/approvals/ + its inbox on boot) and it will execute from here."
+      ? "Plan approved and recorded durably. A live Threadmill will pick this up and start execution; if none is running, start one (it reads .ledger/planning/approvals/ + its inbox on boot) and it will execute from here."
       : "Rejection recorded. No execution will start.",
   });
 }
@@ -2216,7 +2499,7 @@ function apiAgentBeats(res, query) {
 // ================================================================================================
 // Resolve an agent's .ledger/agents/*.json by its id. Agent files are named <id>-<milestone>.json
 // (NOT <id>.json), so we try the exact <id>.json fast path first, then scan the dir and match the
-// file whose parsed `id` equals the requested id (the same resolution ledger-table.mjs uses).
+// file whose parsed `id` equals the requested id (the same resolution safe-table.mjs uses).
 function readAgentJson(safePath, id) {
   if (!safePath) return null;
   const agentsDir = path.join(safePath, "agents");
@@ -2384,7 +2667,7 @@ function apiStream(req, res) {
     Connection: "keep-alive",
     "X-Accel-Buffering": "no",
   });
-  res.write(`event: hello\ndata: ${JSON.stringify({ ts: nowISO(), server: "traktor-panel" })}\n\n`);
+  res.write(`event: hello\ndata: ${JSON.stringify({ ts: nowISO(), server: "threadmill-panel" })}\n\n`);
 
   // This connection is just a writer registered with the shared hub. All scanning/watching is the
   // hub's job (shared across every client), so a second/third tab adds a writer, NOT another scan loop.
@@ -2449,7 +2732,7 @@ function hubDrain(absFile, repo) {
 }
 
 // m-b4 (fixed): a thread .md grows by appended `## <from> @ <ts>` sections — BUT the file is REWRITTEN
-// WHOLE on every reply (directWriteThread / ledger-write rewrite the doc + mutate the `updated:`
+// WHOLE on every reply (directWriteThread / safe-write rewrite the doc + mutate the `updated:`
 // frontmatter), so byte-offset tailing (used for append-only .jsonl beats) is WRONG here: a frontmatter
 // length change shifts every offset → duplicate/truncated/missed sections. Instead we track the COUNT
 // of sections already emitted per thread file: on a change, parse the WHOLE file and emit only the
@@ -2483,7 +2766,7 @@ function hubDrainThread(absFile, runKey, repo) {
 
 // Seed offsets for everything currently present, then watch + poll. Re-resolve runs each pass so a run
 // A DEAD run is never watched or drained (the heat lever) — but its peasants may have appended a final
-// `attention` beat (THREADMILL-STALE: "the traktor died, a human is needed") right as the run went dead, so
+// `attention` beat (THREADMILL-STALE: "the threadmill died, a human is needed") right as the run went dead, so
 // the instant-attention SSE (m-push-4) would otherwise MISS exactly the case it exists for. This closes
 // that gap WITHOUT re-introducing dead-run grinding: it only looks at a beat file whose mtime is RECENT
 // (a long-cold dead run is skipped with one cheap statSync, no content read), reads just that file's
@@ -2596,10 +2879,11 @@ async function handle(req, res) {
     if (p === "/api/resources" && method === "GET") return apiResources(res);
     // /api/safe/run is primary; /api/ledger/run is kept as a read-both alias (same handler) for the
     // rename transition — an in-flight panel JS calling the old path still works.
-    if ((p === "/api/safe/run" || p === "/api/ledger/run") && method === "GET") return apiLedgerRun(res, q);
+    if ((p === "/api/safe/run" || p === "/api/ledger/run") && method === "GET") return apiSafeRun(res, q);
     if (p === "/api/threads" && method === "GET") return apiThreads(res, q);
     if (p === "/api/thread" && method === "GET") return apiThread(res, q);
-    if (p === "/api/ledger" && method === "GET") return apiLedger(res);
+    if (p === "/api/backlog" && method === "GET") return apiBacklog(res, q);
+    if (p === "/api/ledger" && method === "GET") return apiSafeSnapshot(res);
     if (p === "/api/config/dump" && method === "GET") return apiConfigDump(res, q);
     if (p === "/api/confer/list" && method === "GET") return apiConferList(res);
     if (p === "/api/confer/transcript" && method === "GET") return apiConferTranscript(res, q);
@@ -2631,8 +2915,10 @@ async function handle(req, res) {
 // as JSON, then exit WITHOUT booting the HTTP server. Lets the selftest drive the run-state classifier
 // hermetically (pin LEDGER_BEATS_DIR + cwd at a scratch repo) — no server, no port, no race.
 if (argv.includes("--print-runs")) {
-  process.stdout.write(JSON.stringify(computeRunsList()) + "\n");
-  process.exit(0);
+  // exit ONLY in the write callback: process.exit() drops unflushed stdout past the 64KiB pipe
+  // buffer, truncating the JSON once the run list (post-classifier) outgrew it (S59 regression).
+  process.stdout.write(JSON.stringify(computeRunsList()) + "\n", () => process.exit(0));
+  await new Promise(() => {}); // park until the flush-callback exits — never boot the server below
 }
 
 // ---- server lifecycle --------------------------------------------------------------------------

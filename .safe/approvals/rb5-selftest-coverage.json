@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "id": "rb5",
+  "slug": "selftest-coverage",
+  "spec_path": ".safe/planning/milestones/rb5-selftest-coverage.md",
+  "escalated": [],
+  "approvals": {
+    "engineer": {
+      "by": "marek",
+      "at": "2026-08-06T23:53:49Z",
+      "via": "chat-relay",
+      "spec_sha": "7c4ae77dd353647ab9a154ff7e1f3c6bbf7443e64de8ddaed9203b0f2a9efc39",
+      "note": "Batch approval W1-W5 + area R \u2014 explicit user approval in session (pre-relogin), relayed per decision 0501"
+    }
+  }
+}

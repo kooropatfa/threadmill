@@ -14,9 +14,9 @@ carry on from where you left off. One agent, no context loss, a fraction of the 
 
 This is a **hard contract**, not a suggestion. Run the three steps in order. Skipping step 1 and
 clearing first is the one unrecoverable mistake — `/clear` is irreversible, so the handoff MUST
-land first. (The safe is the run record; on disk it is `.safe/` on the default branch, with a
-legacy `.ledger/` fallback — the rename is done, `.ledger/` is kept as a backup. The writer shim
-is `bin/ledger-write.mjs` — leave that bin name as-is.)
+land first. (The safe is the run record; on disk it is `.safe/` on the default branch — the rename
+is done, and a legacy record dir is no longer read: it is a hard error carrying a one-command
+migrate hint. The writer bin is `bin/safe-write.mjs`.)
 
 ## Why /clear, not /compact
 
@@ -35,7 +35,7 @@ part you need.
 ## Step 1 — save (while you STILL hold full context)
 
 Write everything `/threadmill-resume` will look for, so the next start needs **zero re-analysis**.
-All safe writes go through the install-path helper — `node ~/.claude/skills/threadmill/bin/ledger-write.mjs …`
+All safe writes go through the install-path helper — `node ~/.claude/skills/threadmill/bin/safe-write.mjs …`
 (never assumed to exist in the project repo). Three writes, exactly the files the resume runbook
 reads:
 
@@ -45,17 +45,34 @@ reads:
 2. **Resolve every path you will mention to an ABSOLUTE path** — `git rev-parse --show-toplevel`, then build every path from that; no `../<slug>`, no `~`.
 3. **`ls` your scratchpad / `$TMPDIR`** — identify every artifact that lives only in your local temp dir; fold any needed content verbatim into the handoff before clearing.
 4. **Dump per-PR review verdicts + open backlog** — what was found, fixed, or deferred; which items are blocking vs non-blocking. A successor who re-reviews wastes a full wave.
+5. **Enumerate every deliverable you PROMISED this session** — backlog tickets, coordination notes, startup prompts, decisions, findings. Each one MUST become a **real committed + pushed file**, not a handoff line saying "to do". A promise left as prose is an **incomplete save**, not a nit: `/clear` deletes the only place that promise existed. (Cross-ref `references/handoffs.md` → "Completeness is MANDATORY", Rule 1 — a handoff is REAL, COMMITTED, and PUSHED files.)
+6. **Write down the per-CLI + external-access facts a successor needs.** If the handoff may be picked up by a *different* harness (Codex, Antigravity, another CLI), include the **action→tool mapping** — which local tool name performs each action there (`references/handoffs.md` Rule 2). And **flag every source that lives OUTSIDE the repo** (e.g. `~/Downloads` assets, a sibling checkout, a mounted share) as **requiring read access**: a sandboxed successor that cannot read it is blocked before it starts. Both were confirmed real blockers by a cross-model reviewer (2026-07-11).
 
-**Verify before moving to the three writes:** Re-read your handoff as if you have zero memory of this session — could you name every worktree, every PR, the scratchpad, and the exact next action? If not, it's not done.
+**Verify before moving to the three writes:** Re-read your handoff as if you have zero memory of this session — could you name every worktree, every PR, the scratchpad, the exact next action, **and is every deliverable you promised a real pushed file rather than a "todo"?** If not, it's not done.
 
 ---
 
-1. **The handoff story** — `docs/handoffs/<YYYY-MM-DD>-<slug>.md`, STATUS-first, in the canonical
-   shape (`threadmill` skill, `references/handoffs.md`): `## STATUS` (last-updated, phase/wave,
-   Orchestra line, blocked-on, **Next step**), `## The ask`, `## Task list`, `## Decisions made`,
-   `## Notes for a successor`, `## Run distillate`. The single most important line is **Next step** —
-   write the one concrete action you'd take next, not a vague summary. Update the existing handoff if
-   one already exists for this run/slug; do not spawn a second.
+1. **The handoff story** — `docs/handoffs/<YYYY-MM-DD>-<slug>.md`, **`## Filesystem context` FIRST,
+   `## STATUS` second**, in the canonical shape (`threadmill` skill, `references/handoffs.md`):
+   `## Filesystem context`, `## STATUS` (last-updated, phase/wave, Orchestra line, blocked-on,
+   **Next step**), `## The ask`, `## Task list`, `## Decisions made`, `## Notes for a successor`,
+   `## Run distillate`. The single most important line is **Next step** — write the one concrete
+   action you'd take next, not a vague summary. Update the existing handoff if one already exists for
+   this run/slug; do not spawn a second.
+
+   **The handoff MUST OPEN with `## Filesystem context` — no section above it.** This is the one
+   ordering `/clear` makes load-bearing: `/clear` resets the shell to the session's *original* cwd,
+   which is very often **not** the repo this run works on, and a successor that acts before it
+   re-anchors writes real work into the wrong checkout. An anchor placed mid-file is read *after* the
+   damage. Copy the block verbatim from `references/handoffs.md` → "Filesystem context — MANDATORY,
+   and it comes FIRST" and fill it; its three hard requirements are non-negotiable:
+   1. **Repo (ABS) + HEAD + branch** — from `git rev-parse --show-toplevel`. **Absolute only:
+      never `~`, never `../`, never "the same repo as before".** A tilde is not an absolute path —
+      `/threadmill-resume`'s repo-anchor guard cannot resolve it and degrades to a warning instead of
+      catching a real mismatch (observed live, 2026-08-08).
+   2. **A hard `cd <ABS_REPO_ROOT>` as the FIRST instruction of `Next step`** — the `Next step:` line
+      literally begins with the `cd`, and only then names the action.
+   3. **The sibling checkouts that MUST NOT be written** — one absolute path per line.
 
    **Accumulate the `## Run distillate` section (every scr).** Append this scr's learnings to the
    handoff's `## Run distillate` (three buckets — What broke / How fixed / Not-yet-recorded; format
@@ -64,10 +81,10 @@ reads:
    **once at run end** (it does NOT ship per-scr) — see Step 1's "Run-end Brain ship" note below.
 
    ```sh
-   AGENT_ID=<your-id> node ~/.claude/skills/threadmill/bin/ledger-write.mjs \
+   AGENT_ID=<your-id> node ~/.claude/skills/threadmill/bin/safe-write.mjs \
      --stage "docs/handoffs/<date>-<slug>.md" \
      --edit-cmd "<shell that writes the handoff content>" \
-     --message "ledger(<your-id>): handoff — checkpoint before /clear"
+     --message "safe(<your-id>): handoff — checkpoint before /clear"
    ```
 
    **After confirming this write is committed and pushed, emit the full copy-paste resume block.**
@@ -80,19 +97,29 @@ reads:
    > To continue losslessly: **copy the line below, type `/clear`, then paste it.**
    >
    > ```
+   > cd <ABS_REPO_ROOT>
    > /threadmill-resume
-   > Resume this run. Repo: <ABS_REPO_ROOT> (branch <branch>). I am agent <agent-id> in worktree
-   > <ABS_WORKTREE_PATH>. Read the newest handoff docs/handoffs/<YYYY-MM-DD>-<slug>.md FIRST, then
-   > agents/<agent-id>.json resume.next_step and my checklist.md section. Next step:
-   > <one concrete next action — identical to the handoff's "Next step" and resume.next_step>.
+   > Resume this run. Repo (ABS): <ABS_REPO_ROOT> (branch <branch>) — `cd` there FIRST, before any
+   > other command. I am agent <agent-id> in worktree <ABS_WORKTREE_PATH>. Read the newest handoff
+   > docs/handoffs/<YYYY-MM-DD>-<slug>.md FIRST — its `## Filesystem context` is its first section —
+   > then agents/<agent-id>.json resume.next_step and my checklist.md section. Next step:
+   > cd <ABS_REPO_ROOT> && <one concrete next action — identical to the handoff's "Next step" and
+   > resume.next_step>.
    > Open PR(s): <#/url/state or "none">. Scratchpad folded into the handoff: <yes/no>.
    > Resume from next_step; do not re-plan, do not re-review what the handoff records as done.
    > ```
 
+   **The paste-block's FIRST line is the hard `cd <ABS_REPO_ROOT>`** — an absolute path, never `~`,
+   never relative. The block is pasted into a *freshly cleared* session whose cwd is the session's
+   original one, not this run's repo; anything before the `cd` runs in the wrong checkout. The same
+   `cd` opens the `Next step:` clause inside the block, so re-anchoring survives even if the first
+   line is eaten by a paste.
+
    The resume context inline in that block must AGREE with the handoff's **Next step** and the
-   `agents/<id>.json` `resume.next_step` (all three say the same concrete action). If this is a
-   single-agent run you are your own orchestrator — fill `<agent-id>` / `<ABS_WORKTREE_PATH>` with
-   your own. Then, and only then, the move is: copy → `/clear` → paste.
+   `agents/<id>.json` `resume.next_step` (all three say the same concrete action, and all three open
+   with the same `cd <ABS_REPO_ROOT>`). If this is a single-agent run you are your own orchestrator —
+   fill `<agent-id>` / `<ABS_WORKTREE_PATH>` with your own. Then, and only then — **and only after
+   Step 1.5's audit exits 0** — the move is: copy → `/clear` → paste.
 
    - **Multi-agent run:** in a true multi-agent run the run handoff is the threadmill orchestrator's
      single document; a Peasant does NOT fork a second run handoff. A Peasant shedding context
@@ -106,29 +133,113 @@ reads:
    `milestone_eta`, `locks_held`) is current. This is the compact state every resume loads.
 
    ```sh
-   AGENT_ID=<your-id> node ~/.claude/skills/threadmill/bin/ledger-write.mjs --beacon \
-     --message "ledger(<your-id>): resume.next_step before /clear"
+   AGENT_ID=<your-id> node ~/.claude/skills/threadmill/bin/safe-write.mjs --beacon \
+     --message "safe(<your-id>): resume.next_step before /clear"
    ```
 
    - Set `resume.next_step` to the same concrete next action as the handoff's **Next step** — the
-     two must agree. **Git is truth, `resume` is a hint:** the resume runbook treats commits newer
+     two must agree. **`resume.next_step` STARTS with the hard `cd <ABS_REPO_ROOT>`**, exactly like
+     the handoff's `Next step:` line and the paste-block above: `cd /abs/path/to/repo && <action>`.
+     A `next_step` that names an action without re-anchoring is the same defect as a buried
+     `## Filesystem context` — it is read by an agent that may be sitting in the wrong checkout.
+     **Git is truth, `resume` is a hint:** the resume runbook treats commits newer
      than `resume.updated` as making `next_step` stale, so commit your in-flight work (or note it
      in the handoff) *before* you clear, and stamp `resume.updated` here.
 
 3. **Your checklist section** — tick what is done and leave the next box unchecked in your own
-   section of `.safe/checklist.md` (fallback: `.ledger/checklist.md`), via the same
+   section of `.safe/checklist.md`, via the same
    `--stage`/`--edit-cmd` helper. The resume brief prints your checklist section verbatim, so an
    unchecked next box is a second, redundant pointer at the next step.
 
-**Verify before clearing.** Confirm the three writes pushed (the helper commits + pushes through
-the safe write-lock). If `--beacon` reports the epoch fence rejected your write, you are not the
-live holder of this id — stop and resolve that first; do NOT `/clear`. A failed save means there
-is nothing safe to clear back into.
+## Verify before clearing (the completeness gate — hard)
+
+**Do NOT print "type `/clear`" until ALL FIVE hold.** This is the gate, not a checklist to feel good
+about; `references/handoffs.md` Rule 3 states the same gate on the standard's side, and the two must
+never diverge.
+
+1. **`git status --porcelain` is empty.** An untracked deliverable — a brief, a note, a decision
+   file — vanishes on `/clear`. That is a completeness failure, not a nit.
+2. **The branch is NOT ahead of its remote — everything is PUSHED — checked against the EXPLICIT
+   remote ref, not `@{u}`.** `git rev-parse HEAD` must equal `git rev-parse <remote>/<branch>`:
+
+   ```sh
+   git fetch <remote> <branch> --quiet
+   [ "$(git rev-parse HEAD)" = "$(git rev-parse <remote>/<branch>)" ] || echo "NOT PUSHED — STOP"
+   ```
+
+   **Do not rely on `git rev-list @{u}..HEAD` alone.** With no upstream configured, `@{u}` errors,
+   the command prints nothing, and empty output reads as a **FALSE PASS**. Real trap, hit 2026-07-11:
+   `git push gh <branch>` succeeded but never set upstream, so the `@{u}` check silently lied.
+   Local-only commits are invisible to a successor on another machine or account — **push is
+   mandatory, not just commit** (`references/handoffs.md` Rule 1). Safe writes are pushed for you by
+   the safe-write helper; a solo-run handoff on a feature branch you push explicitly, then confirm
+   `HEAD == <remote>/<branch>` **by sha**.
+3. **Every promised deliverable is a real pushed file** (pre-write item 5). Grep the handoff for
+   `TODO` / `to do` / `szkielet` / `_Fill from` / `<placeholder>` / `_(…)_`; **any promise still
+   living in prose = not done**.
+4. **`scr-audit.mjs` exits 0** — Step 1.5 below. The machine check behind this prose: it refuses the
+   save when the fields are not actually filled.
+5. **The beacon epoch fence did not reject your write.** If `--beacon` reports a rejection you are
+   not the live holder of this id — stop and resolve that first. A failed save means there is
+   nothing safe to clear back into.
+
+**Any fail → STOP, fix, re-verify from the top.** A failed or partial save means there is nothing
+safe to clear back into. "Cannot persist completely" → **do not clear, escalate** — never a softer
+fallback, never a "good enough" location.
+
+## Step 1.5 — the machine check (`scr-audit.mjs`): "type /clear" only after exit 0
+
+Points 1-3 and 5 above are things an agent must *remember* to do. Point 4 is the one that does not
+depend on memory, and it is why this step exists: completeness moves from **"the agent remembered"**
+to **"the tool refused."** Run it after Step 1's three writes are committed and pushed, and before
+anything prints the `/clear` instruction:
+
+```sh
+AGENT_ID=<your-id> node ~/.claude/skills/threadmill/bin/scr-audit.mjs
+```
+
+(Canonical invocation path — decision 0901. Inside a live Threadmill run the symlink farm still
+resolves to the main checkout until promote, so invoke the **run-worktree real path** instead:
+`node <ABS_REPO_ROOT>/skills/threadmill/bin/scr-audit.mjs` — §11.4.)
+
+**Exit codes — the gate reads only these:**
+
+| exit | meaning | what you do |
+|---|---|---|
+| `0` | pass (including heuristic findings bypassed via `--force --reason`, each logged) | print "type `/clear`" — and only now |
+| `1` | **structural FAIL** — the resume contract itself is broken; `/clear` would lose the run | **STOP. Fix. Re-run.** Not bypassable by anything |
+| `2` | heuristic findings, not bypassed | fix them, or bypass deliberately (below) and re-run |
+| `3` | usage / environment error (e.g. `--force` without `--reason`, no safe dir resolvable) | fix the invocation |
+
+**The severity split is LOCKED (confer consensus `a600899`) — do not soften it in either direction:**
+
+- **structural — NEVER bypassable, no flag rescues it.** The handoff exists, has a concrete
+  `Next step:` line and a non-empty `## Filesystem context` section; `agents/<id>.json`
+  `resume.next_step` is non-empty and concrete; your `checklist.md` section exists and is non-empty.
+  `--force` on a structural finding is *ignored*, exit stays `1`, and **nothing is logged** — a
+  refused bypass is not a bypass.
+- **heuristic — bypassable ONLY with `--force --reason "<why the bypass is safe>"`.** Skeleton
+  markers (`_Fill from` / `TODO` / `_(…)_` / `<placeholder>`) in the handoff or in safe `*.md` files
+  touched this session; ephemeral-only content (scratchpad / `$TMPDIR` / off-git beats) holding
+  recent files the handoff never mentions. `--force` **requires** `--reason` — without it the bin
+  exits `3` and treats it as a usage error, never as a silent bypass.
+
+**Every bypassed finding appends exactly ONE JSON line to `<safe>/scr-audit.jsonl`** — one log for
+the whole safe, not one per file. The bypass is therefore *auditable, not invisible*: a reviewer can
+read what was waved through and why. Bypass only when each finding is genuinely safe, and write a
+`--reason` a stranger could evaluate.
+
+Useful flags: `--handoff <path>` to audit a specific handoff instead of the newest,
+`--since <hours>` to widen or narrow the "touched this session" window (default 24), `--json` for a
+machine-readable report on stdout.
+
+**Where Step 1.5 sits:** between the "Verify before clearing" gate above and the plan-mode guard's
+hard invariant below. **No path through this skill reaches `/clear` without audit exit 0.**
 
 ## Plan-mode guard (check BEFORE Step 1's writes)
 
 `/t-save` **always runs** — plan mode does not disable it; it changes only ONE thing: in plan mode
-you cannot write to the safe yet (`ledger-write.mjs --stage` is blocked), and a handoff stranded in
+you cannot write to the safe yet (`safe-write.mjs --stage` is blocked), and a handoff stranded in
 `~/.claude/plans/` is **not** durable — `/threadmill-resume` will never find it, so a plan-file
 "handoff" does not satisfy this contract.
 
@@ -136,19 +247,22 @@ So in plan mode, do this and only this:
 
 1. **Ask the user for permission to EXIT plan mode** — state plainly that the save→`/clear`→resume
    move needs a durable `.safe/` handoff and that the plan file cannot serve as one.
-2. **On yes:** exit plan mode, then run Step 1's writes normally, verify committed (and pushed),
-   and only THEN continue to Step 2.
+2. **On yes:** exit plan mode, then run Step 1's writes normally, clear the five-point gate, get
+   Step 1.5's audit to exit 0, and only THEN continue to Step 2.
 3. **On no / cannot exit:** **STOP. Do NOT `/clear`.** There is no durable handoff, so there is
    nothing safe to clear back into. Escalate to the user and wait — never degrade to writing the
    plan file and never clear "anyway."
 
 **Hard invariant (the one rule this skill exists to enforce):** no path through this skill reaches
-`/clear` without a `.safe/` handoff that is confirmed committed (and pushed). "Cannot persist
-permanently" → **do not clear, escalate** — never a softer fallback, never a "good enough" location.
-This subsumes the "Verify before clearing" check at the end of Step 1: that verification is the gate,
-and plan mode is just the case where the gate is closed until you exit plan mode.
+`/clear` without a `.safe/` handoff that is confirmed committed **and pushed** **and cleared by
+`scr-audit.mjs` with exit 0** (Step 1.5). "Cannot persist permanently" → **do not clear, escalate** —
+never a softer fallback, never a "good enough" location. This subsumes the five-point "Verify before
+clearing" gate and Step 1.5: those are the gate, and plan mode is just the case where the gate is
+closed until you exit plan mode.
 
 ## Step 2 — /clear
+
+**Entry condition: Step 1.5 exited 0.** If it did not, you are not here — go back and fix.
 
 Run `/clear`. The context is gone, for free. Nothing of value was in it that you did not just
 write to the safe. (Do not run `/compact` — see "Why /clear, not /compact" above.)
@@ -158,7 +272,7 @@ write to the safe. (Do not run `/compact` — see "Why /clear, not /compact" abo
 The same agent now re-reads its **own** fresh handoff from the safe and continues. This is exactly
 what `/threadmill-resume` does when invoked inside a Peasant worktree — so the cleanest move is to
 **run `/threadmill-resume` right after `/clear`**: it detects the worktree (`.agent-session.md`
-`agent-id`), runs the merged Phase 0 boot ritual (`threadmill` skill, `references/ledger-protocol.md`)
+`agent-id`), runs the merged Phase 0 boot ritual (`threadmill` skill, `references/safe-protocol.md`)
 — fetch, load `agents/<id>.json` `resume.next_step` + your checklist section + `git log`, salvage
 any dirty worktree, re-validate locks, triage the inbox — and continues from `resume.next_step`.
 Read the newest `docs/handoffs/<date>-<slug>.md` first for the story, then `next_step` for the
@@ -170,8 +284,9 @@ action. **Resume, never re-plan:** a run with a handoff is never re-planned.
 
 | What | `/threadmill-scr` writes (step) | `/threadmill-resume` reads |
 |---|---|---|
+| The anchor | `docs/handoffs/<date>-<slug>.md` — `## Filesystem context`, FIRST section (1) | `- **Repo (ABS):**` — the repo-anchor guard, before the branch guard |
 | The story | `docs/handoffs/<date>-<slug>.md` — STATUS + Next step (1) | newest `docs/handoffs/*.md`, FIRST |
-| The action | `agents/<id>.json` `resume.next_step` (+ `resume.*`) (2) | `resume.next_step` / `resume.*` |
+| The action | `agents/<id>.json` `resume.next_step` (+ `resume.*`, opening with `cd <ABS_REPO_ROOT>`) (2) | `resume.next_step` / `resume.*` |
 | The boxes | `.safe/checklist.md` your section (3) | your `checklist.md` section |
 | Who/where | unchanged `.agent-session.md`; `git log` on your branch | `.agent-session.md`, `git log` |
 
@@ -191,19 +306,21 @@ is **not a hard dependency** — a `solo` run ships nothing and finishes exactly
 - **Ask once, default yes** (`This run's learnings — ship to <name> as a capture PR? [Y/n]`); on yes,
   open a `source: other` / `hint: automation_learnings` capture into the Brain's `_inbox/` (never a
   direct dimension write), body = the distillate verbatim. Threadmill **opens** the PR; a human lands it.
-- This fires inside the **run-end ritual** (`threadmill` skill `references/ledger-protocol.md`), not
+- This fires inside the **run-end ritual** (`threadmill` skill `references/safe-protocol.md`), not
   here on each scr. Full mechanism (gate / ask / capture shape / invariants):
   `references/distillate-to-brain.md`.
 
 ## What this skill does NOT do
 
 - Never runs `/compact` — the whole design is `/clear` + a hand-written safe handoff instead.
-- Never clears before the save is written and verified pushed — that order is the only thing
-  keeping the move safe.
+- Never clears before the save is written, verified pushed, and cleared by `scr-audit.mjs` (exit 0,
+  Step 1.5) — that order is the only thing keeping the move safe.
+- Never bypasses a structural audit finding. `--force --reason` exists for heuristic findings only,
+  and every use of it is logged to `<safe>/scr-audit.jsonl`.
 - Never edits another agent's files — only your own handoff (solo run), your `agents/<id>.json`,
   and your `checklist.md` section. In a multi-agent run, the run handoff is the orchestrator's;
   ask via a thread, don't write it.
 - Never launches a successor agent — the **same** agent resumes. Reviving a *different*, fallen
   agent is `/threadmill-resume`'s job.
 - Duplicates no protocol mechanics — the handoff shape lives in `references/handoffs.md`, the boot
-  ritual and the safe write helper in `references/ledger-protocol.md`.
+  ritual and the safe write helper in `references/safe-protocol.md`.

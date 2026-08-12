@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // safe-table.mjs — render the status table v2 from the beat tier + git + .safe/ state. Pure
-// read: zero safe writes, no write-lock, safe from any session (the Traktor runs it every wakeup;
-// /traktor-report runs it one-shot). Portable: macOS + Linux + Windows (pure Node — no jq, no du,
+// read: zero safe writes, no write-lock, safe from any session (the Threadmill runs it every wakeup;
+// /threadmill-report runs it one-shot; the legacy /traktor-* trigger still reaches the same skill).
+// Portable: macOS + Linux + Windows (pure Node — no jq, no du,
 // no bash; spawnSync git only).
 //
 //   Usage:  node safe-table.mjs [--dead] [--json]
@@ -17,9 +18,12 @@
 // 2×status_cadence or ETA overshoot; GREEN = else; blocked-but-alive renders GREEN + [!].
 //
 // Thresholds come from field.yml multi_agent (status_cadence, timeouts.T_liveness,
-// timeouts.T_traktor_dead) when present; defaults 60s / 10m / 15m.
-// Env: SAFE_BEATS_DIR (preferred) / LEDGER_BEATS_DIR (fallback) — default /tmp/claude/safe/<repo>/,
-// read-both with /tmp/claude/ledger/<repo>/ (CLAUDE_TMP_ROOT overrides /tmp/claude).
+// timeouts.T_threadmill_dead) when present;
+// defaults 60s / 10m / 15m.
+// Env: SAFE_BEATS_DIR (preferred) / LEDGER_BEATS_DIR (fallback), then the run record's own
+// `local_beats_dir`, then /tmp/claude/safe/<repo>/ read-both with /tmp/claude/ledger/<repo>/
+// (CLAUDE_TMP_ROOT overrides /tmp/claude). <repo> is the SHARED repo's name, so every worktree of a
+// run resolves the same dir.
 // Tolerates a missing run.json, missing beats, even a missing .safe/ — renders what exists.
 
 import { spawnSync } from "node:child_process";
@@ -37,34 +41,93 @@ function readJSON(f) { try { return JSON.parse(fs.readFileSync(f, "utf8")); } ca
 const a = process.argv.slice(2);
 const opt = { dead: a.includes("--dead"), json: a.includes("--json") };
 
-// ---- locate repo, Ledger, beats ----
+// ---- locate repo, safe, beats ----
+// THE TABLE MUST READ THE SAME RUN FROM ANY CWD. /threadmill-resume classifies agents LIVE/DEAD
+// from these rows and the resume runbook tells a Peasant to `cd` into its OWN worktree first — so a
+// locate block that resolves differently there turns the documented resume path into a source of
+// spurious "dead" verdicts and re-dispatches of agents that are working fine. Two things used to
+// break exactly there (ticket .safe/backlog/20260811-0230-safe-table-stale-from-peasant-worktree):
+//   1. `top` was tried FIRST, and a Peasant worktree carries its OWN .safe/ — the copy frozen at its
+//      fork point — so the table rendered the run as of that commit and never saw the live record.
+//   2. `repoName` was basename(top), i.e. the WORKTREE name, which poisoned both the
+//      <repo>-worktrees/ fallback path (nonexistent, so it could never fire) and the beats dir
+//      (/tmp/claude/safe/<worktree-name> — every beat and heartbeat column read "—", i.e. dead).
 const topRes = git(["rev-parse", "--show-toplevel"], process.cwd());
 const top = topRes.code === 0 ? topRes.out : process.cwd();
-const repoName = path.basename(top);
+// The SHARED repo, stable from the main clone and from every linked worktree (same derivation
+// safe-write.mjs uses — see its S63 regression). --path-format=absolute normalizes the main-clone
+// case, which can otherwise return a relative `.git`; an old git rejecting the flag falls back.
+const commonRes = git(["rev-parse", "--path-format=absolute", "--git-common-dir"], process.cwd());
+const mainCloneDir = (commonRes.code === 0 && commonRes.out)
+  ? path.dirname(path.resolve(process.cwd(), commonRes.out))
+  : top;
+const repoName = path.basename(mainCloneDir);
+const realpath = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
 
-function resolveLedger() {
-  // Root candidates, read-both: the repo top (committed-on-default record), then the coordination
-  // worktree under <repo>-worktrees/ — `_safe` first (the new local-`safe`-branch model, where the
-  // raw record lives off the default branch), then the legacy `_ledger` / `_hub` worktrees. Without
-  // `_safe` here a run on f1's new write path renders as "no agents" (the record dir is never found).
-  const wtRoot = path.join(path.dirname(top), `${repoName}-worktrees`);
-  for (const root of [top, path.join(wtRoot, "_safe"), path.join(wtRoot, "_ledger"), path.join(wtRoot, "_hub")]) {
-    for (const d of [".safe", ".ledger", ".agents-hub"]) {       // prefer .safe; .ledger + legacy still resolve
-      const abs = path.join(root, d);
-      if (fs.existsSync(abs)) {
-        if (d === ".agents-hub") console.error("safe-table: legacy .agents-hub — run safe-write.mjs --migrate-legacy");
-        return { root, dir: abs, name: d };
-      }
-    }
+function recordAt(root) {
+  for (const d of [".safe", ".ledger", ".agents-hub"]) {       // prefer .safe; .ledger + legacy still resolve
+    const abs = path.join(root, d);
+    if (fs.existsSync(abs)) return { root, dir: abs, name: d };
   }
   return null;
 }
-const led = resolveLedger();
+// Does this record identify `root` as one of its OWN Peasants' checkouts? Two independent signals,
+// either is enough — a Peasant's copy of the record is frozen at its fork point, so the one that
+// looks most obvious (agent.worktree naming this path) is often not yet written in that copy: the
+// dispatch that set it happened after the fork. agent.branch is present from bootstrap, so it
+// survives the freeze. Both are checked; neither is trusted alone.
+function recordOwnsRootAsPeasant(rec, root) {
+  const dir = path.join(rec.dir, "agents");
+  if (!fs.existsSync(dir)) return false;
+  const me = realpath(root);
+  const branch = git(["rev-parse", "--abbrev-ref", "HEAD"], root).out;   // "HEAD" when detached
+  const runJson = readJSON(path.join(rec.dir, "run.json"));
+  const baseBranch = runJson && runJson.base_branch;
+  for (const f of fs.readdirSync(dir)) {
+    if (!f.endsWith(".json")) continue;
+    const j = readJSON(path.join(dir, f));
+    if (!j) continue;
+    if (j.worktree && realpath(j.worktree) === me) return true;
+    // The run's own base branch is never a Peasant branch, so it can never demote itself.
+    if (branch && branch !== "HEAD" && branch !== baseBranch && j.branch === branch) return true;
+  }
+  return false;
+}
+function resolveSafe() {
+  // Root candidates, read-both: normally the repo top (committed-on-default record) first, then the
+  // coordination worktree under <repo>-worktrees/ — `_safe` first (the local-`safe`-branch model,
+  // where the raw record lives off the default branch), then the legacy `_ledger` / `_hub`, then the
+  // main clone. Without `_safe` here a run on f1's write path renders as "no agents".
+  const wtRoot = path.join(path.dirname(mainCloneDir), `${repoName}-worktrees`);
+  const coordination = ["_safe", "_ledger", "_hub"].map((n) => path.join(wtRoot, n));
+  const here = recordAt(top);
+  // …EXCEPT when `top` is itself a Peasant worktree of the run it is describing. Then its record is
+  // the frozen fork-point copy and `top` goes LAST, so the live coordination record wins.
+  const topIsPeasant = !!here && realpath(top) !== realpath(mainCloneDir) && recordOwnsRootAsPeasant(here, top);
+  const order = topIsPeasant ? [...coordination, mainCloneDir, top] : [top, ...coordination, mainCloneDir];
+  for (const root of order) {
+    const rec = recordAt(root);
+    if (!rec) continue;
+    if (rec.name === ".agents-hub") console.error("safe-table: legacy .agents-hub — run safe-write.mjs --migrate-legacy");
+    if (topIsPeasant && realpath(rec.root) !== realpath(top))
+      console.error(`safe-table: invoked from the Peasant worktree ${top} — reading the run's live record at ${rec.dir} `
+        + `(that worktree's own .safe/ is frozen at its fork point and would render live agents as dead)`);
+    return rec;
+  }
+  return null;
+}
+const led = resolveSafe();
+const run = led ? readJSON(path.join(led.dir, "run.json")) : null;
 
 function beatsDir() {
   // Env override, highest precedence: SAFE_BEATS_DIR preferred, LEDGER_BEATS_DIR kept as fallback.
   if (process.env.SAFE_BEATS_DIR) return process.env.SAFE_BEATS_DIR;
   if (process.env.LEDGER_BEATS_DIR) return process.env.LEDGER_BEATS_DIR;
+  // The RUN's own answer, when it recorded one. Beat files are keyed on the WRITER's cwd basename,
+  // so every worktree of a run derives a different dir from first principles and only the run record
+  // knows which one the fleet actually writes to. Reading it here is what makes the beat/heartbeat
+  // columns identical from the orchestrator's checkout and from a Peasant's.
+  if (run && run.local_beats_dir && fs.existsSync(run.local_beats_dir)) return run.local_beats_dir;
   const root = process.platform === "win32" ? path.join(os.tmpdir(), "claude") : "/tmp/claude";
   const base = process.env.CLAUDE_TMP_ROOT || root;
   const safeDir = path.join(base, "safe", repoName);
@@ -82,15 +145,22 @@ function parseDur(s) {
   if (!m) return null;
   return Number(m[1]) * { s: 1000, m: 60000, h: 3600000, d: 86400000 }[m[2]];
 }
-const thresholds = { status_cadence: 60000, T_liveness: 600000, T_traktor_dead: 900000 };
+const thresholds = { status_cadence: 60000, T_liveness: 600000, T_threadmill_dead: 900000 };
+// One spelling per knob: rr5 closed the rebrand alias, so `T_threadmill_dead` is the only key
+// that configures this clock. A pre-rebrand field.yml reads as absent and runs the default.
 {
-  const fy = path.join(top, "field.yml");
+  // Read the field.yml that sits WITH the record we resolved, falling back to this checkout's own.
+  // Same reason as the beats dir: two cwds must not classify the same run against different clocks.
+  const fy = [led && path.join(led.root, "field.yml"), path.join(top, "field.yml")]
+    .filter(Boolean).find((p) => fs.existsSync(p)) || path.join(top, "field.yml");
   if (fs.existsSync(fy)) {
     const text = fs.readFileSync(fy, "utf8");
     for (const key of Object.keys(thresholds)) {
-      const m = text.match(new RegExp(`^\\s*${key}:\\s*(\\S+)`, "m"));
-      const v = m && parseDur(m[1]);
-      if (v) thresholds[key] = v;
+      for (const spelling of [key]) {
+        const m = text.match(new RegExp(`^\\s*${spelling}:\\s*(\\S+)`, "m"));
+        const v = m && parseDur(m[1]);
+        if (v) { thresholds[key] = v; break; }
+      }
     }
   }
 }
@@ -188,7 +258,6 @@ function openEscalationsNaming() {
 }
 
 // ---- build rows ----
-const run = led ? readJSON(path.join(led.dir, "run.json")) : null;
 const escalated = openEscalationsNaming();
 const agentsDir = led ? path.join(led.dir, "agents") : null;
 const agentFiles = agentsDir && fs.existsSync(agentsDir)
@@ -235,9 +304,17 @@ for (const f of agentFiles) {
 
 // ---- header ----
 const ledSha = led ? (git(["log", "-1", "--format=%h", "--", led.name], led.root).out || git(["log", "-1", "--format=%h"], led.root).out || "?") : "?";
+// ONE orchestrator key (rr5 closed the transition alias). A pre-rebrand record is NOT read through
+// its legacy key — but this is the read-only reporter, so it says so in the header instead of
+// printing a bare "?" that reads like a missing pass. Diagnose, never silently interpret.
+const orch = run ? (run.threadmill ?? null) : null;
+const legacyOnlyRun = Boolean(run && !run.threadmill && run.traktor);
+const passCell = orch && orch.last_monitor_pass ? orch.last_monitor_pass
+  : legacyOnlyRun ? "? (pre-rebrand run.json — migrate: safe-write.mjs --run --migrate-orch-key)"
+  : "?";
 const header = run
-  ? `run ${run.run_id} · wave ${run.waves ? `${run.waves.current}/${run.waves.total}` : "?"} · mode ${run.launch_mode || "?"} · pass ${run.traktor && run.traktor.last_monitor_pass ? run.traktor.last_monitor_pass : "?"} · safe @ ${ledSha}`
-  : `run ? · no run.json${led ? " (reconstruct: /traktor-resume)" : " (no .safe/ found)"} · safe @ ${ledSha}`;
+  ? `run ${run.run_id} · wave ${run.waves ? `${run.waves.current}/${run.waves.total}` : "?"} · mode ${run.launch_mode || "?"} · pass ${passCell} · safe @ ${ledSha}`
+  : `run ? · no run.json${led ? " (reconstruct: /threadmill-resume)" : " (no .safe/ found)"} · safe @ ${ledSha}`;
 
 // ---- output ----
 if (opt.json) {
@@ -253,7 +330,7 @@ if (opt.dead) {
   for (const r of dead) {
     console.log(`${r.id}${r.milestone ? ` (${r.milestone})` : ""}: beat ${fmtAge(r.beat_age_ms)} · last commit ${fmtAge(r.commit_age_ms)} · heartbeat ${fmtAge(r.heartbeat_age_ms)} — all three clocks stale (> T_liveness ${fmtAge(thresholds.T_liveness)}) → DEAD candidate`);
     console.log(`   last step: ${r.step ?? "—"}${r.step_since ? ` @ ${r.step_since}` : ""} · branch ${r.branch ?? "—"} · worktree ${r.worktree ?? "—"}`);
-    console.log(`   next: confirm via grace + task output, then /traktor-resume (never wipe the worktree)`);
+    console.log(`   next: confirm via grace + task output, then /threadmill-resume (never wipe the worktree)`);
   }
   process.exit(0);
 }
@@ -286,7 +363,7 @@ console.log(line(cols.map(([name]) => name)));
 console.log("|" + widths.map((w) => "-".repeat(w + 2)).join("|") + "|");
 rows.forEach((r, i) => {
   console.log(line(cells[i]));
-  const deadNote = r.dot === "RED" ? "  — dead → /traktor-resume" : "";
+  const deadNote = r.dot === "RED" ? "  — dead → /threadmill-resume" : "";
   console.log(`     step: ${r.step ?? "—"}${r.step_since ? ` (since ${r.step_since})` : ""}${deadNote}`);
   if (r.subagents) {
     const subs = Array.isArray(r.subagents) ? r.subagents : [r.subagents];

@@ -1,0 +1,30 @@
+---
+id: rf1
+slug: safe-push-design
+owns:
+  - docs/rfcs/2026-07-11-safe-push-design.md
+  - skills/threadmill/references/field-yml-schema.md
+depends_on: []
+done_when: "Area B's safe.push implementer can enumerate the knob semantics, the conflict path per write mode, the failure matrix, and the toggle contract solely from the two owned documents, with zero new design decisions."
+out_of_scope:
+  - Implementing any push code in safe-write.mjs or bootstrap-agents.mjs (Area B, per this design)
+  - Building the dashboard toggle UI or its SSE wiring (Area G)
+  - Merging or evaluating f1/safe-write-local-branch (Area B; decision 1303)
+  - Renaming ledger-* docs/bins or sweeping legacy wording (Area D)
+  - Beat-tier changes (beats stay off-git; only the git tier's remote mirror is in scope)
+expected_coordination: "B implements from this doc (their rb safe.push milestone should depends_on rf1) — thread already sent with the f1/safe-write-local-branch prior-art pointer. G consumes the toggle contract section (§7.2 'dashboard toggle'). D1 renames land early — cite safe-protocol.md by its new name. C may co-edit field-yml-schema.md (approvals schema): keep section-level separation; orchestrator orders us at synthesis if globs clash."
+cites:
+  - "§7.2"
+  - "§7.1"
+  - "confer:2026-07-10-2202-comprehensive-repair-approach"
+  - "decision:1302"
+  - "decision:1303"
+---
+## Scope
+Own the safe.push DESIGN. Write `docs/rfcs/2026-07-11-safe-push-design.md` specifying the optional
+remote mirror of the local-first safe: knob shape (top-level `safe:` block — never `workflow.push`),
+the LOCKED conflict path (fetch; if behind, re-run JSON CAS transforms against remote HEAD; rebase
+plain-content stages; plain push, no force), the fail-SOFT-network / hard-local failure matrix per
+write mode, multi-machine liveness/fold semantics (cross-machine clocks exist only when push is on),
+and the dashboard-toggle contract. Add the matching `safe.*` section to
+`references/field-yml-schema.md`. Implementation belongs to Area B.

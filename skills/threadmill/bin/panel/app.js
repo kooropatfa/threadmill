@@ -1,5 +1,5 @@
 // =================================================================================================
-// app.js — the Traktor Control Panel CLIENT RUNTIME (milestone m2).
+// app.js — the Threadmill Control Panel CLIENT RUNTIME (milestone m2).
 //
 // This is the firm contract the four feature tabs (m4 dashboard, m5 config, m6 comments, m7 confer)
 // attach to. I own:
@@ -29,8 +29,10 @@
 
   // The tabs this shell knows about. `scene` is the mount element id; the data-tab / data-scene
   // attributes in index.html mirror these names. `chat` (m-b1) is the command-center: one place to
-  // talk to every traktor/peasant across all discovered runs.
-  var TAB_NAMES = ["dashboard", "chat", "config", "confer", "comments"];
+  // talk to every Threadmill/peasant across all discovered runs.
+  // `backlog` (rg4) is the read-only §8.3 view of the safe's `<SAFE>/backlog/*.md` tickets — its own
+  // top-level tab per decision 1403.
+  var TAB_NAMES = ["dashboard", "chat", "config", "confer", "comments", "backlog"];
   var DEFAULT_TAB = "dashboard";
 
   // Per-mount registration state: has a feature module attached, and is the placeholder showing.
@@ -58,7 +60,7 @@
   }
   function featureFile(name) {
     // The flat asset each feature module ships as (purely informational, shown in the placeholder).
-    return ({ dashboard: "/dashboard.js", config: "/config-ui.js", confer: "/confer.js", comments: "/comments.js" })[name] || ("/" + name + ".js");
+    return ({ dashboard: "/dashboard.js", config: "/config-ui.js", confer: "/confer.js", comments: "/comments.js", backlog: "/backlog.js" })[name] || ("/" + name + ".js");
   }
   function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
 
@@ -187,7 +189,7 @@
   // -----------------------------------------------------------------------------------------------
   // Header stat chips — the global counter cluster in the Mission-Control header is MY chrome. They
   // now count RUNS BY LIFECYCLE STATE, read from the CHEAP /api/runs light list (one header per run,
-  // NO ledger-table spawn) — the SAME source + semantics the dashboard's own counter uses, so the two
+  // NO safe-table spawn) — the SAME source + semantics the dashboard's own counter uses, so the two
   // headers agree (this kills the old "100 LIVE vs 9 active" contradiction). The chips:
   //
   //   #stat-runs  = number of runs            (the array length)
@@ -197,7 +199,7 @@
   //
   // (The chip element IDs keep their historical names; the index.html labels are relabeled to
   // active/completed/dead.) CRITICAL: we no longer touch /api/ledger — that deprecated full-snapshot
-  // route spawned one ledger-table CHILD PROCESS PER RUN on every header refresh (22 spawns/3s = the
+  // route spawned one safe-table CHILD PROCESS PER RUN on every header refresh (22 spawns/3s = the
   // panel's worst heat source). /api/runs is a cheap fs-read list. Throttled to HEADER_REFRESH_MS with
   // a trailing call; any failure → real zeros (not the em-dash, which reads as "broken").
   // -----------------------------------------------------------------------------------------------
@@ -242,7 +244,7 @@
     setStat("stat-dead", c.dead);
   }
 
-  // Fetch the CHEAP /api/runs list and repaint the header chips (NO ledger-table spawn — see the note
+  // Fetch the CHEAP /api/runs list and repaint the header chips (NO safe-table spawn — see the note
   // above). Any failure → real zeros (never a fabricated dash).
   function fetchHeaderCounts() {
     headerLastFetch = Date.now();
@@ -287,7 +289,7 @@
   // dynamically-inserted scripts with async=false execute in insertion order, after the currently
   // running script — so window.panel (assigned synchronously below, before this runs) is always in
   // place first, and the modules run in the order listed. A missing module does not stall the rest.
-  var FEATURE_MODULES = ["/dashboard.js", "/chat.js", "/config-ui.js", "/confer.js", "/comments.js"];
+  var FEATURE_MODULES = ["/dashboard.js", "/chat.js", "/config-ui.js", "/confer.js", "/comments.js", "/backlog.js"];
   function loadFeatureModules() {
     if (!window.panel) return; // guard: never load features before the runtime is published
     FEATURE_MODULES.forEach(function (src) {

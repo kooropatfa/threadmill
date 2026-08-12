@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "id": "rd2b",
+  "slug": "machine-ledger-sweep",
+  "spec_path": ".safe/planning/milestones/rd2b-machine-ledger-sweep.md",
+  "escalated": [],
+  "approvals": {
+    "engineer": {
+      "by": "marek",
+      "at": "2026-08-06T23:53:49Z",
+      "via": "chat-relay",
+      "spec_sha": "8e8fe87818baad60e6c4b0463b93f8a9e8a5a7637597a1af8d2f5ee9b9f87c59",
+      "note": "Batch approval W1-W5 + area R \u2014 explicit user approval in session (pre-relogin), relayed per decision 0501"
+    }
+  }
+}

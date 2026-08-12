@@ -1,0 +1,25 @@
+id: bk-safe-ownership-ismain-guard
+slug: safe-ownership-ismain-guard
+scope: NARROW residual issue, and this ticket was WRONG as first filed — see Correction below.
+  safe-ownership.mjs's entrypoint guard is already realpath-correct on both sides. What rb3 hit is
+  the one invocation shape where argv[1] legitimately EQUALS the module path — `node -e '<code>'
+  "$MODULE"` — so no path comparison can distinguish "imported, with my path as the first arg" from
+  "run as the entrypoint". The CLI then parses the caller's next argument as a flag.
+owns:
+  - skills/threadmill/bin/safe-ownership.mjs
+done_when: Either the module is documented as requiring the env-passing call shape (and the doc
+  is where callers will read it), or the guard uses a signal that does not depend on argv[1]
+  matching by coincidence; a selftest scenario pins whichever is chosen.
+out_of_scope:
+  - The classifier's rules (decision 1001) — behaviour is correct.
+  - The exit-code contract (0 on success incl. inherited; --exit-code opt-in) — keep as is.
+  - Realpathing the guard — ALREADY DONE at safe-ownership.mjs:257.
+Repro: rb3 hit it executing the fork ritual: `node -e '...' "$OWN"` made the module take the CLI
+  path and treat the following argument as a flag. Harmless for a real `import` statement.
+Priority: low. rb3 documented an env-passing workaround; nothing is silently wrong in normal use.
+CORRECTION (orchestrator, 2026-08-08): this ticket originally claimed the guard was unrealpathed
+  and proposed the PR #34 fix. That was wrong — I pattern-matched to the confer.mjs bug without
+  reading the file. safe-ownership.mjs:257 already realpaths both sides. rb5's S72 now audits the
+  whole bin/ directory for genuinely unrealpathed guards and passes, which is the durable answer
+  to the "sweep every bin" idea this ticket originally proposed.
+Provenance: found by rb3 (W2) in rb2's file; corrected after rb5 (W3) landed the S72 audit.

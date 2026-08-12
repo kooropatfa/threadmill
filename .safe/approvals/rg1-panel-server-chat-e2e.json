@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "id": "rg1",
+  "slug": "panel-server-chat-e2e",
+  "spec_path": ".safe/planning/milestones/rg1-panel-server-chat-e2e.md",
+  "escalated": [],
+  "approvals": {
+    "engineer": {
+      "by": "marek",
+      "at": "2026-08-06T22:58:21Z",
+      "via": "chat-relay",
+      "spec_sha": "0c956d2181b12bbef682917cd1f5fe594713407c6b9ac2fe5c427c2996431125",
+      "note": "W0 wave approval \u2014 explicit user approval in session, relayed by successor Threadmill (decision 0501)"
+    }
+  }
+}
