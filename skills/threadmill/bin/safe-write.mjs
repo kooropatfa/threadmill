@@ -196,6 +196,11 @@ const die = (m, code = 1) => {
 const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// The git-tier coordination branch. Default "safe"; overridable per repo because a repo that
+// already carries `safe/<slug>` branches CANNOT create `refs/heads/safe` - git will not hold a
+// ref that is both a file and a directory (see ensureSafeWorktree below).
+const SAFE_BRANCH = (process.env.SAFE_BRANCH || "safe").trim() || "safe";
+
 function git(args, cwd, opts = {}) {
   const r = spawnSync("git", args, { cwd, encoding: "utf8", ...opts });
   return {
@@ -611,7 +616,7 @@ function resolveReadRef() {
   if (localSha && remoteRef && git(["merge-base", "--is-ancestor", localSha, remoteRef], callerCwd).code === 0)
     cands.push(remoteRef, localSha);        // remote carries everything local has (and maybe more)
   else { if (localSha) cands.push(localSha); if (remoteRef) cands.push(remoteRef); }
-  cands.push("safe", base);
+  cands.push(SAFE_BRANCH, base);
   for (const c of cands) if (refResolves(c)) return c;
   return null;
 }
@@ -707,21 +712,48 @@ const worktreeHasRecord = () =>
   fs.existsSync(safeWt) &&
   [".safe", ".ledger", ".agents-hub"].some((d) => fs.existsSync(path.join(safeWt, d)));
 function ensureSafeWorktree() {
+  // The last git failure, so a PERMANENT error can be reported as itself instead of being
+  // retried ten times and then blamed on a race that never happened.
+  let lastErr = null;
   for (let attempt = 0; attempt < 10; attempt++) {
     if (worktreeHasRecord()) return;                       // ready — created+checked-out (by us or a racer)
     if (!fs.existsSync(safeWt)) {
       fs.mkdirSync(path.dirname(safeWt), { recursive: true });
-      const hasBranch = git(["rev-parse", "--verify", "--quiet", "refs/heads/safe"], mainCloneDir).code === 0;
+      const hasBranch = git(["rev-parse", "--verify", "--quiet", `refs/heads/${SAFE_BRANCH}`], mainCloneDir).code === 0;
       const add = hasBranch
-        ? git(["worktree", "add", safeWt, "safe"], mainCloneDir)
-        : git(["worktree", "add", "-B", "safe", safeWt, base], mainCloneDir);
+        ? git(["worktree", "add", safeWt, SAFE_BRANCH], mainCloneDir)
+        : git(["worktree", "add", "-B", SAFE_BRANCH, safeWt, base], mainCloneDir);
       if (add.code === 0 && worktreeHasRecord()) return;
-      if (add.code !== 0) git(["worktree", "prune"], mainCloneDir);  // clear a half-registered entry from a lost race
+      if (add.code !== 0) {
+        lastErr = add.err;
+        // A REF-NAME COLLISION IS DETERMINISTIC, so retrying is pointless and reporting it as
+        // a race hides the cause. Git cannot hold refs/heads/<b> and refs/heads/<b>/... at the
+        // same time - one is a file, the other a directory of the same name - so a repo that
+        // already has `<b>/<slug>` branches can NEVER create `<b>`. Die here, with git's own
+        // words and the two ways out.
+        if (/cannot lock ref|; cannot create|not a valid branch name/i.test(add.err)) {
+          die(
+            `cannot create the coordination branch '${SAFE_BRANCH}' - git refused the ref.\n` +
+            `  git said: ${add.err}\n` +
+            `  This is NOT a race; retrying will not help. The usual cause is that branches\n` +
+            `  named '${SAFE_BRANCH}/<something>' already exist, so git cannot also hold\n` +
+            `  'refs/heads/${SAFE_BRANCH}' - a ref cannot be both a file and a directory.\n` +
+            `  Two ways out:\n` +
+            `    1. rename those branches out of that namespace, or\n` +
+            `    2. point this repo at a free name with SAFE_BRANCH=<name>, e.g.\n` +
+            `       SAFE_BRANCH=safe-record`
+          );
+        }
+        git(["worktree", "prune"], mainCloneDir);  // clear a half-registered entry from a lost race
+      }
     }
     spawnSync(process.execPath, ["-e", "setTimeout(()=>{},150)"]);   // brief portable backoff, then re-check readiness
   }
   if (worktreeHasRecord()) return;
-  die(`could not create/populate the coordination worktree at ${safeWt} (concurrent create race did not settle)`);
+  die(
+    `could not create/populate the coordination worktree at ${safeWt} (concurrent create race did not settle)` +
+    (lastErr ? `\n  last git error: ${lastErr}` : "")
+  );
 }
 ensureSafeWorktree();
 
