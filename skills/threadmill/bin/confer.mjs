@@ -68,6 +68,24 @@ const die = (m, code = 2) => { console.error("confer: " + m); process.exit(code)
 const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// The run's RECORDED beats dir outranks anything derived from first principles — safe-beat,
+// safe-write and safe-table all honour it, and a writer that ignores it lands its lines where no
+// reader looks. Cheap: one file read, only when a record is present. This is a LOCAL copy on
+// purpose: confer.mjs is a standalone entrypoint invoked through the ~/.claude/skills symlink farm
+// and pulls in no sibling bin, exactly like safe-run/safe-beat/safe-table, which each carry their
+// own. The call below was added without it (ae707bb4) and every invocation without SAFE_BEATS_DIR /
+// LEDGER_BEATS_DIR set died on `ReferenceError: recordedBeatsDirFor is not defined`.
+function recordedBeatsDirFor(dir) {
+  for (const name of [".safe", ".ledger", ".agents-hub"]) {
+    try {
+      const rj = JSON.parse(fs.readFileSync(path.join(dir, name, "run.json"), "utf8"));
+      const d = rj && rj.local_beats_dir;
+      if (d && typeof d === "string") return d;
+    } catch { /* no record here */ }
+  }
+  return null;
+}
+
 function beatsDir() {
   // Env override, highest precedence: SAFE_BEATS_DIR preferred, LEDGER_BEATS_DIR kept as fallback.
   if (process.env.SAFE_BEATS_DIR) return process.env.SAFE_BEATS_DIR;
