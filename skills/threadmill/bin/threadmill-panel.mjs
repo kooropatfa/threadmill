@@ -66,6 +66,11 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+// The ownership classifier, IN-PROCESS. ae707bb4 replaced the per-run safe-ownership spawn with
+// this call but never imported the function, and the call sits inside a try/catch that answers
+// {ok:false} — so the ReferenceError was swallowed on every request and the seam silently fell
+// through to classifyOwnershipMirror forever. safe-write.mjs imports the same symbol.
+import { classify as ownershipClassify } from "./safe-ownership.mjs";
 
 const SELF_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PANEL_DIR = path.join(SELF_DIR, "panel");

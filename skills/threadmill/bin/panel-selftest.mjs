@@ -356,6 +356,18 @@ async function main() {
     "honest counts: the inherited record's stale `working` agent gets no beat credit (never live)", ghost.counts);
   assert(ghost.needs_you === false, "the inherited record is excluded from needs-you (decision 1402-A)");
 
+  // THE OWNERSHIP SEAM MUST BE LIVE, not silently mirrored. classifyOwnershipUncached calls
+  // safe-ownership's classify() IN-PROCESS from inside a try/catch that answers {ok:false} on any
+  // throw — so when the symbol was missing entirely (ae707bb4 replaced the spawn with a call it
+  // never imported) the ReferenceError was swallowed on every request and every row fell through
+  // to classifyOwnershipMirror, which happens to agree on these fixtures' verdicts. That is why the
+  // four assertions above stayed green over a dead seam for the whole life of the bug. `source` is
+  // the ONE field that tells the shared classifier and the panel's local mirror apart, so it is the
+  // only assertion here that can go red when the seam breaks again.
+  assert(fix.ownership.source === "safe-ownership" && ghost.ownership.source === "safe-ownership",
+    "both verdicts came from the shared safe-ownership classifier, not the panel's mirror fallback",
+    { owned: fix.ownership.source, inherited: ghost.ownership.source });
+
   // ---- SSE up BEFORE the send, so the hub seeds and watches the live run's threads dir ----
   await sseOpen();
   await sseWait((ev) => ev.type === "hello" || ev.type === "heartbeat", 5000, "hello/heartbeat");
