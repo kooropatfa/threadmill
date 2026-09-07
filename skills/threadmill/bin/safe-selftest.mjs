@@ -3429,6 +3429,211 @@ await check("S90 rr2 prose/trigger split: SKILL.md bodies + references teach Thr
   ok(cmText.includes(quote), "claude-md.mjs's OPEN_MARKER changed — re-sync the SKILL.md rendering of it");
 });
 
+// ════════════════════════════════════════════════════════════════════════════════════════════
+// S92 — A BIN MUST DEFINE (OR IMPORT) EVERY HELPER IT CALLS.
+//
+// Observed 2026-09-08: `confer.mjs --open` in a repo whose shell exported neither SAFE_BEATS_DIR nor
+// LEDGER_BEATS_DIR died instantly on `ReferenceError: recordedBeatsDirFor is not defined`
+// (confer.mjs:88 → conferDir:100 → cmdOpen:310). ae707bb4 taught safe-run.mjs and confer.mjs to
+// honour the run record's local_beats_dir, put the helper in safe-run.mjs, and left confer.mjs
+// holding only the CALL. Both env vars are read at the TOP of beatsDir() and return early, so the
+// crash was invisible to every caller that exports them — including this file's own run() helper,
+// which sets LEDGER_BEATS_DIR on every spawn. That is exactly how 91 green scenarios came to sit on
+// top of a bin that could not start for anyone else.
+//
+// The same commit left a QUIETER instance in threadmill-panel.mjs: ownershipClassify(...) called
+// with no import, inside a try/catch that answers {ok:false} — so the ReferenceError was swallowed
+// on every /api/runs request and the panel fell back to its local mirror permanently. A swallowed
+// throw has no exit code for this file to read; its runtime gate is panel-selftest's `source`
+// assertion. Half (B) below is what catches THAT shape here.
+//
+// Two halves, because either alone is a hole:
+//   (A) RUNTIME with the masking env DELETED — the only way to walk the path a real operator walks.
+//   (B) A STATIC AUDIT over every bin, because (A) only covers code paths this fixture spawns, and
+//       the next lift-the-helper edit will land in a bin no scenario runs.
+await check("S92a confer + safe-beat run with the beats-dir env DELETED (the masked path an operator walks)", () => {
+  const root = fs.mkdtempSync(path.join(tmp, "s92-tmproot-"));
+  // A FRESH repo with no record: `recordedBeatsDirFor` must return null and the derivation must
+  // carry the call on its own. Using a fixture clone would hand it a run.json and skip the branch.
+  const repoDir = path.join(tmp, "s92-repo");
+  fs.mkdirSync(repoDir, { recursive: true });
+  mustGit(["init", "-q", repoDir], tmp);
+  configRepo(repoDir);
+
+  const bare = (bin, args) => {
+    const env = { ...process.env, CLAUDE_TMP_ROOT: root, AGENT_ID: "s92" };
+    delete env.SAFE_BEATS_DIR;                       // the two masks, gone — that is the whole case
+    delete env.LEDGER_BEATS_DIR;
+    const r = spawnSync(NODE, [path.join(BIN, bin), ...args], { cwd: repoDir, encoding: "utf8", env });
+    return { code: r.status ?? 1, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() };
+  };
+  const noRefError = (r, what) => ok(!/ReferenceError|is not defined/.test(r.err),
+    what + " died on an undefined helper: " + r.err.split("\n").slice(0, 4).join(" | "));
+
+  const missing = bare("confer.mjs", ["--status", "s92-definitely-absent"]);
+  noRefError(missing, "confer --status");
+  eq(missing.code, 3, "confer --status on an absent id exits 3 (the DOCUMENTED not-found), not a crash");
+
+  const id = "2026-09-08-0000-s92-env-scrubbed";
+  const open = bare("confer.mjs", ["--open", id, "--subject", "docs/plans/s92.md",
+    "--participants", "claude,codex", "--mode", "auto", "--repo-root", repoDir]);
+  noRefError(open, "confer --open");
+  eq(open.code, 0, "confer --open derives its beats dir unaided: " + open.err);
+
+  // Writer and reader must land in the SAME derived dir — the point of the helper in the first place.
+  const status = bare("confer.mjs", ["--status", id]);
+  noRefError(status, "confer --status on the id just opened");
+  eq(status.code, 0, "the confer just opened reads back from the same derivation: " + status.err);
+
+  const beat = bare("safe-beat.mjs", ["s92", "S92 scrubbed-env beat"]);
+  noRefError(beat, "safe-beat");            // the sibling carrying the same derivation
+  eq(beat.code, 0, "safe-beat writes its line with no beats-dir env at all: " + beat.err);
+
+  // NOT VACUOUS: something actually landed under the DERIVED root, so the assertions above are not
+  // just "three commands exited 0 without doing anything".
+  const found = [];
+  (function walk(d) {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) walk(p); else found.push(p);
+    }
+  })(root);
+  ok(found.some((p) => p.endsWith(id + ".md")),
+    "the transcript landed under the DERIVED root (" + found.length + " files under " + root + ")");
+});
+
+// (B) THE PERMANENT AUDIT. Every identifier a bin CALLS must be bound in that same file — declared,
+// destructured, a parameter, or imported — or be a real global. Deliberately parser-free (the bins
+// have zero dependencies and this file must stay runnable with bare Node), so it does two things
+// that a naive grep does not, both learned by writing it:
+//   1. It BLANKS comments, string/template literals and regex literals first. Without that step the
+//      audit reads English prose — "the beat tier (two-tier safe)" — as a call site and reports ~700
+//      offenders like `tier()` and `Windows()`, i.e. it is pure noise.
+//   2. The globals list is harvested from `globalThis` AT RUNTIME, never hand-written. A hardcoded
+//      list rots against the Node version and turns a green suite red for a reason unrelated to the
+//      bug it guards.
+// The binder side is deliberately GENEROUS (any name that appears in any binding-looking position
+// counts as bound): over-declaring only weakens the audit, while under-declaring would red-line
+// honest code, and a gate nobody trusts gets deleted.
+await check("S92b audit: no bin/*.mjs calls a helper it neither defines nor imports", () => {
+  const ID = "[A-Za-z_$][A-Za-z0-9_$]*";
+
+  function codeOnly(src) {
+    const out = Array.from(src);
+    const blank = (i) => { if (out[i] !== "\n") out[i] = " "; };
+    const PRE_REGEX = new Set(["(", ",", "=", ":", "[", "!", "&", "|", "?", "{", "}", ";", "+", "-", "*", "%", "~", "^", "<", ">", "\n"]);
+    const KW_REGEX = /\b(return|typeof|case|in|of|new|delete|void|instanceof|do|else|yield|await)$/;
+    const n = src.length;
+    const tmpl = [];
+    let i = 0;
+    const eatTemplate = () => {
+      while (i < n) {
+        if (src[i] === "\\") { blank(i++); blank(i++); continue; }
+        if (src[i] === "`") { blank(i++); return; }
+        if (src[i] === "$" && src[i + 1] === "{") { blank(i++); blank(i++); tmpl.push(1); return; }
+        blank(i++);
+      }
+    };
+    while (i < n) {
+      const c = src[i], c2 = src[i + 1];
+      if (c === "/" && c2 === "/") { while (i < n && src[i] !== "\n") blank(i++); continue; }
+      if (c === "/" && c2 === "*") {
+        blank(i++); blank(i++);
+        while (i < n && !(src[i] === "*" && src[i + 1] === "/")) blank(i++);
+        if (i < n) { blank(i++); blank(i++); }
+        continue;
+      }
+      if (c === '"' || c === "'") {
+        const q = c; blank(i++);
+        while (i < n && src[i] !== q) { if (src[i] === "\\") blank(i++); if (i < n) blank(i++); }
+        if (i < n) blank(i++);
+        continue;
+      }
+      if (c === "`") { blank(i++); eatTemplate(); continue; }
+      if (c === "}" && tmpl.length) { tmpl.pop(); i++; eatTemplate(); continue; }
+      if (c === "/") {
+        let j = i - 1;
+        while (j >= 0 && /\s/.test(out[j])) j--;
+        const prev = j >= 0 ? out[j] : "\n";
+        if (PRE_REGEX.has(prev) || KW_REGEX.test(out.slice(0, j + 1).join(""))) {
+          blank(i++);
+          let inClass = false;
+          while (i < n) {
+            if (src[i] === "\\") { blank(i++); blank(i++); continue; }
+            if (src[i] === "[") inClass = true;
+            else if (src[i] === "]") inClass = false;
+            else if (src[i] === "/" && !inClass) { blank(i++); break; }
+            else if (src[i] === "\n") break;
+            blank(i++);
+          }
+          while (i < n && /[a-z]/.test(src[i])) blank(i++);   // flags
+          continue;
+        }
+      }
+      i++;
+    }
+    return out.join("");
+  }
+
+  const boundNames = (code) => {
+    const names = new Set();
+    const grab = (re) => { for (const m of code.matchAll(re)) if (m[1]) names.add(m[1]); };
+    grab(new RegExp("\\bfunction\\s*\\*?\\s*(" + ID + ")", "g"));
+    grab(new RegExp("\\bclass\\s+(" + ID + ")", "g"));
+    grab(new RegExp("\\b(?:const|let|var)\\s+(" + ID + ")", "g"));
+    grab(new RegExp("\\bcatch\\s*\\(\\s*(" + ID + ")", "g"));
+    grab(new RegExp("\\bimport\\s+(" + ID + ")", "g"));
+    grab(new RegExp("\\bas\\s+(" + ID + ")", "g"));
+    grab(new RegExp("(?:^|[\\s,({\\[])(" + ID + ")\\s*=>", "gm"));       // single-param arrow
+    const groups = [];                                                    // params + destructuring
+    for (const m of code.matchAll(/\(([^()]*)\)\s*=>/g)) groups.push(m[1]);
+    for (const m of code.matchAll(new RegExp("\\bfunction\\s*\\*?\\s*(?:" + ID + ")?\\s*\\(([^()]*)\\)", "g"))) groups.push(m[1]);
+    for (const m of code.matchAll(/\b(?:const|let|var|import)\s*([{[][^{}[\]]*[}\]])/g)) groups.push(m[1]);
+    for (const g of groups) for (const m of g.matchAll(new RegExp(ID, "g"))) names.add(m[0]);
+    return names;
+  };
+
+  const KEYWORDS = new Set(["if", "for", "while", "switch", "catch", "function", "return", "typeof",
+    "new", "await", "delete", "void", "in", "of", "do", "else", "yield", "import", "export", "case",
+    "throw", "with", "instanceof", "async", "super", "this"]);
+  const calledNames = (code) => {
+    const out = new Map();
+    for (const m of code.matchAll(new RegExp("(^|[^.\\w$])(" + ID + ")\\s*\\(", "gm"))) {
+      if (KEYWORDS.has(m[2])) continue;
+      out.set(m[2], (out.get(m[2]) || 0) + 1);
+    }
+    return out;
+  };
+
+  const GLOBALS = new Set([...Object.getOwnPropertyNames(globalThis),
+    "require", "module", "exports", "__dirname", "__filename", "arguments"]);
+
+  // Realpath dedup, same reason S72 does it: one alias must never stand in for the file it points at.
+  const seen = new Map();
+  for (const f of fs.readdirSync(BIN).filter((n) => n.endsWith(".mjs"))) {
+    let real; try { real = fs.realpathSync(path.join(BIN, f)); } catch { continue; }
+    seen.set(real, path.basename(real));
+  }
+  ok(seen.size >= 10, "the audit actually scanned the bin dir (" + seen.size + " distinct files)");
+
+  let sites = 0;
+  const offenders = [];
+  for (const [real, name] of seen) {
+    const code = codeOnly(fs.readFileSync(real, "utf8"));
+    const bound = boundNames(code);
+    for (const [id, count] of calledNames(code)) {
+      sites += count;
+      if (!bound.has(id) && !GLOBALS.has(id)) offenders.push(name + ": " + id + "()");
+    }
+  }
+  // NOT VACUOUS on the stripper too: a codeOnly() that blanked the whole file would report zero
+  // offenders and zero call sites, and would look exactly as green as a healthy bin dir.
+  ok(sites > 1000, "the audit is NOT vacuous — it judged " + sites + " call sites across " + seen.size + " bins");
+  eq(offenders.length, 0,
+    "these bins call a helper that is neither defined nor imported in the same file (a lifted helper "
+    + "whose call site stayed behind — it throws the moment the code path is walked): " + offenders.join(", "));
+});
+
 // ---- summary ----
 const total = pass + fail + skip;
 console.log(`safe-selftest: ${pass}/${total} PASS, ${fail} FAIL, ${skip} SKIP`);
