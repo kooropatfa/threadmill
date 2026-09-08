@@ -35,6 +35,11 @@ Make the documents say what the tools do. Replace the three embedded shell probe
 - `safe-protocol.md:86-92` currently reads "the toolchain never silently reads, writes, or falls back
   to a legacy dir." That is wrong in both directions and must become the intent-scoped rule, naming
   the bins that read legacy on purpose so the next agent does not "fix" them.
+- One more line in that same file is this area's to keep honest: `field-yml-schema.md:98`
+  documents `confer.default_cli` and #37 rewrites it from `(codex | agy; both verified-headless)` to
+  `(claude | codex | agy; verified-headless)`, grouping an adapter with no completed live round
+  (§3.4, §7.9) among two proven ones. If `plan-confer-adapter` records BLOCKED, this milestone writes
+  the same unproven qualifier there that their confer docs carry.
 - `field-yml-schema.md` gains the two keys with the full precedence ladder and the statement that a
   declaration is not an assertion — a declared dir that is absent on disk is a conflict, not a
   fallback. Its line 144 also says "dedicated local `safe` branch"; that is the §7.6 drift inside a
@@ -58,6 +63,8 @@ Make the documents say what the tools do. Replace the three embedded shell probe
   the two new keys for the `workflow`/config schema surfaces, and the request to keep the schema
   reference and `field.yml.example` consistent with what this milestone documents.
 - Thread to `plan-confer-adapter`: `threadmill-confer/SKILL.md:219` carries the same one-liner and its
-  three mirrors regenerate from it; offer this milestone's replacement text.
+  three mirrors regenerate from it; publish this milestone's replacement snippet so their ca3 applies
+  it verbatim (they asked for exactly that). In the other direction, wait for their ca4 PROVEN/BLOCKED
+  verdict before wording the `default_cli` qualifier above — on BLOCKED it lands, on PROVEN it does not.
 - Coordinate the regeneration moment: any peer area editing a canonical SKILL.md body in the same wave
   must regenerate the aliases too, or the last commit wins and silently reverts the other.
