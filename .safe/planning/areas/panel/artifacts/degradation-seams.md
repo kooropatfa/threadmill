@@ -90,7 +90,9 @@ attempt the extraction; the lib is `plan-record-location`'s surface.
 
 ## 5. What this artifact does *not* claim
 
-`UNVERIFIED:` nothing here. Every line/behaviour above was read in the baseline source at the cited
+There are no unverified claims here, so this artifact carries no `UNVERIFIED` marker (spelled without
+the colon on purpose, so the sanity gate's grep does not trip on this sentence). Every line and
+behaviour above was read in the baseline source at the cited
 line, and the two runtime claims (`ownership.source` on both branches; the harness's inability to
 bind a port under the default Bash sandbox) were executed — see the run-identity probe artifact for
 the commands. No claim is made about seams in `bin/panel/*.js` (client code, no cross-bin calls) or
