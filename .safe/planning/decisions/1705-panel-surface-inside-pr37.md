@@ -9,6 +9,8 @@ affects_milestones: [pn1-coord-record-dedup-and-run-identity, pn2-two-rows-are-l
 artifact: null
 cites: ["§3.4", "§4.2"]
 cross_area: plan-confer-adapter
+supersedes: null
+aligns_with: 1804-confer-adapter-panel-confer-js-ownership
 options:
   - key: confer-keeps-its-hunks
     label: the panel area does not claim bin/panel/confer.js; pn1 owns panel-selftest.mjs and accepts #37's single assertion as an incoming hunk via thread
@@ -31,8 +33,25 @@ milestones own `panel-selftest.mjs` and the sanity gate's disjointness check fai
 Audit §4.2 confirms these are not conflicts — #37∩#43 auto-merge on `panel-selftest.mjs`, and #39
 does not touch it — so this is purely an ownership statement, not a merge problem.
 
+## Already agreed by the peer area — this decision records the panel side
+`plan-confer-adapter` reached the **same** split independently in decision
+`1804-confer-adapter-panel-confer-js-ownership` and opened thread
+`2026-09-08-2307-plan-confer-adapter-asks-broadcast-panel-confer-host-assertion`. No contention, and
+they add one obligation this decision accepts on the panel's behalf:
+
+> #37's only proof of its `panel/confer.js` change is a **text** assertion
+> (`conferJs.text.includes("state.mainRole")` plus a negative substring). It never renders a confer
+> whose host is not Claude — the §4.5 shape exactly: green about source text, silent about behaviour.
+
+They verified it is gateable today (`/api/confer/list` returns `participants` in frontmatter order,
+`threadmill-panel.mjs:1688`/`:1768`; `confer.mjs --open` makes participant zero the opener), and
+supplied the fixture: a confer opened `--participants codex,claude` must render **codex** as the main
+bubble and **claude** as a foreign-accent reviewer with a `→ review` join marker. Only `pn1` can write
+it, because only `pn1` owns `panel-selftest.mjs`.
+
 ## Recommendation & assumption (planning proceeds under this)
-`confer-keeps-its-hunks`. pn1's `owns` lists `panel-selftest.mjs`; its `out_of_scope` says #37's
-assertion arrives as a hunk to accept, not to rewrite. `bin/panel/confer.js` appears in **no** panel
-milestone's `owns`, and pn2's `out_of_scope` names it explicitly. Threaded to `plan-confer-adapter` as
-`panel-surface-in-pr37`; if they would rather hand the tab over, this flips and pn2 grows one file.
+`confer-keeps-its-hunks`, and **pn1 accepts the behavioural confer-host gate**. pn1's `owns` lists
+`panel-selftest.mjs`; its `out_of_scope` says #37's own text assertion arrives as a hunk to accept and
+not to rewrite, and its scope carries the one behavioural assertion that replaces it as evidence.
+`bin/panel/confer.js` appears in **no** panel milestone's `owns`, and pn2's `out_of_scope` names it.
+If `plan-confer-adapter` later prefers to hand the tab over, this flips and pn2 grows one file.
