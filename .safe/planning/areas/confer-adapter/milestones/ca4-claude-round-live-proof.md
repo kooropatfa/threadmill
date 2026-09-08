@@ -15,8 +15,9 @@ cites:
 ## Scope
 Settle the promotion fork with evidence, cheapest probe first: capture one real `claude -p --output-format json --json-schema` envelope and confirm `--extract-reply` normalises it, then run one short `--with claude` Auto round to consensus. Commit the record under `docs/confer/` — invocation, CLI version, exit codes, envelope, normalised reply, confer id, or the verbatim blocker. One retry maximum; a quota block is a recorded outcome, not a failure.
 
-- **Two artefacts, one milestone, in this order.** (1) The probe answers the single `UNVERIFIED:`
-  claim everything else rests on — that a schema-validated reply arrives under the envelope key
+- **Two artefacts, one milestone, in this order.** (1) The probe answers the one unverified claim
+  everything else rests on (queued in decision 1800 and the inventory artifact's UNVERIFIED list) —
+  that a schema-validated reply arrives under the envelope key
   `structured_output`. (2) The round proves the loop (append → foreign call → extract → scribe →
   judge). If (1) fails, (2) is not attempted and the record says so.
 - **Invoke the worktree's own bin.** Verified: `~/.claude/skills/threadmill` is a symlink to the main
