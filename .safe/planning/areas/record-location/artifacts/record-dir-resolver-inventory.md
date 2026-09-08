@@ -81,11 +81,11 @@ resolves *arbitrary* dotted paths, including keys absent from its `SCHEMA` regis
 ```sh
 $ node skills/threadmill/bin/field-config.mjs --get safe.push      # no field.yml
 exit=3
-# field.yml:  safe: { push: false, branch: safe-record, record_dir: .safe }
+# field.yml:  safe: { push: false, branch: safe-record, dir: .safe }
 $ node skills/threadmill/bin/field-config.mjs --get safe.branch    → safe-record   exit=0
-$ node skills/threadmill/bin/field-config.mjs --get safe.record_dir → .safe        exit=0
+$ node skills/threadmill/bin/field-config.mjs --get safe.dir        → .safe        exit=0
 $ node skills/threadmill/bin/field-config.mjs --dump --json
-{"schema_version":1,"safe":{"push":false,"branch":"safe-record","record_dir":".safe"}}
+{"schema_version":1,"safe":{"push":false,"branch":"safe-record","dir":".safe"}}
 ```
 
 **Consequence for the plan:** the resolver can consume a declared record location **immediately**,
@@ -95,7 +95,8 @@ that buys Control-Panel rendering and `--set` support, not a dependency. (`--set
 `safe:` parent to exist — it already does, for `safe.push`.)
 
 `multi_agent.local_beats_dir` is precedent for a *location* key in this profile, and the `safe:`
-block is precedent for a record-tier block. Both argue for `safe.record_dir` / `safe.branch`.
+block is precedent for a record-tier block. Both argue for `safe.dir` / `safe.branch` — the spelling
+this area and `plan-workflow-contract` converged on (decisions 1601 + 1902).
 
 ---
 
