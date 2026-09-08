@@ -1,0 +1,355 @@
+# Open-PR audit — the eight PRs other agents filed against `threadmill`
+
+- **Date:** 2026-09-09
+- **Baseline:** `gh/main` @ `797a3ae` (merge of PR #35, `repair/comprehensive`)
+- **Scope:** every open PR — #36, #37, #38, #39, #40, #41, #42, #43
+- **Status:** every claim in all eight PRs was reproduced against the live baseline. **Nothing here is
+  hearsay from a PR body.** Where a PR's own reasoning is wrong, that is called out separately from
+  the defect it reports.
+
+This document is the `source_of_truth` for the repair plan that follows it. Every milestone cites a
+section id from here.
+
+---
+
+## §1 Method
+
+1. **Ancestry.** All eight branches are exactly 1 commit ahead of `gh/main` and **0 behind** (#43 is
+   3 ahead). No PR is stale; none needs a rebase for freshness.
+2. **Claim verification.** Each asserted defect was located in the baseline source by line, and the
+   runtime failures were reproduced by executing the bins.
+3. **Collision analysis.** `git merge-tree --write-tree` over all 28 unordered pairs, plus a
+   changed-file intersection matrix.
+4. **Integration proof.** A throwaway branch `integ/pr-audit` merged 7 of 8 sequentially, then ran
+   both shipped suites (`safe-selftest.mjs`, `panel-selftest.mjs`).
+
+Baseline suite state, for reference: `safe-selftest: 91/91 PASS`.
+
+---
+
+## §2 Verdicts
+
+| PR | Subject | Kind | Severity | Claim holds | Verdict |
+|---|---|---|---|---|---|
+| **#43** | two bins call a helper they never define | fix + gates | **CRITICAL** | yes | **land first — it unblocks #37** |
+| **#41** | ref-name collision reported as a race | fix | **HIGH** | yes | land |
+| **#39** | panel collapses every run of a repo into one | fix | **HIGH** | yes | land, and owe it a regression test |
+| **#37** | Claude Code as a confer participant | feature | **HIGH — dead on arrival** | yes | land **only after** #43 |
+| **#36** | `bootstrap-agents.mjs` falls back to `.ledger/` silently | report only | **HIGH** | yes | land the doc; **the fix is still owed** |
+| **#42** | the *prose* resolver falls back to `.ledger/` silently | report only | MEDIUM | yes | land the doc; **the fix is still owed** |
+| **#38** | `commit_granularity` knob | docs + knob | MEDIUM | gap real | land after the §4.2 union |
+| **#40** | a local port is a shared resource | docs | MEDIUM | gap real | land after the §4.2 union |
+
+Four PRs change behaviour (#37, #39, #41, #43). Two are pure reports that fix nothing (#36, #42).
+Two are prose/knob additions that collide with each other and nothing else (#38, #40).
+
+---
+
+## §3 Per-PR findings
+
+### §3.1 #43 — two bins call helpers they never define · CRITICAL · verified
+
+**The defect.** `skills/threadmill/bin/confer.mjs:88` calls `recordedBeatsDirFor(...)`. That function
+is defined in `skills/threadmill/bin/safe-run.mjs:54` and **nowhere in `confer.mjs`**. Reproduced on
+the untouched baseline:
+
+```
+$ env -u SAFE_BEATS_DIR -u LEDGER_BEATS_DIR node skills/threadmill/bin/confer.mjs --status any-id
+ReferenceError: recordedBeatsDirFor is not defined
+    at beatsDir (confer.mjs:91:20)
+```
+
+Second half: `threadmill-panel.mjs:1157` calls `ownershipClassify(...)`, and the file's import block
+(lines 62-68) imports only Node built-ins. There is no `safe-ownership.mjs` import. The call is
+inside a `try`, so it never surfaces — the panel silently degrades to its local mirror and reports
+`ownership.source: "panel-mirror"`.
+
+**Why it survived.** `beatsDir()` reads `SAFE_BEATS_DIR` / `LEDGER_BEATS_DIR` and returns **before**
+reaching the undefined call. Anyone who exports them sees nothing; anyone who does not cannot start
+the bin at all. `launch-modes.md` tells every peasant brief to export `SAFE_BEATS_DIR`, so inside a
+properly-briefed run the bug is invisible. **Standalone `/t-c` use, outside a run, hits it every
+time.**
+
+**Blast radius, measured on this very session.** The `/t-pp` runbook mandates a cross-model confer at
+P1.5. That confer calls `confer.mjs --open`, which calls `beatsDir()`. On baseline `main`, this
+planning run's own mandatory gate cannot execute without exporting the mask first. The defect is not
+theoretical; it blocks the skill that reported it.
+
+**Verified as fixed.** On `#43` alone: `safe-selftest: 93/93 PASS`, `panel-selftest: 42/42`, and
+`confer.mjs --status` runs and reports properly instead of throwing.
+
+**Quality note.** #43 is the only PR of the eight that ships gates for the *class* rather than the
+instance. Its S92b is a static audit asserting no bin calls an identifier it neither binds nor
+inherits from `globalThis`, with comments/strings/templates/regex blanked before the scan and the
+global list harvested at runtime. That is the right shape, and it is the reason a fourth occurrence
+cannot land quietly.
+
+### §3.2 #41 — a ref-name collision is not a race · HIGH · verified
+
+`SAFE_BRANCH` does not exist on baseline; the generic die is at `safe-write.mjs:724`. Git cannot hold
+`refs/heads/safe` and `refs/heads/safe/<slug>` simultaneously, so in any repo carrying
+`safe/<slug>-planning` branches — the convention `/t-pp` itself creates — `ensureSafeWorktree()` can
+never succeed. Baseline retries ten times, discards `add.err` each time, then blames a race.
+
+**Completeness check (mine, not the PR's).** I grepped every bin for a hardcoded coordination-branch
+name. Four sites exist, all in `safe-write.mjs` (lines 614, 714, 716, 717) and **#41 changes all
+four**. Every other `"safe"` literal in `bin/` is the beats-dir *path segment* (`/tmp/claude/safe/<repo>`),
+not the branch. `panel-selftest.mjs:142` creates a `safe` branch inside its own fixture, which is
+test-local and correct. So the fix is complete **in code**.
+
+**What #41 leaves open, and says so.** The SKILL prose still hardcodes `git worktree add -B safe`, so
+with `SAFE_BRANCH` set the docs drift from behaviour. #41 explicitly declines to change docs or the
+`safe/<slug>-planning` convention, calling that a separate decision. That restraint is right; the
+follow-up is real and belongs in the plan.
+
+**Not reproducible here.** This repo has **0** `safe/*` branches, so the collision cannot fire
+locally. It was reported from a repo with 28 of them.
+
+### §3.3 #39 — the panel collapses every run of a repo into one · HIGH · verified
+
+The chain is real, line by line: `runKey` (panel:221) hashes the worktree path alone;
+`safeRunRecord` re-keys a coordination record to its feature worktree; `featureWorktreeForCoordRecord`
+(panel:357) resolves that via `--git-common-dir`, i.e. the **main clone**, identically for every
+coordination worktree of one repo; discovery dedups on the key at panel:472-476. So N concurrent runs
+of one repo → one surviving row, the rest dropped with no trace.
+
+The fix seeds the hash with the record's own location **only when a re-key happened**, leaving display
+identity untouched. It is minimal and correctly reasoned.
+
+**A second, quieter fix rides along and deserves credit.** Two comments claimed the feature worktree
+is "the main clone **on run.json's `base_branch`**". `base_branch` appears nowhere in that resolver.
+That wrong comment is why the bug reads as intent when you inspect the function. Correcting prose that
+lies about the code is worth as much as the key change.
+
+**What is missing.** #39 says "this repo has no test suite" and ships no test — see §4.4. The repo
+ships `panel-selftest.mjs`, whose fixtures already build a `_safe` coordination worktree
+(`panel-selftest.mjs:142`). A regression asserting *two* coordination records of one repo yield *two*
+rows is buildable in that harness today.
+
+### §3.4 #37 — Claude Code as a confer participant · HIGH · dead on arrival · verified
+
+The feature work looks substantial (13 files, +479/-199: a Claude adapter, host-neutral role
+derivation, regenerated aliases). **It is also unrunnable, for exactly the reason #43 documents.**
+`#37`'s own `confer.mjs` calls `recordedBeatsDirFor` at line **91** and never defines it. Reproduced
+on `#37` alone:
+
+```
+$ env -u SAFE_BEATS_DIR -u LEDGER_BEATS_DIR node skills/threadmill/bin/confer.mjs --status any-id
+ReferenceError: recordedBeatsDirFor is not defined
+    at beatsDir (confer.mjs:91:20)
+$ node skills/threadmill/bin/safe-selftest.mjs
+safe-selftest: 92/92 PASS, 0 FAIL, 0 SKIP
+```
+
+**A confer feature that cannot start, and a suite that calls it 92/92 green.** #37's verification
+section reports that 92/92 as evidence. It is not evidence — see §4.5.
+
+**Second gap in its own verification.** #37 states the live model call hit HTTP 429 and that the
+zero-exit semantic error is covered by a hermetic test. So the adapter's happy path was **never
+proven against a live model**. That is honestly disclosed and it is still an unproven feature.
+
+**Third, minor.** #37 edits this repo's live `field.yml` — a one-word comment change
+(`built-in codex/agy` → `built-in claude/codex/agy`). Harmless, but a feature PR touching the
+repo's own live profile is worth a glance rather than a rubber stamp.
+
+**Verdict.** The feature is wanted; the branch must not land alone. After #43 it merges clean and the
+combined tree is green (§5).
+
+### §3.5 #36 — `bootstrap-agents.mjs` falls back to `.ledger/` silently · HIGH · verified
+
+`bootstrap-agents.mjs:63` is `if (hasLedger) return ".ledger";` — no warning, no migrate hint, exit 0.
+The comment at line 55 claims it "Mirrors `safe-write.mjs`'s `resolveSafeDir`". It does not:
+`safe-write.mjs` hard-errors on a legacy-only repo. The tool that *starts* a run quietly writes into
+the dead record, and the legacy name then propagates into `run.json`, every milestone document and
+every peasant brief.
+
+The report is accurate and its three proposals are sound (adopt the hard error, ideally by *sharing*
+the resolver; a regression enumerating every record-dir-resolving bin; a Phase-0 legacy probe).
+
+**But #36 changes one file: a handoff document.** Zero behaviour change. Deliberately so, and the
+restraint is defensible — yet the defect stays live in `main` the moment this merges. See §4.3.
+
+### §3.6 #42 — the *prose* resolver falls back silently, on one branch only · MEDIUM · verified
+
+The one-liner `SAFE=$(test -d .safe && echo .safe || (test -d .ledger && echo .ledger || echo .safe))`
+appears at **three** sites in `skills/threadmill-parallel-planning/SKILL.md` (253, 289, 356) and again
+in the `t-pp` mirror. Two compounding defects, both real:
+
+1. **Branch-local resolution, never stated.** `test -d` evaluates against whatever tree the agent
+   stands in — and P0's own boot ritual opens with `git fetch <remote> <base>`, pointing the reader at
+   the base branch, which is precisely where a partly-migrated repo keeps its stale `.ledger/`.
+2. **Silence.** No warning, no `--migrate-legacy` hint. `safe-write.mjs` does better.
+
+Reported from a live `/t-pp` run on `hooper-api` that announced `<SAFE> = .ledger` while the real
+record was `.safe/` on branch `safe`. The run would have written a whole planning tree into a dead
+record.
+
+**Same shape as #36:** report only, one new doc, no fix. Its third suggestion — let a repo state the
+answer via a `field.yml` key — is the strongest of the set, because it ends the guessing instead of
+making it louder.
+
+### §3.7 #38 — `commit_granularity`, asked once at start of work · MEDIUM · gap real
+
+`commit_granularity` appears in neither `field-yml-schema.md` nor `field.yml.example` on baseline. The
+gap is real: briefs say "commit atomically" without saying *how often*, so a peasant reasonably waits
+for `done_when`, and a death before that merges to nothing while the build goes green.
+
+The argument for `per-file` as default is backed by a measured incident (two peasants died seconds
+apart; the one with a committed module was resumable, the other had nothing to lose). Six files,
+including the alias mirror and `field.yml.example` — the right set, since the example file is what
+people actually copy.
+
+Same "no test suite" claim as #39/#40 — see §4.4.
+
+### §3.8 #40 — a local port is a shared resource · MEDIUM · gap real
+
+Verified: `launch-modes.md` on baseline contains **zero** real occurrences of `port`, `server`,
+`measure` or `browser`. The six regex hits are substrings — *reported*, *exported*, *reports*,
+*support*. The gap is exactly as described.
+
+The incident is the valuable part: a measurement runner bound a well-known port already held by a
+sibling worktree, loaded *that* build, found the control absent — correctly, because that build
+predates it — and filed the absence as a finding about the page. Three peasants in one run hit it
+independently.
+
+Two rules, and #40 is right that the second carries the weight: allocating the port per member makes
+collision unlikely, but only "hash the served bytes, compare to the local build, `exit 2` on mismatch"
+makes it loud. The `exit 1` / `exit 2` split — *the page regressed* versus *nothing was learned* — is
+the real contribution. Collapsing them turns "I cannot open the thing I measure" into "the thing I
+measure is broken", and a green run into evidence.
+
+Prose only; no code, no knob.
+
+---
+
+## §4 Cross-PR findings
+
+### §4.1 Ordering is forced: #43 before #37
+
+Both touch `confer.mjs`. They **auto-merge cleanly** — #43 adds the definition near line 78, #37
+rewrites `beatsDir()`'s body around line 91 — and the merged tree has both. But #37 landing *first*
+puts a knowingly-unrunnable confer bin on `main`. #43 first, then #37, and the window never opens.
+
+### §4.2 Exactly one merge conflict exists, and it is a trivial union
+
+All 28 pairs were tested. The only conflict is **#38 ∩ #40**, in `skills/threadmill/SKILL.md`, on the
+same Regime-3 bullet. The two edits are semantically orthogonal: #38 appends "at the run's
+`commit_granularity` — by default after EVERY file" to the commit mandate; #40 inserts a sentence
+about per-member ports. The resolution is the union of both, in one sentence. `launch-modes.md`
+auto-merges in the same pair.
+
+Overlaps that auto-merge and are semantically independent: #37∩#38 and #37∩#40 (`SKILL.md`),
+#37∩#43 (`confer.mjs`, `panel-selftest.mjs`, `safe-selftest.mjs`), #39∩#43 (`threadmill-panel.mjs`).
+
+### §4.3 #36 and #42 are one defect class on two resolvers — and neither ships a fix
+
+The silent legacy fallback exists in **both** a bin resolver (`bootstrap-agents.mjs:63`) and the
+*prose* resolver in the `/t-pp` runbook (three sites + mirror). `safe-write.mjs` already gets it
+right, hard-erroring with the migrate hint. So the toolchain contradicts itself across three
+implementations of one rule, and `safe-protocol.md` documents the hard-error version as the policy.
+
+Landing #36 and #42 adds 177 lines of accurate report and changes nothing. **The fix is owed**, and it
+should be one fix for the class, not two for the instances. #42's third suggestion — a `field.yml`
+key so a repo states its record location instead of being guessed at — is the one that removes the
+guessing rather than annotating it.
+
+### §4.4 Three PRs assert this repo has no test suite. `field.yml` names one.
+
+- #38: "This repo carries no test suite, so there is no regression test to add."
+- #39: "This repo has no test suite, so verification is the A/B above."
+- #40: "This repo carries no test suite, so there is nothing to add there."
+
+`field.yml:30` reads `test: "node skills/threadmill/bin/safe-selftest.mjs"`. The repo ships **two**
+harnesses — `safe-selftest.mjs` (91 scenarios on baseline) and `panel-selftest.mjs` (42 assertions) —
+and #43, filed the same week, adds scenarios to both. The claim is false in all three PRs, and it is
+the stated reason each skipped a gate. #39 is the one that actually loses something: its fix is
+mechanically testable in a harness that already builds the exact `_safe` fixture it needs.
+
+This is a *process* defect, not a code one: three independent agents read the repo and concluded it
+has no tests. Whatever they read should say otherwise.
+
+### §4.5 A 92-green suite proved nothing, because the harness exported the mask
+
+`safe-selftest.mjs:128` — the shared `run()` helper — injects `LEDGER_BEATS_DIR: beats` into **every**
+child spawn. That is precisely the variable whose presence hides #43's undefined call. So every confer
+scenario (S31-S47, S55, S66, S71) exercised the masked path, and 91 green scenarios stood on a bin
+that could not start. #37 then cited its inherited 92/92 as verification.
+
+The lesson generalises past this bug: **when a harness sets the environment a defect hides behind, its
+green is not evidence about the unset path.** #43's S92a answers it correctly by building its own
+spawn with both variables `env -u`'d out, rather than reusing the helper that injects them.
+
+### §4.6 The copy-versus-import tension is unresolved, and it is what drifted
+
+Two PRs describe the same architectural question and answer it differently:
+
+- **#36** wants `bootstrap-agents.mjs` to **share** `resolveSafeDir` with `safe-write.mjs`, because
+  "the copy is what drifted."
+- **#43** deliberately **copies** `recordedBeatsDirFor` into `confer.mjs`, arguing the bins are
+  standalone entrypoints reached through the `~/.claude/skills` symlink farm, and that
+  `safe-run`/`safe-beat`/`safe-table` each already carry their own copy. (It notes the only cross-bin
+  imports today are `safe-ownership.mjs` → `safe-write.mjs` and `bootstrap-agents.mjs` — and its panel
+  half *adds* an import.)
+
+Both readings are defensible and they point opposite ways. #43's static audit (S92b) makes the copy
+strategy *safe* — a missing copy now fails a gate — which is a real answer to the drift objection. But
+the repo now has one bin importing a sibling and four carrying copies of the same derivation, with no
+written rule. That is a decision the plan must record, not inherit.
+
+### §4.7 No PR is stale, and no PR needs a freshness rebase
+
+All eight sit on `797a3ae` with 0 commits behind. Whatever ordering the plan picks, no branch carries
+pre-#35 assumptions.
+
+---
+
+## §5 Integration proof
+
+`integ/pr-audit`, merging **#43 → #39 → #41 → #37 → #36 → #42 → #38** onto `gh/main` (7 of 8; #40
+held back only for the §4.2 conflict):
+
+```
+safe-selftest:   94/94 PASS, 0 FAIL, 0 SKIP
+panel-selftest:  ALL 43 assertions passed
+confer.mjs --status, with SAFE_BEATS_DIR and LEDGER_BEATS_DIR unset:
+  confer: confer any-id not found at /tmp/claude/safe/threadmill/confer/any-id.md   (no ReferenceError)
+```
+
+So **the seven are mutually compatible and jointly green**, and the eighth is one union edit away.
+Suite growth 91 → 94 is #43's three scenarios; panel 42 → 43 is #37's assertion. Nothing regressed.
+
+---
+
+## §6 Recommended landing order
+
+1. **#43** — first, alone. It is the gate that makes everything after it verifiable.
+2. **#39**, **#41** — independent surgical fixes, either order.
+3. **#37** — after #43, so the confer bin it extends can actually run.
+4. **#36**, **#42** — the reports, landed as knowledge with their fixes tracked, not closed.
+5. **#38 + #40** — together, with the §4.2 union resolved in one commit rather than one of them
+   rebasing onto the other's conflict.
+
+---
+
+## §7 What is still owed once all eight land
+
+These are the gaps the eight PRs *document* but do not close. They are the reason this plan exists
+rather than a merge queue.
+
+- **§7.1** The silent legacy fallback in `bootstrap-agents.mjs:63` — still live after #36 merges.
+- **§7.2** The silent, branch-local prose resolver at three sites plus mirror — still live after #42
+  merges.
+- **§7.3** A regression that enumerates *every* record-dir-resolving bin and asserts each exits
+  non-zero with the migrate hint on a legacy-only repo (#36's second proposal). Without it a fourth
+  path survives the next sweep.
+- **§7.4** A `field.yml` key letting a repo state its record location and coordination branch, ending
+  the guessing for both resolvers (#42's third proposal, and the natural home for #41's
+  `SAFE_BRANCH`).
+- **§7.5** A panel regression proving two coordination records of one repo yield two rows (#39's
+  missing test).
+- **§7.6** The `SAFE_BRANCH` doc drift: SKILL prose still hardcodes `git worktree add -B safe`.
+- **§7.7** A written rule on copy-versus-import for bin helpers (§4.6), so the next helper has a
+  policy instead of a precedent on each side.
+- **§7.8** Whatever the three PRs read that told them this repo has no test suite (§4.4) — the
+  discoverability of `safe-selftest.mjs` / `panel-selftest.mjs` to an agent starting cold.
+- **§7.9** #37's Claude adapter happy path, never exercised against a live model (HTTP 429).
