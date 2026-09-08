@@ -12,8 +12,8 @@ affects_milestones: [rl1, rl2, rl3, rl4]
 artifact: areas/record-location/artifacts/record-dir-resolver-inventory.md
 options:
   - key: safe-block-two-keys
-    label: "`safe.record_dir` + `safe.branch` in the existing `safe:` block; read via `field-config.mjs --get`"
-    tradeoff: "recommended — reuses the seam `safe-write.mjs` already uses for `safe.push`; verified to work today with zero SCHEMA changes; `safe:` is already the record-tier block"
+    label: "`safe.dir` + `safe.branch` in the existing `safe:` block; read via `field-config.mjs --get`"
+    tradeoff: "recommended — reuses the seam `safe-write.mjs` already uses for `safe.push`; verified to work today with zero SCHEMA changes; `safe:` is already the record-tier block; CONVERGED with plan-workflow-contract decision 1902, which independently recommended the same block and the shorter `safe.dir` spelling"
   - key: multi-agent-block
     label: "`multi_agent.record_dir` + `multi_agent.coordination_branch`"
     tradeoff: "`multi_agent.local_beats_dir` is precedent for a location key here; but the record dir matters in single-agent runs too, and `multi_agent.enabled: auto` is itself derived from `.safe/` existing — circular"
@@ -33,12 +33,15 @@ rl1 cannot write the resolver without the key names, and rl2/rl3/rl4 all consume
 one item audit §7.4 and confer both call the fix that *ends* the guessing rather than annotating it.
 
 ## Recommendation & assumption (planning proceeds under this)
-**`safe-block-two-keys`.** Two keys in the existing `safe:` block:
+**`safe-block-two-keys`.** Two keys in the existing `safe:` block. `plan-workflow-contract` raised
+the same question independently as decision **1902** and recommended the same block with the shorter
+spelling `safe.dir`; this area **converges on theirs** — the schema surfaces are their files, and a
+name invented twice is the drift this run exists to repair:
 
 ```yaml
 safe:
   push: false
-  record_dir: .safe          # .safe (default) | .ledger | .agents-hub — the repo's answer
+  dir:        .safe          # .safe (default) | .ledger | .agents-hub — the repo's answer
   branch:     safe           # the coordination branch (#41's SAFE_BRANCH, recorded)
 ```
 
@@ -53,14 +56,14 @@ described in prose"), highest first:
 
 1. **CLI flag** — `safe-resolve.mjs --dir <d> --branch <b>` (hermetic tests, one-shot recovery)
 2. **Env** — `SAFE_WORKTREE` / `SAFE_BRANCH` (+ the read-both legacy spellings already honoured)
-3. **Declaration** — `field.yml` `safe.record_dir` / `safe.branch`
+3. **Declaration** — `field.yml` `safe.dir` / `safe.branch`
 4. **Probing** — today's filesystem/ref probe, and ONLY when 1-3 are all absent
 5. **Half-migrated** (both `.safe/` and a legacy dir, and no declaration selects one) — **hard error
    at every intent except `migrate`**, unchanged from baseline
 
 Absent declaration = today's behaviour exactly, so no existing repo changes meaning.
 
-**Declaration ≠ assertion.** A declared `record_dir: .safe` in a repo where only `.ledger/` exists is
+**Declaration ≠ assertion.** A declared `safe.dir: .safe` in a repo where only `.ledger/` exists is
 a *conflict*, not a fallback: at `write`/`start` intent it is a hard error carrying the migrate hint;
 at `read` intent it resolves what exists and says so loudly; at `migrate` intent it is the target.
 The declaration removes the guess, it does not create the directory.
