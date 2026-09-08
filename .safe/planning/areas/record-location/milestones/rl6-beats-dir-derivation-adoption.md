@@ -51,8 +51,12 @@ Discharge the price the confer put on landing #43 as-is: every existing copy of 
 - depends_on rl1: the union helper and its options object are rl1's deliverable; this milestone is
   its consumer and the proof that the union is adoptable.
 - rl5 asserts these four bins in the enumeration table, so hand it the final per-bin intent list.
-- Threads to `plan-confer-adapter` (`confer.mjs`, the copy #43 added) and `plan-panel`
-  (`threadmill-panel.mjs`, whose scan is a different derivation and may legitimately stay) requesting
-  adoption or a recorded justification in their own wave.
+- `plan-confer-adapter` states that its ca1 explicitly does NOT migrate `confer.mjs`'s copy and that
+  the copy is this area's to migrate or justify — while `bin/confer.mjs` remains in their owns hint.
+  Two areas cannot own one file: either they apply the justification text this milestone supplies
+  inside their own file, or the orchestrator moves that one glob to rl6. Resolve before execution; the
+  thread carries both options.
+- Thread to `plan-panel` (`threadmill-panel.mjs`, whose scan is a different derivation and may
+  legitimately stay) requesting adoption or a recorded justification in their own wave.
 - Decision 1602 records that these four globs sit outside this area's charter prefix; if the
   orchestrator reassigns them, this milestone moves with them intact.
