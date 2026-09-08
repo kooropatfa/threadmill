@@ -353,3 +353,125 @@ rather than a merge queue.
 - **§7.8** Whatever the three PRs read that told them this repo has no test suite (§4.4) — the
   discoverability of `safe-selftest.mjs` / `panel-selftest.mjs` to an agent starting cold.
 - **§7.9** #37's Claude adapter happy path, never exercised against a live model (HTTP 429).
+
+---
+
+## §8 Corrections and expansions from the planning run (2026-09-09)
+
+Four area planners re-derived this audit's claims against the same baseline and, between them,
+corrected six of them and expanded five. **Section numbers above are NOT renumbered** — milestones
+already cite them. Where §8 and an earlier section disagree, **§8 wins**.
+
+Each item below was reproduced by execution, by the planner named.
+
+### §8.1 Corrections to claims made above
+
+1. **§4.1 — #37 does not rewrite `beatsDir()`.** *(plan-confer-adapter)* I wrote that #43 adds a
+   definition near line 78 while #37 "rewrites `beatsDir()`'s body around line 91." The diff has **no
+   hunk in that function**. The call site simply moved from 88 to 91 because #37 adds three header
+   comment lines above it. The clean auto-merge and the forced ordering (#43 before #37) are unchanged;
+   the mechanism I gave for them was wrong.
+
+2. **§3.6 — the prose resolver has 11 occurrences, not "three sites plus mirror."**
+   *(plan-record-location; plan-confer-adapter independently found 4 of the extras)* The
+   `SAFE=$(test -d .safe && echo .safe || …)` one-liner appears **11 times across `skills/`** — the
+   three counted in `threadmill-parallel-planning/SKILL.md`, its generated `t-p p` mirror, four in the
+   confer documents, and one unclaimed at `references/planning-safe.md:116`.
+
+3. **§4.4 / §5 — baseline `panel-selftest.mjs` is 41 assertions, not 42.** *(plan-panel and
+   plan-workflow-contract, independently, two runs each)* My 42 came from #37's PR body, not from a
+   measurement of baseline. The 42 I did measure was **#43's branch**; the 43 was the integration. So
+   the real progression is **41 → 42 (#43) → 43 (integration)**.
+
+4. **§3.2 — #41 *is* reproducible; "not reproducible here" describes this repo, not the defect.**
+   *(plan-record-location)* In a fixture carrying a `safe/<slug>-planning` branch: baseline dies with
+   "concurrent create race did not settle", #41 quotes git's `cannot lock ref` verbatim, and
+   `SAFE_BRANCH=safe-record` completes the write. This repo has 0 such branches, which is why *I*
+   could not trigger it.
+
+5. **§4.3 — the silent legacy class has three sites, not two, and `safe-write.mjs` is one of them.**
+   *(plan-record-location)* I held up `safe-write.mjs` as the implementation that "already gets it
+   right." Its **write** path does hard-error. But `--inbox` on the same legacy-only repo prints
+   `INBOX EMPTY` and exits 0, silently served from `.ledger` (`safe-write.mjs:631`). So the
+   contradiction is not "two resolvers disagree with a correct third" — it is inside the reference
+   implementation too. This *strengthens* the confer's intent-aware conclusion: the bin was already
+   behaving by intent, just undocumented and ungated.
+
+6. **§4.6 — `recordedBeatsDirFor` is not "four copies."** *(plan-record-location)* Only **two** files
+   mention that name, and there are **five materially different variants** of the derivation across
+   the bins. The lib extraction is therefore a semantic unification, not a de-duplication — which
+   changes what "migrate or justify" means for each site.
+
+### §8.2 Expansions — defects found while planning, not reported by any PR
+
+7. **#39 alone converts an invisible run into a visibly DEAD one, and that invites data loss.**
+   *(plan-panel, hermetic two-record fixture, both bins run read-only)* Baseline → 1 row; #39 → 2 rows,
+   confirming §3.3 both ways. But #39's second row reports `state: dead`, `working: 0` with a beat as
+   fresh as the survivor's. Cause: `threadmill-panel.mjs:495` attaches beats **first-match-wins**, so
+   rows 2..N keep `beats_dir: null`, which kills beat credit, needs-you, SSE, confer, metrics and inbox.
+   A dead row invites `/api/runs/archive` — **which deletes the beat tier the live run is still
+   writing.** The panel is the only reader in the toolchain that never consults
+   `run.json.local_beats_dir` (zero occurrences; four bins honour it). **#39 must not land without its
+   beats-attachment companion.**
+
+8. **After #39, two rows are identical in everything but `key`.** *(plan-panel)* `project`, `repo`,
+   `branch`, `worktree` and `origin` all match, so `pickRun` resolves a repo basename to `matches[0]`
+   — an arbitrary run — at ~17 route sites, including two writes and one delete.
+
+9. **#43's panel import violates the rule the confer locked.** *(plan-panel)* The confer locked
+   *executable bins do not import other executable bins.* `safe-ownership.mjs` **is** an executable
+   bin, and #43 imports it. It is safe today only because of that bin's `isMain` guard. So either the
+   classifier moves to `bin/lib` or the rule needs a written exception — it cannot stay unexamined.
+
+10. **The repo ships four harnesses, not two, and two of them are invoked by nothing.**
+    *(plan-workflow-contract)* `safe-selftest` (91, ~55 s), `panel-selftest` (41, ~2 s),
+    `panel-config --selftest` (22) and `scr-audit --selftest` (34) — ~188 assertions. The last two are
+    referenced by **no** command, script or document anywhere. §7.8 is therefore worse than "one
+    harness is unnamed in `field.yml`."
+
+11. **§3.8's exit-code collapse already exists inside the repo's own gate.**
+    *(plan-workflow-contract)* `panel-selftest.mjs` exits **1** with `FAIL` when a port bind is denied.
+    That is precisely the `exit 1` / `exit 2` conflation #40 argues against — *the page regressed*
+    versus *nothing was learned* — living in the harness this repo uses to prove itself. Both
+    planners also hit `listen EPERM` under the default Bash sandbox: an executing agent that does not
+    know this will "fix" a healthy harness.
+
+12. **#38's new documentation section lands inside a fenced YAML block.**
+    *(plan-workflow-contract)* `### Commit granularity` is inserted between fence markers
+    (15 → 209) in `references/field-yml-schema.md`, so ~25 lines render as literal YAML. A real defect
+    in #38, not a style note.
+
+13. **The two config schemas already disagree, and neither knows about `safe.*`.**
+    *(plan-workflow-contract)* `field-config.mjs` and `panel-config.mjs` carry 60 vs 54 knobs, 9 paths
+    in one and 3 in the other, five group names spelled differently, and `project.stack.test`
+    defaulting to `""` vs `null`. Neither registers any `safe.*` knob although `safe.push` is
+    documented and live. Also: **neither bin can `--set` a key whose line is absent from `field.yml`
+    even when it is registered** (contradicting `field-config.mjs`'s own header comment), and
+    `--set workflow.push totally-invalid` exits **0** — enums are not enforced.
+
+### §8.3 Friction in the toolchain this run had to work around
+
+Not PR defects — defects in the machinery that ran this plan. Each cost real time here.
+
+14. **`/t-pp` P3b instructs planners to coordinate with `--send plan-<peer>`, and `safe-write.mjs`
+    rejects it.** Planners are explicitly *not* safe members, so they have no `agents/<id>.json`, and
+    `--send` to a non-member fails. All four planners fell back to broadcast threads. The runbook
+    mandates a call the tool refuses.
+15. **`safe-write.mjs` cannot run under the default Bash sandbox** — the coordination worktree is
+    outside the write allowlist, so every staging call needs a sandbox escape (`EPERM` on
+    `.safe/.write-lock`).
+16. **The planning skill's own durability snippet is the defect in §3.6.** The brief template in
+    `threadmill-parallel-planning/SKILL.md` hands every planner the silent branch-local one-liner. This
+    run hardcoded `.safe` in its briefs instead, deliberately.
+
+### §8.4 Orchestrator rulings on cross-area glob overlaps
+
+Two files were claimed by two areas. Resolved here so no milestone silently overlaps:
+
+- **`bin/panel-metrics.mjs` → `rl6`** (`record-location`), not `pn1`. The change it needs is the
+  beats-dir derivation, which is record-location's semantic. Both planners independently proposed this;
+  `pn1` flips it to `out_of_scope`.
+- **`bin/confer.mjs` → `ca1`** (`confer-adapter`) keeps the file. `rl1` publishes the lib helper and
+  `rl6` explicitly excludes `confer.mjs`; adopting the lib there is folded into the `confer-adapter`
+  area so the file keeps one writer. Per §8.1-6 this is a semantic port, not a copy deletion, so it
+  belongs with whoever owns the confer's beat-tier behaviour.
