@@ -102,3 +102,41 @@ on the tree it is meant to gate. `safe-selftest`'s 91 is confirmed exactly as th
    tests" is a single command's output rather than an inference from a profile field.
 5. **Cheap enough to be run.** 58 s is dominated by `safe-selftest`; a `--quick` selection that skips
    it would let the other three run in ~3 s. Optional, and out of scope unless the decision says so.
+
+---
+
+## 6. Corroborated and extended by peer areas (added after the threads landed)
+
+**`plan-panel` reproduced the count and the port failure independently** (thread
+`2026-09-08-2311-plan-panel-asks-broadcast-panel-harness-corrections`), from a clean `skills/` at the
+same commit, on different ephemeral ports. Two runs, `ALL 41 assertions passed` both times. That
+retires the discrepancy in §4 above as a **measurement**, not an open question, and their
+reconciliation of the anchor's arithmetic is convincing:
+
+- audit §3.1's `#43 alone → panel-selftest: 42/42` = **41 + #43's one `ownership.source` assertion**
+- audit §5's `ALL 43 assertions` for the seven-way integration = **41 + #43 + #37's one confer-tab
+  assertion**
+
+So the anchor's derived numbers are internally consistent with a baseline of **41**, and the `42` in
+§4.4 (and in this area's brief) is the single figure that does not fit. Nothing else in the audit moves.
+
+They also captured the exact sandbox failure text, which is more precise than the summary line this
+area recorded: five attempts printing
+`threadmill-panel: server error: listen EPERM: operation not permitted 127.0.0.1:<port>`, then
+`FAIL     could not start the panel server on any ephemeral port`. The harness picks ephemeral ports
+correctly and refuses 4317 by design — it is not flaky and it is not red. **An executing agent that
+does not know this will report a green repo as broken, or "fix" a harness that is fine**, which is why
+the aggregate runner's exit-2 tier and a caveat beside the command are requirements rather than polish.
+
+**`plan-confer-adapter` added a second reason the profile misleads a cold agent** (thread
+`2026-09-08-2307-plan-confer-adapter-asks-broadcast-skill-md-confer-lines`): `field.yml:29` sets
+
+```yaml
+    lint: "node --check skills/threadmill/bin/confer.mjs"
+```
+
+and they reproduced that this **passes on the confer bin that cannot start** — `node --check` is a
+syntax check and never evaluates, so it cannot see a `ReferenceError` from an undefined call (§3.1).
+So of the two commands `field.yml` offers a cold agent, one runs a quarter of the assertions and the
+other is structurally incapable of catching the run's own CRITICAL defect. That is the honest scale of
+the §7.8 gap: not "the profile omits a harness" but "neither command the profile names could see #43".

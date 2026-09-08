@@ -27,6 +27,14 @@ proceed?
 `UNVERIFIED: panel-selftest.mjs has 42 assertions on baseline 797a3ae.` The figure this area can
 defend is 41, measured twice. `safe-selftest`'s 91 is confirmed exactly as the anchor states.
 
+**Corroborated since this decision was raised.** `plan-panel` reproduced 41 independently, twice, from
+a clean `skills/` on different ephemeral ports (thread `panel-harness-corrections`), and reconciled the
+anchor's other two figures against it: §3.1's `42/42` on #43 alone is 41 + #43's one `ownership.source`
+assertion, and §5's `43` for the seven-way integration is 41 + #43 + #37's one confer-tab assertion. So
+the anchor's arithmetic is internally consistent with a **41** baseline and the `42` in §4.4 is the one
+figure that does not fit. Two independent measurements agree; the marker above stays only because
+amending the run's `source_of_truth` is not a planner's call.
+
 ## Why this matters now
 `wc4` builds a command whose whole job is to report every harness's result. A `done_when` that pins a
 number would fail on the very tree it is meant to gate, and the run has two branches in flight

@@ -20,7 +20,9 @@ Replace the discoverability gap with one command. Build an aggregate runner that
 
 - The surface is measured, not assumed — `areas/workflow-contract/artifacts/test-surface-measured.md`: four harnesses, ~188 assertions, ~58 s wall clock dominated by `safe-selftest`; `field.yml:30` names one; and `panel-config.mjs --selftest` plus `scr-audit.mjs --selftest` are invoked by nothing anywhere in the repo.
 - The exit-2 tier is the load-bearing part, not polish. `panel-selftest.mjs` needs a bindable local port and reports a refused bind as `FAIL` + exit 1 (measured, both ways, same commit), so without a third code the aggregate reads red in any environment that withholds a port and tells its reader the panel regressed.
-- Pin nothing to an assertion count (decision 1904): gate on exit status and named output. #43 and #37 both move the numbers, and the anchor's 42 for `panel-selftest` did not reproduce here.
+- Pin nothing to an assertion count (decision 1904): gate on exit status and named output. #43 and #37 both move the numbers, and the anchor's 42 for `panel-selftest` reproduced as 41 twice here and twice in `plan-panel`'s area.
+- Document the port caveat beside the command, in the runner's own output and its usage text: under a sandbox that denies a local bind, `panel-selftest.mjs` prints five `listen EPERM … 127.0.0.1:<port>` lines then a startup `FAIL`. Without that note the command reads as broken in exactly the environment agents run it in.
+- Note for whoever writes the summary: `field.yml:29`'s `lint` is `node --check` on one bin, which passes on a bin that cannot start (reproduced by `plan-confer-adapter` against #43's defect). Neither command the profile names today could have caught §3.1, so the aggregate is what a cold agent is being asked to trust.
 
 ## Out of scope
 - Fixing `panel-selftest.mjs`'s own exit-code collapse — that file is `plan-panel`'s (threaded, decision 1904). The aggregate must produce an honest 2 while a component hands it a 1, by recognising the harness's own startup failure ahead of its assertion output.
