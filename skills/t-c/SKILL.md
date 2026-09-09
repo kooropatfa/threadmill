@@ -28,7 +28,9 @@ in its paste-brief.
 
 - **subject** (required) — the artifact under discussion: a plan/RFC path, or a `diff: <range>`.
   Repeatable. The whole worktree is implicit read context; the subject is the *primary* focus.
-- **with** — the foreign CLI(s): `claude` (Claude Code; verified Auto), `codex` (verified Auto),
+- **with** — the foreign CLI(s): `claude` (Claude Code; verified Auto — proven end to end against a
+  live model at 2.1.267: `docs/confer/2026-09-09-claude-adapter-live-proof.md`, confer
+  `2026-09-09-2130-claude-adapter-live-proof`), `codex` (verified Auto),
   `agy` (verified Auto — the Gemini surface), `copilot`, or any CLI defined in `field.yml
   multi_agent.confer.adapters`. **Accepts more than one** — `--with claude,agy` (or a natural
   "discuss X with Claude and Gemini") runs all of them
@@ -249,14 +251,19 @@ Run this loop **in this session** — never a detached process (the clock-1 rule
      that worktree, NOT your repo — so `confer.mjs` there would resolve the WRONG beats dir and not
      find the transcript. **Pass the resolved beats dir into the edit-cmd explicitly** (substitute
      `<beats-dir>` with the dir you resolved at Open — e.g. `/tmp/claude/safe/<repo-slug>`), and
-     resolve `<SAFE>` the way the planning skill does:
+     resolve `<SAFE>` by ASKING the resolver, never by probing with `test -d` (a probe answers for
+     whatever tree you happen to be standing in, and silently says `.safe` for a repo with no record
+     at all):
      ```sh
-     SAFE=$(test -d .safe && echo .safe || (test -d .ledger && echo .ledger || echo .safe))
+     SAFE=$(node ~/.claude/skills/threadmill/bin/safe-resolve.mjs --intent write --print dir) || exit 1
      AGENT_ID=confer node "$THREADMILL_SKILL_ROOT/bin/safe-write.mjs" \
        --stage "$SAFE/confer/<confer-id>.md" \
        --edit-cmd "mkdir -p $SAFE/confer && SAFE_BEATS_DIR=<beats-dir> node $THREADMILL_SKILL_ROOT/bin/confer.mjs --render-record <confer-id> > $SAFE/confer/<confer-id>.md" \
        --message "safe(confer): outcome — <subject-slug> (<turns> turns, consensus)"
      ```
+     `--intent write` is right here because this step COMMITS: on a legacy-only repo it refuses
+     with exit 4 and prints no dir, so the `|| exit 1` stops the step instead of letting an empty
+     `$SAFE` through. A confer step that only READS the record would say `--intent read` instead.
      The `mkdir -p $SAFE/confer &&` is REQUIRED: `--edit-cmd` runs after the coordination worktree
      resets to the base branch, where `<SAFE>/confer/` does not exist on the FIRST confer in a repo —
      without it the `>` redirect fails ("No such file or directory") and the confer's only durable
