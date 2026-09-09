@@ -4,7 +4,7 @@
   "milestone": "coord-record-dedup-and-run-identity",
   "worktree": "/Users/m/projects/threadmill-worktrees/coord-record-dedup-and-run-identity",
   "branch": "pn1/coord-record-dedup-and-run-identity",
-  "scope": "Own run identity in the panel server and the harness that gates it: land #39's record-seeded `runKey` and its two comment corrections, then finish what un-collapsing exposes \u2014 the shared beat tier must attach to every row of a repo rather than the first, each row must carry something a human and the run-targeting resolver can tell apart, and both silent fallbacks must announce themselves. Prove all of it in `panel-selftest.mjs` against a second coordination record.",
+  "scope": "Own run identity in the panel server and the harness that gates it: land #39's record-seeded `runKey` and its two comment corrections, then finish what un-collapsing exposes — the shared beat tier must attach to every row of a repo rather than the first, each row must carry something a human and the run-targeting resolver can tell apart, and both silent fallbacks must announce themselves. Prove all of it in `panel-selftest.mjs` against a second coordination record.",
   "owns": [
     "skills/threadmill/bin/threadmill-panel.mjs",
     "skills/threadmill/bin/panel-selftest.mjs"
@@ -12,14 +12,16 @@
   "depends_on": [
     "ca1"
   ],
-  "done_when": "node skills/threadmill/bin/panel-selftest.mjs exits 0 (run it with the Bash sandbox disabled \u2014 it cannot bind a port otherwise) with added assertions proving that a fixture repo carrying TWO coordination records yields TWO /api/runs rows with distinct keys, that each row is identified by a non-key field and resolves to itself through the run-targeting resolver, that BOTH rows read state active with counts.working 1 off the shared beat tier, that a row whose ownership verdict or agent rows came from a fallback says so in its payload, and that a confer opened --participants codex,claude renders codex as the main participant.",
+  "done_when": "node skills/threadmill/bin/panel-selftest.mjs exits 0 (run it with the Bash sandbox disabled — it cannot bind a port otherwise) with added assertions proving that a fixture repo carrying TWO coordination records yields TWO /api/runs rows with distinct keys, that each row is identified by a non-key field and resolves to itself through the run-targeting resolver, that BOTH rows read state active with counts.working 1 off the shared beat tier, that a row whose ownership verdict or agent rows came from a fallback says so in its payload, and that a confer opened --participants codex,claude renders codex as the main participant.",
   "epoch": 0,
   "resume": null,
   "status": "working",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
-  "open_threads": [],
+  "open_threads": [
+    "2026-09-09-2142-pn1-asks-pn2-payload-field-names"
+  ],
   "last_heartbeat": null,
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
