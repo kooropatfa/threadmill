@@ -176,6 +176,17 @@ import { fileURLToPath } from "node:url";
 // status as the verdict — `--exit-code` is opt-in precisely because 0 means "classified", not
 // "owned". Importing `classify` sidesteps that seam entirely.)
 import { classify } from "./safe-ownership.mjs";
+// THE record location and coordination branch, from ONE implementation (rl1's inert `bin/lib`
+// helper; decision 1601). This bin used to carry TWO of its own and they contradicted each other:
+// `resolveSafeDir` (write) hard-errors on a legacy-only repo while `refSafeDirName` (read-a-ref)
+// served `.ledger` from that identical repo at exit 0, silently (audit §8.1-5 — this file is the
+// third offender in the class, not the correct third implementation). The lib never terminates the
+// process and never writes to a stream: it ANSWERS, and every `die()` and every warning below is
+// still this bin's own text, with this bin's own `safe-write: ` prefix.
+import {
+  resolveRecordLocation, resolveCoordinationBranch, readDeclaration,
+  probeRecordDirs, probeRecordDirName, LEGACY_RECORD_DIRS, MIGRATE_HINT,
+} from "./lib/record-location.mjs";
 
 const BIN_DIR = path.dirname(fileURLToPath(import.meta.url));
 const TRAILER = (process.env.THREADMILL_COMMIT_TRAILER || "").trim();
@@ -314,6 +325,39 @@ function defaultSafeWorktree() {
   return safe;   // new worktrees → _safe
 }
 const safeWt = process.env.SAFE_WORKTREE || process.env.LEDGER_WORKTREE || process.env.HUB_WORKTREE || defaultSafeWorktree();
+
+// ── The repo's DECLARATION, and the coordination branch (decision 1601's ladder) ─────────────────
+// `field.yml` `safe.dir` / `safe.branch`: a repo STATES where its record lives and which branch
+// holds it, instead of every session remembering to export the answer. Read through the SAME
+// `field-config.mjs --get` spawn seam `pushEnabled()` already uses for `safe.push` (exit 3 =
+// absent) — a second YAML parser here is exactly the drift the lib exists to end. Read at most
+// ONCE per process, and only when something actually asks for the record location.
+//
+// Declaration ≠ assertion: a declared `.safe` in a repo that carries only `.ledger/` is a CONFLICT,
+// not a fallback. Absent declaration = today's behaviour, byte for byte.
+let _declaration;
+function declaration() {
+  if (_declaration) return _declaration;
+  const d = readDeclaration({ cwd: callerCwd, binDir: BIN_DIR });
+  // Unreadable ⇒ treated as absent, but never SILENTLY: a resolver must not become the reason a
+  // repo cannot be written to, and it must not swallow the fact that it ignored a declaration.
+  for (const e of d.errors || [])
+    console.error(`safe-write: field.yml ${e.key} could not be read (${e.message}) — treating it as absent`);
+  return (_declaration = { dir: d.dir, branch: d.branch, errors: [] });
+}
+
+// The git-tier coordination branch. Default "safe"; a KNOB, never a constant, because a repo that
+// already carries `safe/<slug>` branches CANNOT create `refs/heads/safe` — git will not hold a ref
+// that is both a file and a directory (see ensureSafeWorktree below, and #41). The ladder, highest
+// first: SAFE_BRANCH (env, #41's knob — it survives, it is not replaced) → `field.yml safe.branch`
+// (the declaration tier) → `safe`. Tier 1 (a `--branch` flag) belongs to `safe-resolve.mjs`; this
+// bin's argv carries modes, not location overrides.
+let _coordination;
+function coordination() {
+  if (_coordination) return _coordination;
+  const c = resolveCoordinationBranch({ env: process.env, declaration: declaration() });
+  return (_coordination = { ...c, source: { cli: "--branch", env: "SAFE_BRANCH", declaration: "field.yml safe.branch", default: "the default" }[c.tier] });
+}
 
 // The committed run.json's base_branch, plus WHERE it was read from (decision 1004 needs the record
 // root to classify it).
@@ -732,43 +776,27 @@ ensureSafeWorktree();
 // The one-command migration every hard error below prints VERBATIM. It has to work exactly as
 // pasted from a legacy-only checkout, which is why --migrate-legacy auto-detects .ledger/ vs
 // .agents-hub/ and always lands on .safe/ (decision 1204 — "the printed hint must be a real,
-// working one-command migration to .safe").
-const MIGRATE_HINT = "node ~/.claude/skills/threadmill/bin/safe-write.mjs --migrate-legacy";
+// working one-command migration to .safe"). It is now imported from the lib rather than declared
+// here: two copies of a string that MUST stay byte-identical across bins is the drift itself.
 
+// The write-side resolver, now one call into the lib. The rule (read-both precedence, the
+// half-migrated refusals, the legacy-only hard error and its verbatim hint) lives in exactly one
+// place; the intent decides what a state MEANS, and this bin still owns every word it prints.
+// `--migrate-*` is the one mode allowed to resolve a legacy or half-migrated record — it is the
+// escape hatch and must be able to read the dir it is about to rename.
 function resolveSafeDir(rootAbs) {
-  const hasSafe = fs.existsSync(path.join(rootAbs, ".safe"));
-  const hasLedger = fs.existsSync(path.join(rootAbs, ".ledger"));
-  const hasLegacy = fs.existsSync(path.join(rootAbs, ".agents-hub"));
-  if (hasSafe && hasLedger) {
-    if (opt.mode !== "migrate") die("both .safe and .ledger exist (half-migrated) — resolve manually");
-    return ".safe";     // lock placement only; the migrate branch dies "half-migrated" on fresh state
-  }
-  if (hasSafe) return ".safe";
-  if (hasLedger && hasLegacy) {
-    if (opt.mode !== "migrate") die("both .ledger and .agents-hub exist (half-migrated) — resolve manually");
-    return ".ledger";   // lock placement only; the migrate branch dies "half-migrated" on fresh state
-  }
-  // ── Legacy-only: HARD ERROR, never a silent fallback (decision 1204) ───────────────────────
-  // The old behavior returned the legacy dir and kept writing into it, so a legacy repo never
-  // converged to .safe/ and quietly accreted more .ledger/ history — "silent compat hides
-  // stragglers". Now every legacy repo surfaces loudly, carrying its own fix command. The migrate
-  // modes still resolve here: --migrate-legacy IS the escape hatch and must be able to read the
-  // dir it is about to rename.
-  if (hasLedger) {
-    if (opt.mode !== "migrate")
-      die(`legacy .ledger/ record found at ${rootAbs} and no .safe/ — the safe toolchain no longer reads .ledger/.\n` +
-          `  migrate it (one command; git mv, so lock fences and thread history survive):\n` +
-          `    ${MIGRATE_HINT}`);
-    return ".ledger";
-  }
-  if (hasLegacy) {
-    if (opt.mode !== "migrate")
-      die(`legacy .agents-hub/ record found at ${rootAbs} and no .safe/ — the safe toolchain no longer reads .agents-hub/.\n` +
-          `  migrate it (one command; git mv, so lock fences and thread history survive):\n` +
-          `    ${MIGRATE_HINT}`);
-    return ".agents-hub";
-  }
-  return null;
+  const r = resolveRecordLocation({
+    intent: opt.mode === "migrate" ? "migrate" : "write",
+    root: rootAbs,              // this bin keeps its OWN root derivation (safeWt), byte for byte
+    cwd: callerCwd,
+    declaration: declaration(),
+  });
+  for (const w of r.warnings) console.error(`safe-write: ${w.message}`);
+  // "Nothing on disk at all" is phrased by the CALLER — the lib says so on purpose, because each
+  // bin's wording for it differs and reproducing them is what keeps adoption behaviour-preserving.
+  if (!r.ok && r.error.code === "absent") return null;
+  if (!r.ok) die(r.error.message);
+  return r.dir;
 }
 const safeDirName = resolveSafeDir(safeWt);
 if (!safeDirName) die(`coordination worktree not found at ${safeWt} (no .safe/ inside)`);
