@@ -205,6 +205,113 @@
   }
   function liveCount(list) { return splitInherited(list).live.length; }
 
+
+  // ==============================================================================================
+  // pn2 — DECISION 1701 (the row discriminator) + DECISION 1703 (degradation must be loud).
+  //
+  // After #39 two coordination records of ONE repo produce TWO rows that agree on project, repo,
+  // branch, worktree and origin — `key` is the only difference, and `key` is a sha256 prefix that
+  // names nothing a human recognises (§8.2-8). pn1 ships the two fields that DO tell them apart:
+  // `run_id` (what the run calls itself in run.json — the name a human already reads in every
+  // handoff) and `record_path` (the dir the record actually lives in — always present and always
+  // distinct on an origin:"safe" row). This region turns those into the card's LABEL, and turns
+  // pn1's {degraded, warning} pair into a visible marker. The DOM layer below only FORMATS what
+  // these return.
+  //
+  // These functions return DERIVED DATA (a value taken from the payload, shortened) plus tokens —
+  // never user-facing copy, which still lives entirely in STR. That is what keeps the region
+  // assertable from bare Node with no DOM.
+  //
+  // Vocabulary:
+  //   identity kind : "run-id" | "record-path" | "key"
+  //   marker scope  : "ownership" (the /api/runs row) | "detail" (the /api/safe/run payload)
+  // ==============================================================================================
+
+  // The last `n` segments of a record path. EVERY real coordination worktree is named `_safe`
+  // (safe-write.mjs defaults to it), so the basename alone discriminates nothing — the parent is the
+  // part that differs. Two segments is the smallest slice that carries it. Marked with a leading
+  // ellipsis when it is a slice, so a shortened label never reads as an absolute path.
+  function recordPathLabel(p, n) {
+    var s = String(p == null ? "" : p).replace(/[\\/]+$/, "");
+    if (!s) return "";
+    var segs = s.split(/[\\/]+/).filter(Boolean);
+    var want = n > 0 ? n : 2;
+    if (segs.length <= want) return s;
+    return "…/" + segs.slice(segs.length - want).join("/");
+  }
+
+  // ONE row's identity, in decision 1701's preference order: the run's own `run_id`, else its
+  // `record_path`, else the `key` prefix — a beats-only row has NO record, so the key is all it has
+  // (1701 rejected the key as THE answer; it is still better than nothing as the last resort).
+  // Null only when the row carries none of the three.
+  function runIdentityOf(row) {
+    if (!row || typeof row !== "object") return null;
+    var rid = typeof row.run_id === "string" ? row.run_id.trim() : "";
+    var rp = typeof row.record_path === "string" ? row.record_path.trim() : "";
+    if (rid) return { kind: "run-id", text: rid, path: rp || null };
+    if (rp) return { kind: "record-path", text: recordPathLabel(rp, 2), path: rp };
+    var k = typeof row.key === "string" ? row.key.trim() : "";
+    if (k) return { kind: "key", text: k.slice(0, 12), path: null };
+    return null;
+  }
+
+  // Do two rows wear the SAME FACE? The card renders project + branch + worktree; when those three
+  // agree, the two cards are indistinguishable to a human — exactly §8.2-8's state after #39. Two
+  // runs of one repo on DIFFERENT branches or worktrees already read as distinct (m2's sub-line), so
+  // they must not grow a label for a case they do not have.
+  function sameRunFace(a, b) {
+    if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+    var ka = a.key == null ? null : String(a.key), kb = b.key == null ? null : String(b.key);
+    if (ka !== null && kb !== null && ka === kb) return false; // the same run, not a twin
+    function f(r, k) { return String(r[k] == null ? "" : r[k]); }
+    return f(a, "project") === f(b, "project") && f(a, "repo") === f(b, "repo")
+      && f(a, "branch") === f(b, "branch") && f(a, "worktree") === f(b, "worktree");
+  }
+
+  // The LABEL one run card renders, or NULL when it renders none. Null is the answer in two cases,
+  // both deliberate: the row is the only one wearing its face (a single-run repo must look EXACTLY
+  // as it does today — no new noise for a case it does not have), or the row carries no identity at
+  // all. When a twin exists, every twin is labelled; and if two twins' SHORT record-path labels
+  // collide, they widen to the full path rather than lying about being distinct.
+  function identityLabelFor(row, rows) {
+    var id = runIdentityOf(row);
+    if (!id) return null;
+    var list = Array.isArray(rows) ? rows : [];
+    var twins = [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] === row) continue;
+      if (sameRunFace(row, list[i])) twins.push(list[i]);
+    }
+    if (!twins.length) return null;
+    if (id.kind === "record-path") {
+      for (var j = 0; j < twins.length; j++) {
+        var t = runIdentityOf(twins[j]);
+        if (t && t.kind === "record-path" && t.text === id.text && t.path !== id.path) {
+          return { kind: id.kind, text: id.path, path: id.path, twins: twins.length };
+        }
+      }
+    }
+    return { kind: id.kind, text: id.text, path: id.path, twins: twins.length };
+  }
+
+  // DECISION 1703 — a degraded answer that looks identical to a real one is not evidence (§4.5), so
+  // the row has to SAY SO. pn1 ships the same {degraded, warning} pair the Layer-2 degraded send
+  // already uses; note the deliberate asymmetry in where it rides — ON the ownership object for the
+  // /api/runs row, TOP-LEVEL on the /api/safe/run detail (which also names `rows_source`, the
+  // derivation that actually answered). Both return NULL on a healthy payload, so the marker can go
+  // red and can go quiet — a marker that is always on is no more evidence than one that is missing.
+  function ownershipDegradedOf(row) {
+    var o = row && typeof row === "object" ? row.ownership : null;
+    if (!o || typeof o !== "object" || o.degraded !== true) return null;
+    return { scope: "ownership", warning: typeof o.warning === "string" && o.warning ? o.warning : null,
+      rows_source: null };
+  }
+  function detailDegradedOf(detail) {
+    if (!detail || typeof detail !== "object" || detail.degraded !== true) return null;
+    return { scope: "detail", warning: typeof detail.warning === "string" && detail.warning ? detail.warning : null,
+      rows_source: typeof detail.rows_source === "string" && detail.rows_source ? detail.rows_source : null };
+  }
+
   // <<< PURE-CORE END
   // ==============================================================================================
 
