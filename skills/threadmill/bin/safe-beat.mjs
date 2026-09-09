@@ -36,9 +36,9 @@
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { resolveBeatsDir } from "./lib/beats-dir.mjs";
 
 const BIN = path.dirname(fileURLToPath(import.meta.url));
 const die = (m, code = 2) => { console.error("safe-beat: " + m); process.exit(code); };
@@ -52,68 +52,26 @@ const isOrchestrator = (x) => x === ORCH || x === ORCH_LEGACY;
 // two sessions using different spellings can never split the orchestrator's liveness clock in two.
 const beatFile = (dir, beatId) => path.join(dir, (isOrchestrator(beatId) ? ORCH : beatId) + ".jsonl");
 
-function git(args, cwd) {
-  const r = spawnSync("git", args, { cwd, encoding: "utf8" });
-  return { code: r.status ?? 1, out: (r.stdout || "").trim() };
-}
-function readJSON(f) { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } }
-const realpath = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
-
-// The run record's own answer to "where does this fleet beat?", read from the first record that
-// names one. THIS IS THE WRITER HALF of the fix rr0 made on the reader side (safe-table.mjs:120-137):
-// the beat tier had fragmented because the directory was keyed on the WRITER's cwd basename, so
-// every worktree of one run derived a DIFFERENT /tmp/claude/safe/<name> and the fleet's beats
-// scattered across half a dozen dirs — which is why liveness columns read "—" for agents that were
-// working fine. `local_beats_dir` is the one value every copy of the record agrees on.
-// Candidate order mirrors safe-table's: from a linked worktree the coordination record wins (a
-// Peasant's own .safe/ is the copy frozen at its fork point), from the main clone `top` leads.
-function recordedBeatsDir(top, mainCloneDir) {
-  const repoName = path.basename(mainCloneDir);
-  const wtRoot = path.join(path.dirname(mainCloneDir), `${repoName}-worktrees`);
-  const coordination = ["_safe", "_ledger", "_hub"].map((n) => path.join(wtRoot, n));
-  const inMainClone = realpath(top) === realpath(mainCloneDir);
-  const order = inMainClone ? [top, ...coordination, mainCloneDir] : [...coordination, mainCloneDir, top];
-  for (const root of order) {
-    for (const d of [".safe", ".ledger", ".agents-hub"]) {
-      const j = readJSON(path.join(root, d, "run.json"));
-      const v = j && j.local_beats_dir;
-      if (typeof v === "string" && v && path.isAbsolute(v)) return v;
-    }
-  }
-  return null;
-}
-
-function beatsDir() {
-  // Env override, highest precedence: SAFE_BEATS_DIR preferred, LEDGER_BEATS_DIR kept as fallback
-  // (a live process's env may still carry the old name).
-  if (process.env.SAFE_BEATS_DIR) return process.env.SAFE_BEATS_DIR;
-  if (process.env.LEDGER_BEATS_DIR) return process.env.LEDGER_BEATS_DIR;
-  const cwd = process.cwd();
-  const topRes = git(["rev-parse", "--show-toplevel"], cwd);
-  const top = topRes.code === 0 && topRes.out ? topRes.out : cwd;
-  // The SHARED repo, stable from the main clone AND from every linked worktree — the same
-  // derivation safe-write/safe-table use. basename(--show-toplevel) is the WORKTREE name and is
-  // exactly what fragmented the tier; --path-format=absolute normalizes the main-clone case, and an
-  // old git that rejects the flag falls back to the toplevel.
-  const commonRes = git(["rev-parse", "--path-format=absolute", "--git-common-dir"], cwd);
-  const mainCloneDir = (commonRes.code === 0 && commonRes.out)
-    ? path.dirname(path.resolve(cwd, commonRes.out))
-    : top;
-  // The run's recorded dir outranks anything derived from first principles. The writer honours it
-  // even when it does not exist yet and CREATES it below — the reader requires existence, so the
-  // first beat written here is what makes every reader agree.
-  const recorded = recordedBeatsDir(top, mainCloneDir);
-  if (recorded) return recorded;
-  const repo = path.basename(mainCloneDir);
-  const root = process.platform === "win32" ? path.join(os.tmpdir(), "claude") : "/tmp/claude";
-  const base = process.env.CLAUDE_TMP_ROOT || root;
-  const safeDir = path.join(base, "safe", repo);
-  const ledgerDir = path.join(base, "ledger", repo);
-  // READ-BOTH: an in-flight run already writing under <root>/ledger/<repo> keeps appending THERE so it
-  // is never orphaned mid-flight; only when no /safe and no /ledger exists do new runs write /safe.
-  if (!fs.existsSync(safeDir) && fs.existsSync(ledgerDir)) return ledgerDir;
-  return safeDir;
-}
+// ---- the beat tier's directory: bin/lib/beats-dir.mjs, THE one derivation (decision 1603) ----
+// MIGRATED, NOT COPIED. This bin used to carry the most complete of the five variants that shipped —
+// env → the run's recorded `local_beats_dir` → <root>/safe/<repo> read-both with <root>/ledger/<repo>,
+// requiring an ABSOLUTE recorded path and flipping the candidate order inside a linked worktree — and
+// rl1 built the lib's SUPERSET out of exactly that. So this site adopts the lib's DEFAULTS and its
+// behaviour is unchanged; what changed is that safe-run, safe-table and panel-metrics now agree with
+// it instead of each deriving their own answer.
+//
+// WHY THE RECORD OUTRANKS ANYTHING DERIVED (the bug this whole derivation exists to prevent): beat
+// files used to be keyed on the WRITER's cwd basename, so every worktree of one run derived a
+// DIFFERENT /tmp/claude/safe/<name> and the fleet's beats scattered across half a dozen dirs — which
+// is why liveness columns read "—" for agents that were working fine. `local_beats_dir` is the one
+// value every copy of the record agrees on. THE INVARIANT IS ONE BEATS DIR PER RUN, NEVER ONE PER
+// WORKTREE (S88 guards it): this bin, safe-run, safe-table, safe-write and panel-metrics must resolve
+// the same directory from the main clone, from a Peasant worktree and from the coordination worktree.
+//
+// The writer honours a recorded dir even when it does not exist yet and CREATES it below; the reader
+// (safe-table) requires existence, so the first beat written here is what makes every reader agree.
+// `resolveBeatsDir` also reports `tier` (env | record | derived) — unused here, asserted by the
+// conformance gate as proof this bin still HONOURS the record rather than silently deriving.
 
 // ---- args: <id> ["<step>"] + flags ----
 const a = process.argv.slice(2);
@@ -137,7 +95,7 @@ if (!id) die('usage: safe-beat.mjs <id> "<step>" [--phase p] [--cmd c --exit N] 
 const step = pos[1] ?? null;
 if (!opt.checkOrch && step === null) die("a beat needs a step label (what are you doing right now?)");
 
-const dir = beatsDir();
+const dir = resolveBeatsDir().dir;
 fs.mkdirSync(dir, { recursive: true });
 
 // refresh the local beacon mirror (atomic temp-file + rename) so mirror and beats never drift
