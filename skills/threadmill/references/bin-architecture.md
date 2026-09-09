@@ -345,3 +345,47 @@ Answerable from this document alone. No PR, no precedent hunt.
    `SAFE_BEATS_DIR` to `panel-metrics.mjs`.
 7. **Can you satisfy neither §1 nor a locked decision?** → Stop and open a confer. Do not resolve it
    by picking the newer rule, and do not resolve it with a copy (§3.2, §3.3).
+
+### 4.4 Landed dispositions — the outcome record
+
+`rl6` executed §4.2 and §4.3 and produced the rows below. It could not write them here: this
+document is `wc3`'s file and §4.0 forbids a non-owner from marking a site settled. `wc3` had
+already been collected when `rl6` finished, so the **orchestrator transcribed them verbatim at
+collection time** — the same hand-off shape the `/code-review` finisher assigned for `pn2`'s
+assertions. This is transcription, not judgement: every `settled` below is a file `rl6` owns,
+and every peer-owned site is left `open` exactly as `rl6` left it. Source of record:
+`.safe/threads/2026-09-09-2146-rl6-asks-wc3-beats-dir-dispositions.md`.
+
+**No default was flipped.** Every §4.2/§4.3 direction held; the deltas are additive and each is
+named in its own `evidence` cell.
+
+#### The ownership predicate (§4.1)
+
+| site | derivation | disposition | decided by | accountable | status | evidence |
+|---|---|---|---|---|---|---|
+| `safe-ownership.mjs` — `classify`, `archiveTargets`, `sanitizeBaseBranch`, `COORD_WORKTREE_BASES` | ownership predicate | `migrate-to-lib` | **1504** (rl6 owns the move) · §3.1's arrangement · 1001 preserved | rl6 | **settled** | Moved verbatim to `bin/lib/ownership.mjs`; `safe-ownership.mjs` is now argv + printing + exit status only. ONE commit for both files: a commit in which the lib and the bin both carried a live classifier would itself be the two-implementations state 1001 forbids, so there is no such commit. `COORD_WORKTREE_BASES` is now DERIVED from `record-location.mjs`'s `COORDINATION_WORKTREE_NAMES` rather than re-declared — decision 1702 names that duplication. Inert per §2: `rg -n 'process\.exit|process\.argv|console\.\|^#!' bin/lib/` returns nothing, mode 0644, no shebang. |
+
+#### The record-dir resolver (§4.2)
+
+| site | disposition | accountable | status | evidence |
+|---|---|---|---|---|
+| `safe-ownership.mjs:106` `resolveSafeDir` | `migrate-to-lib` | rl6 | **settled** | Resolves through `probeRecordDirs` + `probeRecordDirName`. The `die()` stayed in the bin (§2 rule 2 — the die becomes the caller's) and BOTH refusal strings are byte-for-byte today's: the `.safe`/`.ledger` pair keeps `(half-migrated) — resolve manually (or point --safe-root at the intended one)`, the `.ledger`/`.agents-hub` pair keeps its shorter sentence without the parenthetical. Gained nothing, lost nothing. safe-selftest 94/94, 0 FAIL (S68 is the 1001 matrix); panel-selftest 43/43. |
+| `scr-audit.mjs:390` `resolveSafeDirName` | `migrate-to-lib` | rl6 | **settled** | Same two predicates. Two narrowings kept EXPLICIT rather than inherited by omission, per §4.2's closing rule: (a) `.agents-hub` is masked off — this bin has only ever recognised `.safe`/`.ledger`, and widening it would make the sibling-worktree loop select a legacy record it has never selected; (b) the probe's `exists` seam is bound to this bin's `isDir`, because `resolveSafe()` walks candidate worktrees where a stray FILE named `.safe` must not count. `die()` keeps its message including the root, which is what names WHICH candidate is half-migrated. No behaviour change. `scr-audit --selftest` 34 PASS, 0 FAIL. |
+
+#### The beats-dir derivation (§4.3)
+
+| site | disposition | accountable | status | evidence |
+|---|---|---|---|---|
+| `safe-run.mjs` `beatsDir` + `recordedBeatsDirFor` | `migrate-to-lib` | rl6 | **settled** | GAINED the worktree-sibling scan, as §4.3 anticipated. **Plus one delta the table's wording does not carry: a RELATIVE `local_beats_dir` is now rejected** rather than resolved against the process cwd — the union requires absolute (safe-beat's and safe-write's contract). A relative value resolved per-cwd is the fragmentation bug in miniature: safe-run and safe-beat would split one run's beats. Recorded here rather than left silent. Measured: on the pre-migration tree safe-run misses the record from the main clone and from a Peasant worktree, and NOT from the coordination worktree — which is exactly the shape of the missing sibling scan. |
+| `safe-beat.mjs` `recordedBeatsDir` + `beatsDir` | `migrate-to-lib` | rl6 | **settled** | Adopts the lib DEFAULTS with no options object — the lib's superset was built from this variant, so the contract is unchanged byte-for-byte. Local `git`/`readJSON`/`realpath` helpers and the `node:os` import went with the derivation they served. |
+| `safe-table.mjs` `beatsDir` | `migrate-to-lib` | rl6 | **settled** | No behaviour change, and the narrowing is explicit: `roots`/`dirNames` name the record `resolveSafe()` ALREADY picked (letting the lib re-scan could resolve a different record than the one whose rows are being rendered), `requireExists: true` (the reader's deliberate asymmetry with the writer), `requireAbsolute: false` (today's reader accepts any existing value). `top`/`mainCloneDir` are passed in so the lib does not re-spawn git. |
+| `panel-metrics.mjs` `beatsDir` | `migrate-to-lib` | rl6 | **settled** | GAINED recorded-dir honouring, exactly as §4.3 gates it. Scope of the change, measured: invisible on the per-beat path, because `safe-beat` spawns this bin with `SAFE_BEATS_DIR` passed explicitly and env still wins outright; REAL for a direct `--report`/`--series` from an agent or the panel server, which previously wrote and read the context-fill sparkline in a directory beside the one holding that run's beats. On the pre-migration tree it misses the record from all three checkouts. |
+| `confer.mjs` `recordedBeatsDirFor` | `justified-in-place` (for now) | ca1 (port); rl6 records | **open — NOT settled** | rl6 did not touch `confer.mjs`: peer-owned, and §4.0 forbids a milestone that does not own the file from marking the site settled. The justification at `:74-77` stands and is still the worked example §4.0 cites. Adoption request threaded to ca1. |
+| `threadmill-panel.mjs` `beatsDirFor` | `justified-in-place` likely | plan-panel; rl6 records | **open** | Unmeasured by rl6 by design — it is a different derivation (read-both discovery across both roots, not recorded-dir resolution) and peer-owned. Adoption-or-justification request threaded to pn1. |
+| `safe-write.mjs:431` `beatsDir` | rl2's call | rl2; rl6 records | **open** | rl6 recommends `migrate-to-lib` with the narrower contract passed explicitly: `resolveBeatsDir({ roots: [path.dirname(runInfo.root)], dirNames: [path.basename(runInfo.root)] })`, i.e. the union defaults for `requireAbsolute` (which safe-write already enforces) and the record it already resolved as the only root. That is the same shape safe-table took and it preserves S88(C). |
+
+**Three sites remain `open`, all peer-owned and all threaded:** `confer.mjs` (adoption requested
+of `ca1`), `threadmill-panel.mjs` (of `pn1`), `safe-write.mjs:431` (of `rl2`, with the exact
+narrower contract `rl6` recommends). §3.4's exception is therefore **discharged for the ownership
+predicate** — the three import edges now resolve to one implementation — and **still standing** for
+those three beats-dir sites.
