@@ -2,7 +2,8 @@
 // panel-metrics.mjs — record an agent's CONTEXT FILL (and optional token metrics) into its beacon,
 // so the Control Panel dashboard (m4) can render it and enforce the compact thresholds
 // (75% baton at context_fill >= 0.75, 95% forced-compact banner at >= 0.95). Standalone, dependency
-// -free (Node stdlib only — node:fs, node:path, node:os, node:child_process; NO npm). Portable:
+// -free (Node stdlib only — node:fs, node:path, node:child_process — plus the inert bin/lib helpers
+// this repo's own bin-architecture rule shares through; NO npm). Portable:
 // macOS + Linux + Windows. The agent calls this in its beat loop next to safe-beat.mjs.
 //
 //   Usage:
@@ -26,9 +27,10 @@
 //   it lives parallel to the beat tier (<id>.jsonl) but is NEVER read by safe-table.mjs or any
 //   foreign bin, so adding fields here can collide with nothing. The dashboard reads it for a
 //   per-agent context_fill sparkline; the beacon-mirror write above still carries the single LATEST
-//   value for the current-value meter + the 75/95 thresholds. <beats_dir> resolves with the same
-//   beatsDir() idiom the other bins use (SAFE_BEATS_DIR / LEDGER_BEATS_DIR, else /tmp/claude/safe/<repo>
-//   read-both with /tmp/claude/ledger/<repo>).
+//   value for the current-value meter + the 75/95 thresholds. <beats_dir> resolves through
+//   bin/lib/beats-dir.mjs — the SAME derivation the other bins use, not an idiom resembling it
+//   (SAFE_BEATS_DIR / LEDGER_BEATS_DIR, then the run's recorded local_beats_dir, else
+//   /tmp/claude/safe/<repo> read-both with /tmp/claude/ledger/<repo>).
 //
 // --series prints the series as a JSON array [{ts, context_fill, ...}] (oldest→newest), optionally
 //   filtered to entries with ts >= --since and trimmed to the last --limit. A missing series file
@@ -47,16 +49,17 @@
 // counter exists. The metrics object is intentionally small and forward-compatible (extra keys allowed).
 //
 // Env: BEACON_FILE (default .agent-beacon.local.json), AGENT_ID, SAFE_BEATS_DIR (preferred) /
-//   LEDGER_BEATS_DIR (fallback) — default /tmp/claude/safe/<repo>/ (read-both with /tmp/claude/ledger/
-//   <repo>/; CLAUDE_TMP_ROOT overrides /tmp/claude) — where the <id>.metrics.jsonl series file is
-//   written/read; parity with safe-beat.mjs/safe-table.mjs, though this tool does NOT write the beat tier).
+//   LEDGER_BEATS_DIR (fallback) — then the run record's own `local_beats_dir`, then
+//   /tmp/claude/safe/<repo>/ (read-both with /tmp/claude/ledger/<repo>/; CLAUDE_TMP_ROOT overrides
+//   /tmp/claude) — where the <id>.metrics.jsonl series file is written/read; full parity with
+//   safe-beat.mjs/safe-table.mjs, though this tool does NOT write the beat tier).
 //
 // Exit codes: 0 ok; 2 usage error; 1 other error (always with a stderr message).
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { resolveBeatsDir } from "./lib/beats-dir.mjs";
 
 const die = (m, code = 1) => { console.error("panel-metrics: " + m); process.exit(code); };
 const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -100,33 +103,32 @@ function writeBeaconMirror(obj) {                       // atomic temp-file + re
 }
 
 // ---- beats dir + append-only metrics series (parallel to the beat tier; owned solely by this path) ----
-// Same idiom as safe-beat.mjs/safe-table.mjs: honor SAFE_BEATS_DIR/LEDGER_BEATS_DIR, else /tmp/claude/safe/<repo> (read-both with /ledger/).
+// bin/lib/beats-dir.mjs, THE one derivation (decision 1603). MIGRATED, NOT COPIED — and this site
+// carries the second of the migration's TWO INTENDED BEHAVIOUR CHANGES, named here rather than
+// slipped in as cleanup (references/bin-architecture.md §4.3; the other is safe-run gaining the
+// worktree-sibling scan):
+//
+//   GAINED — RECORDED-DIR HONOURING. This bin honoured NO recorded dir at all: env, then a directory
+//   derived from the shared repo name. Every other bin in the tier reads the run's own
+//   `local_beats_dir` first. The gap was invisible for the per-beat path — safe-beat spawns this bin
+//   with SAFE_BEATS_DIR passed EXPLICITLY (safe-beat.mjs's note above that call), and env still wins
+//   outright — but NOT for a direct invocation: `--report`/`--series` run by an agent or by the panel
+//   server derived their own answer, so on a run whose record names a dir the sparkline was written
+//   to, or read from, a directory beside the one holding that run's beats. It now resolves through
+//   the same ladder as safe-beat: env → the run's recorded dir (absolute, coordination worktree
+//   included) → <root>/safe/<repo> read-both with <root>/ledger/<repo>.
+//
+//   The series file is <beats_dir>/<id>.metrics.jsonl and lives BESIDE <id>.jsonl by design, so
+//   "which dir" has exactly one correct answer per run — the same one the beat tier uses. THE
+//   INVARIANT: one beats dir per RUN, never one per worktree (S88, whose child-process assertion
+//   already covers the spawned path).
+//
+// Cached because --report resolves it twice (append + series file name) and the derivation spawns
+// git; the lib itself is deliberately cache-free so its answer stays testable.
 let _beatsDirCache;
 function beatsDir() {
   if (_beatsDirCache !== undefined) return _beatsDirCache;
-  return (_beatsDirCache = computeBeatsDir());
-}
-function computeBeatsDir() {
-  // Env override, highest precedence: SAFE_BEATS_DIR preferred, LEDGER_BEATS_DIR kept as fallback.
-  if (process.env.SAFE_BEATS_DIR) return process.env.SAFE_BEATS_DIR;
-  if (process.env.LEDGER_BEATS_DIR) return process.env.LEDGER_BEATS_DIR;
-  // rr1: the SHARED repo, never the worktree — basename(--show-toplevel) is what fragmented the
-  // beat tier into one dir per worktree. safe-beat.mjs/safe-write.mjs derive it the same way.
-  const cwd = process.cwd();
-  const common = spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd, encoding: "utf8" });
-  const top = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8" });
-  const mainCloneDir = (common.status === 0 && (common.stdout || "").trim())
-    ? path.dirname(path.resolve(cwd, (common.stdout || "").trim()))
-    : (((top.stdout || "").trim()) || cwd);
-  const repo = path.basename(mainCloneDir);
-  const root = process.platform === "win32" ? path.join(os.tmpdir(), "claude") : "/tmp/claude";
-  const base = process.env.CLAUDE_TMP_ROOT || root;
-  const safeDir = path.join(base, "safe", repo);
-  const ledgerDir = path.join(base, "ledger", repo);
-  // READ-BOTH: an in-flight run already writing its series under <root>/ledger/<repo> keeps appending
-  // THERE (the sparkline stays continuous, never split); only when neither exists do we write /safe.
-  if (!fs.existsSync(safeDir) && fs.existsSync(ledgerDir)) return ledgerDir;
-  return safeDir;
+  return (_beatsDirCache = resolveBeatsDir().dir);
 }
 // The series file for a given id: <beats_dir>/<id>.metrics.jsonl (NOT <id>.jsonl — that's the beat tier).
 function seriesFile(id) { return path.join(beatsDir(), `${id}.metrics.jsonl`); }
