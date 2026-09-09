@@ -176,6 +176,17 @@ import { fileURLToPath } from "node:url";
 // status as the verdict — `--exit-code` is opt-in precisely because 0 means "classified", not
 // "owned". Importing `classify` sidesteps that seam entirely.)
 import { classify } from "./safe-ownership.mjs";
+// THE record location and coordination branch, from ONE implementation (rl1's inert `bin/lib`
+// helper; decision 1601). This bin used to carry TWO of its own and they contradicted each other:
+// `resolveSafeDir` (write) hard-errors on a legacy-only repo while `refSafeDirName` (read-a-ref)
+// served `.ledger` from that identical repo at exit 0, silently (audit §8.1-5 — this file is the
+// third offender in the class, not the correct third implementation). The lib never terminates the
+// process and never writes to a stream: it ANSWERS, and every `die()` and every warning below is
+// still this bin's own text, with this bin's own `safe-write: ` prefix.
+import {
+  resolveRecordLocation, resolveCoordinationBranch, readDeclaration,
+  probeRecordDirs, probeRecordDirName, LEGACY_RECORD_DIRS, MIGRATE_HINT,
+} from "./lib/record-location.mjs";
 
 const BIN_DIR = path.dirname(fileURLToPath(import.meta.url));
 const TRAILER = (process.env.THREADMILL_COMMIT_TRAILER || "").trim();
@@ -314,6 +325,39 @@ function defaultSafeWorktree() {
   return safe;   // new worktrees → _safe
 }
 const safeWt = process.env.SAFE_WORKTREE || process.env.LEDGER_WORKTREE || process.env.HUB_WORKTREE || defaultSafeWorktree();
+
+// ── The repo's DECLARATION, and the coordination branch (decision 1601's ladder) ─────────────────
+// `field.yml` `safe.dir` / `safe.branch`: a repo STATES where its record lives and which branch
+// holds it, instead of every session remembering to export the answer. Read through the SAME
+// `field-config.mjs --get` spawn seam `pushEnabled()` already uses for `safe.push` (exit 3 =
+// absent) — a second YAML parser here is exactly the drift the lib exists to end. Read at most
+// ONCE per process, and only when something actually asks for the record location.
+//
+// Declaration ≠ assertion: a declared `.safe` in a repo that carries only `.ledger/` is a CONFLICT,
+// not a fallback. Absent declaration = today's behaviour, byte for byte.
+let _declaration;
+function declaration() {
+  if (_declaration) return _declaration;
+  const d = readDeclaration({ cwd: callerCwd, binDir: BIN_DIR });
+  // Unreadable ⇒ treated as absent, but never SILENTLY: a resolver must not become the reason a
+  // repo cannot be written to, and it must not swallow the fact that it ignored a declaration.
+  for (const e of d.errors || [])
+    console.error(`safe-write: field.yml ${e.key} could not be read (${e.message}) — treating it as absent`);
+  return (_declaration = { dir: d.dir, branch: d.branch, errors: [] });
+}
+
+// The git-tier coordination branch. Default "safe"; a KNOB, never a constant, because a repo that
+// already carries `safe/<slug>` branches CANNOT create `refs/heads/safe` — git will not hold a ref
+// that is both a file and a directory (see ensureSafeWorktree below, and #41). The ladder, highest
+// first: SAFE_BRANCH (env, #41's knob — it survives, it is not replaced) → `field.yml safe.branch`
+// (the declaration tier) → `safe`. Tier 1 (a `--branch` flag) belongs to `safe-resolve.mjs`; this
+// bin's argv carries modes, not location overrides.
+let _coordination;
+function coordination() {
+  if (_coordination) return _coordination;
+  const c = resolveCoordinationBranch({ env: process.env, declaration: declaration() });
+  return (_coordination = { ...c, source: { cli: "--branch", env: "SAFE_BRANCH", declaration: "field.yml safe.branch", default: "the default" }[c.tier] });
+}
 
 // The committed run.json's base_branch, plus WHERE it was read from (decision 1004 needs the record
 // root to classify it).
@@ -598,7 +642,12 @@ function refResolves(ref) {
   return names.includes(".safe") || names.includes(".ledger") || names.includes(".agents-hub");
 }
 
+// The candidate list is unchanged — the coordination worktree's HEAD / the remote base first, then
+// the coordination BRANCH, then the base branch — with two differences: the branch is the knob
+// (#41), never the literal "safe", and the winner is returned WITH the label of where it came from,
+// so the caller can name the ref it actually read instead of leaving the answer invisible.
 function resolveReadRef() {
+  const { branch: coordBranch } = coordination();
   if (pushEnabled()) git(["fetch", remote, base], callerCwd, { timeout: FETCH_TIMEOUT_MS });
   const remoteRef = git(["rev-parse", "--verify", "--quiet", `${remote}/${base}`], callerCwd).code === 0
     ? `${remote}/${base}` : null;
@@ -607,39 +656,80 @@ function resolveReadRef() {
     const h = git(["rev-parse", "HEAD"], safeWt);
     if (h.code === 0 && h.out && git(["cat-file", "-e", `${h.out}^{commit}`], callerCwd).code === 0) localSha = h.out;
   }
+  const wt = { ref: localSha, via: `the coordination worktree's HEAD` };
+  const rem = { ref: remoteRef, via: `the remote base '${remote}/${base}'` };
   const cands = [];
   if (localSha && remoteRef && git(["merge-base", "--is-ancestor", localSha, remoteRef], callerCwd).code === 0)
-    cands.push(remoteRef, localSha);        // remote carries everything local has (and maybe more)
-  else { if (localSha) cands.push(localSha); if (remoteRef) cands.push(remoteRef); }
-  cands.push("safe", base);
-  for (const c of cands) if (refResolves(c)) return c;
+    cands.push(rem, wt);                    // remote carries everything local has (and maybe more)
+  else { if (localSha) cands.push(wt); if (remoteRef) cands.push(rem); }
+  cands.push({ ref: coordBranch, via: `the coordination branch '${coordBranch}'` },
+             { ref: base, via: `the base branch '${base}'` });
+  for (const c of cands) if (refResolves(c.ref)) return c;
   return null;
+}
+
+// The read side is no longer SILENT. Two defects, both verified, both in THIS bin (decision 1604):
+//   · `--inbox` on a legacy-only repo printed INBOX EMPTY and exited 0, served from `.ledger` —
+//     while the write path of the same bin hard-errors on that identical repo (audit §8.1-5).
+//   · two `--inbox` runs differing only in SAFE_BRANCH exited 0 with byte-identical output and
+//     NEITHER named its ref, so a read answered from the base branch while writers commit to the
+//     coordination branch looked exactly like a read that got what it asked for.
+// A read MAY resolve a legacy or fallback record — five bins depend on read-both behaviour and the
+// intent-scoped rule permits it — but it must SAY SO. Loudness only, and stderr only: the rows, the
+// summary and `--json` all still go to stdout untouched, so no consumer's parse changes.
+function announceRead(read, dirName) {
+  const c = coordination();
+  console.error(`safe-write: reading ${dirName}/ from ${read.via} ('${read.ref}')`);
+  // Only when the branch was NAMED (env or the repo's own declaration). Under the default nobody
+  // asserted anything: a record committed on the base branch with no `safe` branch in the repo is a
+  // supported layout, and warning about it would fire on every fold. Compare COMMITS, not candidate
+  // labels — the worktree HEAD and the remote base are the same content as the branch when it is
+  // checked out or mirrored, and calling that a fallback would be a lie.
+  if (c.tier !== "default") {
+    const coordSha = git(["rev-parse", "--verify", "--quiet", c.branch], callerCwd);
+    const readSha = git(["rev-parse", "--verify", "--quiet", read.ref], callerCwd);
+    if (!(coordSha.code === 0 && readSha.code === 0 && coordSha.out === readSha.out))
+      console.error(`safe-write: coordination branch '${c.branch}' (${c.source}) `
+        + `${coordSha.code === 0 ? "does not carry this read" : "does not exist in this repo"}`
+        + ` — fell back to ${read.via} ('${read.ref}')`);
+  }
+  if (LEGACY_RECORD_DIRS.includes(dirName))
+    console.error(`safe-write: fell back to the legacy ${dirName}/ record on '${read.ref}' — the safe toolchain writes only .safe/.\n`
+      + `  migrate it (one command; git mv, so lock fences and thread history survive):\n`
+      + `    ${MIGRATE_HINT}`);
 }
 
 function refSafeDirName(ref) {
   const ls = git(["ls-tree", "--name-only", ref], callerCwd);
   if (ls.code !== 0) return null;
-  const names = ls.out.split("\n");
-  // Read-both, write-new precedence: prefer .safe, then .ledger, then a legacy .agents-hub. SAME
-  // half-migrated guard as the write resolver (resolveSafeDir): if BOTH .safe and .ledger are
-  // committed, REFUSE rather than silently pick one — otherwise a read (--inbox/--check) could serve
-  // from .safe while a writer on another machine still resolves .ledger (a read/write split-brain the
-  // write path explicitly dies on). Read-only modes never migrate, so this always refuses.
-  const hasSafe = names.includes(".safe"), hasLedger = names.includes(".ledger");
-  if (hasSafe && hasLedger) die(`both .safe and .ledger committed on ${ref} (half-migrated) — resolve manually`);
-  if (hasSafe) return ".safe";
-  if (hasLedger) return ".ledger";
-  if (names.includes(".agents-hub")) return ".agents-hub";
-  return null;
+  const names = new Set(ls.out.split("\n"));
+  // Read-both, write-new precedence: prefer .safe, then .ledger, then a legacy .agents-hub — the
+  // SAME rule as the write resolver, now from the same lib instead of a second copy that had
+  // already drifted from it. A git ref is not a filesystem root, so this calls the lib's die-free
+  // PREDICATES with an `io` that answers from the ref's tree listing rather than the disk, and
+  // phrases the refusal itself — a message shaped around a directory could not name the ref.
+  const probe = probeRecordDirs("", { io: { exists: (p) => names.has(path.basename(p)), isDir: () => true } });
+  const probed = probeRecordDirName(probe);
+  // REFUSE a half-migrated ref rather than silently picking one: a read (--inbox/--check) could
+  // otherwise serve from .safe while a writer on another machine still resolves .ledger — the
+  // read/write split-brain the write path explicitly dies on. Read-only modes never migrate, so
+  // this always refuses. (The `.ledger`+`.agents-hub` pair now refuses too, exactly as the write
+  // resolver has always done: this function's own comment claimed the guard was the SAME one, and
+  // as of this change it is.)
+  if (probed.conflictCode === "half-migrated")
+    die(`both ${probed.pair[0]} and ${probed.pair[1]} committed on ${ref} (half-migrated) — resolve manually`);
+  return probed.dir;
 }
 
 if (opt.mode === "inbox") {
   const id = opt.inboxId || agentId;
   if (!id) die("--inbox needs an id (argument, AGENT_ID, or .agent-session.md)");
-  const ref = resolveReadRef();
-  if (!ref) die(`no safe record found to read (looked at ${safeWt}'s HEAD, '${remote}/${base}', 'safe' and '${base}')`);
+  const read = resolveReadRef();
+  if (!read) die(`no safe record found to read (looked at ${safeWt}'s HEAD, '${remote}/${base}', '${coordination().branch}' and '${base}')`);
+  const ref = read.ref;
   const dirName = refSafeDirName(ref);
   if (!dirName) die(`no safe record on ${ref}`);
+  announceRead(read, dirName);
   const ls = git(["ls-tree", "--name-only", `${ref}:${dirName}/threads`], callerCwd);
   const files = ls.code === 0 ? ls.out.split("\n").filter(Boolean) : [];
   const { rows, summary } = scanInbox(id, () => files, (f) => {
@@ -660,10 +750,12 @@ if (opt.mode === "inbox") {
 }
 
 if (opt.mode === "check") {
-  const ref = resolveReadRef();
-  if (!ref) die(`no safe record found to read (looked at ${safeWt}'s HEAD, '${remote}/${base}', 'safe' and '${base}')`);
+  const read = resolveReadRef();
+  if (!read) die(`no safe record found to read (looked at ${safeWt}'s HEAD, '${remote}/${base}', '${coordination().branch}' and '${base}')`);
+  const ref = read.ref;
   const dirName = refSafeDirName(ref);
   if (!dirName) die(`no safe record on ${ref}`);
+  announceRead(read, dirName);
   const show = git(["show", `${ref}:${dirName}/locks/${opt.lock}.lock.json`], callerCwd);
   if (show.code !== 0) die(`lock '${opt.lock}' not found on ${ref}`);
   const cur = JSON.parse(show.out);
@@ -707,21 +799,54 @@ const worktreeHasRecord = () =>
   fs.existsSync(safeWt) &&
   [".safe", ".ledger", ".agents-hub"].some((d) => fs.existsSync(path.join(safeWt, d)));
 function ensureSafeWorktree() {
+  const { branch: SAFE_BRANCH, source: branchSource } = coordination();
+  // The last git failure, so a PERMANENT error can be reported as itself instead of being
+  // retried ten times and then blamed on a race that never happened.
+  let lastErr = null;
   for (let attempt = 0; attempt < 10; attempt++) {
     if (worktreeHasRecord()) return;                       // ready — created+checked-out (by us or a racer)
     if (!fs.existsSync(safeWt)) {
       fs.mkdirSync(path.dirname(safeWt), { recursive: true });
-      const hasBranch = git(["rev-parse", "--verify", "--quiet", "refs/heads/safe"], mainCloneDir).code === 0;
+      const hasBranch = git(["rev-parse", "--verify", "--quiet", `refs/heads/${SAFE_BRANCH}`], mainCloneDir).code === 0;
       const add = hasBranch
-        ? git(["worktree", "add", safeWt, "safe"], mainCloneDir)
-        : git(["worktree", "add", "-B", "safe", safeWt, base], mainCloneDir);
+        ? git(["worktree", "add", safeWt, SAFE_BRANCH], mainCloneDir)
+        : git(["worktree", "add", "-B", SAFE_BRANCH, safeWt, base], mainCloneDir);
       if (add.code === 0 && worktreeHasRecord()) return;
-      if (add.code !== 0) git(["worktree", "prune"], mainCloneDir);  // clear a half-registered entry from a lost race
+      if (add.code !== 0) {
+        lastErr = add.err;
+        // A REF-NAME COLLISION IS DETERMINISTIC, so retrying is pointless and reporting it as
+        // a race hides the cause. Git cannot hold refs/heads/<b> and refs/heads/<b>/... at the
+        // same time — one is a file, the other a directory of the same name — so a repo that
+        // already has `<b>/<slug>` branches can NEVER create `<b>`. Die here, with git's own
+        // words and the ways out — which now include recording the name once in field.yml
+        // instead of exporting it in every session that ever touches this repo.
+        if (/cannot lock ref|; cannot create|not a valid branch name/i.test(add.err)) {
+          die(
+            `cannot create the coordination branch '${SAFE_BRANCH}' (${branchSource}) — git refused the ref.\n` +
+            `  git said: ${add.err}\n` +
+            `  This is NOT a race; retrying will not help. The usual cause is that branches\n` +
+            `  named '${SAFE_BRANCH}/<something>' already exist, so git cannot also hold\n` +
+            `  'refs/heads/${SAFE_BRANCH}' — a ref cannot be both a file and a directory.\n` +
+            `  Three ways out:\n` +
+            `    1. rename those branches out of that namespace, or\n` +
+            `    2. point this repo at a free name for one command with SAFE_BRANCH=<name>, e.g.\n` +
+            `       SAFE_BRANCH=safe-record, or\n` +
+            `    3. record it once, for every session, in this repo's field.yml:\n` +
+            `         safe:\n` +
+            `           branch: safe-record\n` +
+            `       (hand-edit for now — 'field-config.mjs --set' does not create absent keys)`
+          );
+        }
+        git(["worktree", "prune"], mainCloneDir);  // clear a half-registered entry from a lost race
+      }
     }
     spawnSync(process.execPath, ["-e", "setTimeout(()=>{},150)"]);   // brief portable backoff, then re-check readiness
   }
   if (worktreeHasRecord()) return;
-  die(`could not create/populate the coordination worktree at ${safeWt} (concurrent create race did not settle)`);
+  die(
+    `could not create/populate the coordination worktree at ${safeWt} (concurrent create race did not settle)` +
+    (lastErr ? `\n  last git error: ${lastErr}` : "")
+  );
 }
 ensureSafeWorktree();
 
@@ -732,43 +857,39 @@ ensureSafeWorktree();
 // The one-command migration every hard error below prints VERBATIM. It has to work exactly as
 // pasted from a legacy-only checkout, which is why --migrate-legacy auto-detects .ledger/ vs
 // .agents-hub/ and always lands on .safe/ (decision 1204 — "the printed hint must be a real,
-// working one-command migration to .safe").
-const MIGRATE_HINT = "node ~/.claude/skills/threadmill/bin/safe-write.mjs --migrate-legacy";
+// working one-command migration to .safe"). It is now imported from the lib rather than declared
+// here: two copies of a string that MUST stay byte-identical across bins is the drift itself.
 
+// The write-side resolver, now one call into the lib. The rule (read-both precedence, the
+// half-migrated refusals, the legacy-only hard error and its verbatim hint) lives in exactly one
+// place; the intent decides what a state MEANS, and this bin still owns every word it prints.
+// `--migrate-*` is the one mode allowed to resolve a legacy or half-migrated record — it is the
+// escape hatch and must be able to read the dir it is about to rename.
 function resolveSafeDir(rootAbs) {
-  const hasSafe = fs.existsSync(path.join(rootAbs, ".safe"));
-  const hasLedger = fs.existsSync(path.join(rootAbs, ".ledger"));
-  const hasLegacy = fs.existsSync(path.join(rootAbs, ".agents-hub"));
-  if (hasSafe && hasLedger) {
-    if (opt.mode !== "migrate") die("both .safe and .ledger exist (half-migrated) — resolve manually");
-    return ".safe";     // lock placement only; the migrate branch dies "half-migrated" on fresh state
-  }
-  if (hasSafe) return ".safe";
-  if (hasLedger && hasLegacy) {
-    if (opt.mode !== "migrate") die("both .ledger and .agents-hub exist (half-migrated) — resolve manually");
-    return ".ledger";   // lock placement only; the migrate branch dies "half-migrated" on fresh state
-  }
-  // ── Legacy-only: HARD ERROR, never a silent fallback (decision 1204) ───────────────────────
-  // The old behavior returned the legacy dir and kept writing into it, so a legacy repo never
-  // converged to .safe/ and quietly accreted more .ledger/ history — "silent compat hides
-  // stragglers". Now every legacy repo surfaces loudly, carrying its own fix command. The migrate
-  // modes still resolve here: --migrate-legacy IS the escape hatch and must be able to read the
-  // dir it is about to rename.
-  if (hasLedger) {
-    if (opt.mode !== "migrate")
-      die(`legacy .ledger/ record found at ${rootAbs} and no .safe/ — the safe toolchain no longer reads .ledger/.\n` +
-          `  migrate it (one command; git mv, so lock fences and thread history survive):\n` +
-          `    ${MIGRATE_HINT}`);
-    return ".ledger";
-  }
-  if (hasLegacy) {
-    if (opt.mode !== "migrate")
-      die(`legacy .agents-hub/ record found at ${rootAbs} and no .safe/ — the safe toolchain no longer reads .agents-hub/.\n` +
-          `  migrate it (one command; git mv, so lock fences and thread history survive):\n` +
-          `    ${MIGRATE_HINT}`);
-    return ".agents-hub";
-  }
-  return null;
+  const r = resolveRecordLocation({
+    intent: opt.mode === "migrate" ? "migrate" : "write",
+    root: rootAbs,              // this bin keeps its OWN root derivation (safeWt), byte for byte
+    cwd: callerCwd,
+    declaration: declaration(),
+  });
+  for (const w of r.warnings) console.error(`safe-write: ${w.message}`);
+  // "Nothing on disk at all" is phrased by the CALLER — the lib says so on purpose, because each
+  // bin's wording for it differs and reproducing them is what keeps adoption behaviour-preserving.
+  if (!r.ok && r.error.code === "absent") return null;
+  if (!r.ok) die(r.error.message);
+  // POST-CONDITION, not a second copy of the ladder: a write must never be pointed at a record dir
+  // that is not there. Today it can be — threaded to rl5/threadmill against the lib: when
+  // SAFE_WORKTREE names the root AND `field.yml safe.dir` declares a dir the disk does not carry,
+  // `resolveRecordLocation` promotes `tier` to `env` and derives `overridden` from the PROMOTED
+  // tier, which switches off its own declaration-conflict check and returns the declared dir as if
+  // it existed. The symptom without this guard is an unhandled ENOENT from `mkdir` deep inside
+  // withLock — a stack trace instead of this bin's error. Unreachable with no declaration (the
+  // probe can only return a dir it found), so it costs today's behaviour nothing.
+  if (!fs.existsSync(path.join(rootAbs, r.dir)))
+    die(`resolved record dir ${r.dir} does not exist under ${rootAbs} (present: ${r.present.join(", ") || "none"})`
+      + ` — refusing to write into a record that is not there.\n`
+      + `  correct field.yml safe.dir, or move the record to ${r.dir}.`);
+  return r.dir;
 }
 const safeDirName = resolveSafeDir(safeWt);
 if (!safeDirName) die(`coordination worktree not found at ${safeWt} (no .safe/ inside)`);
