@@ -13,28 +13,50 @@
   ],
   "done_when": "With pn1's panel serving a fixture repo that carries two coordination records, the dashboard renders the two rows as two distinct runs — each labelled by pn1's discriminator rather than a repeated project·branch pair, neither reading as a duplicate of the other — and a row whose ownership verdict or agent rows came from a degraded fallback carries a visible marker; with the decision layer for both carved into a delimited, side-effect-free PURE-CORE region of bin/panel/dashboard.js, the one file this milestone owns, so the assertions need no DOM emulation; and pn2 delivers a ready-to-paste assertion block plus its fixture recipe by thread, demonstrated green against a worktree-hosted panel on an ephemeral port (never 4317). pn2 is complete when the render is correct, the PURE-CORE region is sliceable from the served /dashboard.js, and that block is delivered and shown green — all of which pn2 can prove from what pn2 owns. The ORCHESTRATOR applies the block to pn1's panel-selftest.mjs at collection and runs it there; pn1 is a wave earlier and already collected, so pn2 never edits that file. A manual browser check may accompany the evidence but never substitutes for the block, because a commit message is not runnable.",
   "epoch": 0,
-  "resume": null,
-  "status": "working",
+  "resume": {
+    "next_step": "DONE — nothing to resume. Two commits on pn2/two-rows-are-legible (NOT pushed), both touching only skills/threadmill/bin/panel/dashboard.js: 4cc0967 (the PURE-CORE decision layer for 1701/1703) and 74df6c9 (the render: identity chip, degraded badge, degraded run-detail note, structureSig, CSS, the delimited RUN-IDENTITY-DOM region). ONE THING IS OWED AND IT IS NOT MINE TO LAND: the paste-ready assertion block lives in thread 2026-09-09-2209-pn2-asks-threadmill-run-identity-render-assertions and the ORCHESTRATOR applies it to pn1's skills/threadmill/bin/panel-selftest.mjs at collection (pn1 is a wave earlier and already collected; rg2->rg1 is this run's precedent). If reopened, re-prove with: (1) node skills/threadmill/bin/panel-selftest.mjs = 56 assertions exit 0 on this branch, sandbox DISABLED (a denied port bind prints 'FAIL could not start the panel server on any ephemeral port' — a sandbox result, not a red suite); (2) env -u SAFE_BEATS_DIR -u LEDGER_BEATS_DIR node skills/threadmill/bin/safe-selftest.mjs = 94/94 0 FAIL (the suite goes red with SAFE_BEATS_DIR merely set); (3) the block itself: node skills/threadmill/bin/panel-selftest.mjs --keep, then host threadmill-panel.mjs from THIS checkout against that scratch fixture on an ephemeral port (never 4317) and run the block against it. Do NOT edit panel-selftest.mjs or threadmill-panel.mjs (pn1's) or bin/panel/confer.js (ca1's/confer-adapter's, decision 1705/1804).",
+    "done": [
+      "DECISION 1701 RENDERED. An identity chip sits beside the project name in the run header: `run:<run_id>`, falling back to `rec:…/<parent>/_safe` and then — for a beats-only row, which pn1 confirmed carries neither field — a 12-char key prefix. pn2 renders exactly the fields pn1 ships and derives nothing client-side.",
+      "IT APPEARS ONLY WHEN IT IS NEEDED. identityLabelFor returns null unless another row wears the same project/branch/worktree face, so a single-run repo's card is byte-identical to what it rendered before this milestone — the milestone's 'no visual noise for a case it does not have'.",
+      "THE COMPARISON SET IS THE WHOLE /api/runs LIST, never one state section's slice: two records of one repo routinely land in different sections (one active, one dead), and that live/dead pair is exactly the one a human must not confuse — an indistinguishable dead twin is what makes archiveOneRun (repo-basename target + rmSync) an inviting mistake. Asserted.",
+      "COLLIDING SHORT LABELS WIDEN. Every real coordination worktree is named `_safe` (which is why decision 1701 rejected the basename option), so the record-path label carries the PARENT segment; if two twins' short labels still collide, both widen to the full path rather than lying about being distinct.",
+      "DECISION 1703 SURFACED ON BOTH SEAMS, in the asymmetric shape pn1 froze: ownership.degraded on the /api/runs row becomes an amber `degraded` badge next to the state badge it qualifies; the detail payload's top-level {degraded, warning, rows_source} becomes a note ABOVE the agent table — hoisted above the empty-table branch on purpose, because 'no rows' and 'the row source could not run' must never look the same, and the empty case is exactly where they otherwise would.",
+      "BOTH MARKERS CAN GO QUIET. ownershipDegradedOf/detailDegradedOf return null on a healthy payload, so neither is a constant — the property §4.5 demands of a fallback marker, and the block asserts both directions on the real fixture payloads.",
+      "TWO DELIMITED, SIDE-EFFECT-FREE REGIONS, so nothing needs a DOM: the existing PURE-CORE region gained runIdentityOf/recordPathLabel/sameRunFace/identityLabelFor/ownershipDegradedOf/detailDegradedOf, and a new '>>> RUN-IDENTITY-DOM BEGIN … <<< RUN-IDENTITY-DOM END' region holds the two DOM builders whose only free names are `el` and `STR` — inject those as doubles and the RENDERED shape (chip key, value, data-kind, tooltip; note rows_source) is assertable from bare Node. That is what stops the pure rules from being green over a card that never calls them.",
+      "STRUCTURAL SIGNATURE UPDATED (:id, :dg, :dgd). Without it the degraded badge could never appear between two polls that changed nothing else about the run, and a twin arriving would not relabel its sibling.",
+      "STABLE TEST HANDLES on the run section, mirroring data-inherited: data-identity, data-identity-kind, data-degraded — a DOM check needs no text scraping.",
+      "THE BLOCK IS DELIVERED AND WAS SHOWN GREEN: 14 assertions, verbatim, against the REAL panel hosted from this worktree checkout on an ephemeral port (24101, never 4317), driven at pn1's own fixture (panel-selftest --keep). NOT VACUOUS — mutation-tested twice against that same live panel (identityLabelFor forced to null → the twin-label assertion red; detailDegradedOf forced always-degraded → the 'can go quiet' assertion red), then the file restored and the tree left clean.",
+      "SUITES GREEN, asserted as 0 FAIL and never as a count: panel-selftest 56 assertions exit 0 on this branch WITH these changes (sandbox disabled), safe-selftest 94/94 0 FAIL with the beats env deleted."
+    ],
+    "not_done": [
+      "THE ASSERTION BLOCK IS NOT IN panel-selftest.mjs. That file is pn1's, pn1 is a wave earlier and already collected, so there is no peer to accept a hunk — the /code-review finisher's ruling and this run's own precedent (2026-08-07-2305-rg2-asks-rg1-fill-ghost-selftest-assertions) put it on the ORCHESTRATOR at collection. The paste-ready text, its placement (after the 1402 splitInherited assertion, before '---- done ----'), the in-scope bindings it needs and a collision check against every name it declares are all in thread 2026-09-09-2209-pn2-asks-threadmill-run-identity-render-assertions. Until that lands, pn2's done_when is proven by pn2's own run of the block, not by the repo's gate.",
+      "NO SERVER-SIDE CHANGE, by design. threadmill-panel.mjs is pn1's and was not touched; no route, no new API field. bin/panel/confer.js is untouched (decision 1705 / peer decision 1804).",
+      "NO BROWSER SCREENSHOT. jsdom is not installed on this machine, so the DOM evidence is the RUN-IDENTITY-DOM slice evaluated with el/STR doubles rather than a rendered page. The milestone allows a manual browser check to accompany the block but never to substitute for it, so nothing here rests on one.",
+      "THE LIVE 238-row/227-dead panel on this machine was NOT re-measured after the change — it serves main-checkout code on port 4317 and pn2 must never verify against it.",
+      "Branch NOT pushed. Two commits, local on pn2/two-rows-are-legible."
+    ],
+    "for_peers": "dashboard.js now exposes TWO sliceable regions, not one: PURE-CORE (decision rules, no free names) and RUN-IDENTITY-DOM (two builders; free names `el` and `STR` only — inject them). Keep both invariants if you edit this file. The identity chip is deliberately conditional on a twin existing, so a screenshot of a one-run repo showing no chip is CORRECT, not a regression.",
+    "updated": "2026-09-09T22:10:00Z"
+  },
+  "status": "done",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
   "open_threads": [
     "2026-09-09-2209-pn2-asks-threadmill-run-identity-render-assertions"
   ],
-  "last_heartbeat": null,
+  "last_heartbeat": "2026-09-09T22:10:00Z",
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "dispatched",
-    "step": null,
-    "last_tool": null,
-    "last_cmd": null,
-    "last_exit_code": null,
-    "last_step_started": "2026-09-09T21:00:20Z",
+    "phase": "done",
+    "step": "pn2 complete — run identity + degraded markers render; assertion block threaded to the orchestrator",
+    "last_tool": "Bash",
+    "last_cmd": "node /tmp/claude-501/pn2/verify.mjs <panel-selftest --keep fixture>",
+    "last_exit_code": 0,
+    "last_step_started": "2026-09-09T22:05:00Z",
     "expected_done_by": null,
-    "quiet_until": null,
-    "progress_counter": 0,
-    "subagents": null,
-    "updated": "2026-09-09T21:54:39Z"
+    "progress_counter": 3,
+    "subagents": null
   }
 }
