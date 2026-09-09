@@ -50,6 +50,19 @@ const emptyHooks = path.join(tmp, "hooks-empty");
 fs.mkdirSync(emptyHooks);
 process.env.GIT_CONFIG_GLOBAL = emptyCfg;
 process.env.GIT_CONFIG_NOSYSTEM = "1";
+// AMBIENT BEAT-TIER ENV IS DROPPED AT THE DOOR (backlog 20260909-0400). Every spawn below spreads
+// `process.env`, and every bin's `beatsDir()` reads SAFE_BEATS_DIR *before* LEDGER_BEATS_DIR. So an
+// exported SAFE_BEATS_DIR — the export `references/launch-modes.md` mandates in EVERY peasant brief —
+// outranked the fixture's pin and sent children's beats, confer bodies, mirrors and `safe-push.status`
+// into the operator's REAL tier: 22 of 94 scenarios failed on a healthy tree, and the population most
+// likely to run `field.yml`'s declared test command is exactly the population that saw it. Scrubbing
+// both spellings HERE (rather than in one runner) is what makes it total: the scenarios that build
+// their own spawn — S59b's `beatNoPin`, S27's `spawnFold`, S88's `beat` — inherit the same clean base.
+// This is §4.5 in the mirror: §4.5 said a harness that EXPORTS the mask proves nothing about the unset
+// path; the complement is that a harness which INHERITS an ambient value tests the operator's machine,
+// not the fixture. A scenario that wants the unset path still deletes both from its own child env.
+delete process.env.SAFE_BEATS_DIR;
+delete process.env.LEDGER_BEATS_DIR;
 // safe.push defaults OFF (decision 1302 — an absent block or key means off). This whole fixture is
 // remote-backed: each agent is a SEPARATE clone and every assertion reads the bare `remote.git`, so
 // it must ask for the mirror EXPLICITLY. rb5's push on/off/race/unreachable S-cases override this
@@ -121,11 +134,18 @@ const beats = path.join(tmp, "beats");
 
 // ---- runners + assertions ----
 function run(bin, args, { cwd, agent, env = {}, input } = {}) {
+  // The fixture beats dir is pinned under BOTH spellings, PREFERRED first — `beatsDir()` reads
+  // SAFE_BEATS_DIR before LEDGER_BEATS_DIR, so pinning only the legacy name meant 94 scenarios
+  // exercised a fallback that production never reaches (drop SAFE_BEATS_DIR support and the suite
+  // would not have noticed). A scenario that names ONLY the legacy variable still MEANS the legacy
+  // path, so blank the preferred one for that call instead of letting this default outrank it.
+  const beatsEnv = { SAFE_BEATS_DIR: beats, LEDGER_BEATS_DIR: beats };
+  if ("LEDGER_BEATS_DIR" in env && !("SAFE_BEATS_DIR" in env)) beatsEnv.SAFE_BEATS_DIR = "";
   const r = spawnSync(NODE, [path.join(BIN, bin), ...args], {
     cwd: cwd || m1, encoding: "utf8", input,
     env: {
       ...process.env, AGENT_ID: agent ?? "", LEDGER_REMOTE: "origin", LEDGER_BASE: "main",
-      LEDGER_WORKTREE: hub, LOCK_TIMEOUT: "20", LEDGER_BEATS_DIR: beats, ...env,
+      LEDGER_WORKTREE: hub, LOCK_TIMEOUT: "20", ...beatsEnv, ...env,
     },
   });
   return { code: r.status ?? 1, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() };
@@ -2300,9 +2320,10 @@ await check("S30 safe-table: columns + attn + --dead exactly the dead peasant", 
 
 // ════════════════════════════════════════════════════════════════════════════════════════════
 // CONFER scenarios (bin/confer.mjs) — the beat-tier cross-model discussion helper. All off-git;
-// the ONLY git write is the final --stage outcome (S35). The confer dir lives under LEDGER_BEATS_DIR
-// (= `beats`), so confer files never collide with the agent beat files. The foreign model is faked
-// by writing turn-body files directly — no real codex needed (hermetic).
+// the ONLY git write is the final --stage outcome (S35). The confer dir lives under the fixture
+// beats dir (= `beats`, pinned by run() under BOTH spellings), so confer files never collide with
+// the agent beat files. The foreign model is faked by writing turn-body files directly — no real
+// codex needed (hermetic). S47c-S47e deliberately step OUTSIDE run() — see their header.
 const cf = (args, env = {}) => run("confer.mjs", args, { cwd: m1, agent: "", env });
 const conferBody = (text) => { const f = path.join(beats, "confer-body.txt"); fs.writeFileSync(f, text); return f; };
 const conferTurns = (id) => {
@@ -2608,6 +2629,146 @@ await check("S47b confer Claude CLI models + structured reply extraction", () =>
   writeJSON(reply, { type: "result", subtype: "success", is_error: false, structured_output: { ...expected, extra: true } });
   const drift = run("confer.mjs", ["--extract-reply", "--cli", "claude", "--reply-file", reply], { cwd: m1, agent: "" });
   ok(drift.code !== 0 && drift.err.includes("unexpected field"), "reply extraction enforces additionalProperties:false");
+});
+
+// ────────────────────────────────────────────────────────────────────────────────────────────
+// S47c–S47e — THE CONFER SURFACES AN OPERATOR TOUCHES, WITH THE BEAT-TIER MASKS DELETED.
+//
+// Audit §4.5: this file's `run()` helper pins the fixture beats dir on every child, and that pin is
+// precisely the environment `confer.mjs`'s undefined-helper crash hid behind — 91 green scenarios
+// standing on a bin that could not start for anyone whose shell did not export it. #43's S92a
+// answered that for `--status`/`--open` by building its OWN spawn with both variables deleted.
+// These three do the same for the surfaces #37 ADDED, because a gate that inherits the harness's
+// environment is a gate about the harness.
+//
+// The parent's ambient values are now also scrubbed at fixture setup (top of this file), but that is
+// the HARNESS being hermetic, not this GATE being honest. The deletes below are the scenarios' own
+// guarantee and are asserted on every spawn, so removing either safety net fails loudly instead of
+// quietly turning this block back into S47b with extra steps.
+const CONFER_FIXTURES = path.resolve(BIN, "..", "..", "..", "docs", "confer", "fixtures");
+const s47Root = fs.mkdtempSync(path.join(tmp, "s47-tmproot-"));
+const unmasked = (args, extra = {}) => {
+  // CLAUDE_TMP_ROOT is pinned so that IF a future edit makes one of these surfaces touch the
+  // derivation, it lands in a scratch root rather than in the operator's real /tmp/claude tree.
+  const env = { ...process.env, AGENT_ID: "", CLAUDE_TMP_ROOT: s47Root, ...extra };
+  delete env.SAFE_BEATS_DIR;                       // the two masks, gone — that is the whole block
+  delete env.LEDGER_BEATS_DIR;
+  ok(!("SAFE_BEATS_DIR" in env) && !("LEDGER_BEATS_DIR" in env),
+    "the unmasked spawn carries NEITHER beats-dir variable (if this fails, the gate below is fiction)");
+  const r = spawnSync(NODE, [path.join(BIN, "confer.mjs"), ...args], { cwd: m1, encoding: "utf8", env });
+  const out = { code: r.status ?? 1, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() };
+  ok(!/ReferenceError|is not defined/.test(out.err),
+    "confer " + args[0] + " died on an undefined helper with no beats-dir env: " + out.err.split("\n").slice(0, 3).join(" | "));
+  return out;
+};
+
+// S47c — THE --cli ALLOWLIST, BOTH HALVES. Baseline behaviour this pins, reproduced before #37:
+// `--list-models --cli claude --json` had no claude branch and no allowlist, so it fell through to
+// the codex reader and reported `gpt-5.5` under `"cli":"claude"` — an operator choosing a "claude"
+// model was handed a codex one, silently. Assert the SOURCE, not just the shape: with a POPULATED
+// codex cache named in the child's env, the claude branch must still never consult it. Then the
+// other half of an allowlist, the one that is usually missing: an unsupported `--cli` is REFUSED,
+// with the documented usage exit and a message that names what is accepted.
+await check("S47c confer --list-models --cli claude never serves a codex model; unknown --cli refused (masks deleted)", () => {
+  const codexCache = path.join(tmp, "s47c-codex-cache.json");
+  writeJSON(codexCache, { models: [
+    { slug: "gpt-5.5", display_name: "GPT-5.5", supported_in_api: true, priority: 9,
+      supported_reasoning_levels: [{ effort: "high" }], default_reasoning_level: "high" },
+  ] });
+
+  const r = unmasked(["--list-models", "--cli", "claude", "--json"], { CODEX_MODELS_CACHE: codexCache });
+  eq(r.code, 0, "--list-models --cli claude exits 0 with no beats-dir env at all: " + r.err);
+  const j = JSON.parse(r.out);
+  eq(j.cli, "claude", "reports cli=claude");
+  eq(j.source, "claude-cli aliases", "the SOURCE is Claude's own alias list — not a codex cache, not static-fallback");
+  ok(j.models.length > 0, "the claude listing is non-empty (an empty list is not a passing allowlist)");
+  const strays = j.models.filter((m) => !["opus", "sonnet", "haiku", "fable"].includes(m.slug));
+  eq(strays.length, 0, "every listed slug is a Claude family alias: " + JSON.stringify(strays.map((m) => m.slug)));
+  ok(!/gpt-/i.test(r.out), "the word gpt- appears nowhere in a claude listing: " + r.out.slice(0, 200));
+
+  // NOT VACUOUS: the same cache IS read when the cli really is codex, so the assertion above is the
+  // allowlist doing its job — not a mistyped env var that would have passed for the wrong reason.
+  const c = JSON.parse(unmasked(["--list-models", "--cli", "codex", "--json"], { CODEX_MODELS_CACHE: codexCache }).out);
+  eq(c.source, codexCache, "the codex branch DOES read that cache");
+  ok(c.models.some((m) => m.slug === "gpt-5.5"), "…and it is that cache which carries gpt-5.5 — the model baseline leaked");
+
+  for (const bad of ["gemini", "CLAUDE-CODE", "gpt"]) {
+    const u = unmasked(["--list-models", "--cli", bad, "--json"]);
+    eq(u.code, 2, `--cli "${bad}" is refused with the documented usage exit (never a 0 with a guessed list)`);
+    ok(u.err.includes("unsupported cli") && u.err.includes("codex|claude|agy"),
+      `--cli "${bad}" names the allowlist in the message: ` + u.err);
+    eq(u.out, "", `--cli "${bad}" printed no model list to be picked from`);
+  }
+  const xr = unmasked(["--extract-reply", "--cli", "codex", "--reply-file", codexCache]);
+  ok(xr.code !== 0 && xr.err.includes("--extract-reply currently supports --cli claude"),
+    "--extract-reply is claude-only TODAY and says so rather than guessing an envelope shape: " + xr.err);
+});
+
+// S47d — --extract-reply OVER THE ENVELOPE A REAL CLAUDE CLI PRODUCED. S47b gates this same surface
+// against envelopes the test author wrote, through the masking helper; hand-written JSON only ever
+// proves the extractor agrees with our MODEL of the CLI. These two files are ca4's capture of the
+// first live `--with claude` round (decision 1800, ca4 PROVEN), so what is pinned here is the
+// envelope the CLI actually emits — twenty-odd keys of telemetry with the reply nested inside.
+await check("S47d confer --extract-reply normalises ca4's REAL captured Claude envelopes (masks deleted)", () => {
+  const cases = [
+    ["claude-envelope-happy-path.json", "diverging", false],
+    ["claude-envelope-round-turn4.json", "converging", true],
+  ];
+  for (const [name, convergence, resolved] of cases) {
+    const f = path.join(CONFER_FIXTURES, name);
+    ok(fs.existsSync(f), `ca4's captured envelope is committed at docs/confer/fixtures/${name}`);
+    const fx = readJSON(f);
+    ok(fx.type === "result" && fx.subtype === "success" && fx.is_error === false,
+      `${name} is a real, successful result envelope`);
+    ok(Object.keys(fx).length >= 15, `${name} carries the CLI's full telemetry, not a trimmed stand-in`);
+
+    const r = unmasked(["--extract-reply", "--cli", "claude", "--reply-file", f]);
+    eq(r.code, 0, `${name}: extract exits 0 with no beats-dir env: ` + r.err);
+    const reply = JSON.parse(r.out);
+    eq(Object.keys(reply).sort().join(","), "convergence,prose,resolved,unresolved",
+      `${name}: exactly the four-field reply contract comes out of a 20-key envelope`);
+    eq(reply.convergence, convergence, `${name}: convergence survives`);
+    eq(reply.resolved, resolved, `${name}: resolved survives`);
+    ok(Array.isArray(reply.unresolved) && reply.unresolved.every((s) => typeof s === "string"),
+      `${name}: unresolved is an array of strings`);
+    // LOSSLESS at the boundary: multi-line prose carrying quotes and angle brackets comes through
+    // byte for byte. Whether that prose is CLEAN is a different question — the turn-4 capture ends
+    // in leaked `</prose>` scaffolding from the foreign model's own output format, and backlog
+    // 20260909-2310 owns stripping it. If that strip lands, THIS assertion is what tells you to
+    // re-record the fixture on purpose instead of discovering the change in a transcript.
+    eq(reply.prose, fx.structured_output.prose, `${name}: prose crosses the boundary verbatim`);
+    ok(reply.prose.length > 0, `${name}: prose is non-empty`);
+  }
+});
+
+// S47e — THE SHAPE A FAIL-OPEN `--json-schema` ACTUALLY RETURNS. ca4 lost a live call to this:
+// `--json-schema "$(cat <path>)"` where the path resolves to nothing passes an EMPTY string, and the
+// CLI runs the call UNSCHEMA'D — exit 0, `subtype:"success"`, and no `structured_output` anywhere.
+// The accident proved cmdExtractReply's third guard live, so pin it: an unschema'd success must be
+// REFUSED, never normalised into an empty reply the judge would then count as a turn. Built by
+// removing exactly one key from ca4's capture, so every other key is still what the CLI wrote.
+// The fail-open itself is backlog 20260909-2310 (the Auto loop should `test -s` before it spends).
+await check("S47e confer --extract-reply refuses an unschema'd Claude success (the fail-open --json-schema shape)", () => {
+  const fx = readJSON(path.join(CONFER_FIXTURES, "claude-envelope-happy-path.json"));
+  const { structured_output, ...rest } = fx;
+  ok(structured_output && Object.keys(rest).length >= 15,
+    "the capture really did carry structured_output beside its telemetry (otherwise this proves nothing)");
+
+  const unschemad = path.join(tmp, "s47e-unschemad-success.json");
+  writeJSON(unschemad, rest);
+  const r = unmasked(["--extract-reply", "--cli", "claude", "--reply-file", unschemad]);
+  eq(r.code, 3, "an unschema'd success is refused with exit 3, not accepted: " + r.err);
+  ok(r.err.includes("no structured_output"), "…and names the guard that fired: " + r.err);
+  eq(r.out, "", "nothing was printed for the Auto loop to scribe as a turn");
+
+  // The sibling guard, on the same real envelope: a SEMANTIC api error reported inside a process
+  // that exited zero and still calls itself `subtype: "success"`.
+  const apiErr = path.join(tmp, "s47e-api-error.json");
+  writeJSON(apiErr, { ...rest, is_error: true, result: "session limit reached", api_error_status: 429 });
+  const e = unmasked(["--extract-reply", "--cli", "claude", "--reply-file", apiErr]);
+  eq(e.code, 3, "is_error:true under subtype success is still a failure: " + e.err);
+  ok(e.err.includes("claude returned an error"), "…naming it as Claude's error, not ours: " + e.err);
+  eq(e.out, "", "no reply printed for an errored envelope");
 });
 
 // S39 — --emit-schema is the single source of truth for the reply contract, and its convergence
