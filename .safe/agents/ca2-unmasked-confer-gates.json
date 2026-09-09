@@ -1,0 +1,38 @@
+{
+  "id": "ca2",
+  "name": "ca2-unmasked-confer-gates",
+  "milestone": "unmasked-confer-gates",
+  "worktree": null,
+  "branch": "ca2/unmasked-confer-gates",
+  "scope": "Extend the confer gates to walk the path an operator walks: reuse #43's mask-deleted spawn shape to cover #37's new surfaces — `--list-models --cli claude`, an unsupported `--cli`, and `--extract-reply` over the envelope ca4 captured from the real CLI. The harness's own `run()` helper injects `LEDGER_BEATS_DIR` into every child, so any scenario that needs the unset path builds its own spawn.",
+  "owns": [
+    "skills/threadmill/bin/safe-selftest.mjs"
+  ],
+  "depends_on": [
+    "ca1",
+    "ca4"
+  ],
+  "done_when": "`safe-selftest.mjs` carries at least one confer scenario whose child spawn has both `SAFE_BEATS_DIR` and `LEDGER_BEATS_DIR` deleted and which asserts that `--list-models --cli claude` never reports a codex-sourced model, that an unsupported `--cli` exits non-zero, and that `--extract-reply` normalises the envelope ca4 captured (or, when ca4 recorded BLOCKED, that fixture is logged as backlog with `tracked_by:`); every new scenario is appended **beside the existing confer block, immediately after #37's `S47b`**, with suffixed ids per decision 1802 and NEVER at the file tail — the tail is `rl5`'s region and `rl5` runs in the SAME wave, so two tail appends collide while an S47-region append and a tail append merge cleanly; and the suite reports 0 FAIL.",
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-09-09T21:00:20Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}

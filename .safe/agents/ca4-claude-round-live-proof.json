@@ -1,0 +1,37 @@
+{
+  "id": "ca4",
+  "name": "ca4-claude-round-live-proof",
+  "milestone": "claude-round-live-proof",
+  "worktree": null,
+  "branch": "ca4/claude-round-live-proof",
+  "scope": "Settle the promotion fork with evidence, cheapest probe first: capture one real `claude -p --output-format json --json-schema` envelope and confirm `--extract-reply` normalises it, then run one short `--with claude` Auto round to consensus. Commit the record under `docs/confer/` — invocation, CLI version, exit codes, envelope, normalised reply, confer id, or the verbatim blocker. One retry maximum; a quota block is a recorded outcome, not a failure.",
+  "owns": [
+    "docs/confer/**"
+  ],
+  "depends_on": [
+    "ca1"
+  ],
+  "done_when": "`docs/confer/` carries one committed proof record naming the installed Claude CLI version, the exact `claude -p` invocation, and either the captured envelope plus the `--extract-reply` output and the confer id of a completed `--with claude` round (outcome PROVEN) or the verbatim error, exit code and envelope that stopped it (outcome BLOCKED).",
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-09-09T21:00:20Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}

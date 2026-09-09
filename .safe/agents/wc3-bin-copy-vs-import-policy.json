@@ -1,0 +1,35 @@
+{
+  "id": "wc3",
+  "name": "wc3-bin-copy-vs-import-policy",
+  "milestone": "bin-copy-vs-import-policy",
+  "worktree": null,
+  "branch": "wc3/bin-copy-vs-import-policy",
+  "scope": "Write the copy-versus-import rule the audit owes as a reference document: executable bins do not import other executable bins, but they may import side-effect-free `bin/lib` helpers. Define side-effect-free operationally, state why the static undefined-symbol audit is necessary and not sufficient, and hold every existing duplicate of the record-dir and beats-dir derivations to a written disposition, so the next helper has a policy rather than one precedent on each side.",
+  "owns": [
+    "skills/threadmill/references/bin-architecture.md"
+  ],
+  "depends_on": [],
+  "done_when": "`references/bin-architecture.md` exists and states the rule, an operational definition of side-effect-free, and a per-site disposition — migrate-to-lib or justified-in-place — for every site the inventory artifact `areas/workflow-contract/artifacts/bin-copy-vs-import-inventory.md` enumerates, pinning no count anywhere in the document; it covers by name every cross-bin import edge the inventory enumerates, including all three that exist once Wave 0 has landed #43: `bootstrap-agents.mjs:33` importing `archiveTargets`, `safe-write.mjs:178` importing `classify`, and #43's `threadmill-panel.mjs` importing `classify as ownershipClassify`, all three from `safe-ownership.mjs` — with the third given an explicit disposition, since it IS the §8.2-9 violation this document exists to address; and it states in writing how the new rule coexists with in-repo decision 1001 (\"shared-bin\", LOCKED by confer a600899), which makes `safe-ownership.mjs` the single source of the ownership predicate; such that a reader can decide any new helper's placement from the document alone without consulting a PR.",
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-09-09T21:00:20Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "id": "wc2",
+  "name": "wc2-knobs-in-every-schema",
+  "milestone": "knobs-in-every-schema",
+  "worktree": null,
+  "branch": "wc2/knobs-in-every-schema",
+  "scope": "Make every knob this plan introduces exist in every surface that claims to know it: register `workflow.commit_granularity`, `safe.dir` and `safe.branch` in both config bins with matching type, default and enum; document them in `field-yml-schema.md` with the record-location precedence ladder; add them plus the missing `safe:` block to `field.yml.example`; give `planning-safe.md`'s index schema the granularity field #38's intake already promises; and replace the defective silent resolver one-liner that document carries.",
+  "owns": [
+    "skills/threadmill/bin/field-config.mjs",
+    "skills/threadmill/bin/panel-config.mjs",
+    "skills/threadmill/references/field-yml-schema.md",
+    "skills/threadmill-parallel-planning/references/planning-safe.md",
+    "field.yml.example"
+  ],
+  "depends_on": [
+    "wc1",
+    "rl1",
+    "rl4"
+  ],
+  "done_when": "`field-config.mjs --schema --json` and `panel-config.mjs --schema` both list `workflow.commit_granularity`, `safe.dir` and `safe.branch` with matching type, default and enum; `field.yml.example` carries all three lines inside a `safe:` block that exists; `field-yml-schema.md` documents each with every prose section OUTSIDE the fenced YAML block; `planning-safe.md` carries the granularity field #38's intake claims is stamped on the index and no `test -d .safe` one-liner survives in it; `field-yml-schema.md`'s `default_cli` line (98 on baseline) reflects `plan-confer-adapter`'s ca4 verdict — on BLOCKED the same unproven/experimental qualifier ca3 writes into the confer docs, with `tracked_by: ca4`, instead of #37's bare `(claude | codex | agy; verified-headless)`; on PROVEN, ca4's committed proof record cited; registration in both bins is proved through `--schema` and NEVER through `--set` (measured: `panel-config.mjs --set panel.discovery_roots …` — a knob that IS in its schema — dies with \"unknown path (no matching leaf line)\" and exits 2, so a failing `--set` says nothing about registration); and `panel-config.mjs --selftest` plus `safe-selftest.mjs` stay green.",
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-09-09T21:00:20Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}

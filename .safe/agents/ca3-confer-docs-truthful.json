@@ -1,0 +1,43 @@
+{
+  "id": "ca3",
+  "name": "ca3-confer-docs-truthful",
+  "milestone": "confer-docs-truthful",
+  "worktree": null,
+  "branch": "ca3/confer-docs-truthful",
+  "scope": "Make this area's confer docs true. No `verified`/`verified-headless` wording for the `claude` adapter unless ca4's committed record backs it — the runbook's `with` and `mode` bullets, the protocol's adapter table. Drop the branch-local `SAFE=$(test -d …)` one-liner from all four confer docs per decision 1803. Regenerate the three mirrors with `generate-aliases.mjs`; never hand-edit a generated file.",
+  "owns": [
+    "skills/threadmill/references/confer-protocol.md",
+    "skills/threadmill/SKILL.md",
+    "skills/threadmill-confer/SKILL.md",
+    "skills/t-c/SKILL.md",
+    "skills/t-confer/SKILL.md",
+    "skills/threadmill-c/SKILL.md"
+  ],
+  "depends_on": [
+    "ca1",
+    "ca4"
+  ],
+  "done_when": "No `SAFE=$(test -d …)` resolver line survives in the five owned docs (grep for `test -d .ledger` returns nothing there), every remaining `verified`/`verified-headless` wording about the `claude` adapter either cites ca4's committed proof record or reads experimental/unproven with `tracked_by:`, when ca4 records BLOCKED the two `--cli <claude|codex|agy>` lines #37 writes into `skills/threadmill/SKILL.md` carry that same qualifier — written directly, since this milestone now owns that file for exactly this edit: `wc1` authors it in **Wave 1** and has been collected before this milestone starts in **Wave 3**, so the file has exactly one live writer at that point — and re-running `node skills/_aliases/generate-aliases.mjs` leaves `git status` clean.",
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-09-09T21:00:20Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}

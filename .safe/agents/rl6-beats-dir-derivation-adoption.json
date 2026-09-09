@@ -1,0 +1,43 @@
+{
+  "id": "rl6",
+  "name": "rl6-beats-dir-derivation-adoption",
+  "milestone": "beats-dir-derivation-adoption",
+  "worktree": null,
+  "branch": "rl6/beats-dir-derivation-adoption",
+  "scope": "Discharge the price the confer put on landing #43 as-is: every existing copy of the beats-dir derivation is migrated to rl1's lib helper or carries a recorded disposition for staying. Also make these bins' record reads loud at read intent, since they resolve the record dir silently today and they are the ones the enumeration gate will assert.",
+  "owns": [
+    "skills/threadmill/bin/safe-run.mjs",
+    "skills/threadmill/bin/safe-beat.mjs",
+    "skills/threadmill/bin/safe-table.mjs",
+    "skills/threadmill/bin/panel-metrics.mjs",
+    "skills/threadmill/bin/safe-ownership.mjs",
+    "skills/threadmill/bin/scr-audit.mjs"
+  ],
+  "depends_on": [
+    "rl1",
+    "wc3"
+  ],
+  "done_when": "A grep for local_beats_dir across skills/threadmill/bin/safe-run.mjs, safe-beat.mjs, safe-table.mjs and panel-metrics.mjs shows every recorded-beats-dir read coming from rl1's lib helper, all four bins resolve the same directory when run from the main clone, from a linked worktree and from the coordination worktree of one run, panel-metrics.mjs honours a run's recorded dir where it previously ignored it, safe-ownership.mjs:106's exported resolveSafeDir and scr-audit.mjs:390's resolveSafeDirName are each migrated or dispositioned, and every copy left standing anywhere carries its disposition in wc3's references/bin-architecture.md rather than as text written inside a file this milestone does not own.",
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-09-09T21:00:20Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}

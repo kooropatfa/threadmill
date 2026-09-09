@@ -1,0 +1,36 @@
+{
+  "id": "rl1",
+  "name": "rl1-record-location-lib",
+  "milestone": "record-location-lib",
+  "worktree": null,
+  "branch": "rl1/record-location-lib",
+  "scope": "Create `bin/lib/` — it does not exist — and put the record-location answer in it once: an inert, side-effect-free resolver that takes an intent (`write`/`start`, `read`, `migrate`) and returns the record dir, the coordination branch, and which precedence tier decided, plus the shared beats-dir derivation. Wrap it in `safe-resolve.mjs --intent … --json`, the surface skill prose calls instead of embedding a shell probe. Nothing else adopts it here.",
+  "owns": [
+    "skills/threadmill/bin/lib/**",
+    "skills/threadmill/bin/safe-resolve.mjs"
+  ],
+  "depends_on": [],
+  "done_when": "Running safe-resolve.mjs --intent write|read|migrate --json in four fixtures — a .safe/-only repo, a legacy-only repo, a half-migrated repo, and a repo whose field.yml declares a record dir and coordination branch that disagree with what is on disk — prints for each intent the resolved dir, the resolved branch, the deciding tier (cli, env, declaration or probe) and the verbatim migrate hint where one applies, exiting 0 exactly where the intent permits that state and non-zero elsewhere, while a grep for process.exit or console.log under skills/threadmill/bin/lib/ returns nothing.",
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-09-09T21:00:20Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}

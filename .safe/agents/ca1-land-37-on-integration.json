@@ -1,0 +1,36 @@
+{
+  "id": "ca1",
+  "name": "ca1-land-37-on-integration",
+  "milestone": "land-37-on-integration",
+  "worktree": null,
+  "branch": "ca1/land-37-on-integration",
+  "scope": "Land #37 onto the run branch — never `main` (decision 1503) — after wave 0 lands #43: merge, keep the commit atomic, then prove the combined tree with both shipped harnesses and with `confer.mjs --status` run with `SAFE_BEATS_DIR`/`LEDGER_BEATS_DIR` deleted. Verify the three confer alias mirrors are byte-exact `generate-aliases.mjs` output. Own the merged bin and the panel confer view; promote nothing.",
+  "owns": [
+    "skills/threadmill/bin/confer.mjs",
+    "skills/threadmill/bin/panel/confer.js"
+  ],
+  "depends_on": [],
+  "done_when": "On the run branch (`planning/open-pr-audit` — decision 1503; never `main`), `node skills/threadmill/bin/safe-selftest.mjs` and `node skills/threadmill/bin/panel-selftest.mjs` both report 0 FAIL — run `panel-selftest.mjs` with the Bash sandbox disabled, because it cannot bind a port otherwise and a run reporting `could not start the panel server on any ephemeral port` is a sandbox result, not a red suite — `env -u SAFE_BEATS_DIR -u LEDGER_BEATS_DIR node skills/threadmill/bin/confer.mjs --status any-id` exits 3 with no `ReferenceError`, and re-running `node skills/_aliases/generate-aliases.mjs` leaves `git status` clean — with nothing pushed or promoted to `main`.",
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-09-09T21:00:20Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}
