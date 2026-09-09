@@ -12,8 +12,33 @@
   "depends_on": [],
   "done_when": "Running safe-resolve.mjs --intent write|read|migrate --json in four fixtures — a .safe/-only repo, a legacy-only repo, a half-migrated repo, and a repo whose field.yml declares a record dir and coordination branch that disagree with what is on disk — prints for each intent the resolved dir, the resolved branch, the deciding tier (cli, env, declaration or probe) and the verbatim migrate hint where one applies, exiting 0 exactly where the intent permits that state and non-zero elsewhere, while a grep for process.exit or console.log under skills/threadmill/bin/lib/ returns nothing.",
   "epoch": 0,
-  "resume": null,
-  "status": "working",
+  "resume": {
+    "next_step": "DONE — nothing to resume. Three files are committed on rl1/record-location-lib (NOT pushed): bin/lib/record-location.mjs (e8ec35d), bin/lib/beats-dir.mjs (599a712), bin/safe-resolve.mjs (fafab0d). If this milestone is reopened: the frozen JSON shape and the exact call shapes peers build against are in the broadcast thread 2026-09-09-2116-rl1-asks-broadcast-record-location-lib-contract and in each file's own header; do not change `tier` / `branch_tier` / `root_tier` field names or the error/warning code vocabulary without re-threading, because rl2, rl3, rl4 and rl6 build against them. Do NOT adopt the lib in any bin here — that is rl2/rl3/rl6's work and this milestone's explicit out-of-scope. Re-prove with: node .safe/planning/areas/record-location/artifacts/rl1-resolver-fixtures.mjs (RL1_REPO=<checkout>) and env -u SAFE_BEATS_DIR -u LEDGER_BEATS_DIR node skills/threadmill/bin/safe-selftest.mjs.",
+    "done": [
+      "bin/lib/ created (it did not exist on baseline) with record-location.mjs — one intent-aware resolver replacing five drifted copies. Returns the record dir, the coordination branch, which precedence tier decided, what the probe actually found, structured warnings and a structured error carrying the verbatim migrate hint.",
+      "INERT, to wc3's bin-architecture.md §2 definition, which is stricter than the milestone's own done_when: `rg -n 'process\\.exit|process\\.argv|console\\.' skills/threadmill/bin/lib/` returns nothing; no shebang, no exec mode bit (0644), no top-level I/O, no module-scope env read. Importing both libs is observably a no-op (asserted: empty stdout AND empty stderr).",
+      "The precedence ladder is decision 1601's and is ASSERTED, not described: cli (--dir/--branch/--root) > env (SAFE_WORKTREE + LEDGER_WORKTREE/HUB_WORKTREE, SAFE_BRANCH) > field.yml safe.dir/safe.branch > probe. Proven: --branch beats SAFE_BRANCH beats safe.branch beats the `safe` default; SAFE_WORKTREE is credited as the env tier even when an adopting bin derived the root itself.",
+      "ABSENT DECLARATION REPRODUCES TODAY'S PROBE BYTE-FOR-BYTE, proven by diffing the full JSON of each fixture against the same run with --no-declaration, not by inspection.",
+      "The declaration is read through the EXISTING seam — a field-config.mjs --get spawn, exit 3 = absent, exactly as safe-write.mjs:490-500 does for safe.push. Re-verified on a live fixture that --get resolves dotted paths its SCHEMA does not register, so this area never waited on wc2.",
+      "Intent semantics per the confer (audit §7.3's blanket gate superseded): write/start refuse a legacy-only record; migrate resolves legacy silently (the escape hatch); read resolves legacy and a conflicted declaration but returns warnings naming what it resolved. Loudness is the CALLER's to render — the lib returns it as data.",
+      "The legacy refusal is byte-identical to safe-write.mjs's, asserted against a LIVE safe-write.mjs run on the same fixture rather than against a copy of the string, so the two cannot drift apart silently (this is what rl3's done_when needs).",
+      "A declaration is not an assertion (decision 1601): declaring .safe where only .ledger/ exists is a conflict — hard error at write/start carrying the migrate hint, a loud resolve at read, and the migration TARGET at migrate. A declaration also RESOLVES a half-migrated repo, which is the whole value of declaring one.",
+      "bin/lib/beats-dir.mjs — the union derivation per decision 1603: safe-beat's candidate order and absolute-path requirement (the most complete of the five variants), behind an options object so a caller keeps a narrower contract explicitly rather than by omission. The five call shapes, including panel-metrics' intended honourRecord flip, are written out in the file header for rl6. Returns { dir, tier, source } with tier in env|record|derived so a gate can assert a bin still HONOURS the record.",
+      "bin/safe-resolve.mjs — the CLI that owns the exit codes and the text: --intent write|start|read|migrate, --json for the frozen shape, --print <field> for prose substitution, --dir/--branch/--root as tier 1, --beats, --no-declaration, --quiet. exit 0 resolved / 2 usage / 3 no record found / 4 the intent refuses this state.",
+      "PROOF: 27 PASS / 0 FAIL across four fixtures (.safe-only, legacy-only, half-migrated, declaration-disagrees-with-disk) x four intents plus the ladder assertions, every spawn built with the masking env DELETED per audit §4.5. Harness committed to the safe at .safe/planning/areas/record-location/artifacts/rl1-resolver-fixtures.mjs for rl5. safe-selftest.mjs 93/93 PASS 0 FAIL on this branch with the beats env unset.",
+      "Threads sent: broadcast (the frozen contract + per-peer call shapes), rl5 (the harness, plus S92b's top-level-only scan blinding it to bin/lib/**), threadmill (bin-architecture.md §4 disposition evidence I cannot write myself, and THE GAP below), wc2 (register safe.dir/safe.branch, with the enum and the empty-string semantics)."
+    ],
+    "not_done": [
+      "THE GAP — bin/lib/ownership.mjs was NOT taken, and it cannot be rl1's. bin-architecture.md §4.1 records all three ownership-predicate import edges as 'rl1 publishes the lib', qualified with 'if the lib does not take bin/lib/ownership.mjs'. It does not: §3.1's arrangement is a MOVE (the predicate moves to bin/lib and safe-ownership.mjs stays the CLI over it), a move requires editing safe-ownership.mjs, and that file is rl6's. Publishing a copy instead would put two live implementations of a correctness-critical classifier on the tree the moment rl2 or rl3 switched its import — exactly what §3.2 forbids and decision 1001 makes unlawful — and rl1 could not retire the second. So §3.4's named, expiring exception has NOT expired: only the record-location half of the lib has landed. Threaded to threadmill; rl6 is the natural home since it already owns safe-ownership.mjs.",
+      "No bin adopts the lib. safe-write.mjs (rl2), bootstrap-agents.mjs (rl3), the four beats bins + safe-ownership.mjs + scr-audit.mjs (rl6) and all prose (rl4) are untouched by design — the milestone's explicit out-of-scope, and the reason nothing in the shipped suite changed behaviour.",
+      "No scenario appended to safe-selftest.mjs. That file is rl5's under decision 1802 (S93-S99); this milestone's done_when is a fixture-driven command and the harness is handed over in the safe.",
+      "No SCHEMA registration in field-config.mjs / panel-config.mjs — wc2's follow-on, threaded. Reading the keys needs none of it.",
+      "safe-selftest.mjs's S92b still scans bin/*.mjs top level only, so bin/lib/** is invisible to the audit the plan calls its safety net. Not mine to widen (rl5); threaded to rl5 and noted by the orchestrator independently.",
+      "Branch NOT pushed, per the dispatch rules. Work is committed locally on rl1/record-location-lib, three commits, one per file."
+    ],
+    "for_peers": "The FROZEN contract: resolveRecordLocation({ intent, root, cwd, cli, env, declaration, io, git, spawn }) -> { intent, ok, dir, path, root, target, tier, root_tier, branch, branch_tier, present, declared, warnings[{code,message}], error{code,message}|null, migrate_hint }. tier in cli|env|declaration|probe; branch_tier in cli|env|declaration|default; root_tier in cli|env|probe|caller. error.code in absent|half-migrated|legacy-only|declaration-conflict|cli-invalid|unknown-intent. warnings[].code in legacy-record|declaration-conflict|declaration-target|half-migrated-selected|override-not-on-disk|declaration-unreadable. rl2/rl3: pass your own `root` to keep today's derivation byte-for-byte, die(r.error.message) with your own prefix, and render r.warnings on stderr yourself. rl4: `SAFE=$(node ~/.claude/skills/threadmill/bin/safe-resolve.mjs --intent write --print dir) || exit 1` — at write intent on a legacy-only repo it exits 4 and prints no dir, so prose cannot swallow the refusal. rl6: resolveBeatsDir(opts) for the beats tier, and probeRecordDirs()/probeRecordDirName() are the die-free predicates safe-ownership.mjs:106 and scr-audit.mjs:390 need — the die becomes the caller's, per bin-architecture.md §2 rule 2."
+  },
+  "status": "done",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -23,20 +48,19 @@
     "2026-09-09-2117-rl1-asks-threadmill-rl1-dispositions-and-gap",
     "2026-09-09-2117-rl1-asks-wc2-register-safe-dir-branch"
   ],
-  "last_heartbeat": null,
+  "last_heartbeat": "2026-09-09T21:20:14Z",
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "dispatched",
-    "step": null,
-    "last_tool": null,
-    "last_cmd": null,
-    "last_exit_code": null,
-    "last_step_started": "2026-09-09T21:00:20Z",
-    "expected_done_by": null,
-    "quiet_until": null,
-    "progress_counter": 0,
-    "subagents": null,
-    "updated": "2026-09-09T21:00:53Z"
+    "step": "rl1 complete — bin/lib + safe-resolve.mjs shipped, 27/0 fixtures, 93/93 selftest",
+    "last_step_started": "2026-09-09T21:20:14Z",
+    "last_exit_code": 0,
+    "last_cmd": "node skills/threadmill/bin/safe-selftest.mjs",
+    "last_tool": "Bash",
+    "pid": 83152,
+    "last_child_pid": null,
+    "progress_counter": 4,
+    "phase": "done",
+    "expected_done_by": null
   }
 }
