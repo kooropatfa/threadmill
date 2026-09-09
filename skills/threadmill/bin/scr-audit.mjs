@@ -45,6 +45,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { probeRecordDirs, probeRecordDirName } from "./lib/record-location.mjs";
 
 const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 const die = (msg, code = 3) => { console.error("scr-audit: " + msg); process.exit(code); };
@@ -387,13 +388,26 @@ const repoTop = topRes.code === 0 ? topRes.out : callerCwd;
 const commonRes = git(["rev-parse", "--path-format=absolute", "--git-common-dir"], callerCwd);
 const mainCloneDir = (commonRes.code === 0 && commonRes.out) ? path.dirname(path.resolve(callerCwd, commonRes.out)) : repoTop;
 
+// MIGRATED to bin/lib/record-location.mjs (bin-architecture.md §4.2, this site's disposition):
+// which record dirs are present, and which one read-both precedence picks, is the lib's derivation —
+// the sixth variant of it used to live here. Two things stay EXPLICIT rather than being inherited by
+// omission, because both are this bin's contract and neither is the lib's default:
+//   - THE NARROW DIR SET. scr-audit has only ever recognised .safe and .ledger; a lone .agents-hub
+//     is "no safe here", not a record to audit against. The probe reports all three, so the legacy
+//     name is masked off HERE and the narrowing is visible instead of silent. (Widening it would
+//     make the sibling-worktree loop below select a legacy record it has never selected.)
+//   - THE `isDir` PREDICATE. `resolveSafe()` walks candidate sibling worktrees, where a stray FILE
+//     named `.safe` must not count as a record; the lib's default `exists` would accept one. Passing
+//     `isDir` as the probe's `exists` seam keeps today's stat-based test.
+// The die() stays in this bin (§2 rule 2: a lib never terminates its host) and keeps its message
+// verbatim, root and all — resolveSafe() calls this inside a loop and the root is what tells an
+// operator WHICH candidate is half-migrated.
 function resolveSafeDirName(rootAbs) {
-  const hasSafe = isDir(path.join(rootAbs, ".safe"));
-  const hasLedger = isDir(path.join(rootAbs, ".ledger"));
-  if (hasSafe && hasLedger) die(`both .safe and .ledger exist under ${rootAbs} (half-migrated) — resolve manually`);
-  if (hasSafe) return ".safe";
-  if (hasLedger) return ".ledger";
-  return null;
+  const probe = probeRecordDirs(rootAbs, { io: { exists: isDir, isDir } });
+  const narrowed = { ...probe, hasLegacy: false, present: probe.present.filter((n) => n !== ".agents-hub") };
+  const probed = probeRecordDirName(narrowed);
+  if (probed.conflictCode === "half-migrated") die(`both ${probed.pair[0]} and ${probed.pair[1]} exist under ${rootAbs} (half-migrated) — resolve manually`);
+  return probed.dir;
 }
 function resolveSafe() {
   const envWt = process.env.SAFE_WORKTREE || process.env.LEDGER_WORKTREE || process.env.HUB_WORKTREE;

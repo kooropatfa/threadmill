@@ -22,17 +22,19 @@
 //   BEACON_FILE        local beacon mirror   (default .agent-beacon.local.json)
 //   HEARTBEAT_FILE     liveness file         (default .agent-heartbeat)
 //   BEACON_CMD_TIMEOUT per-command cap in seconds (default 900)
-//   SAFE_BEATS_DIR     local beats dir (preferred; LEDGER_BEATS_DIR fallback)
-//                      default /tmp/claude/safe/<repo>/, read-both with /tmp/claude/ledger/<repo>/
-//                      (CLAUDE_TMP_ROOT overrides /tmp/claude)
+//   SAFE_BEATS_DIR     local beats dir (preferred; LEDGER_BEATS_DIR fallback) — then the run
+//                      record's own `local_beats_dir` (absolute paths only, searched in the
+//                      coordination worktree as well as this checkout), then /tmp/claude/safe/<repo>/
+//                      read-both with /tmp/claude/ledger/<repo>/ (CLAUDE_TMP_ROOT overrides
+//                      /tmp/claude). One dir per RUN, never one per worktree — see beatsDir() below.
 //   AGENT_ID           beat `id` field       (default "agent")
 //
 // Exit codes: the wrapped command's code; 124 on timeout; 2 on usage error.
 
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { resolveBeatsDir } from "./lib/beats-dir.mjs";
 
 const HB = process.env.HEARTBEAT_FILE || ".agent-heartbeat";
 const BEACON = process.env.BEACON_FILE || ".agent-beacon.local.json";
@@ -42,53 +44,35 @@ const AGENT_ID = process.env.AGENT_ID || "agent";
 const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 
 // Beat tier: ephemeral by design — dies with the machine; durability lives in the git tier.
+//
+// ---- its directory: bin/lib/beats-dir.mjs, THE one derivation (decision 1603) ----
+// MIGRATED, NOT COPIED — and this site carries one of the TWO INTENDED BEHAVIOUR CHANGES of that
+// migration. Both are named here rather than slipped in as cleanup (decision 1603 §2,
+// references/bin-architecture.md §4.3; the other is panel-metrics gaining recorded-dir honouring):
+//
+//   GAINED — THE WORKTREE-SIBLING SCAN. This bin looked for the run's recorded `local_beats_dir` in
+//   exactly two places, `top` then the main clone, in that fixed order. It never looked in
+//   <repo>-worktrees/{_safe,_ledger,_hub}, so under the 0103-A record model — where the live record
+//   lives in the coordination worktree and a Peasant's own .safe/ is the copy FROZEN at its fork
+//   point — a command wrapped inside a Peasant worktree could stamp its beat into a directory the
+//   fleet does not read. The union order fixes that: from a linked worktree the coordination record
+//   wins, from the main clone `top` still leads.
+//
+//   GAINED — A RELATIVE `local_beats_dir` IS NOW REJECTED instead of being resolved against this
+//   process's cwd. The union requires an absolute recorded path (safe-beat's contract, and
+//   safe-write's). A relative value resolved per-cwd IS the fragmentation bug in miniature: this
+//   wrapper and safe-beat would write one run's beats to two directories. Rejecting it falls
+//   through to the derived answer, which every bin agrees on.
+//
+// THE INVARIANT NEITHER CHANGE MAY MOVE: one beats dir per RUN, never one per worktree (S88). A
+// writer that lands its lines where no reader looks is what made working agents classify DEAD.
+//
+// Cached because a wrapped command resolves twice (start + close) and the derivation spawns git;
+// the lib itself is deliberately cache-free so its answer stays testable.
 let _beatsDirCache;
 function beatsDir() {
   if (_beatsDirCache !== undefined) return _beatsDirCache;
-  return (_beatsDirCache = computeBeatsDir());
-}
-
-// The run's RECORDED beats dir outranks anything derived from first principles — safe-beat,
-// safe-write and safe-table all honour it, and a writer that ignores it lands its lines where no
-// reader looks. Cheap: one file read, only when a record is present.
-function recordedBeatsDirFor(dir) {
-  for (const name of [".safe", ".ledger", ".agents-hub"]) {
-    try {
-      const rj = JSON.parse(fs.readFileSync(path.join(dir, name, "run.json"), "utf8"));
-      const d = rj && rj.local_beats_dir;
-      if (d && typeof d === "string") return d;
-    } catch { /* no record here */ }
-  }
-  return null;
-}
-function computeBeatsDir() {
-  // Env override, highest precedence: SAFE_BEATS_DIR preferred, LEDGER_BEATS_DIR kept as fallback.
-  if (process.env.SAFE_BEATS_DIR) return process.env.SAFE_BEATS_DIR;
-  if (process.env.LEDGER_BEATS_DIR) return process.env.LEDGER_BEATS_DIR;
-  // The SHARED repo, stable from the main clone AND from every linked worktree — the same
-  // derivation safe-beat/safe-write/safe-table use. basename(--show-toplevel) is the WORKTREE name
-  // and is exactly what fragmented the beat tier: a writer in a peasant worktree wrote to
-  // /tmp/claude/safe/<worktree>/ while every reader looked under the repo name, so liveness read
-  // "no beat file" and a working agent classified DEAD. --path-format=absolute normalizes the
-  // main-clone case; an old git that rejects the flag falls back to the toplevel.
-  const cwd = process.cwd();
-  const topRes = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8" });
-  const top = ((topRes.stdout || "").trim()) || cwd;
-  const commonRes = spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd, encoding: "utf8" });
-  const mainCloneDir = (commonRes.status === 0 && (commonRes.stdout || "").trim())
-    ? path.dirname(path.resolve(cwd, (commonRes.stdout || "").trim()))
-    : top;
-  const recorded = recordedBeatsDirFor(top) || recordedBeatsDirFor(mainCloneDir);
-  if (recorded) return recorded;
-  const repo = path.basename(mainCloneDir);
-  const root = process.platform === "win32" ? path.join(os.tmpdir(), "claude") : "/tmp/claude";
-  const base = process.env.CLAUDE_TMP_ROOT || root;
-  const safeDir = path.join(base, "safe", repo);
-  const ledgerDir = path.join(base, "ledger", repo);
-  // READ-BOTH: an in-flight run already writing under <root>/ledger/<repo> keeps appending THERE (never
-  // orphaned mid-flight); only when neither /safe nor /ledger exists do new runs write /safe.
-  if (!fs.existsSync(safeDir) && fs.existsSync(ledgerDir)) return ledgerDir;
-  return safeDir;
+  return (_beatsDirCache = resolveBeatsDir().dir);
 }
 function appendBeat(beacon, exitCode) {
   try {
