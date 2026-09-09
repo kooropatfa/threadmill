@@ -10,7 +10,7 @@ done_when: Running bootstrap-agents.mjs <milestones-dir> in a repo whose only re
 cites:
   - "§3.5 — bootstrap-agents.mjs:63 falls back to .ledger silently; the comment claiming it mirrors safe-write.mjs's resolveSafeDir is false"
   - "§7.1 — the silent legacy fallback in bootstrap-agents.mjs:63, still live after #36 merges"
-  - "§4.3 — one fix for the class, not two for the instances"
+  - "§4.3 — one fix for the class, not two for the instances (corrected by §8.1-5: three instances, not two — safe-write.mjs --inbox at :631 is the third)"
   - "confer: #36 is closed as superseded and its content moves into record-location"
   - "confer: write/start paths must never silently write to a legacy dir"
   - "decision:1601-record-location-declaration"

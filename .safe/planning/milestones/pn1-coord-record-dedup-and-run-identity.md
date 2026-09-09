@@ -14,11 +14,12 @@ cites:
   - "§4.4 — the 'this repo has no test suite' claim is false; `panel-selftest.mjs` is where this gate belongs"
   - "§4.5 — a green suite over a masked or degraded path is not evidence; the fallback must be able to go red"
   - "§3.1 — #43's panel half: the ownership seam degraded silently to the panel's local mirror"
-  - "§3.4 — #37's panel change is proven only by a text assertion, never by rendering a non-Claude host"
+  - "§8.2-7 — beats attach first-match-wins at threadmill-panel.mjs:495, so rows 2..N keep beats_dir: null and read dead with a fresh beat; #39 must not land without its beats-attachment companion"
+  - "§8.2-8 — after #39 two rows are identical but for `key`, so pickRun resolves a repo basename to matches[0] at ~17 route sites, including two writes and one delete"
   - "decision:1700"
   - "decision:1701"
   - "decision:1703"
-  - "decision:1705"
+  - "decision:1705 — #37's panel change is proven only by a text assertion, never by rendering a non-Claude host (§3.4 does not say this; 1705 is the source)"
 ---
 
 ## Scope

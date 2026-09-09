@@ -32,6 +32,14 @@ Land #37 onto an integration branch — never `main` — after wave 0 lands #43:
   about the path an operator walks (§4.5). Exit 3 = the documented not-found, which is success here.
 - Mirrors are **generated**: the check is "regenerate, then `git status` is clean", not a diff review.
   Verified during planning that #37's three mirrors are already byte-exact generator output.
+- **`confer.mjs`'s `recordedBeatsDirFor` copy is this milestone's to port**, not `record-location`'s:
+  anchor §8.4 assigns the file here and §8.1-6 makes the port a semantic unification rather than a
+  copy deletion. It can only be performed **after rl1 publishes `bin/lib`**, and this milestone must
+  not take `depends_on: rl1` — that edge does not cycle, but it moves ca1 out of wave 0 and with it
+  the locked #43 → #37 landing order that ca4, ca2, ca3 and pn1 all queue behind. **So the port lands
+  as a follow-on carried by ca1 itself**, on the same integration branch once rl1 is in, recorded now
+  as a backlog entry with `tracked_by: ca1` — never `fixed_by:` until it merges. rl6 records the same
+  disposition in wc3's `references/bin-architecture.md`.
 
 ## Out of scope
 - promoting anything to `main` — `promote: ask-each-time`, and decision 1800 puts the label, not the
@@ -41,7 +49,6 @@ Land #37 onto an integration branch — never `main` — after wave 0 lands #43:
 - landing #43 or rehearsing the #38+#40 union — orchestrator-owned wave 0
 - editing `README.md`, `field.yml.example`, `skills/threadmill/SKILL.md` or
   `references/field-yml-schema.md` beyond what the merge carries verbatim — peer-area files
-- migrating `confer.mjs`'s copy of `recordedBeatsDirFor` into `bin/lib` — `record-location`'s call
 
 ## Expected coordination
 - **depends on wave 0**: #43 must be landed first (§4.1). Until it is, the merged bin cannot start

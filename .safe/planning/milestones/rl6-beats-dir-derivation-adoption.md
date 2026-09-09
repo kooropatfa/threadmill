@@ -9,16 +9,18 @@ owns:
   - skills/threadmill/bin/safe-beat.mjs
   - skills/threadmill/bin/safe-table.mjs
   - skills/threadmill/bin/panel-metrics.mjs
-done_when: A grep for local_beats_dir across skills/threadmill/bin/safe-run.mjs, safe-beat.mjs, safe-table.mjs and panel-metrics.mjs shows every recorded-beats-dir read coming from rl1's lib helper, all four bins resolve the same directory when run from the main clone, from a linked worktree and from the coordination worktree of one run, panel-metrics.mjs honours a run's recorded dir where it previously ignored it, and each of the two copies left in peer-owned bins carries an in-file justification naming the milestone that will adopt it.
+  - skills/threadmill/bin/safe-ownership.mjs
+  - skills/threadmill/bin/scr-audit.mjs
+done_when: A grep for local_beats_dir across skills/threadmill/bin/safe-run.mjs, safe-beat.mjs, safe-table.mjs and panel-metrics.mjs shows every recorded-beats-dir read coming from rl1's lib helper, all four bins resolve the same directory when run from the main clone, from a linked worktree and from the coordination worktree of one run, panel-metrics.mjs honours a run's recorded dir where it previously ignored it, safe-ownership.mjs:106's exported resolveSafeDir and scr-audit.mjs:390's resolveSafeDirName are each migrated or dispositioned, and every copy left standing anywhere carries its disposition in wc3's references/bin-architecture.md rather than as text written inside a file this milestone does not own.
 cites:
-  - "§4.6 — one bin importing a sibling and four carrying copies of the same derivation, with no written rule"
+  - "§4.6 — one bin importing a sibling and four carrying copies of the same derivation, with no written rule (corrected by §8.1-6: only two files name recordedBeatsDirFor, and five materially different variants exist)"
   - "§7.7 — a written rule on copy-versus-import for bin helpers, so the next helper has a policy instead of a precedent on each side"
   - "confer: the lib-extraction milestone is accountable for every existing copy — each migrated or carrying a written justification — so temporary cannot become undocumented convention"
   - "decision:1603-record-location-beats-dir-derivation"
   - "decision:1602-record-location-glob-boundaries"
 ---
 ## Scope
-Discharge the price the confer put on landing #43 as-is: every existing copy of the beats-dir derivation is migrated to rl1's lib helper or carries a written justification for staying. Also make these four bins' record reads loud at read intent, since they resolve the record dir silently today and they are the ones the enumeration gate will assert.
+Discharge the price the confer put on landing #43 as-is: every existing copy of the beats-dir derivation is migrated to rl1's lib helper or carries a recorded disposition for staying. Also make these bins' record reads loud at read intent, since they resolve the record dir silently today and they are the ones the enumeration gate will assert.
 
 - The brief's premise needs correcting and decision 1603 records why: only two files mention
   `recordedBeatsDirFor` (`safe-run.mjs:54` defines it, `confer.mjs:88` is the call #43 fixes). The
@@ -32,9 +34,16 @@ Discharge the price the confer put on landing #43 as-is: every existing copy of 
 - The one invariant that must not move: one beats dir per **run**, never one per worktree. That is
   what fragmented the tier and made working agents classify DEAD (S88 already guards it) — every bin
   must still agree from the main clone, a peasant worktree and the coordination worktree.
-- `confer.mjs` (`plan-confer-adapter`) and `threadmill-panel.mjs` (`plan-panel`) keep their copies for
-  now; the deliverable there is a thread plus an in-file justification naming the adopting milestone,
-  so the temporary precedent is on the record rather than becoming convention.
+- `safe-ownership.mjs` and `scr-audit.mjs` are claimed here because this is the *every existing copy*
+  milestone and nothing else was scheduled to touch them: `safe-ownership.mjs:106` exports a
+  `resolveSafeDir` that `die()`s internally, so it cannot move into `bin/lib` unchanged (the lib is
+  inert by rl1's contract — the `die` becomes the caller's), and `scr-audit.mjs:390`'s
+  `resolveSafeDirName` is a sixth variant. rl5 asserts both bins in its enumeration table while owning
+  neither; that gap closes here.
+- `confer.mjs` (`plan-confer-adapter`, ported by ca1 as a follow-on) and `threadmill-panel.mjs`
+  (`plan-panel`) keep their copies for now. The deliverable there is a **thread plus a per-site
+  disposition recorded in wc3's `references/bin-architecture.md`** — not text written into a peer's
+  file, which this milestone (wave 1) cannot supply to ca1 (wave 0) anyway.
 
 ## Out of scope
 - The lib itself (rl1) — this milestone adopts the helper and must not widen its contract locally.

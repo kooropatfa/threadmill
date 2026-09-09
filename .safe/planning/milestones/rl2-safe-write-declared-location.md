@@ -10,7 +10,7 @@ done_when: In a fixture repo carrying a safe/<slug>-planning branch, a write wit
 cites:
   - "§3.2 — #41: a ref-name collision is not a race; four hardcoded branch-name sites, all four changed"
   - "§7.4 — the field.yml key is the natural home for #41's SAFE_BRANCH"
-  - "§4.3 — safe-write.mjs already hard-errors with the migrate hint; the class needs one fix"
+  - "§4.3 — safe-write.mjs already hard-errors with the migrate hint; the class needs one fix (RETRACTED by §8.1-5: safe-write.mjs --inbox serves .ledger silently at :631, so this bin is one of THREE offenders, not the correct third implementation)"
   - "confer: #41's SAFE_BRANCH survives as the env tier rather than being replaced by the declaration"
   - "confer: the order is asserted by a gate rather than described in prose"
   - "decision:1601-record-location-declaration"

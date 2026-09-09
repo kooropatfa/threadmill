@@ -6,11 +6,12 @@ owns:
   - skills/threadmill/bin/panel/dashboard.js
 depends_on:
   - pn1
-done_when: With pn1's panel serving a fixture repo that carries two coordination records, the dashboard renders the two rows as two distinct runs — each labelled by pn1's discriminator rather than a repeated project·branch pair, neither reading as a duplicate of the other — and a row whose ownership verdict or agent rows came from a degraded fallback carries a visible marker; asserted by DOM/pure-core assertions added to pn1's panel-selftest.mjs via thread (preferred — curl cannot see client-rendered DOM), or failing that a recorded manual browser check per criterion in the milestone branch's commit message.
+done_when: With pn1's panel serving a fixture repo that carries two coordination records, the dashboard renders the two rows as two distinct runs — each labelled by pn1's discriminator rather than a repeated project·branch pair, neither reading as a duplicate of the other — and a row whose ownership verdict or agent rows came from a degraded fallback carries a visible marker; asserted by DOM/pure-core assertions added to pn1's panel-selftest.mjs via thread — those assertions ARE the gate (curl cannot see client-rendered DOM), and a manual browser check may accompany them as supporting evidence but never substitutes for them, because a commit message is not runnable.
 cites:
   - "§3.3 — un-collapsing the rows is only useful if the rows that appear are legible as different runs"
   - "§7.5 — the regression that proves two rows exist needs a UI in which two rows mean two runs"
   - "§4.5 — a degraded answer that looks identical to a real one is not evidence; the marker must be visible"
+  - "§8.2-8 — after #39 two rows are identical but for `key`; pickRun resolves a repo basename to matches[0] at ~17 route sites"
   - "decision:1701"
   - "decision:1703"
 ---

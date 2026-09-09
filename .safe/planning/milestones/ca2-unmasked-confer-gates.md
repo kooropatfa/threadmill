@@ -11,7 +11,7 @@ done_when: `safe-selftest.mjs` carries at least one confer scenario whose child 
 cites:
   - "§4.5 — safe-selftest.mjs:128 injects LEDGER_BEATS_DIR into every child spawn, so every confer scenario ran the masked path; a gate for an env-masked defect builds its own spawn"
   - "§3.4 — #37 cited an inherited 92/92 as verification of a bin that cannot start"
-  - "§3.1 — #43's S92a is the correct shape: its own spawn with both variables env -u'd out"
+  - "§4.5 — #43's S92a is the correct shape: its own spawn with both variables env -u'd out (§3.1 describes S92b, the static audit; S92a's rationale is §4.5)"
   - "§7.9 — the adapter happy path was never exercised against a live model"
   - "decision:1800"
   - "decision:1802"

@@ -11,7 +11,7 @@ owns:
   - skills/t-c/SKILL.md
   - skills/t-confer/SKILL.md
   - skills/threadmill-c/SKILL.md
-done_when: No `SAFE=$(test -d …)` resolver line survives in the five owned docs (grep for `test -d .ledger` returns nothing there), every remaining `verified`/`verified-headless` wording about the `claude` adapter either cites ca4's committed proof record or reads experimental/unproven with `tracked_by:`, and re-running `node skills/_aliases/generate-aliases.mjs` leaves `git status` clean.
+done_when: No `SAFE=$(test -d …)` resolver line survives in the five owned docs (grep for `test -d .ledger` returns nothing there), every remaining `verified`/`verified-headless` wording about the `claude` adapter either cites ca4's committed proof record or reads experimental/unproven with `tracked_by:`, when ca4 records BLOCKED the two `--cli <claude|codex|agy>` lines #37 writes into `skills/threadmill/SKILL.md` carry that same qualifier — applied as a single threaded hunk to wc1's file, which lands in wave 0 while this milestone runs in wave 2, so there is no concurrent writer — and re-running `node skills/_aliases/generate-aliases.mjs` leaves `git status` clean.
 cites:
   - "§7.9 — #37's Claude adapter happy path, never exercised against a live model"
   - "§3.4 — #37's docs claim verified Auto support while its only live evidence was an HTTP 429"
@@ -37,6 +37,12 @@ Make this area's confer docs true. No `verified`/`verified-headless` wording for
   replaced by the snippet `record-location` publishes; absent that, by a pointer to
   `references/safe-protocol.md`'s documented hard-error rule (§4.3). Never a newly invented resolver.
 - Mirrors are generated output: edit the canonical, run the generator, commit what it writes.
+- **`skills/threadmill/SKILL.md`'s two `--cli <claude|codex|agy>` lines are this milestone's obligation
+  on the BLOCKED branch, as a threaded hunk — not a claim on the file.** wc1 owns it but runs in wave 0,
+  before ca4 (wave 1) has a verdict, so wc1 cannot carry the qualifier; ca3 is wave 2, already
+  `depends_on: ca4`, and already writes the identical label into the four confer docs, so writing it
+  once more in the same commit is the cheapest honest home for it. wc1 has long landed by then, so the
+  hunk has no competing writer. On PROVEN nothing is written to that file at all.
 
 ## Out of scope
 - editing `references/field-yml-schema.md:98`'s `verified-headless` grouping — `record-location`'s
@@ -56,5 +62,7 @@ Make this area's confer docs true. No `verified`/`verified-headless` wording for
 - thread → `plan-record-location`: the canonical resolver snippet for prose (decision 1803), the
   unclaimed `planning-safe.md:116` site, and `field-yml-schema.md:98`'s `verified-headless` wording.
 - thread → `plan-workflow-contract`: `skills/threadmill/SKILL.md` also describes the confer with
-  `--list-models --cli <claude|codex|agy>`; if ca4 records BLOCKED, that sentence needs the same
-  qualifier and the file is theirs.
+  `--list-models --cli <claude|codex|agy>` in two places; the file is wc1's, but wc1 lands in wave 0
+  and ca4's verdict does not exist until wave 1 closes, so **this milestone carries the BLOCKED-branch
+  qualifier there as a threaded hunk in wave 2** (agreed with wc1; wc1's own `done_when` asserts both
+  lines survive collection, which this hunk edits rather than removes).

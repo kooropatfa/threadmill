@@ -6,7 +6,7 @@ depends_on: []
 owns:
   - skills/threadmill/SKILL.md
   - skills/threadmill/references/launch-modes.md
-done_when: `skills/threadmill/SKILL.md`'s Regime-3 bullet is a single line carrying both mandates verbatim — the `commit_granularity` commit clause and the per-member-port sentence — `launch-modes.md` carries both new sections, no `-B safe` or bare `worktree add <path> safe` literal survives anywhere in `SKILL.md`, and `git merge-tree --write-tree HEAD gh/feat/commit-granularity-knob` and `… HEAD gh/feat/port-is-a-shared-resource` each report no conflict while `safe-selftest.mjs` stays green.
+done_when: `skills/threadmill/SKILL.md`'s Regime-3 bullet is a single line carrying both mandates verbatim — the `commit_granularity` commit clause and the per-member-port sentence — `launch-modes.md` carries both new sections, no `-B safe` or bare `worktree add <path> safe` literal survives anywhere in `SKILL.md`, `git merge-base --is-ancestor gh/feat/commit-granularity-knob HEAD` and `git merge-base --is-ancestor gh/feat/port-is-a-shared-resource HEAD` both exit 0 (verified: both exit 1 on the unmerged baseline, where `merge-tree --write-tree` already exits 0 and so could never have failed), at collection time `skills/threadmill/SKILL.md` carries BOTH of #37's `--cli <claude|codex|agy>` lines AND the #38/#40 union bullet, and `safe-selftest.mjs` stays green.
 cites:
   - "§4.2 — exactly one merge conflict exists, and it is a trivial union (#38 ∩ #40, SKILL.md, the Regime-3 bullet)"
   - "§3.7 — #38 `commit_granularity`: briefs say commit atomically without saying how often"
@@ -19,6 +19,8 @@ cites:
 ## Scope
 Own the top-level contract prose. First, land #38 and #40 together as one merge whose single conflicted hunk — the Regime-3 bullet — is resolved as the union of both edits, preserving #40's `exit 1` / `exit 2` split and #38's per-file default as written. Then close §7.6 in the same file: the two hardcoded `safe` branch literals that #41 deliberately left in the prose while fixing all four code sites.
 
+- The landing probe is `git merge-base --is-ancestor`, not `git merge-tree --write-tree`: measured on the unmerged baseline, both `merge-tree` probes exit **0** (the branches merge cleanly — that is §4.2's point), so the clause as originally written could not fail. `is-ancestor` exits 1 until the branch is actually in `HEAD`.
+- Nothing else in this plan asserts `skills/threadmill/SKILL.md`'s **post-collection** state, so the collection-time check that both #37's `--cli <claude|codex|agy>` lines and the #38/#40 union bullet survived belongs here, in the milestone that owns the file.
 - The union line is already derived and byte-checked — `areas/workflow-contract/artifacts/38-40-union-sentence.md` §2. Paste it; do not re-derive it. It records the two typography normalisations (ASCII `-` → em dash, `->` → `→`) that are the only edits to either author's words.
 - Land the union as **two merges producing one resolved commit**, not a retyped edit, so both PRs close as *merged* rather than *superseded* (§6). Then the §7.6 wording as its own commit.
 - §7.6's two literals are verified at `SKILL.md:248`: `git worktree add -B safe <wtpath> <base>` and the reuse form `git worktree add <wtpath> safe`. `plan-record-location`'s rl4 hands the replacement wording naming the declared key; absent that thread, use decision 1902's `safe.branch` with `SAFE_BRANCH` as its env tier.

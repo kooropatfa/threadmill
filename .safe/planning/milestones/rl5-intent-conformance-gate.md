@@ -8,7 +8,7 @@ depends_on:
   - rl6
 owns:
   - skills/threadmill/bin/safe-selftest.mjs
-done_when: node skills/threadmill/bin/safe-selftest.mjs passes with new scenarios in the S93-S99 range that enumerate every bin resolving a record dir and assert per bin the behaviour its intent permits — write and start non-zero with the verbatim migrate hint on a legacy-only repo, read zero but naming what it resolved, migrate zero — assert the CLI over env over declaration over probe order in a fixture where all four disagree, and reproduce PR 41's ref-name collision in a repo carrying a safe/<slug>-planning branch, each spawning with SAFE_BEATS_DIR, LEDGER_BEATS_DIR, SAFE_WORKTREE and SAFE_BRANCH removed from the child environment rather than inherited.
+done_when: node skills/threadmill/bin/safe-selftest.mjs passes with new scenarios minted as a contiguous block above the highest existing scenario id in the landed tree, suffixed per decision 1802, that enumerate every bin resolving a record dir and assert per bin the behaviour its intent permits — write and start non-zero with the verbatim migrate hint on a legacy-only repo, read zero but naming what it resolved, migrate zero — assert the CLI over env over declaration over probe order in a fixture where all four disagree, and reproduce PR 41's ref-name collision in a repo carrying a safe/<slug>-planning branch, each spawning with SAFE_BEATS_DIR, LEDGER_BEATS_DIR, SAFE_WORKTREE and SAFE_BRANCH removed from the child environment rather than inherited.
 cites:
   - "§7.3 — a regression enumerating every record-dir-resolving bin (superseded in form by the confer: scoped by intent, not blanket)"
   - "§4.5 — a harness that exports the mask proves nothing about the unset path; #43's S92a answers it by env -u'ing its own spawn"
@@ -43,8 +43,10 @@ Turn the intent contract into a permanent gate. Enumerate every bin that resolve
   bin's milestone (rl2/rl3/rl6) — this milestone only asserts.
 - `panel-selftest.mjs` and anything in `bin/panel/**` (`plan-panel`), including §7.5's two-rows
   regression.
-- S ids outside S93-S99, and any edit to an existing scenario. #43 holds S92a/S92b and #37 holds S47b;
-  renumbering or rewriting either is out of bounds.
+- Minting an id at or below the highest scenario id the landed tree already carries, and any edit to an
+  existing scenario. Verified on baseline: the tail is **S91**, #43 adds S92a/S92b and #37 adds S47b, so
+  the block starts above whatever wave 0 actually landed — count it, do not assume a range.
+  Renumbering or rewriting another area's scenario is out of bounds.
 - Adding an aggregate test command or a second `field.yml` test entry (`plan-workflow-contract`, per
   the confer's finding that `field.yml:30` names only one of the two harnesses).
 - Asserting the `/traktor-*` trigger phrases or anything S90/S91 already covers.
@@ -54,5 +56,5 @@ Turn the intent contract into a permanent gate. Enumerate every bin that resolve
   it lands last. Each of those milestones carries a reproducible command in its `done_when`; this
   milestone is where those commands become permanent scenarios.
 - Thread to `plan-confer-adapter` and `plan-panel` before writing a line: this file is shared —
-  #37 adds S47b to it — and the S93-S99 claim needs their acknowledgement so two areas do not mint the
-  same id in the same wave.
+  #37 adds S47b to it — and the claimed id block needs their acknowledgement so two areas do not mint
+  the same id in the same wave.

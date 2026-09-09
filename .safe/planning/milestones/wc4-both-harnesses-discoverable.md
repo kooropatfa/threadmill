@@ -7,11 +7,15 @@ depends_on:
 owns:
   - skills/threadmill/bin/selftest.mjs
   - field.yml
-done_when: `node skills/threadmill/bin/selftest.mjs` runs every harness the repo ships without short-circuiting on the first failure, prints one summary line naming each harness and its result, exits 0 when all pass, 1 only when an assertion actually failed and 2 when a harness could not run at all (provable by denying it a bindable local port, which makes `panel-selftest.mjs` unrunnable), and `field.yml`'s `project.stack.test` names that one command.
+  - README.md
+  - docs/feature-catalog.md
+done_when: `node skills/threadmill/bin/selftest.mjs` runs every harness the repo ships without short-circuiting on the first failure, prints one summary line naming each harness and its result, exits 0 when all pass, 1 only when an assertion actually failed and 2 when a harness could not run at all (provable by denying it a bindable local port, which makes `panel-selftest.mjs` unrunnable), `field.yml`'s `project.stack.test` names that one command, and neither `README.md` nor `docs/feature-catalog.md` still tells a cold agent this repo ships ONE harness or quotes a stale absolute count — `docs/feature-catalog.md:11` (`90/90 PASS` + `41/41 PASS`) and `docs/feature-catalog.md:98` (`Current: 46/46 PASS`) are replaced by the aggregate command and a named list of the harnesses it runs, with no number pinned.
 cites:
   - "§4.4 — three PRs assert this repo has no test suite; field.yml names one, the repo ships more"
   - "§7.8 — the discoverability of safe-selftest.mjs / panel-selftest.mjs to an agent starting cold"
   - "§3.8 — exit 1 means the page regressed, exit 2 means nothing was learned; collapsing them turns 'I cannot open the thing I measure' into 'the thing I measure is broken'"
+  - "§8.2-10 — the repo ships four harnesses, ~188 assertions, and two of them (`panel-config --selftest`, `scr-audit --selftest`) are invoked by no command, script or document anywhere"
+  - "§8.2-11 — `panel-selftest.mjs` exits 1 with FAIL on a denied port bind: the exit-1/exit-2 collapse #40 argues against already lives inside the repo's own gate"
   - "decision:1903"
   - "decision:1904"
 ---
@@ -23,6 +27,7 @@ Replace the discoverability gap with one command. Build an aggregate runner that
 - Pin nothing to an assertion count (decision 1904): gate on exit status and named output. #43 and #37 both move the numbers, and the anchor's 42 for `panel-selftest` reproduced as 41 twice here and twice in `plan-panel`'s area.
 - Document the port caveat beside the command, in the runner's own output and its usage text: under a sandbox that denies a local bind, `panel-selftest.mjs` prints five `listen EPERM … 127.0.0.1:<port>` lines then a startup `FAIL`. Without that note the command reads as broken in exactly the environment agents run it in.
 - Note for whoever writes the summary: `field.yml:29`'s `lint` is `node --check` on one bin, which passes on a bin that cannot start (reproduced by `plan-confer-adapter` against #43's defect). Neither command the profile names today could have caught §3.1, so the aggregate is what a cold agent is being asked to trust.
+- **§7.8 is about the cold agent, so `field.yml` alone does not close it.** The two documents a cold agent actually reads still say the wrong thing, verified on baseline: `README.md:108-109` shows `safe-selftest.mjs` as *the* command, and `docs/feature-catalog.md` pins counts twice — line 11 ("`safe-selftest.mjs → 90/90 PASS` and `panel-selftest.mjs → 41/41 PASS`") and line 98 ("**Current: 46/46 PASS.**") — while the measured baseline is **91** and **41** (§8.1-3). Both files are therefore claimed here. Per decision 1904 the replacement names the harnesses and the one aggregate command and pins **no** number, so it cannot rot again.
 
 ## Out of scope
 - Fixing `panel-selftest.mjs`'s own exit-code collapse — that file is `plan-panel`'s (threaded, decision 1904). The aggregate must produce an honest 2 while a component hands it a 1, by recognising the harness's own startup failure ahead of its assertion output.
