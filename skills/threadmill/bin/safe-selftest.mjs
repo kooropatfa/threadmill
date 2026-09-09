@@ -4037,6 +4037,15 @@ await check("S94 audit: every bin that resolves a record dir is either in S93's 
     ["beats-dir.mjs", "the beat-tier lib; its record probe is gated behaviourally by rl6's three-checkout conformance"],
     ["ownership.mjs", "the 1001 classifier: it imports the worktree-NAME list from the lib and resolves no record dir of its own — its CLI, safe-ownership.mjs, is the tabled row"],
     ["safe-selftest.mjs", "this harness"],
+    // Both config bins DECLARE the legal values of the `safe.dir` knob wc2 registered — the enum
+    // `.safe|.ledger|.agents-hub` is why they trip the literal tell — and neither resolves a record
+    // on behalf of a caller: they read and write field.yml lines. rl5 built this table against a
+    // tree that did not yet carry wc2's enum and wc2 landed in the same wave, so neither could see
+    // the other; the gate caught the interaction at collection, which is what it is for. Landed by
+    // the orchestrator at collection (rl5 and ca2 both collected, safe-selftest.mjs has no live
+    // writer). If either bin ever RESOLVES a record, delete its line here and table it instead.
+    ["field-config.mjs", "declares the safe.dir enum; reads/writes field.yml lines, resolves no record"],
+    ["panel-config.mjs", "declares the safe.dir enum for the panel; resolves no record"],
     ["threadmill-panel.mjs", "plan-panel's discovery surface (decision 1804); gated by panel-selftest.mjs, and it never resolves a record to WRITE"],
   ]);
 
