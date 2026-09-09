@@ -8,9 +8,6 @@ recommended: safe-block-two-keys
 chosen: safe-block-two-keys
 confirmed_by: user (batch review 2026-09-09, by recommendation)
 confirmed_at: 2026-09-09T00:00:00Z
-chosen: null
-confirmed_by: null
-confirmed_at: null
 affects_milestones: [rl1, rl2, rl3, rl4]
 artifact: areas/record-location/artifacts/record-dir-resolver-inventory.md
 options:
