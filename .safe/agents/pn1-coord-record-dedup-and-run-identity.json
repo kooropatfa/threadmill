@@ -14,28 +14,55 @@
   ],
   "done_when": "node skills/threadmill/bin/panel-selftest.mjs exits 0 (run it with the Bash sandbox disabled — it cannot bind a port otherwise) with added assertions proving that a fixture repo carrying TWO coordination records yields TWO /api/runs rows with distinct keys, that each row is identified by a non-key field and resolves to itself through the run-targeting resolver, that BOTH rows read state active with counts.working 1 off the shared beat tier, that a row whose ownership verdict or agent rows came from a fallback says so in its payload, and that a confer opened --participants codex,claude renders codex as the main participant.",
   "epoch": 0,
-  "resume": null,
-  "status": "working",
+  "resume": {
+    "next_step": "DONE — nothing to resume. Nine commits sit on pn1/coord-record-dedup-and-run-identity (NOT pushed), the first being the verbatim merge of gh/fix/panel-coord-record-dedup (#39, author's commit a58f98d kept). Re-prove with, sandbox DISABLED and the beats env deleted: `env -u SAFE_BEATS_DIR -u LEDGER_BEATS_DIR node skills/threadmill/bin/panel-selftest.mjs` (exit 0, 56 assertions) and `env -u SAFE_BEATS_DIR -u LEDGER_BEATS_DIR node skills/threadmill/bin/safe-selftest.mjs` (94/94). If this milestone is reopened: do NOT rename run_id / record_path / degraded / warning / rows_source — pn2 renders them and they are frozen in thread 2026-09-09-2142-pn1-asks-pn2-payload-field-names; and do NOT re-introduce first-match-wins beats attachment at discoverRunsUncached, which is the one line the liveness gate exists to hold.",
+    "done": [
+      "#39 LANDED BY MERGE, not retyped: gh/fix/panel-coord-record-dedup merged --no-ff, its author's commit a58f98d intact, auto-merging cleanly onto the run branch that already carries #43 and #37 exactly as audit §4.2 predicted. Its record-seeded runKey and its two comment corrections (the coordination re-key resolves the main clone via --git-common-dir, not run.json's base_branch) are untouched.",
+      "LIVENESS (decision 1700). discoverRunsUncached attached the beat tier with `runs.find(r => r.origin === 'safe' && r.repo === slug && !r.beats_dir)` — first-match-wins — so rows 2..N of a repo kept beats_dir: null and read state 'dead', working 0, with a beat as fresh as the survivor's. Two precedences now, in the order every other reader already uses: (2a) the record's own run.json local_beats_dir, which the panel was ALONE in never reading (zero occurrences before this; safe-table.mjs:130, safe-beat.mjs:79, safe-run.mjs:58, safe-write.mjs:427 all honour it), then (2b) the repo-keyed shared tier fanned out to EVERY origin:'safe' row of that repo.",
+      "IDENTITY (decision 1701). safeRunRecord parses run.json once for run_id and local_beats_dir and carries record_path (the dir the record lives in — also #39's key seed). /api/runs rows and the /api/safe/run detail both expose run_id + record_path. pickRun's ladder is key -> run_id -> record_path (absolute paths only) -> repo basename.",
+      "THE RESOLVER REFUSES TO GUESS. The self-worktree preference is now a narrowing that is only accepted when it leaves exactly ONE candidate — after #39 every row of a repo carries the same re-keyed worktree, so 'prefer the row whose worktree is my cwd' was the arbitrary pick relocated one level in (found by the new gate, not by reading). An ambiguous basename returns null, prints one deduped stderr line naming the candidates, and records a per-argument verdict the routes read back through noRunError(); the three writes (sendThread, broadcastSave, apiPlanApprove) answer with the candidate run_ids and `ambiguous: true` instead of 'unknown repo'.",
+      "HONEST SIGNALLING (decision 1703), both seams, in the {degraded, warning} shape the Layer-2 send path already ships here. classifyOwnershipUncached captures the error it used to discard (and the unparseable-result and no-verdict cases) and marks the mirror verdict degraded with the reason; safeForRun names which of the three ways it reached rowsFromAgentFiles and reports degraded + warning + rows_source (safe-table | agent-files | none). Both print one stderr line, deduped by (site, subject, reason) so a 30s/2.5s cache refill is not a log flood. A beats-only row's mirror verdict is explicitly NOT degraded — it is the only possible answer there, not a fallback.",
+      "FALLOUT OF 1700 FIXED IN THE SAME FILE: /api/confer/list walks every run and reads <beats_dir>/confer/*.jsonl, so once both rows of a repo carry the same tier it listed every confer twice. It now folds on (tier, confer_id). The SSE hub needed nothing — its watcher set is keyed by dir and hubDrain's offsets by absolute path, both already deduping.",
+      "THE REGRESSION §7.5 ASKED FOR, in panel-selftest.mjs: a SECOND `_safe` coordination worktree of the same main clone (branch safe-beta, run_id panel-selftest-beta, peasant pz2 beating into the SAME slug-keyed tier), plus a third repo `stubfix` (a record with run.json and no agents/) that makes the run-detail fallback actually fire, plus a real confer opened through confer.mjs with --participants codex,claude. Existing row selectors moved off find(r => r.repo === 'threadfix'), which with two records silently asserts about whichever row sorted first.",
+      "THE CONFER HOST GATE IS BEHAVIOURAL (decision 1705 / peer 1804, the obligation ca1 relayed). confer.js's own speaker classification (roleName / isMain / isJudge / FOREIGN_ACCENTS / MAIN_ACCENT / accentFor — one contiguous DOM-free region) is SLICED out of the file the server actually serves and evaluated in bare Node, so bin/panel/confer.js stays confer-adapter's and is not edited. Seeded exactly as selectConfer does — mainRole = participants[0] off the real /api/confer/list entry — codex takes MAIN_ACCENT and claude a foreign accent (hence its join marker's '→ review'). A moved anchor is reported as 'anchors moved', never as a false rule failure.",
+      "EVERY NEW GATE PROVEN ABLE TO GO RED (§4.5), by re-running the suite against copies of the tree with each fix reverted: first-match-wins beats attachment restored -> the liveness assertions fail; confer.js's `if (configured) return r === configured;` removed -> the BEHAVIOURAL confer assertion fails while #37's own TEXT assertion STAYS GREEN, which is the §4.5 gap demonstrated rather than asserted; the run-detail marker pinned to a constant false -> the fallback assertion fails.",
+      "SUITES: panel-selftest exit 0 twice on different ephemeral ports, sandbox disabled; safe-selftest 94/94 PASS 0 FAIL 0 SKIP with the beats env deleted. No absolute assertion count is written into any commit message, thread or this record — three PRs edit that file this run.",
+      "Threads: opened with pn2 (the frozen payload names + the two things that will bite their fixture); replied on plan-confer-adapter's panel-confer-host-assertion thread (the owed gate is discharged, with the red-check evidence); replied on beat-tier-slug-collapse as FYI for the record-location key."
+    ],
+    "not_done": [
+      "The CLIENT RENDER of any of this — bin/panel/dashboard.js is pn2's and pn1 stops at the payload, by scope.",
+      "bin/panel/confer.js was NOT edited (decision 1705): the gate is sliced from the served file instead. bin/panel-metrics.mjs was not touched either — §8.4 rules it to rl6.",
+      "Decision 1702 (extract the ownership classifier to bin/lib and delete the panel's mirror + its duplicated COORD_WORKTREE_BASES) is untouched by design. #43's import stands exactly as shipped; only its fallback is now loud.",
+      "Decision 1704 (per-run beat-tier key) is untouched — deferred, and the derivation lives in the writers and run.json, neither of which this area owns. The panel now READS local_beats_dir first, which is the read-side half available today.",
+      "POST /api/runs/archive still targets the beat tier by repo SLUG (archiveOneRun recomputes beatsDirFor(slug) and rmSync's it; pickRun is used there only to place the archival log line), so archiving one run of a repo deletes the tier every run of that repo is writing. NOT a regression from this milestone — the route behaved this way when a repo produced one row — and 1700 removes the invitation the audit flagged, since both rows now read active rather than one reading dead. Recorded as backlog 20260909-2300-archive-deletes-the-shared-beat-tier-of-a-live-run.md and threaded to the record-location area; it closes with 1704.",
+      "record_path is not reachable as an HTTP target: every id-bearing route runs the ID_TRAVERSAL guard, which rejects any value carrying a path separator. That guard stays. pickRun still resolves record_path for in-process callers, and it is what the ambiguity report names; run_id is the field the harness round-trips through the route.",
+      "Branch NOT pushed, per the dispatch rules. Nine commits local on pn1/coord-record-dedup-and-run-identity."
+    ],
+    "for_peers": "PAYLOAD, FROZEN. /api/runs row gains: run_id (string|null — run.json's run_id; the label) and record_path (string|null — the dir the record lives in; the label FALLBACK, always present and always distinct on an origin:'safe' row; both null on a beats-only row). ownership gains: degraded (boolean — true ONLY when the shared safe-ownership classifier was asked and failed and the panel mirror answered; false for a beats-only row, where the mirror is the only answer) and warning (string|null, prefixed 'DEGRADED ownership verdict — '). /api/safe/run (per-run detail) gains run_id, record_path, and TOP-LEVEL degraded, warning ('DEGRADED run detail — …') and rows_source ('safe-table'|'agent-files'|'none') — note the asymmetry: ownership's marker rides on the ownership object, the detail's is top-level, matching the degraded send response. pickRun accepts key | run_id | absolute record_path | unambiguous repo basename, and returns null with a named-candidates report otherwise. Harness fixture is now threadfix x2 (both OWNED, both active), ghostfix (INHERITED), stubfix (OWNED, dead, degraded detail) — splitInherited reads live 3 / ghosts 1."
+  },
+  "status": "done",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
   "open_threads": [
-    "2026-09-09-2142-pn1-asks-pn2-payload-field-names"
+    "2026-09-09-2142-pn1-asks-pn2-payload-field-names",
+    "2026-09-08-2307-plan-confer-adapter-asks-broadcast-panel-confer-host-assertion",
+    "2026-09-08-2311-plan-panel-asks-broadcast-beat-tier-slug-collapse"
   ],
-  "last_heartbeat": null,
-  "last_commit_on_branch": null,
-  "notes_for_other_agents": null,
+  "last_heartbeat": "2026-09-09T21:47:52Z",
+  "last_commit_on_branch": "1f35f89",
+  "notes_for_other_agents": "pn2: the two payload names are frozen — run_id + record_path on the /api/runs row, and {degraded, warning} on ownership (in the row) and top-level on the /api/safe/run detail alongside rows_source. Details in 2026-09-09-2142-pn1-asks-pn2-payload-field-names. Do NOT select a fixture row by r.repo === 'threadfix' any more; there are two.",
   "beacon": {
-    "phase": "dispatched",
-    "step": null,
-    "last_tool": null,
-    "last_cmd": null,
-    "last_exit_code": null,
+    "phase": "done",
+    "step": "pn1 complete — #39 merged, decisions 1700/1701/1703 landed, confer host gate behavioural; panel-selftest exit 0 (56), safe-selftest 94/94",
+    "last_tool": "Bash",
+    "last_cmd": "env -u SAFE_BEATS_DIR -u LEDGER_BEATS_DIR node skills/threadmill/bin/panel-selftest.mjs",
+    "last_exit_code": 0,
     "last_step_started": "2026-09-09T21:00:20Z",
     "expected_done_by": null,
     "quiet_until": null,
-    "progress_counter": 0,
+    "progress_counter": 9,
     "subagents": null,
-    "updated": "2026-09-09T21:24:12Z"
+    "updated": "2026-09-09T21:47:52Z"
   }
 }
