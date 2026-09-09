@@ -102,12 +102,36 @@ See [AGENT_INTEGRATIONS.md](AGENT_INTEGRATIONS.md) for capability mappings and f
 meta-instruction to `CLAUDE.md`. Other runtimes must not write Claude-specific instruction files;
 they use native skill discovery and the runtime adapter instead.
 
-Verify the toolchain end-to-end any time:
+Verify the toolchain end-to-end any time. **This repo ships several self-tests, and one command
+runs all of them** — `safe-selftest.mjs` (the whole safe toolchain on a hermetic git fixture),
+`panel-selftest.mjs` (the Control Panel, self-hosted end-to-end over real HTTP),
+`panel-config.mjs --selftest` (the panel's `field.yml` knob schema and line editor) and
+`scr-audit.mjs --selftest` (the `/threadmill-scr` completeness gate). The aggregate never
+short-circuits: every self-test runs, and each is named with its result in the summary.
 
 ```bash
-node ~/.codex/skills/threadmill/bin/safe-selftest.mjs    # Codex
-node ~/.claude/skills/threadmill/bin/safe-selftest.mjs   # Claude Code
+node ~/.codex/skills/threadmill/bin/selftest.mjs    # Codex
+node ~/.claude/skills/threadmill/bin/selftest.mjs   # Claude Code
+node skills/threadmill/bin/selftest.mjs             # from a checkout of this repo
 ```
+
+`--list` names the self-tests without running them · `--verbose` streams their output · `--help`
+prints the contract. It is what `field.yml`'s `project.stack.test` names, so an agent that reads
+the project profile and runs what it names runs everything.
+
+**Read the exit code, not just the word `FAIL`:**
+
+| exit | meaning |
+|---|---|
+| `0` | every self-test ran and passed |
+| `1` | an assertion actually failed — the suite regressed |
+| `2` | a self-test could **not run at all** — nothing was learned about it, and nothing regressed |
+
+The usual cause of a `2` is `panel-selftest.mjs`: it self-hosts the panel on an ephemeral loopback
+port, and a sandbox or firewall that denies the bind makes it print `could not start the panel
+server on any ephemeral port` and exit `1` — the same status it uses for a real failure. The
+aggregate recognises that startup line ahead of the exit code and reports **COULD NOT RUN**, so a
+denied port never reads as a broken panel. The fix is a bindable port, not the self-test.
 
 ## The safe
 
