@@ -601,7 +601,7 @@ function samePath(a, b) {
 // verdict — so a report never outlives the ambiguity that produced it. Bounded by the number of
 // distinct ?repo= values the server is ever asked for.
 const _pickAmbiguity = new Map(); // keyOrRepo -> { at, candidates:[{key, run_id, record_path, branch}] }
-let _pickAmbiguityWarned = new Set(); // one stderr line per argument, not one per request
+const _pickAmbiguityWarned = new Set(); // one stderr line per argument, not one per request
 function pickAmbiguityFor(keyOrRepo) { return (keyOrRepo && _pickAmbiguity.get(keyOrRepo)) || null; }
 // The error body every `!run` site can hand back: precise when the target was ambiguous, the old
 // "unknown repo" when it genuinely is not discovered.
