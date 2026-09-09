@@ -1,0 +1,77 @@
+{
+  "run_id": "comprehensive-repair",
+  "launch_mode": "auto",
+  "base_branch": "repair/comprehensive",
+  "remote": "gh",
+  "started_at_note": "comprehensive repair per docs/superpowers/specs/2026-07-10-comprehensive-repair.md (§1-§12): Fixes A-D, PRs #21/#22/#24-#28 absorbed, ledger→safe purge, safe architecture + safe.push, comms/fill, durable capture. Plan confer: a600899 (areas) + 2026-07-13-2113-final-plan-review (final set).",
+  "traktor": {
+    "session_label": "comprehensive-repair-orchestrator-successor-2026-08-11T1149",
+    "last_monitor_pass": null,
+    "predecessor": "comprehensive-repair-orchestrator-successor-2026-08-06T2249",
+    "takeover_at": "2026-08-11T11:49:21Z"
+  },
+  "milestones_dir": ".safe/planning/milestones",
+  "milestone_count": 31,
+  "worktrees_root": "/Users/m/projects/threadmill-worktrees",
+  "local_beats_dir": "/tmp/claude/safe/threadmill",
+  "ready_gate_note": "engineer tier stamped via bootstrap --ready-gate engineer (field.yml knob stays []); approvals in .safe/approvals/<id>-<slug>.json",
+  "waves": {
+    "w0": [
+      "ra0",
+      "ra3",
+      "rb1",
+      "rc1",
+      "rd0",
+      "rd1",
+      "rf1",
+      "rf2",
+      "rg1",
+      "rg3"
+    ],
+    "w1": [
+      "ra1",
+      "rb2",
+      "rc2",
+      "rf3",
+      "rg2",
+      "rg4"
+    ],
+    "w2": [
+      "ra2",
+      "rb3",
+      "rb4",
+      "rc3"
+    ],
+    "w3": [
+      "ra4",
+      "rb5",
+      "rc4"
+    ],
+    "w4": [
+      "rd2a"
+    ],
+    "w5": [
+      "rd2b"
+    ],
+    "w6": [
+      "rr0"
+    ],
+    "w7": [
+      "rr1"
+    ],
+    "w8": [
+      "rr2"
+    ],
+    "w9": [
+      "rr3"
+    ],
+    "w10": [
+      "rr4"
+    ],
+    "w11": [
+      "rr5"
+    ]
+  },
+  "safe_write_note": "run record committed with plain git --no-verify + trailers until rb4 lands (HEAD safe-write unusable on this branch topology — recorded run practice; see docs/handoffs/2026-07-10-comprehensive-repair.md)",
+  "updated": "2026-08-11T11:49:21Z"
+}
