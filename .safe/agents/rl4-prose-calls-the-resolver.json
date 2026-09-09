@@ -16,8 +16,30 @@
   ],
   "done_when": "A grep for the test -d .safe one-liner across skills/threadmill-parallel-planning/SKILL.md and skills/t-pp/ returns nothing, the runbook's durability block instead calls safe-resolve.mjs and states that resolution is repo-declared rather than whatever tree the agent stands in, skills/t-pp/SKILL.md is byte-identical to a fresh node skills/_aliases/generate-aliases.mjs run, and safe-protocol.md's legacy-migration paragraph states the intent-scoped rule with the read-both bins named.",
   "epoch": 0,
-  "resume": null,
-  "status": "working",
+  "resume": {
+    "next_step": "DONE — nothing to resume. Four commits on rl4/prose-calls-the-resolver (NOT pushed): 89c6558 the three /t-pp probes -> safe-resolve.mjs + the repo-declared bullet; fd1af9a safe-protocol's legacy paragraph becomes the intent-scoped rule with the five read-both bins named, and the fork-archival ritual calls the resolver instead of hardcoding SAFE=.safe; ba93b19 the regenerated skills/t-pp/SKILL.md mirror; 6a565a6 safe-protocol names the coordination branch as a knob (the §7.6 share wc1 left here). If reopened: never hand-edit skills/t-pp/** — run `node skills/_aliases/generate-aliases.mjs` and prove it with a clean `git status`. Re-prove with: rg -n 'test -d \\.safe' skills/threadmill-parallel-planning/SKILL.md skills/t-pp/ (must be empty), node skills/_aliases/generate-aliases.mjs && git status --porcelain (must be empty), and env -u SAFE_BEATS_DIR -u LEDGER_BEATS_DIR node skills/threadmill/bin/safe-selftest.mjs (94/94).",
+    "done": [
+      "All three `SAFE=$(test -d .safe && echo .safe || ...)` probes in skills/threadmill-parallel-planning/SKILL.md (261, 297, 364 on baseline) replaced by rl1's frozen call: SAFE=$(node ~/.claude/skills/threadmill/bin/safe-resolve.mjs --intent write --print dir) || exit 1. Identical line at every site so ca3 and wc2 can lift it verbatim.",
+      "The 'Resolve the record dir once' bullet now states the RULE the snippet implements, which is the half the one-liner could never express: where the record lives is a fact the REPO declares (safe.dir / safe.branch in field.yml, beneath the CLI and SAFE_WORKTREE/SAFE_BRANCH tiers and above the probe), not a property of whatever tree the agent stands in. It names both defects explicitly — a test -d probe answers for the current checkout, which on a partly-migrated repo is exactly where a dead .ledger/ sits, and it silently answers .safe for a repo with no record at all — and explains why the `|| exit 1` is load-bearing (exit 4 prints NO dir).",
+      "The planner brief template carries the same warning as two inline comment lines. A dispatched planner is pasted the brief and never reads the Hard-boundary section — audit §8.3-16 records that this very run had to hardcode .safe in its briefs to work around the defect.",
+      "skills/t-pp/SKILL.md regenerated with node skills/_aliases/generate-aliases.mjs. The run touched exactly one file, and a second run leaves `git status --porcelain` empty — proof it is byte-identical to a fresh generation and that no peer's canonical body was reverted.",
+      "safe-protocol.md:86-92's 'the toolchain never silently reads, writes, or falls back to a legacy dir' is gone. It is now the intent-scoped rule the confer locked: write/start hard-error with the verbatim migrate hint (now the byte-exact ~/.claude/skills/... spelling the bins print, not the old `bin/safe-write.mjs` shorthand); read MAY resolve legacy and must name what it resolved, with safe-ownership.mjs, safe-table.mjs, scr-audit.mjs, safe-beat.mjs and panel-metrics.mjs named so nobody 'fixes' them into hard errors; migrate is the silent escape hatch; half-migrated is a hard error at every intent except migrate unless a declaration selects one. Plus the exit-code table and decision 1601's 'a declaration is not an assertion'.",
+      "The fork-archival ritual in the same file hardcoded SAFE=.safe with a comment asking the operator to notice a legacy record; it now calls safe-resolve.mjs --intent write, which refuses instead of asking.",
+      "§7.6, this file's share (wc1 left it here explicitly): safe-protocol.md:81 said the safe 'lives on the default branch' and that _safe is 'always on the default branch'; :512 said the same of the reset. Measured — safe-write.mjs:286-370 resolves from SAFE_BASE or run.json.base_branch and DIES with neither, never falling back to the repo default; this run's own record lives on planning/open-pr-audit. The paragraph now names the run's coordination branch and carries wc1's ladder verbatim (SAFE_BRANCH -> safe.branch -> the `safe` default), pointing at safe-resolve.mjs --print branch.",
+      "Threads sent: ca3 (the snippet verbatim for threadmill-confer/SKILL.md:253 + the three mirrors, with the indentation and no-wrapping warning and the read-vs-write intent note), wc2 (the same snippet for planning-safe.md:116, the two key names, the full five-rung precedence ladder, the 'declaration is not an assertion' sentence, the :144 §7.6 wording, and the :98 default_cli flag), broadcast (what the normative prose now says, for rl5's S93-S99 gate, plus the class count and the two things left unsettled).",
+      "Proof: env -u SAFE_BEATS_DIR -u LEDGER_BEATS_DIR node skills/threadmill/bin/safe-selftest.mjs -> 94/94 PASS, 0 FAIL, 0 SKIP, run before the first commit and again after the last content commit."
+    ],
+    "not_done": [
+      "5 of the 11 prose sites survive on this branch and all 5 are peer-owned, by design: threadmill-confer/SKILL.md:253 plus its three generated mirrors (ca3, wave 3 — snippet sent, they asked for exactly that) and threadmill-parallel-planning/references/planning-safe.md:116 (wc2, wave 3 — same snippet sent). A twelfth rg match, safe-resolve.mjs:11, is rl1 quoting the defect its bin replaces and is meant to stay.",
+      "references/field-yml-schema.md NEVER touched (P6 ruling — wc2's). Its :98 default_cli grouping and its :144 'dedicated local `safe` branch' §7.6 drift are both flagged to wc2 in the thread, with the wording, not edited here.",
+      "skills/threadmill/SKILL.md not touched. wc1 already landed the §7.6 fix at :248 in the union merge; nothing was owed there and a second writer in the same wave would have been the seam problem the index designed away.",
+      "DELIBERATELY NOT SETTLED and flagged to the orchestrator in the broadcast: safe-protocol.md still describes the git tier as living on the run's base branch, while decisions 0101/0102 promise a never-pushed LOCAL `safe` branch and the code pushes to <remote>/<run branch>. That contradiction is already recorded as its own gap in docs/rfcs/2026-07-11-safe-architecture-assessment.md (its §7.2). Correcting the branch NAME drift is prose work; picking a side in an architecture contradiction is not, and a sentence written either way would have been false against half the toolchain.",
+      "No scenario appended to safe-selftest.mjs — rl5's file under decision 1802 (S93-S99). This milestone's done_when is a grep plus a clean regeneration, both reproducible from the resume block.",
+      "Branch NOT pushed, per the dispatch rules. Four commits, local, one per file plus the mirror."
+    ],
+    "for_peers": "The line, verbatim, for anyone still carrying the one-liner: SAFE=$(node ~/.claude/skills/threadmill/bin/safe-resolve.mjs --intent write --print dir) || exit 1 — keep the indentation of the site you replace and never wrap it. Exit 0 resolved / 2 usage / 3 no record found / 4 the intent refuses. Use --intent read for read-only diagnostics (resolves legacy, names it on stderr) and --intent write for anything that stages or commits. After editing any canonical SKILL.md body, run `node skills/_aliases/generate-aliases.mjs` in the SAME commit range and prove it with a clean git status — the generator is a pure function of its own tree, so it cannot revert a peer, but a peer who forgets it ships a stale mirror. rl5: the normative text your S93-S99 gate asserts is safe-protocol.md's rewritten legacy block — intent-scoped, five read-both bins named, exit codes written down."
+  },
+  "status": "done",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -30,16 +52,15 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "dispatched",
-    "step": null,
-    "last_tool": null,
-    "last_cmd": null,
-    "last_exit_code": null,
-    "last_step_started": "2026-09-09T21:00:20Z",
+    "phase": "done",
+    "step": "rl4 complete — 6 of 11 prose sites closed, mirror regenerated clean, safe-protocol intent-scoped, 94/94",
+    "last_tool": "Bash",
+    "last_cmd": "node skills/_aliases/generate-aliases.mjs && git status --porcelain",
+    "last_exit_code": 0,
+    "last_step_started": "2026-09-09T21:36:00Z",
     "expected_done_by": null,
     "quiet_until": null,
-    "progress_counter": 0,
-    "subagents": null,
-    "updated": "2026-09-09T21:24:12Z"
+    "progress_counter": 4,
+    "subagents": null
   }
 }
