@@ -325,7 +325,7 @@ claude:  { cmd: "claude -p", positional_prompt: true, manual_only: false,
            model_flag: "--model", reasoning_flag: "--effort", reply: "structured-json",
            schema_flag: "--json-schema",
            args: ["--safe-mode","--permission-mode","plan","--tools","Read,Grep,Glob","--disallowedTools","mcp__*",
-                  "--no-session-persistence","--output-format","json"] } # verified flags (Claude Code 2.1.239)
+                  "--no-session-persistence","--output-format","json"] } # verified Auto (Claude Code 2.1.267)
 agy:     { cmd: "agy -p", positional_prompt: true, manual_only: false,
            model_flag: "--model", reasoning_flag: null, reply: "fenced-json",
            args: ["--sandbox"] }                                        # verified Auto (Antigravity; Gemini surface)
@@ -344,16 +344,29 @@ output-schema flag, like agy; `structured-json` → a CLI envelope containing va
 Claude Code), **`schema_flag`** (Claude Code's `--json-schema`; absent when schema transport is
 adapter-specific), **`manual_only: true`** (no headless path → force Manual + print the paste-`brief`).
 
-**Claude Code specifics (verified flags; a live call can still be unavailable under account
-limits).** Run `claude -p` in `repo_root` with `--safe-mode --permission-mode plan --tools
-"Read,Grep,Glob" --disallowedTools "mcp__*"` so it can inspect but cannot edit or shell out. Pass the emitted schema through
-`--json-schema` and request `--output-format json`; the validated reply is the envelope's
-`structured_output` field. Normalize it with `confer.mjs --extract-reply --cli claude --reply-file
+**Claude Code specifics (verified Auto — one full live round, end to end; a live call can still be
+unavailable under account limits).** Run `claude -p` in `repo_root` with `--safe-mode
+--permission-mode plan --tools "Read,Grep,Glob" --disallowedTools "mcp__*"` so it can inspect but
+cannot edit or shell out. Pass the emitted schema through `--json-schema` and request
+`--output-format json`; the validated reply is the envelope's `structured_output` field. Normalize
+it with `confer.mjs --extract-reply --cli claude --reply-file
 <file>` before scribing. The normalizer treats `is_error:true`, a non-success result, missing
 `structured_output`, or schema drift as failure even if the CLI process exited zero. Add
 `--add-dir` only for designated subjects outside `repo_root`; keep it read-only. Claude Code offers
 version-stable `opus`/`sonnet`/`haiku`/`fable` aliases, so a confer can request the latest family
 without Threadmill hard-coding a version.
+
+**What "verified Auto" cites here.** Run against a live model on 2026-09-09 at Claude Code
+**2.1.267** (read from `claude --version` at execution — re-read it rather than trusting this
+number): the envelope key `structured_output` carries the schema-validated reply, `--extract-reply`
+normalised a real payload to exactly `{convergence, prose, resolved, unresolved}`, and the whole
+Auto loop (open → append → foreign call → extract → scribe → judge) ran a 4-turn round judged
+CONSENSUS. The read-only surface is verified **behaviourally**, not from the flag documentation:
+the foreign model's `Grep` returned true line numbers while `Bash`, `Write` and `Edit` were absent
+from its exposed tool set entirely (`permission_denials: []`). Evidence, in the Threadmill repo:
+`docs/confer/2026-09-09-claude-adapter-live-proof.md` plus `docs/confer/fixtures/*.json`; confer
+id `2026-09-09-2130-claude-adapter-live-proof` (durable record under the run's safe, at
+`<SAFE>/confer/2026-09-09-2130-claude-adapter-live-proof.md`).
 
 **agy specifics (verified).** `agy -p "<prompt>" --model "<name>" --sandbox` returns the reply on
 clean stdout (exit 0). It has **no `--output-schema`**, so the agy prompt MUST instruct: *"reply with
