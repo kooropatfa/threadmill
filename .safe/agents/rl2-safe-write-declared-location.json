@@ -19,7 +19,8 @@
   "blocked_on": null,
   "blocked_since": null,
   "open_threads": [
-    "2026-09-09-2146-rl2-asks-rl5-resolver-lib-tier-defect"
+    "2026-09-09-2146-rl2-asks-rl5-resolver-lib-tier-defect",
+    "2026-09-09-2146-rl2-asks-threadmill-rl2-done-lib-owner"
   ],
   "last_heartbeat": null,
   "last_commit_on_branch": null,
