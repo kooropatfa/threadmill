@@ -1267,16 +1267,34 @@ function classifyOwnership(run) {
   return verdict;
 }
 
+// DEGRADATION IS LOUD (decision 1703). The panel has exactly two seams that answer plausibly from a
+// path nobody chose — the ownership classifier and the run-detail rows — and both used to say
+// nothing at all when they took it. Each now carries the SAME `{degraded, warning}` pair the Layer-2
+// send path already ships (and panel-selftest already asserts), plus one stderr line. Deduped by
+// (site, subject, reason): the ownership cache re-fills every 30s and the detail cache every 2.5s,
+// so an undeduped warning would be a log flood rather than a signal.
+const _degradedWarned = new Set();
+function warnDegraded(site, subject, why) {
+  const k = `${site}|${subject}|${why}`;
+  if (_degradedWarned.has(k)) return;
+  _degradedWarned.add(k);
+  console.error(`threadmill-panel: DEGRADED ${site} for ${subject} — ${why}`);
+}
+
 function classifyOwnershipUncached(run) {
   // Seam first: Area B's shared module is the single normative source. Call it IN-PROCESS — it
   // exports classify() for exactly this. The spawn this replaced ran once per run on /api/runs,
   // and because the whole cache is filled in one pass every entry expires together: at fleet size
   // that is N serial blocking spawns every 30s on the event loop, stalling SSE heartbeats and
   // queueing concurrent requests — the stall this file was rewritten to remove.
+  // Why the shared classifier did not answer, when it was asked and did not. Null on the happy path
+  // AND for a beats-only row (which has no record to classify — the mirror is the answer there, not
+  // a fallback, so marking it degraded would cry wolf).
+  let degradedWhy = null;
   if (run && run.safe_path) {
     const r = (() => {
       try { return { ok: true, stdout: JSON.stringify(ownershipClassify({ safeRoot: run.safe_path, cwd: run.worktree || path.dirname(run.safe_path) })) }; }
-      catch { return { ok: false, stdout: "" }; }
+      catch (e) { return { ok: false, stdout: "", error: String((e && e.message) || e) }; }
     })();
     if (r.ok) {
       try {
@@ -1291,16 +1309,32 @@ function classifyOwnershipUncached(run) {
             base_branch: v.base_branch ?? null,
             current_branch: v.current_branch ?? null,
             source: "safe-ownership",
+            degraded: false,
+            warning: null,
           };
         }
-      } catch { /* unparseable — fall through to the mirror */ }
+        degradedWhy = "safe-ownership classify() returned no verdict";
+      } catch (e) { degradedWhy = `safe-ownership answer did not parse: ${String((e && e.message) || e)}`; }
+    } else {
+      // THE §3.1 FAILURE, made audible. `catch { return {ok:false} }` used to discard this error
+      // entirely, which is how a ReferenceError (the symbol was never imported) was swallowed on
+      // every request for the whole life of that bug while four assertions stayed green over it.
+      degradedWhy = `safe-ownership classify() threw: ${r.error}`;
     }
+    warnDegraded("ownership", run.record_path || run.safe_path, degradedWhy);
   }
-  return classifyOwnershipMirror(run);
+  return classifyOwnershipMirror(run, degradedWhy);
 }
 
-function classifyOwnershipMirror(run) {
-  const out = { source: "panel-mirror", matched_predicate: null, base_branch: null, current_branch: run && run.branch || null };
+function classifyOwnershipMirror(run, degradedWhy = null) {
+  const out = {
+    source: "panel-mirror",
+    // decision 1703: a verdict from the mirror when the shared classifier WAS asked and failed is a
+    // degraded answer and says so; the mirror serving a beats-only row is not.
+    degraded: !!degradedWhy,
+    warning: degradedWhy ? `DEGRADED ownership verdict — ${degradedWhy}; answered from the panel's local mirror of decision 1001, which can drift from the shared classifier` : null,
+    matched_predicate: null, base_branch: null, current_branch: run && run.branch || null,
+  };
   if (!run || !run.safe_path) {
     return { ...out, verdict: "unclassified", inherited: false, reason: "beats-only row — no safe record to classify" };
   }
@@ -1586,9 +1620,33 @@ async function safeForRun(run) {
   const env = run.beats_dir ? { SAFE_BEATS_DIR: run.beats_dir } : {};
   const r = await runBinAsync("safe-table", ["--json"], { cwd, env });
   let parsed = null;
-  if (r.ok) { try { parsed = JSON.parse(r.stdout); } catch { parsed = null; } }
+  // DEGRADATION IS LOUD (decision 1703). `rowsFromAgentFiles` is a DIFFERENT, thinner derivation of
+  // the same rows, and the three ways we end up on it are not the same event: safe-table could not
+  // start, its answer did not parse, or it genuinely reported nothing. All three used to produce an
+  // identical, unmarked payload — `r.code` and `r.stderr` were never read — so "there are no rows"
+  // was indistinguishable from "the row source could not run". Name the reason and mark the payload.
+  let degradedWhy = null;
+  if (r.ok) {
+    try { parsed = JSON.parse(r.stdout); }
+    catch (e) { parsed = null; degradedWhy = `safe-table --json output did not parse: ${String((e && e.message) || e)}`; }
+  } else {
+    degradedWhy = r.missing
+      ? "safe-table bin not found next to the panel"
+      : `safe-table --json exited ${r.code}${r.stderr ? `: ${r.stderr.trim().split("\n").slice(-1)[0]}` : ""}`;
+  }
   let rows = parsed && Array.isArray(parsed.rows) ? parsed.rows : [];
-  if (!rows.length && run.safe_path) rows = rowsFromAgentFiles(run.safe_path);
+  let rows_source = "safe-table";
+  if (!rows.length && run.safe_path) {
+    if (!degradedWhy) degradedWhy = "safe-table --json returned zero rows";
+    rows = rowsFromAgentFiles(run.safe_path);
+    rows_source = "agent-files";
+    warnDegraded("run-detail", run.record_path || run.safe_path, degradedWhy);
+  } else if (degradedWhy) {
+    // safe-table failed AND there is no record to fall back to (a beats-only row): still mark it —
+    // an empty row list from a spawn that never ran is not evidence that the run has no agents.
+    rows_source = "none";
+    warnDegraded("run-detail", run.record_path || run.worktree || run.repo, degradedWhy);
+  }
   const thresholds = parsed ? parsed.thresholds : null;
   const summary = runStaleSummary(rows, thresholds);
   return {
@@ -1597,7 +1655,13 @@ async function safeForRun(run) {
     repo: run.repo,
     branch: run.branch,
     worktree: run.worktree,
+    run_id: run.run_id ?? null,          // decision 1701 — the detail payload names the run too
+    record_path: run.record_path ?? null,
     origin: run.origin,
+    // decision 1703, in the shape the Layer-2 degraded send path already uses here.
+    degraded: !!degradedWhy,
+    warning: degradedWhy ? `DEGRADED run detail — ${degradedWhy}; rows came from ${rows_source === "agent-files" ? "the thinner agents/*.json derivation" : "nowhere"}` : null,
+    rows_source,
     run: parsed ? { header: parsed.header, generated: parsed.generated, beats_dir: parsed.beats_dir, thresholds: parsed.thresholds } : { header: null, beats_dir: run.beats_dir || null },
     rows,
     ...summary,
