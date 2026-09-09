@@ -584,25 +584,84 @@ function selfRepoSlug() {
   return wt ? path.basename(wt) : null;
 }
 
+// AMBIGUITY REPORT (decision 1701). A repo basename that matches more than one run is not a target —
+// it is a question. `pickRun` refuses it rather than picking `matches[0]`, and records WHY here so
+// the route that asked can say something better than "unknown repo": three writes (sendThread,
+// broadcastSave, apiPlanApprove) and one delete (archiveOneRun) resolve through this selector, and a
+// silent arbitrary pick sends a message to, or archives, whichever run happened to sort first.
+// Keyed by the argument, and every fresh resolution of that argument supersedes its own last
+// verdict — so a report never outlives the ambiguity that produced it. Bounded by the number of
+// distinct ?repo= values the server is ever asked for.
+// Two paths naming the same place. Uses the same realpath-then-resolve canonicalization the confer
+// join already relies on (canonPath, declared below — function declarations hoist), so a record_path
+// given as `/tmp/x` still matches one discovered as `/private/tmp/x` on macOS.
+function samePath(a, b) {
+  const ca = canonPath(a), cb = canonPath(b);
+  return !!ca && !!cb && ca === cb;
+}
+const _pickAmbiguity = new Map(); // keyOrRepo -> { at, candidates:[{key, run_id, record_path, branch}] }
+let _pickAmbiguityWarned = new Set(); // one stderr line per argument, not one per request
+function pickAmbiguityFor(keyOrRepo) { return (keyOrRepo && _pickAmbiguity.get(keyOrRepo)) || null; }
+// The error body every `!run` site can hand back: precise when the target was ambiguous, the old
+// "unknown repo" when it genuinely is not discovered.
+function noRunError(keyOrRepo) {
+  const amb = pickAmbiguityFor(keyOrRepo);
+  if (amb) {
+    return `ambiguous target '${keyOrRepo}' — ${amb.candidates.length} runs of that repo are discovered; `
+      + `name one by run_id, record_path or key: ${amb.candidates.map((c) => c.run_id || c.record_path || c.key).join(", ")}`;
+  }
+  return keyOrRepo ? `unknown repo '${keyOrRepo}'` : "no run discovered on this machine";
+}
+
 // THE single run selector every run-targeting route funnels through. `keyOrRepo` resolves by, in
-// order: the stable run `key` (the globally-unique id — prefer it), then a `repo` basename. With
-// nothing given we default to the run whose worktree IS the server's own cwd, then the first run
-// with a .ledger/, then the first run at all.
+// order: the stable run `key` (the globally-unique id — prefer it), then the run's own `run_id`,
+// then its `record_path`, then a `repo` basename. With nothing given we default to the run whose
+// worktree IS the server's own cwd, then the first run with a .ledger/, then the first run at all.
 //   1. an explicit key (hash) → that exact run, or null if unknown
-//   2. an explicit repo basename → that repo's run (preferring one whose worktree matches our cwd)
-//   3. no arg → the run whose worktree matches the server's OWN cwd, if discovered
-//   4. else → the first discovered run that has a .ledger/ on disk
-//   5. else → the first discovered run (may have no .ledger/)
+//   2. an explicit run_id (decision 1701) → the run that calls ITSELF that, in run.json
+//   3. an explicit record_path (decision 1701) → the run whose record lives at that path
+//   4. an explicit repo basename → that repo's run (preferring one whose worktree matches our cwd),
+//      and REFUSED as ambiguous when more than one run of that repo is discovered
+//   5. no arg → the run whose worktree matches the server's OWN cwd, if discovered
+//   6. else → the first discovered run that has a .ledger/ on disk
+//   7. else → the first discovered run (may have no .ledger/)
+//
+// Why 2-4 exist: before #39 a repo produced exactly one row, so a basename WAS a run and
+// `matches[0]` was the only match. After it, two coordination records of one repo yield two rows
+// whose project/repo/branch/worktree/origin are identical — a basename no longer names a run, and
+// `matches[0]` silently resolved to an arbitrary one at 14 route call sites. The discriminator the
+// row now carries is what makes the basename case answerable, and where it cannot be answered the
+// selector says so instead of guessing.
 function pickRun(keyOrRepo) {
   const runs = discoverRuns();
   if (keyOrRepo) {
+    _pickAmbiguity.delete(keyOrRepo); // a fresh resolution supersedes any earlier verdict
     const byKey = runs.find((r) => r.key === keyOrRepo);
     if (byKey) return byKey;
+    // The run's own name for itself (run.json `run_id`) — the label a human reads in every handoff.
+    const byRunId = runs.filter((r) => r.run_id === keyOrRepo);
+    if (byRunId.length === 1) return byRunId[0];
+    // The record's own location — always present on a `safe` row and always distinct.
+    const byRecord = runs.filter((r) => r.record_path && samePath(r.record_path, keyOrRepo));
+    if (byRecord.length === 1) return byRecord[0];
     // Fall back to repo basename. If our own cwd is one of the matches, prefer it.
     const matches = runs.filter((r) => r.repo === keyOrRepo);
     if (matches.length) {
       const selfWt = selfWorktree();
-      return (selfWt && matches.find((r) => r.worktree && path.resolve(r.worktree) === path.resolve(selfWt))) || matches[0];
+      const mine = selfWt && matches.find((r) => r.worktree && samePath(r.worktree, selfWt));
+      if (mine) return mine;
+      if (matches.length === 1) return matches[0];
+      // More than one run of this repo and nothing to choose between them: REPORT, never pick.
+      // A run_id collision (byRunId.length > 1) lands here too — same class, same refusal.
+      const candidates = matches.map((r) => ({ key: r.key, run_id: r.run_id ?? null, record_path: r.record_path ?? null, branch: r.branch ?? null }));
+      _pickAmbiguity.set(keyOrRepo, { at: Date.now(), candidates });
+      if (!_pickAmbiguityWarned.has(keyOrRepo)) {
+        _pickAmbiguityWarned.add(keyOrRepo);
+        console.error(`threadmill-panel: AMBIGUOUS run target '${keyOrRepo}' — ${candidates.length} runs of this repo are discovered `
+          + `(${candidates.map((c) => c.run_id || c.record_path || c.key).join(" | ")}); refusing to pick one. `
+          + `Pass ?repo=<run_id|record_path|key>.`);
+      }
+      return null;
     }
     return null;
   }
@@ -1318,6 +1377,13 @@ function computeRunsList() {
       repo: run.repo,
       branch: run.branch,
       worktree: run.worktree,
+      // THE DISCRIMINATOR (decision 1701; pn2 renders it). project/repo/branch/worktree/origin are
+      // identical for every run of one repo, so these two are the only fields that tell two rows
+      // apart in anything a human reads. `run_id` is what the run calls itself in run.json (null
+      // when the record has none); `record_path` is where its record actually lives — always
+      // present on a `safe` row, always distinct, so the label never has nothing to fall back to.
+      run_id: run.run_id ?? null,
+      record_path: run.record_path ?? null,
       origin: run.origin,
       state: runStateFromCounts(counts),
       counts,
@@ -2070,7 +2136,9 @@ function chatFastLaneText(tid, message) {
 
 async function sendThread(repo, to, topic, message) {
   const run = pickRun(repo);
-  if (!run) return { ok: false, error: repo ? `unknown repo '${repo}'` : "no run discovered on this machine" };
+  // A WRITE. Decision 1701: an ambiguous repo basename is refused with the candidates named, not
+  // resolved to whichever run sorted first — a message delivered to the wrong run is not recoverable.
+  if (!run) return { ok: false, error: noRunError(repo), ambiguous: !!pickAmbiguityFor(repo), candidates: (pickAmbiguityFor(repo) || {}).candidates || null };
   if (!run.safe_path) return { ok: false, error: `run '${run.repo}' has no .safe/ on disk` };
   // Layer 1: a real coordination worktree (`_safe`/legacy) → delegate to safe-write --send (the
   // committed safe-branch thread), then append the fast-lane inbox line ourselves (--send has none).
@@ -2177,7 +2245,8 @@ function isFleetCompact(body) {
 // a clear error instead of a 500, and a missing bin is reported as such.
 async function broadcastSave(repo, { targets, livenessMin } = {}) {
   const run = pickRun(repo);
-  if (!run) return { ok: false, error: repo ? `unknown repo '${repo}'` : "no run discovered on this machine" };
+  // A WRITE (decision 1701) — see sendThread. Ambiguity is reported, never guessed through.
+  if (!run) return { ok: false, error: noRunError(repo), ambiguous: !!pickAmbiguityFor(repo), candidates: (pickAmbiguityFor(repo) || {}).candidates || null };
   if (!run.safe_path) return { ok: false, error: `run '${run.repo}' has no .safe/ on disk` };
   const base = resolveBase(run) || "main";
   const args = ["--broadcast-save"];
@@ -2477,7 +2546,9 @@ async function apiPlanApprove(req, res) {
   const decision = body.decision === "reject" ? "reject" : "approve";
   const note = typeof body.note === "string" ? body.note : "";
   const run = pickRun(body.repo);
-  if (!run) return sendJSON(res, 400, { ok: false, error: body.repo ? `unknown repo '${body.repo}'` : "no run discovered on this machine" });
+  // A WRITE (decision 1701) — approving a plan on an arbitrarily-chosen run of the repo is worse
+  // than refusing, so an ambiguous basename comes back 400 with the candidates named.
+  if (!run) return sendJSON(res, 400, { ok: false, error: noRunError(body.repo), ambiguous: !!pickAmbiguityFor(body.repo), candidates: (pickAmbiguityFor(body.repo) || {}).candidates || null });
   if (!run.safe_path) return sendJSON(res, 400, { ok: false, error: `run '${run.repo}' has no .safe/ on disk` });
 
   const at = nowISO();
