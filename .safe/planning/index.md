@@ -91,6 +91,11 @@ landed #43" mean the pre-flight and are correct as written.
   ca2), under confirmed decision **1802**: per-area scenario blocks with suffixed ids, appended in
   disjoint regions, so no ordering edge is required and no area is serialised behind another. This is a
   documented waiver of the disjointness rule, not an oversight.
+- **`skills/threadmill/SKILL.md` is the second deliberate waiver** (wc1 and ca3). wc1 lands the
+  #38+#40 union in Wave 1; ca3 writes the unproven qualifier there in Wave 3, on the BLOCKED branch
+  only, after wc1 has been collected. No other milestone claims the file and the two writers are two
+  waves apart, so there is never a concurrent writer. These two are the ONLY duplicated globs in the
+  set.
 - **Eight orderings are load-bearing but expressed only as wave arithmetic, not as edges.** ca1's #37
   merge writes files owned by wc1 (`SKILL.md`), wc2 (`field-yml-schema.md`), wc4 (`field.yml`,
   `README.md`), rl5 and pn1 (`panel-selftest.mjs`) and ca3 (five confer docs); ca3 writes back into
