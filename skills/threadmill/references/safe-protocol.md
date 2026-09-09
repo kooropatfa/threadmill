@@ -78,10 +78,15 @@ transitions (full clock semantics: `peasant-comms.md`).
       <ts>-<from>-<topic>.md              # user-visible; created when no agent can help
 ```
 
-The safe lives on the default branch (check `git symbolic-ref refs/remotes/<remote>/HEAD`). Every
-agent has read-only awareness of the whole safe and write access only to its own files plus shared
-locks (acquired/released through the helper). A `_safe` worktree (always on the default branch) lets
-agents read the latest safe state without disturbing their own branch.
+The safe lives on the run's **coordination branch** — `run.json.base_branch` (or an explicit
+`SAFE_BASE`), which for most runs is the repo's default branch (`git symbolic-ref
+refs/remotes/<remote>/HEAD`) but is never assumed to be: `safe-write.mjs` refuses to write when
+neither is known rather than guessing one. The branch NAME is a knob, not a constant — `SAFE_BRANCH`
+(env) → `safe.branch` in `field.yml` → the `safe` default, the ladder `SKILL.md` states and
+`safe-resolve.mjs --print branch` answers. Every agent has read-only awareness of the whole safe and
+write access only to its own files plus shared locks (acquired/released through the helper). A
+`_safe` worktree (always on that branch) lets agents read the latest safe state without disturbing
+their own branch.
 
 **Legacy migration (`.agents-hub/` / `.ledger/` → `.safe/`) — the rule is scoped by INTENT, not
 blanket.** Older runs used `.agents-hub/`, then `.ledger/`, for this same directory. `.safe/` is the
@@ -509,7 +514,7 @@ it works on macOS, Linux, and Windows). The only race in the design is two agent
 default branch at the same millisecond; the helper closes it. It: acquires a **cross-OS
 write-lock** (an atomic `mkdir` of `.safe/.write-lock`, with a stale-lock TTL and exit/signal
 cleanup so a failure mid-section can't orphan it — no `flock` dependency); `git fetch <remote> <base>
-&& git reset --hard <remote>/<base>` in `_safe` (so `_safe` is always exactly the default branch); runs
+&& git reset --hard <remote>/<base>` in `_safe` (so `_safe` is always exactly the run's base branch); runs
 your edits; `git add` only the paths you touched (never `-A`); commits with the Claude co-author
 trailer; pushes. **Push-retry preserves validation:** on a non-fast-forward push of a JSON mutation
 (`--run`, the lock modes, a `--send --block` agent-file edit) the helper resets `_safe` to the
