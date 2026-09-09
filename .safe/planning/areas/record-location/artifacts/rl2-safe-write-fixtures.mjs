@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // rl2-fixtures.mjs — the reproducible drill behind rl2's done_when, plus the parity proof.
-// 72 PASS / 0 FAIL at rl2's tip. rl5 lifts these into safe-selftest.mjs S93-S99 (decision 1602 §1).
+// 72 PASS / 0 FAIL at rl2's tip; 73 PASS / 0 FAIL at rl5's, where D1b's RECORDED expectation is
+// FLIPPED to the correct one (decision 1505 — rl5 owns the lib and fixed the tier promotion).
+// rl5 lifts these shapes into safe-selftest.mjs S93-S98 (decision 1602 §1 claims S93-S99).
 //
 //   node rl2-fixtures.mjs [<bin dir>] [<baseline ref>]        (KEEP_TMP=1 keeps the fixture dir)
 //
@@ -31,7 +33,8 @@
 //   B1  declaring the BRANCH is an assertion: an unmet one is now audible, and under the bare
 //       default a record on the base branch is NOT called a fallback (that layout is supported).
 //   D1a a declaration RESOLVES a half-migrated repo the probe must refuse — the value of declaring.
-//   D1b RECORDED (lib defect): with SAFE_WORKTREE exported the same declaration is IGNORED.
+//   D1b the SAME repo with SAFE_WORKTREE exported resolves IDENTICALLY — an env-named root never
+//       discards the declaration (was RECORDED as the defect at rl2's tip; fixed by rl5 per 1505).
 //   D2  declaring `.safe` on a `.ledger`-only repo refuses the write — and never crashes.
 //   D3  the same with no SAFE_WORKTREE: the lib's own declaration-conflict error, with the hint.
 import { spawnSync } from "node:child_process";
@@ -39,9 +42,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const HEAD_BIN = process.argv[2] || "/Users/m/projects/threadmill-worktrees/safe-write-declared-location/skills/threadmill/bin";
+// Defaults resolve from THIS FILE's own checkout, not from rl2's worktree — that worktree was
+// removed at collection and the hardcoded path made the drill unrunnable the moment rl2 finished.
+// `<bin dir>` still overrides, and REPO (where the BASELINE binary is read from) follows it.
+const SELF_REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..", "..", "..", "..", "..");
+const HEAD_BIN = process.argv[2] || path.join(SELF_REPO, "skills", "threadmill", "bin");
 const BASELINE_REF = process.argv[3] || "2a6dff0";
-const REPO = "/Users/m/projects/threadmill-worktrees/safe-write-declared-location";
+const REPO = path.resolve(HEAD_BIN, "..", "..", "..");
 const NODE = process.execPath;
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rl2-fixtures-"));
@@ -272,15 +279,19 @@ for (const c of cases) {
   const r = sw("head", SEND, { cwd: f.wt, env: { SAFE_BASE: "main" } });   // no SAFE_WORKTREE — the lib's own path
   ok(r.code === 0, "D1a a declaration RESOLVES a half-migrated repo the probe must refuse: " + r.err);
   ok(/half-migrated\) — field\.yml safe\.dir selected \.safe/.test(r.err), "D1a and says which it selected: " + r.err);
-  // THE LIB DEFECT, second face (threaded, not fixed here — the lib is rl1's file). With
-  // SAFE_WORKTREE naming the root, `tier` is promoted to `env` and the lib derives `overridden`
-  // from the promoted tier, so the declaration is ignored: here that is the SAFE direction (a
-  // refusal), on D2's repo it was the dangerous one (a dir that does not exist).
+  // D1b — THE SAME CASE WITH `SAFE_WORKTREE` SET. rl2 recorded this asserting the WRONG shape,
+  // deliberately and labelled RECORDED, because the defect lived in a file rl2 does not own: the lib
+  // promoted `tier` to `env` and then derived `overridden` from the promoted value, so the
+  // declaration was discarded and this repo refused where D1a resolves. Decision 1505 gave the lib
+  // to rl5, which fixed it (`dirTier`, captured before the promotion) — so the expectation is
+  // FLIPPED here in the same hand: with an env root, a declaration selects exactly as it does
+  // without one. A fixture that still encoded the bug as intended would be audit §4.5 again.
   const f2 = recordRepo("d1b", [".safe", ".ledger"]);
   fs.writeFileSync(path.join(f2.wt, "field.yml"), "safe:\n  push: false\n  dir: .safe\n");
   const r2 = sw("head", SEND, { cwd: f2.wt, env: f2.env });
-  ok(r2.code !== 0 && /half-migrated\) — resolve manually/.test(r2.err),
-     "D1b RECORDED: with SAFE_WORKTREE set the same declaration is ignored (lib tier promotion)");
+  ok(r2.code === 0, "D1b SAFE_WORKTREE does not discard the declaration — the write resolves (decision 1505): " + r2.err);
+  ok(/half-migrated\) — field\.yml safe\.dir selected \.safe/.test(r2.err),
+     "D1b and it names the same selection D1a does, env root or not: " + r2.err);
 
   const g = recordRepo("d2", [".ledger"]);
   fs.writeFileSync(path.join(g.wt, "field.yml"), "safe:\n  push: false\n  dir: .safe\n");
