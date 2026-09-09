@@ -50,6 +50,19 @@ const emptyHooks = path.join(tmp, "hooks-empty");
 fs.mkdirSync(emptyHooks);
 process.env.GIT_CONFIG_GLOBAL = emptyCfg;
 process.env.GIT_CONFIG_NOSYSTEM = "1";
+// AMBIENT BEAT-TIER ENV IS DROPPED AT THE DOOR (backlog 20260909-0400). Every spawn below spreads
+// `process.env`, and every bin's `beatsDir()` reads SAFE_BEATS_DIR *before* LEDGER_BEATS_DIR. So an
+// exported SAFE_BEATS_DIR — the export `references/launch-modes.md` mandates in EVERY peasant brief —
+// outranked the fixture's pin and sent children's beats, confer bodies, mirrors and `safe-push.status`
+// into the operator's REAL tier: 22 of 94 scenarios failed on a healthy tree, and the population most
+// likely to run `field.yml`'s declared test command is exactly the population that saw it. Scrubbing
+// both spellings HERE (rather than in one runner) is what makes it total: the scenarios that build
+// their own spawn — S59b's `beatNoPin`, S27's `spawnFold`, S88's `beat` — inherit the same clean base.
+// This is §4.5 in the mirror: §4.5 said a harness that EXPORTS the mask proves nothing about the unset
+// path; the complement is that a harness which INHERITS an ambient value tests the operator's machine,
+// not the fixture. A scenario that wants the unset path still deletes both from its own child env.
+delete process.env.SAFE_BEATS_DIR;
+delete process.env.LEDGER_BEATS_DIR;
 // safe.push defaults OFF (decision 1302 — an absent block or key means off). This whole fixture is
 // remote-backed: each agent is a SEPARATE clone and every assertion reads the bare `remote.git`, so
 // it must ask for the mirror EXPLICITLY. rb5's push on/off/race/unreachable S-cases override this
@@ -121,11 +134,18 @@ const beats = path.join(tmp, "beats");
 
 // ---- runners + assertions ----
 function run(bin, args, { cwd, agent, env = {}, input } = {}) {
+  // The fixture beats dir is pinned under BOTH spellings, PREFERRED first — `beatsDir()` reads
+  // SAFE_BEATS_DIR before LEDGER_BEATS_DIR, so pinning only the legacy name meant 94 scenarios
+  // exercised a fallback that production never reaches (drop SAFE_BEATS_DIR support and the suite
+  // would not have noticed). A scenario that names ONLY the legacy variable still MEANS the legacy
+  // path, so blank the preferred one for that call instead of letting this default outrank it.
+  const beatsEnv = { SAFE_BEATS_DIR: beats, LEDGER_BEATS_DIR: beats };
+  if ("LEDGER_BEATS_DIR" in env && !("SAFE_BEATS_DIR" in env)) beatsEnv.SAFE_BEATS_DIR = "";
   const r = spawnSync(NODE, [path.join(BIN, bin), ...args], {
     cwd: cwd || m1, encoding: "utf8", input,
     env: {
       ...process.env, AGENT_ID: agent ?? "", LEDGER_REMOTE: "origin", LEDGER_BASE: "main",
-      LEDGER_WORKTREE: hub, LOCK_TIMEOUT: "20", LEDGER_BEATS_DIR: beats, ...env,
+      LEDGER_WORKTREE: hub, LOCK_TIMEOUT: "20", ...beatsEnv, ...env,
     },
   });
   return { code: r.status ?? 1, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() };
