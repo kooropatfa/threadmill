@@ -7,7 +7,10 @@ import { spawnSync } from "node:child_process";
 
 // rl5: point RL1_REPO at any checkout carrying bin/lib + safe-resolve.mjs, or lift the checks
 // straight into safe-selftest.mjs as S93-S99 (decision 1602 §1 claims that id range for this area).
-const WT = process.env.RL1_REPO || "/Users/m/projects/threadmill-worktrees/record-location-lib";
+// The default resolves from THIS FILE's own checkout, not from rl1's worktree — that worktree was
+// removed at collection, which made the drill unrunnable the moment rl1 finished (rl5).
+const WT = process.env.RL1_REPO
+  || path.resolve(path.dirname(new URL(import.meta.url).pathname), "..", "..", "..", "..", "..");
 const BIN = path.join(WT, "skills/threadmill/bin");
 const RESOLVE = path.join(BIN, "safe-resolve.mjs");
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), "rl1-fx-"));
@@ -51,10 +54,19 @@ function mkrepo(name, { dirs = [], fieldYml = null } = {}) {
   return fs.realpathSync(d);
 }
 
-// The verbatim hint every legacy refusal must print, taken from safe-write.mjs's own source so the
-// assertion cannot drift from the bin it has to match byte-for-byte.
-const SW = fs.readFileSync(path.join(BIN, "safe-write.mjs"), "utf8");
-const HINT = SW.match(/const MIGRATE_HINT = "([^"]+)"/)[1];
+// The verbatim hint every legacy refusal must print, read out of the source that DECLARES it so the
+// assertion cannot drift from the text it has to match byte-for-byte. rl2 moved that declaration out
+// of safe-write.mjs and into the lib — two copies of a string that must stay identical across bins
+// IS the drift — so the read follows it there, with safe-write.mjs kept as the fallback for a tree
+// that predates the move (rl5).
+const HINT = (() => {
+  for (const f of [path.join(BIN, "lib", "record-location.mjs"), path.join(BIN, "safe-write.mjs")]) {
+    let src; try { src = fs.readFileSync(f, "utf8"); } catch { continue; }
+    const m = src.match(/const MIGRATE_HINT = "([^"]+)"/) || src.match(/export const MIGRATE_HINT = "([^"]+)"/);
+    if (m) return m[1];
+  }
+  throw new Error("no MIGRATE_HINT declaration found in bin/lib/record-location.mjs or bin/safe-write.mjs");
+})();
 const legacyText = (dir, root) =>
   `legacy ${dir}/ record found at ${root} and no .safe/ — the safe toolchain no longer reads ${dir}/.\n`
   + `  migrate it (one command; git mv, so lock fences and thread history survive):\n`
