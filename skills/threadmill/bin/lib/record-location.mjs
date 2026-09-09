@@ -362,17 +362,31 @@ export function resolveRecordLocation({
   // A flag or an env root that named the location outranks a declaration that merely named the
   // directory — the ladder is about WHO decided, and the axes compose (env names the root, the
   // declaration names the dir inside it).
+  // WHO NAMED THE DIRECTORY, captured BEFORE that promotion — and it is `dirTier`, never the
+  // promoted `tier`, that every "did something OVERRIDE the probe" question below reads.
+  // `tier` answers "what decided the LOCATION (root + dir name)", so it is promoted whenever an env
+  // root or a `--root` flag outranks the tier that named the dir. Deriving `overridden` from the
+  // PROMOTED value made an exported `SAFE_WORKTREE` — which every Peasant brief in a run exports —
+  // silently discard a `field.yml safe.dir` declaration: the half-migrated-selected branch and the
+  // declaration-conflict branch both switched off, so a `.ledger`-only repo declaring `.safe`
+  // returned ok:true for a `.safe/` that is not on disk and the caller's next mkdir threw an
+  // unhandled ENOENT from inside its write lock. Found by rl2 against its own bin, ruled to rl5 by
+  // decision 1505; gated by S95/S98 in safe-selftest.mjs, which go red if this is read off `tier`.
+  const dirTier = tier;
   if (cli.root && TIER_RANK.cli < TIER_RANK[tier]) tier = "cli";
   else if (rootTier === "env" && TIER_RANK.env < TIER_RANK[tier]) tier = "env";
 
-  const overridden = tier === "cli" || tier === "declaration";
+  const overridden = dirTier === "cli" || dirTier === "declaration";
+  // The same question in the three places that NAME the overrider. Read off `tier` this says
+  // "--dir" for a record whose dir was named by field.yml and whose ROOT merely came from `--root`.
+  const namedBy = dirTier === "cli" ? "--dir" : "field.yml safe.dir";
   const chosenPresent = dir ? probe.present.includes(dir) : false;
 
   // Nothing on disk at all — every intent needs a record to point at. The BIN phrases this: today's
   // messages differ per bin ("coordination worktree not found at X" vs "run from a repo with .safe/")
   // and reproducing them byte-for-byte is exactly what keeps adoption behaviour-preserving.
   if (!probe.present.length) {
-    if (overridden) warnings.push({ code: "override-not-on-disk", message: `${tier === "cli" ? "--dir" : "field.yml safe.dir"} names ${dir} but no record directory exists under ${rootAbs}` });
+    if (overridden) warnings.push({ code: "override-not-on-disk", message: `${namedBy} names ${dir} but no record directory exists under ${rootAbs}` });
     result.error = { code: "absent", message: `no record directory (${RECORD_DIR_NAMES.join(", ")}) under ${rootAbs}` };
     return result;
   }
@@ -395,14 +409,14 @@ export function resolveRecordLocation({
   if (probed.conflictCode === "half-migrated" && overridden) {
     warnings.push({
       code: "half-migrated-selected",
-      message: `${probed.pair[0]} and ${probed.pair[1]} both exist under ${rootAbs} (half-migrated) — ${tier === "cli" ? "--dir" : "field.yml safe.dir"} selected ${dir}`,
+      message: `${probed.pair[0]} and ${probed.pair[1]} both exist under ${rootAbs} (half-migrated) — ${namedBy} selected ${dir}`,
     });
   }
 
   // A declaration (or flag) that disagrees with the disk is a CONFLICT, not a fallback.
   if (overridden && !chosenPresent) {
     const actual = probed.dir || probe.present[0];
-    const what = tier === "cli" ? "--dir" : "field.yml safe.dir";
+    const what = namedBy;
     if (isWriteIntent(intent)) {
       const isLegacyOnDisk = LEGACY_RECORD_DIRS.includes(actual) && dir === CANONICAL_RECORD_DIR;
       result.error = {
