@@ -11,7 +11,7 @@ cites:
   - "§3.3 — un-collapsing the rows is only useful if the rows that appear are legible as different runs"
   - "§7.5 — the regression that proves two rows exist needs a UI in which two rows mean two runs"
   - "§4.5 — a degraded answer that looks identical to a real one is not evidence; the marker must be visible"
-  - "§8.2-8 — after #39 two rows are identical but for `key`; pickRun resolves a repo basename to matches[0] at ~17 route sites"
+  - "§8.2-8 — after #39 two rows are identical but for `key`; pickRun resolves a repo basename to matches[0] at 14 route call sites"
   - "decision:1701"
   - "decision:1703"
 ---

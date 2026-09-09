@@ -15,7 +15,7 @@ cites:
   - "§4.5 — a green suite over a masked or degraded path is not evidence; the fallback must be able to go red"
   - "§3.1 — #43's panel half: the ownership seam degraded silently to the panel's local mirror"
   - "§8.2-7 — beats attach first-match-wins at threadmill-panel.mjs:495, so rows 2..N keep beats_dir: null and read dead with a fresh beat; #39 must not land without its beats-attachment companion"
-  - "§8.2-8 — after #39 two rows are identical but for `key`, so pickRun resolves a repo basename to matches[0] at ~17 route sites, including two writes and one delete"
+  - "§8.2-8 — after #39 two rows are identical but for `key`, so pickRun resolves a repo basename to matches[0] at 14 route call sites, including three writes and one delete (§8.2-8 as corrected)"
   - "decision:1700"
   - "decision:1701"
   - "decision:1703"
