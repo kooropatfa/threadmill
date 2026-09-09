@@ -21,7 +21,9 @@
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
-  "open_threads": [],
+  "open_threads": [
+    "2026-09-09-2135-rl4-asks-ca3-confer-docs-resolver-snippet"
+  ],
   "last_heartbeat": null,
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
