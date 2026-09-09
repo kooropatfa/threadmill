@@ -584,6 +584,14 @@ function selfRepoSlug() {
   return wt ? path.basename(wt) : null;
 }
 
+// Two paths naming the same place. Uses the same realpath-then-resolve canonicalization the confer
+// join already relies on (canonPath, declared below — function declarations hoist), so a record_path
+// given as `/tmp/x` still matches one discovered as `/private/tmp/x` on macOS.
+function samePath(a, b) {
+  const ca = canonPath(a), cb = canonPath(b);
+  return !!ca && !!cb && ca === cb;
+}
+
 // AMBIGUITY REPORT (decision 1701). A repo basename that matches more than one run is not a target —
 // it is a question. `pickRun` refuses it rather than picking `matches[0]`, and records WHY here so
 // the route that asked can say something better than "unknown repo": three writes (sendThread,
@@ -592,13 +600,6 @@ function selfRepoSlug() {
 // Keyed by the argument, and every fresh resolution of that argument supersedes its own last
 // verdict — so a report never outlives the ambiguity that produced it. Bounded by the number of
 // distinct ?repo= values the server is ever asked for.
-// Two paths naming the same place. Uses the same realpath-then-resolve canonicalization the confer
-// join already relies on (canonPath, declared below — function declarations hoist), so a record_path
-// given as `/tmp/x` still matches one discovered as `/private/tmp/x` on macOS.
-function samePath(a, b) {
-  const ca = canonPath(a), cb = canonPath(b);
-  return !!ca && !!cb && ca === cb;
-}
 const _pickAmbiguity = new Map(); // keyOrRepo -> { at, candidates:[{key, run_id, record_path, branch}] }
 let _pickAmbiguityWarned = new Set(); // one stderr line per argument, not one per request
 function pickAmbiguityFor(keyOrRepo) { return (keyOrRepo && _pickAmbiguity.get(keyOrRepo)) || null; }
@@ -641,9 +642,14 @@ function pickRun(keyOrRepo) {
     // The run's own name for itself (run.json `run_id`) — the label a human reads in every handoff.
     const byRunId = runs.filter((r) => r.run_id === keyOrRepo);
     if (byRunId.length === 1) return byRunId[0];
-    // The record's own location — always present on a `safe` row and always distinct.
-    const byRecord = runs.filter((r) => r.record_path && samePath(r.record_path, keyOrRepo));
-    if (byRecord.length === 1) return byRecord[0];
+    // The record's own location — always present on a `safe` row and always distinct. Only an
+    // ABSOLUTE path is treated as one: a bare basename must never be resolved against the server's
+    // own cwd, and this branch is reachable in-process only anyway (every id-bearing route runs the
+    // ID_TRAVERSAL guard first, which rejects a value carrying a path separator).
+    if (path.isAbsolute(keyOrRepo)) {
+      const byRecord = runs.filter((r) => r.record_path && samePath(r.record_path, keyOrRepo));
+      if (byRecord.length === 1) return byRecord[0];
+    }
     // Fall back to repo basename. Our own cwd narrows the matches — but only when it narrows them
     // to ONE. Before #39 that preference was a real tie-break; after it, every row of a repo carries
     // the SAME (re-keyed) worktree, so "prefer the row whose worktree is my cwd" silently selected
