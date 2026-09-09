@@ -405,15 +405,37 @@ function safeRunRecord(safePath) {
   const run_json = path.join(safePath, "run.json");
   let run_json_path = null;
   try { if (fs.existsSync(run_json)) run_json_path = run_json; } catch { /* unreadable */ }
+  // RUN IDENTITY (decision 1701) + the run's OWN beat tier (decision 1700), both read from the same
+  // one-shot parse of run.json. Before this, the panel read run.json for nothing but its existence:
+  // `run_id` had zero occurrences in this file, and `local_beats_dir` — the per-run escape hatch that
+  // safe-table.mjs:130, safe-beat.mjs:79, safe-run.mjs:58 and safe-write.mjs:427 all honour — had
+  // zero as well, making the panel the only reader in the toolchain that ignored it. Never throws:
+  // an absent/unreadable/garbage run.json leaves both null (the row still renders, keyed and located).
+  let run_id = null, local_beats_dir = null;
+  if (run_json_path) {
+    try {
+      const rj = JSON.parse(fs.readFileSync(run_json_path, "utf8"));
+      if (rj && typeof rj.run_id === "string" && rj.run_id.trim()) run_id = rj.run_id.trim();
+      if (rj && typeof rj.local_beats_dir === "string" && rj.local_beats_dir.trim()) local_beats_dir = rj.local_beats_dir.trim();
+    } catch { /* unreadable / not JSON — identity falls back to record_path */ }
+  }
   return {
     key: runKey(worktree, coordOrigin || ""),
     project,
     repo,
     branch,
     worktree,
+    // DISCRIMINATOR (decision 1701). After #39 two coordination records of one repo produce two rows
+    // whose project/repo/branch/worktree/origin are IDENTICAL — only `key` differs, and a 12-hex
+    // prefix names nothing a human recognises. `run_id` is the name the run already calls itself in
+    // run.json and in every handoff; `record_path` is the dir the record actually lives in, always
+    // present and always distinct (it is also #39's key seed), so the fallback never fails.
+    run_id,
+    record_path: path.dirname(safePath),
     safe_path: safePath,
     run_json_path,
-    beats_dir: null, // attached below if a same-basename /tmp beats dir exists
+    local_beats_dir,   // the run's own beat tier, when it declares one (precedence over the shared dir)
+    beats_dir: null,   // attached below — local_beats_dir first, else the repo-keyed shared tier
     origin: "safe",
   };
 }
@@ -470,6 +492,7 @@ function discoverRunsUncached() {
     const repo = path.basename(beats_dir.replace(/[\\/]+$/, "")) || "run";
     return [{
       key: runKey(beats_dir), repo, branch: null, worktree: null,
+      run_id: null, record_path: null, local_beats_dir: null, // no record → nothing to be identified by
       beats_dir, safe_path: null, run_json_path: null, origin: "beats-only",
     }];
   }
@@ -493,10 +516,30 @@ function discoverRunsUncached() {
     runs.push(rec);
   }
 
-  // 2) Attach /tmp beats dirs to safe runs by repo-basename (liveness), and keep the orphans
+  // 2a) BEAT TIER, PRECEDENCE 1 (decision 1700): the run record's OWN `local_beats_dir`. This is the
+  //     precedence every other reader in the toolchain already applies (safe-table.mjs:130,
+  //     safe-beat.mjs:79, safe-run.mjs:58, safe-write.mjs:427) and the panel was the only one
+  //     ignoring it. A run that declares its own tier is never subject to the repo-basename guess
+  //     below — which is also the ONE per-run answer available when two runs of a repo would
+  //     otherwise share (and interleave in) a single slug-keyed dir (decision 1704, deferred).
+  for (const r of runs) {
+    if (r.origin !== "safe" || r.beats_dir || !r.local_beats_dir) continue;
+    try { if (fs.statSync(r.local_beats_dir).isDirectory()) r.beats_dir = r.local_beats_dir; } catch { /* declared but absent — fall through to the shared tier */ }
+  }
+
+  // 2b) Attach /tmp beats dirs to safe runs by repo-basename (liveness), and keep the orphans
   //    (no matching .safe/.ledger/) as legacy origin:"beats-only" rows (the Archive lane).
   //    READ-BOTH: scan BOTH the new <base>/safe and the legacy <base>/ledger roots, merge, and dedup
   //    by slug (prefer safe) so a run present under EITHER root surfaces exactly once.
+  //    EVERY MATCHING ROW, NOT THE FIRST (decision 1700). This used to be
+  //    `runs.find((r) => … && !r.beats_dir)` — first-match-wins — which was harmless only while a
+  //    repo could produce exactly one row. Since #39 un-collapsed the records, rows 2..N of a repo
+  //    kept `beats_dir: null`, and a null beats_dir is load-bearing: no beat credit in scanAgents
+  //    (so every `working` agent tallies DEAD), no needs-you, no SSE watch or tail, no confer list,
+  //    no metrics, no inbox. A live run therefore rendered as a dead one — and a dead row invites
+  //    POST /api/runs/archive, which deletes the beat tier by slug, i.e. the tier the OTHER, live
+  //    run is still writing. Fanning the shared tier out to every safe row of the repo is the only
+  //    option under which a live run of a multi-run repo reads live.
   const seenSlugs = new Set();
   for (const beatsRootDir of beatsRoots()) {
     let beatEntries;
@@ -507,14 +550,17 @@ function discoverRunsUncached() {
       if (seenSlugs.has(slug)) continue;   // already handled from the preferred (safe) root
       seenSlugs.add(slug);
       const beats_dir = beatsDirFor(slug);  // read-both: the /safe dir wins, else this /ledger one
-      // Attach to the first safe run whose repo basename matches and that has no beats yet.
-      const match = runs.find((r) => r.origin === "safe" && r.repo === slug && !r.beats_dir);
-      if (match) { match.beats_dir = beats_dir; continue; }
-      // Already attached to some run? then it isn't an orphan.
-      if (runs.some((r) => r.repo === slug && r.origin === "safe")) continue;
+      // Attach to EVERY safe run of this repo that has no beats yet (a run that declared its own
+      // local_beats_dir in 2a keeps it — the record's answer outranks the repo-basename guess).
+      const matches = runs.filter((r) => r.origin === "safe" && r.repo === slug);
+      if (matches.length) {
+        for (const m of matches) if (!m.beats_dir) m.beats_dir = beats_dir;
+        continue; // attached to at least one run → not an orphan
+      }
       // Orphan beats dir → legacy run.
       runs.push({
         key: runKey(beats_dir), repo: slug, branch: null, worktree: null,
+        run_id: null, record_path: null, local_beats_dir: null, // no record → nothing to be identified by
         beats_dir, safe_path: null, run_json_path: null, origin: "beats-only",
       });
     }
