@@ -3,6 +3,14 @@
 **Filed:** 2026-09-04
 **Reported from:** a real `/t-pp` run on `hooper-api`, where it sent the planner to the wrong record.
 **Severity:** the agent lands on a dead record dir and reports it as the normal state. Nothing errors.
+**Status:** OPEN — the defect is live on `main`.
+**Tracked by:** milestone `rl4` (prose-calls-the-resolver) in run `open-pr-repair`, plan PR #44,
+with `rl1` supplying the `safe-resolve.mjs --intent` surface it calls and `rl5` gating it.
+This report is knowledge, NOT a fix: merging it closed no defect. Only the milestone that
+actually merges the fix writes a `Fixed by:` line here — never this one.
+**Verified during planning:** the one-liner has **11** occurrences across `skills/`, not the three
+plus mirror this report counted; and `safe-write.mjs` — held up here as the implementation that
+gets it right — is itself a third offender (`--inbox` serves `.ledger` at `:631`, exit 0).
 **Related:** `docs/bugs/2026-07-04-bootstrap-agents-safedir.md` (the *bin* resolver's missing env
 override). This one is the *prose* resolver in the planning skill, and a different failure.
 
