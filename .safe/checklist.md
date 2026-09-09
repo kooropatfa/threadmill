@@ -21,15 +21,15 @@ Base: `planning/open-pr-audit` (decision 1503) · anchor: `.safe/planning/artifa
 - [ ] `done_when` verified
 - [ ] collected into the run branch by the orchestrator
 ### wc1 — land-38-40-union
-- [ ] worktree + branch created by the orchestrator (`wc1/land-38-40-union`, off `planning/open-pr-audit`)
-- [ ] milestone work complete on branch (atomic commits, NO push per brief)
-- [ ] `done_when` verified
-- [ ] collected into the run branch by the orchestrator
+- [x] worktree + branch created by the orchestrator (`wc1/land-38-40-union`, off `planning/open-pr-audit`)
+- [x] milestone work complete on branch (atomic commits, NO push per brief)
+- [x] `done_when` verified
+- [x] collected into the run branch by the orchestrator
 ### wc3 — bin-copy-vs-import-policy
-- [ ] worktree + branch created by the orchestrator (`wc3/bin-copy-vs-import-policy`, off `planning/open-pr-audit`)
-- [ ] milestone work complete on branch (atomic commits, NO push per brief)
-- [ ] `done_when` verified
-- [ ] collected into the run branch by the orchestrator
+- [x] worktree + branch created by the orchestrator (`wc3/bin-copy-vs-import-policy`, off `planning/open-pr-audit`)
+- [x] milestone work complete on branch (atomic commits, NO push per brief)
+- [x] `done_when` verified
+- [x] collected into the run branch by the orchestrator
 
 ## Wave 2
 ### ca4 — claude-round-live-proof
