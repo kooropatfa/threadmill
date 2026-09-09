@@ -83,13 +83,37 @@ agent has read-only awareness of the whole safe and write access only to its own
 locks (acquired/released through the helper). A `_safe` worktree (always on the default branch) lets
 agents read the latest safe state without disturbing their own branch.
 
-**Legacy migration (`.agents-hub/` / `.ledger/` → `.safe/`).** Older runs used `.agents-hub/`, then
-`.ledger/`, for this same directory. Finding only a legacy record dir and no `.safe/` is a **hard
-error** — the toolchain never silently reads, writes, or falls back to a legacy dir — and it prints
-the one-command migrate hint: `node bin/safe-write.mjs --migrate-legacy` (a `git mv` under the
-write-lock, so blobs and lock fences survive), which migrates whichever legacy dir exists straight to
-`.safe/`. More than one record dir present = a corrupted half-migration: stop and escalate to the
-user; never guess which one is live.
+**Legacy migration (`.agents-hub/` / `.ledger/` → `.safe/`) — the rule is scoped by INTENT, not
+blanket.** Older runs used `.agents-hub/`, then `.ledger/`, for this same directory. `.safe/` is the
+only directory the toolchain ever **writes**; a legacy dir is a migration source. What a bin may do
+with one depends on what it is there to do:
+
+- **`write` / `start`** — a legacy-only record (a legacy dir and no `.safe/`) is a **hard error**.
+  The bin refuses, resolves nothing, and prints the one-command migrate hint verbatim:
+  `node ~/.claude/skills/threadmill/bin/safe-write.mjs --migrate-legacy` — a `git mv` under the
+  write-lock, so blobs and lock fences survive, migrating whichever legacy dir exists straight to
+  `.safe/`. Nothing starts a run or stages a commit into a dead record.
+- **`read`** — read-only diagnostics MAY resolve a legacy dir, and must do it **loudly**: name the
+  dir that was resolved on stderr. Silence is the defect here, never the read itself. Five bins
+  depend on reading both today — `safe-ownership.mjs`, `safe-table.mjs`, `scr-audit.mjs`,
+  `safe-beat.mjs` and `panel-metrics.mjs` — so do not "fix" them into hard errors: a blanket gate
+  breaks working diagnostics on every repo that has not migrated yet. A bin that reads legacy
+  *silently* is a defect against this rule, and the fix is the announcement, not the refusal.
+- **`migrate`** — the escape hatch: it reads the legacy dir precisely because it is about to rename
+  it, and it says nothing about it.
+
+More than one record dir present is a corrupted half-migration: a **hard error at every intent
+except `migrate`** unless a declaration selects one. Never guess which is live; escalate to the user.
+
+**Ask, never probe.** One resolver answers all of this —
+`node ~/.claude/skills/threadmill/bin/safe-resolve.mjs --intent write|start|read|migrate --print dir`
+(exit 0 resolved · 2 usage · 3 no record found at all · 4 the intent refuses this state). It reads
+the repo's declaration (`safe.dir` / `safe.branch` in `field.yml`) beneath the CLI and env tiers and
+above the filesystem probe, so the answer is a repo-level fact rather than a property of whichever
+tree the agent is standing in. **A declaration is not an assertion:** `safe.dir: .safe` in a repo
+where only `.ledger/` exists is a conflict, not a fallback — a hard error at `write`/`start`, a loud
+resolution at `read`, the rename target at `migrate`. The declaration removes the guess; it does not
+create the directory.
 
 ---
 
@@ -789,7 +813,8 @@ Run it from the root of the checkout that carries the record, **on the new branc
 other work:
 
 ```sh
-SAFE=.safe          # a legacy .ledger/ record: migrate it first (safe-write.mjs --migrate-legacy)
+SAFE=$(node ~/.claude/skills/threadmill/bin/safe-resolve.mjs --intent write --print dir) || exit 1
+#   a legacy-only record exits 4 with the migrate hint — archive nothing until it has been migrated
 OWN=~/.claude/skills/threadmill/bin/safe-ownership.mjs
 
 # 1. VERDICT — ask the normative classifier. Never re-derive the rules by hand.
