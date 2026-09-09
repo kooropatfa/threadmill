@@ -223,8 +223,14 @@ function beatsDirFor(slug) {
 
 // The stable, globally-unique id for a run: first 12 hex of sha256(absolute worktree path). The only
 // id that distinguishes the many worktrees of one repo (and superset worktrees with no git remote).
-function runKey(worktreeAbs) {
-  return crypto.createHash("sha256").update(path.resolve(worktreeAbs)).digest("hex").slice(0, 12);
+function runKey(worktreeAbs, discriminator = "") {
+  // The key must be UNIQUE PER RUN, not per worktree. A coordination record is re-keyed to its
+  // feature worktree for display (0103-A), and every coordination worktree of one repo resolves to
+  // the SAME main clone — so keying on the worktree alone collapses N concurrent runs of a repo into
+  // one and the discovery dedup silently drops all but the first. The discriminator (the record's
+  // own path, or its run_id) keeps identity readable and the key distinct.
+  const seed = discriminator ? `${path.resolve(worktreeAbs)}\u0000${discriminator}` : path.resolve(worktreeAbs);
+  return crypto.createHash("sha256").update(seed).digest("hex").slice(0, 12);
 }
 
 // Default discovery roots (the panel.discovery_roots knob can extend them). `~` expands to homedir.
@@ -273,7 +279,7 @@ function scanLedgerDirs(root, depth, acc) {
   // contains a `.safe/`. The old code SKIPPED this dir as a phantom run; that skip now FLIPS — the
   // `.safe/` inside `_safe` IS where we read the record. The phantom-run problem it guarded against (a
   // bare "familyhub > _safe · 9 peasants" row) is instead solved downstream in safeRunRecord, which
-  // re-keys this record to its FEATURE run (the main clone on run.json's base_branch) and NEVER surfaces
+  // re-keys this record to its FEATURE run (the main clone, via `--git-common-dir`) and NEVER surfaces
   // `_safe` itself as a run. So we no longer return early here: we collect the record exactly like any
   // other worktree, then keep recursing (a coordination worktree has no child runs, but the walk is cheap
   // and the SKIP/dotdir filters below already bound it).
@@ -375,16 +381,21 @@ function featureWorktreeForCoordRecord(coordWorktree) {
 // Build a run record from a discovered `.ledger/` path. worktree = its parent dir; project (the repo
 // name) + branch via git (best-effort, sane fallbacks); key = hash of the absolute worktree path.
 // COORDINATION-WORKTREE RE-KEY (0103-A): when `safePath` lives inside a `_safe`/`_ledger`/`_hub`
-// worktree, the record IS there but the run's IDENTITY (key/worktree/branch/project) comes from the
-// FEATURE worktree (the main clone on run.json's base_branch), NOT from `_safe` — so the dashboard
+// worktree, the record IS there but the run's DISPLAY IDENTITY (worktree/branch/project) comes from
+// the FEATURE worktree — resolved as the MAIN CLONE via `--git-common-dir`, NOT via run.json's
+// base_branch (an earlier comment here claimed base_branch and was wrong) — so the dashboard
 // attaches the record to the real run and never shows a phantom `_safe` row. `safe_path` still points
 // at where the record actually lives (the `_safe` worktree's checked-out dir).
 function safeRunRecord(safePath) {
   let worktree = path.dirname(safePath);
   // Re-key a record found in a coordination worktree to its feature run (the main clone).
+  let coordOrigin = null;
   if (COORD_WORKTREE_BASES.has(path.basename(worktree))) {
     const feature = featureWorktreeForCoordRecord(worktree);
-    if (feature) worktree = feature; // identity now derives from the feature worktree; safe_path stays put
+    if (feature) {
+      coordOrigin = path.dirname(safePath); // where the record actually lives — the key's discriminator
+      worktree = feature; // identity now derives from the feature worktree; safe_path stays put
+    }
   }
   const toplevel = gitOut(worktree, ["rev-parse", "--show-toplevel"]);
   const project = projectName(worktree); // the real repo/project name (familyhub, hooper-api, …)
@@ -394,15 +405,37 @@ function safeRunRecord(safePath) {
   const run_json = path.join(safePath, "run.json");
   let run_json_path = null;
   try { if (fs.existsSync(run_json)) run_json_path = run_json; } catch { /* unreadable */ }
+  // RUN IDENTITY (decision 1701) + the run's OWN beat tier (decision 1700), both read from the same
+  // one-shot parse of run.json. Before this, the panel read run.json for nothing but its existence:
+  // `run_id` had zero occurrences in this file, and `local_beats_dir` — the per-run escape hatch that
+  // safe-table.mjs:130, safe-beat.mjs:79, safe-run.mjs:58 and safe-write.mjs:427 all honour — had
+  // zero as well, making the panel the only reader in the toolchain that ignored it. Never throws:
+  // an absent/unreadable/garbage run.json leaves both null (the row still renders, keyed and located).
+  let run_id = null, local_beats_dir = null;
+  if (run_json_path) {
+    try {
+      const rj = JSON.parse(fs.readFileSync(run_json_path, "utf8"));
+      if (rj && typeof rj.run_id === "string" && rj.run_id.trim()) run_id = rj.run_id.trim();
+      if (rj && typeof rj.local_beats_dir === "string" && rj.local_beats_dir.trim()) local_beats_dir = rj.local_beats_dir.trim();
+    } catch { /* unreadable / not JSON — identity falls back to record_path */ }
+  }
   return {
-    key: runKey(worktree),
+    key: runKey(worktree, coordOrigin || ""),
     project,
     repo,
     branch,
     worktree,
+    // DISCRIMINATOR (decision 1701). After #39 two coordination records of one repo produce two rows
+    // whose project/repo/branch/worktree/origin are IDENTICAL — only `key` differs, and a 12-hex
+    // prefix names nothing a human recognises. `run_id` is the name the run already calls itself in
+    // run.json and in every handoff; `record_path` is the dir the record actually lives in, always
+    // present and always distinct (it is also #39's key seed), so the fallback never fails.
+    run_id,
+    record_path: path.dirname(safePath),
     safe_path: safePath,
     run_json_path,
-    beats_dir: null, // attached below if a same-basename /tmp beats dir exists
+    local_beats_dir,   // the run's own beat tier, when it declares one (precedence over the shared dir)
+    beats_dir: null,   // attached below — local_beats_dir first, else the repo-keyed shared tier
     origin: "safe",
   };
 }
@@ -459,6 +492,7 @@ function discoverRunsUncached() {
     const repo = path.basename(beats_dir.replace(/[\\/]+$/, "")) || "run";
     return [{
       key: runKey(beats_dir), repo, branch: null, worktree: null,
+      run_id: null, record_path: null, local_beats_dir: null, // no record → nothing to be identified by
       beats_dir, safe_path: null, run_json_path: null, origin: "beats-only",
     }];
   }
@@ -482,10 +516,30 @@ function discoverRunsUncached() {
     runs.push(rec);
   }
 
-  // 2) Attach /tmp beats dirs to safe runs by repo-basename (liveness), and keep the orphans
+  // 2a) BEAT TIER, PRECEDENCE 1 (decision 1700): the run record's OWN `local_beats_dir`. This is the
+  //     precedence every other reader in the toolchain already applies (safe-table.mjs:130,
+  //     safe-beat.mjs:79, safe-run.mjs:58, safe-write.mjs:427) and the panel was the only one
+  //     ignoring it. A run that declares its own tier is never subject to the repo-basename guess
+  //     below — which is also the ONE per-run answer available when two runs of a repo would
+  //     otherwise share (and interleave in) a single slug-keyed dir (decision 1704, deferred).
+  for (const r of runs) {
+    if (r.origin !== "safe" || r.beats_dir || !r.local_beats_dir) continue;
+    try { if (fs.statSync(r.local_beats_dir).isDirectory()) r.beats_dir = r.local_beats_dir; } catch { /* declared but absent — fall through to the shared tier */ }
+  }
+
+  // 2b) Attach /tmp beats dirs to safe runs by repo-basename (liveness), and keep the orphans
   //    (no matching .safe/.ledger/) as legacy origin:"beats-only" rows (the Archive lane).
   //    READ-BOTH: scan BOTH the new <base>/safe and the legacy <base>/ledger roots, merge, and dedup
   //    by slug (prefer safe) so a run present under EITHER root surfaces exactly once.
+  //    EVERY MATCHING ROW, NOT THE FIRST (decision 1700). This used to be
+  //    `runs.find((r) => … && !r.beats_dir)` — first-match-wins — which was harmless only while a
+  //    repo could produce exactly one row. Since #39 un-collapsed the records, rows 2..N of a repo
+  //    kept `beats_dir: null`, and a null beats_dir is load-bearing: no beat credit in scanAgents
+  //    (so every `working` agent tallies DEAD), no needs-you, no SSE watch or tail, no confer list,
+  //    no metrics, no inbox. A live run therefore rendered as a dead one — and a dead row invites
+  //    POST /api/runs/archive, which deletes the beat tier by slug, i.e. the tier the OTHER, live
+  //    run is still writing. Fanning the shared tier out to every safe row of the repo is the only
+  //    option under which a live run of a multi-run repo reads live.
   const seenSlugs = new Set();
   for (const beatsRootDir of beatsRoots()) {
     let beatEntries;
@@ -496,14 +550,17 @@ function discoverRunsUncached() {
       if (seenSlugs.has(slug)) continue;   // already handled from the preferred (safe) root
       seenSlugs.add(slug);
       const beats_dir = beatsDirFor(slug);  // read-both: the /safe dir wins, else this /ledger one
-      // Attach to the first safe run whose repo basename matches and that has no beats yet.
-      const match = runs.find((r) => r.origin === "safe" && r.repo === slug && !r.beats_dir);
-      if (match) { match.beats_dir = beats_dir; continue; }
-      // Already attached to some run? then it isn't an orphan.
-      if (runs.some((r) => r.repo === slug && r.origin === "safe")) continue;
+      // Attach to EVERY safe run of this repo that has no beats yet (a run that declared its own
+      // local_beats_dir in 2a keeps it — the record's answer outranks the repo-basename guess).
+      const matches = runs.filter((r) => r.origin === "safe" && r.repo === slug);
+      if (matches.length) {
+        for (const m of matches) if (!m.beats_dir) m.beats_dir = beats_dir;
+        continue; // attached to at least one run → not an orphan
+      }
       // Orphan beats dir → legacy run.
       runs.push({
         key: runKey(beats_dir), repo: slug, branch: null, worktree: null,
+        run_id: null, record_path: null, local_beats_dir: null, // no record → nothing to be identified by
         beats_dir, safe_path: null, run_json_path: null, origin: "beats-only",
       });
     }
@@ -527,25 +584,93 @@ function selfRepoSlug() {
   return wt ? path.basename(wt) : null;
 }
 
+// Two paths naming the same place. Uses the same realpath-then-resolve canonicalization the confer
+// join already relies on (canonPath, declared below — function declarations hoist), so a record_path
+// given as `/tmp/x` still matches one discovered as `/private/tmp/x` on macOS.
+function samePath(a, b) {
+  const ca = canonPath(a), cb = canonPath(b);
+  return !!ca && !!cb && ca === cb;
+}
+
+// AMBIGUITY REPORT (decision 1701). A repo basename that matches more than one run is not a target —
+// it is a question. `pickRun` refuses it rather than picking `matches[0]`, and records WHY here so
+// the route that asked can say something better than "unknown repo": three writes (sendThread,
+// broadcastSave, apiPlanApprove) and one delete (archiveOneRun) resolve through this selector, and a
+// silent arbitrary pick sends a message to, or archives, whichever run happened to sort first.
+// Keyed by the argument, and every fresh resolution of that argument supersedes its own last
+// verdict — so a report never outlives the ambiguity that produced it. Bounded by the number of
+// distinct ?repo= values the server is ever asked for.
+const _pickAmbiguity = new Map(); // keyOrRepo -> { at, candidates:[{key, run_id, record_path, branch}] }
+const _pickAmbiguityWarned = new Set(); // one stderr line per argument, not one per request
+function pickAmbiguityFor(keyOrRepo) { return (keyOrRepo && _pickAmbiguity.get(keyOrRepo)) || null; }
+// The error body every `!run` site can hand back: precise when the target was ambiguous, the old
+// "unknown repo" when it genuinely is not discovered.
+function noRunError(keyOrRepo) {
+  const amb = pickAmbiguityFor(keyOrRepo);
+  if (amb) {
+    return `ambiguous target '${keyOrRepo}' — ${amb.candidates.length} runs of that repo are discovered; `
+      + `name one by run_id, record_path or key: ${amb.candidates.map((c) => c.run_id || c.record_path || c.key).join(", ")}`;
+  }
+  return keyOrRepo ? `unknown repo '${keyOrRepo}'` : "no run discovered on this machine";
+}
+
 // THE single run selector every run-targeting route funnels through. `keyOrRepo` resolves by, in
-// order: the stable run `key` (the globally-unique id — prefer it), then a `repo` basename. With
-// nothing given we default to the run whose worktree IS the server's own cwd, then the first run
-// with a .ledger/, then the first run at all.
+// order: the stable run `key` (the globally-unique id — prefer it), then the run's own `run_id`,
+// then its `record_path`, then a `repo` basename. With nothing given we default to the run whose
+// worktree IS the server's own cwd, then the first run with a .ledger/, then the first run at all.
 //   1. an explicit key (hash) → that exact run, or null if unknown
-//   2. an explicit repo basename → that repo's run (preferring one whose worktree matches our cwd)
-//   3. no arg → the run whose worktree matches the server's OWN cwd, if discovered
-//   4. else → the first discovered run that has a .ledger/ on disk
-//   5. else → the first discovered run (may have no .ledger/)
+//   2. an explicit run_id (decision 1701) → the run that calls ITSELF that, in run.json
+//   3. an explicit record_path (decision 1701) → the run whose record lives at that path
+//   4. an explicit repo basename → that repo's run (preferring one whose worktree matches our cwd),
+//      and REFUSED as ambiguous when more than one run of that repo is discovered
+//   5. no arg → the run whose worktree matches the server's OWN cwd, if discovered
+//   6. else → the first discovered run that has a .ledger/ on disk
+//   7. else → the first discovered run (may have no .ledger/)
+//
+// Why 2-4 exist: before #39 a repo produced exactly one row, so a basename WAS a run and
+// `matches[0]` was the only match. After it, two coordination records of one repo yield two rows
+// whose project/repo/branch/worktree/origin are identical — a basename no longer names a run, and
+// `matches[0]` silently resolved to an arbitrary one at 14 route call sites. The discriminator the
+// row now carries is what makes the basename case answerable, and where it cannot be answered the
+// selector says so instead of guessing.
 function pickRun(keyOrRepo) {
   const runs = discoverRuns();
   if (keyOrRepo) {
+    _pickAmbiguity.delete(keyOrRepo); // a fresh resolution supersedes any earlier verdict
     const byKey = runs.find((r) => r.key === keyOrRepo);
     if (byKey) return byKey;
-    // Fall back to repo basename. If our own cwd is one of the matches, prefer it.
-    const matches = runs.filter((r) => r.repo === keyOrRepo);
+    // The run's own name for itself (run.json `run_id`) — the label a human reads in every handoff.
+    const byRunId = runs.filter((r) => r.run_id === keyOrRepo);
+    if (byRunId.length === 1) return byRunId[0];
+    // The record's own location — always present on a `safe` row and always distinct. Only an
+    // ABSOLUTE path is treated as one: a bare basename must never be resolved against the server's
+    // own cwd, and this branch is reachable in-process only anyway (every id-bearing route runs the
+    // ID_TRAVERSAL guard first, which rejects a value carrying a path separator).
+    if (path.isAbsolute(keyOrRepo)) {
+      const byRecord = runs.filter((r) => r.record_path && samePath(r.record_path, keyOrRepo));
+      if (byRecord.length === 1) return byRecord[0];
+    }
+    // Fall back to repo basename. Our own cwd narrows the matches — but only when it narrows them
+    // to ONE. Before #39 that preference was a real tie-break; after it, every row of a repo carries
+    // the SAME (re-keyed) worktree, so "prefer the row whose worktree is my cwd" silently selected
+    // the first of N identical candidates — the arbitrary pick, one level further in.
+    const all = runs.filter((r) => r.repo === keyOrRepo);
+    const selfWt = selfWorktree();
+    const mine = selfWt ? all.filter((r) => r.worktree && samePath(r.worktree, selfWt)) : [];
+    const matches = mine.length ? mine : all;
     if (matches.length) {
-      const selfWt = selfWorktree();
-      return (selfWt && matches.find((r) => r.worktree && path.resolve(r.worktree) === path.resolve(selfWt))) || matches[0];
+      if (matches.length === 1) return matches[0];
+      // More than one run of this repo and nothing to choose between them: REPORT, never pick.
+      // A run_id collision (byRunId.length > 1) lands here too — same class, same refusal.
+      const candidates = matches.map((r) => ({ key: r.key, run_id: r.run_id ?? null, record_path: r.record_path ?? null, branch: r.branch ?? null }));
+      _pickAmbiguity.set(keyOrRepo, { at: Date.now(), candidates });
+      if (!_pickAmbiguityWarned.has(keyOrRepo)) {
+        _pickAmbiguityWarned.add(keyOrRepo);
+        console.error(`threadmill-panel: AMBIGUOUS run target '${keyOrRepo}' — ${candidates.length} runs of this repo are discovered `
+          + `(${candidates.map((c) => c.run_id || c.record_path || c.key).join(" | ")}); refusing to pick one. `
+          + `Pass ?repo=<run_id|record_path|key>.`);
+      }
+      return null;
     }
     return null;
   }
@@ -1151,16 +1276,34 @@ function classifyOwnership(run) {
   return verdict;
 }
 
+// DEGRADATION IS LOUD (decision 1703). The panel has exactly two seams that answer plausibly from a
+// path nobody chose — the ownership classifier and the run-detail rows — and both used to say
+// nothing at all when they took it. Each now carries the SAME `{degraded, warning}` pair the Layer-2
+// send path already ships (and panel-selftest already asserts), plus one stderr line. Deduped by
+// (site, subject, reason): the ownership cache re-fills every 30s and the detail cache every 2.5s,
+// so an undeduped warning would be a log flood rather than a signal.
+const _degradedWarned = new Set();
+function warnDegraded(site, subject, why) {
+  const k = `${site}|${subject}|${why}`;
+  if (_degradedWarned.has(k)) return;
+  _degradedWarned.add(k);
+  console.error(`threadmill-panel: DEGRADED ${site} for ${subject} — ${why}`);
+}
+
 function classifyOwnershipUncached(run) {
   // Seam first: Area B's shared module is the single normative source. Call it IN-PROCESS — it
   // exports classify() for exactly this. The spawn this replaced ran once per run on /api/runs,
   // and because the whole cache is filled in one pass every entry expires together: at fleet size
   // that is N serial blocking spawns every 30s on the event loop, stalling SSE heartbeats and
   // queueing concurrent requests — the stall this file was rewritten to remove.
+  // Why the shared classifier did not answer, when it was asked and did not. Null on the happy path
+  // AND for a beats-only row (which has no record to classify — the mirror is the answer there, not
+  // a fallback, so marking it degraded would cry wolf).
+  let degradedWhy = null;
   if (run && run.safe_path) {
     const r = (() => {
       try { return { ok: true, stdout: JSON.stringify(ownershipClassify({ safeRoot: run.safe_path, cwd: run.worktree || path.dirname(run.safe_path) })) }; }
-      catch { return { ok: false, stdout: "" }; }
+      catch (e) { return { ok: false, stdout: "", error: String((e && e.message) || e) }; }
     })();
     if (r.ok) {
       try {
@@ -1175,16 +1318,32 @@ function classifyOwnershipUncached(run) {
             base_branch: v.base_branch ?? null,
             current_branch: v.current_branch ?? null,
             source: "safe-ownership",
+            degraded: false,
+            warning: null,
           };
         }
-      } catch { /* unparseable — fall through to the mirror */ }
+        degradedWhy = "safe-ownership classify() returned no verdict";
+      } catch (e) { degradedWhy = `safe-ownership answer did not parse: ${String((e && e.message) || e)}`; }
+    } else {
+      // THE §3.1 FAILURE, made audible. `catch { return {ok:false} }` used to discard this error
+      // entirely, which is how a ReferenceError (the symbol was never imported) was swallowed on
+      // every request for the whole life of that bug while four assertions stayed green over it.
+      degradedWhy = `safe-ownership classify() threw: ${r.error}`;
     }
+    warnDegraded("ownership", run.record_path || run.safe_path, degradedWhy);
   }
-  return classifyOwnershipMirror(run);
+  return classifyOwnershipMirror(run, degradedWhy);
 }
 
-function classifyOwnershipMirror(run) {
-  const out = { source: "panel-mirror", matched_predicate: null, base_branch: null, current_branch: run && run.branch || null };
+function classifyOwnershipMirror(run, degradedWhy = null) {
+  const out = {
+    source: "panel-mirror",
+    // decision 1703: a verdict from the mirror when the shared classifier WAS asked and failed is a
+    // degraded answer and says so; the mirror serving a beats-only row is not.
+    degraded: !!degradedWhy,
+    warning: degradedWhy ? `DEGRADED ownership verdict — ${degradedWhy}; answered from the panel's local mirror of decision 1001, which can drift from the shared classifier` : null,
+    matched_predicate: null, base_branch: null, current_branch: run && run.branch || null,
+  };
   if (!run || !run.safe_path) {
     return { ...out, verdict: "unclassified", inherited: false, reason: "beats-only row — no safe record to classify" };
   }
@@ -1261,6 +1420,13 @@ function computeRunsList() {
       repo: run.repo,
       branch: run.branch,
       worktree: run.worktree,
+      // THE DISCRIMINATOR (decision 1701; pn2 renders it). project/repo/branch/worktree/origin are
+      // identical for every run of one repo, so these two are the only fields that tell two rows
+      // apart in anything a human reads. `run_id` is what the run calls itself in run.json (null
+      // when the record has none); `record_path` is where its record actually lives — always
+      // present on a `safe` row, always distinct, so the label never has nothing to fall back to.
+      run_id: run.run_id ?? null,
+      record_path: run.record_path ?? null,
       origin: run.origin,
       state: runStateFromCounts(counts),
       counts,
@@ -1463,9 +1629,33 @@ async function safeForRun(run) {
   const env = run.beats_dir ? { SAFE_BEATS_DIR: run.beats_dir } : {};
   const r = await runBinAsync("safe-table", ["--json"], { cwd, env });
   let parsed = null;
-  if (r.ok) { try { parsed = JSON.parse(r.stdout); } catch { parsed = null; } }
+  // DEGRADATION IS LOUD (decision 1703). `rowsFromAgentFiles` is a DIFFERENT, thinner derivation of
+  // the same rows, and the three ways we end up on it are not the same event: safe-table could not
+  // start, its answer did not parse, or it genuinely reported nothing. All three used to produce an
+  // identical, unmarked payload — `r.code` and `r.stderr` were never read — so "there are no rows"
+  // was indistinguishable from "the row source could not run". Name the reason and mark the payload.
+  let degradedWhy = null;
+  if (r.ok) {
+    try { parsed = JSON.parse(r.stdout); }
+    catch (e) { parsed = null; degradedWhy = `safe-table --json output did not parse: ${String((e && e.message) || e)}`; }
+  } else {
+    degradedWhy = r.missing
+      ? "safe-table bin not found next to the panel"
+      : `safe-table --json exited ${r.code}${r.stderr ? `: ${r.stderr.trim().split("\n").slice(-1)[0]}` : ""}`;
+  }
   let rows = parsed && Array.isArray(parsed.rows) ? parsed.rows : [];
-  if (!rows.length && run.safe_path) rows = rowsFromAgentFiles(run.safe_path);
+  let rows_source = "safe-table";
+  if (!rows.length && run.safe_path) {
+    if (!degradedWhy) degradedWhy = "safe-table --json returned zero rows";
+    rows = rowsFromAgentFiles(run.safe_path);
+    rows_source = "agent-files";
+    warnDegraded("run-detail", run.record_path || run.safe_path, degradedWhy);
+  } else if (degradedWhy) {
+    // safe-table failed AND there is no record to fall back to (a beats-only row): still mark it —
+    // an empty row list from a spawn that never ran is not evidence that the run has no agents.
+    rows_source = "none";
+    warnDegraded("run-detail", run.record_path || run.worktree || run.repo, degradedWhy);
+  }
   const thresholds = parsed ? parsed.thresholds : null;
   const summary = runStaleSummary(rows, thresholds);
   return {
@@ -1474,7 +1664,13 @@ async function safeForRun(run) {
     repo: run.repo,
     branch: run.branch,
     worktree: run.worktree,
+    run_id: run.run_id ?? null,          // decision 1701 — the detail payload names the run too
+    record_path: run.record_path ?? null,
     origin: run.origin,
+    // decision 1703, in the shape the Layer-2 degraded send path already uses here.
+    degraded: !!degradedWhy,
+    warning: degradedWhy ? `DEGRADED run detail — ${degradedWhy}; rows came from ${rows_source === "agent-files" ? "the thinner agents/*.json derivation" : "nowhere"}` : null,
+    rows_source,
     run: parsed ? { header: parsed.header, generated: parsed.generated, beats_dir: parsed.beats_dir, thresholds: parsed.thresholds } : { header: null, beats_dir: run.beats_dir || null },
     rows,
     ...summary,
@@ -1742,6 +1938,11 @@ function planConferBacklinks(run) {
 }
 function apiConferList(res) {
   const out = [];
+  // Two runs of one repo share one slug-keyed beat tier (decision 1704, deferred) and — since
+  // decision 1700 fanned the tier out to every row rather than the first — both now carry the same
+  // `beats_dir`. The confer transcripts under it are ONE set of files, so fold on (tier, confer_id)
+  // and list each confer once; without this the un-collapsed rows would duplicate every confer.
+  const seenConfers = new Set();
   for (const run of discoverRuns()) {
     if (!run.beats_dir) continue; // a .ledger-only run with no /tmp beats has no confer transcripts
     const cdir = path.join(run.beats_dir, "confer");
@@ -1750,6 +1951,9 @@ function apiConferList(res) {
     for (const f of safeReadDir(cdir)) {
       if (!f.endsWith(".jsonl")) continue;
       const conferId = f.replace(/\.jsonl$/, "");
+      const fold = `${cdir} ${conferId}`;
+      if (seenConfers.has(fold)) continue; // same transcript, already listed for another row of this repo
+      seenConfers.add(fold);
       const turns = readTurns(path.join(cdir, f));
       const last = turns.length ? turns[turns.length - 1] : null;
       // (a) the plan back-link, straight from the confer record's `plan:` field (null when absent).
@@ -2013,7 +2217,9 @@ function chatFastLaneText(tid, message) {
 
 async function sendThread(repo, to, topic, message) {
   const run = pickRun(repo);
-  if (!run) return { ok: false, error: repo ? `unknown repo '${repo}'` : "no run discovered on this machine" };
+  // A WRITE. Decision 1701: an ambiguous repo basename is refused with the candidates named, not
+  // resolved to whichever run sorted first — a message delivered to the wrong run is not recoverable.
+  if (!run) return { ok: false, error: noRunError(repo), ambiguous: !!pickAmbiguityFor(repo), candidates: (pickAmbiguityFor(repo) || {}).candidates || null };
   if (!run.safe_path) return { ok: false, error: `run '${run.repo}' has no .safe/ on disk` };
   // Layer 1: a real coordination worktree (`_safe`/legacy) → delegate to safe-write --send (the
   // committed safe-branch thread), then append the fast-lane inbox line ourselves (--send has none).
@@ -2120,7 +2326,8 @@ function isFleetCompact(body) {
 // a clear error instead of a 500, and a missing bin is reported as such.
 async function broadcastSave(repo, { targets, livenessMin } = {}) {
   const run = pickRun(repo);
-  if (!run) return { ok: false, error: repo ? `unknown repo '${repo}'` : "no run discovered on this machine" };
+  // A WRITE (decision 1701) — see sendThread. Ambiguity is reported, never guessed through.
+  if (!run) return { ok: false, error: noRunError(repo), ambiguous: !!pickAmbiguityFor(repo), candidates: (pickAmbiguityFor(repo) || {}).candidates || null };
   if (!run.safe_path) return { ok: false, error: `run '${run.repo}' has no .safe/ on disk` };
   const base = resolveBase(run) || "main";
   const args = ["--broadcast-save"];
@@ -2420,7 +2627,9 @@ async function apiPlanApprove(req, res) {
   const decision = body.decision === "reject" ? "reject" : "approve";
   const note = typeof body.note === "string" ? body.note : "";
   const run = pickRun(body.repo);
-  if (!run) return sendJSON(res, 400, { ok: false, error: body.repo ? `unknown repo '${body.repo}'` : "no run discovered on this machine" });
+  // A WRITE (decision 1701) — approving a plan on an arbitrarily-chosen run of the repo is worse
+  // than refusing, so an ambiguous basename comes back 400 with the candidates named.
+  if (!run) return sendJSON(res, 400, { ok: false, error: noRunError(body.repo), ambiguous: !!pickAmbiguityFor(body.repo), candidates: (pickAmbiguityFor(body.repo) || {}).candidates || null });
   if (!run.safe_path) return sendJSON(res, 400, { ok: false, error: `run '${run.repo}' has no .safe/ on disk` });
 
   const at = nowISO();
