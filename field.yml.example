@@ -14,6 +14,12 @@ workflow:
   worktree: always
   ci_monitoring: true
   pr_gate: []                            # e.g. ["/simplify", "/code-review"]
+  commit_granularity: per-file           # per-file | per-unit — how often a Peasant commits.
+                                         #   per-file (default): every file created or finished is
+                                         #   a commit; a peasant does NOT wait for the milestone.
+                                         #   A session killed mid-milestone leaves an uncommitted
+                                         #   worktree, and merge sees commits, not a dirty tree —
+                                         #   so it collects NOTHING while the build stays green.
   profile_committed: true
 
 project:

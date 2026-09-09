@@ -25,12 +25,45 @@ workflow:
   worktree: always
   ci_monitoring: true
   pr_gate: []                            # optional pre-PR checks, e.g. ["/simplify", "/code-review"]
+  commit_granularity: per-file           # per-file | per-unit
+                                         #   per-file (DEFAULT): a Peasant commits after EVERY
+                                         #   file it creates or finishes, not when the milestone
+                                         #   is done. per-unit: the older behavior - one commit
+                                         #   per logical change. Asked once in Phase 1 (and by
+                                         #   threadmill-parallel-planning at intake); see
+                                         #   "Commit granularity" below
   ready_gate: []                         # human ready-to-build gate: list of approval TIERS
                                          #   (engineer | product) that must approve each milestone
                                          #   before its Peasant starts. [] (default) = gate OFF =
                                          #   today's DAG-only behavior. Non-empty → fail-closed;
                                          #   see "Approvals record" below
   profile_committed: true                # true = field.yml committed (team); false = gitignored (personal)
+
+### Commit granularity
+
+`workflow.commit_granularity` decides how often a Peasant turns work into a commit. It exists
+because the failure it prevents is **silent**: a session that dies mid-milestone leaves an
+uncommitted worktree, and `git merge` sees commits, not a dirty tree - so the orchestrator
+collects nothing, the build is green because nothing changed, and the loss is invisible.
+
+- **`per-file` (default).** Every file created or finished is committed immediately. A test that
+  starts passing is committed. The Peasant does not wait for the milestone to be "done".
+- **`per-unit`.** One commit per logical change (the older behavior). Choose it only when a run
+  has no session-death risk worth insuring against - a short run on a machine and account with
+  headroom.
+
+**Ask it once, at the start of the work**, in Phase 1 alongside push/promote (and at
+`threadmill-parallel-planning` intake, which stamps it onto the planning index so every Peasant
+brief in the run inherits one answer). Never re-ask per Peasant; a multi-agent run inherits it
+from `.safe/field-defaults.yml` like the other workflow policies.
+
+**Why the default is `per-file`, empirically.** In a run on 2026-08-23 two Peasants died within
+seconds of each other on an account session limit. Both briefs carried the per-file mandate. One
+had already committed a 236-line module and lost nothing - it resumed by writing only the missing
+test. The other died before its first file and lost nothing either, because there was nothing yet.
+Had either brief said "commit when you are done", the first Peasant's module would have been
+zero, and the merge would have reported success. The cost of `per-file` is a longer commit log;
+the cost of `per-unit` under an unexpected death is the whole milestone.
 
 # ── project: auto-detected on first run; recorded so later runs skip detection ──
 project:
