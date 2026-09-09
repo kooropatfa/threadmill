@@ -34,12 +34,12 @@ Make the documents say what the tools do. Replace the three embedded shell probe
 - `safe-protocol.md:86-92` currently reads "the toolchain never silently reads, writes, or falls back
   to a legacy dir." That is wrong in both directions and must become the intent-scoped rule, naming
   the bins that read legacy on purpose so the next agent does not "fix" them.
-- One more line in that same file is this area's to keep honest: `field-yml-schema.md:98`
+- `field-yml-schema.md:98` is likewise wc2's to correct; thread it rather than editing. It is this area's to keep honest: `field-yml-schema.md:98`
   documents `confer.default_cli` and #37 rewrites it from `(codex | agy; both verified-headless)` to
   `(claude | codex | agy; verified-headless)`, grouping an adapter with no completed live round
   (§3.4, §7.9) among two proven ones. If `plan-confer-adapter` records BLOCKED, this milestone writes
   the same unproven qualifier there that their confer docs carry.
-- `field-yml-schema.md` gains the two keys with the full precedence ladder and the statement that a
+- `field-yml-schema.md` is NOT this milestone's file (P6 ruling: it belongs to wc2, the schema-registration milestone). Hand wc2 the two keys with the full precedence ladder and the statement that a
   declaration is not an assertion — a declared dir that is absent on disk is a conflict, not a
   fallback. Its line 144 also says "dedicated local `safe` branch"; that is the §7.6 drift inside a
   file this area owns.

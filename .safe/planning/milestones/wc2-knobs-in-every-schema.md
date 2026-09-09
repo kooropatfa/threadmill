@@ -4,6 +4,7 @@ slug: knobs-in-every-schema
 area: workflow-contract
 depends_on:
   - wc1
+  - rl1
 owns:
   - skills/threadmill/bin/field-config.mjs
   - skills/threadmill/bin/panel-config.mjs
