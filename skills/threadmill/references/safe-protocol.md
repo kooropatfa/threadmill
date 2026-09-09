@@ -113,8 +113,8 @@ user; never guess which one is live.
   Deleted by the end-of-run ritual (below). `waves.members` is a **cache** — the agents' `depends_on`
   DAG is the truth.
 - **Threadmill deadness.** The Threadmill is presumed dead when the committed `last_monitor_pass` (and
-  `takeover_at`) are older than **`T_traktor_dead`** (default 15m,
-  `field.yml multi_agent.timeouts.T_traktor_dead`). Cross-machine observers judge by `run.json`;
+  `takeover_at`) are older than **`T_threadmill_dead`** (default 15m,
+  `field.yml multi_agent.timeouts.T_threadmill_dead`). Cross-machine observers judge by `run.json`;
   same-machine observers judge by `threadmill.jsonl` tail age.
 - **Writing (`--run` mode).** `safe-write.mjs --run` folds the local mirror
   `.threadmill-run.local.json` (env `RUN_FILE`) into `run.json`. Requires `AGENT_ID=threadmill`; refuses
@@ -122,7 +122,7 @@ user; never guess which one is live.
   takeover below.
 - **CAS takeover (`--run --takeover --predecessor <label>`).** A compare-and-swap: after the
   helper's in-lock fetch+reset it DIES if the committed `session_label != <predecessor>` OR if the
-  committed `last_monitor_pass`/`takeover_at` is fresher than `T_traktor_dead` (override: `--force`
+  committed `last_monitor_pass`/`takeover_at` is fresher than `T_threadmill_dead` (override: `--force`
   plus explicit user confirmation). Deadness is re-validated inside the write-lock, so two
   concurrent resumers cannot both become Threadmill.
 - **Takeover is the act of becoming Threadmill, not a command feature.** ANY Threadmill session adopting
@@ -252,7 +252,7 @@ Every step is cheap and idempotent. Before any feature work or any response to t
    were dead — the inbox knows before you do.
 8. **Start the beat loop, check the gate, go.** Beats via `safe-run.mjs`/`safe-beat.mjs` at
    step boundaries, targeting ≤60s; every beat also (a) polls your local inbox and (b) checks
-   `threadmill.jsonl` age — older than `T_traktor_dead` → append `attention: "THREADMILL-STALE"`,
+   `threadmill.jsonl` age — older than `T_threadmill_dead` → append `attention: "THREADMILL-STALE"`,
    `PushNotification` the user, and write a `human-escalations/` entry (a stale Threadmill must be
    visible without being asked). Before feature work, check your **`depends_on` gate**: re-read
    (per step 4, post-fetch) the `agents/<id>.json` of every id you depend on; start **only** when

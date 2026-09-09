@@ -72,8 +72,22 @@ function beatsDir() {
   // Env override, highest precedence: SAFE_BEATS_DIR preferred, LEDGER_BEATS_DIR kept as fallback.
   if (process.env.SAFE_BEATS_DIR) return process.env.SAFE_BEATS_DIR;
   if (process.env.LEDGER_BEATS_DIR) return process.env.LEDGER_BEATS_DIR;
-  const top = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" });
-  const repo = path.basename(((top.stdout || "").trim()) || process.cwd());
+  // The SHARED repo, stable from the main clone AND from every linked worktree — the same
+  // derivation safe-beat/safe-write/safe-table use. basename(--show-toplevel) is the WORKTREE name
+  // and is exactly what fragmented the beat tier: a writer in a peasant worktree wrote to
+  // /tmp/claude/safe/<worktree>/ while every reader looked under the repo name, so liveness read
+  // "no beat file" and a working agent classified DEAD. --path-format=absolute normalizes the
+  // main-clone case; an old git that rejects the flag falls back to the toplevel.
+  const cwd = process.cwd();
+  const topRes = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8" });
+  const top = ((topRes.stdout || "").trim()) || cwd;
+  const commonRes = spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd, encoding: "utf8" });
+  const mainCloneDir = (commonRes.status === 0 && (commonRes.stdout || "").trim())
+    ? path.dirname(path.resolve(cwd, (commonRes.stdout || "").trim()))
+    : top;
+  const recorded = recordedBeatsDirFor(top) || recordedBeatsDirFor(mainCloneDir);
+  if (recorded) return recorded;
+  const repo = path.basename(mainCloneDir);
   const root = process.platform === "win32" ? path.join(os.tmpdir(), "claude") : "/tmp/claude";
   const base = process.env.CLAUDE_TMP_ROOT || root;
   const safeDir = path.join(base, "safe", repo);

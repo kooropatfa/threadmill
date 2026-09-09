@@ -12,18 +12,20 @@
   (the shared write worktree — bins only), `f1-*`..`f10-*`, `m1-*`..`m4-*`, `tscr-impl-pr`,
   `integration-meeting-controls`, and everything under `/Users/m/.superset/worktrees/**`.
 
-## STATUS (2026-08-11 ~02:00 UTC)
+## STATUS (2026-08-12 — RUN COMPLETE, awaiting the PR gate)
 
-**Stopped by a Claude session limit — resets 03:50 Europe/Warsaw.** Nothing was lost: every
-collection is committed AND pushed, and `rr0` died before writing a single line (no commits, clean
-worktree). This is a clean stopping point, not a crash.
+**All 31 milestones collected.** Waves W0–W5 and the rebrand chain rr0–rr5 are done and merged
+into `repair/comprehensive`. Baselines: `safe-selftest` **91/91**, `panel-selftest` **41/41**.
 
-- **16 of 31 milestones collected.** Waves W0–W5 are COMPLETE.
-- Baselines: `safe-selftest` **77/77 PASS**, `panel-selftest` **41/41 PASS**.
+The finisher has run: `/simplify` (four parallel quality reviews over the whole 335-file diff —
+behavioural findings applied, structural ones recorded in
+`.safe/backlog/20260812-0100-finisher-deferred-consolidation.md`) and `/code-review` at high
+effort is in flight.
+
 - **Next step:** `cd /Users/m/projects/threadmill-worktrees/comprehensive-repair` FIRST, then
-  re-dispatch `rr0` (worktree and branch already exist, agent file already claimed
-  epoch 1 — see "Resuming rr0" below). Then rr1 → rr2 → rr3 → rr4 → rr5, one per wave, rr5 LAST.
-  Then finisher (`/simplify` → `/code-review` once over the whole run diff) → PR train → promote.
+  address any Critical/Important code-review findings, open ONE PR for the whole run, and take the
+  promote question to the user. **Promote is the user's gate.**
+- Nothing on this branch is unpushed; nothing is uncommitted.
 
 ## Resuming rr0 — it is half-set-up, do not re-create it
 - Worktree EXISTS: `/Users/m/projects/threadmill-worktrees/rr0-read-both-substrate`, branch

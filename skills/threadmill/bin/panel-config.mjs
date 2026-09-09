@@ -149,36 +149,12 @@ function parseYaml(text) {
 // ───────────────────────────────────────────────────────────────────────────
 // Path helpers
 // ───────────────────────────────────────────────────────────────────────────
-// ── legacy key spellings (rebrand read-both; rr5 removes) ──────────────────
-// The Traktor→Threadmill rename moved two dotted paths. field-config.mjs carries the same map for
-// the same reason, and this bin needs its own copy because it has its OWN reader: a canonical-only
-// lookup here would read null off a perfectly valid pre-rename field.yml, and the Config UI would
-// silently render the default over the setting the user actually has. CANONICAL FIRST, so a file
-// carrying both spellings is read AND written the canonical way and the alias can never drift into
-// a second truth.
-const LEGACY_ALIASES = {
-  "multi_agent.timeouts.T_threadmill_dead": "multi_agent.timeouts.T_traktor_dead",
-  "threadmill.user_language": "traktor.user_language",
-};
-const CANONICAL_FOR = Object.fromEntries(
-  Object.entries(LEGACY_ALIASES).map(([canonical, legacy]) => [legacy, canonical]),
-);
-// Every spelling a dotted path may take in the file, CANONICAL FIRST.
-function pathSpellings(dotted) {
-  if (LEGACY_ALIASES[dotted]) return [dotted, LEGACY_ALIASES[dotted]];
-  if (CANONICAL_FOR[dotted]) return [CANONICAL_FOR[dotted], dotted];
-  return [dotted];
-}
-
+// ── ONE key spelling per knob (rr5 closed the rebrand alias) ───────────────
+// rr0's read-both map lived here (a private copy, because this bin has its own reader) so a
+// pre-rename field.yml would not silently render defaults in the Config UI. The alias window closed
+// with the rest of the mechanical shims: a dotted path now names exactly the line it spells, and a
+// path the file does not carry reads null — the same answer as any other absent knob.
 function getPath(obj, dotted) {
-  for (const spelling of pathSpellings(dotted)) {
-    const v = getPathExact(obj, spelling);
-    if (v !== null) return v;
-  }
-  return null;
-}
-
-function getPathExact(obj, dotted) {
   const parts = dotted.split(".");
   let cur = obj;
   for (const p of parts) {
@@ -672,13 +648,8 @@ if (opt.mode === "set") {
   const { text } = readDoc();
   const parsedValue = parseSetArg(rawValue);
   const yamlValue = serializeValue(parsedValue, rawValue);
-  // Read-both on the key SPELLING, canonical first: --set through either name lands on whichever
-  // line the file actually carries, so a pre-rename profile is edited IN PLACE, never duplicated.
-  let res = null;
-  for (const spelling of pathSpellings(dotted)) {
-    res = setPathSurgical(text, spelling, yamlValue);
-    if (res.found) break;
-  }
+  // One spelling (rr5): --set edits the line the path names, in place, or reports it missing.
+  const res = setPathSurgical(text, dotted, yamlValue);
   if (!res || !res.found) die("unknown path (no matching leaf line): " + dotted);
   try { fs.writeFileSync(fieldPath, res.text); }
   catch (e) { die("cannot write " + fieldPath + ": " + e.message); }

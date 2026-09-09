@@ -343,3 +343,74 @@ obligation; neither weakens the other.
 - **A handoff that names no absolute paths, no agent handles, and assumes the reader shares this session's
   memory — it does not. Write for a stranger.** No relative paths, no "the same worktree as before", no
   implied session state. If a fact lives only in your context window and not in the handoff, it is gone.
+
+## Completeness is MANDATORY — the foundation (not a suggestion)
+
+A handoff is worthless in proportion to what it silently omits. Incompleteness at handover is the
+one failure this whole subsystem exists to prevent. Three hard rules, enforced (not aspirational):
+
+### Rule 1 — a handoff is REAL, COMMITTED, and PUSHED files. Always.
+No deliverable of a run may exist as a "TODO after clear", a skeleton, a placeholder, or an
+instruction-to-be-executed-later. Backlog tickets, coordination notes, startup prompts, decisions,
+findings — **each is a file**, committed AND **pushed to the remote**, before any `/clear`. A local
+commit is not durable: a successor on another machine/account/worktree reads only the remote. If you
+promised a deliverable this session, it is a file on the remote before you clear — or you have not
+finished the save. (This is the write-side of the `/threadmill-save` contract; the audit in Rule 3
+enforces it.)
+
+### Rule 2 — every field is FILLED, verbatim; nothing captured only in context survives by luck.
+Before declaring a handoff done, re-read it as a stranger and confirm each is concrete, not a stub:
+- `## Filesystem context` — every path an ABSOLUTE path (`git rev-parse --show-toplevel` then build
+  from it). No `<placeholder>`, no `../`, no `~`, no empty field.
+- `## Dispatched agents` — every agent row carries **worktree abs-path → branch → PR** (agentId and
+  task-id are unreachable after `/clear`; the durable identity is worktree→branch→PR).
+- `## Ephemeral state folded in` — every artifact in scratchpad/`$TMPDIR`/off-git listed with
+  "recoverable elsewhere: yes/no"; if **no**, its content is pasted verbatim into the handoff.
+- **Dual-level detail (write for the dumbest reader who might pick this up).** The top level is
+  complete and precise for a capable agent; under any step whose exact command / string / line a
+  simpler agent could get wrong, add sub-bullets (a `↳ DETAIL:` convention works well) giving the
+  exact path, command, or literal — so even a low-effort model executes without guessing. Recommend
+  the pattern: a strong agent picks up the handoff, verifies, and (for large work) splits into
+  cheaper peasants — never hand parallel-planning or migrations to the weakest model.
+- **Per-CLI adaptation.** A handoff meant to be picked up by more than one harness carries a small
+  action→tool mapping so the same steps execute everywhere; the task content never changes, only the
+  tool names do. **Verify the mapping with the target CLI itself, don't guess it** — when you can,
+  ask the foreign CLI to dry-run the first task and report what blocks IT specifically, then fold the
+  answer back in. The observed per-CLI tool names and per-model ingestion methods live in
+  `references/cli-handoff-mapping.md` — they change with every CLI release, so they are kept out of
+  this normative standard and updated there.
+- **Shape the doc for the intended reader.** Different harnesses absorb a long handoff differently
+  and the reader's own stated method beats a guess (again: `references/cli-handoff-mapping.md`). What
+  is normative here is the shape those methods all need — STATUS first, numbered checkbox task
+  blocks, verifiable `↳ DETAIL` sub-bullets — which is exactly what a real foreign model asked for
+  when consulted.
+
+### Rule 3 — verify before `/clear` (the gate).
+Do not print "type /clear" until: `git status` is clean (nothing uncommitted/untracked from this
+run), the branch is **not ahead of its remote** (everything pushed), and a completeness audit passes
+(no skeleton markers `_Fill from`/`TODO`/`_(…)_`; every Rule-2 field non-empty and placeholder-free).
+This is machine-checkable — see `bin/scr-audit.mjs` (proposal) — and it is the point: completeness
+moves from "the agent remembered" to "the tool refused to clear without it."
+
+## Obligation to escalate suspicions (STOP-and-document)
+
+Handover quality also means **not silently swallowing a problem you noticed.** If at any point an
+agent (orchestrator, peasant, resumer, or a reviewer) hits something wrong, surprising, or
+suspicious — a tool that silently no-ops, a record that contradicts the code, a base-branch
+mismatch, an inherited/leaked safe, a `/t-scr` that looks like it dropped context, a lint/parser
+that "passes" on obviously-broken input, or any "oho, something is off here" — it has an
+**OBLIGATION**, not an option, to:
+
+1. **STOP** the risky action (do not clear, do not push over it, do not proceed as if fine).
+2. **Document the cause** as precisely as the completeness rules above demand — what was observed,
+   the exact file/line/command, the reproduction, why it looks wrong. Vague "seemed broken" is a
+   violation of this rule just as much as staying silent.
+3. **Open the most detailed possible PR** to the repo that owns the defect: `kooropatfa/threadmill`
+   for engine/mechanism issues, `kooropatfa/brain` for the Brain engine/knowledge pipeline. Do not
+   fix-in-place-and-move-on; the fix must be reviewable and land through a human.
+4. **Tell the human** plainly what was observed and that a PR was opened — do not bury it in a
+   commit message.
+
+Do NOT worry about duplication: if the same problem is already tracked or another agent is fixing
+it, the merging agent distills and unifies overlapping reports. Over-reporting a real defect is
+correct behavior; under-reporting it is the failure. Err on the side of too much detail.

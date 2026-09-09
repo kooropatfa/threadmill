@@ -56,7 +56,7 @@ multi_agent:
     T_liveness: 10m
     T_block_window: 10m
     T_nudge_grace: 5m
-    T_threadmill_dead: 15m               # canonical since rr3; legacy spelling T_traktor_dead still read
+    T_threadmill_dead: 15m               # Threadmill beat older than this -> presumed dead (one spelling)
   beacon_cmd_timeout: 900s
   confer:                                # cross-model design discussion (threadmill-confer; confer-protocol.md)
     # read by bin/confer.mjs (env CONFER_* > field.yml > default):
@@ -79,7 +79,7 @@ multi_agent:
     record_dir_standalone: docs/confer
     adapters: {}                         # built-in codex/agy adapters apply; override/add here
 
-threadmill:                              # canonical since rr3; a legacy `traktor:` block still reads
+threadmill:                              # the orchestrator's own settings (one spelling since rr5)
   user_language: pl                      # language the Threadmill converses in with you (work stays English)
 
 quirks: {}

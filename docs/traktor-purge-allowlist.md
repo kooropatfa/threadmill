@@ -187,6 +187,34 @@ Three, and each was mangled by the first blanket pass before being restored by h
 - **`docs/feature-catalog.md` was stale in a second way** — it claimed
   "Last verified against: safe-selftest.mjs → 46/46 PASS" while the suite is at 90. Corrected.
 
+## rr5: the window is closed (2026-08-11)
+
+Entries 2–10 have **expired** — they described shims this milestone deleted. What replaced each:
+
+- **Dual-key run.json / AGENT_ID (entry 2):** one `threadmill:` block, one writer. `AGENT_ID=traktor`
+  is refused with a hint; a `traktor:`-only record hard-errors and names `--run --migrate-orch-key`,
+  which rr5 implemented (it was advertised but missing — the hint hit `unknown arg`). A record with
+  both keys reads canonical and the next fold erases the alias. Pinned by S81, S81b, S82.
+- **Run mirror name:** `.threadmill-run.local.json` only; the legacy name is neither read nor
+  gitignored (S83).
+- **field.yml key aliases:** deleted from `field-config.mjs` and `panel-config.mjs`. A pre-rebrand
+  line now silently runs the default — documented at `field-yml-schema.md`, pinned by S91.
+- **`T_traktor_dead` is no longer an allowlist survivor.** It was allowed as "the live field.yml
+  key"; it now configures nothing, so S90 FAILS if it returns to prose.
+
+**Deliberate survivors beyond the permanent triggers and `TRAKTOR-META`:**
+
+| Occurrence | Why it stays |
+|---|---|
+| `safe-beat.mjs` `ORCH_LEGACY` + `traktor.jsonl` read-both | the ephemeral beat tier, not the committed record; pinned by **S87** |
+| `SAFE_TRAKTOR_DEAD_MIN` env fallback | part of the `SAFE_*`/`LEDGER_*`/`HUB_*` env-name family |
+| panel wire id `"traktor"` (`chat.js`, `panel-selftest`) | internal orchestrator id; a UI refactor, not a shim |
+| `scr-audit.mjs` temp-dir regex | matches directories already on disk |
+| `safe-table.mjs` `legacyOnlyRun` | detects a pre-rebrand record in order to NAME the migration |
+
+Final state: `git grep -l -i traktor -- skills/` = 26 files, every live-code hit in the table above,
+the allowlist, or `TRAKTOR-META`/`TRAKTOR-STALE` detection. safe-selftest 91/91, panel-selftest 41/41.
+
 ## Keeping this honest
 
 `S90` is the guard, and its non-vacuity checks matter as much as its assertions: it counts the files
