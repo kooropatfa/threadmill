@@ -2,19 +2,19 @@
   "id": "pn2",
   "name": "pn2-two-rows-are-legible",
   "milestone": "two-rows-are-legible",
-  "worktree": null,
+  "worktree": "/Users/m/projects/threadmill-worktrees/two-rows-are-legible",
   "branch": "pn2/two-rows-are-legible",
-  "scope": "Own the dashboard's render of run identity: two rows of one repo must read as two runs — label each with pn1's discriminator instead of the repeated project·branch pair, keep the existing grouping and sort stable, and surface pn1's degraded marker so a row whose ownership verdict or agent rows came from a fallback says so on screen. Display only — no route, no server-side change, no new API field.",
+  "scope": "Own the dashboard's render of run identity: two rows of one repo must read as two runs \u2014 label each with pn1's discriminator instead of the repeated project\u00b7branch pair, keep the existing grouping and sort stable, and surface pn1's degraded marker so a row whose ownership verdict or agent rows came from a fallback says so on screen. Display only \u2014 no route, no server-side change, no new API field.",
   "owns": [
     "skills/threadmill/bin/panel/dashboard.js"
   ],
   "depends_on": [
     "pn1"
   ],
-  "done_when": "With pn1's panel serving a fixture repo that carries two coordination records, the dashboard renders the two rows as two distinct runs — each labelled by pn1's discriminator rather than a repeated project·branch pair, neither reading as a duplicate of the other — and a row whose ownership verdict or agent rows came from a degraded fallback carries a visible marker; with the decision layer for both carved into a delimited, side-effect-free PURE-CORE region of bin/panel/dashboard.js, the one file this milestone owns, so the assertions need no DOM emulation; and pn2 delivers a ready-to-paste assertion block plus its fixture recipe by thread, demonstrated green against a worktree-hosted panel on an ephemeral port (never 4317). pn2 is complete when the render is correct, the PURE-CORE region is sliceable from the served /dashboard.js, and that block is delivered and shown green — all of which pn2 can prove from what pn2 owns. The ORCHESTRATOR applies the block to pn1's panel-selftest.mjs at collection and runs it there; pn1 is a wave earlier and already collected, so pn2 never edits that file. A manual browser check may accompany the evidence but never substitutes for the block, because a commit message is not runnable.",
+  "done_when": "With pn1's panel serving a fixture repo that carries two coordination records, the dashboard renders the two rows as two distinct runs \u2014 each labelled by pn1's discriminator rather than a repeated project\u00b7branch pair, neither reading as a duplicate of the other \u2014 and a row whose ownership verdict or agent rows came from a degraded fallback carries a visible marker; with the decision layer for both carved into a delimited, side-effect-free PURE-CORE region of bin/panel/dashboard.js, the one file this milestone owns, so the assertions need no DOM emulation; and pn2 delivers a ready-to-paste assertion block plus its fixture recipe by thread, demonstrated green against a worktree-hosted panel on an ephemeral port (never 4317). pn2 is complete when the render is correct, the PURE-CORE region is sliceable from the served /dashboard.js, and that block is delivered and shown green \u2014 all of which pn2 can prove from what pn2 owns. The ORCHESTRATOR applies the block to pn1's panel-selftest.mjs at collection and runs it there; pn1 is a wave earlier and already collected, so pn2 never edits that file. A manual browser check may accompany the evidence but never substitutes for the block, because a commit message is not runnable.",
   "epoch": 0,
   "resume": null,
-  "status": "idle",
+  "status": "working",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -23,7 +23,7 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "booting",
+    "phase": "dispatched",
     "step": null,
     "last_tool": null,
     "last_cmd": null,
@@ -32,6 +32,7 @@
     "expected_done_by": null,
     "quiet_until": null,
     "progress_counter": 0,
-    "subagents": null
+    "subagents": null,
+    "updated": "2026-09-09T21:54:39Z"
   }
 }
