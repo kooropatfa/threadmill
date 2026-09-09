@@ -39,7 +39,7 @@ Four things follow the merge:
    run record's own `local_beats_dir` (the precedence every other reader already uses), else attach the
    repo-keyed shared dir to every `origin: "safe"` row of that repo.
 2. **Identity (decision 1701).** After #39 two rows differ only in `key`, which also makes repo-basename
-   run targeting arbitrary across ~17 route call sites — including two writes and one delete. Put a
+   run targeting arbitrary across 14 route call sites — including three writes and one delete. Put a
    human-meaningful discriminator on the row and make the resolver prefer it, reporting ambiguity
    rather than silently picking.
 3. **Honest signalling (decision 1703).** The ownership fallback and the run-detail fallback both
