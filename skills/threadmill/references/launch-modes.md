@@ -92,6 +92,29 @@ worktree (`git status` in `<worktrees_root>/<milestone>`). Commit it *in that wo
 branch, then merge. Verify collection by grepping the merged source for a string only that peasant
 introduced (not just "build is green" — an empty merge is also green).
 
+#### How often — `commit_granularity`, and why the default is per file
+
+"Commit atomically" is not the whole instruction; **how often** is a run-level knob,
+`field.yml workflow.commit_granularity`, asked once at the start of the work (Phase 1, or the
+planning intake) and inherited by every brief in the run.
+
+- **`per-file` (default)** — the brief tells the peasant: *a file created or finished is a commit;
+  a test that starts passing is a commit; do NOT wait for the milestone to be done.*
+- **`per-unit`** — one commit per logical change, the older behavior.
+
+The default is `per-file` because the loss it insures against is invisible and total. A peasant
+killed mid-milestone by a usage limit, a crash, or machine sleep leaves an uncommitted worktree —
+and the section above is exactly why that merges to nothing, greenly. Measured on 2026-08-23: two
+peasants died seconds apart on an account session limit; the one that had already committed a
+236-line module resumed by writing only its missing test, while a per-unit brief would have left
+that module at zero with a successful-looking merge.
+
+Put the mandate in the brief in the imperative, with the reason attached — a peasant that
+understands *why* commits early even on work it considers unfinished:
+
+> Commit after every file. Merge sees commits, not a dirty tree, so a peasant that dies without
+> committing merges to NOTHING — silently, with a green build.
+
 ---
 
 ## Dispatch bookkeeping — what the Threadmill writes at dispatch (BOTH modes)

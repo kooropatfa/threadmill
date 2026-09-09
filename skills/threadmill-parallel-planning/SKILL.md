@@ -110,6 +110,14 @@ upfront confirmation; everything after is autonomous. Write the distilled intent
 analog of the Threadmill's wave-0 handoff. `index.md` is STATUS-first (schema in
 `references/planning-safe.md`).
 
+**Commit granularity (one intake question).** Ask once, with `per-file` as the recommended
+default, and stamp the answer onto `index.md` so every Peasant brief the run later dispatches
+inherits one answer instead of each planner inventing its own: `commit_granularity: per-file |
+per-unit` (schema + rationale: `skills/threadmill/references/field-yml-schema.md` → Commit
+granularity). The default exists because a session killed mid-milestone leaves an uncommitted
+worktree that merges to nothing, greenly — so the planning tier records the granularity at the
+same moment it records the source-of-truth binding, and `threadmill` reads it at dispatch.
+
 **Source-of-truth anchor (one intake question, decision 0601).** Ask which document this plan
 binds to — the sprint doc / RFC / spec the milestones must trace back to. Offer the default from
 field.yml `project.source_of_truth` when that key exists (field docs:
