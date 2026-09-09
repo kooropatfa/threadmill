@@ -3,8 +3,11 @@ id: 1703-panel-degradation-must-be-loud
 area: panel
 raised_by: plan-panel
 created: 2026-09-09T01:00:00Z
-status: to-confirm
+status: confirmed
 recommended: loud-on-both-seams
+chosen: loud-on-both-seams
+confirmed_by: user (batch review 2026-09-09, by recommendation)
+confirmed_at: 2026-09-09T00:00:00Z
 affects_milestones: [pn1-coord-record-dedup-and-run-identity, pn2-two-rows-are-legible]
 artifact: .safe/planning/areas/panel/artifacts/degradation-seams.md
 cites: ["§3.1", "§4.5"]

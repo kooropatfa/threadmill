@@ -3,8 +3,11 @@ id: 1804-confer-adapter-panel-confer-js-ownership
 area: confer-adapter
 raised_by: plan-confer-adapter
 created: 2026-09-09T00:00:00Z
-status: to-confirm
+status: confirmed
 recommended: file-to-confer-assertion-to-panel
+chosen: file-to-confer-assertion-to-panel
+confirmed_by: user (batch review 2026-09-09, by recommendation)
+confirmed_at: 2026-09-09T00:00:00Z
 affects_milestones: [ca1-land-37-on-integration]
 artifact: .safe/planning/areas/confer-adapter/artifacts/37-verification-inventory.md
 options:

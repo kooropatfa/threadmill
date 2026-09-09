@@ -3,8 +3,11 @@ id: 1601-record-location-declaration
 area: record-location
 raised_by: plan-record-location
 created: 2026-09-09T00:00:00Z
-status: to-confirm
+status: confirmed
 recommended: safe-block-two-keys
+chosen: safe-block-two-keys
+confirmed_by: user (batch review 2026-09-09, by recommendation)
+confirmed_at: 2026-09-09T00:00:00Z
 chosen: null
 confirmed_by: null
 confirmed_at: null

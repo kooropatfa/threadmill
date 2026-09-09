@@ -3,8 +3,11 @@ id: 1800-confer-adapter-promotion-gate-fork
 area: confer-adapter
 raised_by: plan-confer-adapter
 created: 2026-09-09T00:00:00Z
-status: to-confirm
+status: confirmed
 recommended: probe-then-round-then-label
+chosen: probe-then-round-then-label
+confirmed_by: user (batch review 2026-09-09, by recommendation)
+confirmed_at: 2026-09-09T00:00:00Z
 affects_milestones: [ca1-land-37-on-integration, ca2-unmasked-confer-gates, ca3-confer-docs-truthful, ca4-claude-round-live-proof]
 artifact: .safe/planning/areas/confer-adapter/artifacts/37-verification-inventory.md
 options:

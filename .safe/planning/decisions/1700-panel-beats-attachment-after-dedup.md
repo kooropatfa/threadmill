@@ -3,8 +3,11 @@ id: 1700-panel-beats-attachment-after-dedup
 area: panel
 raised_by: plan-panel
 created: 2026-09-09T01:00:00Z
-status: to-confirm
+status: confirmed
 recommended: attach-to-every-row
+chosen: attach-to-every-row
+confirmed_by: user (batch review 2026-09-09, by recommendation)
+confirmed_at: 2026-09-09T00:00:00Z
 affects_milestones: [pn1-coord-record-dedup-and-run-identity]
 artifact: .safe/planning/areas/panel/artifacts/run-identity-probe.md
 cites: ["§3.3", "§7.5"]

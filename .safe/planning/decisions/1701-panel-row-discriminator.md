@@ -3,8 +3,11 @@ id: 1701-panel-row-discriminator
 area: panel
 raised_by: plan-panel
 created: 2026-09-09T01:00:00Z
-status: to-confirm
+status: confirmed
 recommended: run-id-plus-record-path
+chosen: run-id-plus-record-path
+confirmed_by: user (batch review 2026-09-09, by recommendation)
+confirmed_at: 2026-09-09T00:00:00Z
 affects_milestones: [pn1-coord-record-dedup-and-run-identity, pn2-two-rows-are-legible]
 artifact: .safe/planning/areas/panel/artifacts/run-identity-probe.md
 cites: ["§3.3", "§7.5"]

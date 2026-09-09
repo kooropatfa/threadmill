@@ -3,8 +3,11 @@ id: 1705-panel-surface-inside-pr37
 area: panel
 raised_by: plan-panel
 created: 2026-09-09T01:00:00Z
-status: to-confirm
+status: confirmed
 recommended: confer-keeps-its-hunks
+chosen: confer-keeps-its-hunks
+confirmed_by: user (batch review 2026-09-09, by recommendation)
+confirmed_at: 2026-09-09T00:00:00Z
 affects_milestones: [pn1-coord-record-dedup-and-run-identity, pn2-two-rows-are-legible]
 artifact: null
 cites: ["§3.4", "§4.2"]

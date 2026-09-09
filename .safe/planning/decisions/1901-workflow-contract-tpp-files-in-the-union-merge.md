@@ -3,8 +3,11 @@ id: 1901-workflow-contract-tpp-files-in-the-union-merge
 area: workflow-contract
 raised_by: plan-workflow-contract
 created: 2026-09-09T00:00:00Z
-status: to-confirm
+status: confirmed
 recommended: union-carries-them-verbatim
+chosen: union-carries-them-verbatim
+confirmed_by: user (batch review 2026-09-09, by recommendation)
+confirmed_at: 2026-09-09T00:00:00Z
 affects_milestones: [wc1]
 artifact: areas/workflow-contract/artifacts/38-40-union-sentence.md
 options:

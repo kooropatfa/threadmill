@@ -3,8 +3,11 @@ id: 1801-confer-adapter-live-field-yml-touch
 area: confer-adapter
 raised_by: plan-confer-adapter
 created: 2026-09-09T00:00:00Z
-status: to-confirm
+status: confirmed
 recommended: keep-comment-thread-example
+chosen: keep-comment-thread-example
+confirmed_by: user (batch review 2026-09-09, by recommendation)
+confirmed_at: 2026-09-09T00:00:00Z
 affects_milestones: [ca1-land-37-on-integration, ca3-confer-docs-truthful]
 artifact: .safe/planning/areas/confer-adapter/artifacts/37-verification-inventory.md
 options:

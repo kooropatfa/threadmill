@@ -3,8 +3,11 @@ id: 1906-workflow-contract-schema-parity-drift-deferred
 area: workflow-contract
 raised_by: plan-workflow-contract
 created: 2026-09-09T00:00:00Z
-status: to-confirm
+status: confirmed
 recommended: defer
+chosen: defer
+confirmed_by: user (batch review 2026-09-09, by recommendation)
+confirmed_at: 2026-09-09T00:00:00Z
 affects_milestones: [wc2]
 artifact: areas/workflow-contract/artifacts/config-schema-surface-inventory.md
 options:

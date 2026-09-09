@@ -3,8 +3,11 @@ id: 1702-panel-ownership-classifier-lib-vs-bin-import
 area: panel
 raised_by: plan-panel
 created: 2026-09-09T01:00:00Z
-status: to-confirm
+status: confirmed
 recommended: lib-extraction-with-43-as-interim
+chosen: lib-extraction-with-43-as-interim
+confirmed_by: user (batch review 2026-09-09, by recommendation)
+confirmed_at: 2026-09-09T00:00:00Z
 affects_milestones: [pn1-coord-record-dedup-and-run-identity]
 artifact: .safe/planning/areas/panel/artifacts/degradation-seams.md
 cites: ["§3.1", "§4.6", "§7.7"]

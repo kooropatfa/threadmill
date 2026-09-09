@@ -3,8 +3,11 @@ id: 1803-confer-adapter-prose-resolver-in-confer-docs
 area: confer-adapter
 raised_by: plan-confer-adapter
 created: 2026-09-09T00:00:00Z
-status: to-confirm
+status: confirmed
 recommended: apply-their-snippet-else-point-at-policy
+chosen: apply-their-snippet-else-point-at-policy
+confirmed_by: user (batch review 2026-09-09, by recommendation)
+confirmed_at: 2026-09-09T00:00:00Z
 affects_milestones: [ca3-confer-docs-truthful]
 artifact: .safe/planning/areas/confer-adapter/artifacts/37-verification-inventory.md
 options:

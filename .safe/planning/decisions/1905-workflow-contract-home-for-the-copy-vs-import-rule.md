@@ -3,8 +3,11 @@ id: 1905-workflow-contract-home-for-the-copy-vs-import-rule
 area: workflow-contract
 raised_by: plan-workflow-contract
 created: 2026-09-09T00:00:00Z
-status: to-confirm
+status: confirmed
 recommended: new-bin-architecture-reference
+chosen: new-bin-architecture-reference
+confirmed_by: user (batch review 2026-09-09, by recommendation)
+confirmed_at: 2026-09-09T00:00:00Z
 affects_milestones: [wc3]
 artifact: areas/workflow-contract/artifacts/bin-copy-vs-import-inventory.md
 options:

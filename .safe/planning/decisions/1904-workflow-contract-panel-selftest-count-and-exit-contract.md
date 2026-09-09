@@ -3,8 +3,11 @@ id: 1904-workflow-contract-panel-selftest-count-and-exit-contract
 area: workflow-contract
 raised_by: plan-workflow-contract
 created: 2026-09-09T00:00:00Z
-status: to-confirm
+status: confirmed
 recommended: never-pin-a-count-thread-the-exit-split
+chosen: never-pin-a-count-thread-the-exit-split
+confirmed_by: user (batch review 2026-09-09, by recommendation)
+confirmed_at: 2026-09-09T00:00:00Z
 affects_milestones: [wc4]
 artifact: areas/workflow-contract/artifacts/test-surface-measured.md
 options:

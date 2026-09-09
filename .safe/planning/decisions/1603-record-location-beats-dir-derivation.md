@@ -3,8 +3,11 @@ id: 1603-record-location-beats-dir-derivation
 area: record-location
 raised_by: plan-record-location
 created: 2026-09-09T00:00:00Z
-status: to-confirm
+status: confirmed
 recommended: lib-plus-written-justifications
+chosen: lib-plus-written-justifications
+confirmed_by: user (batch review 2026-09-09, by recommendation)
+confirmed_at: 2026-09-09T00:00:00Z
 chosen: null
 confirmed_by: null
 confirmed_at: null
