@@ -2,7 +2,7 @@
   "id": "rl4",
   "name": "rl4-prose-calls-the-resolver",
   "milestone": "prose-calls-the-resolver",
-  "worktree": null,
+  "worktree": "/Users/m/projects/threadmill-worktrees/prose-calls-the-resolver",
   "branch": "rl4/prose-calls-the-resolver",
   "scope": "Make the documents say what the tools do. Replace the three embedded shell probes in the `/t-pp` runbook with a call to rl1's CLI and regenerate the mirror; rewrite `safe-protocol.md`'s legacy paragraph, which currently promises a loudness three sites do not deliver while forbidding read-both behaviour five bins depend on.",
   "owns": [
@@ -17,7 +17,7 @@
   "done_when": "A grep for the test -d .safe one-liner across skills/threadmill-parallel-planning/SKILL.md and skills/t-pp/ returns nothing, the runbook's durability block instead calls safe-resolve.mjs and states that resolution is repo-declared rather than whatever tree the agent stands in, skills/t-pp/SKILL.md is byte-identical to a fresh node skills/_aliases/generate-aliases.mjs run, and safe-protocol.md's legacy-migration paragraph states the intent-scoped rule with the read-both bins named.",
   "epoch": 0,
   "resume": null,
-  "status": "idle",
+  "status": "working",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -26,7 +26,7 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "booting",
+    "phase": "dispatched",
     "step": null,
     "last_tool": null,
     "last_cmd": null,
@@ -35,6 +35,7 @@
     "expected_done_by": null,
     "quiet_until": null,
     "progress_counter": 0,
-    "subagents": null
+    "subagents": null,
+    "updated": "2026-09-09T21:24:12Z"
   }
 }

@@ -2,9 +2,9 @@
   "id": "ca4",
   "name": "ca4-claude-round-live-proof",
   "milestone": "claude-round-live-proof",
-  "worktree": null,
+  "worktree": "/Users/m/projects/threadmill-worktrees/claude-round-live-proof",
   "branch": "ca4/claude-round-live-proof",
-  "scope": "Settle the promotion fork with evidence, cheapest probe first: capture one real `claude -p --output-format json --json-schema` envelope and confirm `--extract-reply` normalises it, then run one short `--with claude` Auto round to consensus. Commit the record under `docs/confer/` — invocation, CLI version, exit codes, envelope, normalised reply, confer id, or the verbatim blocker. One retry maximum; a quota block is a recorded outcome, not a failure.",
+  "scope": "Settle the promotion fork with evidence, cheapest probe first: capture one real `claude -p --output-format json --json-schema` envelope and confirm `--extract-reply` normalises it, then run one short `--with claude` Auto round to consensus. Commit the record under `docs/confer/` \u2014 invocation, CLI version, exit codes, envelope, normalised reply, confer id, or the verbatim blocker. One retry maximum; a quota block is a recorded outcome, not a failure.",
   "owns": [
     "docs/confer/**"
   ],
@@ -14,7 +14,7 @@
   "done_when": "`docs/confer/` carries one committed proof record naming the installed Claude CLI version, the exact `claude -p` invocation, and either the captured envelope plus the `--extract-reply` output and the confer id of a completed `--with claude` round (outcome PROVEN) or the verbatim error, exit code and envelope that stopped it (outcome BLOCKED).",
   "epoch": 0,
   "resume": null,
-  "status": "idle",
+  "status": "working",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -23,7 +23,7 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "booting",
+    "phase": "dispatched",
     "step": null,
     "last_tool": null,
     "last_cmd": null,
@@ -32,6 +32,7 @@
     "expected_done_by": null,
     "quiet_until": null,
     "progress_counter": 0,
-    "subagents": null
+    "subagents": null,
+    "updated": "2026-09-09T21:24:12Z"
   }
 }

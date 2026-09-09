@@ -2,19 +2,19 @@
   "id": "rl3",
   "name": "rl3-bootstrap-start-intent",
   "milestone": "bootstrap-start-intent",
-  "worktree": null,
+  "worktree": "/Users/m/projects/threadmill-worktrees/bootstrap-start-intent",
   "branch": "rl3/bootstrap-start-intent",
-  "scope": "Close §7.1 by making the tool that *starts* a run resolve at start intent through rl1's lib: a legacy-only repo is a hard error with the verbatim migrate hint, never a silent `.ledger` return at exit 0. This is where #36's content lands as behaviour. Deleting the local copy is the point — its comment has claimed to mirror `safe-write.mjs` while doing the opposite, and the same copy was already hand-patched once for a different half of the same bug.",
+  "scope": "Close \u00a77.1 by making the tool that *starts* a run resolve at start intent through rl1's lib: a legacy-only repo is a hard error with the verbatim migrate hint, never a silent `.ledger` return at exit 0. This is where #36's content lands as behaviour. Deleting the local copy is the point \u2014 its comment has claimed to mirror `safe-write.mjs` while doing the opposite, and the same copy was already hand-patched once for a different half of the same bug.",
   "owns": [
     "skills/threadmill/bin/bootstrap-agents.mjs"
   ],
   "depends_on": [
     "rl1"
   ],
-  "done_when": "Running bootstrap-agents.mjs <milestones-dir> in a repo whose only record dir is .ledger/ exits non-zero, writes no agent file anywhere, and prints the same verbatim --migrate-legacy hint safe-write.mjs prints on that repo — while the identical invocation on a .safe/ repo, and on a legacy-only repo with the migrate escape hatch requested, behave exactly as they do today.",
+  "done_when": "Running bootstrap-agents.mjs <milestones-dir> in a repo whose only record dir is .ledger/ exits non-zero, writes no agent file anywhere, and prints the same verbatim --migrate-legacy hint safe-write.mjs prints on that repo \u2014 while the identical invocation on a .safe/ repo, and on a legacy-only repo with the migrate escape hatch requested, behave exactly as they do today.",
   "epoch": 0,
   "resume": null,
-  "status": "idle",
+  "status": "working",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -23,7 +23,7 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "booting",
+    "phase": "dispatched",
     "step": null,
     "last_tool": null,
     "last_cmd": null,
@@ -32,6 +32,7 @@
     "expected_done_by": null,
     "quiet_until": null,
     "progress_counter": 0,
-    "subagents": null
+    "subagents": null,
+    "updated": "2026-09-09T21:24:12Z"
   }
 }

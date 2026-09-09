@@ -2,9 +2,9 @@
   "id": "rl2",
   "name": "rl2-safe-write-declared-location",
   "milestone": "safe-write-declared-location",
-  "worktree": null,
+  "worktree": "/Users/m/projects/threadmill-worktrees/safe-write-declared-location",
   "branch": "rl2/safe-write-declared-location",
-  "scope": "Land #41 and finish it: the canonical writer resolves its coordination branch and its record dir through rl1's lib, so the branch answer can come from `field.yml` instead of an environment variable every session must remember, and so this bin stops contradicting itself — its write resolver hard-errors on a legacy-only repo while its read resolver serves that same repo silently. Both of its resolvers route through the lib; the read side becomes loud.",
+  "scope": "Land #41 and finish it: the canonical writer resolves its coordination branch and its record dir through rl1's lib, so the branch answer can come from `field.yml` instead of an environment variable every session must remember, and so this bin stops contradicting itself \u2014 its write resolver hard-errors on a legacy-only repo while its read resolver serves that same repo silently. Both of its resolvers route through the lib; the read side becomes loud.",
   "owns": [
     "skills/threadmill/bin/safe-write.mjs"
   ],
@@ -14,7 +14,7 @@
   "done_when": "In a fixture repo carrying a safe/<slug>-planning branch, a write with no override dies naming git's own cannot-lock-ref text and the two ways out instead of retrying ten times and reporting a race; with field.yml declaring the coordination branch the same write succeeds with no env set; and on a legacy-only repo the write path still dies with the verbatim migrate hint while --inbox succeeds but now names the record dir and the ref it resolved and warns that it fell back.",
   "epoch": 0,
   "resume": null,
-  "status": "idle",
+  "status": "working",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -23,7 +23,7 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "booting",
+    "phase": "dispatched",
     "step": null,
     "last_tool": null,
     "last_cmd": null,
@@ -32,6 +32,7 @@
     "expected_done_by": null,
     "quiet_until": null,
     "progress_counter": 0,
-    "subagents": null
+    "subagents": null,
+    "updated": "2026-09-09T21:24:12Z"
   }
 }
