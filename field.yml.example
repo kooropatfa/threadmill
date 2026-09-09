@@ -47,6 +47,22 @@ project:
 notifications:
   channels: [agent-session-file]         # slack | macos | push | agent-session-file | none
 
+safe:                                    # the record tier: where it lives, which branch, whether it mirrors
+  push:   false                          # false (default) | true — mirror every git-tier fold to
+                                         #   <remote>/<base_branch> (plain push, never --force).
+                                         #   ABSENT BLOCK OR KEY MEANS OFF.
+  dir:    .safe                          # .safe (default) | .ledger | .agents-hub — the repo's own
+                                         #   answer to "where is the record?", so no bin has to guess.
+  branch: safe                           # the LOCAL coordination branch the git tier commits on
+                                         #   (`safe` is the default, not the name). A repo already
+                                         #   carrying safe/<slug>-planning refs cannot also hold
+                                         #   refs/heads/safe — point this elsewhere, e.g. safe-record.
+                                         # Resolution ladder for both keys, highest first:
+                                         #   safe-resolve.mjs --dir/--branch → env (SAFE_WORKTREE /
+                                         #   SAFE_BRANCH) → these lines → the filesystem probe.
+                                         #   A DECLARATION IS NOT AN ASSERTION: declaring a dir this
+                                         #   repo does not have is a conflict, not a fallback.
+
 multi_agent:
   enabled: auto                          # auto (true when .safe/ exists) | true | false
   deadlock_policy: auto-break            # auto-break | escalate
@@ -87,7 +103,8 @@ multi_agent:
     record_dir_standalone: docs/confer   # where the outcome record lands when there is no .safe/
     adapters: {}                         # custom/override foreign-CLI adapters the runbook reads for --with
                                          #   (merged over built-in codex/agy/copilot; shape in the schema).
-                                         #   built-ins: codex (reply:schema), agy (Gemini surface, reply:fenced-json),
+                                         #   built-ins: claude (reply:structured-json), codex (reply:schema),
+                                         #   agy (Gemini surface, reply:fenced-json),
                                          #   copilot (manual_only). e.g. add one:
                                          #   myhttp: { cmd: "mycli ask", positional_prompt: true, manual_only: false,
                                          #             model_flag: "-m", reply: "fenced-json", args: ["--quiet"] }
