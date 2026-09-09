@@ -77,7 +77,7 @@ multi_agent:
     live_summary: true                   # print a concise per-turn line so you watch the discussion live
     live_summary_detail: concise         # concise | full
     record_dir_standalone: docs/confer
-    adapters: {}                         # built-in codex/agy adapters apply; override/add here
+    adapters: {}                         # built-in claude/codex/agy adapters apply; override/add here
 
 threadmill:                              # the orchestrator's own settings (one spelling since rr5)
   user_language: pl                      # language the Threadmill converses in with you (work stays English)

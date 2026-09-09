@@ -2583,6 +2583,33 @@ await check("S47 confer --list-models --cli agy (parses `agy models`)", () => {
   eq(j.models[1].reasoning.join(","), "high", "second model's reasoning parsed");
 });
 
+// S47b — Claude Code is a first-class Auto participant, not an agy alias. Claude Code exposes
+// stable family aliases instead of a `models` command, and wraps --json-schema output under the
+// result envelope's `structured_output`. Pin both halves: model selection offers xhigh, and the
+// extractor accepts only a successful, schema-shaped Claude result (including semantic API errors
+// that Claude CLI may report in a process which still exits zero).
+await check("S47b confer Claude CLI models + structured reply extraction", () => {
+  const listed = JSON.parse(run("confer.mjs", ["--list-models", "--cli", "claude", "--json"], { cwd: m1, agent: "" }).out);
+  eq(listed.cli, "claude", "reports cli=claude (not agy)");
+  eq(listed.source, "claude-cli aliases", "uses Claude Code's stable aliases");
+  ok(listed.models.some((m) => m.slug === "opus"), "offers the latest Opus alias");
+  ok(listed.models.find((m) => m.slug === "opus").reasoning.includes("xhigh"), "offers xhigh effort for Claude");
+
+  const reply = path.join(tmp, "claude-confer-reply.json");
+  const expected = { convergence: "converging", resolved: false, unresolved: ["expiry"], prose: "Use a bounded grace window." };
+  writeJSON(reply, { type: "result", subtype: "success", is_error: false, structured_output: expected });
+  const normalized = JSON.parse(run("confer.mjs", ["--extract-reply", "--cli", "claude", "--reply-file", reply], { cwd: m1, agent: "" }).out);
+  eq(JSON.stringify(normalized), JSON.stringify(expected), "extracts the validated structured_output object");
+
+  writeJSON(reply, { type: "result", subtype: "success", is_error: true, result: "session limit", api_error_status: 429 });
+  const apiError = run("confer.mjs", ["--extract-reply", "--cli", "claude", "--reply-file", reply], { cwd: m1, agent: "" });
+  ok(apiError.code !== 0 && apiError.err.includes("claude returned an error"), "semantic Claude API errors fail even when its process exited zero");
+
+  writeJSON(reply, { type: "result", subtype: "success", is_error: false, structured_output: { ...expected, extra: true } });
+  const drift = run("confer.mjs", ["--extract-reply", "--cli", "claude", "--reply-file", reply], { cwd: m1, agent: "" });
+  ok(drift.code !== 0 && drift.err.includes("unexpected field"), "reply extraction enforces additionalProperties:false");
+});
+
 // S39 — --emit-schema is the single source of truth for the reply contract, and its convergence
 // enum matches exactly what --append accepts (so the schema can't drift from the judge's inputs).
 await check("S39 confer --emit-schema (valid contract; enum matches --append)", () => {
