@@ -6,14 +6,15 @@
   "branch": "rl5/intent-conformance-gate",
   "scope": "Turn the intent contract into a permanent gate. Enumerate every bin that resolves a record dir, assert per bin the behaviour its intent permits, assert the override precedence rather than describing it, and reproduce #41's collision in a fixture so the repo can regress it locally. Every spawn builds its own environment with the masking variables removed, because the mask is exactly what made ninety-one green scenarios prove nothing.",
   "owns": [
-    "skills/threadmill/bin/safe-selftest.mjs"
+    "skills/threadmill/bin/safe-selftest.mjs",
+    "skills/threadmill/bin/lib/record-location.mjs"
   ],
   "depends_on": [
     "rl2",
     "rl3",
     "rl6"
   ],
-  "done_when": "node skills/threadmill/bin/safe-selftest.mjs passes with new scenarios minted as a contiguous block above the highest existing scenario id in the landed tree, suffixed per decision 1802, that enumerate every bin resolving a record dir and assert per bin the behaviour its intent permits — write and start non-zero with the verbatim migrate hint on a legacy-only repo, read zero but naming what it resolved, migrate zero — assert the CLI over env over declaration over probe order in a fixture where all four disagree, and reproduce PR 41's ref-name collision in a repo carrying a safe/<slug>-planning branch, each spawning with SAFE_BEATS_DIR, LEDGER_BEATS_DIR, SAFE_WORKTREE and SAFE_BRANCH removed from the child environment rather than inherited; and #43's S92b audit is widened to walk skills/threadmill/bin/**/*.mjs recursively instead of the top level only, so rl1's new bin/lib/ is inside the plan's own stated safety net rather than invisible to it.",
+  "done_when": "node skills/threadmill/bin/safe-selftest.mjs passes with new scenarios minted as a contiguous block above the highest existing scenario id in the landed tree, suffixed per decision 1802, that enumerate every bin resolving a record dir and assert per bin the behaviour its intent permits \u2014 write and start non-zero with the verbatim migrate hint on a legacy-only repo, read zero but naming what it resolved, migrate zero \u2014 assert the CLI over env over declaration over probe order in a fixture where all four disagree, and reproduce PR 41's ref-name collision in a repo carrying a safe/<slug>-planning branch, each spawning with SAFE_BEATS_DIR, LEDGER_BEATS_DIR, SAFE_WORKTREE and SAFE_BRANCH removed from the child environment rather than inherited; and #43's S92b audit is widened to walk skills/threadmill/bin/**/*.mjs recursively instead of the top level only, so rl1's new bin/lib/ is inside the plan's own stated safety net rather than invisible to it.",
   "epoch": 0,
   "resume": null,
   "status": "idle",

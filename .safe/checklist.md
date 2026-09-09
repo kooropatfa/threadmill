@@ -38,15 +38,15 @@ Base: `planning/open-pr-audit` (decision 1503) · anchor: `.safe/planning/artifa
 - [x] `done_when` verified
 - [x] collected into the run branch by the orchestrator
 ### pn1 — coord-record-dedup-and-run-identity
-- [ ] worktree + branch created by the orchestrator (`pn1/coord-record-dedup-and-run-identity`, off `planning/open-pr-audit`)
-- [ ] milestone work complete on branch (atomic commits, NO push per brief)
-- [ ] `done_when` verified
-- [ ] collected into the run branch by the orchestrator
+- [x] worktree + branch created by the orchestrator (`pn1/coord-record-dedup-and-run-identity`, off `planning/open-pr-audit`)
+- [x] milestone work complete on branch (atomic commits, NO push per brief)
+- [x] `done_when` verified
+- [x] collected into the run branch by the orchestrator
 ### rl2 — safe-write-declared-location
-- [ ] worktree + branch created by the orchestrator (`rl2/safe-write-declared-location`, off `planning/open-pr-audit`)
-- [ ] milestone work complete on branch (atomic commits, NO push per brief)
-- [ ] `done_when` verified
-- [ ] collected into the run branch by the orchestrator
+- [x] worktree + branch created by the orchestrator (`rl2/safe-write-declared-location`, off `planning/open-pr-audit`)
+- [x] milestone work complete on branch (atomic commits, NO push per brief)
+- [x] `done_when` verified
+- [x] collected into the run branch by the orchestrator
 ### rl3 — bootstrap-start-intent
 - [x] worktree + branch created by the orchestrator (`rl3/bootstrap-start-intent`, off `planning/open-pr-audit`)
 - [x] milestone work complete on branch (atomic commits, NO push per brief)
