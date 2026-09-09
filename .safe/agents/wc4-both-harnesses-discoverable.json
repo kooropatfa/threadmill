@@ -14,10 +14,30 @@
   "depends_on": [
     "wc2"
   ],
-  "done_when": "`node skills/threadmill/bin/selftest.mjs` runs every harness the repo ships without short-circuiting on the first failure, prints one summary line naming each harness and its result, exits 0 when all pass, 1 only when an assertion actually failed and 2 when a harness could not run at all \u2014 provable by running it under the default Bash sandbox, which denies `panel-selftest.mjs` a bindable local port, and the detector keys on that harness's own startup line `could not start the panel server on any ephemeral port`, NEVER on any `listen EPERM` text (measured: the EPERM lines reach stderr only under `--verbose`) \u2014 `field.yml`'s `project.stack.test` names that one command, and neither `README.md` nor `docs/feature-catalog.md` still tells a cold agent this repo ships ONE harness or quotes a stale absolute count \u2014 `docs/feature-catalog.md:11` (`90/90 PASS` + `41/41 PASS`) and `docs/feature-catalog.md:98` (`Current: 46/46 PASS`) are replaced by the aggregate command and a named list of the harnesses it runs, with no number pinned.",
+  "done_when": "`node skills/threadmill/bin/selftest.mjs` runs every harness the repo ships without short-circuiting on the first failure, prints one summary line naming each harness and its result, exits 0 when all pass, 1 only when an assertion actually failed and 2 when a harness could not run at all — provable by running it under the default Bash sandbox, which denies `panel-selftest.mjs` a bindable local port, and the detector keys on that harness's own startup line `could not start the panel server on any ephemeral port`, NEVER on any `listen EPERM` text (measured: the EPERM lines reach stderr only under `--verbose`) — `field.yml`'s `project.stack.test` names that one command, and neither `README.md` nor `docs/feature-catalog.md` still tells a cold agent this repo ships ONE harness or quotes a stale absolute count — `docs/feature-catalog.md:11` (`90/90 PASS` + `41/41 PASS`) and `docs/feature-catalog.md:98` (`Current: 46/46 PASS`) are replaced by the aggregate command and a named list of the harnesses it runs, with no number pinned.",
   "epoch": 0,
-  "resume": null,
-  "status": "working",
+  "resume": {
+    "updated": "2026-09-09T22:48:36Z",
+    "pr": null,
+    "milestone_eta": null,
+    "next_step": "nothing — wc4 is done. Five commits on wc4/both-harnesses-discoverable, never pushed; ready to collect. wc4 was the last milestone of the run.",
+    "locks_held": [],
+    "assumptions": [
+      "The runner is skills/threadmill/bin/selftest.mjs (new, executable). It runs all four self-tests the repo ships — safe-selftest.mjs, panel-selftest.mjs, panel-config.mjs --selftest, scr-audit.mjs --selftest — never short-circuits, prints a per-drill result line plus ONE summary line naming every drill and its result, and resolves its siblings from its own file's directory so it works from any cwd and from the symlinked skill farm.",
+      "Exit contract, proven four ways with the shipped bin byte-identical in every proof: exit 0 (sandbox disabled, all four green); exit 2 under the DEFAULT Bash sandbox (panel-selftest denied a port -> COULD NOT RUN, other three PASS, 'nothing regressed'); exit 2 from a directory holding only selftest.mjs (all four missing -> could not be started); exit 1 from a copy of bin/ with ONE panel-config assertion inverted while the port was also denied — the FAIL wins the exit and the unrunnable drill is still named. So 2 is not reachable by an assertion failure and 1 is not reachable by an unrunnable drill.",
+      "Precedence when both happen at once is exit 1, documented in the bin header, --help, README and the catalog: a proven regression outranks an inconclusive drill, and the summary names both facts so neither is hidden.",
+      "The exit-2 detector keys on panel-selftest's own startup line 'could not start the panel server on any ephemeral port', checked BEFORE the exit code — never on 'listen EPERM'. Re-measured on this branch: the default run prints exactly two lines and zero EPERM lines (they are gated on --verbose, panel-selftest.mjs:76/:307). The milestone document already carried that correction; the dispatch brief's warning matched the measurement.",
+      "A green is not accepted on exit 0 alone: each drill's own summary line must appear (matched by shape, digits always \\\\d+, never a value). A drill that exits 0 without printing it is COULD NOT RUN, not PASS — a green with no evidence proves nothing.",
+      "No count is pinned anywhere — not in the bin, not in field.yml, not in README.md, not in docs/feature-catalog.md (decision 1904).",
+      "field.yml: exactly one line moved — project.stack.test now names 'node skills/threadmill/bin/selftest.mjs' with the exit contract in its inline comment. Nothing else in the file was touched (#37's line, decision 1801, is far away). Both readers still resolve it: field-config.mjs --get and panel-config.mjs --get project.stack.test both return the new value.",
+      "README.md: the 'Verify the toolchain end-to-end' block (108-109 on baseline) named safe-selftest.mjs as THE command; it now names all four drills, the aggregate, --list/--verbose/--help, and an exit-code table with the port caveat. It deliberately says 'self-test', never 'harness' — this README claims that word for the agent runtime. Also fixed: README's Status line quoted a stale '(58/58)'.",
+      "docs/feature-catalog.md: line 11's '90/90 PASS' + '41/41 PASS' and line 98's 'Current: 46/46 PASS' are gone. Line 11 now cites the aggregate and its exit status with a date; the bin surface gained a selftest.mjs entry with a table naming all four drills and the exit/port contract; the safe-selftest entry lost its stale S-range and count; line 38's 'verify with safe-selftest.mjs' now points at the aggregate; a changelog row records the change.",
+      "Measured baseline on this branch before any edit (numbers recorded here, pinned nowhere in the repo): safe-selftest 104/104 PASS 0 FAIL 0 SKIP; panel-selftest ALL 70 assertions passed (sandbox disabled) / exit 1 with the startup line under the default sandbox; panel-config --selftest all PASS; scr-audit --selftest 34 PASS 0 FAIL. SAFE_BEATS_DIR was ambient throughout — ca2's fix holds, no env -u needed.",
+      "Not touched, deliberately: panel-selftest.mjs's own exit-1-on-unrunnable (plan-panel's file, decision 1904 — the aggregate produces an honest 2 while that component hands it a 1); the 60-vs-54 schema drift (decision 1906, backlog); safe-selftest.mjs (no assertion added or changed — the aggregate runs harnesses, it does not author tests).",
+      "Not in scope but worth a follow-up: references/bin-architecture.md (wc3's file) does not list the new bin, and docs/feature-catalog.md section 2 still omits several shipped bins (safe-resolve, safe-ownership, panel-metrics, threadmill-panel, field-config) — pre-existing, unrelated to this milestone."
+    ]
+  },
+  "status": "done",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -26,16 +46,11 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "dispatched",
-    "step": null,
-    "last_tool": null,
-    "last_cmd": null,
-    "last_exit_code": null,
-    "last_step_started": "2026-09-09T21:00:20Z",
-    "expected_done_by": null,
-    "quiet_until": null,
-    "progress_counter": 0,
-    "subagents": null,
-    "updated": "2026-09-09T22:27:55Z"
+    "phase": "done",
+    "step": "milestone complete — one aggregate runs all four self-tests; 0/1/2 exit split proven four ways; field.yml + both cold-agent docs rewritten with no count pinned",
+    "last_tool": "Bash",
+    "last_cmd": "node skills/threadmill/bin/selftest.mjs",
+    "last_exit_code": 0,
+    "progress_counter": 5
   }
 }
