@@ -27,7 +27,7 @@ project:
     install: null                        # nothing to install — zero deps
     smoke_test: "node --version"         # smallest proof Node runs (+ per-bin parse on build)
     lint: "node --check skills/threadmill/bin/confer.mjs"  # confer bin parses (from improve/traktor-confer)
-    test: "node skills/threadmill/bin/safe-selftest.mjs"  # DETECTED: repo ships a selftest
+    test: "node skills/threadmill/bin/selftest.mjs"  # THE aggregate: runs every harness this repo ships (safe-selftest, panel-selftest, panel-config --selftest, scr-audit --selftest) — 0 green · 1 an assertion failed · 2 a harness could not run
   database:
     kind: none
     engine: null
