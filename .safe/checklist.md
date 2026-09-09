@@ -1,213 +1,98 @@
-# Checklist — comprehensive-repair run
+# Checklist — run `open-pr-repair`
 
-One section per milestone; the executing Peasant ticks its own section (edits via the safe write path; plain git during this run per run.json note). Wave order per .safe/run.json.
+Base: `planning/open-pr-audit` (decision 1503) · anchor: `.safe/planning/artifacts/2026-09-09-open-pr-audit.md` · plan PR: #44
 
-## Wave 0
-
-### ra0 — absorb-pr25-pr26-completeness
-- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [x] milestone work complete on branch ra0/absorb-pr25-pr26-completeness (atomic commits, NO push per brief)
-- [x] done_when verified in the milestone worktree
-- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
-
-### ra3 — scr-audit-bin
-- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [x] milestone work complete on branch ra3/scr-audit-bin (atomic commits, NO push per brief)
-- [x] done_when verified in the milestone worktree
-- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
-
-### rb1 — merge-verify-pr21
-- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [x] milestone work complete on branch rb1/merge-verify-pr21 (atomic commits, NO push per brief)
-- [x] done_when verified in the milestone worktree
-- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
-
-### rc1 — merge-pr24-peasant-must-commit
-- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [x] milestone work complete on branch rc1/merge-pr24-peasant-must-commit (atomic commits, NO push per brief)
-- [x] done_when verified in the milestone worktree
-- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
-
-### rd0 — confer-realpath-guard
-- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [x] milestone work complete on branch rd0/confer-realpath-guard (atomic commits, NO push per brief)
-- [x] done_when verified in the milestone worktree
-- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
-
-### rd1 — safe-name-renames
-- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [x] milestone work complete on branch rd1/safe-name-renames (atomic commits, NO push per brief)
-- [x] done_when verified in the milestone worktree
-- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
-
-### rf1 — safe-push-design
-- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [x] milestone work complete on branch rf1/safe-push-design (atomic commits, NO push per brief)
-- [x] done_when verified in the milestone worktree
-- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
-
-### rf2 — backlog-contract
-- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [x] milestone work complete on branch rf2/backlog-contract (atomic commits, NO push per brief)
-- [x] done_when verified in the milestone worktree
-- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
-
-### rg1 — panel-server-chat-e2e
-- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [x] milestone work complete on branch rg1/panel-server-chat-e2e (atomic commits, NO push per brief)
-- [x] done_when verified in the milestone worktree
-- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
-
-### rg3 — fill-reporting-contract-docs
-- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [x] milestone work complete on branch rg3/fill-reporting-contract-docs (atomic commits, NO push per brief)
-- [x] done_when verified in the milestone worktree
-- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
+## Wave 0 — orchestrator pre-flight (no milestones)
+- [x] `.safe` hygiene: archive the dead comprehensive-repair record, write this run's `run.json` + checklist
+- [x] land PR #43 alone (the unblock: confer.mjs cannot start without it)
+- [x] rehearse the #38+#40 `SKILL.md` union (artifact: areas/workflow-contract/artifacts/38-40-union-sentence.md)
+- [x] close PR #36 as superseded, comment naming rl1/rl3/rl4/rl5 (decision 1501)
+- [x] land PR #42 with its `tracked_by:` stamp, never `fixed_by:` (decision 1602 §4)
 
 ## Wave 1
-
-### ra1 — handoff-fscontext-template
-- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [x] milestone work complete on branch ra1/handoff-fscontext-template (atomic commits, NO push per brief)
-- [x] done_when verified in the milestone worktree
-- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
-
-### rb2 — ownership-classifier
-- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [x] milestone work complete on branch rb2/ownership-classifier (atomic commits, NO push per brief)
-- [x] done_when verified in the milestone worktree
-- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
-
-### rc2 — ban-isolation-worktree-orchestrator-creates
-- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [x] milestone work complete on branch rc2/ban-isolation-worktree-orchestrator-creates (atomic commits, NO push per brief)
-- [x] done_when verified in the milestone worktree
-- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
-
-### rf3 — assessment-publication
-- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [x] milestone work complete on branch rf3/assessment-publication (atomic commits, NO push per brief)
-- [x] done_when verified in the milestone worktree
-- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
-
-### rg2 — fill-alerts-dashboard
-- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [x] milestone work complete on branch rg2/fill-alerts-dashboard (atomic commits, NO push per brief)
-- [x] done_when verified in the milestone worktree
-- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
-
-### rg4 — backlog-tab
-- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [x] milestone work complete on branch rg4/backlog-tab (atomic commits, NO push per brief)
-- [x] done_when verified in the milestone worktree
-- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
+### ca1 — land-37-on-integration
+- [x] worktree + branch created by the orchestrator (`ca1/land-37-on-integration`, off `planning/open-pr-audit`)
+- [x] milestone work complete on branch (atomic commits, NO push per brief)
+- [x] `done_when` verified
+- [x] collected into the run branch by the orchestrator
+### rl1 — record-location-lib
+- [x] worktree + branch created by the orchestrator (`rl1/record-location-lib`, off `planning/open-pr-audit`)
+- [x] milestone work complete on branch (atomic commits, NO push per brief)
+- [x] `done_when` verified
+- [x] collected into the run branch by the orchestrator
+### wc1 — land-38-40-union
+- [x] worktree + branch created by the orchestrator (`wc1/land-38-40-union`, off `planning/open-pr-audit`)
+- [x] milestone work complete on branch (atomic commits, NO push per brief)
+- [x] `done_when` verified
+- [x] collected into the run branch by the orchestrator
+### wc3 — bin-copy-vs-import-policy
+- [x] worktree + branch created by the orchestrator (`wc3/bin-copy-vs-import-policy`, off `planning/open-pr-audit`)
+- [x] milestone work complete on branch (atomic commits, NO push per brief)
+- [x] `done_when` verified
+- [x] collected into the run branch by the orchestrator
 
 ## Wave 2
-
-### ra2 — resume-repo-guard
-- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [x] milestone work complete on branch ra2/resume-repo-guard (atomic commits, NO push per brief)
-- [x] done_when verified in the milestone worktree
-- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
-
-### rb3 — fork-ritual-resume-align
-- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [x] milestone work complete on branch rb3/fork-ritual-resume-align (atomic commits, NO push per brief)
-- [x] done_when verified in the milestone worktree
-- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
-
-### rb4 — safe-push-impl
-- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [x] milestone work complete on branch rb4/safe-push-impl (atomic commits, NO push per brief)
-- [x] done_when verified in the milestone worktree
-- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
-
-### rc3 — dispatch-bookkeeping-approvals-schema
-- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [x] milestone work complete on branch rc3/dispatch-bookkeeping-approvals-schema (atomic commits, NO push per brief)
-- [x] done_when verified in the milestone worktree
-- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
+### ca4 — claude-round-live-proof
+- [x] worktree + branch created by the orchestrator (`ca4/claude-round-live-proof`, off `planning/open-pr-audit`)
+- [x] milestone work complete on branch (atomic commits, NO push per brief)
+- [x] `done_when` verified
+- [x] collected into the run branch by the orchestrator
+### pn1 — coord-record-dedup-and-run-identity
+- [x] worktree + branch created by the orchestrator (`pn1/coord-record-dedup-and-run-identity`, off `planning/open-pr-audit`)
+- [x] milestone work complete on branch (atomic commits, NO push per brief)
+- [x] `done_when` verified
+- [x] collected into the run branch by the orchestrator
+### rl2 — safe-write-declared-location
+- [x] worktree + branch created by the orchestrator (`rl2/safe-write-declared-location`, off `planning/open-pr-audit`)
+- [x] milestone work complete on branch (atomic commits, NO push per brief)
+- [x] `done_when` verified
+- [x] collected into the run branch by the orchestrator
+### rl3 — bootstrap-start-intent
+- [x] worktree + branch created by the orchestrator (`rl3/bootstrap-start-intent`, off `planning/open-pr-audit`)
+- [x] milestone work complete on branch (atomic commits, NO push per brief)
+- [x] `done_when` verified
+- [x] collected into the run branch by the orchestrator
+### rl4 — prose-calls-the-resolver
+- [x] worktree + branch created by the orchestrator (`rl4/prose-calls-the-resolver`, off `planning/open-pr-audit`)
+- [x] milestone work complete on branch (atomic commits, NO push per brief)
+- [x] `done_when` verified
+- [x] collected into the run branch by the orchestrator
+### rl6 — beats-dir-derivation-adoption
+- [x] worktree + branch created by the orchestrator (`rl6/beats-dir-derivation-adoption`, off `planning/open-pr-audit`)
+- [x] milestone work complete on branch (atomic commits, NO push per brief)
+- [x] `done_when` verified
+- [x] collected into the run branch by the orchestrator
 
 ## Wave 3
-
-### ra4 — scr-runbook-wiring-alias-regen
-- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [x] milestone work complete on branch ra4/scr-runbook-wiring-alias-regen (atomic commits, NO push per brief)
-- [x] done_when verified in the milestone worktree
-- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
-
-### rb5 — selftest-coverage
-- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [x] milestone work complete on branch rb5/selftest-coverage (atomic commits, NO push per brief)
-- [x] done_when verified in the milestone worktree
-- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
-
-### rc4 — durable-capture-contract
-- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [x] milestone work complete on branch rc4/durable-capture-contract (atomic commits, NO push per brief)
-- [x] done_when verified in the milestone worktree
-- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
+### ca2 — unmasked-confer-gates
+- [x] worktree + branch created by the orchestrator (`ca2/unmasked-confer-gates`, off `planning/open-pr-audit`)
+- [x] milestone work complete on branch (atomic commits, NO push per brief)
+- [x] `done_when` verified
+- [x] collected into the run branch by the orchestrator
+### ca3 — confer-docs-truthful
+- [x] worktree + branch created by the orchestrator (`ca3/confer-docs-truthful`, off `planning/open-pr-audit`)
+- [x] milestone work complete on branch (atomic commits, NO push per brief)
+- [x] `done_when` verified
+- [x] collected into the run branch by the orchestrator
+### pn2 — two-rows-are-legible
+- [x] worktree + branch created by the orchestrator (`pn2/two-rows-are-legible`, off `planning/open-pr-audit`)
+- [x] milestone work complete on branch (atomic commits, NO push per brief)
+- [x] `done_when` verified
+- [x] collected into the run branch by the orchestrator
+### rl5 — intent-conformance-gate
+- [x] worktree + branch created by the orchestrator (`rl5/intent-conformance-gate`, off `planning/open-pr-audit`)
+- [x] milestone work complete on branch (atomic commits, NO push per brief)
+- [x] `done_when` verified
+- [x] collected into the run branch by the orchestrator
+### wc2 — knobs-in-every-schema
+- [x] worktree + branch created by the orchestrator (`wc2/knobs-in-every-schema`, off `planning/open-pr-audit`)
+- [x] milestone work complete on branch (atomic commits, NO push per brief)
+- [x] `done_when` verified
+- [x] collected into the run branch by the orchestrator
 
 ## Wave 4
-
-### rd2a — final-purge-hard-error
-- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [x] milestone work complete on branch rd2a/final-purge-hard-error (atomic commits, NO push per brief)
-- [x] done_when verified in the milestone worktree
-- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
-
-## Wave 5
-
-### rd2b — machine-ledger-sweep
-- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [x] milestone work complete on branch rd2b/machine-ledger-sweep (atomic commits, NO push per brief)
-- [x] done_when verified in the milestone worktree
-- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
-
-## Wave 6
-
-### rr0 — read-both-substrate
-- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [x] milestone work complete on branch rr0/read-both-substrate (atomic commits, NO push per brief)
-- [x] done_when verified in the milestone worktree
-- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
-
-## Wave 7
-
-### rr1 — identity-renames
-- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [x] milestone work complete on branch rr1/identity-renames (atomic commits, NO push per brief)
-- [x] done_when verified in the milestone worktree
-- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
-
-## Wave 8
-
-### rr2 — skill-text-sweep
-- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [x] milestone work complete on branch rr2/skill-text-sweep (atomic commits, NO push per brief)
-- [x] done_when verified in the milestone worktree
-- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
-
-## Wave 9
-
-### rr3 — farm-install-config
-- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [x] milestone work complete on branch rr3/farm-install-config (atomic commits, NO push per brief)
-- [x] done_when verified in the milestone worktree
-- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
-
-## Wave 10
-
-### rr4 — machine-sweep
-- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [x] milestone work complete on branch rr4/machine-sweep (atomic commits, NO push per brief)
-- [x] done_when verified in the milestone worktree
-- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
-
-## Wave 11
-
-### rr5 — shim-removal
-- [x] worktree created by orchestrator from repair/comprehensive (Fix C pattern), brief received
-- [x] milestone work complete on branch rr5/shim-removal (atomic commits, NO push per brief)
-- [x] done_when verified in the milestone worktree
-- [x] collected: orchestrator merged the milestone branch into repair/comprehensive; selftest green post-merge
+### wc4 — both-harnesses-discoverable
+- [x] worktree + branch created by the orchestrator (`wc4/both-harnesses-discoverable`, off `planning/open-pr-audit`)
+- [x] milestone work complete on branch (atomic commits, NO push per brief)
+- [x] `done_when` verified
+- [x] collected into the run branch by the orchestrator

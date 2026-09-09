@@ -205,6 +205,113 @@
   }
   function liveCount(list) { return splitInherited(list).live.length; }
 
+
+  // ==============================================================================================
+  // pn2 — DECISION 1701 (the row discriminator) + DECISION 1703 (degradation must be loud).
+  //
+  // After #39 two coordination records of ONE repo produce TWO rows that agree on project, repo,
+  // branch, worktree and origin — `key` is the only difference, and `key` is a sha256 prefix that
+  // names nothing a human recognises (§8.2-8). pn1 ships the two fields that DO tell them apart:
+  // `run_id` (what the run calls itself in run.json — the name a human already reads in every
+  // handoff) and `record_path` (the dir the record actually lives in — always present and always
+  // distinct on an origin:"safe" row). This region turns those into the card's LABEL, and turns
+  // pn1's {degraded, warning} pair into a visible marker. The DOM layer below only FORMATS what
+  // these return.
+  //
+  // These functions return DERIVED DATA (a value taken from the payload, shortened) plus tokens —
+  // never user-facing copy, which still lives entirely in STR. That is what keeps the region
+  // assertable from bare Node with no DOM.
+  //
+  // Vocabulary:
+  //   identity kind : "run-id" | "record-path" | "key"
+  //   marker scope  : "ownership" (the /api/runs row) | "detail" (the /api/safe/run payload)
+  // ==============================================================================================
+
+  // The last `n` segments of a record path. EVERY real coordination worktree is named `_safe`
+  // (safe-write.mjs defaults to it), so the basename alone discriminates nothing — the parent is the
+  // part that differs. Two segments is the smallest slice that carries it. Marked with a leading
+  // ellipsis when it is a slice, so a shortened label never reads as an absolute path.
+  function recordPathLabel(p, n) {
+    var s = String(p == null ? "" : p).replace(/[\\/]+$/, "");
+    if (!s) return "";
+    var segs = s.split(/[\\/]+/).filter(Boolean);
+    var want = n > 0 ? n : 2;
+    if (segs.length <= want) return s;
+    return "…/" + segs.slice(segs.length - want).join("/");
+  }
+
+  // ONE row's identity, in decision 1701's preference order: the run's own `run_id`, else its
+  // `record_path`, else the `key` prefix — a beats-only row has NO record, so the key is all it has
+  // (1701 rejected the key as THE answer; it is still better than nothing as the last resort).
+  // Null only when the row carries none of the three.
+  function runIdentityOf(row) {
+    if (!row || typeof row !== "object") return null;
+    var rid = typeof row.run_id === "string" ? row.run_id.trim() : "";
+    var rp = typeof row.record_path === "string" ? row.record_path.trim() : "";
+    if (rid) return { kind: "run-id", text: rid, path: rp || null };
+    if (rp) return { kind: "record-path", text: recordPathLabel(rp, 2), path: rp };
+    var k = typeof row.key === "string" ? row.key.trim() : "";
+    if (k) return { kind: "key", text: k.slice(0, 12), path: null };
+    return null;
+  }
+
+  // Do two rows wear the SAME FACE? The card renders project + branch + worktree; when those three
+  // agree, the two cards are indistinguishable to a human — exactly §8.2-8's state after #39. Two
+  // runs of one repo on DIFFERENT branches or worktrees already read as distinct (m2's sub-line), so
+  // they must not grow a label for a case they do not have.
+  function sameRunFace(a, b) {
+    if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+    var ka = a.key == null ? null : String(a.key), kb = b.key == null ? null : String(b.key);
+    if (ka !== null && kb !== null && ka === kb) return false; // the same run, not a twin
+    function f(r, k) { return String(r[k] == null ? "" : r[k]); }
+    return f(a, "project") === f(b, "project") && f(a, "repo") === f(b, "repo")
+      && f(a, "branch") === f(b, "branch") && f(a, "worktree") === f(b, "worktree");
+  }
+
+  // The LABEL one run card renders, or NULL when it renders none. Null is the answer in two cases,
+  // both deliberate: the row is the only one wearing its face (a single-run repo must look EXACTLY
+  // as it does today — no new noise for a case it does not have), or the row carries no identity at
+  // all. When a twin exists, every twin is labelled; and if two twins' SHORT record-path labels
+  // collide, they widen to the full path rather than lying about being distinct.
+  function identityLabelFor(row, rows) {
+    var id = runIdentityOf(row);
+    if (!id) return null;
+    var list = Array.isArray(rows) ? rows : [];
+    var twins = [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] === row) continue;
+      if (sameRunFace(row, list[i])) twins.push(list[i]);
+    }
+    if (!twins.length) return null;
+    if (id.kind === "record-path") {
+      for (var j = 0; j < twins.length; j++) {
+        var t = runIdentityOf(twins[j]);
+        if (t && t.kind === "record-path" && t.text === id.text && t.path !== id.path) {
+          return { kind: id.kind, text: id.path, path: id.path, twins: twins.length };
+        }
+      }
+    }
+    return { kind: id.kind, text: id.text, path: id.path, twins: twins.length };
+  }
+
+  // DECISION 1703 — a degraded answer that looks identical to a real one is not evidence (§4.5), so
+  // the row has to SAY SO. pn1 ships the same {degraded, warning} pair the Layer-2 degraded send
+  // already uses; note the deliberate asymmetry in where it rides — ON the ownership object for the
+  // /api/runs row, TOP-LEVEL on the /api/safe/run detail (which also names `rows_source`, the
+  // derivation that actually answered). Both return NULL on a healthy payload, so the marker can go
+  // red and can go quiet — a marker that is always on is no more evidence than one that is missing.
+  function ownershipDegradedOf(row) {
+    var o = row && typeof row === "object" ? row.ownership : null;
+    if (!o || typeof o !== "object" || o.degraded !== true) return null;
+    return { scope: "ownership", warning: typeof o.warning === "string" && o.warning ? o.warning : null,
+      rows_source: null };
+  }
+  function detailDegradedOf(detail) {
+    if (!detail || typeof detail !== "object" || detail.degraded !== true) return null;
+    return { scope: "detail", warning: typeof detail.warning === "string" && detail.warning ? detail.warning : null,
+      rows_source: typeof detail.rows_source === "string" && detail.rows_source ? detail.rows_source : null };
+  }
+
   // <<< PURE-CORE END
   // ==============================================================================================
 
@@ -308,6 +415,46 @@
     runWorktreeKey: "wt",
     runWorktreeTitle: function (wt) { return "worktree: " + wt; },
     runBeatsOnlyTip: "legacy beats-only run — no .safe/ on disk (no branch/worktree)",
+    // pn2 / decision 1701 — the RUN LABEL. After #39 two coordination records of one repo render
+    // an IDENTICAL project · branch · worktree face, so the card carries the run's own name too:
+    // `run_id` from run.json, else the `record_path` the record actually lives in, else (a legacy
+    // beats-only row has no record at all) its key prefix. Shown ONLY when a twin exists — a repo
+    // with one run keeps exactly the header it has today.
+    runIdKey: "run",
+    runRecordKey: "rec",
+    runKeyKey: "key",
+    runIdTitle: function (text, path) {
+      return "run_id — what this run calls itself in run.json: " + text + "."
+        + (path ? " Its coordination record lives at " + path + "." : "")
+        + " Another run of this repo shares the same project, branch and worktree, so this name is what tells the two apart — and it is what to pass when targeting THIS run (?repo=" + text + ").";
+    },
+    runRecordTitle: function (path) {
+      return "record_path — the directory this run's coordination record actually lives in: " + path
+        + ". This run's run.json carries no run_id, so the record's own path is its name. Another run of this repo shares the same project, branch and worktree, so without this the two rows are indistinguishable.";
+    },
+    runKeyLabelTitle: function (key) {
+      return "This row has NO coordination record on disk (a legacy beats-only run), so neither run_id nor record_path exists for it — its stable key prefix (" + key + ") is all that separates it from the other run of this repo.";
+    },
+    // pn2 / decision 1703 — a degraded answer that looks identical to a real one is not evidence.
+    // Both markers are pn1's {degraded, warning} pair; they render only when a fallback ACTUALLY
+    // fired, so a quiet card is a real claim and not just an absent field.
+    degradedBadge: "degraded",
+    degradedOwnershipTitle: function (warning) {
+      return "DEGRADED ownership verdict — the OWNED/INHERITED classification on this card did NOT come from the shared safe-ownership classifier. The panel's local mirror answered instead, and the mirror can drift from it."
+        + (warning ? " Server reason: " + warning + "." : "")
+        + " Treat owned/inherited here as unconfirmed.";
+    },
+    degradedDetailLead: "degraded — these rows did not come from safe-table",
+    degradedDetailSource: function (src) { return "rows: " + (src || "unknown"); },
+    degradedDetailTitle: function (warning, src) {
+      return "DEGRADED run detail — the Peasant rows below came from "
+        + (src === "agent-files" ? "the thinner agents/*.json derivation"
+          : src === "none" ? "nowhere: safe-table could not answer and there is no record to fall back to"
+          : "a fallback derivation")
+        + ", not from safe-table."
+        + (warning ? " Server reason: " + warning + "." : "")
+        + " So anything missing below may be missing because the row source could not run — not because this run has no agents.";
+    },
     // per-run collapse toggle
     runCollapseTitle: "collapse this run (hide its peasants)",
     runExpandTitle: "expand this run (show its peasants)",
@@ -1539,6 +1686,52 @@
     ]);
   }
 
+  // ==============================================================================================
+  // >>> RUN-IDENTITY-DOM BEGIN — pn2 (decision 1701 · decision 1703).
+  //
+  // The two SMALL DOM builders that turn the pure models above into header nodes. They are delimited
+  // for the same reason PURE-CORE is: everything they decide (which key prefix, which tooltip, which
+  // value, which data-* handle) is assertable from bare Node — slice this region out of the served
+  // /dashboard.js and evaluate it with `el` and `STR` INJECTED as doubles:
+  //
+  //   new Function("el", "STR", region + "; return {buildRunIdChip, buildDegradedNote};")(elStub, strStub)
+  //
+  // So keep this region's only free names `el` and `STR`. Nothing else from the module may leak in.
+  // ==============================================================================================
+
+  // decision 1701 — THE IDENTITY CHIP, rendered beside the project name. `kind` picks the key and
+  // the tooltip; the VALUE is rendered verbatim, exactly as pn1 ships it (pn2 never hashes, infers
+  // or reconstructs a run's identity in the browser). Callers pass identityLabelFor's model, which
+  // is null whenever this card has no twin — so a single-run repo grows no chip at all.
+  function buildRunIdChip(label) {
+    var key = label.kind === "run-id" ? STR.runIdKey : label.kind === "record-path" ? STR.runRecordKey : STR.runKeyKey;
+    var title = label.kind === "run-id" ? STR.runIdTitle(label.text, label.path)
+      : label.kind === "record-path" ? STR.runRecordTitle(label.path)
+      : STR.runKeyLabelTitle(label.text);
+    return el("span", { class: "run-idchip mono", title: title, dataset: { kind: label.kind } }, [
+      el("span", { class: "ric-k", text: key + ":" }),
+      el("span", { class: "ric-v", text: label.text }),
+    ]);
+  }
+
+  // decision 1703 — the run-detail degradation note, hoisted above the agent table so the rows are
+  // never read as safe-table's answer when they are not. Names the derivation that actually
+  // answered (rows_source) and carries the server's own reason in the tooltip.
+  function buildDegradedNote(marker) {
+    return el("p", {
+      class: "run-degraded-note",
+      title: STR.degradedDetailTitle(marker.warning, marker.rows_source),
+      dataset: { scope: marker.scope, rowsSource: marker.rows_source || "unknown" },
+    }, [
+      el("span", { class: "rdn-glyph", "aria-hidden": "true", text: "⚠" }),
+      el("span", { class: "rdn-lead", text: STR.degradedDetailLead }),
+      el("span", { class: "rdn-src mono", text: STR.degradedDetailSource(marker.rows_source) }),
+    ]);
+  }
+
+  // <<< RUN-IDENTITY-DOM END
+  // ==============================================================================================
+
   // Build ONE run card from its LIGHT /api/runs header (NO agent rows). The header (project + branch +
   // worktree + per-run counts + state badge + collapse toggle) renders INSTANTLY. The agent TABLE is
   // LAZY: it appears only when the run is expanded, and only once /api/safe/run?key= has landed in
@@ -1557,6 +1750,14 @@
     // decision 1402-A: an INHERITED (ghost) record — a safe record committed by ANOTHER project's run
     // that travelled here with the code. Badge + demote, never hide.
     var inherited = !!group.inherited;
+    // decision 1701 — the RUN LABEL for this card, or null when it needs none. The comparison set is
+    // the WHOLE /api/runs list (`lastRuns`), never this section's slice: two records of one repo can
+    // easily sit in different state sections (one active, one dead), and that pair is precisely the
+    // one a human must not confuse — an indistinguishable dead twin is what invites the archive.
+    var idLabel = identityLabelFor(group, Array.isArray(lastRuns) && lastRuns.length ? lastRuns : [group]);
+    // decision 1703 — did this card's OWNED/INHERITED verdict come from the panel's mirror after the
+    // shared classifier failed? Null on a healthy verdict (the marker can go quiet as well as red).
+    var ownDeg = ownershipDegradedOf(group);
     // The /api/runs status tally — {working, done, dead, total}. This is the per-run truth (no rows).
     var counts = group.counts || { working: 0, done: 0, dead: 0, total: 0 };
     var total = counts.total || 0;
@@ -1681,9 +1882,18 @@
       el("span", { class: "tag t", text: "run" }),
       // the PROJECT — prominent, peasant-blue, the star of the header (distinct from "N agents").
       el("b", { class: "run-project", title: state === "dead" ? STR.deadWhyTitle(group.dead_reason || "abandoned") : STR.runProjectTitle, text: project }),
-      stateBadge(state),
     ];
+    // decision 1701 — the discriminator rides RIGHT BESIDE the project name, before the state badge,
+    // because that is where the eye lands when two cards of one repo stack: "threadfix run:alpha"
+    // vs "threadfix run:beta" reads as two runs; "threadfix" twice does not.
+    if (idLabel) titleKids.push(buildRunIdChip(idLabel));
+    titleKids.push(stateBadge(state));
     if (deadChip) titleKids.push(deadChip);
+    // decision 1703 — the ownership verdict on THIS row came from the mirror, not the shared
+    // classifier. Badged next to the verdict it qualifies, never hidden in a tooltip alone.
+    if (ownDeg) titleKids.push(el("span", {
+      class: "badge degraded-badge", title: STR.degradedOwnershipTitle(ownDeg.warning), text: STR.degradedBadge,
+    }));
 
     // decision 1402-A — the INHERITED badge. The row stays fully visible ON PURPOSE: a ghost means
     // this repo's bootstrap-side archival hasn't run, and hiding it would silently disappear a
@@ -1760,6 +1970,11 @@
       dataset: {
         run: runKey, repo: repo, collapsed: collapsed ? "1" : "0", state: state,
         inherited: inherited ? "1" : "0", // decision 1402: the dimming hook + a stable test handle
+        // pn2: the same idea for 1701/1703 — a stable handle for the identity label and the degraded
+        // ownership marker, so both are assertable from the DOM without scraping text.
+        identity: idLabel ? idLabel.text : "",
+        identityKind: idLabel ? idLabel.kind : "",
+        degraded: ownDeg ? "1" : "0",
       },
     }, [header]);
 
@@ -1786,6 +2001,13 @@
       section.appendChild(body);
       return section;
     }
+
+    // decision 1703 — BEFORE anything derived from these rows: if they came from the thinner
+    // agents/*.json fallback (or from nowhere), say so above the table. This sits ahead of the
+    // empty-table branch on purpose: "no rows" and "the row source could not run" must never look
+    // the same, and the empty case is exactly where they otherwise would.
+    var detDeg = detailDegradedOf(detail);
+    if (detDeg) body.appendChild(buildDegradedNote(detDeg));
 
     // Sort agents: RED (stale/attention) first, then YELLOW, then GREEN; stable-ish by id within.
     var rows = sortRows(detail.rows);
@@ -2689,6 +2911,26 @@
       ".dash .run-worktree .wt-k{font-family:var(--font-mono);font-size:9px;text-transform:uppercase;letter-spacing:.5px;opacity:.8;flex:0 0 auto}" +
       ".dash .run-worktree .wt-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
       ".dash .run-legacy-hint{font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;max-width:60ch}" +
+      // pn2/1701 — the identity chip beside the project name. Mono (it is a NAME, not prose), framed
+      // like the branch chip so the header keeps one vocabulary, and the value carries the peasant
+      // accent so the eye separates two stacked cards on it. Ellipsised, never wrapping the header.
+      ".dash .run-idchip{display:inline-flex;align-items:baseline;gap:5px;padding:2px 8px;border-radius:var(--r-pill);" +
+        "background:var(--glass-3);border:1px solid var(--glass-edge);font-size:10.5px;flex:0 1 auto;min-width:0;max-width:46ch;overflow:hidden}" +
+      ".dash .run-idchip .ric-k{font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--dim);opacity:.85;flex:0 0 auto}" +
+      ".dash .run-idchip .ric-v{color:var(--peasant);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}" +
+      // a path or a bare key is a weaker identity than the run's own name — same chip, quieter value.
+      ".dash .run-idchip[data-kind='record-path'] .ric-v,.dash .run-idchip[data-kind='key'] .ric-v{color:var(--ink);font-weight:500;opacity:.9}" +
+      ".dash .run-inherited .run-idchip .ric-v{color:var(--dim)}" +
+      // pn2/1703 — the two degradation markers. Amber, never red: the answer may still be right, it
+      // just did not come from the source it claims. Loud enough to read at a glance, calm enough not
+      // to imitate a failure state.
+      ".dash .degraded-badge{font-size:9.5px;text-transform:uppercase;letter-spacing:.09em;color:var(--warn);" +
+        "border-color:var(--warn);opacity:.95}" +
+      ".dash .run-degraded-note{display:flex;align-items:center;flex-wrap:wrap;gap:5px 10px;margin:0;" +
+        "padding:8px 12px;font-size:11px;color:var(--warn);background:var(--glass-3);" +
+        "border-bottom:1px solid var(--glass-edge)}" +
+      ".dash .run-degraded-note .rdn-glyph{flex:0 0 auto}" +
+      ".dash .run-degraded-note .rdn-src{font-size:10.5px;color:var(--dim);opacity:.9}" +
       // rg2 §8.2 — the ORCHESTRATOR fill meter on the run sub-line. Same visual language as the
       // per-agent meter (it reuses .ctx-meter/.ctx-fill/.ctx-pct + their severity colouring), just
       // shorter and prefixed with the orchestrator's name so it never reads as a Peasant's row.
@@ -3157,6 +3399,15 @@
         //   of   — the orchestrator meter's PRESENCE + severity band ("none" until its series lands).
         //          Its percentage likewise rides the patch path (patchOrchMeter).
         seg += ":inh" + (g.inherited ? 1 : 0);
+        // pn2 — two more header-level shapes that render on a COLLAPSED card, so they belong here or
+        // they could never appear/disappear without some unrelated change:
+        //   id — the identity chip (1701): its PRESENCE depends on a twin existing, and its text on
+        //        which field answered, so both a twin arriving and a run_id landing must rebuild.
+        //   dg — the ownership degraded badge (1703): the classifier can start failing between two
+        //        polls with nothing else about the run changing at all.
+        var idl = identityLabelFor(g, runs);
+        seg += ":id" + (idl ? idl.kind + "=" + idl.text : "0");
+        seg += ":dg" + (ownershipDegradedOf(g) ? 1 : 0);
         if (!g.inherited) {
           seg += ":fa" + alertSig(runAlertModel(runKey));
           var oF = orchFillOf(runKey);
@@ -3172,6 +3423,9 @@
           var ent = runDetailCache[runKey];
           var detail = ent && ent.detail ? ent.detail : null;
           var rows = detail ? sortRows(detail.rows) : null;
+          // 1703: the detail's degradation note is a node above the table — a refetch that flips it
+          // changes the body's shape, so it is structural too.
+          if (detail) seg += ":dgd" + (detail.degraded === true ? 1 : 0);
           if (!rows) {
             seg += ":open";                       // not yet loaded → skeleton; land is handled by patchData
           } else if (!rows.length) {

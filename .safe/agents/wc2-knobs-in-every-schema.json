@@ -1,0 +1,63 @@
+{
+  "id": "wc2",
+  "name": "wc2-knobs-in-every-schema",
+  "milestone": "knobs-in-every-schema",
+  "worktree": "/Users/m/projects/threadmill-worktrees/knobs-in-every-schema",
+  "branch": "wc2/knobs-in-every-schema",
+  "scope": "Make every knob this plan introduces exist in every surface that claims to know it: register `workflow.commit_granularity`, `safe.dir` and `safe.branch` in both config bins with matching type, default and enum; document them in `field-yml-schema.md` with the record-location precedence ladder; add them plus the missing `safe:` block to `field.yml.example`; give `planning-safe.md`'s index schema the granularity field #38's intake already promises; and replace the defective silent resolver one-liner that document carries.",
+  "owns": [
+    "skills/threadmill/bin/field-config.mjs",
+    "skills/threadmill/bin/panel-config.mjs",
+    "skills/threadmill/references/field-yml-schema.md",
+    "skills/threadmill-parallel-planning/references/planning-safe.md",
+    "field.yml.example"
+  ],
+  "depends_on": [
+    "wc1",
+    "rl1",
+    "rl4"
+  ],
+  "done_when": "`field-config.mjs --schema --json` and `panel-config.mjs --schema` both list `workflow.commit_granularity`, `safe.dir` and `safe.branch` with matching type, default and enum; `field.yml.example` carries all three lines inside a `safe:` block that exists; `field-yml-schema.md` documents each with every prose section OUTSIDE the fenced YAML block; `planning-safe.md` carries the granularity field #38's intake claims is stamped on the index and no `test -d .safe` one-liner survives in it; `field-yml-schema.md`'s `default_cli` line (98 on baseline) reflects `plan-confer-adapter`'s ca4 verdict — on BLOCKED the same unproven/experimental qualifier ca3 writes into the confer docs, with `tracked_by: ca4`, instead of #37's bare `(claude | codex | agy; verified-headless)`; on PROVEN, ca4's committed proof record cited; registration in both bins is proved through `--schema` and NEVER through `--set` (measured: `panel-config.mjs --set panel.discovery_roots …` — a knob that IS in its schema — dies with \"unknown path (no matching leaf line)\" and exits 2, so a failing `--set` says nothing about registration); and `panel-config.mjs --selftest` plus `safe-selftest.mjs` stay green.",
+  "epoch": 0,
+  "resume": {
+    "updated": "2026-09-09T22:06:25Z",
+    "pr": null,
+    "milestone_eta": null,
+    "next_step": "nothing — wc2 is done. Five commits on wc2/knobs-in-every-schema, never pushed; ready to collect.",
+    "locks_held": [],
+    "assumptions": [
+      "All three knobs are registered in BOTH bins with matching type/default/enum, verified programmatically through --schema and NEVER through --set: workflow.commit_granularity (enum per-file|per-unit, default per-file, group workflow, reader agent), safe.dir (enum .safe|.ledger|.agents-hub, default .safe, group safe, reader bin), safe.branch (string, default safe, group safe, reader bin). field-config 60 -> 63 knobs; panel-config 54 -> 57.",
+      "panel-config.mjs --selftest's knobs.length window was widened 52..55 -> 55..58 in the SAME commit that made it necessary, deliberately and with the reason in the commit body. It stays +/-1 around the real count (57) so it still catches a deletion or a duplicated block. basic === 18 is untouched: none of the three joins BASIC, so the Config UI's Basic tab does not grow.",
+      "safe.push is deliberately NOT registered. It is documented (field-yml-schema.md) and live (this repo's field.yml) but absent from both bins — pre-existing 60-vs-54 drift, deferred to the backlog by decision 1906. 1906 licensed adding what this milestone lands, not reconciling the drift. It WAS added to field.yml.example, because that file had no safe: block at all.",
+      "Audit 8.2-12 relocation done: #38's `### Commit granularity` section (25 lines) was cut from INSIDE the fenced YAML block and re-homed verbatim immediately after the fence closes, before `### Example profiles`. Fence now runs 15 -> 209 with zero markdown headings inside it (checked by a fence-walking script, not by eye), and the in-fence `see \"Commit granularity\" below` now resolves to real prose. A second prose section, `### Record location — the declaration and its ladder`, was added after it — also outside the fence — carrying rl4's five-rung ladder in order, `absent declaration = today's behaviour exactly`, and `A declaration is not an assertion` with the conflict / loud-read / migrate-target trichotomy.",
+      "ca4 returned PROVEN — confirmed against BOTH .safe/confer/2026-09-09-2130-claude-adapter-live-proof.md and the committed docs/confer/2026-09-09-claude-adapter-live-proof.md (a833d11). So the BLOCKED branch of decision 1800 never fired: NO unproven/experimental qualifier and NO `tracked_by: ca4` is written on field-yml-schema.md's default_cli line — writing one would contradict the evidence. The line names all three CLIs and cites the proof record instead of #37's bare `verified-headless`.",
+      "planning-safe.md:116 carries rl4's verbatim replacement — `SAFE=$(node ~/.claude/skills/threadmill/bin/safe-resolve.mjs --intent write --print dir) || exit 1` — verified live in this worktree (exit 0, prints .safe). That was the 11th and last `test -d .safe` site outside ca3's four. The only occurrences left in skills/ are ca3's four confer SKILL.md mirrors and safe-resolve.mjs's own header comment; neither is wc2's.",
+      "index.md gained `commit_granularity` as a third frontmatter scalar beside confer_id and source_of_truth, with the same field-note treatment — per-file default, asked once at P1 intake, read at dispatch, absent = per-file. #38's t-pp intake had promised the stamp against a schema that had no such field.",
+      "Decision 1903's generic half is written beside project.stack.test in field-yml-schema.md: ONE command that runs every harness the repo ships, and a harness that CANNOT RUN must exit 2, never 1. The runner itself is wc4's.",
+      "field-config.mjs's header comment no longer claims --set creates an absent key under an existing parent map (decision 1902 §2). Re-measured here: --set on an absent leaf exits 3 on field-config and 2 on panel-config even when the parent map exists and even when the path IS registered, and --set writes an invalid enum value with exit 0 on both. Comment fixed; behaviour deliberately not changed.",
+      "Green: panel-config.mjs --selftest 22/22 PASS (57 knobs, 18 basic); safe-selftest.mjs 94/94 PASS 0 FAIL 0 SKIP with SAFE_BEATS_DIR and LEDGER_BEATS_DIR env -u'd out (the ca2-owned ambient-env trap was avoided, not fixed).",
+      "Threads 2026-09-09-2135-rl4-asks-wc2-... and 2026-09-09-2117-rl1-asks-wc2-... are answered and resolved. Nothing is blocked and nothing is owed back to wc2."
+    ]
+  },
+  "status": "done",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": "2026-09-09T22:06:25Z",
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "done",
+    "step": "milestone complete — 3 knobs in both schemas, granularity prose unburied from the fence, ladder documented, last test -d resolver gone",
+    "last_tool": "Bash",
+    "last_cmd": "env -u SAFE_BEATS_DIR -u LEDGER_BEATS_DIR node skills/threadmill/bin/safe-selftest.mjs",
+    "last_exit_code": 0,
+    "last_step_started": "2026-09-09T22:06:25Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 1,
+    "subagents": null,
+    "updated": "2026-09-09T22:06:25Z"
+  }
+}

@@ -25,6 +25,13 @@ workflow:
   worktree: always
   ci_monitoring: true
   pr_gate: []                            # optional pre-PR checks, e.g. ["/simplify", "/code-review"]
+  commit_granularity: per-file           # per-file | per-unit
+                                         #   per-file (DEFAULT): a Peasant commits after EVERY
+                                         #   file it creates or finishes, not when the milestone
+                                         #   is done. per-unit: the older behavior - one commit
+                                         #   per logical change. Asked once in Phase 1 (and by
+                                         #   threadmill-parallel-planning at intake); see
+                                         #   "Commit granularity" below
   ready_gate: []                         # human ready-to-build gate: list of approval TIERS
                                          #   (engineer | product) that must approve each milestone
                                          #   before its Peasant starts. [] (default) = gate OFF =
@@ -52,7 +59,12 @@ project:
     install: npm ci
     smoke_test: npm run build            # smallest thing that proves the app boots with deps (+DB)
     lint: npm run lint
-    test: npm test
+    test: npm test                       # ONE command that runs EVERY harness the repo ships — not the
+                                         #   most convenient one. A repo whose harnesses are several
+                                         #   commands names an aggregate that invokes them all, and a
+                                         #   harness that CANNOT RUN must exit 2, never 1: 1 means the
+                                         #   suite regressed, 2 means nothing was learned. Collapsing
+                                         #   the two teaches the next agent to "fix" a healthy harness.
   database:
     kind: none                           # local-per-worktree | shared | none
     engine: null                         # postgres | mysql | other
@@ -95,15 +107,19 @@ multi_agent:
     # ── read by the orchestrating agent from the runbook (NOT by the bin) ──
     review_plans: false                  # the thin Threadmill hook: confer a freshly authored plan before
                                          #   executing it (Phase 4). Default OFF — purely opt-in
-    default_cli: codex                   # which foreign CLI the hook uses (codex | agy; both verified-headless)
-    default_participants: []             # extra foreign models invited by default (e.g. [codex, agy]);
+    default_cli: codex                   # which foreign CLI the hook uses (claude | codex | agy)
+                                         #   all three verified headless against a live model; `claude`
+                                         #   was the last one proven — probe + a 4-turn consensus round,
+                                         #   Claude Code 2.1.267, record:
+                                         #   docs/confer/2026-09-09-claude-adapter-live-proof.md
+    default_participants: []             # extra foreign models invited by default (e.g. [claude, agy]);
                                          #   [] → just the 2-party default_cli. A "/threadmill discuss X with
                                          #   codex and gemini" invocation overrides it (gemini → agy adapter)
     default_model: ""                    # pin a model slug (e.g. gpt-5.5) to SKIP the "which model?" prompt;
                                          #   blank → the agent asks the user (confer.mjs --list-models)
     default_reasoning: ""                # pin a reasoning effort (low|medium|high|xhigh) to skip that prompt;
                                          #   blank → the model's own default. Both pinned → no prompt at all
-    default_mode: auto                   # auto (Claude scribes a one-shot codex call/turn) | manual (live)
+    default_mode: auto                   # auto (the current host scribes one-shot foreign calls) | manual (live)
     ask_models_on_implement: true        # before implementing a feature, ASK (AskUserQuestion) whether to
                                          #   invite a cross-model review and with whom — never fires a foreign
                                          #   CLI without consent. false → suppress the prompt
@@ -113,14 +129,18 @@ multi_agent:
     record_dir_standalone: docs/confer   # where the agent writes the outcome record when there is no .safe/
     # adapters — custom/override foreign-CLI adapters the RUNBOOK reads to drive --with (like pr_gate:
     # a YAML map the orchestrating agent consumes, NOT the bin — confer.mjs stays model-agnostic).
-    # The agent merges these OVER the built-in codex/agy/copilot adapters; a matching key overrides.
+    # The agent merges these OVER the built-in claude/codex/agy/copilot adapters; a matching key overrides.
     # Auto needs a non-manual_only adapter; otherwise the skill forces Manual + prints the paste-brief.
     # Adapter fields: cmd, args, positional_prompt, model_flag, reasoning_flag (null if baked into the
-    # model name), reply (schema|fenced-json), manual_only, brief.
-    adapters:                            # default {} — built-ins (codex auto; agy auto; copilot manual) apply
+    # model name), reply (schema|structured-json|fenced-json), schema_flag, manual_only, brief.
+    adapters:                            # default {} — built-ins (claude/codex/agy auto; copilot manual) apply
       # codex: { cmd: "codex exec", positional_prompt: true, manual_only: false, model_flag: "-m",
       #          reasoning_flag: "-c model_reasoning_effort=", reply: "schema",
       #          args: ["--sandbox","read-only","--skip-git-repo-check"] }   # verified Auto (codex 0.142.0)
+      # claude:{ cmd: "claude -p", positional_prompt: true, manual_only: false, model_flag: "--model",
+      #          reasoning_flag: "--effort", reply: "structured-json", schema_flag: "--json-schema",
+      #          args: ["--safe-mode","--permission-mode","plan","--tools","Read,Grep,Glob",
+      #                 "--disallowedTools","mcp__*","--no-session-persistence","--output-format","json"] }
       # agy:   { cmd: "agy -p", positional_prompt: true, manual_only: false, model_flag: "--model",
       #          reasoning_flag: null, reply: "fenced-json", args: ["--sandbox"] }  # Gemini surface (Antigravity)
       # myhttp:{ cmd: "mycli ask", positional_prompt: true, manual_only: false, model_flag: "-m",
@@ -139,10 +159,17 @@ multi_agent:
                                          #   default until the line is renamed.
   beacon_cmd_timeout: 900s               # default wall-clock cap on one foreground command (bin/safe-run.mjs)
 
-# ── safe: the record's remote mirror (decision 1302; normative design:
+# ── safe: WHERE the record lives (`dir`), WHICH branch carries its git tier (`branch`), and
+#    whether that tier is mirrored to the remote (`push`). Keys: 1601 + 1902 (dir/branch),
+#    1302 for push (normative design:
 #    docs/rfcs/2026-07-11-safe-push-design.md). The safe's git tier is LOCAL-FIRST — commits on the
-#    dedicated local `safe` branch via the `_safe` worktree — and this block opts a repo into
-#    mirroring it. safe.push defaults OFF; ABSENT block or key means off — a safe write never
+#    dedicated local coordination branch via the `_safe` worktree — and this block opts a repo into
+#    mirroring it. THE BRANCH NAME IS A KNOB, NEVER A CONSTANT: `safe` is the DEFAULT, resolved
+#    SAFE_BRANCH (env) → safe.branch (below) → `safe`. A repo already carrying `safe/<slug>-planning`
+#    refs — the convention /t-pp itself creates — cannot also hold `refs/heads/safe` and must point
+#    the knob elsewhere (SAFE_BRANCH=safe-record); `safe-resolve.mjs --intent read --print branch`
+#    answers it.
+#    safe.push defaults OFF; ABSENT block or key means off — a safe write never
 #    touches the network unless this says true. With push on: after each successful local commit —
 #    fetch; if behind, re-run JSON CAS transforms against remote HEAD and rebase plain-content
 #    stages; plain push to <remote>/<base_branch>, never --force. Network failures are SOFT (warn +
@@ -158,6 +185,12 @@ multi_agent:
 safe:
   push: false                            # false (default) | true — mirror every git-tier fold to
                                          #   <remote>/<base_branch> (plain push, never --force)
+  dir: .safe                             # .safe (default) | .ledger | .agents-hub — the repo's DECLARED
+                                         #   record directory. Absent = today's probe, unchanged.
+  branch: safe                           # the local coordination branch the git tier commits on;
+                                         #   `safe` is the default, not the name. Blank = absent.
+                                         #   Both keys: see "Record location — the declaration and its
+                                         #   ladder" below. A DECLARATION IS NOT AN ASSERTION.
 
 # ── brain: the once-asked Brain bootstrap choice (decision 0301). Seeded into every new profile so
 #    `field-config.mjs --set brain.choice <name>` works thereafter (the helper won't invent a missing
@@ -174,6 +207,68 @@ quirks: {}
   # post_write_hook:  "a post-write lint hook can eat newly-created source files before deps install;
   #                    run install first, verify with ls"
 ```
+
+### Commit granularity
+
+`workflow.commit_granularity` decides how often a Peasant turns work into a commit. It exists
+because the failure it prevents is **silent**: a session that dies mid-milestone leaves an
+uncommitted worktree, and `git merge` sees commits, not a dirty tree - so the orchestrator
+collects nothing, the build is green because nothing changed, and the loss is invisible.
+
+- **`per-file` (default).** Every file created or finished is committed immediately. A test that
+  starts passing is committed. The Peasant does not wait for the milestone to be "done".
+- **`per-unit`.** One commit per logical change (the older behavior). Choose it only when a run
+  has no session-death risk worth insuring against - a short run on a machine and account with
+  headroom.
+
+**Ask it once, at the start of the work**, in Phase 1 alongside push/promote (and at
+`threadmill-parallel-planning` intake, which stamps it onto the planning index so every Peasant
+brief in the run inherits one answer). Never re-ask per Peasant; a multi-agent run inherits it
+from `.safe/field-defaults.yml` like the other workflow policies.
+
+**Why the default is `per-file`, empirically.** In a run on 2026-08-23 two Peasants died within
+seconds of each other on an account session limit. Both briefs carried the per-file mandate. One
+had already committed a 236-line module and lost nothing - it resumed by writing only the missing
+test. The other died before its first file and lost nothing either, because there was nothing yet.
+Had either brief said "commit when you are done", the first Peasant's module would have been
+zero, and the merge would have reported success. The cost of `per-file` is a longer commit log;
+the cost of `per-unit` under an unexpected death is the whole milestone.
+
+### Record location — the declaration and its ladder
+
+`safe.dir` and `safe.branch` are how a repo **states** where its record lives and which local branch
+carries the git tier, instead of every bin and every runbook line re-deriving it. Reading them needs
+nothing special: `field-config.mjs --get safe.dir` answers, exit 3 = absent — the same seam
+`safe-write.mjs` already uses for `safe.push`. Both are registered in `field-config.mjs` and
+`panel-config.mjs`, so the Control Panel renders them and `--set` can rewrite them once the line
+exists in the profile.
+
+**The ladder, highest first** (decisions 1601 + 1902). Ask `safe-resolve.mjs`, never re-implement it:
+
+1. **CLI flag** — `safe-resolve.mjs --dir <d> --branch <b>` (hermetic tests, one-shot recovery).
+2. **Env** — `SAFE_WORKTREE` (root) / `SAFE_BRANCH` (branch).
+3. **Declaration** — these two `field.yml` keys.
+4. **Probing** — the filesystem probe, and ONLY when 1-3 are all absent.
+5. **Half-migrated** — both `.safe/` and a legacy dir, with nothing selecting one: a hard error at
+   every intent except `migrate`.
+
+**Absent declaration = today's behaviour exactly**, so no existing repo changes meaning by this
+section existing.
+
+**A declaration is not an assertion.** `safe.dir: .safe` in a repo where only `.ledger/` exists is a
+**conflict**, not a fallback: at `write`/`start` intent it is a hard error carrying the migrate hint;
+at `read` intent it resolves what exists and says so loudly; at `migrate` intent it is the target.
+The declaration removes the guess — it does not create the directory.
+
+**`safe.branch` is a knob, never a constant.** `safe` is only the default. A repo that already carries
+`safe/<slug>-planning` refs cannot also hold `refs/heads/safe`; git refuses with a ref-lock failure
+that is not a race and never settles on retry, and the fix is to point the knob elsewhere
+(`SAFE_BRANCH=safe-record`). Prose that hardcodes `-B safe` is wrong for those repos.
+
+**Values outside `safe.dir`'s enum** (`.safe` | `.ledger` | `.agents-hub`) read as unreadable and fall
+through to the probe rather than failing the repo. Note that `--set` on either bin does **not** enforce
+a knob's enum today — registering the enum documents it and drives the panel control; it is not a
+validator.
 
 ### Example profiles
 

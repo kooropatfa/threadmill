@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // confer.mjs — the beat-tier helper for a cross-model design discussion ("confer"). Two or more
-// AI CLIs (Claude + a foreign model: codex first, gemini/copilot later) exchange turns in a
+// AI CLIs (the orchestrating agent + one or more foreign models) exchange turns in a
 // threaded conversation until they reach CONSENSUS on the best solution, with a deterministic
 // productivity judge that detects looping and forces "summarize and decide".
 //
@@ -20,13 +20,16 @@
 //                 [--reasoning <effort>] --mode auto|manual --repo-root <abs> [--moderator <role>]
 //         create the .md + .jsonl headers; turn_token starts at the opener (first participant).
 //         --reasoning records the foreign model's effort the Auto loop replays (blank = CLI default).
-//     --list-models [--json]
-//         print the foreign CLI's available models (codex ~/.codex/models_cache.json; static
-//         fallback if absent) with each model's allowed reasoning levels — feeds the "which model?"
-//         prompt. Override the cache path with CODEX_MODELS_CACHE. No <id> needed.
+//     --list-models [--cli codex|claude|agy] [--json]
+//         print the foreign CLI's available models. Codex reads ~/.codex/models_cache.json;
+//         Claude exposes version-stable aliases; agy shells out to `agy models`. No <id> needed.
 //     --emit-schema
 //         print the fixed reply JSON Schema (the Auto-mode --output-schema contract). The single
 //         source of truth for the {convergence,resolved,unresolved,prose} shape. No <id> needed.
+//     --extract-reply --cli claude --reply-file <file>
+//         normalize and validate a foreign CLI response. Claude Code's --output-format json wraps
+//         the validated reply under structured_output; this extracts that object and rejects API
+//         errors or missing/invalid structured output. No <id> needed.
 //     --append <id> --as <role> --turn-body-file <f>
 //                 --convergence converging|stuck|diverging --resolved true|false
 //                 [--unresolved a,b] [--pass] [--next <role>] [--attention <reason>]
@@ -67,6 +70,24 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const die = (m, code = 2) => { console.error("confer: " + m); process.exit(code); };
 const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// The run's RECORDED beats dir outranks anything derived from first principles — safe-beat,
+// safe-write and safe-table all honour it, and a writer that ignores it lands its lines where no
+// reader looks. Cheap: one file read, only when a record is present. This is a LOCAL copy on
+// purpose: confer.mjs is a standalone entrypoint invoked through the ~/.claude/skills symlink farm
+// and pulls in no sibling bin, exactly like safe-run/safe-beat/safe-table, which each carry their
+// own. The call below was added without it (ae707bb4) and every invocation without SAFE_BEATS_DIR /
+// LEDGER_BEATS_DIR set died on `ReferenceError: recordedBeatsDirFor is not defined`.
+function recordedBeatsDirFor(dir) {
+  for (const name of [".safe", ".ledger", ".agents-hub"]) {
+    try {
+      const rj = JSON.parse(fs.readFileSync(path.join(dir, name, "run.json"), "utf8"));
+      const d = rj && rj.local_beats_dir;
+      if (d && typeof d === "string") return d;
+    } catch { /* no record here */ }
+  }
+  return null;
+}
 
 function beatsDir() {
   // Env override, highest precedence: SAFE_BEATS_DIR preferred, LEDGER_BEATS_DIR kept as fallback.
@@ -241,7 +262,9 @@ for (let i = 0; i < a.length; i++) {
   else if (k === "--render-record") { opt.mode = "render"; opt.id = a[++i]; }
   else if (k === "--status") { opt.mode = "status"; opt.id = a[++i]; }
   else if (k === "--list-models") opt.mode = "listModels";   // no <id> — read a foreign CLI's models
-  else if (k === "--cli") opt.cli = a[++i];                   // which CLI's models to list (codex|agy)
+  else if (k === "--extract-reply") opt.mode = "extractReply"; // no <id> — normalize a CLI response
+  else if (k === "--cli") opt.cli = a[++i];                   // which CLI (codex|claude|agy)
+  else if (k === "--reply-file") opt.replyFile = a[++i];
   else if (k === "--emit-schema") opt.mode = "emitSchema";   // no <id> — print the fixed reply JSON Schema
   else if (k === "--subject") opt.subject.push(a[++i]);
   else if (k === "--participants") opt.participants = splitList(a[++i]);
@@ -263,8 +286,8 @@ for (let i = 0; i < a.length; i++) {
   else if (k === "--json") opt.json = true;
   else die("unknown arg: " + k);
 }
-if (!opt.mode) die("no mode (--open/--append/--wait/--sync/--judge/--render-record/--status/--list-models/--emit-schema)");
-if (!opt.id && opt.mode !== "listModels" && opt.mode !== "emitSchema") die(`${opt.mode} needs a <confer-id>`);
+if (!opt.mode) die("no mode (--open/--append/--wait/--sync/--judge/--render-record/--status/--list-models/--extract-reply/--emit-schema)");
+if (!opt.id && !["listModels", "extractReply", "emitSchema"].includes(opt.mode)) die(`${opt.mode} needs a <confer-id>`);
 // Validate the confer-id BEFORE it reaches any path.join (mdPath/jsonlPath/lockPath own the
 // filesystem layout). The id is minted by the agent from a free-text subject-slug, so a `/` or `..`
 // could otherwise write outside the confer/ subtree (`--open ../escape`) or crash with a raw ENOENT
@@ -702,9 +725,30 @@ function listAgyModels() {
     return { source: bin + " models", models };
   } catch { return { source: "agy-unavailable", models: [] }; }
 }
+
+// Claude Code intentionally supports stable aliases for "the latest model in this family" rather
+// than exposing a `claude models` command. These aliases are part of the CLI contract and avoid
+// hard-coding a version that will age out. The CLI accepts the effort levels below; availability is
+// model-dependent, so the runbook still asks the user and lets Claude reject an unsupported pair.
+const CLAUDE_MODEL_ALIASES = ["opus", "sonnet", "haiku", "fable"];
+const CLAUDE_REASONING = ["low", "medium", "high", "xhigh", "max"];
+function listClaudeModels() {
+  return {
+    source: "claude-cli aliases",
+    models: CLAUDE_MODEL_ALIASES.map((slug) => ({
+      slug,
+      display_name: `Claude ${slug[0].toUpperCase()}${slug.slice(1)} (latest)`,
+      reasoning: CLAUDE_REASONING,
+      default_reasoning: null,
+    })),
+  };
+}
 function cmdListModels() {
   const cli = (opt.cli || "codex").toLowerCase();
-  const { source, models } = cli === "agy" ? listAgyModels() : listCodexModels();
+  if (!["codex", "claude", "agy"].includes(cli)) die(`--list-models: unsupported cli "${cli}" (expected codex|claude|agy)`);
+  const { source, models } = cli === "agy"
+    ? listAgyModels()
+    : cli === "claude" ? listClaudeModels() : listCodexModels();
   if (opt.json) { console.log(JSON.stringify({ cli, source, models })); return; }
   console.log(`available ${cli} models (${source}):`);
   for (const m of models)
@@ -730,10 +774,38 @@ const REPLY_SCHEMA = {
 };
 function cmdEmitSchema() { console.log(JSON.stringify(REPLY_SCHEMA, null, 2)); }
 
+function validateReply(reply) {
+  if (!reply || typeof reply !== "object" || Array.isArray(reply)) die("reply is not an object", 3);
+  for (const key of REPLY_SCHEMA.required) if (!(key in reply)) die(`reply missing required field: ${key}`, 3);
+  if (!REPLY_SCHEMA.properties.convergence.enum.includes(reply.convergence))
+    die(`reply has invalid convergence: ${reply.convergence}`, 3);
+  if (typeof reply.resolved !== "boolean") die("reply.resolved must be boolean", 3);
+  if (!Array.isArray(reply.unresolved) || reply.unresolved.some((x) => typeof x !== "string"))
+    die("reply.unresolved must be an array of strings", 3);
+  if (typeof reply.prose !== "string") die("reply.prose must be a string", 3);
+  const extras = Object.keys(reply).filter((k) => !REPLY_SCHEMA.required.includes(k));
+  if (extras.length) die(`reply has unexpected field(s): ${extras.join(", ")}`, 3);
+  return reply;
+}
+
+function cmdExtractReply() {
+  const cli = (opt.cli || "").toLowerCase();
+  if (cli !== "claude") die(`--extract-reply currently supports --cli claude (got "${cli || "blank"}")`);
+  if (!opt.replyFile) die("--extract-reply needs --reply-file <file>");
+  let envelope;
+  try { envelope = JSON.parse(fs.readFileSync(opt.replyFile, "utf8")); }
+  catch (e) { die(`could not parse reply file as JSON: ${e.message}`, 3); }
+  if (envelope.is_error === true) die(`claude returned an error: ${envelope.result || envelope.api_error_status || "unknown error"}`, 3);
+  if (envelope.type !== "result" || envelope.subtype !== "success")
+    die(`claude result was not successful (type=${envelope.type || "?"}, subtype=${envelope.subtype || "?"})`, 3);
+  if (!envelope.structured_output) die("claude success response has no structured_output", 3);
+  console.log(JSON.stringify(validateReply(envelope.structured_output)));
+}
+
 // ───────────────────────── dispatch ─────────────────────────
 async function main() {
   parseArgs();
-  const run = { open: cmdOpen, append: cmdAppend, wait: cmdWait, sync: cmdSync, judge: cmdJudge, render: cmdRender, status: cmdStatus, listModels: cmdListModels, emitSchema: cmdEmitSchema }[opt.mode];
+  const run = { open: cmdOpen, append: cmdAppend, wait: cmdWait, sync: cmdSync, judge: cmdJudge, render: cmdRender, status: cmdStatus, listModels: cmdListModels, extractReply: cmdExtractReply, emitSchema: cmdEmitSchema }[opt.mode];
   await run();
 }
 

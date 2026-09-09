@@ -1,0 +1,37 @@
+{
+  "id": "ca1",
+  "name": "ca1-land-37-on-integration",
+  "milestone": "land-37-on-integration",
+  "worktree": "/Users/m/projects/threadmill-worktrees/land-37-on-integration",
+  "branch": "ca1/land-37-on-integration",
+  "scope": "Land #37 onto the run branch — never `main` (decision 1503) — after wave 0 lands #43: merge, keep the commit atomic, then prove the combined tree with both shipped harnesses and with `confer.mjs --status` run with `SAFE_BEATS_DIR`/`LEDGER_BEATS_DIR` deleted. Verify the three confer alias mirrors are byte-exact `generate-aliases.mjs` output. Own the merged bin and the panel confer view; promote nothing.",
+  "owns": [
+    "skills/threadmill/bin/confer.mjs",
+    "skills/threadmill/bin/panel/confer.js"
+  ],
+  "depends_on": [],
+  "done_when": "On the run branch (`planning/open-pr-audit` — decision 1503; never `main`), `node skills/threadmill/bin/safe-selftest.mjs` and `node skills/threadmill/bin/panel-selftest.mjs` both report 0 FAIL — run `panel-selftest.mjs` with the Bash sandbox disabled, because it cannot bind a port otherwise and a run reporting `could not start the panel server on any ephemeral port` is a sandbox result, not a red suite — `env -u SAFE_BEATS_DIR -u LEDGER_BEATS_DIR node skills/threadmill/bin/confer.mjs --status any-id` exits 3 with no `ReferenceError`, and re-running `node skills/_aliases/generate-aliases.mjs` leaves `git status` clean — with nothing pushed or promoted to `main`.",
+  "epoch": 0,
+  "resume": {
+    "next_step": "NOTHING OWED FOR done_when — ca1's milestone is complete and its branch `ca1/land-37-on-integration` @ 26983c4 is the deliverable; the orchestrator collects it by merging (verified clean against the advanced run-branch tip, tree 4eeb56c). If resumed: do NOT re-merge #37 and do NOT push. Two follow-ons are RECORDED, not claimed: (1) ca1 carries the port of confer.mjs's local `recordedBeatsDirFor` onto rl1's `bin/lib` once rl1 lands — .safe/backlog/20260909-0300-confer-recorded-beats-dir-lib-port.md, tracked_by: ca1, never fixed_by until it merges; whoever lands it must widen #43's S92b, which scans bin/*.mjs TOP LEVEL only so bin/lib/** is invisible to it. (2) safe-selftest is 22 FAIL whenever SAFE_BEATS_DIR is exported (i.e. inside any Threadmill run, since launch-modes.md mandates that export) — reproduced pre-merge at f5f844a too, so NOT a #37 regression; .safe/backlog/20260909-0400-safe-selftest-red-under-ambient-safe-beats-dir.md, owner ca2 (safe-selftest.mjs is rl5/ca2's under 1802, not ca1's). ALWAYS run the suite as `env -u SAFE_BEATS_DIR -u LEDGER_BEATS_DIR node skills/threadmill/bin/safe-selftest.mjs`, and run panel-selftest with the Bash sandbox disabled. Still owed by peers, broadcast on thread 2026-09-09-2109-ca1-asks-broadcast-ca1-37-landed: pn1 owes decision 1804's behavioural host-neutral assertion ([codex, claude] fixture renders codex as the main bubble) — #37 ships only the text assertion; wc2 owes the field-yml-schema.md:98 `verified-headless` downgrade and ca3 the SKILL.md qualifier, both after ca4 reports.",
+    "updated": "2026-09-09T21:12:00Z"
+  },
+  "status": "done",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [
+    "2026-09-09-2109-ca1-asks-broadcast-ca1-37-landed"
+  ],
+  "last_heartbeat": "2026-09-09T21:12:00Z",
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "done",
+    "step": "#37 merged onto ca1/land-37-on-integration @ 26983c4 (atomic, all 13 files, on top of wave 0's #43). done_when proven on the merged tree: safe-selftest 94/94 PASS 0 FAIL exit 0; panel-selftest ALL 43 assertions passed exit 0, 0 FAIL lines; `env -u SAFE_BEATS_DIR -u LEDGER_BEATS_DIR confer.mjs --status any-id` exit 3, no ReferenceError; generate-aliases.mjs exit 0 leaves git status clean (3 confer mirrors byte-exact). Nothing pushed (0 remote ca1 refs), nothing on main (main == gh/main). Dry-run collection onto the advanced run-branch tip is clean and keeps #37+#38+#40+#43 edits together.",
+    "last_tool": "Bash",
+    "last_cmd": "node skills/_aliases/generate-aliases.mjs && git status --porcelain",
+    "last_exit_code": 0,
+    "progress_counter": 9
+  }
+}

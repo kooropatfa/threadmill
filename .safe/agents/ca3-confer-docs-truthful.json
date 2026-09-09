@@ -1,0 +1,58 @@
+{
+  "id": "ca3",
+  "name": "ca3-confer-docs-truthful",
+  "milestone": "confer-docs-truthful",
+  "worktree": "/Users/m/projects/threadmill-worktrees/confer-docs-truthful",
+  "branch": "ca3/confer-docs-truthful",
+  "scope": "Make this area's confer docs true. No `verified`/`verified-headless` wording for the `claude` adapter unless ca4's committed record backs it — the runbook's `with` and `mode` bullets, the protocol's adapter table. Drop the branch-local `SAFE=$(test -d …)` one-liner from all four confer docs per decision 1803. Regenerate the three mirrors with `generate-aliases.mjs`; never hand-edit a generated file.",
+  "owns": [
+    "skills/threadmill/references/confer-protocol.md",
+    "skills/threadmill/SKILL.md",
+    "skills/threadmill-confer/SKILL.md",
+    "skills/t-c/SKILL.md",
+    "skills/t-confer/SKILL.md",
+    "skills/threadmill-c/SKILL.md"
+  ],
+  "depends_on": [
+    "ca1",
+    "ca4"
+  ],
+  "done_when": "No `SAFE=$(test -d …)` resolver line survives in the five owned docs (grep for `test -d .ledger` returns nothing there), every remaining `verified`/`verified-headless` wording about the `claude` adapter either cites ca4's committed proof record or reads experimental/unproven with `tracked_by:`, when ca4 records BLOCKED the two `--cli <claude|codex|agy>` lines #37 writes into `skills/threadmill/SKILL.md` carry that same qualifier — written directly, since this milestone now owns that file for exactly this edit: `wc1` authors it in **Wave 1** and has been collected before this milestone starts in **Wave 3**, so the file has exactly one live writer at that point — and re-running `node skills/_aliases/generate-aliases.mjs` leaves `git status` clean.",
+  "epoch": 0,
+  "resume": {
+    "updated": "2026-09-09T22:04:51Z",
+    "pr": null,
+    "milestone_eta": null,
+    "next_step": "nothing — ca3 is done. Four commits on ca3/confer-docs-truthful, never pushed; ready to collect.",
+    "locks_held": [],
+    "assumptions": [
+      "ca4 returned PROVEN, so the label written is `verified Auto` with a citation — never `experimental / unproven`, and NO `tracked_by:` qualifier is owed for the live-proof gap. Sites: skills/threadmill/references/confer-protocol.md (adapter-table comment `# verified Auto (Claude Code 2.1.267)`, the `Claude Code specifics` parenthetical, and a new `What \"verified Auto\" cites here` paragraph) and skills/threadmill-confer/SKILL.md's `with` bullet + its three generated mirrors. Every one cites docs/confer/2026-09-09-claude-adapter-live-proof.md and confer 2026-09-09-2130-claude-adapter-live-proof.",
+      "2.1.267 was read from `claude --version` in this worktree at execution, not carried out of the plan. The stale pinned 2.1.239 is gone.",
+      "The four `SAFE=$(test -d …)` one-liners are replaced by rl4's canonical snippet verbatim and unwrapped at 5-space indent: `SAFE=$(node ~/.claude/skills/threadmill/bin/safe-resolve.mjs --intent write --print dir) || exit 1`. `--intent write` because the confer Record step commits. Mirrors are generated: canonical edited, `node skills/_aliases/generate-aliases.mjs` run, second run leaves `git status` clean.",
+      "skills/threadmill/SKILL.md is UNTOUCHED. It is in `owns` only for the BLOCKED-branch qualifier on its two `--cli <claude|codex|agy>` lines (203, 205); PROVEN means no qualifier is owed, and neither line carries any verified/unverified wording that the outcome changes. wc1's union edit is intact.",
+      "Deliberately left alone and reported, not fixed: the `mode` bullet (skills/threadmill-confer/SKILL.md) — true as written on the PROVEN branch, `copilot` is still the unverified adapter it defers to Manual; confer-protocol.md's `opus`/`sonnet`/`haiku`/`fable` alias sentence — ca4's F1 is real but is backlog 20260909-2300-claude-model-alias-silently-resolves-to-sonnet, scoped out of doc to whoever next holds bin/confer.mjs; confer-protocol.md:347's live-call-under-account-limits caveat — honest before this run and honest after it; references/planning-safe.md:116 and references/field-yml-schema.md:98 — wc2's, threaded by rl4, never touched.",
+      "Verified: `rg 'test -d .ledger'` returns nothing in the six owned docs; safe-selftest is 94/94 with SAFE_BEATS_DIR and LEDGER_BEATS_DIR `env -u`'d out; rl4's thread 2026-09-09-2135-rl4-asks-ca3-confer-docs-resolver-snippet is resolved."
+    ]
+  },
+  "status": "done",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": "2026-09-09T22:04:51Z",
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "done",
+    "step": "milestone complete — verified-Auto label written with citations; four resolver one-liners replaced; mirrors regenerated clean",
+    "last_tool": "Bash",
+    "last_cmd": "env -u SAFE_BEATS_DIR -u LEDGER_BEATS_DIR node skills/threadmill/bin/safe-selftest.mjs",
+    "last_exit_code": 0,
+    "last_step_started": "2026-09-09T22:04:51Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 1,
+    "subagents": null,
+    "updated": "2026-09-09T21:54:39Z"
+  }
+}

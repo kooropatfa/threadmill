@@ -20,6 +20,11 @@
 // milestone without a ready record gets one "UNAPPROVED <id>" line — a warning, never a refusal
 // to seed. Knob absent/[] → no approval key, no UNAPPROVED lines (today's behavior).
 //
+// RECORD LOCATION (decision 1601): this bin STARTS a run, so it resolves the record at `start`
+// intent through the shared resolver in lib/record-location.mjs. A repo whose only record is a
+// legacy .ledger/ or .agents-hub/ is a HARD ERROR printing the same verbatim --migrate-legacy hint
+// safe-write.mjs prints — it is never a silent fallback, and nothing is written on that path.
+//
 // OWNERSHIP (decision 1001): before seeding, the record is classified by safe-ownership.mjs. An
 // INHERITED record — one a fork carried into this checkout, whose run belongs to another branch — is
 // ARCHIVED (run.json → run-<base*>-INHERITED.json, agents/ → agents-<base*>-INHERITED/) and seeding
@@ -31,6 +36,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { archiveTargets } from "./safe-ownership.mjs";
+import { resolveRecordLocation } from "./lib/record-location.mjs";
 
 const die = (m) => { console.error("bootstrap-agents: " + m); process.exit(1); };
 const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -50,37 +56,52 @@ for (let i = 0; i < args.length; i++) {
 }
 if (!msDir || !fs.existsSync(msDir) || !fs.statSync(msDir).isDirectory()) die("usage: bootstrap-agents.mjs <milestones-dir> [--ready-gate <tier[,tier]>]");
 
-// Read-both, write-new: prefer .safe, then .ledger, then a legacy .agents-hub (one warning).
-// A half-migrated repo (both .safe and .ledger present) → manual resolution, same discipline as
-// the older .ledger/.agents-hub both-exist guard. Mirrors safe-write.mjs's resolveSafeDir.
-function resolveSafeDir(rootAbs) {
-  const hasSafe = fs.existsSync(path.join(rootAbs, ".safe"));
-  const hasLedger = fs.existsSync(path.join(rootAbs, ".ledger"));
-  const hasLegacy = fs.existsSync(path.join(rootAbs, ".agents-hub"));
-  if (hasSafe && hasLedger) die("both .safe and .ledger exist (half-migrated) — resolve manually");
-  if (hasSafe) return ".safe";
-  if (hasLedger && hasLegacy) die("both .ledger and .agents-hub exist — resolve manually");
-  if (hasLedger) return ".ledger";
-  if (hasLegacy) {
-    console.error("bootstrap-agents: legacy .agents-hub detected — run `node bin/safe-write.mjs --migrate-legacy`");
-    return ".agents-hub";
-  }
-  return null;
-}
-// Env-overridable root, mirroring safe-write.mjs (SAFE_WORKTREE || LEDGER_WORKTREE || HUB_WORKTREE
-// || cwd). This is the escape hatch the guard needs: on a repo where the current run's .safe/
-// coexists with a committed/leftover .ledger/ in cwd, resolveSafeDir(cwd) would dead-end at the
-// half-migrated die() with no recourse. Pointing the guard at an operator-provided worktree — and
-// deriving the OUTPUT dir from that same absolute root — lets the operator target the intended run
-// instead of a filesystem workaround. Behavior is unchanged when no env is set (falls back to cwd).
+// ------------------------------------------------------------------------------------------------
+// RECORD LOCATION — resolved at `start` intent by the SHARED resolver (lib/record-location.mjs),
+// never by a private copy (audit §7.1, decision 1601).
+//
+// This bin STARTS a run, so it takes the strict write-side intent: on a repo whose only record is a
+// legacy `.ledger/` (or `.agents-hub/`) it is a HARD ERROR carrying the same verbatim
+// --migrate-legacy hint safe-write.mjs prints on that same repo — the hint has one home
+// (lib's MIGRATE_HINT), so the two can no longer drift apart. What stood here was a local copy whose
+// comment claimed to "mirror safe-write.mjs's resolveSafeDir" while doing the opposite: it returned
+// ".ledger" with no warning at exit 0, and the dead record name then rode into run.json, every
+// milestone document and every peasant brief. That copy had already been hand-patched once for a
+// different half of the same bug (docs/bugs/2026-07-04-bootstrap-agents-safedir.md) and drifted
+// again — which is why it is deleted here rather than re-patched.
+//
+// The rule is INTENT-SCOPED, not blanket: write/start refuses a legacy-only record, `migrate` may
+// read it (that is how --migrate-legacy renames it), and read-only diagnostics may read it loudly.
+// Nothing is created on the error path — the refusal happens before the ownership gate and before
+// any mkdir, so a refused run leaves no partially-prefilled agents/ behind.
+//
+// Env-overridable root, unchanged (SAFE_WORKTREE || LEDGER_WORKTREE || HUB_WORKTREE || cwd), and it
+// stays HERE on purpose: each adopting bin keeps its own root derivation byte-for-byte, and the lib
+// resolves the record dir INSIDE the root it is handed. This is the escape hatch the guard needs: on
+// a repo where the current run's .safe/ coexists with a committed/leftover .ledger/ in cwd, resolving
+// against cwd would dead-end at the half-migrated die() with no recourse. Pointing the guard at an
+// operator-provided worktree — and deriving the OUTPUT dir from that same absolute root — lets the
+// operator target the intended run instead of a filesystem workaround. Behavior is unchanged when no
+// env is set (falls back to cwd).
+// ------------------------------------------------------------------------------------------------
 const safeWt =
   process.env.SAFE_WORKTREE ||
   process.env.LEDGER_WORKTREE ||
   process.env.HUB_WORKTREE ||
   process.cwd();
-const safeDirName = resolveSafeDir(safeWt);
-if (!safeDirName) die("run from a repo with .safe/ (or set SAFE_WORKTREE)");
-const safeRootAbs = path.resolve(safeWt, safeDirName);
+const record = resolveRecordLocation({ intent: "start", root: safeWt });
+for (const w of record.warnings) console.error("bootstrap-agents: " + w.message);
+if (!record.ok) {
+  // "no record directory at all" keeps THIS bin's phrasing — the resolver reports the fact, each bin
+  // says it the way its operators already read it (safe-write says "coordination worktree not found
+  // at X"). Every other refusal — legacy-only, half-migrated, a declaration that disagrees with the
+  // disk — is the shared text, verbatim, so it cannot drift from safe-write's.
+  die(record.error.code === "absent"
+    ? "run from a repo with .safe/ (or set SAFE_WORKTREE)"
+    : record.error.message);
+}
+const safeDirName = record.dir;
+const safeRootAbs = record.path;
 
 // ------------------------------------------------------------------------------------------------
 // OWNERSHIP GATE (decision 1001 §2.1 — "detect-on-read: INHERITED → archive + continue").

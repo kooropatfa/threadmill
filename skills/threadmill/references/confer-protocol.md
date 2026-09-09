@@ -1,7 +1,7 @@
 # Confer protocol — cross-model design discussion in one worktree
 
 The coordination layer for a **confer**: a threaded conversation in which two or more AI CLIs
-(Claude + a foreign model — `codex` first, `gemini`/`copilot`/custom later) discuss a plan or
+(the current host plus Claude Code, Codex, Gemini via agy, Copilot, or a custom adapter) discuss a plan or
 solution **until they reach consensus on the best approach**, politely, in turn, and fast. It works
 **standalone** (a single worktree, no safe run) and as an **optional plan-review hook** inside a
 Threadmill run. The runbook (how the `/threadmill-confer` skill drives it) is in
@@ -56,26 +56,26 @@ subject:
   - "docs/plans/event-bus.md"        # the designated artifact(s) — the discussion's primary subject
   - "diff: HEAD~3..HEAD"             # optional: a diff range as subject
 repo_root: /abs/path/to/repo
-participants: [claude, codex]        # roles (round-robin order); [claude, codex, gemini] for N-party
-models: { claude=opus-4-8, codex=gpt-5-codex }
+participants: [codex, claude]        # roles (host first, then foreign); add more for N-party
+models: { codex=gpt-5.6, claude=opus }
 mode: auto                           # auto | manual
-moderator: claude                    # the moderator role (N>2); opener by default. Agent-side
+moderator: codex                     # the moderator role (N>2); opener by default. Agent-side
                                      #   discipline — confer.mjs does NOT enforce who runs --judge
 status: open                         # open | consensus | escalated  (the bin produces only these)
-opened_by: claude
+opened_by: codex
 created: 2026-06-23T10:42:00Z
 updated: 2026-06-23T10:42:00Z
 turn_token: codex                    # whose turn it is RIGHT NOW (the single-holder token)
 ---
 
-## claude @ 2026-06-23T10:42:03Z · turn 1
+## codex @ 2026-06-23T10:42:03Z · turn 1
 convergence: converging
 resolved: false
 unresolved: [retry-semantics, ordering-guarantees]
 
 <the actual comment / proposal / counter, in prose>
 
-<!-- END-TURN turn=1 from=claude next=codex token=codex hash=ab12cd34 -->
+<!-- END-TURN turn=1 from=codex next=claude token=claude hash=ab12cd34 -->
 ```
 
 - **Append-only.** A turn is appended; prior turns are never edited (the thread-section rule). Only
@@ -93,7 +93,7 @@ One line per turn, schema parallel to the beat line (`field-yml-schema.md` → B
 
 ```json
 {"ts":"2026-06-23T10:42:51Z","confer_id":"2026-06-23-1042-event-bus-design","turn":2,
- "from":"codex","next":"claude","convergence":"converging","resolved":false,
+ "from":"claude","next":"codex","convergence":"converging","resolved":false,
  "unresolved":["ordering-guarantees"],"pass":false,"hash":"ef56ab90","attention":null}
 ```
 
@@ -123,11 +123,14 @@ hang (the `--check-threadmill` tail-age idea, `bin/safe-beat.mjs:92-116`).
 **"I'm done, your turn"** is signaled by the END-TURN delimiter in `.md` + the `.jsonl` line with
 `next=<other>` (one atomic append), and detected by the other side's watcher/poll within seconds.
 
-### The Auto loop (Claude drives a one-shot foreign call per turn)
+### The Auto loop (the host drives a one-shot foreign call per turn)
 
-Claude runs the loop **in-session** (no detached toucher — the clock-1 rule). Per turn:
+The current host runs the loop **in-session** (no detached toucher — the clock-1 rule). Resolve
+`THREADMILL_SKILL_ROOT` from this host's actual install (`~/.claude/skills/threadmill` for Claude,
+`~/.codex/skills/threadmill` for Codex); never infer it from the foreign participant. Per turn:
 
-1. Compose the turn → `confer.mjs --append --as claude …` (appends both files, flips `turn_token`).
+1. Compose the turn → `confer.mjs --append --as <host-role> …` (appends both files, flips
+   `turn_token`). The host role is the current agent (`claude`, `codex`, etc.), not a fixed value.
 2. Build the foreign prompt = a fixed brief (role; subject paths; "**read-only**: you may read the
    whole repo for context but only comment — do not edit") + the **entire current `.md` transcript**
    (the foreign model has no session — the running thread IS its context).
@@ -136,7 +139,7 @@ Claude runs the loop **in-session** (no detached toucher — the clock-1 rule). 
 
    ```bash
    AGENT_ID=confer BEACON_CMD_TIMEOUT=300 \
-   node ~/.claude/skills/threadmill/bin/safe-run.mjs confer "confer turn N → codex" -- \
+   node "$THREADMILL_SKILL_ROOT/bin/safe-run.mjs" confer "confer turn N → codex" -- \
      codex exec "$(cat <prompt-file>)" \
        --sandbox read-only \
        --skip-git-repo-check \
@@ -165,12 +168,34 @@ Claude runs the loop **in-session** (no detached toucher — the clock-1 rule). 
      (see "Choosing the foreign model" below). Both are stored in the confer frontmatter (`models` /
      `reasoning`) at `--open`, so every turn replays the same choice. Omit the `-c` flag when
      `<reasoning>` is blank (use the model's own default).
-4. `safe-run.mjs` stamps the real exit code into a beat. Non-zero → retry once, else escalate to
-   the user. Exit 0 → Claude reads `<…>.codex-reply.json`, takes the signals straight from the JSON
-   fields (no guessing), and appends codex's turn on its behalf:
-   `confer.mjs --append --as codex --turn-body-file <prose> --convergence <…> --resolved <…> …`.
-   (In Auto, Claude is the scribe for both sides — one file, one writer, race-free.)
-5. `confer.mjs --judge` (below). Not terminated → loop to 1.
+4. For **Claude Code as the foreign CLI**, run it headlessly with the same schema and a hard
+   read-only surface:
+
+   ```bash
+   AGENT_ID=confer BEACON_CMD_TIMEOUT=300 \
+   node "$THREADMILL_SKILL_ROOT/bin/safe-run.mjs" confer "confer turn N → claude" -- \
+     claude -p "$(cat <prompt-file>)" \
+       --model <model> --effort <reasoning> \
+       --safe-mode --permission-mode plan --tools "Read,Grep,Glob" --disallowedTools "mcp__*" \
+       --no-session-persistence --output-format json \
+       --json-schema "$(cat <local_beats_dir>/confer/confer-schema.json)" \
+     > <local_beats_dir>/confer/<confer-id>.claude-reply.json
+
+   node "$THREADMILL_SKILL_ROOT/bin/confer.mjs" --extract-reply --cli claude \
+     --reply-file <local_beats_dir>/confer/<confer-id>.claude-reply.json \
+     > <local_beats_dir>/confer/<confer-id>.claude-normalized.json
+   ```
+
+   Add `--add-dir <subject-parent>` when a designated subject is outside `repo_root`; omit
+   `--effort` only when it is blank. Claude Code's `--output-format json` is an envelope; the actual
+   validated turn is `structured_output`. `--extract-reply` rejects API-error envelopes, missing
+   structured output, and schema drift — including semantic errors returned with process exit 0.
+5. `safe-run.mjs` stamps the real process exit code into a beat. A non-zero exit **or invalid
+   normalized reply** → retry once, else escalate to the user. A valid reply supplies the signals
+   without guessing; the host appends the foreign turn on its behalf with
+   `confer.mjs --append --as <foreign-role> …`. In Auto, the host is the scribe for both sides — one
+   file, one writer, race-free.
+6. `confer.mjs --judge` (below). Not terminated → loop to 1.
 
 ### The Manual loop (two live sessions, shared file)
 
@@ -257,16 +282,23 @@ The user picks **which model** the foreign CLI runs (and at what reasoning effor
 confer — not a baked-in default. The choice is offered from the CLI's **real, current** model list,
 not a guessed one:
 
-- **`confer.mjs --list-models [--json]`** reads codex's own `~/.codex/models_cache.json` (override:
+- **`confer.mjs --list-models --cli codex [--json]`** reads codex's own
+  `~/.codex/models_cache.json` (override:
   `CODEX_MODELS_CACHE`) and emits each user-listable, API-supported model's slug, display name, and
   allowed reasoning levels (`low`/`medium`/`high`/`xhigh`) with its default. When the cache is absent
   (codex not installed/never run, or a different CLI) it falls back to a small static list, so the
   prompt always has options. `--json` is the machine-readable form the runbook feeds into its
   "which model?" question.
+- **`--cli claude`** returns Claude Code's stable latest-family aliases (`opus`, `sonnet`, `haiku`,
+  `fable`) and the CLI's effort vocabulary, including `xhigh`. Claude Code has no `models` listing
+  command, so aliases are the non-stale contract; the user may still type a full model ID.
+- **`--cli agy`** parses the real `agy models` output, where reasoning is baked into the model name.
 - The chosen model + reasoning are passed to `--open` (`--models "<as>=…, <with>=<model>"` and
   `--reasoning <effort>`), which records them in the transcript frontmatter (`models` / `reasoning`).
-  The Auto loop replays them on every foreign call via `-m <model> -c model_reasoning_effort=<effort>`;
-  the Manual paste-brief tells the user to launch `codex -m <model>`.
+  The Auto loop replays them using that adapter's flags: Codex gets
+  `-m <model> -c model_reasoning_effort=<effort>`, Claude gets
+  `--model <model> --effort <effort>`, and agy gets its model name. The Manual paste-brief names the
+  matching CLI command.
 - **Skipping the prompt:** `field.yml multi_agent.confer.default_model` + `default_reasoning` pin the
   choice (no prompt); blank → ask. This applies both to standalone `/threadmill-confer` and to the
   Threadmill plan-review hook.
@@ -289,6 +321,11 @@ value the *agent* consumes, not the bin.
 codex:   { cmd: "codex exec", positional_prompt: true, manual_only: false,
            model_flag: "-m", reasoning_flag: "-c model_reasoning_effort=", reply: "schema",
            args: ["--sandbox","read-only","--skip-git-repo-check"] }   # verified Auto (codex 0.142.0)
+claude:  { cmd: "claude -p", positional_prompt: true, manual_only: false,
+           model_flag: "--model", reasoning_flag: "--effort", reply: "structured-json",
+           schema_flag: "--json-schema",
+           args: ["--safe-mode","--permission-mode","plan","--tools","Read,Grep,Glob","--disallowedTools","mcp__*",
+                  "--no-session-persistence","--output-format","json"] } # verified Auto (Claude Code 2.1.267)
 agy:     { cmd: "agy -p", positional_prompt: true, manual_only: false,
            model_flag: "--model", reasoning_flag: null, reply: "fenced-json",
            args: ["--sandbox"] }                                        # verified Auto (Antigravity; Gemini surface)
@@ -298,13 +335,38 @@ copilot: { manual_only: true, brief: "<paste-instructions>" }          # no veri
 Adapter fields: **`cmd`** (the base command), **`positional_prompt: true`** (pass the prompt as the
 positional arg — required, because `safe-run.mjs` forces `stdin:ignore`, so `cmd - < prompt-file`
 is swallowed), **`args`** (fixed flags), **`model_flag`** (how the per-run model is passed —
-codex `-m <slug>`, agy `--model "<name>"`), **`reasoning_flag`** (codex
-`-c model_reasoning_effort=<effort>`; agy bakes reasoning INTO the model name e.g. "Gemini 3.5 Flash
+codex `-m <slug>`, Claude/agy `--model "<name>"`), **`reasoning_flag`** (codex
+`-c model_reasoning_effort=<effort>`; Claude `--effort <effort>`; agy bakes reasoning INTO the model name e.g. "Gemini 3.5 Flash
 (High)", so it is `null`), **`reply`** (how the foreign reply is captured: `schema` → codex
 `--output-schema`+`-o` returns machine-exact JSON; `fenced-json` → the prompt asks the model to emit
 a ```json block and the agent extracts/parses it — the documented fallback for a CLI with no
-output-schema flag, like agy), **`manual_only: true`** (no headless path → force Manual + print the
-paste-`brief`).
+output-schema flag, like agy; `structured-json` → a CLI envelope containing validated output, like
+Claude Code), **`schema_flag`** (Claude Code's `--json-schema`; absent when schema transport is
+adapter-specific), **`manual_only: true`** (no headless path → force Manual + print the paste-`brief`).
+
+**Claude Code specifics (verified Auto — one full live round, end to end; a live call can still be
+unavailable under account limits).** Run `claude -p` in `repo_root` with `--safe-mode
+--permission-mode plan --tools "Read,Grep,Glob" --disallowedTools "mcp__*"` so it can inspect but
+cannot edit or shell out. Pass the emitted schema through `--json-schema` and request
+`--output-format json`; the validated reply is the envelope's `structured_output` field. Normalize
+it with `confer.mjs --extract-reply --cli claude --reply-file
+<file>` before scribing. The normalizer treats `is_error:true`, a non-success result, missing
+`structured_output`, or schema drift as failure even if the CLI process exited zero. Add
+`--add-dir` only for designated subjects outside `repo_root`; keep it read-only. Claude Code offers
+version-stable `opus`/`sonnet`/`haiku`/`fable` aliases, so a confer can request the latest family
+without Threadmill hard-coding a version.
+
+**What "verified Auto" cites here.** Run against a live model on 2026-09-09 at Claude Code
+**2.1.267** (read from `claude --version` at execution — re-read it rather than trusting this
+number): the envelope key `structured_output` carries the schema-validated reply, `--extract-reply`
+normalised a real payload to exactly `{convergence, prose, resolved, unresolved}`, and the whole
+Auto loop (open → append → foreign call → extract → scribe → judge) ran a 4-turn round judged
+CONSENSUS. The read-only surface is verified **behaviourally**, not from the flag documentation:
+the foreign model's `Grep` returned true line numbers while `Bash`, `Write` and `Edit` were absent
+from its exposed tool set entirely (`permission_denials: []`). Evidence, in the Threadmill repo:
+`docs/confer/2026-09-09-claude-adapter-live-proof.md` plus `docs/confer/fixtures/*.json`; confer
+id `2026-09-09-2130-claude-adapter-live-proof` (durable record under the run's safe, at
+`<SAFE>/confer/2026-09-09-2130-claude-adapter-live-proof.md`).
 
 **agy specifics (verified).** `agy -p "<prompt>" --model "<name>" --sandbox` returns the reply on
 clean stdout (exit 0). It has **no `--output-schema`**, so the agy prompt MUST instruct: *"reply with
@@ -318,7 +380,7 @@ else"*, and the agent extracts the block (`/```json\s*([\s\S]*?)```/`, falling b
 `multi_agent.confer.adapters.mycli: { cmd: "mycli ask", positional_prompt: true, manual_only: false,
 args: ["--quiet"] }`; the runbook picks it up for `--with mycli`. Auto requires a non-`manual_only`
 adapter; otherwise the skill forces Manual and prints the paste-brief. The bin never learns a CLI's
-flags — "don't hard-depend on any one CLI except the verified Auto-Codex path" still holds.
+flags — the protocol remains adapter-driven rather than tied to the host CLI.
 
 ---
 
@@ -328,9 +390,9 @@ Exactly one git-tier write, the single material transition, via the existing hel
 `--stage` mode (no new `safe-write` mode):
 
 ```bash
-AGENT_ID=confer node ~/.claude/skills/threadmill/bin/safe-write.mjs \
+AGENT_ID=confer node "$THREADMILL_SKILL_ROOT/bin/safe-write.mjs" \
   --stage ".safe/confer/<confer-id>.md" \
-  --edit-cmd "mkdir -p .safe/confer && SAFE_BEATS_DIR=<beats-dir> node ~/.claude/skills/threadmill/bin/confer.mjs --render-record <confer-id> > .safe/confer/<confer-id>.md" \
+  --edit-cmd "mkdir -p .safe/confer && SAFE_BEATS_DIR=<beats-dir> node $THREADMILL_SKILL_ROOT/bin/confer.mjs --render-record <confer-id> > .safe/confer/<confer-id>.md" \
   --message "safe(confer): outcome — <subject-slug> (<turns> turns, <status>)"
 ```
 

@@ -1,0 +1,52 @@
+{
+  "id": "ca2",
+  "name": "ca2-unmasked-confer-gates",
+  "milestone": "unmasked-confer-gates",
+  "worktree": "/Users/m/projects/threadmill-worktrees/unmasked-confer-gates",
+  "branch": "ca2/unmasked-confer-gates",
+  "scope": "Extend the confer gates to walk the path an operator walks: reuse #43's mask-deleted spawn shape to cover #37's new surfaces — `--list-models --cli claude`, an unsupported `--cli`, and `--extract-reply` over the envelope ca4 captured from the real CLI. The harness's own `run()` helper injects `LEDGER_BEATS_DIR` into every child, so any scenario that needs the unset path builds its own spawn.",
+  "owns": [
+    "skills/threadmill/bin/safe-selftest.mjs"
+  ],
+  "depends_on": [
+    "ca1",
+    "ca4"
+  ],
+  "done_when": "`safe-selftest.mjs` carries at least one confer scenario whose child spawn has both `SAFE_BEATS_DIR` and `LEDGER_BEATS_DIR` deleted and which asserts that `--list-models --cli claude` never reports a codex-sourced model, that an unsupported `--cli` exits non-zero, and that `--extract-reply` normalises the envelope ca4 captured (or, when ca4 recorded BLOCKED, that fixture is logged as backlog with `tracked_by:`); every new scenario is appended **beside the existing confer block, immediately after #37's `S47b`**, with suffixed ids per decision 1802 and NEVER at the file tail — the tail is `rl5`'s region and `rl5` runs in the SAME wave, so two tail appends collide while an S47-region append and a tail append merge cleanly; and the suite reports 0 FAIL.",
+  "epoch": 0,
+  "resume": {
+    "updated": "2026-09-09T22:18:14Z",
+    "pr": null,
+    "milestone_eta": null,
+    "next_step": "nothing — ca2 is done. Collect branch ca2/unmasked-confer-gates (2 commits: c57a854 the run() poisoning fix, 9210242 scenarios S47c-S47e). Both touch ONLY skills/threadmill/bin/safe-selftest.mjs.",
+    "locks_held": [],
+    "assumptions": [
+      "BACKLOG 20260909-0400 IS FIXED by c57a854 and can be stamped fixed_by: ca2 at collection (tracked_by: ca1 today). Root cause was wider than the ticket: run() was one of FOUR poisoned spawn sites, so the fix scrubs SAFE_BEATS_DIR/LEDGER_BEATS_DIR from the harness's own process.env at fixture setup (every spawn spreads it), and run() additionally now pins the fixture dir under BOTH spellings, preferred first, blanking SAFE_BEATS_DIR only for callers that name LEDGER_BEATS_DIR alone. Measured on this tree: ambient SAFE_BEATS_DIR 72/94 FAIL -> 94/94 PASS; env -u both stayed 94/94; ambient legacy spelling and ambient = the run's REAL tier both 0 FAIL, and nothing new was written under /tmp/claude/safe/threadmill.",
+      "Scenarios S47c (--cli allowlist both halves, asserting SOURCE with a populated codex cache in the child env), S47d (--extract-reply over ca4's two committed real envelopes), S47e (the fail-open --json-schema shape: structured_output removed from ca4's capture) are appended immediately after S47b, per decision 1802 — NOT at the file tail, which is rl5's region this wave. Suite reports 97/97 PASS, 0 FAIL; no total is asserted anywhere in the file.",
+      "The gates were mutation-proven, not just run green: with confer.mjs temporarily mutated four ways (claude branch removed, --cli allowlist disabled, structured_output guard removed, validateReply bypassed) the suite went 93/97 with exactly S47b/S47c/S47d/S47e red, each on its own assertion; confer.mjs was restored byte-for-byte (git status clean) and is NOT in this branch's diff.",
+      "S47d pins ca4's prose VERBATIM, including the leaked </prose> scaffolding backlog 20260909-2310 wants stripped. That is deliberate and commented: whoever lands the strip must re-record the fixture on purpose rather than discover the change in a transcript.",
+      "Left for others: S47b does not pin CODEX_MODELS_CACHE, so it reads the operator's real ~/.codex/models_cache.json — harmless today (it only asserts the claude branch's own source) but non-hermetic; S47c pins it explicitly. Debris from ca1's pre-fix reproduction still sits in /tmp/claude/safe/threadmill/confer/ as selftest fixture ids (2026-06-23-*) and was left untouched."
+    ]
+  },
+  "status": "done",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": "2026-09-09T22:18:14Z",
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "done",
+    "step": "milestone complete — run() poisoning fixed (94/94 under an ambient SAFE_BEATS_DIR, was 72/94) + S47c-S47e appended after S47b; 97/97 PASS, 0 FAIL",
+    "last_tool": "Bash",
+    "last_cmd": "node skills/threadmill/bin/safe-selftest.mjs",
+    "last_exit_code": 0,
+    "last_step_started": "2026-09-09T22:18:14Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 14,
+    "subagents": null,
+    "updated": "2026-09-09T22:18:14Z"
+  }
+}

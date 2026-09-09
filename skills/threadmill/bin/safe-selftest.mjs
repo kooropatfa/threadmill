@@ -23,7 +23,14 @@
 // `.ledger.bak` read isolation, and the table reading the same run from a Peasant worktree) +
 // S86–S89 (rr1's identity renames: every fatal path exits non-zero, the orchestrator's single beat
 // file read under both spellings, one beats dir per RUN rather than per worktree, `safe(<id>):`
-// commit prefixes).
+// commit prefixes) + S92a/S92b (a bin must define or import every helper it calls: the runtime path
+// with the beats-dir env DELETED, and the static audit over `bin/**`) +
+// S93–S98 (the record-location INTENT contract: every record-dir-resolving bin asserted against the
+// behaviour its own intent permits, the enumeration itself gated so a new bin cannot slip past it,
+// the cli→env→declaration→probe ladder asserted on all three axes with every rung disagreeing,
+// #41's `safe/<slug>-planning` ref collision, decision 1604's divergent-fallback question settled by
+// fixture, decision 1505's tier-promotion regression, and S99 — `bin/lib` is inert, which is the
+// licence every bin's import of it rests on).
 // Exit 0 iff zero FAILs.
 //
 // NUMBERING: an S-number is a NAME, not an index — a FAIL line has to identify exactly one case.
@@ -50,6 +57,19 @@ const emptyHooks = path.join(tmp, "hooks-empty");
 fs.mkdirSync(emptyHooks);
 process.env.GIT_CONFIG_GLOBAL = emptyCfg;
 process.env.GIT_CONFIG_NOSYSTEM = "1";
+// AMBIENT BEAT-TIER ENV IS DROPPED AT THE DOOR (backlog 20260909-0400). Every spawn below spreads
+// `process.env`, and every bin's `beatsDir()` reads SAFE_BEATS_DIR *before* LEDGER_BEATS_DIR. So an
+// exported SAFE_BEATS_DIR — the export `references/launch-modes.md` mandates in EVERY peasant brief —
+// outranked the fixture's pin and sent children's beats, confer bodies, mirrors and `safe-push.status`
+// into the operator's REAL tier: 22 of 94 scenarios failed on a healthy tree, and the population most
+// likely to run `field.yml`'s declared test command is exactly the population that saw it. Scrubbing
+// both spellings HERE (rather than in one runner) is what makes it total: the scenarios that build
+// their own spawn — S59b's `beatNoPin`, S27's `spawnFold`, S88's `beat` — inherit the same clean base.
+// This is §4.5 in the mirror: §4.5 said a harness that EXPORTS the mask proves nothing about the unset
+// path; the complement is that a harness which INHERITS an ambient value tests the operator's machine,
+// not the fixture. A scenario that wants the unset path still deletes both from its own child env.
+delete process.env.SAFE_BEATS_DIR;
+delete process.env.LEDGER_BEATS_DIR;
 // safe.push defaults OFF (decision 1302 — an absent block or key means off). This whole fixture is
 // remote-backed: each agent is a SEPARATE clone and every assertion reads the bare `remote.git`, so
 // it must ask for the mirror EXPLICITLY. rb5's push on/off/race/unreachable S-cases override this
@@ -121,11 +141,18 @@ const beats = path.join(tmp, "beats");
 
 // ---- runners + assertions ----
 function run(bin, args, { cwd, agent, env = {}, input } = {}) {
+  // The fixture beats dir is pinned under BOTH spellings, PREFERRED first — `beatsDir()` reads
+  // SAFE_BEATS_DIR before LEDGER_BEATS_DIR, so pinning only the legacy name meant 94 scenarios
+  // exercised a fallback that production never reaches (drop SAFE_BEATS_DIR support and the suite
+  // would not have noticed). A scenario that names ONLY the legacy variable still MEANS the legacy
+  // path, so blank the preferred one for that call instead of letting this default outrank it.
+  const beatsEnv = { SAFE_BEATS_DIR: beats, LEDGER_BEATS_DIR: beats };
+  if ("LEDGER_BEATS_DIR" in env && !("SAFE_BEATS_DIR" in env)) beatsEnv.SAFE_BEATS_DIR = "";
   const r = spawnSync(NODE, [path.join(BIN, bin), ...args], {
     cwd: cwd || m1, encoding: "utf8", input,
     env: {
       ...process.env, AGENT_ID: agent ?? "", LEDGER_REMOTE: "origin", LEDGER_BASE: "main",
-      LEDGER_WORKTREE: hub, LOCK_TIMEOUT: "20", LEDGER_BEATS_DIR: beats, ...env,
+      LEDGER_WORKTREE: hub, LOCK_TIMEOUT: "20", ...beatsEnv, ...env,
     },
   });
   return { code: r.status ?? 1, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() };
@@ -2300,9 +2327,10 @@ await check("S30 safe-table: columns + attn + --dead exactly the dead peasant", 
 
 // ════════════════════════════════════════════════════════════════════════════════════════════
 // CONFER scenarios (bin/confer.mjs) — the beat-tier cross-model discussion helper. All off-git;
-// the ONLY git write is the final --stage outcome (S35). The confer dir lives under LEDGER_BEATS_DIR
-// (= `beats`), so confer files never collide with the agent beat files. The foreign model is faked
-// by writing turn-body files directly — no real codex needed (hermetic).
+// the ONLY git write is the final --stage outcome (S35). The confer dir lives under the fixture
+// beats dir (= `beats`, pinned by run() under BOTH spellings), so confer files never collide with
+// the agent beat files. The foreign model is faked by writing turn-body files directly — no real
+// codex needed (hermetic). S47c-S47e deliberately step OUTSIDE run() — see their header.
 const cf = (args, env = {}) => run("confer.mjs", args, { cwd: m1, agent: "", env });
 const conferBody = (text) => { const f = path.join(beats, "confer-body.txt"); fs.writeFileSync(f, text); return f; };
 const conferTurns = (id) => {
@@ -2581,6 +2609,173 @@ await check("S47 confer --list-models --cli agy (parses `agy models`)", () => {
   eq(j.models[0].name, "Gemini 3.5 Flash", "name strips the reasoning suffix");
   eq(j.models[0].reasoning.join(","), "medium", "reasoning parsed from the (…) suffix");
   eq(j.models[1].reasoning.join(","), "high", "second model's reasoning parsed");
+});
+
+// S47b — Claude Code is a first-class Auto participant, not an agy alias. Claude Code exposes
+// stable family aliases instead of a `models` command, and wraps --json-schema output under the
+// result envelope's `structured_output`. Pin both halves: model selection offers xhigh, and the
+// extractor accepts only a successful, schema-shaped Claude result (including semantic API errors
+// that Claude CLI may report in a process which still exits zero).
+await check("S47b confer Claude CLI models + structured reply extraction", () => {
+  const listed = JSON.parse(run("confer.mjs", ["--list-models", "--cli", "claude", "--json"], { cwd: m1, agent: "" }).out);
+  eq(listed.cli, "claude", "reports cli=claude (not agy)");
+  eq(listed.source, "claude-cli aliases", "uses Claude Code's stable aliases");
+  ok(listed.models.some((m) => m.slug === "opus"), "offers the latest Opus alias");
+  ok(listed.models.find((m) => m.slug === "opus").reasoning.includes("xhigh"), "offers xhigh effort for Claude");
+
+  const reply = path.join(tmp, "claude-confer-reply.json");
+  const expected = { convergence: "converging", resolved: false, unresolved: ["expiry"], prose: "Use a bounded grace window." };
+  writeJSON(reply, { type: "result", subtype: "success", is_error: false, structured_output: expected });
+  const normalized = JSON.parse(run("confer.mjs", ["--extract-reply", "--cli", "claude", "--reply-file", reply], { cwd: m1, agent: "" }).out);
+  eq(JSON.stringify(normalized), JSON.stringify(expected), "extracts the validated structured_output object");
+
+  writeJSON(reply, { type: "result", subtype: "success", is_error: true, result: "session limit", api_error_status: 429 });
+  const apiError = run("confer.mjs", ["--extract-reply", "--cli", "claude", "--reply-file", reply], { cwd: m1, agent: "" });
+  ok(apiError.code !== 0 && apiError.err.includes("claude returned an error"), "semantic Claude API errors fail even when its process exited zero");
+
+  writeJSON(reply, { type: "result", subtype: "success", is_error: false, structured_output: { ...expected, extra: true } });
+  const drift = run("confer.mjs", ["--extract-reply", "--cli", "claude", "--reply-file", reply], { cwd: m1, agent: "" });
+  ok(drift.code !== 0 && drift.err.includes("unexpected field"), "reply extraction enforces additionalProperties:false");
+});
+
+// ────────────────────────────────────────────────────────────────────────────────────────────
+// S47c–S47e — THE CONFER SURFACES AN OPERATOR TOUCHES, WITH THE BEAT-TIER MASKS DELETED.
+//
+// Audit §4.5: this file's `run()` helper pins the fixture beats dir on every child, and that pin is
+// precisely the environment `confer.mjs`'s undefined-helper crash hid behind — 91 green scenarios
+// standing on a bin that could not start for anyone whose shell did not export it. #43's S92a
+// answered that for `--status`/`--open` by building its OWN spawn with both variables deleted.
+// These three do the same for the surfaces #37 ADDED, because a gate that inherits the harness's
+// environment is a gate about the harness.
+//
+// The parent's ambient values are now also scrubbed at fixture setup (top of this file), but that is
+// the HARNESS being hermetic, not this GATE being honest. The deletes below are the scenarios' own
+// guarantee and are asserted on every spawn, so removing either safety net fails loudly instead of
+// quietly turning this block back into S47b with extra steps.
+const CONFER_FIXTURES = path.resolve(BIN, "..", "..", "..", "docs", "confer", "fixtures");
+const s47Root = fs.mkdtempSync(path.join(tmp, "s47-tmproot-"));
+const unmasked = (args, extra = {}) => {
+  // CLAUDE_TMP_ROOT is pinned so that IF a future edit makes one of these surfaces touch the
+  // derivation, it lands in a scratch root rather than in the operator's real /tmp/claude tree.
+  const env = { ...process.env, AGENT_ID: "", CLAUDE_TMP_ROOT: s47Root, ...extra };
+  delete env.SAFE_BEATS_DIR;                       // the two masks, gone — that is the whole block
+  delete env.LEDGER_BEATS_DIR;
+  ok(!("SAFE_BEATS_DIR" in env) && !("LEDGER_BEATS_DIR" in env),
+    "the unmasked spawn carries NEITHER beats-dir variable (if this fails, the gate below is fiction)");
+  const r = spawnSync(NODE, [path.join(BIN, "confer.mjs"), ...args], { cwd: m1, encoding: "utf8", env });
+  const out = { code: r.status ?? 1, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() };
+  ok(!/ReferenceError|is not defined/.test(out.err),
+    "confer " + args[0] + " died on an undefined helper with no beats-dir env: " + out.err.split("\n").slice(0, 3).join(" | "));
+  return out;
+};
+
+// S47c — THE --cli ALLOWLIST, BOTH HALVES. Baseline behaviour this pins, reproduced before #37:
+// `--list-models --cli claude --json` had no claude branch and no allowlist, so it fell through to
+// the codex reader and reported `gpt-5.5` under `"cli":"claude"` — an operator choosing a "claude"
+// model was handed a codex one, silently. Assert the SOURCE, not just the shape: with a POPULATED
+// codex cache named in the child's env, the claude branch must still never consult it. Then the
+// other half of an allowlist, the one that is usually missing: an unsupported `--cli` is REFUSED,
+// with the documented usage exit and a message that names what is accepted.
+await check("S47c confer --list-models --cli claude never serves a codex model; unknown --cli refused (masks deleted)", () => {
+  const codexCache = path.join(tmp, "s47c-codex-cache.json");
+  writeJSON(codexCache, { models: [
+    { slug: "gpt-5.5", display_name: "GPT-5.5", supported_in_api: true, priority: 9,
+      supported_reasoning_levels: [{ effort: "high" }], default_reasoning_level: "high" },
+  ] });
+
+  const r = unmasked(["--list-models", "--cli", "claude", "--json"], { CODEX_MODELS_CACHE: codexCache });
+  eq(r.code, 0, "--list-models --cli claude exits 0 with no beats-dir env at all: " + r.err);
+  const j = JSON.parse(r.out);
+  eq(j.cli, "claude", "reports cli=claude");
+  eq(j.source, "claude-cli aliases", "the SOURCE is Claude's own alias list — not a codex cache, not static-fallback");
+  ok(j.models.length > 0, "the claude listing is non-empty (an empty list is not a passing allowlist)");
+  const strays = j.models.filter((m) => !["opus", "sonnet", "haiku", "fable"].includes(m.slug));
+  eq(strays.length, 0, "every listed slug is a Claude family alias: " + JSON.stringify(strays.map((m) => m.slug)));
+  ok(!/gpt-/i.test(r.out), "the word gpt- appears nowhere in a claude listing: " + r.out.slice(0, 200));
+
+  // NOT VACUOUS: the same cache IS read when the cli really is codex, so the assertion above is the
+  // allowlist doing its job — not a mistyped env var that would have passed for the wrong reason.
+  const c = JSON.parse(unmasked(["--list-models", "--cli", "codex", "--json"], { CODEX_MODELS_CACHE: codexCache }).out);
+  eq(c.source, codexCache, "the codex branch DOES read that cache");
+  ok(c.models.some((m) => m.slug === "gpt-5.5"), "…and it is that cache which carries gpt-5.5 — the model baseline leaked");
+
+  for (const bad of ["gemini", "CLAUDE-CODE", "gpt"]) {
+    const u = unmasked(["--list-models", "--cli", bad, "--json"]);
+    eq(u.code, 2, `--cli "${bad}" is refused with the documented usage exit (never a 0 with a guessed list)`);
+    ok(u.err.includes("unsupported cli") && u.err.includes("codex|claude|agy"),
+      `--cli "${bad}" names the allowlist in the message: ` + u.err);
+    eq(u.out, "", `--cli "${bad}" printed no model list to be picked from`);
+  }
+  const xr = unmasked(["--extract-reply", "--cli", "codex", "--reply-file", codexCache]);
+  ok(xr.code !== 0 && xr.err.includes("--extract-reply currently supports --cli claude"),
+    "--extract-reply is claude-only TODAY and says so rather than guessing an envelope shape: " + xr.err);
+});
+
+// S47d — --extract-reply OVER THE ENVELOPE A REAL CLAUDE CLI PRODUCED. S47b gates this same surface
+// against envelopes the test author wrote, through the masking helper; hand-written JSON only ever
+// proves the extractor agrees with our MODEL of the CLI. These two files are ca4's capture of the
+// first live `--with claude` round (decision 1800, ca4 PROVEN), so what is pinned here is the
+// envelope the CLI actually emits — twenty-odd keys of telemetry with the reply nested inside.
+await check("S47d confer --extract-reply normalises ca4's REAL captured Claude envelopes (masks deleted)", () => {
+  const cases = [
+    ["claude-envelope-happy-path.json", "diverging", false],
+    ["claude-envelope-round-turn4.json", "converging", true],
+  ];
+  for (const [name, convergence, resolved] of cases) {
+    const f = path.join(CONFER_FIXTURES, name);
+    ok(fs.existsSync(f), `ca4's captured envelope is committed at docs/confer/fixtures/${name}`);
+    const fx = readJSON(f);
+    ok(fx.type === "result" && fx.subtype === "success" && fx.is_error === false,
+      `${name} is a real, successful result envelope`);
+    ok(Object.keys(fx).length >= 15, `${name} carries the CLI's full telemetry, not a trimmed stand-in`);
+
+    const r = unmasked(["--extract-reply", "--cli", "claude", "--reply-file", f]);
+    eq(r.code, 0, `${name}: extract exits 0 with no beats-dir env: ` + r.err);
+    const reply = JSON.parse(r.out);
+    eq(Object.keys(reply).sort().join(","), "convergence,prose,resolved,unresolved",
+      `${name}: exactly the four-field reply contract comes out of a 20-key envelope`);
+    eq(reply.convergence, convergence, `${name}: convergence survives`);
+    eq(reply.resolved, resolved, `${name}: resolved survives`);
+    ok(Array.isArray(reply.unresolved) && reply.unresolved.every((s) => typeof s === "string"),
+      `${name}: unresolved is an array of strings`);
+    // LOSSLESS at the boundary: multi-line prose carrying quotes and angle brackets comes through
+    // byte for byte. Whether that prose is CLEAN is a different question — the turn-4 capture ends
+    // in leaked `</prose>` scaffolding from the foreign model's own output format, and backlog
+    // 20260909-2310 owns stripping it. If that strip lands, THIS assertion is what tells you to
+    // re-record the fixture on purpose instead of discovering the change in a transcript.
+    eq(reply.prose, fx.structured_output.prose, `${name}: prose crosses the boundary verbatim`);
+    ok(reply.prose.length > 0, `${name}: prose is non-empty`);
+  }
+});
+
+// S47e — THE SHAPE A FAIL-OPEN `--json-schema` ACTUALLY RETURNS. ca4 lost a live call to this:
+// `--json-schema "$(cat <path>)"` where the path resolves to nothing passes an EMPTY string, and the
+// CLI runs the call UNSCHEMA'D — exit 0, `subtype:"success"`, and no `structured_output` anywhere.
+// The accident proved cmdExtractReply's third guard live, so pin it: an unschema'd success must be
+// REFUSED, never normalised into an empty reply the judge would then count as a turn. Built by
+// removing exactly one key from ca4's capture, so every other key is still what the CLI wrote.
+// The fail-open itself is backlog 20260909-2310 (the Auto loop should `test -s` before it spends).
+await check("S47e confer --extract-reply refuses an unschema'd Claude success (the fail-open --json-schema shape)", () => {
+  const fx = readJSON(path.join(CONFER_FIXTURES, "claude-envelope-happy-path.json"));
+  const { structured_output, ...rest } = fx;
+  ok(structured_output && Object.keys(rest).length >= 15,
+    "the capture really did carry structured_output beside its telemetry (otherwise this proves nothing)");
+
+  const unschemad = path.join(tmp, "s47e-unschemad-success.json");
+  writeJSON(unschemad, rest);
+  const r = unmasked(["--extract-reply", "--cli", "claude", "--reply-file", unschemad]);
+  eq(r.code, 3, "an unschema'd success is refused with exit 3, not accepted: " + r.err);
+  ok(r.err.includes("no structured_output"), "…and names the guard that fired: " + r.err);
+  eq(r.out, "", "nothing was printed for the Auto loop to scribe as a turn");
+
+  // The sibling guard, on the same real envelope: a SEMANTIC api error reported inside a process
+  // that exited zero and still calls itself `subtype: "success"`.
+  const apiErr = path.join(tmp, "s47e-api-error.json");
+  writeJSON(apiErr, { ...rest, is_error: true, result: "session limit reached", api_error_status: 429 });
+  const e = unmasked(["--extract-reply", "--cli", "claude", "--reply-file", apiErr]);
+  eq(e.code, 3, "is_error:true under subtype success is still a failure: " + e.err);
+  ok(e.err.includes("claude returned an error"), "…naming it as Claude's error, not ours: " + e.err);
+  eq(e.out, "", "no reply printed for an errored envelope");
 });
 
 // S39 — --emit-schema is the single source of truth for the reply contract, and its convergence
@@ -3427,6 +3622,737 @@ await check("S90 rr2 prose/trigger split: SKILL.md bodies + references teach Thr
   const cmText = fs.readFileSync(path.join(BIN, "claude-md.mjs"), "utf8");
   ok(skillText.includes(quote), "threadmill/SKILL.md no longer quotes the marker block verbatim");
   ok(cmText.includes(quote), "claude-md.mjs's OPEN_MARKER changed — re-sync the SKILL.md rendering of it");
+});
+
+// ════════════════════════════════════════════════════════════════════════════════════════════
+// S92 — A BIN MUST DEFINE (OR IMPORT) EVERY HELPER IT CALLS.
+//
+// Observed 2026-09-08: `confer.mjs --open` in a repo whose shell exported neither SAFE_BEATS_DIR nor
+// LEDGER_BEATS_DIR died instantly on `ReferenceError: recordedBeatsDirFor is not defined`
+// (confer.mjs:88 → conferDir:100 → cmdOpen:310). ae707bb4 taught safe-run.mjs and confer.mjs to
+// honour the run record's local_beats_dir, put the helper in safe-run.mjs, and left confer.mjs
+// holding only the CALL. Both env vars are read at the TOP of beatsDir() and return early, so the
+// crash was invisible to every caller that exports them — including this file's own run() helper,
+// which sets LEDGER_BEATS_DIR on every spawn. That is exactly how 91 green scenarios came to sit on
+// top of a bin that could not start for anyone else.
+//
+// The same commit left a QUIETER instance in threadmill-panel.mjs: ownershipClassify(...) called
+// with no import, inside a try/catch that answers {ok:false} — so the ReferenceError was swallowed
+// on every /api/runs request and the panel fell back to its local mirror permanently. A swallowed
+// throw has no exit code for this file to read; its runtime gate is panel-selftest's `source`
+// assertion. Half (B) below is what catches THAT shape here.
+//
+// Two halves, because either alone is a hole:
+//   (A) RUNTIME with the masking env DELETED — the only way to walk the path a real operator walks.
+//   (B) A STATIC AUDIT over every bin, because (A) only covers code paths this fixture spawns, and
+//       the next lift-the-helper edit will land in a bin no scenario runs.
+await check("S92a confer + safe-beat run with the beats-dir env DELETED (the masked path an operator walks)", () => {
+  const root = fs.mkdtempSync(path.join(tmp, "s92-tmproot-"));
+  // A FRESH repo with no record: `recordedBeatsDirFor` must return null and the derivation must
+  // carry the call on its own. Using a fixture clone would hand it a run.json and skip the branch.
+  const repoDir = path.join(tmp, "s92-repo");
+  fs.mkdirSync(repoDir, { recursive: true });
+  mustGit(["init", "-q", repoDir], tmp);
+  configRepo(repoDir);
+
+  const bare = (bin, args) => {
+    const env = { ...process.env, CLAUDE_TMP_ROOT: root, AGENT_ID: "s92" };
+    delete env.SAFE_BEATS_DIR;                       // the two masks, gone — that is the whole case
+    delete env.LEDGER_BEATS_DIR;
+    const r = spawnSync(NODE, [path.join(BIN, bin), ...args], { cwd: repoDir, encoding: "utf8", env });
+    return { code: r.status ?? 1, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() };
+  };
+  const noRefError = (r, what) => ok(!/ReferenceError|is not defined/.test(r.err),
+    what + " died on an undefined helper: " + r.err.split("\n").slice(0, 4).join(" | "));
+
+  const missing = bare("confer.mjs", ["--status", "s92-definitely-absent"]);
+  noRefError(missing, "confer --status");
+  eq(missing.code, 3, "confer --status on an absent id exits 3 (the DOCUMENTED not-found), not a crash");
+
+  const id = "2026-09-08-0000-s92-env-scrubbed";
+  const open = bare("confer.mjs", ["--open", id, "--subject", "docs/plans/s92.md",
+    "--participants", "claude,codex", "--mode", "auto", "--repo-root", repoDir]);
+  noRefError(open, "confer --open");
+  eq(open.code, 0, "confer --open derives its beats dir unaided: " + open.err);
+
+  // Writer and reader must land in the SAME derived dir — the point of the helper in the first place.
+  const status = bare("confer.mjs", ["--status", id]);
+  noRefError(status, "confer --status on the id just opened");
+  eq(status.code, 0, "the confer just opened reads back from the same derivation: " + status.err);
+
+  const beat = bare("safe-beat.mjs", ["s92", "S92 scrubbed-env beat"]);
+  noRefError(beat, "safe-beat");            // the sibling carrying the same derivation
+  eq(beat.code, 0, "safe-beat writes its line with no beats-dir env at all: " + beat.err);
+
+  // NOT VACUOUS: something actually landed under the DERIVED root, so the assertions above are not
+  // just "three commands exited 0 without doing anything".
+  const found = [];
+  (function walk(d) {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) walk(p); else found.push(p);
+    }
+  })(root);
+  ok(found.some((p) => p.endsWith(id + ".md")),
+    "the transcript landed under the DERIVED root (" + found.length + " files under " + root + ")");
+});
+
+// (B) THE PERMANENT AUDIT. Every identifier a bin CALLS must be bound in that same file — declared,
+// destructured, a parameter, or imported — or be a real global. Deliberately parser-free (the bins
+// have zero dependencies and this file must stay runnable with bare Node), so it does two things
+// that a naive grep does not, both learned by writing it:
+//   1. It BLANKS comments, string/template literals and regex literals first. Without that step the
+//      audit reads English prose — "the beat tier (two-tier safe)" — as a call site and reports ~700
+//      offenders like `tier()` and `Windows()`, i.e. it is pure noise.
+//   2. The globals list is harvested from `globalThis` AT RUNTIME, never hand-written. A hardcoded
+//      list rots against the Node version and turns a green suite red for a reason unrelated to the
+//      bug it guards.
+// The binder side is deliberately GENEROUS (any name that appears in any binding-looking position
+// counts as bound): over-declaring only weakens the audit, while under-declaring would red-line
+// honest code, and a gate nobody trusts gets deleted.
+await check("S92b audit: no bin/**/*.mjs calls a helper it neither defines nor imports", () => {
+  const ID = "[A-Za-z_$][A-Za-z0-9_$]*";
+
+  function codeOnly(src) {
+    const out = Array.from(src);
+    const blank = (i) => { if (out[i] !== "\n") out[i] = " "; };
+    const PRE_REGEX = new Set(["(", ",", "=", ":", "[", "!", "&", "|", "?", "{", "}", ";", "+", "-", "*", "%", "~", "^", "<", ">", "\n"]);
+    const KW_REGEX = /\b(return|typeof|case|in|of|new|delete|void|instanceof|do|else|yield|await)$/;
+    const n = src.length;
+    const tmpl = [];
+    let i = 0;
+    const eatTemplate = () => {
+      while (i < n) {
+        if (src[i] === "\\") { blank(i++); blank(i++); continue; }
+        if (src[i] === "`") { blank(i++); return; }
+        if (src[i] === "$" && src[i + 1] === "{") { blank(i++); blank(i++); tmpl.push(1); return; }
+        blank(i++);
+      }
+    };
+    while (i < n) {
+      const c = src[i], c2 = src[i + 1];
+      if (c === "/" && c2 === "/") { while (i < n && src[i] !== "\n") blank(i++); continue; }
+      if (c === "/" && c2 === "*") {
+        blank(i++); blank(i++);
+        while (i < n && !(src[i] === "*" && src[i + 1] === "/")) blank(i++);
+        if (i < n) { blank(i++); blank(i++); }
+        continue;
+      }
+      if (c === '"' || c === "'") {
+        const q = c; blank(i++);
+        while (i < n && src[i] !== q) { if (src[i] === "\\") blank(i++); if (i < n) blank(i++); }
+        if (i < n) blank(i++);
+        continue;
+      }
+      if (c === "`") { blank(i++); eatTemplate(); continue; }
+      if (c === "}" && tmpl.length) { tmpl.pop(); i++; eatTemplate(); continue; }
+      if (c === "/") {
+        let j = i - 1;
+        while (j >= 0 && /\s/.test(out[j])) j--;
+        const prev = j >= 0 ? out[j] : "\n";
+        if (PRE_REGEX.has(prev) || KW_REGEX.test(out.slice(0, j + 1).join(""))) {
+          blank(i++);
+          let inClass = false;
+          while (i < n) {
+            if (src[i] === "\\") { blank(i++); blank(i++); continue; }
+            if (src[i] === "[") inClass = true;
+            else if (src[i] === "]") inClass = false;
+            else if (src[i] === "/" && !inClass) { blank(i++); break; }
+            else if (src[i] === "\n") break;
+            blank(i++);
+          }
+          while (i < n && /[a-z]/.test(src[i])) blank(i++);   // flags
+          continue;
+        }
+      }
+      i++;
+    }
+    return out.join("");
+  }
+
+  const boundNames = (code) => {
+    const names = new Set();
+    const grab = (re) => { for (const m of code.matchAll(re)) if (m[1]) names.add(m[1]); };
+    grab(new RegExp("\\bfunction\\s*\\*?\\s*(" + ID + ")", "g"));
+    grab(new RegExp("\\bclass\\s+(" + ID + ")", "g"));
+    grab(new RegExp("\\b(?:const|let|var)\\s+(" + ID + ")", "g"));
+    grab(new RegExp("\\bcatch\\s*\\(\\s*(" + ID + ")", "g"));
+    grab(new RegExp("\\bimport\\s+(" + ID + ")", "g"));
+    grab(new RegExp("\\bas\\s+(" + ID + ")", "g"));
+    grab(new RegExp("(?:^|[\\s,({\\[])(" + ID + ")\\s*=>", "gm"));       // single-param arrow
+    // A destructured binding that carries a DEFAULT. Found by rl5 the moment the walk above went
+    // recursive: `bin/lib`'s injectable seams are declared
+    // `function repoPaths({ cwd = process.cwd(), git = DEFAULT_GIT } = {})`, and the two group
+    // harvesters below use `[^()]*`, which cannot span a parameter list whose defaults contain calls.
+    // So `git`, `spawn` and friends read as UNBOUND and honest code went red — under-declaring, the
+    // failure mode this audit's own note calls worse than over-declaring. `{`/`,` then an identifier
+    // then a single `=` is a binding position in JavaScript and nothing else (an object literal
+    // cannot carry `{ a = 1 }`), so this stays as generous as the rest of the binder and no more.
+    grab(new RegExp("[{,]\\s*(" + ID + ")\\s*=(?![=>])", "g"));
+    const groups = [];                                                    // params + destructuring
+    for (const m of code.matchAll(/\(([^()]*)\)\s*=>/g)) groups.push(m[1]);
+    for (const m of code.matchAll(new RegExp("\\bfunction\\s*\\*?\\s*(?:" + ID + ")?\\s*\\(([^()]*)\\)", "g"))) groups.push(m[1]);
+    for (const m of code.matchAll(/\b(?:const|let|var|import)\s*([{[][^{}[\]]*[}\]])/g)) groups.push(m[1]);
+    for (const g of groups) for (const m of g.matchAll(new RegExp(ID, "g"))) names.add(m[0]);
+    return names;
+  };
+
+  const KEYWORDS = new Set(["if", "for", "while", "switch", "catch", "function", "return", "typeof",
+    "new", "await", "delete", "void", "in", "of", "do", "else", "yield", "import", "export", "case",
+    "throw", "with", "instanceof", "async", "super", "this"]);
+  const calledNames = (code) => {
+    const out = new Map();
+    for (const m of code.matchAll(new RegExp("(^|[^.\\w$])(" + ID + ")\\s*\\(", "gm"))) {
+      if (KEYWORDS.has(m[2])) continue;
+      out.set(m[2], (out.get(m[2]) || 0) + 1);
+    }
+    return out;
+  };
+
+  const GLOBALS = new Set([...Object.getOwnPropertyNames(globalThis),
+    "require", "module", "exports", "__dirname", "__filename", "arguments"]);
+
+  // RECURSIVE over bin/**, not the top level (rl5, decision 1602 §1 / the rl5 milestone's done_when).
+  // As shipped this enumerated `fs.readdirSync(BIN)` only, so the moment the area extracted
+  // `bin/lib/` — which now holds `record-location.mjs`, `beats-dir.mjs` and the LOCKED 1001 ownership
+  // classifier — every helper it holds sat OUTSIDE the static safety net this plan repeatedly cites
+  // as the thing that catches a lifted helper. The analysis below is untouched; only the walk moved.
+  // Realpath dedup, same reason S72 does it: one alias must never stand in for the file it points at.
+  const seen = new Map();
+  (function walk(dir) {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) { walk(p); continue; }
+      if (!e.name.endsWith(".mjs")) continue;
+      let real; try { real = fs.realpathSync(p); } catch { continue; }
+      seen.set(real, path.relative(BIN, p));           // `lib/x.mjs`, so an offender is locatable
+    }
+  })(BIN);
+  ok(seen.size >= 10, "the audit actually scanned the bin dir (" + seen.size + " distinct files)");
+  ok([...seen.values()].some((n) => n.includes(path.sep)),
+     "the walk is RECURSIVE — bin/lib/ must be inside the audit, not beside it: " + [...seen.values()].join(", "));
+
+  let sites = 0;
+  const offenders = [];
+  for (const [real, name] of seen) {
+    const code = codeOnly(fs.readFileSync(real, "utf8"));
+    const bound = boundNames(code);
+    for (const [id, count] of calledNames(code)) {
+      sites += count;
+      if (!bound.has(id) && !GLOBALS.has(id)) offenders.push(name + ": " + id + "()");
+    }
+  }
+  // NOT VACUOUS on the stripper too: a codeOnly() that blanked the whole file would report zero
+  // offenders and zero call sites, and would look exactly as green as a healthy bin dir.
+  ok(sites > 1000, "the audit is NOT vacuous — it judged " + sites + " call sites across " + seen.size + " bins");
+  eq(offenders.length, 0,
+    "these bins call a helper that is neither defined nor imported in the same file (a lifted helper "
+    + "whose call site stayed behind — it throws the moment the code path is walked): " + offenders.join(", "));
+});
+
+// ════════════════════════════════════════════════════════════════════════════════════════════
+// S93-S98 — THE INTENT-CONFORMANCE GATE (rl5).
+//
+// Decision 1602 §1 claims S93-S99 for `record-location`, appended HERE at the tail; `ca2` appends
+// its confer scenarios beside S47 in the same wave, which is why the two areas never collide
+// (decision 1802 — per-area blocks, suffixed ids, disjoint regions).
+//
+// WHAT THIS BLOCK IS FOR. Audit §7.3 asked for a blanket gate: every bin hard-errors on a legacy
+// record. The confer superseded that — five shipped diagnostics depend on read-both behaviour, so a
+// blanket refusal REMOVES capability. What replaced it is an INTENT contract, and a contract that
+// lives only in prose is the drift this run exists to repair. So each bin is asserted against the
+// behaviour ITS OWN intent permits:
+//
+//     write | start   non-zero, naming the legacy dir AND carrying the verbatim migrate hint
+//     read            resolves, and NAMES what it resolved — loud, never silent
+//     migrate         resolves, and stays quiet: it is the escape hatch, not a warning surface
+//
+// EVERY SPAWN BUILDS ITS OWN ENVIRONMENT WITH THE MASKS DELETED. `run()` at the top of this file
+// injects `LEDGER_BEATS_DIR` into every child, and that variable's presence is exactly what hid
+// #43's undefined call through ninety-one green scenarios (audit §4.5). `SAFE_WORKTREE` and
+// `SAFE_BRANCH` are deleted for the same reason one rung up: they are the env tier of the ladder
+// under test, and an inherited one would decide the answer before the scenario did.
+const RL5_MASKS = ["SAFE_BEATS_DIR", "LEDGER_BEATS_DIR", "SAFE_WORKTREE", "SAFE_BRANCH",
+                   "LEDGER_WORKTREE", "HUB_WORKTREE", "AGENT_ID"];
+const rl5Beats = path.join(tmp, "rl5-beats");
+function rl5Env(extra = {}) {
+  const e = { ...process.env };
+  for (const k of RL5_MASKS) delete e[k];
+  // SAFE_PUSH=0: these fixtures assert resolution, not the push mirror, and the file's global
+  // SAFE_PUSH=1 would drag every one of them through a remote round-trip.
+  return { ...e, SAFE_PUSH: "0", CLAUDE_TMP_ROOT: rl5Beats, ...extra };
+}
+function rl5(bin, args, { cwd, env = {} } = {}) {
+  const r = spawnSync(NODE, [path.join(BIN, bin), ...args], { cwd, encoding: "utf8", env: rl5Env(env) });
+  const out = (r.stdout || "").trim(), err = (r.stderr || "").trim();
+  return { code: r.status ?? 1, out, err, all: out + "\n" + err };
+}
+
+// A repo whose committed record dirs are `dirs`, cloned once; the clone IS the coordination
+// worktree, so nothing has to create one (S76's shape, and rl2's fixture builder).
+function rl5Repo(tag, dirs, { fieldYml = null, branch = null } = {}) {
+  const remote = path.join(tmp, `rl5-${tag}.git`);
+  mustGit(["init", "-q", "--bare", remote], tmp);
+  mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], remote);
+  const seed = path.join(tmp, `rl5-seed-${tag}`);
+  mustGit(["clone", "-q", remote, seed], tmp);
+  configRepo(seed);
+  mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], seed);
+  for (const dir of dirs) {
+    for (const d of ["locks", "threads", "agents"]) fs.mkdirSync(path.join(seed, dir, d), { recursive: true });
+    fs.writeFileSync(path.join(seed, dir, "checklist.md"), "# Roadmap\n\n- [ ] rl5 x\n");
+    fs.writeFileSync(path.join(seed, dir, "run.json"),
+      JSON.stringify({ run_id: `rl5-${tag}`, base_branch: "main", record_dir: dir }, null, 2) + "\n");
+    mustGit(["add", dir], seed);
+  }
+  fs.writeFileSync(path.join(seed, "README.md"), `rl5 ${tag}\n`);   // so `dirs: []` is still a commit
+  mustGit(["add", "README.md"], seed);
+  if (fieldYml) { fs.writeFileSync(path.join(seed, "field.yml"), fieldYml); mustGit(["add", "field.yml"], seed); }
+  mustGit(["commit", "-q", "-m", `rl5 ${tag}: ${dirs.join("+")}`], seed);
+  mustGit(["push", "-q", "origin", "main"], seed);
+  const wt = path.join(tmp, `rl5-wt-${tag}`);
+  mustGit(["clone", "-q", remote, wt], tmp);
+  configRepo(wt);
+  if (branch) mustGit(["branch", branch, "main"], wt);
+  const ms = path.join(wt, "milestones");
+  fs.mkdirSync(ms, { recursive: true });
+  fs.writeFileSync(path.join(ms, "m1-x.md"),
+    "---\nid: m1\nslug: x\nowns: []\ndepends_on: []\ndone_when: nothing\n---\n## Scope\nfixture\n");
+  return { remote, wt, ms };
+}
+
+// The two strings the contract is written in. Both are `lib/record-location.mjs` exports, quoted
+// here as LITERALS on purpose: an assertion that imported them would still pass on the day the
+// module changed the text, and the whole point of decision 1204's hint is that it is byte-identical
+// wherever it is printed.
+const RL5_HINT = "node ~/.claude/skills/threadmill/bin/safe-write.mjs --migrate-legacy";
+const RL5_REFUSAL = "the safe toolchain no longer reads .ledger/.";
+
+// ---- S93: the enumeration, one row per bin that resolves a record dir -------------------------
+// `expect` is the INTENT's verdict, not the bin's: two rows of the same bin (safe-write's write
+// path and its read path) sit on opposite sides of the table, which is the finding §8.1-5 corrected
+// the audit with — the contradiction is INSIDE the reference implementation.
+//
+// `loud` marks the read rows that must NAME the record they resolved. Four read rows do not, and
+// they are marked `loud: false` with the reason rather than quietly dropped: safe-ownership prints
+// only its verdict, and the three beat-tier consumers resolve the record to find the BEATS dir, not
+// to serve record content. That gap is real and recorded as backlog rather than fixed here — this
+// milestone asserts, it does not change a bin's behaviour (and all four are other milestones' files).
+await check("S93 intent conformance: every record-dir-resolving bin, asserted against its own intent", () => {
+  const legacy = rl5Repo("t-legacy", [".ledger"]);
+  const healthy = rl5Repo("t-healthy", [".safe"]);
+  const E = { SAFE_BASE: "main", AGENT_ID: "rl5" };
+  const SEND = ["--send", "broadcast", "--topic", "rl5", "--message", "m"];
+
+  const table = [
+    // ---- write / start: non-zero, the legacy dir named, the verbatim hint carried --------------
+    { bin: "safe-write.mjs", note: "the write path", intent: "write", args: () => SEND, expect: "refuse" },
+    { bin: "bootstrap-agents.mjs", note: "the tool that STARTS a run", intent: "start",
+      args: (f) => [f.ms], expect: "refuse" },
+    { bin: "safe-resolve.mjs", note: "the CLI over the lib", intent: "write",
+      args: () => ["--intent", "write", "--print", "dir"], expect: "refuse", exit: 4 },
+    { bin: "safe-resolve.mjs", note: "start is write under another name", intent: "start",
+      args: () => ["--intent", "start", "--print", "dir"], expect: "refuse", exit: 4 },
+    // ---- read: resolves, and says what it resolved ---------------------------------------------
+    { bin: "safe-write.mjs", note: "the read path (--inbox)", intent: "read",
+      args: () => ["--inbox", "rl5"], expect: "read", exit: 0, loud: true },
+    { bin: "safe-resolve.mjs", note: "the CLI over the lib", intent: "read",
+      args: () => ["--intent", "read", "--print", "dir"], expect: "read", exit: 0, loud: true },
+    { bin: "safe-table.mjs", note: "the record probe", intent: "read",
+      args: () => [], expect: "read", exit: 0, loud: true },
+    { bin: "scr-audit.mjs", note: "the record probe", intent: "read",
+      args: () => ["--force", "--reason", "rl5 fixture"], expect: "read", loud: true,
+      // exit reflects scr-audit's OWN audit verdict (this fixture has no handoff), never the record
+      // resolution — so the row asserts loudness and the absence of a refusal, not a status.
+      exit: null },
+    { bin: "safe-ownership.mjs", note: "the 1001 classifier's record probe", intent: "read",
+      args: (f) => ["--cwd", f.wt, "--json"], expect: "read", exit: 0, loud: false,
+      gap: "prints a verdict only — it never names the record dir it classified" },
+    { bin: "safe-beat.mjs", note: "record probe → beats dir", intent: "read",
+      args: () => ["rl5", "step"], expect: "read", exit: 0, loud: false,
+      gap: "resolves the record to find the BEAT tier, not to serve record content" },
+    { bin: "safe-run.mjs", note: "record probe → beats dir", intent: "read",
+      args: () => ["rl5 step", "--", "true"], expect: "read", exit: 0, loud: false,
+      gap: "resolves the record to find the BEAT tier, not to serve record content" },
+    { bin: "panel-metrics.mjs", note: "record probe → beats dir", intent: "read",
+      args: () => ["--get", "--id", "rl5"], expect: "read", exit: 0, loud: false,
+      gap: "resolves the record to find the BEAT tier, not to serve record content" },
+    { bin: "confer.mjs", note: "record probe → conference dir", intent: "read",
+      args: () => ["--status", "rl5-definitely-absent"], expect: "read", exit: 3, loud: false,
+      gap: "resolves the record to find the BEAT tier, not to serve record content" },
+  ];
+
+  const bad = [];
+  for (const row of table) {
+    const label = `${row.bin} (${row.note}, intent=${row.intent})`;
+    const r = rl5(row.bin, row.args(legacy), { cwd: legacy.wt, env: { ...E, SAFE_WORKTREE: legacy.wt } });
+    if (row.expect === "refuse") {
+      if (r.code === 0) bad.push(`${label}: a ${row.intent} intent resolved a legacy-only record (exit 0)`);
+      if (!r.err.includes(RL5_REFUSAL)) bad.push(`${label}: the refusal does not name the legacy record: ${r.err.slice(0, 160)}`);
+      if (!r.err.includes(RL5_HINT)) bad.push(`${label}: the refusal does not carry the VERBATIM migrate hint`);
+      if (row.exit != null && r.code !== row.exit) bad.push(`${label}: exit ${r.code}, want ${row.exit}`);
+    } else {
+      if (r.err.includes(RL5_REFUSAL)) bad.push(`${label}: a read intent printed the WRITE-side refusal`);
+      if (row.exit != null && r.code !== row.exit) bad.push(`${label}: exit ${r.code}, want ${row.exit}: ${r.err.slice(0, 160)}`);
+      if (row.loud && !/\.ledger/.test(r.all)) bad.push(`${label}: resolved a legacy record SILENTLY — it never names .ledger`);
+      if (row.loud === false && !row.gap) bad.push(`${label}: a silent read row must carry a written reason`);
+    }
+  }
+
+  // NOT VACUOUS. Every refusal above is re-run against a repo whose only difference is a healthy
+  // `.safe/`: if these die there too, the table proved a broken invocation, not an intent contract.
+  for (const row of table.filter((t) => t.expect === "refuse")) {
+    const r = rl5(row.bin, row.args(healthy), { cwd: healthy.wt, env: { ...E, SAFE_WORKTREE: healthy.wt } });
+    if (r.code !== 0) bad.push(`${row.bin} (${row.note}) also fails on a HEALTHY .safe repo — the row proves nothing: ${r.err.slice(0, 200)}`);
+  }
+
+  // MIGRATE is the escape hatch: it resolves the legacy dir it is about to rename, and it does NOT
+  // warn — an adopting bin's migrate path has to stay byte-for-byte today's. Fresh fixtures, because
+  // --migrate-legacy mutates the repo it converges.
+  const mig = rl5Repo("t-migrate", [".ledger"]);
+  const mr = rl5("safe-resolve.mjs", ["--intent", "migrate", "--print", "dir"],
+    { cwd: mig.wt, env: { ...E, SAFE_WORKTREE: mig.wt } });
+  if (mr.code !== 0) bad.push(`safe-resolve --intent migrate refused a legacy record: ${mr.err.slice(0, 200)}`);
+  if (mr.out !== ".ledger") bad.push(`safe-resolve --intent migrate resolved ${JSON.stringify(mr.out)}, want ".ledger"`);
+  if (mr.err !== "") bad.push(`safe-resolve --intent migrate is not silent: ${mr.err.slice(0, 200)}`);
+  const mw = rl5("safe-write.mjs", ["--migrate-legacy"], { cwd: mig.wt, env: { ...E, SAFE_WORKTREE: mig.wt } });
+  if (mw.code !== 0) bad.push(`safe-write --migrate-legacy refused: ${mw.err.slice(0, 200)}`);
+  if (!fs.existsSync(path.join(mig.wt, ".safe"))) bad.push("safe-write --migrate-legacy left no .safe/ behind");
+
+  ok(table.length >= 12, `the table is NOT vacuous — ${table.length} rows`);
+  eq(bad.length, 0, "these bins do not honour the intent their own record resolution claims:\n  " + bad.join("\n  "));
+});
+
+// ---- S94: a bin that resolves a record dir and is not in the table fails the gate --------------
+// §7.3's real point, kept after the confer superseded its blanket form: the fourth silent path must
+// not survive the next sweep. S93 can only judge what it enumerates, so the enumeration itself is
+// gated — statically, recursively, over `bin/**/*.mjs` including `bin/lib/`.
+await check("S94 audit: every bin that resolves a record dir is either in S93's table or exempted in writing", () => {
+  const TABLED = new Set(["safe-write.mjs", "bootstrap-agents.mjs", "safe-resolve.mjs", "safe-table.mjs",
+    "scr-audit.mjs", "safe-ownership.mjs", "safe-beat.mjs", "safe-run.mjs", "panel-metrics.mjs", "confer.mjs"]);
+  // Exemptions carry a REASON, and the reason is the gate: a file lands here on purpose or the
+  // scenario fails. None of these resolves a record on behalf of a caller.
+  const EXEMPT = new Map([
+    ["record-location.mjs", "the lib itself — the single implementation every tabled row exercises"],
+    ["beats-dir.mjs", "the beat-tier lib; its record probe is gated behaviourally by rl6's three-checkout conformance"],
+    ["ownership.mjs", "the 1001 classifier: it imports the worktree-NAME list from the lib and resolves no record dir of its own — its CLI, safe-ownership.mjs, is the tabled row"],
+    ["safe-selftest.mjs", "this harness"],
+    // Both config bins DECLARE the legal values of the `safe.dir` knob wc2 registered — the enum
+    // `.safe|.ledger|.agents-hub` is why they trip the literal tell — and neither resolves a record
+    // on behalf of a caller: they read and write field.yml lines. rl5 built this table against a
+    // tree that did not yet carry wc2's enum and wc2 landed in the same wave, so neither could see
+    // the other; the gate caught the interaction at collection, which is what it is for. Landed by
+    // the orchestrator at collection (rl5 and ca2 both collected, safe-selftest.mjs has no live
+    // writer). If either bin ever RESOLVES a record, delete its line here and table it instead.
+    ["field-config.mjs", "declares the safe.dir enum; reads/writes field.yml lines, resolves no record"],
+    ["panel-config.mjs", "declares the safe.dir enum for the panel; resolves no record"],
+    ["threadmill-panel.mjs", "plan-panel's discovery surface (decision 1804); gated by panel-selftest.mjs, and it never resolves a record to WRITE"],
+  ]);
+
+  const files = [];
+  (function walk(d) {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) { walk(p); continue; }
+      if (!e.name.endsWith(".mjs")) continue;
+      let real; try { real = fs.realpathSync(p); } catch { continue; }
+      if (!files.includes(real)) files.push(real);
+    }
+  })(BIN);
+  ok(files.length >= 15, `the audit walked bin/** (${files.length} files) — it must see bin/lib/ too`);
+  ok(files.some((f) => path.basename(path.dirname(f)) === "lib"),
+     "the walk is RECURSIVE — bin/lib/ is inside it, which is the hole #43's S92b left");
+
+  const resolvers = [], offenders = [];
+  for (const f of files) {
+    const src = fs.readFileSync(f, "utf8");
+    const name = path.basename(f);
+    // Three independent tells, because there is more than one way to resolve a record dir here and
+    // a one-tell detector is how the third silent site went unnoticed for a year.
+    const importsLib = /from\s+"\.\/(?:lib\/)?(?:record-location|beats-dir)\.mjs"/.test(src);
+    const literalProbe = /"\.safe"/.test(src) && /"\.ledger"/.test(src) && /"\.agents-hub"/.test(src);
+    const namesResolver = /resolveRecordLocation|resolveSafeDir|refSafeDirName|probeRecordDirs/.test(src);
+    if (!(importsLib || literalProbe || namesResolver)) continue;
+    resolvers.push(name);
+    if (!TABLED.has(name) && !EXEMPT.has(name))
+      offenders.push(`${path.relative(BIN, f)} resolves a record dir and is in neither S93's table nor the written exemptions`);
+  }
+  ok(resolvers.length >= 12, `the detector is NOT vacuous — it found ${resolvers.length} record-dir resolvers`);
+  // The other direction: a tabled bin that stopped resolving a record dir would leave S93 asserting
+  // a bin that no longer has the behaviour, which is a green row proving nothing.
+  for (const t of TABLED) if (!resolvers.includes(t)) offenders.push(`${t} is in S93's table but no longer resolves a record dir — the row is now vacuous`);
+  eq(offenders.length, 0, "the enumeration and the tree disagree:\n  " + offenders.join("\n  "));
+});
+
+// ---- S95: the ladder, asserted rather than described ------------------------------------------
+// Decision 1601 fixes the order cli → env → declaration → probe, and the confer's words were "the
+// order is asserted by a gate rather than described in prose". Each axis gets its own fixture where
+// EVERY rung disagrees, and the rungs are knocked out one at a time.
+await check("S95 precedence: cli over env over declaration over probe, on every axis, all four disagreeing", () => {
+  // ── the DIR axis. One root carrying all three record dirs, so each rung can name a different one
+  // without inventing a directory that is not there. `.safe`+`.ledger` makes it half-migrated, which
+  // is the point: a half-migrated repo is exactly where the ladder has to be legible.
+  const R = rl5Repo("l-dir", [".safe", ".ledger", ".agents-hub"],
+    { fieldYml: "safe:\n  push: false\n  dir: .agents-hub\n  branch: b-decl\n" });
+  const J = (args, env = {}) => {
+    const r = rl5("safe-resolve.mjs", [...args, "--json", "--quiet"], { cwd: R.wt, env: { SAFE_BASE: "main", ...env } });
+    return { code: r.code, j: JSON.parse(r.out), err: r.err };
+  };
+
+  const rung1 = J(["--intent", "read", "--dir", ".ledger"], { SAFE_WORKTREE: R.wt });
+  eq(rung1.j.dir, ".ledger", "rung 1: --dir outranks the declaration, the env root and the probe");
+  eq(rung1.j.tier, "cli", "rung 1: and the resolver says a flag decided it");
+
+  // rung 2 — THE 1505 REGRESSION. `SAFE_WORKTREE` names the ROOT; the declaration names the DIR
+  // inside it. Before the fix the root's env tier was promoted into `tier` and `overridden` was read
+  // off the PROMOTED value, so this exact call refused with "half-migrated — resolve manually" and
+  // the declaration was discarded. Every Peasant brief in this run exports SAFE_WORKTREE.
+  const rung2 = J(["--intent", "read"], { SAFE_WORKTREE: R.wt });
+  eq(rung2.code, 0, "rung 2: an env-named ROOT does not discard the declaration that names the DIR: " + rung2.err);
+  eq(rung2.j.dir, ".agents-hub", "rung 2: the declaration selected the dir");
+  ok(rung2.j.warnings.some((w) => w.code === "half-migrated-selected" && /field\.yml safe\.dir selected \.agents-hub/.test(w.message)),
+     "rung 2: and it says the DECLARATION selected it, not --dir: " + JSON.stringify(rung2.j.warnings));
+  eq(rung2.j.root_tier, "env", "rung 2: the root still came from the env tier");
+
+  // rung 2b — the same declaration with the root found by probing: now `tier` itself is the
+  // declaration. The pair is the assertion: an env root changes WHO FOUND THE ROOT, never WHAT THE
+  // DECLARATION DECIDED.
+  const rung2b = J(["--intent", "read"]);
+  eq(rung2b.j.dir, ".agents-hub", "rung 2b: the declaration decides the dir with no env at all");
+  eq(rung2b.j.tier, "declaration", "rung 2b: and it is credited to the declaration tier");
+  eq(rung2.j.dir, rung2b.j.dir, "the env root and the bare probe resolve the SAME dir — the declaration is not env-sensitive");
+
+  // rung 3 — every rung above removed. The probe is the bottom, and a half-migrated repo it cannot
+  // choose between is a hard error at every intent except migrate (decision 1601 tier 5).
+  const rung3 = J(["--intent", "read", "--no-declaration"], { SAFE_WORKTREE: R.wt });
+  eq(rung3.code, 4, "rung 3: with nothing selecting, a half-migrated repo REFUSES");
+  eq(rung3.j.error.code, "half-migrated", "rung 3: and says why");
+  const rung3m = J(["--intent", "migrate", "--no-declaration"], { SAFE_WORKTREE: R.wt });
+  eq(rung3m.j.dir, ".safe", "rung 3: migrate is the one intent the probe still answers for");
+  eq(rung3m.j.tier, "env", "rung 3: credited to the root's tier, since no rung named the dir");
+
+  // ── the BRANCH axis: four rungs, four different names, all live at once. `--dir .safe` keeps the
+  // dir axis out of the way so each read is a clean measurement of the branch alone.
+  const B = (args, env = {}) => J(["--intent", "read", "--dir", ".safe", ...args], env).j;
+  const all = { SAFE_WORKTREE: R.wt, SAFE_BRANCH: "b-env" };
+  const b1 = B(["--branch", "b-cli"], all);
+  eq(b1.branch, "b-cli", "branch rung 1: --branch wins over SAFE_BRANCH, field.yml and the default");
+  eq(b1.branch_tier, "cli", "branch rung 1: credited to the flag");
+  const b2 = B([], all);
+  eq(b2.branch, "b-env", "branch rung 2: SAFE_BRANCH wins over field.yml and the default");
+  eq(b2.branch_tier, "env", "branch rung 2: credited to the env");
+  const b3 = B([], { SAFE_WORKTREE: R.wt });
+  eq(b3.branch, "b-decl", "branch rung 3: field.yml safe.branch wins over the default");
+  eq(b3.branch_tier, "declaration", "branch rung 3: credited to the declaration");
+  const b4 = B(["--no-declaration"], { SAFE_WORKTREE: R.wt });
+  eq(b4.branch, "safe", "branch rung 4: the default is the bottom rung");
+  eq(b4.branch_tier, "default", "branch rung 4: credited to the default");
+  eq(new Set([b1.branch, b2.branch, b3.branch, b4.branch]).size, 4,
+     "all four branch rungs named a DIFFERENT branch — otherwise the ladder proves nothing");
+
+  // ── the ROOT axis: three roots, each carrying a different record, so the resolved DIR is the
+  // proof of which root won. `--no-declaration` keeps the dir axis at the probe.
+  const RA = path.join(tmp, "rl5-root-cli"); fs.mkdirSync(path.join(RA, ".agents-hub"), { recursive: true });
+  const RB = path.join(tmp, "rl5-root-env"); fs.mkdirSync(path.join(RB, ".ledger"), { recursive: true });
+  const RC = rl5Repo("l-root", [".safe"]);
+  const K = (args, env = {}) => {
+    const r = rl5("safe-resolve.mjs", ["--intent", "read", "--no-declaration", "--json", "--quiet", ...args],
+      { cwd: RC.wt, env: { SAFE_BASE: "main", ...env } });
+    return JSON.parse(r.out);
+  };
+  const r1 = K(["--root", RA], { SAFE_WORKTREE: RB });
+  eq(r1.root_tier, "cli", "root rung 1: --root outranks SAFE_WORKTREE and the probe");
+  eq(r1.dir, ".agents-hub", "root rung 1: and the record came from the flag's root");
+  const r2 = K([], { SAFE_WORKTREE: RB });
+  eq(r2.root_tier, "env", "root rung 2: SAFE_WORKTREE outranks the probe");
+  eq(r2.dir, ".ledger", "root rung 2: and the record came from the env's root");
+  const r3 = K([]);
+  eq(r3.root_tier, "probe", "root rung 3: with nothing named, the probe finds the root");
+  eq(r3.dir, ".safe", "root rung 3: and the record came from the checkout it was standing in");
+  eq(new Set([r1.dir, r2.dir, r3.dir]).size, 3, "all three root rungs resolved a DIFFERENT record");
+});
+
+// ---- S96: #41's ref-name collision, reproduced ------------------------------------------------
+// Audit §3.2 recorded "not reproducible here" — a property of THIS repo's zero `safe/*` branches,
+// not of the defect (§8.1-4). A fixture that carries one makes it local and permanent, so the
+// misdiagnosis ("concurrent create race did not settle") can never come back unnoticed.
+await check("S96 the coordination branch collides with a safe/<slug>-planning ref — named, not blamed on a race", () => {
+  const E = { SAFE_BASE: "main", AGENT_ID: "rl5" };
+  const SEND = ["--send", "broadcast", "--topic", "rl5", "--message", "m"];
+  // The repo must CREATE its coordination worktree, so the record is committed in-tree and no
+  // SAFE_WORKTREE is set — that is the code path #41 fixes.
+  const collide = (tag, fieldYml) => rl5Repo(tag, [".safe"], { fieldYml, branch: "safe/open-pr-repair-planning" });
+
+  const t0 = Date.now();
+  const a = rl5("safe-write.mjs", SEND, { cwd: collide("c-bare", "safe:\n  push: false\n").wt, env: E });
+  const ms = Date.now() - t0;
+  ok(a.code !== 0, "the write refuses rather than creating a half-made worktree");
+  ok(/cannot lock ref/i.test(a.err), "it quotes git's OWN cannot-lock-ref text: " + a.err.slice(0, 200));
+  ok(a.err.includes("This is NOT a race"), "it says, in words, that this is not a race");
+  ok(!/concurrent create race did not settle/.test(a.err), "it does NOT report the race baseline blamed");
+  ok(/SAFE_BRANCH=/.test(a.err) && /branch:/.test(a.err), "it names BOTH ways out — the env knob and the declaration");
+  ok(ms < 20000, `it dies on the first attempt rather than after ten backoffs (${ms}ms)`);
+
+  const b = collide("c-env", "safe:\n  push: false\n");
+  const rb = rl5("safe-write.mjs", SEND, { cwd: b.wt, env: { ...E, SAFE_BRANCH: "safe-record" } });
+  eq(rb.code, 0, "SAFE_BRANCH points the run at a free ref and the write completes: " + rb.err);
+  eq(git(["rev-parse", "--verify", "--quiet", "refs/heads/safe-record"], b.wt).code, 0,
+     "the coordination branch was created under the name the env asked for");
+
+  const c = collide("c-decl", "safe:\n  push: false\n  branch: safe-record\n");
+  const rc = rl5("safe-write.mjs", SEND, { cwd: c.wt, env: E });
+  eq(rc.code, 0, "the DECLARATION alone fixes the repo, with no env at all: " + rc.err);
+  eq(git(["rev-parse", "--verify", "--quiet", "refs/heads/safe"], c.wt).code, 1,
+     "and the colliding default name was never created");
+});
+
+// ---- S97: decision 1604's open question, settled by fixture rather than by argument ------------
+// 1604 recorded, as UNVERIFIED, that a silent ref fallback might serve DIVERGENT record content
+// rather than merely an older copy of the same tree — and named rl5 as the milestone that builds the
+// two-branch fixture and settles it. IT CAN. Three legs on the same repo shape:
+//   A  the coordination branch is the only record → the read answers from it and names it
+//   B  the base branch also carries a record, and a DIFFERENT one → the read answers from the BASE
+//      while the writers commit to the coordination branch, and the two contents disagree
+//   C  with nothing naming a branch, that same fallback is silent — by design, because a record
+//      committed on the base with no coordination branch is a supported layout
+// So the blast radius is real, and the mitigation is loudness at the tiers where somebody asserted
+// something. Recorded as a backlog finding, not escalated to a hard error here: a hard error on a
+// read path contradicts the intent-scoped rule (decision 1604 rejected `assume-worst-case`).
+await check("S97 a coordination-branch fallback can serve DIVERGENT content — 1604's unverified half, settled", () => {
+  const E = { SAFE_BASE: "main", AGENT_ID: "rl5" };
+  const ID_COORD = "2026-01-01-0001-x-asks-rl5-on-the-coordination-branch";
+  const ID_BASE = "2026-01-01-0002-x-asks-rl5-on-the-base-branch";
+  const thread = (id) => ["---", `id: ${id}`, "opened_by: x", "addressed_to: rl5", "status: open",
+    "created: 2026-01-01T00:00:00Z", "updated: 2026-01-01T00:00:00Z", "---", "",
+    "## x @ 2026-01-01T00:00:00Z", "", `body of ${id}`, ""].join("\n");
+  // Commit a record carrying exactly one thread onto `branch`, from `wt`, and leave `main` checked out.
+  const put = (wt, branch, id) => {
+    if (branch !== "main") mustGit(["checkout", "-q", "-B", branch, "main"], wt);
+    const threads = path.join(wt, ".safe", "threads");
+    fs.mkdirSync(threads, { recursive: true });          // git ships no empty dirs: a clone has none
+    fs.writeFileSync(path.join(threads, `${id}.md`), thread(id));
+    fs.writeFileSync(path.join(wt, ".safe", "run.json"),
+      JSON.stringify({ run_id: "rl5-fallback", base_branch: "main" }, null, 2) + "\n");
+    fs.writeFileSync(path.join(wt, ".safe", "checklist.md"), "# Roadmap\n");
+    mustGit(["add", ".safe"], wt);
+    mustGit(["commit", "-q", "-m", `${branch}: ${id}`], wt);
+    mustGit(["push", "-q", "origin", `HEAD:${branch}`], wt);
+    mustGit(["checkout", "-q", "main"], wt);
+    mustGit(["fetch", "-q", "origin"], wt);
+  };
+  // The coordination WORKTREE must not exist, or its HEAD outranks every ref and no fallback is
+  // reachable at all — which is precisely how the artifact reproduced this during planning.
+  const NOWT = { SAFE_WORKTREE: path.join(tmp, "rl5-no-such-worktree") };
+
+  // ── leg A: the record lives ONLY on the coordination branch
+  const a = rl5Repo("fb-a", []);
+  put(a.wt, "safe-record", ID_COORD);
+  const ra = rl5("safe-write.mjs", ["--inbox", "rl5"], { cwd: a.wt, env: { ...E, ...NOWT, SAFE_BRANCH: "safe-record" } });
+  eq(ra.code, 0, "leg A: the read succeeds off the named coordination branch: " + ra.err);
+  ok(ra.all.includes(ID_COORD), "leg A: and serves the coordination branch's thread: " + ra.out.slice(0, 200));
+  ok(/reading \.safe\/ from .*safe-record/.test(ra.err), "leg A: naming the ref it read: " + JSON.stringify(ra.err.slice(0, 200)));
+
+  // ── leg B: the base branch now carries a DIFFERENT record. Same command, same repo, same env.
+  const b = rl5Repo("fb-b", []);
+  put(b.wt, "safe-record", ID_COORD);
+  put(b.wt, "main", ID_BASE);
+  const rb = rl5("safe-write.mjs", ["--inbox", "rl5"], { cwd: b.wt, env: { ...E, ...NOWT, SAFE_BRANCH: "safe-record" } });
+  eq(rb.code, 0, "leg B: the read still succeeds — a read MAY fall back: " + rb.err);
+  ok(rb.all.includes(ID_BASE), "leg B: it answered from the BASE branch: " + rb.out.slice(0, 200));
+  ok(!rb.all.includes(ID_COORD),
+     "leg B: THE FINDING — the read never saw the coordination branch's thread, so a fallback serves "
+     + "DIVERGENT content, not merely an older copy (decision 1604's UNVERIFIED half, now verified)");
+  ok(/coordination branch 'safe-record' \(SAFE_BRANCH\)/.test(rb.err) && /fell back to/.test(rb.err),
+     "leg B: and it SAYS it fell back past the branch that was named: " + JSON.stringify(rb.err.slice(0, 300)));
+
+  // ── leg C: nothing named a branch. The same fallback, deliberately silent — a record on the base
+  // with no coordination branch is a supported layout and warning on it would fire on every fold.
+  const rc = rl5("safe-write.mjs", ["--inbox", "rl5"], { cwd: b.wt, env: { ...E, ...NOWT } });
+  eq(rc.code, 0, "leg C: the unnamed read succeeds: " + rc.err);
+  ok(rc.all.includes(ID_BASE), "leg C: serving the same base-branch record");
+  ok(!/fell back to/.test(rc.err), "leg C: and saying nothing about a fallback, because nobody asserted anything");
+  ok(/reading \.safe\/ from /.test(rc.err), "leg C: it still names the ref it read — silent about the TIER, never about the SOURCE");
+});
+
+// ---- S98: the tier-promotion regression, in the shapes rl2 measured ---------------------------
+// Decision 1505: the fix and the assertion that fails without it, in one hand. Reading `overridden`
+// off the PROMOTED tier made an exported SAFE_WORKTREE discard a `field.yml safe.dir` declaration.
+// Both downstream shapes rl2 measured are pinned, plus the property that makes them one bug: the
+// answer must not depend on whether the ROOT was named by the env.
+await check("S98 an env-named root never changes what a declaration decides (decision 1505)", () => {
+  const E = { SAFE_BASE: "main", AGENT_ID: "rl5" };
+  const DECL = "safe:\n  push: false\n  dir: .safe\n";
+  const J = (repo, args, env) => {
+    const r = rl5("safe-resolve.mjs", [...args, "--json", "--quiet"], { cwd: repo.wt, env: { SAFE_BASE: "main", ...env } });
+    return { code: r.code, j: JSON.parse(r.out) };
+  };
+
+  // Shape 1 — the DANGEROUS one: `.ledger`-only, declaring `.safe`. Before the fix this answered
+  // ok:true with dir ".safe" for a directory that is not on disk, and the caller's next mkdir threw
+  // an unhandled ENOENT from inside its write lock.
+  const legacy = rl5Repo("d-legacy", [".ledger"], { fieldYml: DECL });
+  const wEnv = J(legacy, ["--intent", "write"], { SAFE_WORKTREE: legacy.wt });
+  const wBare = J(legacy, ["--intent", "write"], {});
+  eq(wEnv.j.ok, false, "a write is refused when the declaration disagrees with the disk, env root or not");
+  eq(wEnv.j.error.code, "declaration-conflict", "and refused for the RIGHT reason");
+  ok(wEnv.j.error.message.includes(RL5_HINT), "carrying the verbatim migrate hint, because the disk state is legacy");
+  eq(wEnv.j.error.code, wBare.j.error.code, "the same repo answers the same with and without SAFE_WORKTREE");
+  ok(wEnv.j.declared && wEnv.j.declared.dir === ".safe", "the declaration was READ, not discarded");
+
+  // …and the bin on top of it never leaks a stack trace for that state.
+  const send = rl5("safe-write.mjs", ["--send", "broadcast", "--topic", "rl5", "--message", "m"],
+    { cwd: legacy.wt, env: { ...E, SAFE_WORKTREE: legacy.wt } });
+  ok(send.code !== 0, "safe-write refuses the same state");
+  ok(!/node:fs|ENOENT|at Object\./.test(send.err), "and it is the bin's own error, never an unhandled ENOENT: " + send.err.slice(0, 200));
+
+  // Shape 2 — the REFUSING one: half-migrated, declaring `.safe`. Before the fix the env root made
+  // this refuse where the declaration should have selected — the same defect pointing the other way.
+  const half = rl5Repo("d-half", [".safe", ".ledger"], { fieldYml: DECL });
+  const hEnv = J(half, ["--intent", "write"], { SAFE_WORKTREE: half.wt });
+  const hBare = J(half, ["--intent", "write"], {});
+  eq(hEnv.j.ok, true, "a declaration RESOLVES a half-migrated repo even when the env named the root");
+  eq(hEnv.j.dir, ".safe", "and selects the declared dir");
+  eq(hEnv.j.dir, hBare.j.dir, "with and without SAFE_WORKTREE, the declaration selects the same dir");
+  eq(hEnv.j.ok, hBare.j.ok, "and reaches the same verdict");
+  ok(hEnv.j.warnings.some((w) => w.code === "half-migrated-selected"),
+     "the selection is announced, not silent: " + JSON.stringify(hEnv.j.warnings));
+
+  // Shape 3 — a `--root` flag names the ROOT while the declaration names the DIR. The message must
+  // credit the declaration; read off the promoted tier it said "--dir", naming a flag nobody passed.
+  const rooted = J(half, ["--intent", "write", "--root", half.wt], {});
+  ok(rooted.j.warnings.some((w) => /field\.yml safe\.dir selected/.test(w.message)),
+     "a --root flag does not make the resolver claim --dir chose the record: " + JSON.stringify(rooted.j.warnings));
+});
+
+// ---- S99: bin/lib is INERT, which is the whole licence for importing it ----------------------
+// The confer locked "executable bins do not import other executable bins, but they MAY import
+// side-effect-free `bin/lib` helpers". Every adoption in this area rests on the second half, and
+// rl6 handed this over explicitly: the property is true today and guarded by nothing. It is asserted
+// BEHAVIOURALLY — each module is imported in a child process from an empty directory — because a
+// grep for `process.exit` reads a comment as a violation and misses `fs.writeFileSync` at module
+// scope entirely.
+await check("S99 every bin/lib module imports silently, exits 0, and touches nothing", () => {
+  const LIB = path.join(BIN, "lib");
+  const mods = fs.readdirSync(LIB).filter((n) => n.endsWith(".mjs")).sort();
+  ok(mods.length >= 3, `the assertion is NOT vacuous — ${mods.length} modules under bin/lib`);
+
+  const sandbox = fs.mkdtempSync(path.join(tmp, "s99-cwd-"));
+  const bad = [];
+  for (const m of mods) {
+    const file = path.join(LIB, m);
+    const src = fs.readFileSync(file, "utf8");
+    if (src.startsWith("#!")) bad.push(`${m}: carries a shebang — it is an entrypoint, not a helper`);
+    if (fs.statSync(file).mode & 0o111) bad.push(`${m}: is executable — a lib module must not be runnable`);
+    // A CLI block would fire on a bare `node <file>`; an import-time side effect fires either way.
+    // Both are caught by importing it and demanding total silence.
+    const r = spawnSync(NODE, ["--input-type=module", "-e", `import ${JSON.stringify(file)};`],
+      { cwd: sandbox, encoding: "utf8", env: { ...process.env } });
+    if ((r.status ?? 1) !== 0) bad.push(`${m}: importing it exits ${r.status}: ${(r.stderr || "").trim().split("\n")[0]}`);
+    if ((r.stdout || "") !== "") bad.push(`${m}: writes to stdout at import time: ${JSON.stringify(r.stdout.slice(0, 120))}`);
+    if ((r.stderr || "") !== "") bad.push(`${m}: writes to stderr at import time: ${JSON.stringify(r.stderr.slice(0, 120))}`);
+  }
+  eq(fs.readdirSync(sandbox).length, 0, "importing bin/lib created files in the cwd — a helper that touches the filesystem at import time");
+  eq(bad.length, 0, "bin/lib is not inert, and every bin that imports it was licensed on the promise that it is:\n  " + bad.join("\n  "));
 });
 
 // ---- summary ----

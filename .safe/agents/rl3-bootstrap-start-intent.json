@@ -1,0 +1,60 @@
+{
+  "id": "rl3",
+  "name": "rl3-bootstrap-start-intent",
+  "milestone": "bootstrap-start-intent",
+  "worktree": "/Users/m/projects/threadmill-worktrees/bootstrap-start-intent",
+  "branch": "rl3/bootstrap-start-intent",
+  "scope": "Close §7.1 by making the tool that *starts* a run resolve at start intent through rl1's lib: a legacy-only repo is a hard error with the verbatim migrate hint, never a silent `.ledger` return at exit 0. This is where #36's content lands as behaviour. Deleting the local copy is the point — its comment has claimed to mirror `safe-write.mjs` while doing the opposite, and the same copy was already hand-patched once for a different half of the same bug.",
+  "owns": [
+    "skills/threadmill/bin/bootstrap-agents.mjs"
+  ],
+  "depends_on": [
+    "rl1"
+  ],
+  "done_when": "Running bootstrap-agents.mjs <milestones-dir> in a repo whose only record dir is .ledger/ exits non-zero, writes no agent file anywhere, and prints the same verbatim --migrate-legacy hint safe-write.mjs prints on that repo — while the identical invocation on a .safe/ repo, and on a legacy-only repo with the migrate escape hatch requested, behave exactly as they do today.",
+  "epoch": 0,
+  "resume": {
+    "next_step": "DONE — nothing to resume. One file, one commit on rl3/bootstrap-start-intent (NOT pushed): skills/threadmill/bin/bootstrap-agents.mjs (0d28920). If this milestone is reopened: re-prove with the two commands in `done` items 2-4 below, and re-run `env -u SAFE_BEATS_DIR -u LEDGER_BEATS_DIR node skills/threadmill/bin/safe-selftest.mjs` (94/94, 0 FAIL — the SAFE_BEATS_DIR trap goes 22 FAIL if the env is left ambient; that is ca2's, not mine). Do NOT re-add a private resolver to this bin — the whole point of the milestone is that it has none.",
+    "done": [
+      "The private resolveSafeDir copy (bootstrap-agents.mjs:56-69 on baseline, including `if (hasLedger) return \".ledger\";` at :63 and the false comment at :55 claiming it mirrors safe-write.mjs) is DELETED. The bin now calls rl1's shared resolveRecordLocation({ intent: \"start\", root: safeWt }) and dies with r.error.message under its own `bootstrap-agents: ` prefix. `rg -n 'resolveSafeDir|hasLedger|hasLegacy' bootstrap-agents.mjs` hits comments only — no code.",
+      "PROOF, on a legacy-only git fixture (.ledger/ only, one milestone doc). BEFORE: `node bootstrap-agents.mjs .ledger/planning/milestones` wrote .ledger/agents/m1-x.json and printed `prefilled 1 agent file(s)` at exit 0 — the §3.5 defect, reproduced verbatim. AFTER: exit 1, stdout empty, no agents/ directory created anywhere under the fixture, and stderr is the legacy refusal + the --migrate-legacy hint.",
+      "The refusal is BYTE-IDENTICAL to safe-write.mjs's on the SAME fixture root, compared by shasum after stripping each bin's own `<bin>: ` prefix — both sides e0c63f8e588fe3f1e81992c77b0ddc625d99f88d. The reference run: `SAFE_PUSH=0 SAFE_BASE=main SAFE_WORKTREE=<fx> AGENT_ID=m1-x node safe-write.mjs --beacon`. Because the string now has one home (lib's MIGRATE_HINT) the two cannot drift apart again.",
+      "THE ROUND TRIP CLOSES: pasting the printed hint verbatim (`safe-write.mjs --migrate-legacy`) on the refused fixture prints `MIGRATED .ledger -> .safe`, and the identical bootstrap-agents invocation then exits 0 and writes .safe/agents/m1-x.json. The hint is a real, working one-command fix (decision 1204), asserted end-to-end rather than by inspection.",
+      "The rule is INTENT-SCOPED, not blanket (audit §7.3 superseded): only this bin's own start path took the strict intent. No read-both bin was touched — the five that depend on read-both still read both, and `migrate` still reads legacy (proven by the round trip above).",
+      "EVERY ESCAPE HATCH PRESERVED. The SAFE_WORKTREE || LEDGER_WORKTREE || HUB_WORKTREE || cwd root derivation stays in this file byte-for-byte (each adopting bin keeps its own root; the lib resolves the dir INSIDE the root it is handed), the output dir is still derived from that same absolute root (record.path === path.resolve(safeWt, record.dir)), and the archive-on-INHERITED gate is untouched. safe-selftest S1 (cwd derivation), S1b (both halves: SAFE_WORKTREE rescues a half-migrated cwd; the guard still bites without the lever) and S68 (the full 1001 ownership matrix incl. bootstrap archival) all pass unchanged.",
+      "Full state matrix re-run through the bin: .safe-only -> exit 0, seeds as today. legacy .ledger-only -> exit 1, shared refusal. .agents-hub-only -> exit 1, shared refusal. .safe+.ledger -> exit 1 `both .safe and .ledger exist (half-migrated) — resolve manually` (unchanged text). .ledger+.agents-hub -> exit 1, same sentence with the canonical `(half-migrated)` added. no record at all -> exit 1 `run from a repo with .safe/ (or set SAFE_WORKTREE)` — this bin's own phrasing, kept deliberately (safe-write says something different for the same fact, and reproducing each bin's wording is what keeps adoption behaviour-preserving).",
+      "The declaration tier (decision 1601) comes with the lib and was verified THROUGH the bin, not just in the lib: field.yml `safe.dir: .safe` on a half-migrated repo resolves it and warns which key selected which dir; the same declaration on a legacy-only repo is a CONFLICT — hard error carrying the migrate hint, because a declaration is not an assertion.",
+      "Nothing is written on the error path. The resolution happens before the ownership gate and before any mkdir, so a refused run leaves no partially-prefilled agents/ behind — asserted by listing the fixture after the refusal, not by reading the code.",
+      "safe-selftest.mjs: 94/94 PASS, 0 FAIL, 0 SKIP on this branch, run with the masking env DELETED (`env -u SAFE_BEATS_DIR -u LEDGER_BEATS_DIR`, audit §4.5). Baseline was 94/94; no scenario changed."
+    ],
+    "not_done": [
+      "TWO INTENDED BEHAVIOUR DELTAS, both moving this bin TOWARD safe-write.mjs's text — the collector should know them before the PR. (1) `.agents-hub`-only went from warn-and-continue-at-exit-0 to the same hard error the other legacy dir now gets: §7.1's point is that both legacy names come from one place, and a start path that keeps seeding into .agents-hub is the same defect wearing the other name. (2) The `.ledger` + `.agents-hub` both-exist refusal gained the parenthetical `(half-migrated)`; that is the canonical spelling rl1 flagged in lib's halfMigratedMessage and the one safe-write.mjs already printed. Both are text/exit-status changes only; neither weakens a guard.",
+      "No scenario appended to safe-selftest.mjs. That file is rl5's under decision 1802 (S93-S99); my done_when is a fixture-driven command and rl5 turns it into the permanent enumeration. The exact commands are in `for_peers` below so rl5 does not have to re-derive them.",
+      "No `--dir`/`--branch` flag added to this bin. Tier 1 of decision 1601's ladder is rl1's safe-resolve.mjs CLI; adding a second CLI surface here is the milestone's explicit out-of-scope.",
+      "docs/bugs/2026-07-04-bootstrap-agents-safedir.md is untouched, and no #36 report is re-filed anywhere — decision 1602 §4 keeps docs/bugs/** unclaimed, and the `tracked_by:` stamp naming rl1 and rl3 is a LANDING-TIME action for the orchestrator, never `fixed_by:`.",
+      "The `archiveTargets` import from safe-ownership.mjs is left exactly as it was (out of scope per the milestone; decision 1603 settles the bin-import question via rl1's lib extraction, not by editing this call site). Note for whoever lands rl6: this file now imports from BOTH ./safe-ownership.mjs and ./lib/record-location.mjs.",
+      "safe-selftest.mjs's S1b comment still narrates the old private resolver by name (`resolveSafeDir(cwd) would dead-end...`). It is stale prose, the assertion itself is correct and passing, and that file is not mine — flagged for rl5.",
+      "Branch NOT pushed, per the dispatch rules. One commit, one file, locally on rl3/bootstrap-start-intent."
+    ],
+    "for_peers": "rl5 (S93-S99 conformance gate): bootstrap-agents.mjs is now a `start`-intent site and belongs in the enumeration. The fixture is a git repo with ONLY .ledger/ plus a milestone doc; the assertions are (a) exit != 0, (b) no agents/ directory created under the fixture, (c) stderr, with the `bootstrap-agents: ` prefix stripped, equals safe-write.mjs's stderr with `safe-write: ` stripped, on the SAME root — pin both runs to that root with SAFE_WORKTREE=<fx>, and give the safe-write side SAFE_BASE=<branch> or it dies earlier at base-branch resolution and never reaches the resolver. Also worth pinning: .agents-hub-only now refuses too, and nothing is written on any error path. rl2: this bin renders r.warnings on stderr as `bootstrap-agents: <message>` and keeps its OWN phrasing only for error.code === 'absent'; if you keep safe-write's `coordination worktree not found at X` for the same code, the two stay deliberately different there and identical everywhere else. rl6: this file now imports ./lib/record-location.mjs alongside ./safe-ownership.mjs — if bin/lib/ownership.mjs lands with you (rl1's THE GAP), the archiveTargets import at :33 is the third edge to re-point. rl4: the prose fix is safe-resolve.mjs --intent write; this bin is the compiled proof that the same intent refuses a legacy-only repo instead of naming it."
+  },
+  "status": "done",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "done",
+    "step": "milestone complete — bootstrap-agents.mjs adopts rl1's resolver at start intent",
+    "last_tool": "Bash",
+    "last_cmd": "env -u SAFE_BEATS_DIR -u LEDGER_BEATS_DIR node skills/threadmill/bin/safe-selftest.mjs",
+    "last_exit_code": 0,
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 6,
+    "subagents": null
+  }
+}

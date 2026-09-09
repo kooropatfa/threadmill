@@ -1,0 +1,67 @@
+{
+  "id": "rl2",
+  "name": "rl2-safe-write-declared-location",
+  "milestone": "safe-write-declared-location",
+  "worktree": "/Users/m/projects/threadmill-worktrees/safe-write-declared-location",
+  "branch": "rl2/safe-write-declared-location",
+  "scope": "Land #41 and finish it: the canonical writer resolves its coordination branch and its record dir through rl1's lib, so the branch answer can come from `field.yml` instead of an environment variable every session must remember, and so this bin stops contradicting itself — its write resolver hard-errors on a legacy-only repo while its read resolver serves that same repo silently. Both of its resolvers route through the lib; the read side becomes loud.",
+  "owns": [
+    "skills/threadmill/bin/safe-write.mjs"
+  ],
+  "depends_on": [
+    "rl1"
+  ],
+  "done_when": "In a fixture repo carrying a safe/<slug>-planning branch, a write with no override dies naming git's own cannot-lock-ref text and the two ways out instead of retrying ten times and reporting a race; with field.yml declaring the coordination branch the same write succeeds with no env set; and on a legacy-only repo the write path still dies with the verbatim migrate hint while --inbox succeeds but now names the record dir and the ref it resolved and warns that it fell back.",
+  "epoch": 0,
+  "resume": {
+    "next_step": "DONE — nothing to resume. Four commits on `rl2/safe-write-declared-location` (NOT pushed), one coherent change each: db09939 the write resolver on the lib + the declaration reader + the branch ladder; a22a39e the read resolver on the lib + the loudness; 3739c71 #41's collision die on the resolved branch; 291cae4 the post-condition guard against the lib defect below. Re-prove with: `env -u SAFE_BEATS_DIR -u LEDGER_BEATS_DIR node skills/threadmill/bin/safe-selftest.mjs` (94/94 PASS, 0 FAIL — the suite goes red 22 FAIL whenever SAFE_BEATS_DIR is ambient, which is ca2's pre-existing trap, not this branch) and `node .safe/planning/areas/record-location/artifacts/rl2-safe-write-fixtures.mjs [<bin dir>] [<baseline ref>]` (72 PASS / 0 FAIL; defaults point at this worktree and baseline 2a6dff0). If this milestone is reopened: do NOT fork the lib — `resolveSafeDir` is one `resolveRecordLocation({intent, root, cwd, declaration})` call and `refSafeDirName` is `probeRecordDirs`/`probeRecordDirName` over an `io` that answers from a git ref's tree listing; the bin owns every string it prints and nothing else.",
+    "done": [
+      "BOTH resolvers route through rl1's lib, which is what ends this bin being the class's third offender (audit §8.1-5). `resolveSafeDir` (write/migrate intent) is one lib call; `refSafeDirName` (read-a-ref) uses the lib's die-free predicates with an injected `io` that answers from the ref's tree listing, because a git ref is not a filesystem root and a path-shaped message could not name the ref. No copy of the precedence rule survives in the bin.",
+      "THE DECLARATION TIER (decision 1601): `field.yml` `safe.dir` / `safe.branch`, read through the EXISTING `field-config.mjs --get` spawn seam `pushEnabled()` uses for `safe.push` (exit 3 = absent), memoised once per process, its read errors surfaced loudly and then treated as absent. No second YAML parser, no SCHEMA registration needed (wc2's follow-on is `--set` + panel rendering).",
+      "THE BRANCH LADDER, gated not described: SAFE_BRANCH (env) > `field.yml safe.branch` > `safe`. #41's knob SURVIVES as the env tier — asserted, not assumed (F2 proves SAFE_BRANCH still outranks a declaration). A `--branch` flag is tier 1 and stays in safe-resolve.mjs; this bin's argv carries modes.",
+      "#41 LANDED, on the ladder rather than on its env variable alone: the deterministic ref-name collision dies on the FIRST attempt quoting git verbatim (measured 105ms vs the baseline's ten backoffs), says it is not a race, and names three ways out — rename the branches, SAFE_BRANCH for one command, or record `safe.branch` in field.yml forever. The generic race die now carries the last git error instead of discarding it.",
+      "Way 3 prints a YAML snippet, not a `--set` command: verified `field-config.mjs --set safe.branch <v>` exits 3 where the key is absent ('auto-create of new paths is intentionally unsupported'), so a printed --set would have been a hint that does not work — the exact failure decision 1204 forbids.",
+      "TWO MORE HARDCODED BRANCH SITES that #41's completeness check and the audit's §3.2 grep both missed: the two `no safe record found to read (… 'safe' and '<base>')` messages at the --inbox and --check-lock call sites. They named a branch nobody had looked at once SAFE_BRANCH was set. Both now name the resolved branch.",
+      "THE READ SIDE IS LOUD (decision 1604's verified half): `--inbox`/`--check-lock` now name the record dir and the ref they read, warn when they fell back past a coordination branch someone actually NAMED (env or declaration — never under the bare default, where a record on the base branch is a supported layout and warning would fire on every fold), and warn with the verbatim migrate hint when the record served is legacy. All on stderr; stdout, `--json` and exit codes are untouched.",
+      "The fallback test compares COMMITS, not candidate labels — the coordination worktree's HEAD and `<remote>/<base>` are the same content as the branch when it is checked out or mirrored, so a label comparison would report healthy reads as fallbacks.",
+      "BYTE-FOR-BYTE PARITY WITH AN ABSENT DECLARATION, proven by execution against the BASELINE BINARY (read out of git into a copy of the bin dir so its relative imports resolve), not by inspection: 8 invocations x 5 repo states (healthy .safe, .ledger-only, half-migrated, .agents-hub-only, and --migrate-legacy itself), normalised for paths/shas/timestamps. Exit status and stdout identical; no baseline stderr line lost; every ADDED stderr line matched against the loudness done_when demands. A third leg re-runs each with `safe.dir` declaring the dir the probe already picks and requires byte-identical output — the same property from the other side.",
+      "A LIB DEFECT FOUND BY EXECUTION and guarded rather than forked: `resolveRecordLocation` derives `overridden` from the tier AFTER promoting it to `env`, so with SAFE_WORKTREE exported a `safe.dir` declaration is discarded — on a .ledger-only repo it returned `ok:true, dir:'.safe'` for a directory that does not exist (an unhandled ENOENT from mkdir inside withLock), and on a half-migrated repo it refused instead of letting the declaration select. My bin now enforces the post-condition (the resolved dir must exist at write intent), which is unreachable with no declaration and so costs today's behaviour nothing. Threaded to rl5 (fix + S9x) and threadmill (the lib has no live owner).",
+      "PROOF: safe-selftest.mjs 94/94 PASS, 0 FAIL with the beats env deleted, unchanged from this branch's baseline. Fixture drill 72 PASS / 0 FAIL, committed to the safe at `.safe/planning/areas/record-location/artifacts/rl2-safe-write-fixtures.mjs` for rl5 to lift into S93-S99 (decision 1602 §1). Every done_when scenario is asserted against the BASELINE binary too, so the fixture proves the defect as well as the fix.",
+      "Two of the milestone's coordination items are discharged rather than threaded, both verified: SKILL.md:248 (§7.6) ALREADY teaches this exact ladder and `git worktree add -B \"$SAFE_BRANCH\"` on the run branch — prose landed ahead of behaviour and they now agree; and `threadmill-panel.mjs` never resolves a coordination branch by name (every `safe` literal there is a beats-dir path segment or a dead_class label), so a declared non-default name changes nothing the panel reads."
+    ],
+    "not_done": [
+      "The lib defect itself is NOT fixed — `bin/lib/record-location.mjs` is rl1's file and this milestone's explicit out-of-scope ('must not fork a local copy'). rl1 is done, so the file currently has no live owner; threaded to rl5 and threadmill. The one-line fix is to compute `overridden` from where `dir` came from, before the tier promotion.",
+      "No scenario appended to safe-selftest.mjs — that file is rl5's under decision 1802 (S93-S99). The drill is handed over in the safe instead.",
+      "ONE DELIBERATE BEHAVIOUR DELTA, to be enumerated by rl5: `refSafeDirName` now refuses a ref carrying BOTH `.ledger` and `.agents-hub`, where baseline resolved `.ledger` silently. The write resolver has always refused that pair and this function's own comment always CLAIMED the guard was the same one. A guard strengthened to match its own documentation, never weakened — but it is not byte-for-byte parity, so it is recorded here rather than buried.",
+      "Every safe-write invocation now spawns `field-config.mjs --get` twice (safe.dir, safe.branch), memoised per process. That is the price of the declaration tier through the existing seam; wc2 registering the keys does not change it. Rejected the alternative (a second YAML parser in the bin) as the drift the lib exists to end.",
+      "`--migrate-legacy` still targets `.safe` unconditionally and does not honour a declared `safe.dir` as its target. The lib exposes `result.target` for exactly that, but changing where the canonical migration lands is a decision nobody has taken, and this milestone may not take it.",
+      "beatsDir()/recordedBeatsDir() in this file are untouched — decision 1603 gives the beats-dir adoption to rl6, and safe-write is not in its four.",
+      "Branch NOT pushed, per the dispatch rules. Four commits, local."
+    ],
+    "for_peers": "safe-write.mjs is the lib's first consumer and the contract held: pass your own `root` to keep today's derivation byte-for-byte, `die(r.error.message)` with your own prefix, render `r.warnings` yourself. Two things rl3/rl6 should copy rather than rediscover: (1) the lib phrases 'nothing on disk at all' as `error.code === 'absent'` on purpose — catch that code and keep your bin's own wording, or you will silently change a message; (2) at write intent, CHECK that the returned dir exists before you use it — until the lib's tier-promotion defect is fixed it can hand you a dir that is not there whenever SAFE_WORKTREE is exported, and the symptom is a stack trace from wherever you first touch the path, not an error from your bin."
+  },
+  "status": "done",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [
+    "2026-09-09-2146-rl2-asks-rl5-resolver-lib-tier-defect",
+    "2026-09-09-2146-rl2-asks-threadmill-rl2-done-lib-owner"
+  ],
+  "last_heartbeat": "2026-09-09T21:47:50Z",
+  "last_commit_on_branch": "291cae4",
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "done",
+    "step": "rl2 complete — both resolvers on the lib, #41 landed on the ladder, 94/94 selftest + 72/0 fixtures",
+    "last_tool": "Bash",
+    "last_cmd": "node skills/threadmill/bin/safe-selftest.mjs",
+    "last_exit_code": 0,
+    "last_step_started": "2026-09-09T21:47:50Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 1,
+    "subagents": null,
+    "updated": "2026-09-09T21:47:50Z"
+  }
+}

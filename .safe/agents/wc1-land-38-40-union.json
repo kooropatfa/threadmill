@@ -1,0 +1,49 @@
+{
+  "id": "wc1",
+  "name": "wc1-land-38-40-union",
+  "milestone": "land-38-40-union",
+  "worktree": "/Users/m/projects/threadmill-worktrees/land-38-40-union",
+  "branch": "wc1/land-38-40-union",
+  "scope": "Own the top-level contract prose. First, land #38 and #40 together as one merge whose single conflicted hunk — the Regime-3 bullet — is resolved as the union of both edits, preserving #40's `exit 1` / `exit 2` split and #38's per-file default as written. Then close §7.6 in the same file: the three hardcoded `safe` branch targets #41 deliberately left in the prose while fixing all four code sites.",
+  "owns": [
+    "skills/threadmill/SKILL.md",
+    "skills/threadmill/references/launch-modes.md"
+  ],
+  "depends_on": [],
+  "done_when": "`skills/threadmill/SKILL.md`'s Regime-3 bullet is a single line carrying both mandates verbatim — the `commit_granularity` commit clause and the per-member-port sentence — `launch-modes.md` carries both new sections, no `-B safe` or bare `worktree add <path> safe` literal survives anywhere in `SKILL.md`, `git merge-base --is-ancestor gh/feat/commit-granularity-knob HEAD` and `git merge-base --is-ancestor gh/feat/port-is-a-shared-resource HEAD` both exit 0 (verified: both exit 1 on the unmerged baseline, where `merge-tree --write-tree` already exits 0 and so could never have failed), and `safe-selftest.mjs` stays green.",
+  "epoch": 0,
+  "resume": {
+    "updated": "2026-09-09T21:08:45Z",
+    "pr": null,
+    "milestone_eta": null,
+    "next_step": "Nothing — done_when met on wc1/land-38-40-union @ bd502df0eeeda5368cc4c6fa24398f617bd1570b (3 commits: merge #38, merge #40 with the union resolution, then the §7.6 rewording). NOT pushed, by contract — the orchestrator collects by git merge. If resumed: re-verify with (1) both git merge-base --is-ancestor gh/feat/commit-granularity-knob HEAD and gh/feat/port-is-a-shared-resource HEAD exit 0, (2) rg -- '-B safe|worktree add [^`]*\\bsafe\\b' skills/threadmill/SKILL.md returns nothing, (3) node skills/threadmill/bin/safe-selftest.mjs is 93/93.",
+    "locks_held": [],
+    "assumptions": [
+      "The union line was pasted byte-identical from planning/areas/workflow-contract/artifacts/38-40-union-sentence.md §2, not re-derived (decision 1901).",
+      "§7.6 wording names safe.branch with SAFE_BRANCH as its env tier per decision 1902 — rl4 depends_on wc1 so its thread could not arrive first; the milestone authorised this fallback. wc2 still has to REGISTER safe.branch in the schema surfaces.",
+      "SKILL.md and t-pp/threadmill-parallel-planning SKILL.md carry #38 hunks verbatim; wc1 authored nothing in the t-pp files (decision 1901) and nothing in field-yml-schema.md / field.yml.example (wc2).",
+      "field-yml-schema.md arrives on this branch with #38's ### Commit granularity section INSIDE the fenced YAML block (artifact §5) — wc2 relocates it."
+    ]
+  },
+  "status": "done",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": "bd502df0eeeda5368cc4c6fa24398f617bd1570b",
+  "notes_for_other_agents": "wc1 done, unpushed on wc1/land-38-40-union. rl4/wc2 depend on this branch: #38's six files and #40's two are all here. Orchestrator: after collecting wc1 AND ca1, assert skills/threadmill/SKILL.md carries BOTH of #37's --cli <claude|codex|agy> lines AND the union bullet — that cross-branch check is yours, not wc1's (0 matches on a wc1 tree, by design).",
+  "beacon": {
+    "phase": "done",
+    "step": "done_when met, 3 commits on branch",
+    "last_tool": "Bash",
+    "last_cmd": "node skills/threadmill/bin/safe-selftest.mjs",
+    "last_exit_code": 0,
+    "last_step_started": "2026-09-09T21:00:20Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null,
+    "updated": "2026-09-09T21:08:45Z"
+  }
+}

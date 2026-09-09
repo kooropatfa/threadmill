@@ -1,0 +1,78 @@
+{
+  "id": "rl6",
+  "name": "rl6-beats-dir-derivation-adoption",
+  "milestone": "beats-dir-derivation-adoption",
+  "worktree": "/Users/m/projects/threadmill-worktrees/beats-dir-derivation-adoption",
+  "branch": "rl6/beats-dir-derivation-adoption",
+  "scope": "Discharge the price the confer put on landing #43 as-is: every existing copy of the beats-dir derivation is migrated to rl1's lib helper or carries a recorded disposition for staying. Also make these bins' record reads loud at read intent, since they resolve the record dir silently today and they are the ones the enumeration gate will assert.",
+  "owns": [
+    "skills/threadmill/bin/safe-run.mjs",
+    "skills/threadmill/bin/safe-beat.mjs",
+    "skills/threadmill/bin/safe-table.mjs",
+    "skills/threadmill/bin/panel-metrics.mjs",
+    "skills/threadmill/bin/safe-ownership.mjs",
+    "skills/threadmill/bin/scr-audit.mjs",
+    "skills/threadmill/bin/lib/ownership.mjs"
+  ],
+  "depends_on": [
+    "rl1",
+    "wc3"
+  ],
+  "done_when": "A grep for local_beats_dir across skills/threadmill/bin/safe-run.mjs, safe-beat.mjs, safe-table.mjs and panel-metrics.mjs shows every recorded-beats-dir read coming from rl1's lib helper, all four bins resolve the same directory when run from the main clone, from a linked worktree and from the coordination worktree of one run, panel-metrics.mjs honours a run's recorded dir where it previously ignored it, safe-ownership.mjs:106's exported resolveSafeDir and scr-audit.mjs:390's resolveSafeDirName are each migrated or dispositioned, and every copy left standing anywhere carries its disposition in wc3's references/bin-architecture.md rather than as text written inside a file this milestone does not own.",
+  "epoch": 0,
+  "resume": {
+    "next_step": "DONE — nothing to resume. Seven commits on rl6/beats-dir-derivation-adoption (NOT pushed), one per file plus the harness: 92db9d1 (the ownership MOVE — bin/lib/ownership.mjs + safe-ownership.mjs in ONE commit), 1a556ca scr-audit, 1af4c4c safe-beat, 0024688 safe-run, 91a8c18 safe-table, 3f04c41 panel-metrics, 31f1e27 the conformance harness. If reopened, re-prove with: (1) env -u SAFE_BEATS_DIR -u LEDGER_BEATS_DIR node skills/threadmill/bin/safe-selftest.mjs = 94/94 0 FAIL, (2) node skills/threadmill/bin/scr-audit.mjs --selftest = 34 PASS 0 FAIL, (3) node .safe/planning/areas/record-location/artifacts/rl6-beats-dir-conformance.mjs = 29 PASS 0 FAIL, (4) node skills/threadmill/bin/panel-selftest.mjs = 43/43 (needs a bindable port; a sandbox that refuses one prints FAIL before any assertion runs — decision 1903's exit-2 case, not a regression). Do NOT copy anything out of bin/lib/ownership.mjs into a second bin: decision 1001 is LOCKED and bin-architecture.md §3.2 forbids it under any circumstances. Do NOT touch confer.mjs or threadmill-panel.mjs — peer-owned; their dispositions are threaded, not edited.",
+    "done": [
+      "THE OWNERSHIP MOVE (decision 1504, bin-architecture.md §3.1) — bin/lib/ownership.mjs created and safe-ownership.mjs reduced to argv + printing + exit status over it, in ONE commit. A commit in which the lib and the bin each carried a live classifier would itself be the two-implementations state decision 1001 (LOCKED by confer a600899) makes unlawful, so there is no such commit and no copy ever existed. 1001 held at every point on the tree.",
+      "safe-ownership.mjs re-exports classify/archiveTargets/sanitizeBaseBranch/COORD_WORKTREE_BASES, so bin-architecture.md §3.4's three interim edges (bootstrap-agents.mjs:33 rl3, safe-write.mjs:178 rl2, threadmill-panel.mjs:73 pn1) keep resolving to the ONE implementation. Their switch to ./lib/ownership.mjs is now a specifier change with nothing behind it to retire — that is what expires the exception.",
+      "COORD_WORKTREE_BASES is DERIVED in the lib from record-location.mjs's COORDINATION_WORKTREE_NAMES rather than re-declared — decision 1702 names that set being declared twice as a 1001-class duplication.",
+      "safe-ownership.mjs:106 resolveSafeDir MIGRATED onto lib/record-location.mjs's probeRecordDirs + probeRecordDirName. The die() stays in the bin (§2 rule 2 — the die becomes the caller's) and both refusal strings are byte-for-byte today's: the .safe/.ledger pair keeps its --safe-root escape-hatch clause, the .ledger/.agents-hub pair keeps its shorter sentence. No behaviour change.",
+      "scr-audit.mjs:390 resolveSafeDirName MIGRATED onto the same predicates, with two narrowings kept EXPLICIT per §4.2 rather than inherited by omission: .agents-hub masked off (this bin has only ever recognised .safe/.ledger, and widening it would make the sibling-worktree loop select a legacy record it never has), and the probe's exists seam bound to this bin's isDir (a stray FILE named .safe must not count in a candidate worktree). die() keeps its message including the root. No behaviour change.",
+      "safe-beat.mjs adopts resolveBeatsDir() with the union DEFAULTS — the lib's superset was built from this variant, so the contract is unchanged. Local git/readJSON/realpath helpers and the node:os import went with the derivation they served.",
+      "safe-run.mjs adopts the union defaults and GAINS the worktree-sibling scan — an INTENDED, GATED behaviour change (decision 1603 §2), written at the call site. It also gains rejection of a RELATIVE local_beats_dir, because a per-cwd relative value is the fragmentation bug in miniature. That third delta is beyond §4.3's wording and is recorded in the disposition's evidence rather than left silent.",
+      "safe-table.mjs adopts the lib with its READER contract explicit: roots/dirNames pinned to the record resolveSafe() already picked (a generic re-scan could resolve a different record than the one whose rows are being rendered), requireExists true (the deliberate asymmetry with the writer, which honours and creates a recorded dir that does not exist yet), requireAbsolute false. top/mainCloneDir are passed in so the lib does not re-spawn git. No behaviour change.",
+      "panel-metrics.mjs adopts the union defaults and GAINS recorded-dir honouring — the second INTENDED, GATED change. Scope measured: invisible on the per-beat path (safe-beat spawns it with SAFE_BEATS_DIR explicit and env still wins outright), REAL for a direct --report/--series, which previously wrote and read the context-fill sparkline in a directory beside the one holding that run's beats. Its header's three stale ladder descriptions were corrected in the same commit.",
+      "DONE_WHEN #1 PROVEN: a grep for local_beats_dir across safe-run.mjs, safe-beat.mjs, safe-table.mjs and panel-metrics.mjs returns PROSE ONLY — no code path reads it outside bin/lib/beats-dir.mjs.",
+      "DONE_WHEN #2 PROVEN: .safe/planning/areas/record-location/artifacts/rl6-beats-dir-conformance.mjs — 29 PASS, 0 FAIL. Four bins x three checkouts (main clone / Peasant worktree / coordination worktree of ONE run) x three tiers (env / record / derived), plus the negative S88 names: no per-worktree beats dir is ever minted. Every spawn DELETES the masking env rather than overwriting it. It observes the bins through their REAL EFFECTS — the beat file, the metrics series, safe-table --json's beats_dir — never by importing the lib, because a harness that asserts the lib agrees with itself passes on the day a bin stops calling it. NOT VACUOUS, measured: 24 PASS / 5 FAIL against the pre-migration tree (git archive 2a6dff0), red on exactly the two gated changes and nothing else.",
+      "Suites green throughout, asserted as 0 FAIL and never as a count: safe-selftest 94/94 0 FAIL (the branch baseline, preserved, with the beats env DELETED), scr-audit --selftest 34 PASS 0 FAIL, panel-selftest 43/43 PASS. bin/lib stays inert to §2: rg for process.exit|process.argv|console. under bin/lib/ returns nothing, all three modules are mode 0644 with no shebang.",
+      "Six threads sent: wc3 (the full §4.0-format rows for all thirteen sites; no disposition flipped), threadmill (1504 discharged, the confer.mjs glob contention left uncrossed, and the fact that someone must still land the rows into bin-architecture.md for done_when #5 to be literally true), rl5 (the harness, the final per-bin intent list, and assertions B and C still unguarded), ca1 (confer.mjs adoption, with safe-run's commit as the worked example), pn1 (the panel's import target now exists; its beatsDirFor stays justified-in-place), broadcast (the lib is live — retarget your specifier, never copy)."
+    ],
+    "not_done": [
+      "THE DISPOSITIONS ARE THREADED, NOT WRITTEN INTO bin-architecture.md. done_when #5 asks for content inside that file; the dispatch brief overrides with 'you do not own bin-architecture.md — thread your dispositions to wc3/the orchestrator rather than editing its verdicts', and §4.0 itself forbids a milestone that does not own the document from marking a site settled. The complete paste-ready rows are in thread 2026-09-09-2146-rl6-asks-wc3-beats-dir-dispositions. wc3 or the orchestrator must land them for that clause to be literally satisfied — it is the one part of done_when rl6 could not close by itself.",
+      "confer.mjs and threadmill-panel.mjs are UNTOUCHED. Peer-owned, and the milestone's own out-of-scope. Their sites are recorded as justified-in-place / OPEN, accountable to ca1 and plan-panel. The confer.mjs glob contention (plan-confer-adapter keeps bin/confer.mjs in ca1's owns while stating ca1 does not migrate the copy) is unresolved and raised to the orchestrator — rl6 resolved it for itself by crossing no glob at all.",
+      "safe-write.mjs:431 and bootstrap-agents.mjs are rl2/rl3's. Not touched. The recommended options-object shape for safe-write's narrower contract is in the wc3 thread.",
+      "No scenario appended to safe-selftest.mjs — that file is rl5's under decision 1802 (S93-S99). The conformance harness is handed over in the safe instead.",
+      "S92b still scans bin/*.mjs top level ONLY, so bin/lib/** — now three modules including the 1001 classifier this milestone moved there — is invisible to the repo's stated safety net. rl5's assertion C. bin-architecture.md §5 predicted this exact moment; it has arrived. Assertion B (lib inertness) is currently TRUE but unguarded.",
+      "safe-selftest.mjs's ambient-SAFE_BEATS_DIR defect (22 FAIL when the env is merely set, because run() at :128 pins only the legacy LEDGER_BEATS_DIR while every bin prefers SAFE_BEATS_DIR) is UNTOUCHED by design — known, backlogged, ca2's.",
+      "Branch NOT pushed, per the dispatch rules. Seven commits, local on rl6/beats-dir-derivation-adoption."
+    ],
+    "for_peers": "rl2/rl3: bin/lib/ownership.mjs is live — change your specifier from ./safe-ownership.mjs to ./lib/ownership.mjs; the exported names are identical because the bin re-exports them. Never copy the predicate (1001 LOCKED, §3.2). rl2 also: for safe-write's beats dir, resolveBeatsDir({ roots: [path.dirname(runInfo.root)], dirNames: [path.basename(runInfo.root)] }) keeps your narrower contract explicitly and preserves S88(C). rl5: the harness is .safe/planning/areas/record-location/artifacts/rl6-beats-dir-conformance.mjs (RL6_REPO retargets it), 29/0, non-vacuity measured at 24/5 on the pre-migration tree; the per-bin intent table is in your thread; tier in env|record|derived is the field to assert on, and note that safe-beat spawns panel-metrics with SAFE_BEATS_DIR explicit, so the tier there is env BY DESIGN — assert the DIRECT invocation for the record tier. wc3: no disposition was flipped, every §4.2/§4.3 default held, and the two sites that gained behaviour both say which, in evidence. ca1/pn1: adoption requests threaded, your files untouched."
+  },
+  "status": "done",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [
+    "2026-09-09-2146-rl6-asks-wc3-beats-dir-dispositions",
+    "2026-09-09-2146-rl6-asks-threadmill-ownership-move-discharged",
+    "2026-09-09-2147-rl6-asks-rl5-beats-dir-conformance-handover",
+    "2026-09-09-2147-rl6-asks-ca1-confer-beats-dir-adoption",
+    "2026-09-09-2148-rl6-asks-pn1-panel-lib-adoption",
+    "2026-09-09-2148-rl6-asks-broadcast-ownership-lib-is-live"
+  ],
+  "last_heartbeat": "2026-09-09T21:49:53Z",
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "step": "rl6 complete — bin/lib/ownership.mjs moved, 4 beats bins + 2 resolvers migrated, 29/0 conformance",
+    "last_step_started": "2026-09-09T21:49:53Z",
+    "last_exit_code": 0,
+    "last_cmd": "node .safe/planning/areas/record-location/artifacts/rl6-beats-dir-conformance.mjs",
+    "last_tool": "Bash",
+    "pid": 13407,
+    "last_child_pid": null,
+    "progress_counter": 7,
+    "phase": "done",
+    "expected_done_by": null
+  }
+}

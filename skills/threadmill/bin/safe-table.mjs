@@ -28,8 +28,8 @@
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { resolveBeatsDir } from "./lib/beats-dir.mjs";
 
 const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 function git(args, cwd) {
@@ -119,25 +119,35 @@ function resolveSafe() {
 const led = resolveSafe();
 const run = led ? readJSON(path.join(led.dir, "run.json")) : null;
 
-function beatsDir() {
-  // Env override, highest precedence: SAFE_BEATS_DIR preferred, LEDGER_BEATS_DIR kept as fallback.
-  if (process.env.SAFE_BEATS_DIR) return process.env.SAFE_BEATS_DIR;
-  if (process.env.LEDGER_BEATS_DIR) return process.env.LEDGER_BEATS_DIR;
-  // The RUN's own answer, when it recorded one. Beat files are keyed on the WRITER's cwd basename,
-  // so every worktree of a run derives a different dir from first principles and only the run record
-  // knows which one the fleet actually writes to. Reading it here is what makes the beat/heartbeat
-  // columns identical from the orchestrator's checkout and from a Peasant's.
-  if (run && run.local_beats_dir && fs.existsSync(run.local_beats_dir)) return run.local_beats_dir;
-  const root = process.platform === "win32" ? path.join(os.tmpdir(), "claude") : "/tmp/claude";
-  const base = process.env.CLAUDE_TMP_ROOT || root;
-  const safeDir = path.join(base, "safe", repoName);
-  const ledgerDir = path.join(base, "ledger", repoName);
-  // READ-BOTH: prefer /safe, but fall back to an in-flight run's /ledger dir so the table reads the
-  // beats where the run actually writes (a run mid-flight under /ledger is never invisible).
-  if (!fs.existsSync(safeDir) && fs.existsSync(ledgerDir)) return ledgerDir;
-  return safeDir;
-}
-const beats = beatsDir();
+// ---- the beat tier's directory: bin/lib/beats-dir.mjs, THE one derivation (decision 1603) ----
+// MIGRATED, NOT COPIED (references/bin-architecture.md §4.3). The table is the READER of a tier five
+// other bins write, so its two narrowings are passed EXPLICITLY rather than inherited by omission —
+// §4.3's rule for a site whose contract is narrower than the union's:
+//
+//   roots/dirNames = the record ALREADY RESOLVED above. resolveSafe() has just done the hard work of
+//     picking the run's live record (and of not being fooled by a Peasant worktree's frozen copy);
+//     re-running the lib's generic candidate scan here could pick a DIFFERENT record than the one
+//     whose rows this table is about to render. The reader reads the run it decided to read.
+//   requireExists = true. The WRITER honours a recorded dir that does not exist yet and creates it;
+//     a reader pointed at a directory with no beat files in it would render every liveness column
+//     "—" — the exact symptom of the fragmentation bug — where falling through to the derived answer
+//     at least finds a tier. This asymmetry is deliberate and is what makes writers and readers agree
+//     from the first beat onward.
+//   requireAbsolute = false. Today's reader accepts whatever the record says as long as it exists;
+//     tightening it here would be an unannounced behaviour change in a bin whose disposition is a
+//     straight migration.
+//
+// `top`/`mainCloneDir` are passed in because this file resolved them already — the lib would
+// otherwise re-spawn git for an answer we hold. The derived tail is byte-identical: <root>/safe/<repo>
+// keyed on the SHARED repo, read-both with <root>/ledger/<repo>.
+const beats = resolveBeatsDir({
+  top,
+  mainCloneDir,
+  roots: led ? [led.root] : [],
+  dirNames: led ? [led.name] : [],
+  requireExists: true,
+  requireAbsolute: false,
+}).dir;
 
 // ---- thresholds (field.yml when present; documented defaults otherwise) ----
 function parseDur(s) {

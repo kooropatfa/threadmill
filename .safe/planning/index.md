@@ -1,214 +1,217 @@
 ---
-confer_id: 2026-07-10-2202-comprehensive-repair-approach
-source_of_truth: "docs/superpowers/specs/2026-07-10-comprehensive-repair.md"
+confer_id: 2026-09-09-0035-open-pr-repair-approach
+source_of_truth: ".safe/planning/artifacts/2026-09-09-open-pr-audit.md"
 ---
-# Planning — comprehensive repair (3 live bugs + 3 PRs + ledger purge + safe architecture + comms/fill)
+# Planning — the eight open PRs: land them, then close what they only reported
 
 ## STATUS
-- Last updated: 2026-07-11 by planner (P5 + P6 COMPLETE — decisions confirmed, final milestones synthesized)
-- Areas: scr-save ✅ (ra0-ra4) · safe-bins ✅ (rb1-rb5) · dispatch-contract ✅ (rc1-rc4) ·
-  ledger-purge ✅ (rd0/rd1/rd2a/rd2b) · safe-architecture ✅ (rf1-rf3 + assessment) ·
-  comms-fill ✅ (rg1-rg4 + audit) — 25 FINAL milestones in `.safe/planning/milestones/`
-- Decisions: 18 raised · 18 confirmed (1201-1204 by confer consensus; 0901, 1001-1003, 1101,
-  1301-1304, 1401-1404 by user batch review 2026-07-11, all by recommendation; 1004 = PR #27
-  absorption, confirmed by user chat directive 2026-07-11)
-- PR #27 (RFC: safe cross-branch leak write-side guard) absorbed per decision 1004: RFC doc
-  merged verbatim (0fa5241); fixes 1+2 folded into rb4 (write-side OWNED guard + env-wins
-  disambiguation, consuming rb2's classifier) and rb5 (cases); fix 3 → backlog ticket via rf3.
-- PR #28 (ledger-eradication + silent-entrypoint-guard handoff, doc-only) absorbed per decision
-  1205 (2026-07-13): merged verbatim; wired as normative INPUT to rd0 (ready patch + regression
-  spec) and rd2a (write-path inventory + acceptance criteria); no new milestones.
-- Next step: plan finisher /code-review half → full /t-c confer over the final plan
-  (codex gpt-5.5:high + agy Gemini 3.1 Pro High, per user directive) → P7 bootstrap
-  (real worktree bin path, §11) → execution (Regime 3, Fix C dispatch pattern, approvals gate).
+- Last updated: 2026-09-09 by planner (P6 COMPLETE — 16 final milestones; BOTH finisher halves
+  applied. P7 bootstrap next, on the run branch per decision 1503.)
+- Anchor: `.safe/planning/artifacts/2026-09-09-open-pr-audit.md`. **§8 overrides §1-§7** — it carries
+  6 corrections the planners made to this orchestrator's own audit, 5 expansions, the toolchain
+  friction this run hit, and the two glob rulings.
+- Confer: `2026-09-09-0035-open-pr-repair-approach` — **consensus**, 5 turns, codex `gpt-5.5` at
+  `xhigh`. Record: `.safe/confer/2026-09-09-0035-open-pr-repair-approach.md`. Plan is
+  **review-ready**.
+- Decisions: **24 raised, 24 confirmed** — 21 by recommendation in the user's batch review, plus 1501
+  (#36 closed as superseded) and 1502 (push the branch, open a plan PR) answered directly, and 1503
+  (the planning branch IS the run base) ruled by the orchestrator to close two finisher blockers. The two
+  confirmed defers became backlog tickets.
+- Milestones: **16 final** in `.safe/planning/milestones/` — the ONLY canonical set. The area drafts
+  under `areas/*/milestones/` were deleted at P6 (they had drifted from the rulings); briefs and
+  artifacts remain.
+- Predecessor: the *comprehensive repair* plan (25 milestones, PR #35) is COMPLETE and archived at
+  `.safe/planning/archive/v8-comprehensive-repair/`. This is a fresh run, not its resume.
 
-## Finisher record — /simplify pass (2026-07-13, 4 parallel reviewers: reuse/simplification/DAG/altitude)
-Applied:
-- **rd1 shrunk to a non-breaking rename**: git mv + compatibility STUBS at old paths + in-file
-  cross-refs ONLY; the citer-line sweep is DELEGATED to file owners with rd2a asserting the
-  zero-citer grep + removing stubs (was: a wave-0 all-callers sweep colliding with 6 same-wave
-  milestones' files); rd1 no longer runs the alias generator (ra4: owned six only, commit-scoped;
-  rd2a: final full pass).
-- **rd0 no longer edits safe-selftest.mjs** (rb5's file): hands the §11.2 symlink regression-case
-  spec to rb5 via thread; rb5 depends_on rd0 and lands the case (out_of_scope flipped on both).
-- **rd2a fan-in completed**: += rb3, rg2, rg3 (their files fed nothing and could land after the
-  purge grep); done_when += stub removal + zero-citer grep.
-- **1002↔1302 absent-knob contradiction resolved**: 1302 wins per 1002's own supersession clause
-  (fired, recorded in 1002); rb4/rb5 cite both, absent = off, fixtures set the knob explicitly.
-- **decision 1303 got its carrier**: rb4 scope/done_when now absorb f1/safe-write-local-branch as
-  the substrate before layering safe.push; rb4 cites 1302+1303.
-- Stale counts fixed: rc1 "62/62"→"0 FAIL, never a hardcoded count"; rb5 "S63+"→"next free
-  S-number (S66+ as of synthesis; verify at execution)".
-- ra0's false conflict premise removed (pr/25/26 merge clean TODAY): routing unchanged but
-  re-grounded in owns discipline — materialize the two docs, never wholesale-merge.
-- Cite-grammar repairs: confer: refs dropped from rf1/rf2 cites (decisions cover them); new
-  decision records 1102 (rc3 dispatch-bookkeeping provenance) + 1405 (§8.4 auto-nudge deferral)
-  so every disposition has a decision id; rg1 cites += 1001/1402; rg3's grep scoped to owned
-  files; rd2b cites += 1202 with the own-repo scope made explicit; ra1/ra4 coordination now
-  mention ra0 (gate point 7); ra3 done_when de-paradoxed (temp symlink, §11.4); rb2/rb3/rb5
-  archive names annotated `<base*>` sanitized per 1001; rd0's inline code snippet dropped.
-Skipped (recorded, not applied): ra2→ra1 edge removal and rb2a/rb2b split (both are scheduling
-optimizations with real drift/caveat risk — DAG reviewer's own caveats; wave count stays 6);
-ra4's §12.3 five-point enumeration kept (executor-necessary, spec-cited); rc-chain +
-rd2a broad-owns mechanical-gate waivers stand as documented in the P6 record.
+## Distilled intent
+Eight PRs are open, filed by other agents from live runs in other repos. Two things are true at once
+and the plan serves both:
 
-## Finisher record — /code-review pass (2026-07-13, 5 correctness finders × ~8 candidates, cross-finder convergence as verification)
-Applied (all evidence command-backed by the finders):
-- **rb4/1303 substrate DE-MINED**: `git merge f1/safe-write-local-branch` is FORBIDDEN — merge-tree
-  conflicts (~425 lines) AND f1's f8ab6b9 adds a foreign `.safe/run.json` that would merge cleanly
-  (the exact leak class this run repairs); HEAD moved past f1 (59fc9d6/e0ff412 pinned by S63; S64
-  NOTE says local-only is NOT what landed). rb4 + decision 1303 now mandate a selective port,
-  no `.safe/**` content, S63/S64 green.
-- **Alias generator farm-repoint hazard**: ensureSymlink() repoints ~/.claude/skills to the RUNNING
-  checkout (invisible to git diff) — ra4 + rd2a now require readlink-verify/restore after regen.
-- **rb5 fixture claim fixed**: `safe.push` exists in NO fixture today — rb5 explicitly RETROFITS
-  `safe.push: on` into the existing remote-backed cases (armPushRace ~l.577, S64).
-- **rd1 delegation made accountable**: rd2a is the accountable owner of the full citer sweep incl.
-  the 8 files no earlier milestone owns (~26 lines: pp/t-pp/confer-protocol/report/uninstall/
-  distillate/feature-catalog) + confer.mjs's comment line; owners update lines they touch as
-  courtesy only; rd1's mv+stubs must land in ONE atomic commit; the false "farm keeps resolving
-  mid-run" rationale corrected (farm points at MAIN until promote).
-- **rd0 wave-0 regression gate restored** (real-path selftest green after the guard edit) and the
-  §11.3 no-unrealpathed-guard assertion became a PERMANENT rb5 case (protects the run's own new
-  bins safe-ownership.mjs/scr-audit.mjs); rd2a regained the regen idempotency gate + the
-  traktor→threadmill exclusion.
-- **rb2 CLI contract pins cd_hint** (full 1001 JSON shape) — rb4's guard and ra2/rb3 wording
-  consume it; **ra2 carries the resume-runbook 1001 wording alignment** (rb3's thread now has an
-  owner); rb3 flags the deliberate rd1-overlap for the sanity gate.
-- **Collection-time criteria fixed**: rb1/rc1 done_when no longer require advancing
-  repair/comprehensive from a Peasant worktree (milestone-branch reachability + orchestrator
-  collection); rf1's circular done_when → named-section checklist answering rb4's four
-  thread-asks; rc3 got its four literal grep patterns; rc4's regex tolerates backticked `/tmp`.
-- **Panel verification de-trapped**: rg1/rg2/rg4 must self-host the WORKTREE panel on an ephemeral
-  --port (the 4317 singleton serves MAIN-checkout code and exits 0 on EADDRINUSE); rg1 adds the
-  safe-named `GET /api/safe/run` alias (legacy `/api/ledger/run` stays allowlisted compat — rd2a
-  can't rename live routes in the last wave); rg2 consumes the safe name; rg2's "DOM inspection"
-  → DOM-level panel-selftest assertions via thread (or recorded manual check).
-- **rd2b unblocked**: the dev repo's own committed `.ledger/` moves via ONE sanctioned
-  `git mv .ledger .ledger.bak` (1202/1203-conformant); the toolchain check runs through a temp
-  symlink to THIS checkout (farm = pre-fix main until promote; exit-0-no-output would
-  false-positive on the §11 bug); farm-path re-check moves to promote.
-- **Provenance completed**: decisions' affects_milestones closed over actual citers (1001 +=
-  rb4/rg1/ra2; 1302 += rb4/rb5; 1303 += rb4; 1205 += rb5; 1202 += rd2b/rg3); rg3 cites += 1404;
-  rg3 records the live-vs-historical ruling for the demo doc; ra0's "ra3 gains depends_on" claim
-  corrected (no dep needed — carry already scoped via #22); rc3's dead 1101 conditional replaced;
-  rd2a's "≈52" → 48; areas/README-SUPERSEDED.md marks the frozen drafts as non-executable.
+1. **Four of them fix real, reproduced defects and one feature is dead on arrival.** They are
+   mutually compatible: the seven-way integration is green (94/94 + 43/43), and the eighth is one
+   trivial union edit from clean. But landing them is *not* a merge queue — see Wave 0.
+2. **Two of them are reports that fix nothing, and every PR leaves something owed.** Audit §7 lists
+   nine owed items; the confer added three and the planners another five (§8.2). The valuable half of
+   this run is closing those, not merging the eight.
 
-## P6 synthesis record (2026-07-11)
-- Placeholders reconciled: rb3 `AREA-D-d1-renames`→rd1; rb4 `AREA-F-safe-push-design`→rf1.
-- rb4 gained depends_on rb2 (decision-1004 write guard consumes safe-ownership.mjs).
-- rd2a depends_on wired to every area's final milestone: rd0, rd1, ra4, rb5, rc4, rf3, rg4.
-- Owns overlaps verified: rf1↔rc3 none (rc3 does not own field-yml-schema.md); rc1→rc4 same-file
-  chain serialized by depends_on (accepted precedent m-safe-binmv); rb3↔rd1 safe-protocol.md
-  serialized (rb3 depends_on rd1); rd2a `skills/**` legitimate as sole last-wave editor.
-- rf2 owns gained references/remediation.md (it edits the template pointer — was edit-without-owns).
-- Frontmatter normalized to the bootstrap parser contract: block lists (unquoted items — the
-  parser keeps literal quotes), done_when unquoted scalars, out_of_scope/expected_coordination
-  as ## sections; rg2/rg4 `depends_on: [rg1]` fixed (bare-word inline lists fail JSON.parse and
-  silently drop deps).
-- Sanity gate: 25 unique ids · owns disjoint (modulo serialized chains above) · DAG acyclic ·
-  wave0 = {ra0, ra3, rb1, rc1, rd0, rd1, rf1, rf2, rg1, rg3} · done_when scalars · every
-  out_of_scope ≥3 bullets · every dep mentioned in body · cites non-empty (anchored) ·
-  `rg "UNVERIFIED:"` clean — lint script green 2026-07-11.
-- Waves (scheduling sketch): W0 as above → W1 ra1, ra2 (after ra1), rb2, rc2, rg2, rg4 →
-  W2 rb3, rb4, rc3, ra4 → W3 rb5, rc4, rf3 → W4 rd2a → W5 rd2b.
+## Locked constraints
 
-Key planner findings (converging, independent): HEAD safe-write.mjs still implements the OLD
-remote-push model while SKILL.md:234 promises the never-pushed local `safe` branch — the matching
-impl sits UNMERGED on f1/safe-write-local-branch (decision 1303); launch-modes.md:31 INSTRUCTS
-the banned isolation:worktree (rc2 removes); panel chat falls to an uncommitted no-inbox fallback
-under the `_safe` worktree model (rg1); fill is flat-zero so thresholds never fire (rg2/rg3/1404);
-this very worktree carries an inherited `.ledger/` with 19 ghost agents (1003, live specimen).
+**Naming, once, because two things were both being called "wave 0":** the orchestrator's pre-flight is
+**Wave 0**, and the sixteen milestones run in **Waves 1-4**. Milestone bodies that say "wave 0 has
+landed #43" mean the pre-flight and are correct as written.
 
-> Reviewed via confer 2026-07-10-2202-comprehensive-repair-approach — see
-> .safe/confer/2026-07-10-2202-comprehensive-repair-approach.md (status: consensus).
-> FINAL plan reviewed via confer 2026-07-13-2113-final-plan-review (codex gpt-5.5:high + agy
-> Gemini 3.1 Pro (High), 6 turns) — see .safe/confer/2026-07-13-2113-final-plan-review.md
-> (status: consensus; round-1 fixes in 586f98a). P7 bootstrap is GO.
+- **Wave 0 (orchestrator pre-flight) is ordered:** `.safe` hygiene first, then **#43 alone**, then
+  rehearse the #38+#40 union, then **close #36** (decision 1501, with a comment naming rl1/rl3/rl4/rl5)
+  and **land #42 with its `tracked_by:` stamp** (decision 1602 §4). `.safe` hygiene
+  includes setting `run.json.base_branch` to the run branch — it currently names the dead
+  `repair/comprehensive` and already refused a write during planning. #43 is the unblock — until it
+  lands, `confer.mjs` cannot start without `SAFE_BEATS_DIR` exported (§3.1), and a write path already
+  trusted an inconsistent record. Wave 0 **does** touch a repo surface — `docs/bugs/**` via #42 — which
+  no milestone owns; an earlier wording denying this was wrong.
+- **#37 never lands before #43** (§3.4, §4.1), lands onto the **run branch** (decision 1503 — an
+  "integration branch that is never collected" is unexpressible: a milestone that is never collected
+  never flips to `done`, and four milestones gate on `ca1`), and reaches `main` **only via the run
+  PR**, after `ca3` has written the label `ca4`'s verdict earned. Quota blocks it →
+  the docs get downgraded to unproven before any promotion, and the qualifier has a named owner
+  scheduled *after* ca4 (never wc1, which finishes in Wave 1).
+- **#38 + #40 land together**, their `SKILL.md` collision resolved as the union of both edits in one
+  commit (§4.2). Neither rebases onto the other's conflict.
+- **The resolver fix is intent-aware, never blanket.** Write/start paths must not silently write to a
+  legacy dir; migrate mode may read legacy; read-only diagnostics may read legacy **loudly**. Audit
+  §7.3's blanket gate is **superseded** — five bins depend on read-both behaviour today.
+- **Executable bins do not import other executable bins; they may import side-effect-free `bin/lib`
+  helpers** — the rule that settles §4.6. **It does not get to overturn in silence what a prior confer
+  locked.** In-repo decision **1001 ("shared-bin", LOCKED by confer `a600899`)** makes
+  `safe-ownership.mjs` "the single source" for a correctness-critical classifier, and two bins already
+  import from it (`bootstrap-agents.mjs:33`, `safe-write.mjs:178`). wc3 must state how the two rules
+  coexist rather than assume the newer one wins (§8.2-9).
+- **A static undefined-symbol audit is necessary and not sufficient.** #43's S92b catches a missing
+  binding, never semantic drift ("bootstrap returns `.ledger` while safe-write dies"), so the resolver
+  needs a behavioural gate of its own.
+- **`tracked_by:` before `fixed_by:`.** A report may carry `tracked_by:` naming the milestone that will
+  fix it; only the milestone that actually merges the fix writes `fixed_by:`. Metadata must never claim
+  a closure that has not happened — §4.5's failure mode moved from tests to metadata.
+- **Every behaviour change is gated by a shipped harness, and tests live with the behaviour they
+  gate.** This repo ships **four** harnesses — `safe-selftest.mjs` (91), `panel-selftest.mjs` (41),
+  `panel-config --selftest` (22) and `scr-audit --selftest` (34), ~188 assertions, and the last two are
+  invoked by nothing (§8.2-10). The "no test suite" claim in #38/#39/#40 is false (§4.4) and no
+  milestone may repeat it.
+- **Assert `0 FAIL`; never assert a hardcoded scenario count.** Counts in this repo have been wrong
+  twice already (§8.1-3, and decision 1904), and three milestones plus Wave 0 all add scenarios.
+- **A harness that exports the mask proves nothing about the unset path** (§4.5). A gate for an
+  env-masked defect builds its own spawn with the variable `env -u`'d out.
+- **`panel-selftest.mjs` cannot bind a port under the default Bash sandbox** (§8.3). That is a
+  sandbox result, not a red suite — an executor who does not know this will "fix" a healthy harness.
+  **It does NOT print `listen EPERM`**: that stderr is gated on `--verbose` (`panel-selftest.mjs:307`,
+  `:76`). Default output is two lines, and the only discriminating string is
+  `could not start the panel server on any ephemeral port` — key any exit-2 detector on that.
+- **Alias mirrors are generated.** Regenerate with `skills/_aliases/generate-aliases.mjs`; never
+  hand-edit a mirror, and prove it with a clean `git status` rather than by reading the diff.
+- **`skills/threadmill/bin/safe-selftest.mjs` is deliberately in two milestones' `owns`** (rl5 and
+  ca2), under confirmed decision **1802**: per-area scenario blocks with suffixed ids, appended in
+  disjoint regions, so no ordering edge is required and no area is serialised behind another. This is a
+  documented waiver of the disjointness rule, not an oversight.
+- **`skills/threadmill/SKILL.md` is the second deliberate waiver** (wc1 and ca3). wc1 lands the
+  #38+#40 union in Wave 1; ca3 writes the unproven qualifier there in Wave 3, on the BLOCKED branch
+  only, after wc1 has been collected. No other milestone claims the file and the two writers are two
+  waves apart, so there is never a concurrent writer. These two are the ONLY duplicated globs in the
+  set.
+- **Eight orderings are load-bearing but expressed only as wave arithmetic, not as edges.** ca1's #37
+  merge writes files owned by wc1 (`SKILL.md`), wc2 (`field-yml-schema.md`), wc4 (`field.yml`,
+  `README.md`), rl5 and pn1 (`panel-selftest.mjs`) and ca3 (five confer docs); ca3 writes back into
+  wc1's `SKILL.md` on the BLOCKED branch; and rl6 depends on content in wc3's
+  `bin-architecture.md`. **The reason is not wave order for the first of them** — wc1 is the SAME wave
+  as ca1, and what actually saves `SKILL.md` is hunk disjointness (#37 at 200-206 and 251-254; #38 at
+  75/163/237; #40 at 237), verified by rebuilding the merge. **Do not reorder a wave, or move a hunk,
+  without re-checking all eight.**
+- Baseline is `797a3ae`; all eight branches are 0 behind it, so no freshness rebase is needed (§4.7).
+- `promote: ask-each-time` (field.yml) — nothing merges to `main` without an explicit go-ahead. Every
+  write in this planning run used `SAFE_PUSH=0`; decision 1502 records the authorised exit.
 
-## The goal (distilled intent)
+## Explicit non-goals
+- **Not** renaming the `safe/<slug>-planning` branch convention. #41 declined to smuggle it into a bug
+  fix and that was right; it is its own decision if anyone raises it.
+- **Not** migrating `hooper-api` or any other consuming repo. #42 reports a stale `.ledger/` on that
+  repo's `master`; cleaning it belongs to its owners.
+- **Not** reworking #43 before it lands. Its copied helper is priced instead: rl6 is accountable for
+  every existing variant, and `confer.mjs`'s port is recorded against ca1 as a follow-on.
+- **Not** re-litigating what the audit settled by reproduction. A PR body's *reasoning* may be wrong
+  (§4.4 catches three) while the defect it reports is real; the plan inherits that split.
 
-Execute the comprehensive repair defined in the anchor spec (`source_of_truth` above): fix the
-three live-run bugs (§1 /clear-cwd, §2 inherited run.json, §3 isolation:worktree), absorb the
-three open PRs (§4: merge #21 + verify, implement #22, merge #24), purge "ledger" for "safe"
-everywhere (§5), retire heat gating from instructions (§6 — DONE inline pre-planning), audit the
-safe architecture and add optional remote push + first-class backlog (§7), extend comms +
-context-fill reporting with dashboard surfacing incl. the backlog list (§8), and make durable
-capture a skill-level automatic contract (§9).
+## The four areas
 
-## Hard constraints (locked — cite spec §10; do not re-litigate)
+| area | charter |
+|---|---|
+| `record-location` | One declared, verified answer to "where is this repo's record, and which branch holds it": the `bin/lib` resolver + `safe-resolve.mjs --intent`, the `field.yml` declaration with a gated override ladder, the 11 prose sites, and #41. |
+| `panel` | #39 plus the beats-attachment companion without which #39 turns an invisible run into a visibly dead one, row legibility, and the regression #39 never wrote. |
+| `confer-adapter` | #37 onto an integration branch, a live-model round as the promotion gate, and the label the outcome earns — never a `verified` claim the evidence does not support. |
+| `workflow-contract` | The #38+#40 union, the knobs in every schema surface, the written copy-vs-import rule, and an aggregate test command so a cold agent finds all four harnesses. |
 
-- Base gh/main @ e0289c7; run branch `repair/comprehensive`; this worktree; fresh `.safe/`.
-- The NEW meeting-controls contract is live and applies to THIS run: ready-to-build approvals
-  (`.safe/approvals/<id>.json`) before Peasants start; anchored planning — every milestone cites
-  spec sections (`cites:`); out-of-spec work → defer-to-backlog decision, never silently built;
-  no-guess (`UNVERIFIED:` markers).
-- Dev repo = live-skills source (symlinks) → repo writes need dangerouslyDisableSandbox; plain
-  local commits `--no-verify` + trailers; promote to main ask-each-time.
-- Selftest stays green after every integration (62/62 + S1b once #21 lands).
-- agy CLI runs OUTSIDE the sandbox (binds a local port).
+## Waves
 
-## Pre-locked user decisions (2026-07-02 → 2026-07-10; recorded, not re-asked)
+The orchestrator's pre-flight is **Wave 0**; the milestone DAG's own computed waves are 0-3 and are
+presented here as Waves 1-4, so a dispatcher reading "wave 0" never confuses the two.
 
-- Fix A guard = ABORT + print `cd` (hard, report-only). (spec §1.2)
-- Fix B = BOTH mechanisms: detect-on-read INHERITED + fork-time archival. (spec §2)
-- Confer participants/models: codex=gpt-5.5:high, agy="Gemini 3.1 Pro (High)". (spec §10.2)
-- Post-teleport plan /code-review: subsumed by the P6 finisher (/simplify → /code-review).
-- No heat gating — name scale informationally, proceed. (spec §6)
+| wave | DAG | milestones |
+|---|---|---|
+| **0** | — | orchestrator pre-flight: `.safe` hygiene · land #43 alone · rehearse the #38+#40 union · close #36 · land #42 with `tracked_by:` |
+| **1** | 0 | `ca1` `rl1` `wc1` `wc3` |
+| **2** | 1 | `ca4` `pn1` `rl2` `rl3` `rl4` `rl6` |
+| **3** | 2 | `ca2` `ca3` `pn2` `rl5` `wc2` |
+| **4** | 3 | `wc4` |
 
-## Non-goals
+## Finisher record — `/simplify` pass (2026-09-09, 3 reviewers: reuse · DAG · altitude)
 
-- Re-executing plan 1 (meeting-controls) — DONE, merged as PR #23.
-- Salvaging the familyhub Peasants' work (that run's job, not this repo's).
-- Any Notion/board integration (comms board stays PARKED from the meeting-controls run).
-- New confer transport.
+Three findings were load-bearing and none came from the plan's authors:
 
-## Research AREAS (FINAL — decomposed from the confer consensus, record a600899)
+- **The real parser dropped every dependency in the confer area.** `depends_on: [ca1, ca4, rl5]` is
+  not valid JSON, so `bootstrap-agents.mjs:206-208` fell through to a string and `:249` wrote `[]`.
+  Measured `ca2/ca3/ca4 → depends_on=[]`: `ca4` would have run a live-model round before `ca1` merged
+  the adapter. **This orchestrator's own lint missed it** — it checked `scope`/`owns`/`done_when`, and
+  an empty `depends_on` looks legal. All lists are now block form, which is the only shape the parser
+  accepts for bare identifiers.
+- **`pn1`'s `done_when` was unsatisfiable in its own wave** — it asserts a confer host behaviour that
+  exists only after #37 (baseline `panel/confer.js:223` hardcodes `claude|main|anthropic`), while
+  `pn1` and `ca1` both sat at wave 0 with no edge. `pn1 depends_on: [ca1]`.
+- **The confer's new bin-import rule silently overturned a locked one.** Decision **1001**
+  ("shared-bin", LOCKED by confer `a600899`) makes `safe-ownership.mjs` the single source, and two
+  bins already import from it. wc3 now has to reconcile the two in writing.
 
-| area | charter (consensus-amended) | owns hint (primary explore prefix) | spec | decisions |
-|------|------------------------------|-------------------------------------|------|-----------|
-| A scr-save | Fix A + implement #22 w/ severity split + .safe/scr-audit.jsonl bypass log | skills/threadmill-save/**, skills/threadmill-resume/** | §1, §4.2 | 09xx |
-| B safe-bins | Fix B OWNERSHIP CLASSIFIER (bootstrap-only archival; resume report-only) + merge & verify #21 + safe.push IMPLEMENTATION (per F design) | skills/threadmill/bin/{bootstrap-agents,safe-write,safe-run,safe-selftest}.mjs | §2, §4.1, §7.2 impl | 10xx |
-| C dispatch-contract | Fix C ban+pattern, merge #24, durable-capture contract, approvals minimal schema, dispatch writes agents/*.json status+worktree + SAFE_BEATS_DIR | skills/threadmill/SKILL.md, references/launch-modes.md | §3, §4.3, §9, §10.3 | 11xx |
-| D ledger-purge | SPLIT: D0 §11 realpath guard NOW · D1 renames early (stable names) · D2 purge+hard-error+symlinks+machine-sweep LAST; live docs only | confer.mjs entrypoint guard, references/*.md renames, repo-wide live text | §5, §11 | 12xx |
-| F safe-architecture | original-design audit, safe.push DESIGN (CAS-aware conflict path, own knob), backlog contract (timestamp IDs, frontmatter, Repro-for-defects) | references/field-yml-schema.md (safe.*), docs assessment, backlog reference | §7 | 13xx |
-| G comms+fill | chat audit→fix e2e, fill thresholds + orchestrator fill path, backlog list in panel, panel INHERITED filter (B's classifier), drop stale --report-fill docs | skills/threadmill/bin/panel/**, bin/safe-beat.mjs, references/peasant-comms.md | §8, §2 panel-side | 14xx |
+Also applied: `rl4 → wc1` (confirmed decision 1901) and `wc2 → rl4` (wc2 had no fallback for rl4's
+snippet); dropped the `ca2 → rl5` and `rl5 → rl4` tidiness edges — 1802's union-append needs no
+ordering, and the second put prose on the critical path; `rl6` took `safe-ownership.mjs` +
+`scr-audit.mjs` (rl5 asserted both while owning neither, and `resolveSafeDir` `die()`s internally so
+it cannot move into `bin/lib` unchanged); `wc4` took `README.md` + `docs/feature-catalog.md`, whose
+"46/46 PASS" and "90/90" both lie against a 91 baseline and which are the files a cold agent actually
+reads; `wc1`'s merge proof swapped from `merge-tree` (exits 0 already, so it could never fail) to
+`merge-base --is-ancestor`; `pn2` lost a "record it in the commit message" escape hatch; `rl5` lost a
+hardcoded seven-id budget; four `cites` quoting §8-corrected wording were annotated rather than
+rewritten, so provenance survives; and the BLOCKED branch got named owners after `ca4`
+(`field-yml-schema.md:98` → wc2, `SKILL.md` → ca3) instead of two orphaned `verified` claims.
 
-Cross-area contracts (threads, not shared edits): B defines the ownership classifier → G applies
-it in panel discovery; F designs safe.push + backlog format → B implements push path, G renders
-backlog; D1 renames land EARLY → A/B/C/F/G cite new names from day one. §8.4 auto-nudge →
-DEFERRED to backlog (first ticket, F writes it as the format example).
+Not applied, recorded: `ca1 → rl1` would move `ca1` out of the first wave and with it the locked
+#43 → #37 order that four milestones queue behind. `ca1` owns the `confer.mjs` lib port as a
+follow-on on its own integration branch instead.
 
-## Run mode note
+## Finisher record — `/code-review` pass (2026-09-09, 3 finders: executability · claims-vs-code · collection safety)
 
-Full /t-pp contract. Confer probe (2026-07-09): codex 4 models, agy 8 models — both bound ⇒
-P1.5 is HARD; user pre-consented and pre-picked models (ask-once satisfied — recorded above).
-In-session planners (Plan agents) return drafts as text; the orchestrator persists every file
-under `.safe/planning/` (one-writer invariant holds trivially). Plain local commits.
+**Collection is safe.** The finder rebuilt the run in a throwaway clone: `ca1`'s #37 merge and `wc1`'s
+#38+#40 union merge clean, the collected tree is **94/94**, and both #37 lines plus both union
+sentences survive. No path silently loses work. Alias mirrors cannot revert a peer — the generator is
+a pure function of its own tree — and all 11 prose-resolver sites have an owner.
 
-## Decisions index
-(none yet)
+**Two blockers, both this orchestrator's, closed by decision 1503:**
+- The 16 milestones, four briefs, five artifacts and six threads exist only on this branch. `main`
+  still carries the **v8** set (`ra0`…`rg4`), so a Peasant dispatched against `main` would find none of
+  them and `bootstrap-agents.mjs` would seed the old 25.
+- "#37 lands on an integration branch, never `main`" is unexpressible: `launch-modes.md:76-77`
+  collects by merging into base and `:128` stamps `done` at collection, so `ca1` either promotes #37
+  early or never goes `done` — and `ca2`, `ca3`, `ca4`, `pn1` all gate on it.
 
-## Open cross-area threads
-(none yet)
+**Four factual claims were wrong, two of them mine:**
+- `wc4` would have built an exit-2 detector keyed on `listen EPERM`, which `panel-selftest.mjs` never
+  prints by default (gated on `--verbose`).
+- §5 credited #43 with three new scenarios; it adds two (`S92a`, `S92b`) — the third is #37's `S47b`.
+- §3.1's pasted baseline transcript showed `confer.mjs:91`; baseline prints `:88` (91 is #37's line),
+  contradicting the section's own prose.
+- §8.2-8's "~17 route sites, two writes" is 14 call sites, three writes and one delete.
 
-## AMENDMENT 2026-08-06 — Area R: traktor→threadmill eradication (user directive)
+**Gates that could not fire, or fired on the wrong peasant:** `wc1`'s collection-time clause asserted
+content that exists only on `ca1`'s branch (measured 0 matches on a `wc1` tree) — moved to an
+orchestrator check; `pn2`'s gate required editing `pn1`'s file after `pn1` had been collected — the
+orchestrator applies the threaded block, as the rg2→rg1 precedent did; `ca2` had no append REGION in
+its gate, and tail-vs-tail with `rl5` conflicts; `wc3` pinned two cross-bin import edges when Wave 0
+makes it three, the third being the §8.2-9 violation the document exists to record; and #43's S92b —
+the plan's stated safety net — scans `bin/*.mjs` top level only, so `rl1`'s new `bin/lib/**` was
+invisible to it.
 
-User directive (2026-08-06, session of the successor orchestrator): the traktor→threadmill
-exclusion recorded above is REVOKED. Full rebrand is in scope as a NEW area R in THIS run —
-new milestones, waves strictly AFTER rd2a/rd2b; the 25 approved specs are NOT edited.
+**One bug in this orchestrator's own bookkeeping:** the P5 confirmation script appended
+`chosen`/`confirmed_by`/`confirmed_at` to decisions that already carried a `null` triple, so
+last-key-wins YAML made 1601-1604 read as *unconfirmed* while `status: confirmed`. Fixed; 1601 is
+cited by four milestones.
 
-| area | charter | owns hint (primary explore prefix) | decisions |
-|------|---------|-------------------------------------|-----------|
-| R rebrand | Eradicate `traktor` from every live surface: skill dirs/names/aliases/triggers, bin paths + symlink farm, schema keys (run.json.traktor, AGENT_ID=traktor, .traktor-run.local.json), env vars, commit prefixes, install/docs; finish ledger→safe leftovers rd2a scoped out; machine-wide .ledger migration incl. foreign repos (decision 1502). Back-compat shims so /t-resume works at every commit; shim removal is the LAST milestone. | skills/**, ~/.claude/skills farm, field.yml, README.md, docs/** (live only) | 15xx |
-
-Locked constraints for area R (decisions 1501-1503): same-run integration (1501),
-machine-wide migration without coordination (1502), resume-compat at every commit (1503).
-Confer over the rebrand approach: codex + agy (user consent 2026-08-06; ask-once satisfied).
-Damage inventory from the earlier half-done double-rename (what this session already hit):
-inherited .ledger ghost (fixed, 8fb2224), _safe worktree stuck on v9 + git-dir named _ledger
-(fixed by reset; rename pending), silent-exit die() path, unignored .traktor-run.local.json.
-
-> Area R approach reviewed via confer 2026-08-06-2324-area-r-rebrand-approach — see
-> .safe/confer/2026-08-06-2324-area-r-rebrand-approach.md (status: consensus; 6 turns,
-> codex gpt-5.5:high + agy Gemini 3.1 Pro (High)). R0 dual-key + R5 shim/trigger split folded in.
+## Next step
+P7 — `bootstrap-agents.mjs .safe/planning/milestones` **on the run branch** (decision 1503), then
+handoff to `/threadmill` (Regime 3). Wave 0 runs first: `.safe` hygiene including
+`run.json.base_branch`, land #43 alone, rehearse the #38+#40 union, close #36, land #42 with
+`tracked_by:`.

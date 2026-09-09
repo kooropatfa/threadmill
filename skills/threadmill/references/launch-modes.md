@@ -92,6 +92,29 @@ worktree (`git status` in `<worktrees_root>/<milestone>`). Commit it *in that wo
 branch, then merge. Verify collection by grepping the merged source for a string only that peasant
 introduced (not just "build is green" — an empty merge is also green).
 
+#### How often — `commit_granularity`, and why the default is per file
+
+"Commit atomically" is not the whole instruction; **how often** is a run-level knob,
+`field.yml workflow.commit_granularity`, asked once at the start of the work (Phase 1, or the
+planning intake) and inherited by every brief in the run.
+
+- **`per-file` (default)** — the brief tells the peasant: *a file created or finished is a commit;
+  a test that starts passing is a commit; do NOT wait for the milestone to be done.*
+- **`per-unit`** — one commit per logical change, the older behavior.
+
+The default is `per-file` because the loss it insures against is invisible and total. A peasant
+killed mid-milestone by a usage limit, a crash, or machine sleep leaves an uncommitted worktree —
+and the section above is exactly why that merges to nothing, greenly. Measured on 2026-08-23: two
+peasants died seconds apart on an account session limit; the one that had already committed a
+236-line module resumed by writing only its missing test, while a per-unit brief would have left
+that module at zero with a successful-looking merge.
+
+Put the mandate in the brief in the imperative, with the reason attached — a peasant that
+understands *why* commits early even on work it considers unfinished:
+
+> Commit after every file. Merge sees commits, not a dirty tree, so a peasant that dies without
+> committing merges to NOTHING — silently, with a green build.
+
 ---
 
 ## Dispatch bookkeeping — what the Threadmill writes at dispatch (BOTH modes)
@@ -102,6 +125,51 @@ Manual before the paste-block is printed. Skipping either half is the recorded p
 failure (`docs/handoffs/2026-07-01-confer-plan-panel.md`): the run reads dead, the panel never
 attaches to its threads, and user↔peasant chat degrades to durable-commit-only delivery with no
 live render.
+
+### A local port is a SHARED resource — the peasant that assumes it owns one measures someone else (anti-pattern)
+
+**Every dispatch that may serve or measure a build gets its own port, and the harness proves the
+bytes are its own before it trusts a number.** This is the same class of rule as the migration
+lock: N agents, one machine, one unmanaged resource.
+
+**The failure, measured.** A repo with a dozen parallel worktrees of the same project. A
+measurement runner defaulted to a well-known port. A sibling worktree already held it, serving its
+own `dist/client`. The runner loaded that build, found the control it was looking for absent —
+because that build predates it — and filed the absence as a **finding about the page**. Exit 0 on
+the parts it could still read. Three peasants in one run hit this independently, and each
+re-derived the same tell by hand: the served bytes did not match the file on disk. One of them
+lost a full measurement round to it before noticing.
+
+The failure is worse than a crash because it is **plausible**. "The picker never announced itself"
+reads like a real regression. Nothing in the output says "you are looking at another checkout".
+
+**Two rules, and the second is the one that actually saves you.**
+
+1. **Allocate the port, do not pick it.** The Threadmill hands the port in the brief, derived from
+   something stable and per-member (the agent id, the milestone index) rather than a project-wide
+   default. A default that every worktree shares is a collision waiting for the second agent.
+   Bind `127.0.0.1`, never `0.0.0.0`: a sibling bound wide will otherwise answer for you.
+
+2. **The harness verifies its own footing before measuring.** Fetch the page, hash it, compare
+   against the local build on disk. A mismatch is `exit 2` — *the harness could not do its job* —
+   never `exit 1` and never a finding. Rule 1 makes the collision unlikely; only rule 2 makes it
+   **loud**, and a rule that is merely unlikely to be broken is how this was invisible for a day.
+
+```
+served  = md5(GET <base>/<path>)
+on disk = md5(dist/client/<path>/index.html)
+served !== on disk  ->  exit 2, naming both hashes and the likely cause
+```
+
+**Exit codes carry the distinction or nothing does.** `1` means the page regressed. `2` means
+nothing was learned either way. Collapsing them turns "I could not open the thing I measure" into
+"the thing I measure is broken", and a green run into evidence. The overflow guards in that repo
+already kept this split; the newer runner did not, and inherited a whole day of false confidence.
+
+**Peasants: this is also yours.** If your brief did not name a port, do not fall back to a
+familiar one — allocate an unused one and say which in your report. Before you trust any number
+you measured, prove the bytes were yours. "The build is green" and "I measured my build" are
+different claims.
 
 ### (a) The dispatch stamp — `status: working` + `worktree` + `branch`
 

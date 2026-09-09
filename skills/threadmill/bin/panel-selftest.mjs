@@ -22,6 +22,22 @@
 //      renderers — imported here by value, no DOM — turn the real /api/backlog payload into a
 //      newest-first list carrying id/title/status/type/priority, pass unknown frontmatter keys
 //      through verbatim, and render the clean empty state for a run with no backlog dir.
+//   8. RUN IDENTITY under TWO coordination records of ONE repo (#39 + decisions 1700/1701 — the
+//      regression #39 shipped without): the fixture builds a second `_safe` worktree of the SAME
+//      main clone, so the two records collapsed to one row before #39 and are two rows after it.
+//      Both rows must carry distinct keys, be identified by a non-key field (run_id / record_path),
+//      resolve to THEMSELVES through the run-targeting resolver, and — the half #39 alone gets
+//      wrong — BOTH read state "active" with counts.working 1 off the ONE shared beat tier.
+//      An ambiguous repo basename is refused with its candidates named, never resolved to an
+//      arbitrary run (three writes and one delete go through that resolver).
+//   9. DEGRADATION IS LOUD (decision 1703): the run-detail seam falls back from safe-table to the
+//      thinner agents/*.json derivation, and the payload says so — while the healthy run's detail
+//      says it did NOT. A marker that is always true (or always absent) fails one of the two.
+//  10. the CONFER HOST is not hard-coded (decision 1705/1804, the behavioural gate #37 could only
+//      assert as source text): a confer opened `--participants codex,claude` is served by
+//      /api/confer/list with codex at participant zero, and confer.js's own speaker classification
+//      — sliced out of the file the server actually serves and evaluated in bare Node — puts CODEX
+//      on the main bubble and CLAUDE on a foreign accent with the "→ review" join marker.
 //
 // Hermetic: the fixture lives in a mkdtemp scratch dir; the panel is pinned to it via
 // SAFE_DISCOVERY_ROOTS (discovery) + CLAUDE_TMP_ROOT (the beat tier), and git identity/config are
@@ -42,6 +58,7 @@ import { fileURLToPath } from "node:url";
 const SELF_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PANEL_BIN = path.join(SELF_DIR, "threadmill-panel.mjs");
 const SAFE_WRITE_BIN = path.join(SELF_DIR, "safe-write.mjs");
+const CONFER_BIN = path.join(SELF_DIR, "confer.mjs");
 const HOST = "127.0.0.1";
 const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 
@@ -84,8 +101,19 @@ const GITCONFIG = path.join(scratch, "gitconfig");
 const REMOTE = path.join(scratch, "remote", "threadfix.git");
 const MAIN = path.join(ROOT, "threadfix");                       // main clone, checked out on base-x
 const SAFE_WT = path.join(ROOT, "threadfix-worktrees", "_safe"); // the coordination worktree (holds .safe/)
+// The SECOND coordination record of the SAME repo (#39's missing regression). A different parent dir,
+// the same `_safe` basename — because every real coordination worktree is named `_safe` — and the same
+// main clone behind it, so both records re-key to MAIN and are indistinguishable in project, repo,
+// branch, worktree and origin. Before #39 the second one produced no row at all.
+const ALT_SAFE_WT = path.join(ROOT, "threadfix-alt-worktrees", "_safe");
 const GHOST = path.join(ROOT, "ghostfix");                       // in-repo record, base_branch mismatch → INHERITED
+const STUB = path.join(ROOT, "stubfix");                         // record with NO agents/ → the run-detail fallback fires
 const BASE_BRANCH = "base-x";
+const STUB_BRANCH = "stub-x";
+// The run_id each record calls itself in run.json — the discriminator decision 1701 puts on the row.
+const RUN_ID_A = "panel-selftest";
+const RUN_ID_B = "panel-selftest-beta";
+const CONFER_ID = "cf-host-neutral";
 
 // Env for EVERY child (panel, safe-write, git): hermetic git config + the panel seams, with any
 // ambient safe/ledger overrides scrubbed so the operator's shell can't leak into the fixture.
@@ -117,6 +145,12 @@ function writeFileDeep(abs, text) {
   fs.mkdirSync(path.dirname(abs), { recursive: true });
   fs.writeFileSync(abs, text);
 }
+// confer.mjs, run from the main clone so its beat-tier derivation lands in the fixture's CLAUDE_TMP_ROOT.
+function conferCLI(args) {
+  const r = spawnSync("node", [CONFER_BIN, ...args], { cwd: MAIN, encoding: "utf8", env: childEnv() });
+  if ((r.status ?? 1) !== 0) fail(`fixture confer ${args.join(" ")} failed`, ((r.stderr || "") + (r.stdout || "")).trim());
+  return (r.stdout || "").trim();
+}
 
 function buildFixture() {
   fs.writeFileSync(GITCONFIG, [
@@ -146,7 +180,7 @@ function buildFixture() {
   // fetch+reset does not wipe them.
   const safeDir = path.join(SAFE_WT, ".safe");
   writeFileDeep(path.join(safeDir, "run.json"), JSON.stringify({
-    run_id: "panel-selftest", launch_mode: "auto", base_branch: BASE_BRANCH,
+    run_id: RUN_ID_A, launch_mode: "auto", base_branch: BASE_BRANCH,
     milestones_dir: ".safe/planning/milestones", updated: nowISO(),
   }, null, 2) + "\n");
   writeFileDeep(path.join(safeDir, "agents", "pz1-panel-fix.json"), JSON.stringify({
@@ -186,6 +220,41 @@ function buildFixture() {
     { ts: ago(30000), context_fill: 0.61 }, { ts: ago(5000), context_fill: 0, estimated: true },
   ]));
 
+  // ---- THE SECOND COORDINATION RECORD of the SAME repo (§7.5 — #39's missing regression) --------
+  // A second `_safe` coordination worktree of the SAME main clone, on its own branch, carrying its
+  // own run.json (a different run_id) and its own working peasant. It re-keys to MAIN exactly like
+  // the first, so the two rows agree on project/repo/branch/worktree/origin and disagree only on
+  // key + the discriminator. Deliberately NOT committed/pushed: a record inside a coordination
+  // worktree is the canonical run record BY CONSTRUCTION (0103-A), so it classifies OWNED off its
+  // location and needs no branch predicate — which is also what makes this fixture cheap.
+  git(["worktree", "add", "-q", "-b", "safe-beta", ALT_SAFE_WT, BASE_BRANCH], MAIN);
+  const altSafeDir = path.join(ALT_SAFE_WT, ".safe");
+  writeFileDeep(path.join(altSafeDir, "run.json"), JSON.stringify({
+    run_id: RUN_ID_B, launch_mode: "auto", base_branch: BASE_BRANCH,
+    milestones_dir: ".safe/planning/milestones", updated: nowISO(),
+  }, null, 2) + "\n");
+  writeFileDeep(path.join(altSafeDir, "agents", "pz2-beta-fix.json"), JSON.stringify({
+    id: "pz2", name: "pz2-beta-fix", milestone: "beta-fix", branch: "pz2/beta-fix",
+    worktree: null, status: "working", epoch: 1, open_threads: [],
+    beacon: { phase: "working", step: "fixture" },
+  }, null, 2) + "\n");
+  writeFileDeep(path.join(altSafeDir, "threads", ".gitkeep"), "");
+  // pz2's beat goes in the SAME slug-keyed tier as pz1's — one dir per repo is what the writers
+  // actually derive when no run declares a local_beats_dir (decision 1704), so this is the real
+  // shape, not a convenience. It is the whole point of the liveness assertion: the tier is shared,
+  // and the second row must still read live off it.
+  writeFileDeep(path.join(beats, "pz2.jsonl"),
+    JSON.stringify({ ts: nowISO(), agent: "pz2", step: "fixture: beating", exit: 0 }) + "\n");
+
+  // ---- A confer whose HOST IS NOT CLAUDE (decision 1705/1804) ------------------------------------
+  // Opened through confer.mjs itself so the frontmatter, participant order and turn discipline are
+  // the real ones: participant ZERO is the opener and holds the first turn token.
+  conferCLI(["--open", CONFER_ID, "--subject", "host-neutral render", "--participants", "codex,claude"]);
+  const turnBody = path.join(scratch, "turn-body.md");
+  fs.writeFileSync(turnBody, "fixture turn body.\n");
+  conferCLI(["--append", CONFER_ID, "--as", "codex", "--turn-body-file", turnBody, "--convergence", "converging"]);
+  conferCLI(["--append", CONFER_ID, "--as", "claude", "--turn-body-file", turnBody, "--convergence", "converging"]);
+
   // The INHERITED (ghost) fixture: an in-repo .safe/ whose run.json base_branch mismatches the
   // checkout's branch — the §2 ghost class. Stale `working` agent, no fresh beats, no remote.
   fs.mkdirSync(GHOST, { recursive: true });
@@ -200,6 +269,21 @@ function buildFixture() {
   }, null, 2) + "\n");
   git(["add", "-A"], GHOST);
   git(["commit", "-q", "-m", "fixture: carried ghost record"], GHOST);
+
+  // ---- The DEGRADED run-detail fixture (decision 1703) -------------------------------------------
+  // A record with a run.json but NO agents/ dir: safe-table --json produces no rows, so safeForRun
+  // falls through to the rowsFromAgentFiles derivation. That fallback used to be indistinguishable
+  // from a healthy empty answer — `r.code`/`r.stderr` were never read and no field said which
+  // derivation ran. It must now announce itself, and the HEALTHY run's detail must say it did not:
+  // a marker that is always true, or absent, fails one of those two assertions (§4.5).
+  fs.mkdirSync(STUB, { recursive: true });
+  git(["init", "-b", STUB_BRANCH, "."], STUB);
+  writeFileDeep(path.join(STUB, "README.md"), "# stubfix — degraded run-detail fixture\n");
+  writeFileDeep(path.join(STUB, ".safe", "run.json"), JSON.stringify({
+    run_id: "stub-run", launch_mode: "auto", base_branch: STUB_BRANCH, updated: nowISO(),
+  }, null, 2) + "\n");
+  git(["add", "-A"], STUB);
+  git(["commit", "-q", "-m", "fixture: record with no agents"], STUB);
 
   log("fixture built at", scratch);
 }
@@ -342,8 +426,13 @@ async function main() {
   // ---- /api/runs: ownership classification + honest counts ----
   const runs = await GET("/api/runs");
   assert(runs.status === 200 && Array.isArray(runs.json), "GET /api/runs answers 200 with a list");
-  const fix = runs.json.find((r) => r.repo === "threadfix");
+  // SELECT BY THE DISCRIMINATOR, NEVER BY repo. `find((r) => r.repo === "threadfix")` was correct
+  // only while a repo could produce exactly one row; with two coordination records it silently
+  // asserts about whichever row sorted first — the same class of bug this file is here to catch.
+  const fix = runs.json.find((r) => r.run_id === RUN_ID_A);
+  const beta = runs.json.find((r) => r.run_id === RUN_ID_B);
   const ghost = runs.json.find((r) => r.repo === "ghostfix");
+  const stub = runs.json.find((r) => r.repo === "stubfix");
   assert(!!fix && !!ghost, "both fixture runs discovered (threadfix `_safe` model + ghostfix in-repo record)",
     runs.json.map((r) => r.repo));
   assert(fix.inherited === false && fix.ownership && fix.ownership.verdict === "owned",
@@ -355,6 +444,71 @@ async function main() {
   assert(ghost.state !== "active" && ghost.counts && ghost.counts.working === 0,
     "honest counts: the inherited record's stale `working` agent gets no beat credit (never live)", ghost.counts);
   assert(ghost.needs_you === false, "the inherited record is excluded from needs-you (decision 1402-A)");
+
+  // THE OWNERSHIP SEAM MUST BE LIVE, not silently mirrored. classifyOwnershipUncached calls
+  // safe-ownership's classify() IN-PROCESS from inside a try/catch that answers {ok:false} on any
+  // throw — so when the symbol was missing entirely (ae707bb4 replaced the spawn with a call it
+  // never imported) the ReferenceError was swallowed on every request and every row fell through
+  // to classifyOwnershipMirror, which happens to agree on these fixtures' verdicts. That is why the
+  // four assertions above stayed green over a dead seam for the whole life of the bug. `source` is
+  // the ONE field that tells the shared classifier and the panel's local mirror apart, so it is the
+  // only assertion here that can go red when the seam breaks again.
+  assert(fix.ownership.source === "safe-ownership" && ghost.ownership.source === "safe-ownership",
+    "both verdicts came from the shared safe-ownership classifier, not the panel's mirror fallback",
+    { owned: fix.ownership.source, inherited: ghost.ownership.source });
+  // decision 1703, the honest-negative half: a verdict that did NOT degrade says so. Paired with the
+  // run-detail assertions further down (where the fallback really fires), this is what stops the
+  // marker from being a constant — a field that is always true, or always missing, fails one side.
+  assert(fix.ownership.degraded === false && ghost.ownership.degraded === false
+    && fix.ownership.warning === null && ghost.ownership.warning === null,
+    "an ownership verdict that did NOT fall back to the panel's mirror reports degraded: false",
+    { owned: fix.ownership, inherited: ghost.ownership });
+
+  // ---- TWO COORDINATION RECORDS OF ONE REPO — #39 + decisions 1700/1701 --------------------------
+  // The regression §7.5 asks for and #39 shipped without. The fixture's second `_safe` worktree is a
+  // second run of the SAME main clone; before #39 the discovery dedup dropped it with no trace at
+  // all, and #39 alone surfaced it as a DEAD row while its peasant was beating.
+  assert(!!beta && beta.repo === "threadfix" && beta.key !== fix.key,
+    "two coordination records of ONE repo yield TWO /api/runs rows with distinct keys (#39)",
+    runs.json.filter((r) => r.repo === "threadfix").map((r) => ({ key: r.key, run_id: r.run_id })));
+  assert(fix.project === beta.project && fix.repo === beta.repo && fix.branch === beta.branch
+    && fix.worktree === beta.worktree && fix.origin === beta.origin,
+    "the two rows agree on project/repo/branch/worktree/origin — key alone cannot tell them apart",
+    { a: { project: fix.project, branch: fix.branch, worktree: fix.worktree }, b: { project: beta.project, branch: beta.branch, worktree: beta.worktree } });
+  // decision 1701 — a NON-key field identifies each row, and both are distinct.
+  assert(fix.run_id === RUN_ID_A && beta.run_id === RUN_ID_B
+    && typeof fix.record_path === "string" && typeof beta.record_path === "string"
+    && fix.record_path !== beta.record_path,
+    "each row is identified by a non-key field: its own run_id, and the record_path it lives at",
+    { a: { run_id: fix.run_id, record_path: fix.record_path }, b: { run_id: beta.run_id, record_path: beta.record_path } });
+  // …and that field ROUND-TRIPS through the resolver every run-targeting route funnels through:
+  // ask for each run BY ITS run_id and get back a detail payload carrying that run's own key.
+  // (record_path is the row's LABEL fallback, not an HTTP target: every id-bearing route runs the
+  // ID_TRAVERSAL guard first, which rejects any value containing a path separator. pickRun still
+  // resolves it for in-process callers — and it is what the ambiguity report below names.)
+  const byRunIdA = await GET(`/api/safe/run?key=${encodeURIComponent(RUN_ID_A)}`);
+  const byRunIdB = await GET(`/api/safe/run?key=${encodeURIComponent(RUN_ID_B)}`);
+  assert(byRunIdA.status === 200 && byRunIdA.json.key === fix.key
+    && byRunIdB.status === 200 && byRunIdB.json.key === beta.key
+    && byRunIdA.json.run_id === RUN_ID_A && byRunIdB.json.run_id === RUN_ID_B,
+    "each row resolves to ITSELF through the run-targeting resolver when named by its run_id",
+    { a: byRunIdA.json && byRunIdA.json.key, b: byRunIdB.json && byRunIdB.json.key });
+  // decision 1700 — THE half #39 alone gets wrong. Beats attached first-match-wins, so row 2 kept
+  // beats_dir: null and read dead with a beat as fresh as row 1's. This assertion goes red the
+  // moment first-match-wins comes back.
+  assert(fix.state === "active" && fix.counts.working === 1
+    && beta.state === "active" && beta.counts.working === 1,
+    "BOTH rows read state active with counts.working 1 off the ONE shared beat tier (decision 1700)",
+    { a: { state: fix.state, counts: fix.counts }, b: { state: beta.state, counts: beta.counts } });
+  // decision 1701's teeth — the repo basename is no longer a target, and the resolver says so
+  // instead of picking matches[0]. This is a WRITE path: it is the difference between a message
+  // delivered to the wrong run and a refusal that names the candidates.
+  const ambiguous = await POST("/api/messages/send", { repo: "threadfix", to: "pz1", topic: "e2e-ambiguous", message: "should never be delivered" });
+  assert(ambiguous.status === 400 && ambiguous.json && ambiguous.json.ok === false && ambiguous.json.ambiguous === true
+    && /ambiguous target 'threadfix'/.test(String(ambiguous.json.error))
+    && String(ambiguous.json.error).includes(RUN_ID_A) && String(ambiguous.json.error).includes(RUN_ID_B),
+    "a repo basename matching two runs is REFUSED with both candidates named, never resolved to one",
+    ambiguous.json);
 
   // ---- SSE up BEFORE the send, so the hub seeds and watches the live run's threads dir ----
   await sseOpen();
@@ -424,6 +578,59 @@ async function main() {
   assert(shell.status === 200 && /id="tab-backlog"[^>]*data-tab="backlog"/.test(shell.text) && /id="mount-backlog"/.test(shell.text)
     && ["dashboard", "chat", "config", "confer", "comments"].every((t) => shell.text.includes(`id="tab-${t}"`) && shell.text.includes(`id="mount-${t}"`)),
     "the shell ships the Backlog tab + mount, with all five pre-existing tabs unchanged");
+  const conferJs = await GET("/confer.js");
+  assert(conferJs.status === 200 && conferJs.text.includes("state.mainRole")
+    && /entry\.participants\[0\]/.test(conferJs.text)
+    && !conferJs.text.includes("the main model (Claude) discusses a plan"),
+    "the Confer tab derives the main model from participant zero (Claude may be the foreign reviewer)");
+
+  // ---- the BEHAVIOURAL confer-host gate (decision 1705 / peer decision 1804) ---------------------
+  // The assertion above is about SOURCE TEXT — green about a substring, silent about behaviour, the
+  // §4.5 shape. This is the behaviour: a real confer opened `--participants codex,claude` through
+  // confer.mjs, served by the real /api/confer/list, fed to confer.js's OWN speaker classification.
+  // The fixture recipe is plan-confer-adapter's, followed as given: participant ZERO is the opener,
+  // so CODEX must take the main/protagonist bubble (MAIN_ACCENT) and CLAUDE must be a foreign-accent
+  // reviewer whose join marker reads "→ review".
+  //
+  // bin/panel/confer.js belongs to confer-adapter and is not edited here (decision 1705), so its
+  // decision functions are SLICED out of the file the server actually serves — roleName…accentFor,
+  // one contiguous, DOM-free region — and evaluated in bare Node, the same trick the dashboard's
+  // PURE-CORE assertions use. Failing the slice is reported as a moved anchor, never as a red rule.
+  const cutFrom = conferJs.text.indexOf("function roleName(from)");
+  const cutTo = conferJs.text.indexOf("function paintAccent(");
+  if (cutFrom < 0 || cutTo <= cutFrom) {
+    fail("could not slice confer.js's speaker classification (roleName → accentFor) — its anchors moved",
+      { roleName: cutFrom, paintAccent: cutTo });
+  }
+  let cc = null;
+  try {
+    cc = new Function(conferJs.text.slice(cutFrom, cutTo)
+      + "; return { roleName, isMain, isJudge, accentFor, MAIN_ACCENT };")();
+  } catch (e) { fail("confer.js's speaker classification does not evaluate in bare Node", e.message); }
+  const conferList = await GET("/api/confer/list");
+  const entries = (conferList.json || []).filter((e) => e.confer_id === CONFER_ID);
+  // One row per confer even though TWO rows of this repo now share the one beat tier the transcripts
+  // live in (decision 1700's fan-out) — the confer list folds on the tier, not on the run.
+  assert(conferList.status === 200 && entries.length === 1
+    && entries[0].participants.join(",") === "codex,claude"
+    && entries[0].last_turn && entries[0].last_turn.from === "claude",
+    "/api/confer/list serves the confer ONCE, participants in frontmatter order (codex first)",
+    conferList.json);
+  // Exactly what confer.js's selectConfer() does with that entry, then its own accent/role rules.
+  const mainRole = entries[0].participants[0] || null;
+  const st = { mainRole, accents: {}, accentIdx: 0 };
+  const codexPair = cc.accentFor(st, "codex");
+  const claudePair = cc.accentFor(st, "claude");
+  assert(mainRole === "codex"
+    && cc.isMain("codex", mainRole) === true && codexPair === cc.MAIN_ACCENT
+    && cc.isMain("claude", mainRole) === false && claudePair !== cc.MAIN_ACCENT,
+    "a confer opened --participants codex,claude renders CODEX as the main participant and CLAUDE as a foreign-accent reviewer (its join marker therefore reads '→ review')",
+    { mainRole, codex: codexPair, claude: claudePair });
+  // The graceful fallback the host-neutral change deliberately kept: an OLD list entry with no
+  // participants still reads claude as the host. Asserting it pins the fallback as a fallback —
+  // without this, hard-coding claude again would look like a passing rule rather than a regression.
+  assert(cc.isMain("claude", null) === true && cc.isMain("codex", null) === false,
+    "with no participants exposed (an old API entry) the legacy claude/main/anthropic aliases still apply");
   const backlogJs = await GET("/backlog.js");
   const appJs = await GET("/app.js");
   assert(backlogJs.status === 200 && backlogJs.text.includes('panel.mount("backlog"')
@@ -460,6 +667,23 @@ async function main() {
     "GET /api/safe/run (canonical) serves exactly what the legacy /api/ledger/run alias serves");
   assert(safeRun.json && Array.isArray(safeRun.json.rows) && safeRun.json.rows.some((r) => r.id === "pz1"),
     "the run detail carries the fixture peasant's row");
+
+  // ---- decision 1703 — the run-detail fallback is LOUD, and only when it actually fired ----------
+  // `safeForRun` substitutes rowsFromAgentFiles — a different, thinner derivation — whenever
+  // safe-table cannot start, does not parse, or reports nothing, and the payload used to look
+  // identical either way. The healthy run must report degraded:false and rows_source:"safe-table";
+  // the stubfix record (run.json, no agents/) must report degraded:true with the reason named. A
+  // marker that is always true, always false, or missing fails one of the two — which is exactly the
+  // property §4.5 demands of a fallback: it has to be able to go red.
+  assert(safeRun.json.degraded === false && safeRun.json.rows_source === "safe-table" && safeRun.json.warning === null,
+    "the healthy run's detail rows came from safe-table and the payload says it did NOT degrade",
+    { degraded: safeRun.json.degraded, rows_source: safeRun.json.rows_source, warning: safeRun.json.warning });
+  assert(!!stub, "the no-agents record is discovered as its own run (stubfix)", runs.json.map((r) => r.repo));
+  const stubRun = await GET(`/api/safe/run?key=${encodeURIComponent(stub.key)}`);
+  assert(stubRun.status === 200 && stubRun.json.degraded === true && stubRun.json.rows_source === "agent-files"
+    && typeof stubRun.json.warning === "string" && /^DEGRADED run detail — .+/.test(stubRun.json.warning),
+    "a run whose rows came from the agents/*.json FALLBACK says so in its payload, with the reason",
+    { degraded: stubRun.json && stubRun.json.degraded, rows_source: stubRun.json && stubRun.json.rows_source, warning: stubRun.json && stubRun.json.warning });
 
   // ---- Layer-2 DEGRADED send (no coordination worktree) ----
   const direct = await POST("/api/messages/send", { repo: ghost.key, to: "zz1", topic: "e2e-direct", message: "direct-mode ping" });
@@ -529,10 +753,119 @@ async function main() {
     core.latestFill(orch.json.series));
 
   // decision 1402-A — ghosts are split out of the live counts but never dropped.
+  // Three owned rows now: threadfix's TWO coordination records (#39) plus stubfix; ghostfix is the
+  // one inherited record. The split is by the `inherited` flag, so un-collapsing the records moves
+  // the owned count, never the ghost group.
   const split = core.splitInherited(runs.json);
-  assert(split.live.length === 1 && split.ghosts.length === 1 && core.liveCount(runs.json) === 1
+  assert(split.live.length === 3 && split.ghosts.length === 1 && core.liveCount(runs.json) === 3
     && split.ghosts[0].repo === "ghostfix",
-    "1402: the inherited record is excluded from the live count and kept in its own ghost group");
+    "1402: the inherited record is excluded from the live count and kept in its own ghost group",
+    { live: split.live.map((r) => r.run_id || r.repo), ghosts: split.ghosts.map((r) => r.repo) });
+
+  // ---- pn2 §8.2-8 / decisions 1701 + 1703 — TWO ROWS THAT READ AS TWO RUNS ----------------------
+  // #39 produces the second row; §8.2-8 is why that is not yet the fix — the two rows agree on
+  // project, repo, branch, worktree and origin, so the CARD a human reads is a duplicate of its
+  // neighbour. That is not cosmetic: an indistinguishable twin is what makes `archiveOneRun` — which
+  // recomputes its target from the repo BASENAME and rmSync's it — an inviting mistake.
+  // dashboard.js carries both decision layers in delimited, side-effect-free regions, so both are
+  // assertable straight from the served file: PURE-CORE for the rules, RUN-IDENTITY-DOM for the two
+  // builders (its only free names are `el` and `STR`, injected below as doubles). No DOM, no jsdom.
+  const pn2 = new Function(coreSrc + "; return {runIdentityOf, sameRunFace, identityLabelFor," +
+    " recordPathLabel, ownershipDegradedOf, detailDegradedOf};")();
+  assert(!!pn2 && typeof pn2.identityLabelFor === "function" && typeof pn2.detailDegradedOf === "function",
+    "the PURE-CORE region also exports the run-identity + degraded rules (decisions 1701/1703)");
+
+  // 1701 — each twin is labelled by the field that actually differs, and the two labels differ.
+  // `key` is a sha256 prefix that names nothing a human recognises; `run_id` is what the run calls
+  // itself in run.json and in every handoff.
+  const labA = pn2.identityLabelFor(fix, runs.json);
+  const labB = pn2.identityLabelFor(beta, runs.json);
+  assert(labA && labB && labA.kind === "run-id" && labB.kind === "run-id"
+    && labA.text === RUN_ID_A && labB.text === RUN_ID_B && labA.text !== labB.text,
+    "the two coordination records of ONE repo are labelled by their own run_id, and the labels differ",
+    { a: labA, b: labB });
+  // A twin that has died still gets its label: the pair a human must not confuse is exactly the live
+  // run and its identical-looking dead sibling, and those two render in DIFFERENT state sections.
+  const deadTwin = { ...beta, state: "dead" };
+  assert(!!pn2.identityLabelFor(deadTwin, [fix, deadTwin]) && !!pn2.identityLabelFor(fix, [fix, deadTwin]),
+    "a twin in another state section is still labelled (the live/dead pair is the dangerous one)");
+  // …and the label is not noise every card must carry: stubfix is the only row wearing its face, so
+  // it renders NO chip and looks exactly as it did before this milestone.
+  assert(pn2.identityLabelFor(stub, runs.json) === null,
+    "a repo with ONE run renders no identity chip at all (no new noise for a case it does not have)",
+    { stub_run_id: stub && stub.run_id, faces: runs.json.map((r) => [r.repo, r.branch, r.worktree].join("|")) });
+
+  // The fallback ladder, on the REAL rows: strip run_id and record_path must still tell them apart.
+  const noIdA = { ...fix, run_id: null }, noIdB = { ...beta, run_id: null };
+  const rpA = pn2.identityLabelFor(noIdA, [noIdA, noIdB]), rpB = pn2.identityLabelFor(noIdB, [noIdA, noIdB]);
+  assert(rpA && rpB && rpA.kind === "record-path" && rpB.kind === "record-path"
+    && rpA.path === fix.record_path && rpB.path === beta.record_path && rpA.text !== rpB.text,
+    "with no run_id the label falls back to record_path, and the two records' paths still differ",
+    { a: rpA, b: rpB });
+  // Decision 1701 rejected `coordination-worktree-basename` precisely because every real
+  // coordination worktree is named `_safe`. Both fixture records prove it — same basename, and the
+  // PARENT segment is what carries the difference.
+  const baseOf = (p) => String(p).split("/").filter(Boolean).slice(-1)[0];
+  assert(baseOf(fix.record_path) === baseOf(beta.record_path)
+    && pn2.recordPathLabel("/a/b/threadfix-worktrees/_safe", 2) === "…/threadfix-worktrees/_safe",
+    "…and it is the PARENT segment that discriminates: both records' basenames are the same",
+    { a: fix.record_path, b: beta.record_path });
+  // A beats-only row carries neither field (it has no record at all), so the key prefix is the last
+  // resort — never the first.
+  const bo1 = { key: "0123456789abcdef", project: "p", repo: "p", branch: null, worktree: null, run_id: null, record_path: null };
+  const bo2 = { ...bo1, key: "fedcba9876543210" };
+  const boLab = pn2.identityLabelFor(bo1, [bo1, bo2]);
+  assert(boLab && boLab.kind === "key" && boLab.text === "0123456789ab",
+    "a beats-only row (no record on disk) falls back to its key prefix — the last resort, not the first", boLab);
+
+  // 1703 — the marker goes BOTH ways on the real payloads: quiet on the healthy run, loud on the
+  // record whose rows came from the agents/*.json fallback. A marker that is always on, or always
+  // missing, fails one of these two.
+  assert(pn2.detailDegradedOf(safeRun.json) === null,
+    "the healthy run's detail renders NO degraded note (the marker can go quiet)");
+  const dm = pn2.detailDegradedOf(stubRun.json);
+  assert(dm && dm.scope === "detail" && dm.rows_source === "agent-files"
+    && /^DEGRADED run detail — /.test(String(dm.warning)),
+    "the fallback-fed run's detail renders a degraded note naming rows_source and the server's reason", dm);
+  assert(pn2.ownershipDegradedOf(fix) === null && pn2.ownershipDegradedOf(ghost) === null,
+    "neither fixture row claims a degraded OWNERSHIP verdict — the shared classifier answered both");
+  assert(!!pn2.ownershipDegradedOf({ ownership: { degraded: true, warning: "DEGRADED ownership verdict — classify() threw" } }),
+    "…and when the classifier DOES fall back to the panel's mirror, that row carries the badge");
+
+  // The DOM half, WITHOUT a DOM: the two builders sliced out of the file the server actually serves
+  // and evaluated with `el`/`STR` injected. This is what stops the rules above from being green over
+  // a card that never renders them.
+  const domSrc = (dashSrc.text.match(/\/\/ >>> RUN-IDENTITY-DOM BEGIN[\s\S]*?\n([\s\S]*?)\n\s*\/\/ <<< RUN-IDENTITY-DOM END/) || [])[1];
+  if (!domSrc) fail("could not slice dashboard.js's RUN-IDENTITY-DOM region — its markers moved");
+  const elStub = (tag, attrs, kids) => ({ tag, attrs: attrs || {}, kids: (kids || []).filter(Boolean) });
+  const strStub = {
+    runIdKey: "run", runRecordKey: "rec", runKeyKey: "key",
+    runIdTitle: (t, p) => `run_id ${t} at ${p}`, runRecordTitle: (p) => `record_path ${p}`,
+    runKeyLabelTitle: (k) => `key ${k}`,
+    degradedDetailLead: "degraded", degradedDetailSource: (s) => `rows: ${s || "unknown"}`,
+    degradedDetailTitle: (w, s) => `${w} / ${s}`,
+  };
+  let idDom = null;
+  try {
+    idDom = new Function("el", "STR", domSrc + "; return { buildRunIdChip, buildDegradedNote };")(elStub, strStub);
+  } catch (e) { fail("dashboard.js's RUN-IDENTITY-DOM region does not evaluate in bare Node", e.message); }
+  const chip = idDom.buildRunIdChip(labB);
+  const chipText = chip.kids.map((k) => k.attrs.text).join("");
+  assert(String(chip.attrs.class).includes("run-idchip") && chip.attrs.dataset.kind === "run-id"
+    && chipText === `run:${RUN_ID_B}` && String(chip.attrs.title).includes(beta.record_path),
+    "the rendered chip carries the run's OWN name (run:<run_id>), with its record path in the tooltip",
+    { text: chipText, dataset: chip.attrs.dataset, title: chip.attrs.title });
+  const chipRP = idDom.buildRunIdChip(rpB);
+  assert(chipRP.attrs.dataset.kind === "record-path"
+    && chipRP.kids.map((k) => k.attrs.text).join("") === `rec:${rpB.text}`,
+    "…and the record-path fallback renders under its own key + kind, never mislabelled as a run_id",
+    chipRP.kids.map((k) => k.attrs.text));
+  const note = idDom.buildDegradedNote(dm);
+  assert(note.attrs.dataset.rowsSource === "agent-files"
+    && note.kids.some((k) => k.attrs.text === "rows: agent-files")
+    && String(note.attrs.title).includes(stubRun.json.warning),
+    "the degraded note names the derivation that actually answered, with the server's reason in its tooltip",
+    { dataset: note.attrs.dataset, kids: note.kids.map((k) => k.attrs.text) });
 
   // ---- done ----
   console.log(`\npanel-selftest: ALL ${passCount} assertions passed (port ${port}) — killing the self-hosted server`);

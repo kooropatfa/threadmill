@@ -1,0 +1,49 @@
+{
+  "id": "ca4",
+  "name": "ca4-claude-round-live-proof",
+  "milestone": "claude-round-live-proof",
+  "worktree": "/Users/m/projects/threadmill-worktrees/claude-round-live-proof",
+  "branch": "ca4/claude-round-live-proof",
+  "scope": "Settle the promotion fork with evidence, cheapest probe first: capture one real `claude -p --output-format json --json-schema` envelope and confirm `--extract-reply` normalises it, then run one short `--with claude` Auto round to consensus. Commit the record under `docs/confer/` — invocation, CLI version, exit codes, envelope, normalised reply, confer id, or the verbatim blocker. One retry maximum; a quota block is a recorded outcome, not a failure.",
+  "owns": [
+    "docs/confer/**"
+  ],
+  "depends_on": [
+    "ca1"
+  ],
+  "done_when": "`docs/confer/` carries one committed proof record naming the installed Claude CLI version, the exact `claude -p` invocation, and either the captured envelope plus the `--extract-reply` output and the confer id of a completed `--with claude` round (outcome PROVEN) or the verbatim error, exit code and envelope that stopped it (outcome BLOCKED).",
+  "epoch": 0,
+  "resume": {
+    "updated": "2026-09-09T21:40:53Z",
+    "pr": null,
+    "milestone_eta": null,
+    "next_step": "nothing — ca4 is done. PROVEN; ca3 writes the verified label citing docs/confer/2026-09-09-claude-adapter-live-proof.md",
+    "locks_held": [],
+    "assumptions": [
+      "Outcome PROVEN, not BLOCKED: no 429 and no usage limit was hit, so the one-retry budget was never spent. Record: docs/confer/2026-09-09-claude-adapter-live-proof.md (commit a833d11), plus two envelope fixtures under docs/confer/fixtures/.",
+      "ca3 writes the VERIFIED label and cites this record + confer 2026-09-09-2130-claude-adapter-live-proof (consensus, 4 turns, durable at .safe/confer/, commit e930aa7). No tracked_by: qualifier is owed for the live-proof gap.",
+      "ca2 pins docs/confer/fixtures/claude-envelope-happy-path.json as the real-envelope fixture. Four findings (F1 haiku alias silently resolves to claude-sonnet-5; F2 tool-call scaffolding leaked into prose; F3 host/foreign role collision; F6 empty --json-schema fails open) are recorded, unowned, and none block the verdict."
+    ]
+  },
+  "status": "done",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": "2026-09-09T21:40:53Z",
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "done",
+    "step": "milestone complete — PROVEN: live claude probe + 4-turn consensus round, record committed under docs/confer/",
+    "last_tool": "Bash",
+    "last_cmd": "node skills/threadmill/bin/safe-selftest.mjs",
+    "last_exit_code": 0,
+    "last_step_started": "2026-09-09T21:40:53Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 12,
+    "subagents": null,
+    "updated": "2026-09-09T21:40:53Z"
+  }
+}

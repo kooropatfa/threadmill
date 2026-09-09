@@ -35,11 +35,23 @@ member):
 - This skill **plans; it does not execute.** It writes ONLY under `<SAFE>/planning/`. It never
   creates a worktree, never launches a Peasant, never writes `agents/<id>.json` or `run.json` —
   that is the `threadmill` skill's job (Regime 3), invoked at handoff (P7).
-- **Resolve the record dir once.** Before staging anything, determine the dir name: `.safe/` if it
-  exists, else `.ledger/`, else `.agents-hub/`, else (fresh planning) create `.safe/`. Call it
-  `<SAFE>`. All planning files live under `<SAFE>/planning/`. This matches the resolver the bins
-  use (`safe-write.mjs`/`bootstrap-agents.mjs`). Fallback `.ledger/` is kept for repos that have
-  not yet migrated.
+- **Resolve the record dir once — by asking the tool, never by probing.** Before staging anything:
+
+  ```sh
+  SAFE=$(node ~/.claude/skills/threadmill/bin/safe-resolve.mjs --intent write --print dir) || exit 1
+  ```
+
+  Call the answer `<SAFE>`; all planning files live under `<SAFE>/planning/`. **Where the record
+  lives is a fact the repo declares, not a property of whatever tree you happen to be standing in.**
+  The bin resolves it through one gated ladder — CLI flag, then `SAFE_WORKTREE` / `SAFE_BRANCH`,
+  then the repo's own `field.yml` (`safe.dir` names the record directory, `safe.branch` the
+  coordination branch), and only when all three are absent does it probe the filesystem. Never
+  re-implement that ladder inline: a `test -d` probe answers for the checkout you are standing in —
+  on a partly-migrated repo, precisely where a dead `.ledger/` still sits — and silently answers
+  `.safe` for a repo that has no record at all. At `write` intent a legacy-only repo is a **hard
+  error**: the bin exits 4, prints no dir, and names the one-command `--migrate-legacy` fix, so the
+  `|| exit 1` above is what stops a whole planning tree from being written into a dead record.
+  `--intent read` is the diagnostics intent: it resolves a legacy dir and says so on stderr.
 - **Durability is mandatory.** Every decision, sketch and milestone is a file under
   `<SAFE>/planning/`, committed via `safe-write.mjs --stage` the moment it exists — not `/tmp`,
   not chat memory, not a `waiting_for_human` status. The file is the source of truth; any UI
@@ -109,6 +121,14 @@ upfront confirmation; everything after is autonomous. Write the distilled intent
 `<SAFE>/planning/index.md` via `safe-write.mjs --stage` **before launching anyone** — the
 analog of the Threadmill's wave-0 handoff. `index.md` is STATUS-first (schema in
 `references/planning-safe.md`).
+
+**Commit granularity (one intake question).** Ask once, with `per-file` as the recommended
+default, and stamp the answer onto `index.md` so every Peasant brief the run later dispatches
+inherits one answer instead of each planner inventing its own: `commit_granularity: per-file |
+per-unit` (schema + rationale: `skills/threadmill/references/field-yml-schema.md` → Commit
+granularity). The default exists because a session killed mid-milestone leaves an uncommitted
+worktree that merges to nothing, greenly — so the planning tier records the granularity at the
+same moment it records the source-of-truth binding, and `threadmill` reads it at dispatch.
 
 **Source-of-truth anchor (one intake question, decision 0601).** Ask which document this plan
 binds to — the sprint doc / RFC / spec the milestones must trace back to. Offer the default from
@@ -250,7 +270,9 @@ YOUR JOB:
 6. Interface questions to a peer area → a git thread (P3b), NEVER --block.
 
 DURABILITY (do this for EVERY file the moment it exists — write it locally, then):
-  SAFE=$(test -d .safe && echo .safe || (test -d .ledger && echo .ledger || echo .safe))
+  # <SAFE> is what the REPO declares, not what this tree happens to hold — ask the resolver,
+  # never `test -d`. Exit 4 = the record is legacy-only and a write must not land in it.
+  SAFE=$(node ~/.claude/skills/threadmill/bin/safe-resolve.mjs --intent write --print dir) || exit 1
   AGENT_ID=plan-<area> node ~/.claude/skills/threadmill/bin/safe-write.mjs \
     --stage "$SAFE/planning/<path>" \
     --edit-cmd "mkdir -p $SAFE/planning/<dir> && cp \"\$CALLER_CWD/<localfile>\" $SAFE/planning/<path>" \
@@ -286,7 +308,7 @@ writer = the raising planner → no shared `decisions.md`, no write contention).
 (legacy `_ledger`) with `$CALLER_CWD` pointing back to the planner's cwd):
 
 ```sh
-SAFE=$(test -d .safe && echo .safe || (test -d .ledger && echo .ledger || echo .safe))
+SAFE=$(node ~/.claude/skills/threadmill/bin/safe-resolve.mjs --intent write --print dir) || exit 1
 AGENT_ID=plan-auth node ~/.claude/skills/threadmill/bin/safe-write.mjs \
   --stage "$SAFE/planning/decisions/0007-auth-session-store.md" \
   --edit-cmd "mkdir -p $SAFE/planning/decisions && cp \"\$CALLER_CWD/dec-0007.md\" $SAFE/planning/decisions/0007-auth-session-store.md" \
@@ -353,7 +375,7 @@ Announce "plan is safe-ready," print the bootstrap command, and load the `thread
 handoff, and launches Peasants by wave):
 
 ```sh
-SAFE=$(test -d .safe && echo .safe || (test -d .ledger && echo .ledger || echo .safe))
+SAFE=$(node ~/.claude/skills/threadmill/bin/safe-resolve.mjs --intent write --print dir) || exit 1
 node ~/.claude/skills/threadmill/bin/bootstrap-agents.mjs "$SAFE/planning/milestones"
 ```
 

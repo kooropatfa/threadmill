@@ -349,6 +349,10 @@ function buildSchema() {
     k("workflow.pr_gate", "array", [],
       "Optional pre-PR checks to run before a PR is considered done, e.g. [\"/simplify\", \"/code-review\"].",
       "workflow", "agent"),
+    k("workflow.commit_granularity", "enum", "per-file",
+      "How often a Peasant turns work into a commit: per-file (default \u2014 every file created or finished) | per-unit (one commit per logical change). Asked once in Phase 1.",
+      "workflow", "agent",
+      { enum: ["per-file", "per-unit"] }),
     k("workflow.ready_gate", "array", [],
       "Human ready-to-build gate: approval tiers that must approve each milestone before its Peasant starts; [] = gate off.",
       "workflow", "bin", { enum: ["engineer", "product"] }),
@@ -426,6 +430,20 @@ function buildSchema() {
     k("notifications.channels", "array", ["agent-session-file"],
       "Channels the user opted into (slack | macos | push | agent-session-file | none).",
       "notifications", "agent"),
+
+    // ── safe ── the record location + coordination branch a repo DECLARES (decisions
+    // 1601/1902). The declaration is one rung of a ladder, never the whole answer:
+    // CLI flag → env (SAFE_WORKTREE / SAFE_BRANCH) → these keys → probing. A declaration
+    // is not an assertion: declaring a dir the repo does not have is a conflict, not a
+    // fallback. (safe.push is documented and live but still unregistered on BOTH bins —
+    // pre-existing drift, backlogged by decision 1906, not widened here.)
+    k("safe.dir", "enum", ".safe",
+      "The repo's record directory, declared. Ladder: safe-resolve.mjs --dir \u2192 SAFE_WORKTREE \u2192 this key \u2192 probe. Anything outside the enum reads as unreadable and falls through to the probe.",
+      "safe", "bin",
+      { enum: [".safe", ".ledger", ".agents-hub"] }),
+    k("safe.branch", "string", "safe",
+      "The local coordination branch the git tier commits on. Ladder: SAFE_BRANCH \u2192 this key \u2192 the `safe` default; empty/whitespace reads as absent.",
+      "safe", "bin"),
 
     // ── multi_agent ──
     k("multi_agent.enabled", "enum", "auto",
@@ -577,7 +595,11 @@ function selftest() {
 
   // schema sanity
   const sch = buildSchema();
-  ok(sch.knobs.length >= 52 && sch.knobs.length <= 55, "schema has ~53 knobs (" + sch.knobs.length + ")");
+  // Window widened 52..55 → 55..58 by wc2: three knobs registered in one commit
+  // (workflow.commit_granularity, safe.dir, safe.branch — decisions 1902/1906), so 54 → 57.
+  // The window stays ±1 around the real count on purpose: it catches an accidental
+  // deletion or a duplicated block without turning every deliberate addition red.
+  ok(sch.knobs.length >= 55 && sch.knobs.length <= 58, "schema has ~57 knobs (" + sch.knobs.length + ")");
   ok(sch.knobs.every((kn) => kn.path && kn.type && "default" in kn && kn.help && kn.group && kn.reader && "basic" in kn),
      "every knob has the required fields");
   ok(sch.knobs.filter((kn) => kn.basic).length === 18, "exactly 18 basic knobs (" + sch.knobs.filter((kn) => kn.basic).length + ")");
