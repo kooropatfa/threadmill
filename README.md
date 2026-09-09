@@ -231,5 +231,7 @@ node ~/.claude/skills/threadmill/bin/threadmill-panel.mjs   # then open http://1
 
 ## Status
 
-Working and self-tested (58/58); evolving in the field. See `docs/` for the system design and the
-interactive demo.
+Working and self-tested — `node skills/threadmill/bin/selftest.mjs` runs every self-test the repo
+ships and exits 0 when they all pass; evolving in the field. (No count is quoted here on purpose:
+the one that used to be was stale, and a stale count reads as "there is nothing to run".) See
+`docs/` for the system design and the interactive demo.
