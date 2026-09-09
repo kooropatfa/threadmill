@@ -85,10 +85,10 @@ Base: `planning/open-pr-audit` (decision 1503) · anchor: `.safe/planning/artifa
 - [ ] `done_when` verified
 - [ ] collected into the run branch by the orchestrator
 ### wc2 — knobs-in-every-schema
-- [ ] worktree + branch created by the orchestrator (`wc2/knobs-in-every-schema`, off `planning/open-pr-audit`)
-- [ ] milestone work complete on branch (atomic commits, NO push per brief)
-- [ ] `done_when` verified
-- [ ] collected into the run branch by the orchestrator
+- [x] worktree + branch created by the orchestrator (`wc2/knobs-in-every-schema`, off `planning/open-pr-audit`)
+- [x] milestone work complete on branch (atomic commits, NO push per brief)
+- [x] `done_when` verified
+- [x] collected into the run branch by the orchestrator
 
 ## Wave 4
 ### wc4 — both-harnesses-discoverable
