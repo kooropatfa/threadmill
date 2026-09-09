@@ -113,7 +113,9 @@ Field notes:
 ### Confirming a decision (orchestrator, after batch review)
 
 ```sh
-SAFE=$(test -d .safe && echo .safe || (test -d .ledger && echo .ledger || echo .safe))
+SAFE=$(node ~/.claude/skills/threadmill/bin/safe-resolve.mjs --intent write --print dir) || exit 1
+#   write intent: a legacy-only record exits 4 and prints no dir — the `|| exit 1` turns that into
+#   a stop instead of an empty $SAFE. Never re-derive the record dir with `test -d`.
 AGENT_ID=planner node ~/.claude/skills/threadmill/bin/safe-write.mjs \
   --stage "$SAFE/planning/decisions/0007-auth-session-store.md" \
   --edit-cmd "sed -i '' -e 's/^status: to-confirm/status: confirmed/' -e 's/^chosen: null/chosen: redis/' $SAFE/planning/decisions/0007-auth-session-store.md" \
@@ -135,6 +137,9 @@ confer_id: auth-session-store-3f9a2c    # gid of the latest/gating confer that r
 source_of_truth: "docs/specs/q3-auth-rfc.md"   # the doc this plan binds to (URL / file path / Notion
                                         #   link — opaque, never fetched); "" (empty) = unanchored,
                                         #   today's behavior. See below.
+commit_granularity: per-file            # per-file (default) | per-unit — how often every Peasant this
+                                        #   plan later dispatches turns work into a commit. Stamped at
+                                        #   intake, beside source_of_truth. See below.
 ---
 # Planning — <goal title>
 
@@ -196,6 +201,23 @@ Sits beside `confer_id` and follows the exact same scalar + graceful-empty patte
   "For planners" contract — cited, not restated here): `cites:` becomes required on milestone
   drafts, the out-of-doc defer-to-backlog rule and the `UNVERIFIED:` no-guess clause apply, and
   the sanity gate spot-checks citation coverage. See "Anchoring" below.
+
+### `commit_granularity` — the run-wide commit cadence (frontmatter scalar)
+
+Third scalar beside `confer_id` and `source_of_truth`, same shape and the same graceful default:
+
+- **`commit_granularity`** is a **scalar**, one of **`per-file`** (default) or **`per-unit`**. It is
+  the schema-doc knob `field.yml workflow.commit_granularity`, recorded at the planning tier so the
+  whole run inherits ONE answer (full rationale + the empirical case for the default:
+  `skills/threadmill/references/field-yml-schema.md` → Commit granularity).
+- **Asked once, at P1 intake**, alongside the source-of-truth binding — never per planner and never
+  per Peasant. The orchestrator is the sole writer of `index.md`, so it stamps it there.
+- **Read at dispatch.** `threadmill` reads this field when it writes Peasant briefs; every brief in
+  the run carries the same cadence. A brief that omits it inherits `per-file`.
+- **Absent = `per-file`**, exactly today's behaviour — a plan written before this field existed keeps
+  working and its Peasants keep committing after every file.
+- The `field.yml` key is the long-lived intake **default**; **this field is the binding for the run**,
+  the same relationship `source_of_truth` has with `project.source_of_truth`.
 
 ## The plan ⇄ confer join (bidirectional read-both)
 
