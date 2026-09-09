@@ -3,11 +3,11 @@
 Base: `planning/open-pr-audit` (decision 1503) · anchor: `.safe/planning/artifacts/2026-09-09-open-pr-audit.md` · plan PR: #44
 
 ## Wave 0 — orchestrator pre-flight (no milestones)
-- [ ] `.safe` hygiene: archive the dead comprehensive-repair record, write this run's `run.json` + checklist
-- [ ] land PR #43 alone (the unblock: confer.mjs cannot start without it)
-- [ ] rehearse the #38+#40 `SKILL.md` union (artifact: areas/workflow-contract/artifacts/38-40-union-sentence.md)
-- [ ] close PR #36 as superseded, comment naming rl1/rl3/rl4/rl5 (decision 1501)
-- [ ] land PR #42 with its `tracked_by:` stamp, never `fixed_by:` (decision 1602 §4)
+- [x] `.safe` hygiene: archive the dead comprehensive-repair record, write this run's `run.json` + checklist
+- [x] land PR #43 alone (the unblock: confer.mjs cannot start without it)
+- [x] rehearse the #38+#40 `SKILL.md` union (artifact: areas/workflow-contract/artifacts/38-40-union-sentence.md)
+- [x] close PR #36 as superseded, comment naming rl1/rl3/rl4/rl5 (decision 1501)
+- [x] land PR #42 with its `tracked_by:` stamp, never `fixed_by:` (decision 1602 §4)
 
 ## Wave 1
 ### ca1 — land-37-on-integration
