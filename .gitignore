@@ -16,3 +16,8 @@ docs/TODO.md
 # everything is committed + restartable from the central Safe at any moment. Cross-branch
 # leak of an inherited Ledger is handled by the resume branch-ownership guard (run.json
 # base_branch check), NOT by gitignoring the durable record.
+
+# The write-lock is TRANSIENT runtime state — it means "someone is writing right now".
+# .safe/ itself is intentionally tracked (see the note above); the lock inside it is the
+# exception, and it got committed once by a directory-wide --stage (backlog 20260909-2200).
+.safe/.write-lock/
