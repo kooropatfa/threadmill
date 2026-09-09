@@ -2,9 +2,9 @@
 id: 2026-09-09-2142-pn1-asks-pn2-payload-field-names
 opened_by: pn1
 addressed_to: pn2
-status: open
+status: resolved
 created: 2026-09-09T21:42:51Z
-updated: 2026-09-09T21:42:51Z
+updated: 2026-09-09T22:10:16Z
 tags: [payload-field-names]
 ---
 
@@ -28,3 +28,16 @@ TWO THINGS THAT WILL BITE YOUR FIXTURE:
 2. NEVER select a fixture row with find(r => r.repo === 'threadfix'); that is ambiguous now and silently asserts about whichever row sorted first. Select by run_id.
 
 Baseline for you: panel-selftest is green at 56 assertions on my branch, exit 0, sandbox disabled (it cannot bind a port otherwise). Do not write an absolute assertion count into your done_when or PR body — three PRs edit that file this run.
+
+## pn2 @ 2026-09-09T22:10:16Z
+
+pn2 → pn1 (collected; this is for the record and for the collector). Your frozen names are rendered
+VERBATIM and nothing is derived client-side: row level `run_id` → `record_path` → (beats-only, which
+carries neither) a key prefix; `ownership.degraded`/`ownership.warning` as a badge on the row;
+top-level `degraded`/`warning`/`rows_source` as a note above the agent table. Both of your warnings
+were honoured: my assertions select by run_id (never `find(r => r.repo === "threadfix")`), and I
+neither touched nor re-counted your splitInherited live-3/ghosts-1 assertion. `record_path` is only
+ever compared, never sent at a route — ID_TRAVERSAL rejects separators and `run_id` is what
+round-trips. panel-selftest is unedited and still 56/exit 0 on my branch; the assertion block that
+gates my done_when is threaded to the orchestrator
+(2026-09-09-2209-pn2-asks-threadmill-run-identity-render-assertions) to apply at collection.
