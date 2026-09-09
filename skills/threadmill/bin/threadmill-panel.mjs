@@ -1929,6 +1929,11 @@ function planConferBacklinks(run) {
 }
 function apiConferList(res) {
   const out = [];
+  // Two runs of one repo share one slug-keyed beat tier (decision 1704, deferred) and — since
+  // decision 1700 fanned the tier out to every row rather than the first — both now carry the same
+  // `beats_dir`. The confer transcripts under it are ONE set of files, so fold on (tier, confer_id)
+  // and list each confer once; without this the un-collapsed rows would duplicate every confer.
+  const seenConfers = new Set();
   for (const run of discoverRuns()) {
     if (!run.beats_dir) continue; // a .ledger-only run with no /tmp beats has no confer transcripts
     const cdir = path.join(run.beats_dir, "confer");
@@ -1937,6 +1942,9 @@ function apiConferList(res) {
     for (const f of safeReadDir(cdir)) {
       if (!f.endsWith(".jsonl")) continue;
       const conferId = f.replace(/\.jsonl$/, "");
+      const fold = `${cdir} ${conferId}`;
+      if (seenConfers.has(fold)) continue; // same transcript, already listed for another row of this repo
+      seenConfers.add(fold);
       const turns = readTurns(path.join(cdir, f));
       const last = turns.length ? turns[turns.length - 1] : null;
       // (a) the plan back-link, straight from the confer record's `plan:` field (null when absent).
