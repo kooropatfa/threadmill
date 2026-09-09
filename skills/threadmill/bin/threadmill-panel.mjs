@@ -644,12 +644,15 @@ function pickRun(keyOrRepo) {
     // The record's own location — always present on a `safe` row and always distinct.
     const byRecord = runs.filter((r) => r.record_path && samePath(r.record_path, keyOrRepo));
     if (byRecord.length === 1) return byRecord[0];
-    // Fall back to repo basename. If our own cwd is one of the matches, prefer it.
-    const matches = runs.filter((r) => r.repo === keyOrRepo);
+    // Fall back to repo basename. Our own cwd narrows the matches — but only when it narrows them
+    // to ONE. Before #39 that preference was a real tie-break; after it, every row of a repo carries
+    // the SAME (re-keyed) worktree, so "prefer the row whose worktree is my cwd" silently selected
+    // the first of N identical candidates — the arbitrary pick, one level further in.
+    const all = runs.filter((r) => r.repo === keyOrRepo);
+    const selfWt = selfWorktree();
+    const mine = selfWt ? all.filter((r) => r.worktree && samePath(r.worktree, selfWt)) : [];
+    const matches = mine.length ? mine : all;
     if (matches.length) {
-      const selfWt = selfWorktree();
-      const mine = selfWt && matches.find((r) => r.worktree && samePath(r.worktree, selfWt));
-      if (mine) return mine;
       if (matches.length === 1) return matches[0];
       // More than one run of this repo and nothing to choose between them: REPORT, never pick.
       // A run_id collision (byRunId.length > 1) lands here too — same class, same refusal.
