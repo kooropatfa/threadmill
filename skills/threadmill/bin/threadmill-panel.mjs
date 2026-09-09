@@ -223,8 +223,14 @@ function beatsDirFor(slug) {
 
 // The stable, globally-unique id for a run: first 12 hex of sha256(absolute worktree path). The only
 // id that distinguishes the many worktrees of one repo (and superset worktrees with no git remote).
-function runKey(worktreeAbs) {
-  return crypto.createHash("sha256").update(path.resolve(worktreeAbs)).digest("hex").slice(0, 12);
+function runKey(worktreeAbs, discriminator = "") {
+  // The key must be UNIQUE PER RUN, not per worktree. A coordination record is re-keyed to its
+  // feature worktree for display (0103-A), and every coordination worktree of one repo resolves to
+  // the SAME main clone — so keying on the worktree alone collapses N concurrent runs of a repo into
+  // one and the discovery dedup silently drops all but the first. The discriminator (the record's
+  // own path, or its run_id) keeps identity readable and the key distinct.
+  const seed = discriminator ? `${path.resolve(worktreeAbs)}\u0000${discriminator}` : path.resolve(worktreeAbs);
+  return crypto.createHash("sha256").update(seed).digest("hex").slice(0, 12);
 }
 
 // Default discovery roots (the panel.discovery_roots knob can extend them). `~` expands to homedir.
@@ -273,7 +279,7 @@ function scanLedgerDirs(root, depth, acc) {
   // contains a `.safe/`. The old code SKIPPED this dir as a phantom run; that skip now FLIPS — the
   // `.safe/` inside `_safe` IS where we read the record. The phantom-run problem it guarded against (a
   // bare "familyhub > _safe · 9 peasants" row) is instead solved downstream in safeRunRecord, which
-  // re-keys this record to its FEATURE run (the main clone on run.json's base_branch) and NEVER surfaces
+  // re-keys this record to its FEATURE run (the main clone, via `--git-common-dir`) and NEVER surfaces
   // `_safe` itself as a run. So we no longer return early here: we collect the record exactly like any
   // other worktree, then keep recursing (a coordination worktree has no child runs, but the walk is cheap
   // and the SKIP/dotdir filters below already bound it).
@@ -375,16 +381,21 @@ function featureWorktreeForCoordRecord(coordWorktree) {
 // Build a run record from a discovered `.ledger/` path. worktree = its parent dir; project (the repo
 // name) + branch via git (best-effort, sane fallbacks); key = hash of the absolute worktree path.
 // COORDINATION-WORKTREE RE-KEY (0103-A): when `safePath` lives inside a `_safe`/`_ledger`/`_hub`
-// worktree, the record IS there but the run's IDENTITY (key/worktree/branch/project) comes from the
-// FEATURE worktree (the main clone on run.json's base_branch), NOT from `_safe` — so the dashboard
+// worktree, the record IS there but the run's DISPLAY IDENTITY (worktree/branch/project) comes from
+// the FEATURE worktree — resolved as the MAIN CLONE via `--git-common-dir`, NOT via run.json's
+// base_branch (an earlier comment here claimed base_branch and was wrong) — so the dashboard
 // attaches the record to the real run and never shows a phantom `_safe` row. `safe_path` still points
 // at where the record actually lives (the `_safe` worktree's checked-out dir).
 function safeRunRecord(safePath) {
   let worktree = path.dirname(safePath);
   // Re-key a record found in a coordination worktree to its feature run (the main clone).
+  let coordOrigin = null;
   if (COORD_WORKTREE_BASES.has(path.basename(worktree))) {
     const feature = featureWorktreeForCoordRecord(worktree);
-    if (feature) worktree = feature; // identity now derives from the feature worktree; safe_path stays put
+    if (feature) {
+      coordOrigin = path.dirname(safePath); // where the record actually lives — the key's discriminator
+      worktree = feature; // identity now derives from the feature worktree; safe_path stays put
+    }
   }
   const toplevel = gitOut(worktree, ["rev-parse", "--show-toplevel"]);
   const project = projectName(worktree); // the real repo/project name (familyhub, hooper-api, …)
@@ -395,7 +406,7 @@ function safeRunRecord(safePath) {
   let run_json_path = null;
   try { if (fs.existsSync(run_json)) run_json_path = run_json; } catch { /* unreadable */ }
   return {
-    key: runKey(worktree),
+    key: runKey(worktree, coordOrigin || ""),
     project,
     repo,
     branch,
