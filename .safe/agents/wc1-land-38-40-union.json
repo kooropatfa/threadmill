@@ -2,18 +2,18 @@
   "id": "wc1",
   "name": "wc1-land-38-40-union",
   "milestone": "land-38-40-union",
-  "worktree": null,
+  "worktree": "/Users/m/projects/threadmill-worktrees/land-38-40-union",
   "branch": "wc1/land-38-40-union",
-  "scope": "Own the top-level contract prose. First, land #38 and #40 together as one merge whose single conflicted hunk — the Regime-3 bullet — is resolved as the union of both edits, preserving #40's `exit 1` / `exit 2` split and #38's per-file default as written. Then close §7.6 in the same file: the three hardcoded `safe` branch targets #41 deliberately left in the prose while fixing all four code sites.",
+  "scope": "Own the top-level contract prose. First, land #38 and #40 together as one merge whose single conflicted hunk \u2014 the Regime-3 bullet \u2014 is resolved as the union of both edits, preserving #40's `exit 1` / `exit 2` split and #38's per-file default as written. Then close \u00a77.6 in the same file: the three hardcoded `safe` branch targets #41 deliberately left in the prose while fixing all four code sites.",
   "owns": [
     "skills/threadmill/SKILL.md",
     "skills/threadmill/references/launch-modes.md"
   ],
   "depends_on": [],
-  "done_when": "`skills/threadmill/SKILL.md`'s Regime-3 bullet is a single line carrying both mandates verbatim — the `commit_granularity` commit clause and the per-member-port sentence — `launch-modes.md` carries both new sections, no `-B safe` or bare `worktree add <path> safe` literal survives anywhere in `SKILL.md`, `git merge-base --is-ancestor gh/feat/commit-granularity-knob HEAD` and `git merge-base --is-ancestor gh/feat/port-is-a-shared-resource HEAD` both exit 0 (verified: both exit 1 on the unmerged baseline, where `merge-tree --write-tree` already exits 0 and so could never have failed), and `safe-selftest.mjs` stays green.",
+  "done_when": "`skills/threadmill/SKILL.md`'s Regime-3 bullet is a single line carrying both mandates verbatim \u2014 the `commit_granularity` commit clause and the per-member-port sentence \u2014 `launch-modes.md` carries both new sections, no `-B safe` or bare `worktree add <path> safe` literal survives anywhere in `SKILL.md`, `git merge-base --is-ancestor gh/feat/commit-granularity-knob HEAD` and `git merge-base --is-ancestor gh/feat/port-is-a-shared-resource HEAD` both exit 0 (verified: both exit 1 on the unmerged baseline, where `merge-tree --write-tree` already exits 0 and so could never have failed), and `safe-selftest.mjs` stays green.",
   "epoch": 0,
   "resume": null,
-  "status": "idle",
+  "status": "working",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -22,7 +22,7 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "booting",
+    "phase": "dispatched",
     "step": null,
     "last_tool": null,
     "last_cmd": null,
@@ -31,6 +31,7 @@
     "expected_done_by": null,
     "quiet_until": null,
     "progress_counter": 0,
-    "subagents": null
+    "subagents": null,
+    "updated": "2026-09-09T21:00:53Z"
   }
 }
