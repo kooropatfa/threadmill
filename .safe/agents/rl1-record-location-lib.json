@@ -18,7 +18,8 @@
   "blocked_on": null,
   "blocked_since": null,
   "open_threads": [
-    "2026-09-09-2116-rl1-asks-broadcast-record-location-lib-contract"
+    "2026-09-09-2116-rl1-asks-broadcast-record-location-lib-contract",
+    "2026-09-09-2117-rl1-asks-rl5-resolver-conformance-fixtures"
   ],
   "last_heartbeat": null,
   "last_commit_on_branch": null,
