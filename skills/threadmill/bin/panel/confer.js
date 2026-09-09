@@ -1,8 +1,8 @@
 // =================================================================================================
 // confer.js — the Threadmill Control Panel CONFER / REVIEW tab (milestone m7).
 //
-// The live confer view — the second "wow": watching Claude (the main model) discuss a design with
-// invited review models (Codex, Gemini, …) and seeing a model JOIN the discussion live. I render
+// The live confer view — the second "wow": watching the host model discuss a design with invited
+// review models (Claude, Codex, Gemini, …) and seeing a model JOIN the discussion live. I render
 // confer turns as chat bubbles streamed over m1's SSE as new .jsonl lines append, surface the
 // per-turn convergence + resolved/open state, detect a newly-joined participant, raise the judge
 // verdict as a banner, and render the .md transcript on demand.
@@ -220,9 +220,12 @@
   // We never throw on a missing `from`.
   // ---------------------------------------------------------------------------------------------
   function roleName(from) { return (from == null ? "" : String(from)).trim(); }
-  function isMain(from) {
+  function isMain(from, mainRole) {
     var r = roleName(from).toLowerCase();
-    // Claude / the main model. The opener is conventionally "claude"; tolerate a couple of aliases.
+    var configured = roleName(mainRole).toLowerCase();
+    // Participant zero is the opener/host and therefore the main model. Keep the old aliases only
+    // as a graceful fallback for old API entries which did not expose participants.
+    if (configured) return r === configured;
     return r === "claude" || r === "main" || r === "anthropic";
   }
   function isJudge(from) { return roleName(from).toLowerCase() === "judge"; }
@@ -240,7 +243,7 @@
   ];
   var MAIN_ACCENT = { accent: "var(--brand)", glow: "var(--glow-brand)" };
   function accentFor(state, from) {
-    if (isMain(from)) return MAIN_ACCENT;
+    if (isMain(from, state.mainRole)) return MAIN_ACCENT;
     var key = roleName(from).toLowerCase();
     if (!(key in state.accents)) {
       state.accents[key] = FOREIGN_ACCENTS[state.accentIdx % FOREIGN_ACCENTS.length];
@@ -361,6 +364,7 @@
     var state = {
       list: [],            // [{repo, confer_id, participants, plan, review_ready, last_turn}]
       selectedId: null,    // confer_id currently watched
+      mainRole: null,      // participant zero: the current host, not hard-coded to Claude
       seenRoles: null,     // Set of roles already seen in the watched confer (participant-joined detection)
       lastFrom: null,      // the previous turn's `from` (participant-joined detection)
       renderedHashes: null,// Set of turn hashes already drawn (dedupe backfill vs live)
@@ -418,7 +422,7 @@
     // copy-this command) + a dim closing line that promises live streaming once turns start.
     function howToStartNodes(closingNote) {
       return [
-        el("span", { class: "pill", text: "/threadmill-confer --subject <plan> --with codex" }),
+        el("span", { class: "pill", text: "/threadmill-confer --subject <plan> --with <foreign-cli>" }),
         el("p", { class: "ph-note", style: "margin-top:10px", text: closingNote }),
       ];
     }
@@ -437,7 +441,7 @@
       // (or the second-or-later distinct speaker — the very first speaker is the opener, not a "join").
       if (brandNew && (changed || state.lastFrom !== null)) {
         var pair = accentFor(state, from);
-        var label = r + " joined the discussion" + (isMain(from) ? "" : " → review");
+        var label = r + " joined the discussion" + (isMain(from, state.mainRole) ? "" : " → review");
         var join = el("div", { class: "cc-join", role: "status" }, [
           el("span", { class: "cc-jline", "aria-hidden": "true" }),
           el("span", { class: "cc-jtag" }, [
@@ -539,7 +543,7 @@
       maybeJoinMarker(turn.from, turn.next);
       state.lastFrom = turn.from;
 
-      var main = isMain(turn.from);
+      var main = isMain(turn.from, state.mainRole);
       var pair = accentFor(state, turn.from);
       // Main model → the protagonist bubble (warmer field, brand accent); review models → their own
       // accent, inset to read as the invited voice. The whole skin keys off the bubble's --cc-accent.
@@ -588,7 +592,7 @@
             "Confer open — but still quiet",
             "This confer is open, but no model has spoken yet — the discussion will appear here live " +
               "as the models start exchanging turns (run /threadmill-confer).",
-            [el("span", { class: "pill", text: "/threadmill-confer --subject <plan> --with codex" })]
+            [el("span", { class: "pill", text: "/threadmill-confer --subject <plan> --with <foreign-cli>" })]
           );
         }
       }, function () {
@@ -600,7 +604,7 @@
             "Confer open — but still quiet",
             "This confer is open, but no model has spoken yet — the discussion will appear here live " +
               "as the models start exchanging turns (run /threadmill-confer).",
-            [el("span", { class: "pill", text: "/threadmill-confer --subject <plan> --with codex" })]
+            [el("span", { class: "pill", text: "/threadmill-confer --subject <plan> --with <foreign-cli>" })]
           );
         }
       });
@@ -608,7 +612,9 @@
 
     // ---- select a confer to watch ----
     function selectConfer(conferId) {
+      var entry = state.list.filter(function (e) { return e.confer_id === conferId; })[0];
       state.selectedId = conferId || null;
+      state.mainRole = entry && Array.isArray(entry.participants) ? (entry.participants[0] || null) : null;
       state.seenRoles = new Set();
       state.lastFrom = null;
       state.renderedHashes = new Set();
@@ -626,7 +632,6 @@
       }
       showStreamMessage("Loading " + conferId + "…", null);
       // If the list carried a judge verdict as the last turn, surface it immediately (then backfill bubbles).
-      var entry = state.list.filter(function (e) { return e.confer_id === conferId; })[0];
       // U4: render the plan link + review-ready gate for this confer (from its list entry).
       showStatusStrip(entry);
       if (entry && entry.last_turn && entry.last_turn.from === "judge" && entry.last_turn.attention) {
@@ -671,8 +676,8 @@
           // cross-model design review (the main model ↔ codex/gemini); none is running right now.
           showStreamMessage(
             "No confer to watch",
-            "This tab shows a cross-model design review — the main model (Claude) discusses a plan " +
-              "with invited review models (codex, gemini). No such review is running right now. " +
+            "This tab shows a cross-model design review — the current host discusses a plan " +
+              "with invited review models (Claude, Codex, Gemini, or custom). No such review is running right now. " +
               "To start one, run the threadmill-confer skill, e.g.:",
             howToStartNodes("Once it starts, turns will appear here live — bubbles, model joins, and the judge verdict.")
           );

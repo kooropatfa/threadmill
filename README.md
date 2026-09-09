@@ -60,7 +60,7 @@ The skills below. *If you don't like it you can of course `/threadmill-uninstall
   just prints the status table.
 
 - **`threadmill-confer`** — *aliases:* `threadmill-c`, `t-confer`, `t-c`. A cross-model design
-  review: you and a foreign CLI (Codex first; Gemini/Copilot/custom later) discuss a plan or
+  review: you and a foreign CLI (Claude Code, Codex, Gemini via agy, Copilot, or custom) discuss a plan or
   solution **in turns**, in the same worktree, until you reach consensus — politely, fast, and never
   looping forever (a deterministic judge forces "summarize and decide", or escalates to you). It
   first asks **which model** to bring in. The foreign model is read-only — it comments, it never

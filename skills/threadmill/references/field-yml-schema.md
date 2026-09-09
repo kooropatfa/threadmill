@@ -128,15 +128,15 @@ multi_agent:
     # ── read by the orchestrating agent from the runbook (NOT by the bin) ──
     review_plans: false                  # the thin Threadmill hook: confer a freshly authored plan before
                                          #   executing it (Phase 4). Default OFF — purely opt-in
-    default_cli: codex                   # which foreign CLI the hook uses (codex | agy; both verified-headless)
-    default_participants: []             # extra foreign models invited by default (e.g. [codex, agy]);
+    default_cli: codex                   # which foreign CLI the hook uses (claude | codex | agy; verified-headless)
+    default_participants: []             # extra foreign models invited by default (e.g. [claude, agy]);
                                          #   [] → just the 2-party default_cli. A "/threadmill discuss X with
                                          #   codex and gemini" invocation overrides it (gemini → agy adapter)
     default_model: ""                    # pin a model slug (e.g. gpt-5.5) to SKIP the "which model?" prompt;
                                          #   blank → the agent asks the user (confer.mjs --list-models)
     default_reasoning: ""                # pin a reasoning effort (low|medium|high|xhigh) to skip that prompt;
                                          #   blank → the model's own default. Both pinned → no prompt at all
-    default_mode: auto                   # auto (Claude scribes a one-shot codex call/turn) | manual (live)
+    default_mode: auto                   # auto (the current host scribes one-shot foreign calls) | manual (live)
     ask_models_on_implement: true        # before implementing a feature, ASK (AskUserQuestion) whether to
                                          #   invite a cross-model review and with whom — never fires a foreign
                                          #   CLI without consent. false → suppress the prompt
@@ -146,14 +146,18 @@ multi_agent:
     record_dir_standalone: docs/confer   # where the agent writes the outcome record when there is no .safe/
     # adapters — custom/override foreign-CLI adapters the RUNBOOK reads to drive --with (like pr_gate:
     # a YAML map the orchestrating agent consumes, NOT the bin — confer.mjs stays model-agnostic).
-    # The agent merges these OVER the built-in codex/agy/copilot adapters; a matching key overrides.
+    # The agent merges these OVER the built-in claude/codex/agy/copilot adapters; a matching key overrides.
     # Auto needs a non-manual_only adapter; otherwise the skill forces Manual + prints the paste-brief.
     # Adapter fields: cmd, args, positional_prompt, model_flag, reasoning_flag (null if baked into the
-    # model name), reply (schema|fenced-json), manual_only, brief.
-    adapters:                            # default {} — built-ins (codex auto; agy auto; copilot manual) apply
+    # model name), reply (schema|structured-json|fenced-json), schema_flag, manual_only, brief.
+    adapters:                            # default {} — built-ins (claude/codex/agy auto; copilot manual) apply
       # codex: { cmd: "codex exec", positional_prompt: true, manual_only: false, model_flag: "-m",
       #          reasoning_flag: "-c model_reasoning_effort=", reply: "schema",
       #          args: ["--sandbox","read-only","--skip-git-repo-check"] }   # verified Auto (codex 0.142.0)
+      # claude:{ cmd: "claude -p", positional_prompt: true, manual_only: false, model_flag: "--model",
+      #          reasoning_flag: "--effort", reply: "structured-json", schema_flag: "--json-schema",
+      #          args: ["--safe-mode","--permission-mode","plan","--tools","Read,Grep,Glob",
+      #                 "--disallowedTools","mcp__*","--no-session-persistence","--output-format","json"] }
       # agy:   { cmd: "agy -p", positional_prompt: true, manual_only: false, model_flag: "--model",
       #          reasoning_flag: null, reply: "fenced-json", args: ["--sandbox"] }  # Gemini surface (Antigravity)
       # myhttp:{ cmd: "mycli ask", positional_prompt: true, manual_only: false, model_flag: "-m",

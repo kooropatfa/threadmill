@@ -436,6 +436,11 @@ async function main() {
   assert(shell.status === 200 && /id="tab-backlog"[^>]*data-tab="backlog"/.test(shell.text) && /id="mount-backlog"/.test(shell.text)
     && ["dashboard", "chat", "config", "confer", "comments"].every((t) => shell.text.includes(`id="tab-${t}"`) && shell.text.includes(`id="mount-${t}"`)),
     "the shell ships the Backlog tab + mount, with all five pre-existing tabs unchanged");
+  const conferJs = await GET("/confer.js");
+  assert(conferJs.status === 200 && conferJs.text.includes("state.mainRole")
+    && /entry\.participants\[0\]/.test(conferJs.text)
+    && !conferJs.text.includes("the main model (Claude) discusses a plan"),
+    "the Confer tab derives the main model from participant zero (Claude may be the foreign reviewer)");
   const backlogJs = await GET("/backlog.js");
   const appJs = await GET("/app.js");
   assert(backlogJs.status === 200 && backlogJs.text.includes('panel.mount("backlog"')
