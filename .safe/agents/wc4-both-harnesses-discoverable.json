@@ -2,7 +2,7 @@
   "id": "wc4",
   "name": "wc4-both-harnesses-discoverable",
   "milestone": "both-harnesses-discoverable",
-  "worktree": null,
+  "worktree": "/Users/m/projects/threadmill-worktrees/both-harnesses-discoverable",
   "branch": "wc4/both-harnesses-discoverable",
   "scope": "Replace the discoverability gap with one command. Build an aggregate runner that executes every self-test the repo ships, never short-circuits, reports each by name in one summary, and separates *an assertion failed* from *a harness could not run* by exit code; then point this repo's `project.stack.test` at it, so an agent that reads the project profile and runs what it names executes all of them instead of a quarter of them.",
   "owns": [
@@ -14,10 +14,10 @@
   "depends_on": [
     "wc2"
   ],
-  "done_when": "`node skills/threadmill/bin/selftest.mjs` runs every harness the repo ships without short-circuiting on the first failure, prints one summary line naming each harness and its result, exits 0 when all pass, 1 only when an assertion actually failed and 2 when a harness could not run at all — provable by running it under the default Bash sandbox, which denies `panel-selftest.mjs` a bindable local port, and the detector keys on that harness's own startup line `could not start the panel server on any ephemeral port`, NEVER on any `listen EPERM` text (measured: the EPERM lines reach stderr only under `--verbose`) — `field.yml`'s `project.stack.test` names that one command, and neither `README.md` nor `docs/feature-catalog.md` still tells a cold agent this repo ships ONE harness or quotes a stale absolute count — `docs/feature-catalog.md:11` (`90/90 PASS` + `41/41 PASS`) and `docs/feature-catalog.md:98` (`Current: 46/46 PASS`) are replaced by the aggregate command and a named list of the harnesses it runs, with no number pinned.",
+  "done_when": "`node skills/threadmill/bin/selftest.mjs` runs every harness the repo ships without short-circuiting on the first failure, prints one summary line naming each harness and its result, exits 0 when all pass, 1 only when an assertion actually failed and 2 when a harness could not run at all \u2014 provable by running it under the default Bash sandbox, which denies `panel-selftest.mjs` a bindable local port, and the detector keys on that harness's own startup line `could not start the panel server on any ephemeral port`, NEVER on any `listen EPERM` text (measured: the EPERM lines reach stderr only under `--verbose`) \u2014 `field.yml`'s `project.stack.test` names that one command, and neither `README.md` nor `docs/feature-catalog.md` still tells a cold agent this repo ships ONE harness or quotes a stale absolute count \u2014 `docs/feature-catalog.md:11` (`90/90 PASS` + `41/41 PASS`) and `docs/feature-catalog.md:98` (`Current: 46/46 PASS`) are replaced by the aggregate command and a named list of the harnesses it runs, with no number pinned.",
   "epoch": 0,
   "resume": null,
-  "status": "idle",
+  "status": "working",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -26,7 +26,7 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "booting",
+    "phase": "dispatched",
     "step": null,
     "last_tool": null,
     "last_cmd": null,
@@ -35,6 +35,7 @@
     "expected_done_by": null,
     "quiet_until": null,
     "progress_counter": 0,
-    "subagents": null
+    "subagents": null,
+    "updated": "2026-09-09T22:27:55Z"
   }
 }
