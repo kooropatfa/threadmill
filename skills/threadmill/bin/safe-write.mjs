@@ -642,7 +642,12 @@ function refResolves(ref) {
   return names.includes(".safe") || names.includes(".ledger") || names.includes(".agents-hub");
 }
 
+// The candidate list is unchanged — the coordination worktree's HEAD / the remote base first, then
+// the coordination BRANCH, then the base branch — with two differences: the branch is the knob
+// (#41), never the literal "safe", and the winner is returned WITH the label of where it came from,
+// so the caller can name the ref it actually read instead of leaving the answer invisible.
 function resolveReadRef() {
+  const { branch: coordBranch } = coordination();
   if (pushEnabled()) git(["fetch", remote, base], callerCwd, { timeout: FETCH_TIMEOUT_MS });
   const remoteRef = git(["rev-parse", "--verify", "--quiet", `${remote}/${base}`], callerCwd).code === 0
     ? `${remote}/${base}` : null;
@@ -651,39 +656,80 @@ function resolveReadRef() {
     const h = git(["rev-parse", "HEAD"], safeWt);
     if (h.code === 0 && h.out && git(["cat-file", "-e", `${h.out}^{commit}`], callerCwd).code === 0) localSha = h.out;
   }
+  const wt = { ref: localSha, via: `the coordination worktree's HEAD` };
+  const rem = { ref: remoteRef, via: `the remote base '${remote}/${base}'` };
   const cands = [];
   if (localSha && remoteRef && git(["merge-base", "--is-ancestor", localSha, remoteRef], callerCwd).code === 0)
-    cands.push(remoteRef, localSha);        // remote carries everything local has (and maybe more)
-  else { if (localSha) cands.push(localSha); if (remoteRef) cands.push(remoteRef); }
-  cands.push("safe", base);
-  for (const c of cands) if (refResolves(c)) return c;
+    cands.push(rem, wt);                    // remote carries everything local has (and maybe more)
+  else { if (localSha) cands.push(wt); if (remoteRef) cands.push(rem); }
+  cands.push({ ref: coordBranch, via: `the coordination branch '${coordBranch}'` },
+             { ref: base, via: `the base branch '${base}'` });
+  for (const c of cands) if (refResolves(c.ref)) return c;
   return null;
+}
+
+// The read side is no longer SILENT. Two defects, both verified, both in THIS bin (decision 1604):
+//   · `--inbox` on a legacy-only repo printed INBOX EMPTY and exited 0, served from `.ledger` —
+//     while the write path of the same bin hard-errors on that identical repo (audit §8.1-5).
+//   · two `--inbox` runs differing only in SAFE_BRANCH exited 0 with byte-identical output and
+//     NEITHER named its ref, so a read answered from the base branch while writers commit to the
+//     coordination branch looked exactly like a read that got what it asked for.
+// A read MAY resolve a legacy or fallback record — five bins depend on read-both behaviour and the
+// intent-scoped rule permits it — but it must SAY SO. Loudness only, and stderr only: the rows, the
+// summary and `--json` all still go to stdout untouched, so no consumer's parse changes.
+function announceRead(read, dirName) {
+  const c = coordination();
+  console.error(`safe-write: reading ${dirName}/ from ${read.via} ('${read.ref}')`);
+  // Only when the branch was NAMED (env or the repo's own declaration). Under the default nobody
+  // asserted anything: a record committed on the base branch with no `safe` branch in the repo is a
+  // supported layout, and warning about it would fire on every fold. Compare COMMITS, not candidate
+  // labels — the worktree HEAD and the remote base are the same content as the branch when it is
+  // checked out or mirrored, and calling that a fallback would be a lie.
+  if (c.tier !== "default") {
+    const coordSha = git(["rev-parse", "--verify", "--quiet", c.branch], callerCwd);
+    const readSha = git(["rev-parse", "--verify", "--quiet", read.ref], callerCwd);
+    if (!(coordSha.code === 0 && readSha.code === 0 && coordSha.out === readSha.out))
+      console.error(`safe-write: coordination branch '${c.branch}' (${c.source}) `
+        + `${coordSha.code === 0 ? "does not carry this read" : "does not exist in this repo"}`
+        + ` — fell back to ${read.via} ('${read.ref}')`);
+  }
+  if (LEGACY_RECORD_DIRS.includes(dirName))
+    console.error(`safe-write: fell back to the legacy ${dirName}/ record on '${read.ref}' — the safe toolchain writes only .safe/.\n`
+      + `  migrate it (one command; git mv, so lock fences and thread history survive):\n`
+      + `    ${MIGRATE_HINT}`);
 }
 
 function refSafeDirName(ref) {
   const ls = git(["ls-tree", "--name-only", ref], callerCwd);
   if (ls.code !== 0) return null;
-  const names = ls.out.split("\n");
-  // Read-both, write-new precedence: prefer .safe, then .ledger, then a legacy .agents-hub. SAME
-  // half-migrated guard as the write resolver (resolveSafeDir): if BOTH .safe and .ledger are
-  // committed, REFUSE rather than silently pick one — otherwise a read (--inbox/--check) could serve
-  // from .safe while a writer on another machine still resolves .ledger (a read/write split-brain the
-  // write path explicitly dies on). Read-only modes never migrate, so this always refuses.
-  const hasSafe = names.includes(".safe"), hasLedger = names.includes(".ledger");
-  if (hasSafe && hasLedger) die(`both .safe and .ledger committed on ${ref} (half-migrated) — resolve manually`);
-  if (hasSafe) return ".safe";
-  if (hasLedger) return ".ledger";
-  if (names.includes(".agents-hub")) return ".agents-hub";
-  return null;
+  const names = new Set(ls.out.split("\n"));
+  // Read-both, write-new precedence: prefer .safe, then .ledger, then a legacy .agents-hub — the
+  // SAME rule as the write resolver, now from the same lib instead of a second copy that had
+  // already drifted from it. A git ref is not a filesystem root, so this calls the lib's die-free
+  // PREDICATES with an `io` that answers from the ref's tree listing rather than the disk, and
+  // phrases the refusal itself — a message shaped around a directory could not name the ref.
+  const probe = probeRecordDirs("", { io: { exists: (p) => names.has(path.basename(p)), isDir: () => true } });
+  const probed = probeRecordDirName(probe);
+  // REFUSE a half-migrated ref rather than silently picking one: a read (--inbox/--check) could
+  // otherwise serve from .safe while a writer on another machine still resolves .ledger — the
+  // read/write split-brain the write path explicitly dies on. Read-only modes never migrate, so
+  // this always refuses. (The `.ledger`+`.agents-hub` pair now refuses too, exactly as the write
+  // resolver has always done: this function's own comment claimed the guard was the SAME one, and
+  // as of this change it is.)
+  if (probed.conflictCode === "half-migrated")
+    die(`both ${probed.pair[0]} and ${probed.pair[1]} committed on ${ref} (half-migrated) — resolve manually`);
+  return probed.dir;
 }
 
 if (opt.mode === "inbox") {
   const id = opt.inboxId || agentId;
   if (!id) die("--inbox needs an id (argument, AGENT_ID, or .agent-session.md)");
-  const ref = resolveReadRef();
-  if (!ref) die(`no safe record found to read (looked at ${safeWt}'s HEAD, '${remote}/${base}', 'safe' and '${base}')`);
+  const read = resolveReadRef();
+  if (!read) die(`no safe record found to read (looked at ${safeWt}'s HEAD, '${remote}/${base}', '${coordination().branch}' and '${base}')`);
+  const ref = read.ref;
   const dirName = refSafeDirName(ref);
   if (!dirName) die(`no safe record on ${ref}`);
+  announceRead(read, dirName);
   const ls = git(["ls-tree", "--name-only", `${ref}:${dirName}/threads`], callerCwd);
   const files = ls.code === 0 ? ls.out.split("\n").filter(Boolean) : [];
   const { rows, summary } = scanInbox(id, () => files, (f) => {
@@ -704,10 +750,12 @@ if (opt.mode === "inbox") {
 }
 
 if (opt.mode === "check") {
-  const ref = resolveReadRef();
-  if (!ref) die(`no safe record found to read (looked at ${safeWt}'s HEAD, '${remote}/${base}', 'safe' and '${base}')`);
+  const read = resolveReadRef();
+  if (!read) die(`no safe record found to read (looked at ${safeWt}'s HEAD, '${remote}/${base}', '${coordination().branch}' and '${base}')`);
+  const ref = read.ref;
   const dirName = refSafeDirName(ref);
   if (!dirName) die(`no safe record on ${ref}`);
+  announceRead(read, dirName);
   const show = git(["show", `${ref}:${dirName}/locks/${opt.lock}.lock.json`], callerCwd);
   if (show.code !== 0) die(`lock '${opt.lock}' not found on ${ref}`);
   const cur = JSON.parse(show.out);
