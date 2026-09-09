@@ -6,19 +6,20 @@ depends_on: []
 owns:
   - skills/threadmill/bin/confer.mjs
   - skills/threadmill/bin/panel/confer.js
-done_when: On the integration branch, `node skills/threadmill/bin/safe-selftest.mjs` and `node skills/threadmill/bin/panel-selftest.mjs` both report 0 FAIL, `env -u SAFE_BEATS_DIR -u LEDGER_BEATS_DIR node skills/threadmill/bin/confer.mjs --status any-id` exits 3 with no `ReferenceError`, and re-running `node skills/_aliases/generate-aliases.mjs` leaves `git status` clean — with nothing pushed or promoted to `main`.
+done_when: On the run branch (`planning/open-pr-audit` — decision 1503; never `main`), `node skills/threadmill/bin/safe-selftest.mjs` and `node skills/threadmill/bin/panel-selftest.mjs` both report 0 FAIL — run `panel-selftest.mjs` with the Bash sandbox disabled, because it cannot bind a port otherwise and a run reporting `could not start the panel server on any ephemeral port` is a sandbox result, not a red suite — `env -u SAFE_BEATS_DIR -u LEDGER_BEATS_DIR node skills/threadmill/bin/confer.mjs --status any-id` exits 3 with no `ReferenceError`, and re-running `node skills/_aliases/generate-aliases.mjs` leaves `git status` clean — with nothing pushed or promoted to `main`.
 cites:
   - "§3.4 — #37 Claude Code as a confer participant: HIGH, dead on arrival, verified; lands only after #43; the feature is wanted, the branch must not land alone"
   - "§4.1 — ordering is forced: #43 before #37, so a knowingly-unrunnable confer bin never sits on main"
   - "§3.1 — the undefined `recordedBeatsDirFor` call and the env mask that hides it (the smoke this milestone runs)"
   - "§5 — integration proof: the seven merge cleanly and are jointly green; suites grow, nothing regresses"
   - "§6 — recommended landing order (#43 first, alone; #37 after it)"
+  - "decision:1503"
   - "decision:1800"
   - "decision:1801"
   - "decision:1804"
 ---
 ## Scope
-Land #37 onto an integration branch — never `main` — after wave 0 lands #43: merge, keep the commit atomic, then prove the combined tree with both shipped harnesses and with `confer.mjs --status` run with `SAFE_BEATS_DIR`/`LEDGER_BEATS_DIR` deleted. Verify the three confer alias mirrors are byte-exact `generate-aliases.mjs` output. Own the merged bin and the panel confer view; promote nothing.
+Land #37 onto the run branch — never `main` (decision 1503) — after wave 0 lands #43: merge, keep the commit atomic, then prove the combined tree with both shipped harnesses and with `confer.mjs --status` run with `SAFE_BEATS_DIR`/`LEDGER_BEATS_DIR` deleted. Verify the three confer alias mirrors are byte-exact `generate-aliases.mjs` output. Own the merged bin and the panel confer view; promote nothing.
 
 - **Verified preconditions, do not re-litigate.** #37 and #43 auto-merge (§4.1); #37 does **not** edit
   `beatsDir()` — its call site sits at line 91 only because three header-comment lines were added
@@ -37,7 +38,7 @@ Land #37 onto an integration branch — never `main` — after wave 0 lands #43:
   copy deletion. It can only be performed **after rl1 publishes `bin/lib`**, and this milestone must
   not take `depends_on: rl1` — that edge does not cycle, but it moves ca1 out of wave 0 and with it
   the locked #43 → #37 landing order that ca4, ca2, ca3 and pn1 all queue behind. **So the port lands
-  as a follow-on carried by ca1 itself**, on the same integration branch once rl1 is in, recorded now
+  as a follow-on carried by ca1 itself**, on the same run branch once rl1 is in, recorded now
   as a backlog entry with `tracked_by: ca1` — never `fixed_by:` until it merges. rl6 records the same
   disposition in wc3's `references/bin-architecture.md`.
 

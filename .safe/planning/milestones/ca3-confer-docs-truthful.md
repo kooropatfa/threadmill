@@ -7,11 +7,12 @@ depends_on:
   - ca4
 owns:
   - skills/threadmill/references/confer-protocol.md
+  - skills/threadmill/SKILL.md
   - skills/threadmill-confer/SKILL.md
   - skills/t-c/SKILL.md
   - skills/t-confer/SKILL.md
   - skills/threadmill-c/SKILL.md
-done_when: No `SAFE=$(test -d …)` resolver line survives in the five owned docs (grep for `test -d .ledger` returns nothing there), every remaining `verified`/`verified-headless` wording about the `claude` adapter either cites ca4's committed proof record or reads experimental/unproven with `tracked_by:`, when ca4 records BLOCKED the two `--cli <claude|codex|agy>` lines #37 writes into `skills/threadmill/SKILL.md` carry that same qualifier — applied as a single threaded hunk to wc1's file, which lands in wave 0 while this milestone runs in wave 2, so there is no concurrent writer — and re-running `node skills/_aliases/generate-aliases.mjs` leaves `git status` clean.
+done_when: No `SAFE=$(test -d …)` resolver line survives in the five owned docs (grep for `test -d .ledger` returns nothing there), every remaining `verified`/`verified-headless` wording about the `claude` adapter either cites ca4's committed proof record or reads experimental/unproven with `tracked_by:`, when ca4 records BLOCKED the two `--cli <claude|codex|agy>` lines #37 writes into `skills/threadmill/SKILL.md` carry that same qualifier — written directly, since this milestone now owns that file for exactly this edit: `wc1` authors it in **Wave 1** and has been collected before this milestone starts in **Wave 3**, so the file has exactly one live writer at that point — and re-running `node skills/_aliases/generate-aliases.mjs` leaves `git status` clean.
 cites:
   - "§7.9 — #37's Claude adapter happy path, never exercised against a live model"
   - "§3.4 — #37's docs claim verified Auto support while its only live evidence was an HTTP 429"
@@ -26,8 +27,11 @@ Make this area's confer docs true. No `verified`/`verified-headless` wording for
 
 - **Be surgical, and fair to #37.** Verified: it already discloses the limit at
   `references/confer-protocol.md:347` ("verified flags; a live call can still be unavailable under
-  account limits"), and its "verified flags (Claude Code 2.1.239)" note is **true** — re-verified
-  against the installed 2.1.265. The false claims are localised: the runbook's `with` bullet
+  account limits"), and its "verified flags (Claude Code 2.1.239)" note was **true** when
+  measured. **Do not carry a version number out of this plan: run `claude --version` at execution and
+  cite what it returns.** The planning run read `2.1.265`; the `/code-review` finisher read `2.1.266`.
+  The number moves, and a pinned one is the same rot this milestone exists to remove. The false claims
+  are localised: the runbook's `with` bullet
   ("`claude` (Claude Code; verified Auto)") and its `mode` bullet ("Default `auto` for `claude`…;
   manual for unverified adapters").
 - **Two outcomes, one edit.** PROVEN → the wording stays `verified` and gains a citation to ca4's
@@ -38,11 +42,13 @@ Make this area's confer docs true. No `verified`/`verified-headless` wording for
   `references/safe-protocol.md`'s documented hard-error rule (§4.3). Never a newly invented resolver.
 - Mirrors are generated output: edit the canonical, run the generator, commit what it writes.
 - **`skills/threadmill/SKILL.md`'s two `--cli <claude|codex|agy>` lines are this milestone's obligation
-  on the BLOCKED branch, as a threaded hunk — not a claim on the file.** wc1 owns it but runs in wave 0,
-  before ca4 (wave 1) has a verdict, so wc1 cannot carry the qualifier; ca3 is wave 2, already
-  `depends_on: ca4`, and already writes the identical label into the four confer docs, so writing it
-  once more in the same commit is the cheapest honest home for it. wc1 has long landed by then, so the
-  hunk has no competing writer. On PROVEN nothing is written to that file at all.
+  on the BLOCKED branch, and the file is in this milestone's `owns` for that reason.** `wc1` authors it
+  in **Wave 1** — before `ca4` (**Wave 2**) has a verdict — so `wc1` cannot carry the qualifier; this
+  milestone is **Wave 3**, already `depends_on: ca4`, and already writes the identical label into the
+  four confer docs, so writing it once more in the same commit is the cheapest honest home for it.
+  **`wc1` has been collected by then, so `skills/threadmill/SKILL.md` has exactly one live writer at
+  this point** — the glob appears in two milestones' `owns`, never in two concurrent ones. On PROVEN
+  nothing is written to that file at all.
 
 ## Out of scope
 - editing `references/field-yml-schema.md:98`'s `verified-headless` grouping — `record-location`'s
@@ -62,7 +68,9 @@ Make this area's confer docs true. No `verified`/`verified-headless` wording for
 - thread → `plan-record-location`: the canonical resolver snippet for prose (decision 1803), the
   unclaimed `planning-safe.md:116` site, and `field-yml-schema.md:98`'s `verified-headless` wording.
 - thread → `plan-workflow-contract`: `skills/threadmill/SKILL.md` also describes the confer with
-  `--list-models --cli <claude|codex|agy>` in two places; the file is wc1's, but wc1 lands in wave 0
-  and ca4's verdict does not exist until wave 1 closes, so **this milestone carries the BLOCKED-branch
-  qualifier there as a threaded hunk in wave 2** (agreed with wc1; wc1's own `done_when` asserts both
-  lines survive collection, which this hunk edits rather than removes).
+  `--list-models --cli <claude|codex|agy>` in two places; `wc1` authors that file in **Wave 1**, but
+  `ca4`'s verdict does not exist until **Wave 2** closes, so **this milestone carries the
+  BLOCKED-branch qualifier there in Wave 3, as the file's second and by then only live writer**
+  (agreed with `wc1`). The orchestrator's own collection-time check on that file — that both `--cli`
+  lines and the #38/#40 union bullet survived — runs after `ca1` and `wc1` are collected; this edit
+  amends those lines rather than removing them, so the check still holds afterwards.

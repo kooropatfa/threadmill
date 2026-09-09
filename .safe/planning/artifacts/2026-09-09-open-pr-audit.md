@@ -56,8 +56,13 @@ the untouched baseline:
 ```
 $ env -u SAFE_BEATS_DIR -u LEDGER_BEATS_DIR node skills/threadmill/bin/confer.mjs --status any-id
 ReferenceError: recordedBeatsDirFor is not defined
-    at beatsDir (confer.mjs:91:20)
+    at beatsDir (confer.mjs:88:20)
 ```
+
+*Transcript corrected 2026-09-09 by the `/code-review` finisher: it was pasted showing
+`confer.mjs:91:20`, which is **#37's** line — that branch adds three header-comment lines above the
+call. The untouched baseline throws at `:88`, matching this section's own prose and
+`safe-run.mjs:54`'s definition site. Re-reproduced on `797a3ae`.*
 
 Second half: `threadmill-panel.mjs:1157` calls `ownershipClassify(...)`, and the file's import block
 (lines 62-68) imports only Node built-ins. There is no `safe-ownership.mjs` import. The call is
@@ -316,7 +321,12 @@ confer.mjs --status, with SAFE_BEATS_DIR and LEDGER_BEATS_DIR unset:
 ```
 
 So **the seven are mutually compatible and jointly green**, and the eighth is one union edit away.
-Suite growth 91 → 94 is #43's three scenarios; panel 42 → 43 is #37's assertion. Nothing regressed.
+Suite growth 91 → 94 is **#43's two scenarios plus #37's one** — *corrected 2026-09-09 by the
+`/code-review` finisher; this line originally read "#43's three scenarios", which is wrong.* #43 adds
+`S92a` and `S92b`; the third is #37's `S47b`. Measured:
+`git diff gh/main...gh/fix/undefined-helper-refs -- skills/threadmill/bin/safe-selftest.mjs | rg -c '^\+await check\('`
+→ **2**, and the same probe against `gh/codex/confer-claude-cli` → **1**. Panel 42 → 43 is #37's
+assertion (and see §8.1-3 on the 42). Nothing regressed.
 
 ---
 
@@ -416,7 +426,13 @@ Each item below was reproduced by execution, by the planner named.
 
 8. **After #39, two rows are identical in everything but `key`.** *(plan-panel)* `project`, `repo`,
    `branch`, `worktree` and `origin` all match, so `pickRun` resolves a repo basename to `matches[0]`
-   — an arbitrary run — at ~17 route sites, including two writes and one delete.
+   — an arbitrary run — at **14 route call sites, of which three are writes (`sendThread`,
+   `broadcastSave`, `apiPlanApprove`) plus one delete (`archiveOneRun`)**. *Corrected 2026-09-09 by
+   the `/code-review` finisher; this item originally said "~17 route sites, including two writes and
+   one delete".* Measured with `rg -n 'pickRun\(' skills/threadmill/bin/threadmill-panel.mjs`: 18
+   lines — 1 definition (`:534`), 3 prose mentions (`:1507`, `:2453`, `:2489`) and 14 call sites
+   (`:1488`, `:1553`, `:1581`, `:1619`, `:1655`, `:1785`, `:1848`, `:2010`, `:2117`, `:2225`, `:2379`,
+   `:2417`, `:2470`, `:2572`).
 
 9. **#43's panel import violates the rule the confer locked.** *(plan-panel)* The confer locked
    *executable bins do not import other executable bins.* `safe-ownership.mjs` **is** an executable
@@ -442,12 +458,30 @@ Each item below was reproduced by execution, by the planner named.
     in #38, not a style note.
 
 13. **The two config schemas already disagree, and neither knows about `safe.*`.**
-    *(plan-workflow-contract)* `field-config.mjs` and `panel-config.mjs` carry 60 vs 54 knobs, 9 paths
-    in one and 3 in the other, five group names spelled differently, and `project.stack.test`
-    defaulting to `""` vs `null`. Neither registers any `safe.*` knob although `safe.push` is
-    documented and live. Also: **neither bin can `--set` a key whose line is absent from `field.yml`
-    even when it is registered** (contradicting `field-config.mjs`'s own header comment), and
-    `--set workflow.push totally-invalid` exits **0** — enums are not enforced.
+    *(plan-workflow-contract)* `field-config.mjs` and `panel-config.mjs` carry 60 vs 54 knobs,
+    **9 knob paths registered in `field-config.mjs` and absent from `panel-config.mjs`, and 3
+    registered in `panel-config.mjs` and absent from `field-config.mjs`**, five group names spelled
+    differently, and `project.stack.test` defaulting to `""` vs `null`. *Wording corrected 2026-09-09
+    by the `/code-review` finisher: this item said "9 paths in one and 3 in the other", which reads as
+    a count of `type: "path"` knobs — that count is **0 and 0** in both bins. The intended meaning is
+    presence/absence of knob paths across the two schemas, which is what the sentence now says.*
+    Measured by diffing `field-config.mjs --schema` against `panel-config.mjs --schema | jq -r
+    '.knobs[].path'`: only in `field-config.mjs` — `brain.choice`,
+    `multi_agent.confer.ask_models_on_implement`, `multi_agent.confer.default_participants`,
+    `multi_agent.confer.live_summary`, `multi_agent.confer.live_summary_detail`,
+    `multi_agent.local_beats_dir`, `multi_agent.safety_fold`, `multi_agent.status_cadence`,
+    `multi_agent.timeouts.T_threadmill_dead`; only in `panel-config.mjs` — `panel.discovery_roots`,
+    `schema_version`, `threadmill.user_language`. Neither registers any `safe.*` knob although
+    `safe.push` is documented and live. Also: **neither bin can `--set` a key whose line is absent
+    from `field.yml` even when it is registered** (contradicting `field-config.mjs`'s own header
+    comment), **and the two fail asymmetrically when it happens** — on `--set project.source_of_truth`
+    or `--set workflow.ready_gate` (registered in both, no line in this repo's `field.yml`)
+    `field-config.mjs` dies with *"path not found (and auto-create of new paths is intentionally
+    unsupported)"* and exits **3**, while `panel-config.mjs` dies with *"unknown path (no matching
+    leaf line)"* and exits **2**. So a non-zero `--set` on `panel-config.mjs` says nothing about
+    whether the knob is registered: `--set panel.discovery_roots` — a knob that **is** in its schema —
+    fails identically. Registration is only observable through `--schema`. Finally,
+    `--set workflow.push totally-invalid` exits **0** on **both** bins — enums are not enforced.
 
 ### §8.3 Friction in the toolchain this run had to work around
 
@@ -463,6 +497,18 @@ Not PR defects — defects in the machinery that ran this plan. Each cost real t
 16. **The planning skill's own durability snippet is the defect in §3.6.** The brief template in
     `threadmill-parallel-planning/SKILL.md` hands every planner the silent branch-local one-liner. This
     run hardcoded `.safe` in its briefs instead, deliberately.
+17. **The `_safe` coordination worktree sat 23 commits behind `main` for this entire planning run,
+    while `safe-write.mjs` kept writing to it.** *(added 2026-09-09 by the `/code-review` finisher)*
+    The record branch `planning/open-pr-audit` forked before `main` took the `traktor` alias removal,
+    and nothing in the toolchain noticed: `safe-write.mjs`'s `catchUpBeforeWrite()` is gated on
+    `pushEnabled()` (this run used `SAFE_PUSH=0`, so it never ran at all) and even when it does run it
+    only fast-forwards the record branch to **its own** remote ref — it never advances the base. A PR
+    opened from the record branch without checking would have read as a **23-commit revert of
+    `main`**, including the `traktor` alias removal and the deletion of
+    `skills/threadmill/bin/traktor-panel.mjs`. Measured: `git rev-list --left-right --count
+    gh/main...HEAD` returned `23 61` before the fix. Resolved during planning by merging `gh/main`
+    into the branch (`fe6ddd1`); recorded here because the toolchain gave no warning and the next run
+    will hit it the same way.
 
 ### §8.4 Orchestrator rulings on cross-area glob overlaps
 

@@ -11,6 +11,7 @@ cites:
   - "§7.9 — #37's Claude adapter happy path, never exercised against a live model (HTTP 429)"
   - "§3.4 — #37's second verification gap: the live model call hit 429, so the adapter's happy path was never proven"
   - "§4.5 — a harness that exports the mask proves nothing; evidence must walk the real path"
+  - "decision:1503"
   - "decision:1800"
 ---
 ## Scope
@@ -22,7 +23,8 @@ Settle the promotion fork with evidence, cheapest probe first: capture one real 
   `structured_output`. (2) The round proves the loop (append → foreign call → extract → scribe →
   judge). If (1) fails, (2) is not attempted and the record says so.
 - **Invoke the worktree's own bin.** Verified: `~/.claude/skills/threadmill` is a symlink to the main
-  clone, so `~/.claude/...` on an integration-branch worktree executes `main`'s bin. Use
+  clone, so `~/.claude/...` on a run-branch worktree executes `main`'s bin (decision 1503: the run's
+  base is `planning/open-pr-audit`). Use
   `$THREADMILL_SKILL_ROOT` pointing at this worktree — #37's own rewrite exists for this.
 - **Quota discipline is part of the deliverable.** One retry on a 429/limit, then stop and record
   BLOCKED with the verbatim envelope. A second attempt gathers no new evidence.

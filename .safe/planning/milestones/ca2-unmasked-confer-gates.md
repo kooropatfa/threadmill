@@ -7,7 +7,7 @@ depends_on:
   - ca4
 owns:
   - skills/threadmill/bin/safe-selftest.mjs
-done_when: `safe-selftest.mjs` carries at least one confer scenario whose child spawn has both `SAFE_BEATS_DIR` and `LEDGER_BEATS_DIR` deleted and which asserts that `--list-models --cli claude` never reports a codex-sourced model, that an unsupported `--cli` exits non-zero, and that `--extract-reply` normalises the envelope ca4 captured (or, when ca4 recorded BLOCKED, that fixture is logged as backlog with `tracked_by:`) — and the suite reports 0 FAIL.
+done_when: `safe-selftest.mjs` carries at least one confer scenario whose child spawn has both `SAFE_BEATS_DIR` and `LEDGER_BEATS_DIR` deleted and which asserts that `--list-models --cli claude` never reports a codex-sourced model, that an unsupported `--cli` exits non-zero, and that `--extract-reply` normalises the envelope ca4 captured (or, when ca4 recorded BLOCKED, that fixture is logged as backlog with `tracked_by:`); every new scenario is appended **beside the existing confer block, immediately after #37's `S47b`**, with suffixed ids per decision 1802 and NEVER at the file tail — the tail is `rl5`'s region and `rl5` runs in the SAME wave, so two tail appends collide while an S47-region append and a tail append merge cleanly; and the suite reports 0 FAIL.
 cites:
   - "§4.5 — safe-selftest.mjs:128 injects LEDGER_BEATS_DIR into every child spawn, so every confer scenario ran the masked path; a gate for an env-masked defect builds its own spawn"
   - "§3.4 — #37 cited an inherited 92/92 as verification of a bin that cannot start"
@@ -29,7 +29,10 @@ Extend the confer gates to walk the path an operator walks: reuse #43's mask-del
   own JSON through the masking helper). The fixture must be the envelope a real CLI produced, which is
   why this milestone waits on ca4.
 - Append beside the existing confer block with suffixed ids (S47c…) per decision 1802; never renumber
-  another area's scenarios.
+  another area's scenarios. **This is a gate, not a preference, and it is now in the `done_when`:**
+  `rl5` owns the same file, mints its block above the highest existing id (the tail) and runs in the
+  same wave under 1802's waiver. Measured: both appending at the tail conflicts; this milestone in the
+  S47 region and `rl5` at the tail is a clean union merge.
 - Assert `0 FAIL`, never a hardcoded total — wave 0 and three areas are all adding scenarios.
 
 ## Out of scope
