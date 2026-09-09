@@ -18,12 +18,19 @@
 //     --get <dotted.path>        print the scalar/inline value at a path (e.g.
 //                                multi_agent.confer.loop_window). Not found → exit 3.
 //     --set <dotted.path> <val>  surgically rewrite ONLY that key's value line in place, preserving
-//                                every comment, blank line, and key order. Creates the key under an
-//                                existing parent map if absent (appended after the parent's last
-//                                child, same indent). A brand-new top-level/parent path → exit 3
-//                                (we never invent structure we can't place safely). Re-reads and
-//                                prints the new value. Booleans/numbers written bare; strings that
-//                                need it are quoted; inline lists accept a,b,c or [a, b, c].
+//                                every comment, blank line, and key order. It REWRITES AN EXISTING
+//                                LEAF LINE AND NOTHING ELSE: a path whose line is absent from
+//                                field.yml → exit 3, even when its parent map is present, and even
+//                                when the path IS registered in SCHEMA below (measured on
+//                                `safe.dir` under a live `safe:` block, and on the registered
+//                                `workflow.ready_gate`). We never invent structure we can't place
+//                                safely; a new key reaches a profile through field.yml.example and
+//                                the Phase-1 intake, not through --set. Re-reads and prints the new
+//                                value. Booleans/numbers written bare; strings that need it are
+//                                quoted; inline lists accept a,b,c or [a, b, c]. NOTE: --set does
+//                                not validate against a knob's enum — an invalid value is written.
+//                                Consequence: a non-zero --set says NOTHING about whether a knob is
+//                                registered. `--schema` is the only surface that answers that.
 //     --schema [--json]          print the config schema (every knob: path/type/default/enum/min/
 //                                max/help/group/reader). The Control Panel renders its UI from THIS,
 //                                so a knob added here shows up in the panel with no UI change.
@@ -237,6 +244,7 @@ const SCHEMA = [
   { path: "workflow.worktree", type: "enum", default: "always", enum: ["always"], group: "workflow", reader: "agent", help: "Worktree isolation policy." },
   { path: "workflow.ci_monitoring", type: "boolean", default: true, group: "workflow", reader: "agent", help: "Poll CI after push." },
   { path: "workflow.pr_gate", type: "array", default: [], group: "workflow", reader: "agent", help: "Pre-PR check commands, e.g. /simplify." },
+  { path: "workflow.commit_granularity", type: "enum", default: "per-file", enum: ["per-file", "per-unit"], group: "workflow", reader: "agent", help: "How often a Peasant turns work into a commit: per-file (default — every file created or finished) | per-unit (one commit per logical change). Asked once in Phase 1; see field-yml-schema.md → Commit granularity." },
   { path: "workflow.ready_gate", type: "array", default: [], enum: ["engineer", "product"], group: "workflow", reader: "bin", help: "Human ready-to-build gate: approval tiers required per milestone before its Peasant starts ([] = off)." },
   { path: "workflow.profile_committed", type: "boolean", default: true, group: "workflow", reader: "agent", help: "field.yml committed (team) vs gitignored (personal)." },
   // project
@@ -260,6 +268,13 @@ const SCHEMA = [
   { path: "project.secrets.detail", type: "string", default: "", group: "project.secrets", reader: "agent", help: "Description of the secrets method." },
   // notifications
   { path: "notifications.channels", type: "array", default: ["agent-session-file"], enum: ["slack", "macos", "push", "agent-session-file", "none"], group: "notifications", reader: "agent", help: "Notification channels (multi-select)." },
+  // safe — the record location + coordination branch a repo DECLARES (decisions 1601/1902). The
+  // declaration is one rung of a ladder, never the whole answer: CLI flag → env (SAFE_WORKTREE /
+  // SAFE_BRANCH) → these keys → probing. A declaration is not an assertion — declaring a dir the
+  // repo does not have is a conflict, not a fallback. (safe.push is documented and live but not yet
+  // registered here; that pre-existing gap is backlog, decision 1906.)
+  { path: "safe.dir", type: "enum", default: ".safe", enum: [".safe", ".ledger", ".agents-hub"], group: "safe", reader: "bin", help: "The repo's record directory, declared. Ladder: safe-resolve.mjs --dir → SAFE_WORKTREE → this key → probe. Anything outside the enum reads as unreadable and falls through to the probe." },
+  { path: "safe.branch", type: "string", default: "safe", group: "safe", reader: "bin", help: "The local coordination branch the git tier commits on. Ladder: SAFE_BRANCH → this key → the `safe` default; empty/whitespace reads as absent." },
   // multi_agent
   { path: "multi_agent.enabled", type: "enum", default: "auto", enum: ["auto", "true", "false"], group: "multi_agent", reader: "agent", help: "Multi-agent coordination on/off/auto." },
   { path: "multi_agent.deadlock_policy", type: "enum", default: "auto-break", enum: ["auto-break", "escalate"], group: "multi_agent", reader: "agent", help: "Auto-break deadlocks or escalate." },
