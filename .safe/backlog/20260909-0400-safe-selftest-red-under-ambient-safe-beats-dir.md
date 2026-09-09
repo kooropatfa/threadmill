@@ -1,10 +1,11 @@
 ---
 id: 20260909-0400-safe-selftest-red-under-ambient-safe-beats-dir
 title: safe-selftest goes 22 FAIL when SAFE_BEATS_DIR is exported — the variable every peasant brief mandates
-status: open
+status: fixed
 type: bug
 origin: "run:planning/open-pr-audit · found by:ca1-land-37-on-integration while proving the #37 merge"
 tracked_by: ca1
+fixed_by: ca2  # merged 2026-09-10 — the milestone that ACTUALLY landed the fix writes this line, never the one that filed the report
 priority: high
 created: 2026-09-09T21:30:00Z
 updated: 2026-09-09T21:30:00Z
@@ -68,3 +69,30 @@ the omission in the shared helper is an oversight rather than a design choice.
 under decision **1802**), so `ca1` recorded this rather than editing it. Natural owner: **`ca2`**,
 which is already chartered to make the confer gates honest about the unmasked path, and whose
 scenarios are the largest block of the 22.
+
+## Fixed
+
+`ca2` landed it, and found the ticket understated the defect: `run()` was one of **four** poisoned
+spawn sites (`S59b`'s `beatNoPin`, `S27`'s `spawnFold`, `S88`'s `beat` all spread `process.env` too).
+The fix is at the door — both beat-tier variables are scrubbed from the harness's own `process.env`
+at fixture setup, so every spawn inherits a clean base — plus `run()` now pins the fixture under
+**both** spellings, preferred first.
+
+The second half matters more than the first. Pinning only the legacy name meant 94 scenarios
+exercised a fallback production never reaches: **drop `SAFE_BEATS_DIR` support entirely and the suite
+would not have noticed.** The harness was not merely poisoned by the environment, it was testing the
+wrong code path.
+
+Verified by the orchestrator at collection, both directions:
+
+```
+SAFE_BEATS_DIR ambient   72/94 PASS, 22 FAIL   ->   97/97 PASS, 0 FAIL
+env -u both              94/94 PASS,  0 FAIL   ->   97/97 PASS, 0 FAIL
+```
+
+`ca2` additionally ran the suite with the run's **real** beat tier exported and confirmed nothing new
+was written under it. Scenarios `S47c`-`S47e` were mutation-tested four ways against `confer.mjs`
+(93/97, 4 FAIL, each on its own assertion) and `confer.mjs` restored byte-for-byte.
+
+Still open, found by `ca2` and not fixed: `S47b` does not pin `CODEX_MODELS_CACHE`, so it reads the
+operator's real `~/.codex/models_cache.json`. Harmless today, non-hermetic. `S47c` pins it.
