@@ -27,7 +27,9 @@ in its paste-brief.
 
 - **subject** (required) — the artifact under discussion: a plan/RFC path, or a `diff: <range>`.
   Repeatable. The whole worktree is implicit read context; the subject is the *primary* focus.
-- **with** — the foreign CLI(s): `claude` (Claude Code; verified Auto), `codex` (verified Auto),
+- **with** — the foreign CLI(s): `claude` (Claude Code; verified Auto — proven end to end against a
+  live model at 2.1.267: `docs/confer/2026-09-09-claude-adapter-live-proof.md`, confer
+  `2026-09-09-2130-claude-adapter-live-proof`), `codex` (verified Auto),
   `agy` (verified Auto — the Gemini surface), `copilot`, or any CLI defined in `field.yml
   multi_agent.confer.adapters`. **Accepts more than one** — `--with claude,agy` (or a natural
   "discuss X with Claude and Gemini") runs all of them
