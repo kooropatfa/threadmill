@@ -2,10 +2,11 @@
 id: ca4
 slug: claude-round-live-proof
 area: confer-adapter
-depends_on: [ca1]
+depends_on:
+  - ca1
 owns:
   - docs/confer/**
-done_when: "`docs/confer/` carries one committed proof record naming the installed Claude CLI version, the exact `claude -p` invocation, and either the captured envelope plus the `--extract-reply` output and the confer id of a completed `--with claude` round (outcome PROVEN) or the verbatim error, exit code and envelope that stopped it (outcome BLOCKED)."
+done_when: `docs/confer/` carries one committed proof record naming the installed Claude CLI version, the exact `claude -p` invocation, and either the captured envelope plus the `--extract-reply` output and the confer id of a completed `--with claude` round (outcome PROVEN) or the verbatim error, exit code and envelope that stopped it (outcome BLOCKED).
 cites:
   - "§7.9 — #37's Claude adapter happy path, never exercised against a live model (HTTP 429)"
   - "§3.4 — #37's second verification gap: the live model call hit 429, so the adapter's happy path was never proven"

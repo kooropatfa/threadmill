@@ -5,13 +5,14 @@ area: workflow-contract
 depends_on:
   - wc1
   - rl1
+  - rl4
 owns:
   - skills/threadmill/bin/field-config.mjs
   - skills/threadmill/bin/panel-config.mjs
   - skills/threadmill/references/field-yml-schema.md
   - skills/threadmill-parallel-planning/references/planning-safe.md
   - field.yml.example
-done_when: "`field-config.mjs --schema --json` and `panel-config.mjs --schema` both list `workflow.commit_granularity`, `safe.dir` and `safe.branch` with matching type, default and enum; `field.yml.example` carries all three lines inside a `safe:` block that exists; `field-yml-schema.md` documents each with every prose section OUTSIDE the fenced YAML block; `planning-safe.md` carries the granularity field #38's intake claims is stamped on the index and no `test -d .safe` one-liner survives in it; and `panel-config.mjs --selftest` plus `safe-selftest.mjs` stay green."
+done_when: `field-config.mjs --schema --json` and `panel-config.mjs --schema` both list `workflow.commit_granularity`, `safe.dir` and `safe.branch` with matching type, default and enum; `field.yml.example` carries all three lines inside a `safe:` block that exists; `field-yml-schema.md` documents each with every prose section OUTSIDE the fenced YAML block; `planning-safe.md` carries the granularity field #38's intake claims is stamped on the index and no `test -d .safe` one-liner survives in it; and `panel-config.mjs --selftest` plus `safe-selftest.mjs` stay green.
 cites:
   - "§3.7 — `commit_granularity` appears in neither field-yml-schema.md nor field.yml.example on baseline; a knob in prose and example but no schema"
   - "§7.4 — a `field.yml` key letting a repo state its record location and coordination branch, ending the guessing for both resolvers"

@@ -2,10 +2,12 @@
 id: ca2
 slug: unmasked-confer-gates
 area: confer-adapter
-depends_on: [ca1, ca4, rl5]
+depends_on:
+  - ca1
+  - ca4
 owns:
   - skills/threadmill/bin/safe-selftest.mjs
-done_when: "`safe-selftest.mjs` carries at least one confer scenario whose child spawn has both `SAFE_BEATS_DIR` and `LEDGER_BEATS_DIR` deleted and which asserts that `--list-models --cli claude` never reports a codex-sourced model, that an unsupported `--cli` exits non-zero, and that `--extract-reply` normalises the envelope ca4 captured (or, when ca4 recorded BLOCKED, that fixture is logged as backlog with `tracked_by:`) — and the suite reports 0 FAIL."
+done_when: `safe-selftest.mjs` carries at least one confer scenario whose child spawn has both `SAFE_BEATS_DIR` and `LEDGER_BEATS_DIR` deleted and which asserts that `--list-models --cli claude` never reports a codex-sourced model, that an unsupported `--cli` exits non-zero, and that `--extract-reply` normalises the envelope ca4 captured (or, when ca4 recorded BLOCKED, that fixture is logged as backlog with `tracked_by:`) — and the suite reports 0 FAIL.
 cites:
   - "§4.5 — safe-selftest.mjs:128 injects LEDGER_BEATS_DIR into every child spawn, so every confer scenario ran the masked path; a gate for an env-masked defect builds its own spawn"
   - "§3.4 — #37 cited an inherited 92/92 as verification of a bin that cannot start"

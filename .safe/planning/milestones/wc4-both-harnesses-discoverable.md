@@ -7,7 +7,7 @@ depends_on:
 owns:
   - skills/threadmill/bin/selftest.mjs
   - field.yml
-done_when: "`node skills/threadmill/bin/selftest.mjs` runs every harness the repo ships without short-circuiting on the first failure, prints one summary line naming each harness and its result, exits 0 when all pass, 1 only when an assertion actually failed and 2 when a harness could not run at all (provable by denying it a bindable local port, which makes `panel-selftest.mjs` unrunnable), and `field.yml`'s `project.stack.test` names that one command."
+done_when: `node skills/threadmill/bin/selftest.mjs` runs every harness the repo ships without short-circuiting on the first failure, prints one summary line naming each harness and its result, exits 0 when all pass, 1 only when an assertion actually failed and 2 when a harness could not run at all (provable by denying it a bindable local port, which makes `panel-selftest.mjs` unrunnable), and `field.yml`'s `project.stack.test` names that one command.
 cites:
   - "§4.4 — three PRs assert this repo has no test suite; field.yml names one, the repo ships more"
   - "§7.8 — the discoverability of safe-selftest.mjs / panel-selftest.mjs to an agent starting cold"

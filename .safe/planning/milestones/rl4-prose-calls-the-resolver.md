@@ -4,6 +4,7 @@ slug: prose-calls-the-resolver
 area: record-location
 depends_on:
   - rl1
+  - wc1
 owns:
   - skills/threadmill-parallel-planning/SKILL.md
   - skills/t-pp/**

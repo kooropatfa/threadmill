@@ -1,10 +1,12 @@
 ---
 id: pn1
 slug: coord-record-dedup-and-run-identity
+area: panel
 owns:
   - skills/threadmill/bin/threadmill-panel.mjs
   - skills/threadmill/bin/panel-selftest.mjs
-depends_on: []
+depends_on:
+  - ca1
 done_when: node skills/threadmill/bin/panel-selftest.mjs exits 0 (run it with the Bash sandbox disabled — it cannot bind a port otherwise) with added assertions proving that a fixture repo carrying TWO coordination records yields TWO /api/runs rows with distinct keys, that each row is identified by a non-key field and resolves to itself through the run-targeting resolver, that BOTH rows read state active with counts.working 1 off the shared beat tier, that a row whose ownership verdict or agent rows came from a fallback says so in its payload, and that a confer opened --participants codex,claude renders codex as the main participant.
 cites:
   - "§3.3 — #39: the panel collapses every run of a repo into one; the fix seeds the key with the record's own location, and two comments claiming a `base_branch` discriminator are corrected"

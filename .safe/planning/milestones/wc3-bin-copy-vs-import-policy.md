@@ -5,7 +5,7 @@ area: workflow-contract
 depends_on: []
 owns:
   - skills/threadmill/references/bin-architecture.md
-done_when: "`references/bin-architecture.md` exists and states the rule, an operational definition of side-effect-free, and a per-site disposition for every existing duplicate — the four `resolveSafeDir` copies and the five beats-dir derivations — each marked migrate-to-lib or justified-in-place, such that a reader can decide any new helper's placement from the document alone without consulting a PR."
+done_when: `references/bin-architecture.md` exists and states the rule, an operational definition of side-effect-free, and a per-site disposition for every existing duplicate — the four `resolveSafeDir` copies and the five beats-dir derivations — each marked migrate-to-lib or justified-in-place, such that a reader can decide any new helper's placement from the document alone without consulting a PR.
 cites:
   - "§4.6 — the copy-versus-import tension is unresolved, and it is what drifted; #36 wants sharing, #43 deliberately copies, both defensible"
   - "§7.7 — a written rule on copy-versus-import for bin helpers, so the next helper has a policy instead of a precedent on each side"

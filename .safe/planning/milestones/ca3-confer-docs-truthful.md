@@ -2,14 +2,16 @@
 id: ca3
 slug: confer-docs-truthful
 area: confer-adapter
-depends_on: [ca1, ca4]
+depends_on:
+  - ca1
+  - ca4
 owns:
   - skills/threadmill/references/confer-protocol.md
   - skills/threadmill-confer/SKILL.md
   - skills/t-c/SKILL.md
   - skills/t-confer/SKILL.md
   - skills/threadmill-c/SKILL.md
-done_when: "No `SAFE=$(test -d …)` resolver line survives in the five owned docs (grep for `test -d .ledger` returns nothing there), every remaining `verified`/`verified-headless` wording about the `claude` adapter either cites ca4's committed proof record or reads experimental/unproven with `tracked_by:`, and re-running `node skills/_aliases/generate-aliases.mjs` leaves `git status` clean."
+done_when: No `SAFE=$(test -d …)` resolver line survives in the five owned docs (grep for `test -d .ledger` returns nothing there), every remaining `verified`/`verified-headless` wording about the `claude` adapter either cites ca4's committed proof record or reads experimental/unproven with `tracked_by:`, and re-running `node skills/_aliases/generate-aliases.mjs` leaves `git status` clean.
 cites:
   - "§7.9 — #37's Claude adapter happy path, never exercised against a live model"
   - "§3.4 — #37's docs claim verified Auto support while its only live evidence was an HTTP 429"

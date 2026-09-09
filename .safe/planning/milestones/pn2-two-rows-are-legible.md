@@ -1,6 +1,7 @@
 ---
 id: pn2
 slug: two-rows-are-legible
+area: panel
 owns:
   - skills/threadmill/bin/panel/dashboard.js
 depends_on:

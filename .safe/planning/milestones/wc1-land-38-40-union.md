@@ -6,7 +6,7 @@ depends_on: []
 owns:
   - skills/threadmill/SKILL.md
   - skills/threadmill/references/launch-modes.md
-done_when: "`skills/threadmill/SKILL.md`'s Regime-3 bullet is a single line carrying both mandates verbatim — the `commit_granularity` commit clause and the per-member-port sentence — `launch-modes.md` carries both new sections, no `-B safe` or bare `worktree add <path> safe` literal survives anywhere in `SKILL.md`, and `git merge-tree --write-tree HEAD gh/feat/commit-granularity-knob` and `… HEAD gh/feat/port-is-a-shared-resource` each report no conflict while `safe-selftest.mjs` stays green."
+done_when: `skills/threadmill/SKILL.md`'s Regime-3 bullet is a single line carrying both mandates verbatim — the `commit_granularity` commit clause and the per-member-port sentence — `launch-modes.md` carries both new sections, no `-B safe` or bare `worktree add <path> safe` literal survives anywhere in `SKILL.md`, and `git merge-tree --write-tree HEAD gh/feat/commit-granularity-knob` and `… HEAD gh/feat/port-is-a-shared-resource` each report no conflict while `safe-selftest.mjs` stays green.
 cites:
   - "§4.2 — exactly one merge conflict exists, and it is a trivial union (#38 ∩ #40, SKILL.md, the Regime-3 bullet)"
   - "§3.7 — #38 `commit_granularity`: briefs say commit atomically without saying how often"

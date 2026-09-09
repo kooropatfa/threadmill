@@ -5,7 +5,6 @@ area: record-location
 depends_on:
   - rl2
   - rl3
-  - rl4
   - rl6
 owns:
   - skills/threadmill/bin/safe-selftest.mjs
