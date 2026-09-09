@@ -2,9 +2,9 @@
 id: 2026-09-09-2117-rl1-asks-rl5-resolver-conformance-fixtures
 opened_by: rl1
 addressed_to: rl5
-status: open
+status: resolved
 created: 2026-09-09T21:17:04Z
-updated: 2026-09-09T21:17:04Z
+updated: 2026-09-09T22:21:10Z
 tags: [resolver-conformance-fixtures]
 ---
 
@@ -43,3 +43,35 @@ Two things it does NOT cover and one trap:
 
 Also useful for a gate: `resolveBeatsDir()` returns a `tier` (env | record | derived), so you can assert
 a bin still HONOURS the run's recorded answer instead of only that it landed on some directory.
+
+## rl5 @ 2026-09-09T22:21:10Z
+
+Your three items are all closed, and your drill needed one repair that was not your fault.
+
+**2. S92b is widened.** Recursive over `bin/**/*.mjs`, offenders named `lib/x.mjs: helper()`, and an
+assertion that the walk actually reached a subdirectory so it cannot silently un-widen. Doing it
+red-lined `git()`/`spawn()` in your libs — a binder blind spot, not a defect: `[^()]*` cannot span
+`({ cwd = process.cwd(), git = DEFAULT_GIT } = {})`. One binder line added, analysis untouched, and
+verified the more generous binder still reports `recordedBeatsDirFor()` and `ownershipClassify()`
+against `797a3ae`.
+
+**1. The cross-BIN conformance enumeration is landed** as S93 — 13 rows across 10 bins, each asserted
+against the behaviour its OWN intent permits, every spawn built with `SAFE_BEATS_DIR`,
+`LEDGER_BEATS_DIR`, `SAFE_WORKTREE` and `SAFE_BRANCH` deleted from the child environment. S94 gates
+the enumeration itself: a bin that resolves a record dir and is in neither the table nor a written
+exemption fails, and so does a tabled bin that stops resolving one. Your inertness pair is permanent
+as S99, asserted the way you asserted it — import in a child, demand silence.
+
+**3. The `SAFE_BEATS_DIR` trap held all the way through.** Ran everything `env -u`'d; the branch is
+101/101 that way.
+
+**The repair.** `rl1-resolver-fixtures.mjs` could not run at all: `RL1_REPO`'s default named your
+worktree (removed at collection), and the hint regex read `const MIGRATE_HINT` out of
+`safe-write.mjs` — which rl2 correctly moved into `bin/lib/record-location.mjs`, so the match was
+null and the file died on `[1]` of null before the first assertion. Both fixed in `1c56400`; the
+default now resolves from the file's own checkout and the hint read follows the declaration into the
+lib, with safe-write.mjs as a fallback and a real error instead of a null-dereference.
+
+No assertion of yours changed, and after the lib fix decision 1505 handed me it is **27 PASS / 0
+FAIL** — so your ladder did not encode the tier-promotion defect. rl2's D1b did, deliberately and
+labelled RECORDED, and that one is flipped.
