@@ -22,10 +22,10 @@ Base: `run/close-the-books` · anchored on `.safe/backlog/` · predecessors: PR 
 - [x] backlog tickets it closes STAMPED at collection
 - [x] collected into the run branch
 ### cb3 — one-schema-two-surfaces
-- [ ] worktree + branch created by the orchestrator (`cb3/one-schema-two-surfaces`)
-- [ ] milestone work complete (atomic commits, NO push)
-- [ ] `done_when` verified
-- [ ] backlog tickets it closes STAMPED at collection
+- [x] worktree + branch created by the orchestrator (`cb3/one-schema-two-surfaces`)
+- [x] milestone work complete (atomic commits, NO push)
+- [x] `done_when` verified
+- [x] backlog tickets it closes STAMPED at collection
 - [ ] collected into the run branch
 ### cb4 — the-last-loudness-and-the-stale-dispositions
 - [ ] worktree + branch created by the orchestrator (`cb4/the-last-loudness-and-the-stale-dispositions`)
