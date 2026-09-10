@@ -34,7 +34,7 @@ Base: `run/finish-the-class` · anchored on `.safe/backlog/` · predecessor: `op
 - [x] `done_when` verified
 - [x] collected into the run branch
 ### fc6 — one-branch-model-for-the-safe
-- [ ] worktree + branch created by the orchestrator (`fc6/one-branch-model-for-the-safe`)
-- [ ] milestone work complete on branch (atomic commits, NO push)
-- [ ] `done_when` verified
-- [ ] collected into the run branch
+- [x] worktree + branch created by the orchestrator (`fc6/one-branch-model-for-the-safe`)
+- [x] milestone work complete on branch (atomic commits, NO push)
+- [x] `done_when` verified
+- [x] collected into the run branch
