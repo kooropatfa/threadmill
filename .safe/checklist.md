@@ -26,7 +26,7 @@ Base: `run/close-the-books` · anchored on `.safe/backlog/` · predecessors: PR 
 - [x] milestone work complete (atomic commits, NO push)
 - [x] `done_when` verified
 - [x] backlog tickets it closes STAMPED at collection
-- [ ] collected into the run branch
+- [x] collected into the run branch
 ### cb4 — the-last-loudness-and-the-stale-dispositions
 - [ ] worktree + branch created by the orchestrator (`cb4/the-last-loudness-and-the-stale-dispositions`)
 - [ ] milestone work complete (atomic commits, NO push)
