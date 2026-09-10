@@ -43,7 +43,8 @@
 //      refused with both named and deletes nothing; archived BY run_id it clears only that run's own
 //      per-agent artifacts, leaving the shared dir, the other run's beat and the unattributable
 //      files standing; and the surviving row still reads state "active" while only the archived one
-//      goes dead. Runs LAST: it ends run A's liveness.
+//      goes dead — while an EXCLUSIVE tier still goes whole, leaving the shared one alone. Runs
+//      LAST: it ends run A's liveness.
 //
 // Hermetic: the fixture lives in a mkdtemp scratch dir; the panel is pinned to it via
 // SAFE_DISCOVERY_ROOTS (discovery) + CLAUDE_TMP_ROOT (the beat tier), and git identity/config are
@@ -925,6 +926,24 @@ async function main() {
     "the SURVIVING run still reads state active off the shared tier; only the archived one went dead",
     { archived: fixAfter && { state: fixAfter.state, counts: fixAfter.counts },
       survivor: betaAfter && { state: betaAfter.state, counts: betaAfter.counts } });
+
+  // And the COMMON case must survive the rewrite. The pre-fix route took its target from the
+  // ARGUMENT; it now takes it from the resolved run's OWN row, so the ordinary archive — one run,
+  // a tier nobody else beats into — has to still remove the whole directory (`scope: "tier"`), and
+  // has to still be scoped to THAT run's tier: the other repo's shared dir, which pz2 is still
+  // beating into, must be standing when it returns.
+  const ghostTier = path.join(TMP_ROOT, "safe", ghost.repo);
+  writeFileDeep(path.join(ghostTier, "zz1.jsonl"),
+    JSON.stringify({ ts: nowISO(), agent: "zz1", step: "fixture: an exclusive tier", exit: 0 }) + "\n");
+  const solo = await POST("/api/runs/archive", { repo: "ghost-run" });
+  const soloEntry = solo.json && Array.isArray(solo.json.archived) ? solo.json.archived[0] : null;
+  assert(solo.status === 200 && !!soloEntry && soloEntry.run_id === "ghost-run"
+    && soloEntry.scope === "tier" && soloEntry.freed_bytes > 0
+    && (solo.json.errors || []).length === 0
+    && !fs.existsSync(ghostTier)
+    && fs.existsSync(tierFile("pz2.jsonl")),
+    "an EXCLUSIVE tier still goes whole — and taking it leaves the other repo's shared tier alone",
+    { body: solo.json, ghost_tier_gone: !fs.existsSync(ghostTier), shared_entries: tierList() });
 
   // ---- done ----
   console.log(`\npanel-selftest: ALL ${passCount} assertions passed (port ${port}) — killing the self-hosted server`);
