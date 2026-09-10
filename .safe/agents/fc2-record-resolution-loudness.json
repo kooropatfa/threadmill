@@ -13,20 +13,20 @@
     "skills/threadmill/bin/panel-metrics.mjs"
   ],
   "depends_on": [],
-  "done_when": "`safe-table.mjs` run from a directory whose checked-out branch carries a DIFFERENT record than the one `SAFE_WORKTREE`/`field.yml safe.dir` names reports the declared record and not the cwd's — proved by a fixture where the two disagree and the header names the run the declaration selects — and each of the five bins, run on a legacy-only repo at read intent, prints one line naming the legacy dir it resolved and the migrate hint, with the S93 conformance table's `loud: false` rows flipped to `loud: true` and their written reasons removed rather than left stale.",
+  "done_when": "`safe-table.mjs` run from a directory whose checked-out branch carries a DIFFERENT record than the one `SAFE_WORKTREE`/`field.yml safe.dir` names reports the declared record and not the cwd's \u2014 proved by a fixture where the two disagree and the header names the run the declaration selects \u2014 and each of the five bins, run on a legacy-only repo at read intent, prints one line naming the legacy dir it resolved and the migrate hint, with the S93 conformance table's `loud: false` rows flipped to `loud: true` and their written reasons removed rather than left stale.",
   "epoch": 0,
   "resume": {
-    "died": "account session limit (HTTP 429) killed all five of wave 1 simultaneously at ~2026-09-10T17:0x",
-    "stopped_at": "one line into safe-ownership.mjs — 'Now safe-ownership.mjs, the LOCKED 1001 classifier that never said which record it classified'",
-    "branch_state": "committed work present on fc2/record-resolution-loudness, pushed to gh",
-    "salvage_commit": "b964b06",
-    "salvage_note": "the orchestrator committed the peasant's in-flight edits AS FOUND — they parse but were never gated by their author; re-verify before building on them",
-    "gate_at_death": "exit 1 — safe-selftest FAILED (6 scenarios). THE BRANCH IS RED.",
-    "gate_caveat": "a green aggregate does NOT mean done_when is met; every member died mid-step",
-    "next_step": "FIX THIS FIRST, the cause is known and one line: the salvage commit swapped line 58's import from {probeRecordDirs, probeRecordDirName} to {resolveRecordLocation}, but line 81 still calls `probeRecordDirName(probeRecordDirs(rootAbs))`. Either restore the probes to the import or finish converting the call site. Confirmed failures, cause first: S92b names the undefined helper statically; S93 names safe-ownership.mjs:81 with exit 1; then the downstream symptoms — S84 (two agents resurrected from .ledger.bak), S85 (a Peasant-worktree render carries one agent too many), S81 (resume-smoke), S30 (a dead peasant renders GREEN, want RED). All six are one cause. Do not chase them separately.",
-    "updated": "2026-09-10T20:26:15Z"
+    "done_at": "2026-09-10T20:55:39Z",
+    "set_by": "threadmill at collection \u2014 fc2 did not fold its own record",
+    "summary": "safe-ownership.mjs:81 CONVERTED (not reverted): resolveRecordLocation({intent:'read'}) with the lib's warnings printed under the bin's own prefix and both half-migrated refusals kept byte-for-byte. Side effect: the bin now honours field.yml safe.dir, which the probe pair never could. All five read-intent bins now name the legacy record they resolve, with the verbatim migrate hint.",
+    "corrected_the_orchestrator": "the resume block claimed six failures / ONE cause. Half wrong: S92b and S93 went green on line 81 alone, but S84/S85/S30/S81 had a SECOND independent cause \u2014 the predecessor's safe-table commit honours an env-named root (1601 tier 2, the milestone's point) while run() injects LEDGER_WORKTREE into every spawn, so those four were grading the suite's shared hub clone. Fixed per scenario, no assertion weakened.",
+    "gates": "S93b (loudness asserted literally, with a healthy-.safe control), S93c (the incident as a fixture), S93d (the dot conjunction, mutation-checked). All between S93 and S94, never the file tail.",
+    "dot_conjunction": "already a conjunction and STRICTER than R4 \u2014 three clocks, not two. The gate was what was missing; S93d supplies it.",
+    "notable": "panel-metrics' hand-copied probe was the SEVENTH copy of that derivation; its own comment said 'keep the idiom identical'. safe-beat uses declaration:false deliberately \u2014 a field-config spawn per beat is not worth a question the disk answers.",
+    "handed_off": "thread 2026-09-10-2051 \u2014 three follow-ups: safe-run.mjs + confer.mjs still owe the same loudness; R4's quiet_until clause is unimplemented in the dot band; bin-architecture.md \u00a74.2's settled rows now describe the old probe implementation for two bins (doc drift, behaviour gated, nobody in this wave owns that file).",
+    "next_step": "none \u2014 milestone complete and collected"
   },
-  "status": "working",
+  "status": "done",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -37,7 +37,7 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "died-session-limit; resume block written",
+    "phase": "done",
     "step": null,
     "last_tool": null,
     "last_cmd": null,
@@ -47,6 +47,6 @@
     "quiet_until": null,
     "progress_counter": 0,
     "subagents": null,
-    "updated": "2026-09-10T20:26:15Z"
+    "updated": "2026-09-10T20:55:39Z"
   }
 }
