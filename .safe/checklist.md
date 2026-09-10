@@ -14,10 +14,10 @@ Base: `run/finish-the-class` · anchored on `.safe/backlog/` · predecessor: `op
 - [x] `done_when` verified
 - [x] collected into the run branch
 ### fc2 — record-resolution-loudness
-- [ ] worktree + branch created by the orchestrator (`fc2/record-resolution-loudness`)
-- [ ] milestone work complete on branch (atomic commits, NO push)
-- [ ] `done_when` verified
-- [ ] collected into the run branch
+- [x] worktree + branch created by the orchestrator (`fc2/record-resolution-loudness`)
+- [x] milestone work complete on branch (atomic commits, NO push)
+- [x] `done_when` verified
+- [x] collected into the run branch
 ### fc3 — safe-write-refuses-its-own-lock
 - [x] worktree + branch created by the orchestrator (`fc3/safe-write-refuses-its-own-lock`)
 - [x] milestone work complete on branch (atomic commits, NO push)
