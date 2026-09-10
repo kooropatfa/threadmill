@@ -39,8 +39,10 @@
 //      — sliced out of the file the server actually serves and evaluated in bare Node — puts CODEX
 //      on the main bubble and CLAUDE on a foreign accent with the "→ review" join marker.
 //  11. THE DELETE TARGETS A RUN (backlog 20260909-2300, §8.2-7): driven against the SAME shared
-//      beat tier the two records in 8 beat into — an archive whose target resolves to two runs is
-//      refused with both named and deletes nothing; archived BY run_id it clears only that run's own
+//      beat tier the two records in 8 beat into — an archive whose target does not resolve to
+//      EXACTLY one run is refused and deletes nothing (two runs, with both named; no run; or a
+//      separator-bearing record_path, which the ID_TRAVERSAL guard stops); archived BY run_id — the
+//      discriminator that does round-trip — it clears only that run's own
 //      per-agent artifacts, leaving the shared dir, the other run's beat and the unattributable
 //      files standing; and the surviving row still reads state "active" while only the archived one
 //      goes dead — while an EXCLUSIVE tier still goes whole, leaving the shared one alone. Runs
@@ -899,6 +901,26 @@ async function main() {
     && fs.existsSync(tierFile("pz1.jsonl")) && fs.existsSync(tierFile("pz2.jsonl")),
     "an archive whose target resolves to TWO runs is REFUSED with both named — and deletes nothing",
     { body: ambArchive.json, entries: tierList() });
+
+  // The other half of "cannot resolve to exactly one run" is ZERO. A target naming no run is refused
+  // as well — before the fix it never had to resolve at all, so the outcome depended only on whether
+  // a directory of that name happened to sit in the beats root.
+  const nosuch = await POST("/api/runs/archive", { repo: "no-such-run" });
+  assert(nosuch.status === 400 && !!nosuch.json && (nosuch.json.archived || []).length === 0
+    && fs.existsSync(tierFile("pz1.jsonl")) && fs.existsSync(tierFile("pz2.jsonl")),
+    "a target that resolves to NO run is refused too — the rule is EXACTLY one, not at most one",
+    { body: nosuch.json, entries: tierList() });
+
+  // And the discriminator that round-trips through this route is `run_id`, NOT `record_path`: every
+  // id-bearing route runs the ID_TRAVERSAL guard, so a value carrying a path separator is refused
+  // before any resolution happens (decision 1701). That guard stays — it is the reason the delete
+  // has to be resolvable from a separator-free target in the first place.
+  const byPath = await POST("/api/runs/archive", { repo: beta.record_path });
+  assert(byPath.status === 400 && !!byPath.json && /invalid slug/.test(String(byPath.json.error))
+    && (byPath.json.archived || []).length === 0
+    && fs.existsSync(tierFile("pz1.jsonl")) && fs.existsSync(tierFile("pz2.jsonl")),
+    "a record_path target is refused by the ID_TRAVERSAL guard — never resolved, never served",
+    { body: byPath.json, entries: tierList() });
 
   // Named by its own run_id (the id that round-trips through a route — `record_path` cannot, the
   // ID_TRAVERSAL guard rejects a value carrying a separator), the archive resolves to THAT run.
