@@ -55,7 +55,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { classify, archiveTargets, sanitizeBaseBranch, COORD_WORKTREE_BASES } from "./lib/ownership.mjs";
-import { probeRecordDirs, probeRecordDirName, halfMigratedMessage } from "./lib/record-location.mjs";
+import { resolveRecordLocation, halfMigratedMessage } from "./lib/record-location.mjs";
 
 // The §3.4 interim edges import these names FROM HERE. Re-exported, never re-implemented.
 export { classify, archiveTargets, sanitizeBaseBranch, COORD_WORKTREE_BASES };
