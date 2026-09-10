@@ -4,7 +4,7 @@
   "milestone": "liveness-for-in-session-peasants",
   "worktree": "/Users/m/projects/threadmill-worktrees/liveness-for-in-session-peasants",
   "branch": "fc5/liveness-for-in-session-peasants",
-  "scope": "Fix the contract that made the monitoring tree unreliable. The liveness clock is the tail of a beat JSONL, specified as emitted by the agent's loop every ~minute \u2014 true for a Peasant driving a terminal, false for one dispatched as an in-session agent, which beats only when it happens to wrap a command in `safe-run.mjs`. Long stretches of reading and editing produce no beat at all.",
+  "scope": "Fix the contract that made the monitoring tree unreliable. The liveness clock is the tail of a beat JSONL, specified as emitted by the agent's loop every ~minute — true for a Peasant driving a terminal, false for one dispatched as an in-session agent, which beats only when it happens to wrap a command in `safe-run.mjs`. Long stretches of reading and editing produce no beat at all.",
   "owns": [
     "skills/threadmill/references/peasant-comms.md",
     "skills/threadmill/references/launch-modes.md"
@@ -17,7 +17,9 @@
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
-  "open_threads": [],
+  "open_threads": [
+    "2026-09-10-1611-fc5-asks-fc6-liveness-clock-wording"
+  ],
   "last_heartbeat": null,
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
