@@ -288,6 +288,17 @@ function resolveFieldYml(cliFile) {
 // The config SCHEMA — the single source of truth the Config UI renders from.
 // One knob entry per dotted path. Pulled from references/field-yml-schema.md
 // (help/enum/min/max) and the milestone contract (groups, basic flags, readers).
+//
+// ONE schema, two surfaces. field-config.mjs's SCHEMA describes the SAME field.yml, and
+// the two were never compared: 63 knobs against 57, nine paths in one and three in the
+// other, five group names spelled dotted here and flat there, and `safe.push` — documented
+// and live — registered on neither. `--selftest` now carries the parity gate (parityCheck
+// below): a knob added on one surface and not the other turns it red, as does a shared
+// knob whose type/default/enum/min/max/reader disagrees or a group name spelled two ways.
+// Every intentional asymmetry is a NAMED row in PARITY_EXCEPTIONS, never a looser compare.
+//
+// Group names are DOTTED (project.stack, multi_agent.confer, …) — the spelling
+// safe-selftest S58 pins on field-config's side, so it is the one both can hold.
 // ───────────────────────────────────────────────────────────────────────────
 const BASIC = new Set([
   "workflow.push", "workflow.promote", "workflow.promote_command", "workflow.pr_gate",
@@ -340,9 +351,10 @@ function buildSchema() {
     k("workflow.promote_command", "string", null,
       "Exact command for platform-promote, e.g. \"<deploy-cli> promote <target>\".",
       "workflow", "agent"),
-    k("workflow.worktree", "string", "always",
+    k("workflow.worktree", "enum", "always",
       "Worktree policy for isolated agent work (default: always).",
-      "workflow", "agent"),
+      "workflow", "agent",
+      { enum: ["always"] }),
     k("workflow.ci_monitoring", "boolean", true,
       "Watch CI after a push and react to its result.",
       "workflow", "agent"),
@@ -380,56 +392,59 @@ function buildSchema() {
     // ── project.stack ──
     k("project.stack.language", "enum", "node",
       "Primary language of the repo (detected from stack markers).",
-      "stack", "agent",
+      "project.stack", "agent",
       { enum: ["node", "ruby", "python", "rust", "go", "other"] }),
     k("project.stack.package_manager", "enum", "npm",
       "Package/dependency manager (matched to the lockfile).",
-      "stack", "agent",
-      { enum: ["npm", "pnpm", "yarn", "bundler", "uv", "poetry", "pip", "cargo", "go"] }),
-    k("project.stack.version_manager", "string", null,
+      "project.stack", "agent",
+      { enum: ["npm", "pnpm", "yarn", "bundler", "uv", "poetry", "pip", "cargo", "go", "none"] }),
+    k("project.stack.version_manager", "enum", null,
       "Toolchain version manager if present (mise | nvm | rbenv | asdf | null).",
-      "stack", "agent"),
+      "project.stack", "agent",
+      { enum: ["mise", "nvm", "rbenv", "asdf", null] }),
     k("project.stack.install", "string", null,
       "Install command, e.g. \"npm ci\" (null = nothing to install).",
-      "stack", "agent"),
+      "project.stack", "agent"),
     k("project.stack.smoke_test", "string", null,
       "Smallest thing that proves the app boots with deps (+DB).",
-      "stack", "agent"),
+      "project.stack", "agent"),
     k("project.stack.lint", "string", null,
       "Lint command (null = no linter configured).",
-      "stack", "agent"),
+      "project.stack", "agent"),
     k("project.stack.test", "string", null,
       "Test command for the repo.",
-      "stack", "agent"),
+      "project.stack", "agent"),
 
     // ── project.database ──
     k("project.database.kind", "enum", "none",
       "Database provisioning model for agent worktrees.",
-      "database", "agent",
+      "project.database", "agent",
       { enum: ["local-per-worktree", "shared", "none"] }),
-    k("project.database.engine", "string", null,
+    k("project.database.engine", "enum", null,
       "Database engine (postgres | mysql | other | null).",
-      "database", "agent"),
+      "project.database", "agent",
+      { enum: ["postgres", "mysql", "other", null] }),
     k("project.database.dev_db_name_pattern", "string", null,
       "local-per-worktree only, e.g. \"<repo>_dev_<slug>\".",
-      "database", "agent"),
+      "project.database", "agent"),
     k("project.database.migrations_serialized", "boolean", false,
       "true when shared; the migration lock guards DDL.",
-      "database", "agent"),
+      "project.database", "agent"),
 
     // ── project.secrets ──
     k("project.secrets.method", "enum", "env_example",
       "How secrets are sourced for the app to boot.",
-      "secrets", "agent",
+      "project.secrets", "agent",
       { enum: ["env_example", "gitignored_file", "env_loader", "secrets_manager_cli", "platform_env_pull", "shell_export", "script", "none"] }),
     k("project.secrets.detail", "string", null,
       "Human note on the secrets flow, e.g. \".env.example -> .env.local\".",
-      "secrets", "agent"),
+      "project.secrets", "agent"),
 
     // ── notifications ──
     k("notifications.channels", "array", ["agent-session-file"],
       "Channels the user opted into (slack | macos | push | agent-session-file | none).",
-      "notifications", "agent"),
+      "notifications", "agent",
+      { enum: ["slack", "macos", "push", "agent-session-file", "none"] }),
 
     // ── safe ── the record location + coordination branch a repo DECLARES (decisions
     // 1601/1902). The declaration is one rung of a ladder, never the whole answer:
@@ -437,6 +452,9 @@ function buildSchema() {
     // is not an assertion: declaring a dir the repo does not have is a conflict, not a
     // fallback. (safe.push is documented and live but still unregistered on BOTH bins —
     // pre-existing drift, backlogged by decision 1906, not widened here.)
+    k("safe.push", "boolean", false,
+      "Mirror every git-tier fold to <remote>/<base_branch> (plain push, never --force). Effective value: SAFE_PUSH env → the beat-tier override file → this key → absent = false. Multi-machine runs REQUIRE it on.",
+      "safe", "bin"),
     k("safe.dir", "enum", ".safe",
       "The repo's record directory, declared. Ladder: safe-resolve.mjs --dir \u2192 SAFE_WORKTREE \u2192 this key \u2192 probe. Anything outside the enum reads as unreadable and falls through to the probe.",
       "safe", "bin",
@@ -460,76 +478,109 @@ function buildSchema() {
     k("multi_agent.lock_takeover_grace", "duration", "5m",
       "Reclaim gate: state==suspect AND now − suspect_since ≥ this.",
       "multi_agent", "agent"),
+    k("multi_agent.local_beats_dir", "string", "/tmp/claude/safe/<repo-slug>/",
+      "Beat tier (local, off-git, ephemeral): <id>.jsonl beats, threadmill.jsonl, inbox-<id>.md — never committed.",
+      "multi_agent", "bin"),
+    k("multi_agent.status_cadence", "duration", "60s",
+      "BEAT cadence — local beat lines at step boundaries, ≤60s target. Git folds are NOT on this clock.",
+      "multi_agent", "bin"),
+    k("multi_agent.safety_fold", "duration", "10m",
+      "Max gap between git folds while working — bounds how stale agents/<id>.json and run.json can be.",
+      "multi_agent", "agent"),
     k("multi_agent.beacon_cmd_timeout", "duration", "900s",
       "Default wall-clock cap on one foreground command (bin/safe-run.mjs).",
-      "multi_agent", "agent"),
+      "multi_agent", "bin"),
 
     // ── multi_agent.timeouts ──
     k("multi_agent.timeouts.T_step_suspect", "duration", "8m",
       "Step frozen this long → suspect.",
-      "timeouts", "agent"),
+      "multi_agent.timeouts", "agent"),
     k("multi_agent.timeouts.T_step_hung", "duration", "15m",
       "Step frozen this long → confirmed hung.",
-      "timeouts", "agent"),
+      "multi_agent.timeouts", "agent"),
     k("multi_agent.timeouts.T_liveness", "duration", "10m",
       "No heartbeat this long (beats are ~1 min) → presumed not-alive.",
-      "timeouts", "agent"),
+      "multi_agent.timeouts", "bin"),
     k("multi_agent.timeouts.T_block_window", "duration", "10m",
       "A legitimate block older than this → escalate the thread/lock (not the peasant).",
-      "timeouts", "agent"),
+      "multi_agent.timeouts", "agent"),
     k("multi_agent.timeouts.T_nudge_grace", "duration", "5m",
       "After a nudge, wait this long for movement before escalating.",
-      "timeouts", "agent"),
+      "multi_agent.timeouts", "agent"),
+    k("multi_agent.timeouts.T_threadmill_dead", "duration", "15m",
+      "Threadmill beat tail (same-machine) / run.json last_monitor_pass (cross-machine) older than this → presumed dead.",
+      "multi_agent.timeouts", "bin"),
 
     // ── multi_agent.confer ──
     k("multi_agent.confer.loop_window", "number", 6,
       "Participant turns the unresolved set must stay flat to suspect looping (CONFER_LOOP_WINDOW).",
-      "confer", "bin",
-      { min: 1, max: 100 }),
+      "multi_agent.confer", "bin",
+      { min: 2, max: 40 }),
     k("multi_agent.confer.loop_similarity", "number", 0.8,
       "Mean pairwise Jaccard over turn bodies → repeating arguments (CONFER_LOOP_SIMILARITY).",
-      "confer", "bin",
+      "multi_agent.confer", "bin",
       { min: 0, max: 1 }),
     k("multi_agent.confer.loop_grace", "number", 2,
       "Post-LOOPING-nudge participant turns still looping → escalate (CONFER_LOOP_GRACE).",
-      "confer", "bin",
+      "multi_agent.confer", "bin",
       { min: 0, max: 10 }),
     k("multi_agent.confer.wait_timeout", "number", 1800,
       "Seconds --wait blocks before exit 4 (CONFER_WAIT_TIMEOUT).",
-      "confer", "bin"),
+      "multi_agent.confer", "bin",
+      { min: 30, max: 7200 }),
     k("multi_agent.confer.foreign_timeout", "number", 600,
       "Seconds of foreign-side silence before --wait exit 5 (CONFER_FOREIGN_SILENT).",
-      "confer", "bin"),
+      "multi_agent.confer", "bin",
+      { min: 30, max: 3600 }),
     k("multi_agent.confer.poll", "number", 3,
       "Seconds between --wait poll ticks when no file watcher (CONFER_POLL).",
-      "confer", "bin"),
+      "multi_agent.confer", "bin",
+      { min: 1, max: 60 }),
     k("multi_agent.confer.review_plans", "boolean", false,
       "The thin Threadmill hook: confer a freshly authored plan before executing it. Default OFF.",
-      "confer", "agent"),
+      "multi_agent.confer", "agent"),
     k("multi_agent.confer.default_cli", "string", "codex",
       "Which foreign CLI the hook uses (codex verified-headless).",
-      "confer", "agent"),
+      "multi_agent.confer", "agent"),
+    k("multi_agent.confer.default_participants", "array", [],
+      "Extra foreign models invited by default (e.g. [claude, agy]); [] → just the 2-party default_cli.",
+      "multi_agent.confer", "agent"),
     k("multi_agent.confer.default_model", "string", "",
       "Pin a model slug (e.g. gpt-5.5) to SKIP the \"which model?\" prompt; blank → ask.",
-      "confer", "agent"),
+      "multi_agent.confer", "agent"),
     k("multi_agent.confer.default_reasoning", "enum", "",
       "Pin a reasoning effort to skip that prompt; blank → the model's own default.",
-      "confer", "agent",
+      "multi_agent.confer", "agent",
       { enum: ["", "low", "medium", "high", "xhigh"] }),
     k("multi_agent.confer.default_mode", "enum", "auto",
       "auto (Claude scribes a one-shot codex call/turn) | manual (live).",
-      "confer", "agent",
+      "multi_agent.confer", "agent",
       { enum: ["auto", "manual"] }),
+    k("multi_agent.confer.ask_models_on_implement", "boolean", true,
+      "Before implementing, ASK whether to invite a cross-model review — never fires a foreign CLI without consent.",
+      "multi_agent.confer", "agent"),
+    k("multi_agent.confer.live_summary", "boolean", true,
+      "Print a concise per-turn line in-session so you watch the discussion live.",
+      "multi_agent.confer", "agent"),
+    k("multi_agent.confer.live_summary_detail", "enum", "concise",
+      "concise (one-line gist) | full (the foreign turn's full prose).",
+      "multi_agent.confer", "agent",
+      { enum: ["concise", "full"] }),
     k("multi_agent.confer.record_dir_standalone", "string", "docs/confer",
       "Where the agent writes the outcome record when there is no .safe/.",
-      "confer", "agent"),
+      "multi_agent.confer", "agent"),
     k("multi_agent.confer.adapters", "map", {},
       "Custom/override foreign-CLI adapters the runbook reads; value {cmd, positional_prompt?, manual_only?, args?[], brief?}.",
-      "confer", "agent"),
+      "multi_agent.confer", "agent"),
+
+    // ── brain ──
+    k("brain.choice", "string", "solo",
+      "Once-asked Brain choice: solo (no Brain) | <name> (a bound Brain's clone basename under ~/.brain/).",
+      "brain", "agent"),
 
     // ── panel ──
     k("panel.discovery_roots", "array", [],
-      "Extra filesystem roots the Control Panel scans for .safe/ runs (empty = built-in defaults ~/projects + ~/.superset/worktrees).",
+      "Extra filesystem roots the Control Panel scans for records (empty = the built-in defaults ~/projects + ~/.superset/worktrees).",
       "panel", "bin"),
 
     // ── quirks ──
@@ -595,11 +646,15 @@ function selftest() {
 
   // schema sanity
   const sch = buildSchema();
-  // Window widened 52..55 → 55..58 by wc2: three knobs registered in one commit
-  // (workflow.commit_granularity, safe.dir, safe.branch — decisions 1902/1906), so 54 → 57.
-  // The window stays ±1 around the real count on purpose: it catches an accidental
-  // deletion or a duplicated block without turning every deliberate addition red.
-  ok(sch.knobs.length >= 55 && sch.knobs.length <= 58, "schema has ~57 knobs (" + sch.knobs.length + ")");
+  // Window widened 55..58 → 65..69 by cb3, deliberately: the parity reconciliation registered the
+  // nine knobs only field-config carried (multi_agent.local_beats_dir / status_cadence /
+  // safety_fold, timeouts.T_threadmill_dead, confer.default_participants /
+  // ask_models_on_implement / live_summary / live_summary_detail, brain.choice) plus safe.push,
+  // which was documented and live and registered on NEITHER surface — 57 → 67. The window stays
+  // ±2 around the real count on purpose: it catches an accidental deletion or a duplicated block
+  // without turning every deliberate addition red. It is NOT the parity gate — parityCheck below
+  // is what makes a one-sided addition fail, and this bound only notices gross damage.
+  ok(sch.knobs.length >= 65 && sch.knobs.length <= 69, "schema has ~67 knobs (" + sch.knobs.length + ")");
   ok(sch.knobs.every((kn) => kn.path && kn.type && "default" in kn && kn.help && kn.group && kn.reader && "basic" in kn),
      "every knob has the required fields");
   ok(sch.knobs.filter((kn) => kn.basic).length === 18, "exactly 18 basic knobs (" + sch.knobs.filter((kn) => kn.basic).length + ")");
