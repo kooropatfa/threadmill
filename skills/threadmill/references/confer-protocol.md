@@ -46,8 +46,10 @@ separate `confer/` dir keeps the inbox scanner clean. Written by `safe-write.mjs
 
 ## The transcript file (`<confer-id>.md`)
 
-Frontmatter (only `updated`/`status`/`turn_token` are ever rewritten in place — the same narrow
-exception the thread writer makes) followed by append-only turn blocks:
+Frontmatter (only `updated`/`status`/`turn_token`/`models_ran` are ever rewritten in place — the
+same narrow exception the thread writer makes; `models_ran` joined the list when the resolved-model
+read-back landed, and like the others it is written under the `<confer-id>.lock`) followed by
+append-only turn blocks:
 
 ```markdown
 ---
@@ -57,7 +59,14 @@ subject:
   - "diff: HEAD~3..HEAD"             # optional: a diff range as subject
 repo_root: /abs/path/to/repo
 participants: [codex, claude]        # roles (host first, then foreign); add more for N-party
-models: { codex=gpt-5.6, claude=opus }
+                                     #   MUST be DISTINCT — `--open` refuses a duplicate role
+models: { codex=gpt-5.6, claude=opus }        # what was REQUESTED (never rewritten)
+models_ran: { claude=claude-sonnet-5 (requested opus) }
+                                     # what ACTUALLY ran, read back from each foreign envelope by
+                                     #   `--extract-reply --record`. `{}` until a foreign call is
+                                     #   recorded (Manual mode never sets it). The requested alias
+                                     #   is kept in parentheses ONLY when the two differ — which is
+                                     #   how a remapped alias becomes visible instead of silent.
 mode: auto                           # auto | manual
 moderator: codex                     # the moderator role (N>2); opener by default. Agent-side
                                      #   discipline — confer.mjs does NOT enforce who runs --judge
@@ -134,7 +143,24 @@ The current host runs the loop **in-session** (no detached toucher — the clock
 2. Build the foreign prompt = a fixed brief (role; subject paths; "**read-only**: you may read the
    whole repo for context but only comment — do not edit") + the **entire current `.md` transcript**
    (the foreign model has no session — the running thread IS its context).
-3. Invoke the foreign model through `safe-run.mjs` (free timeout / stdin-safety / honest exit code
+3. **Preflight the schema — fail closed BEFORE the call is spent.** Both adapters below hand the
+   reply contract to the foreign CLI *by value*, and a bad path degrades silently rather than
+   loudly:
+
+   ```bash
+   node "$THREADMILL_SKILL_ROOT/bin/confer.mjs" --check-schema <local_beats_dir>/confer/confer-schema.json || exit 1
+   ```
+
+   `claude --json-schema` takes the schema **TEXT**, so `"$(cat <bad path>)"` passes an **empty
+   string** and the turn runs **UNSCHEMA'D** — exit 0, `subtype: "success"`, no `structured_output`,
+   and fully billed. `ca4` lost a live call to exactly this because `$TMPDIR` differs inside and
+   outside the Bash sandbox, and only found out after paying. `--check-schema` asserts the file is
+   present, non-empty, valid JSON *and* actually the four-field reply contract, exits 2 naming which
+   of those failed plus the `--emit-schema` remedy, and prints nothing on stdout for a `$(cat …)` to
+   swallow. Run it **ahead of every spawn**, not once at Open — the file lives in the beat tier and
+   the tier is disposable. (Gated by `S47g`; the shape a fail-open call returns is `S47e`.)
+
+4. Invoke the foreign model through `safe-run.mjs` (free timeout / stdin-safety / honest exit code
    / beats). For `codex` — **pass the prompt as the positional argument, NOT on stdin**:
 
    ```bash
@@ -168,7 +194,7 @@ The current host runs the loop **in-session** (no detached toucher — the clock
      (see "Choosing the foreign model" below). Both are stored in the confer frontmatter (`models` /
      `reasoning`) at `--open`, so every turn replays the same choice. Omit the `-c` flag when
      `<reasoning>` is blank (use the model's own default).
-4. For **Claude Code as the foreign CLI**, run it headlessly with the same schema and a hard
+5. For **Claude Code as the foreign CLI**, run it headlessly with the same schema and a hard
    read-only surface:
 
    ```bash
@@ -183,6 +209,7 @@ The current host runs the loop **in-session** (no detached toucher — the clock
 
    node "$THREADMILL_SKILL_ROOT/bin/confer.mjs" --extract-reply --cli claude \
      --reply-file <local_beats_dir>/confer/<confer-id>.claude-reply.json \
+     --record <confer-id> --as <foreign-role> \
      > <local_beats_dir>/confer/<confer-id>.claude-normalized.json
    ```
 
@@ -190,12 +217,33 @@ The current host runs the loop **in-session** (no detached toucher — the clock
    `--effort` only when it is blank. Claude Code's `--output-format json` is an envelope; the actual
    validated turn is `structured_output`. `--extract-reply` rejects API-error envelopes, missing
    structured output, and schema drift — including semantic errors returned with process exit 0.
-5. `safe-run.mjs` stamps the real process exit code into a beat. A non-zero exit **or invalid
+
+   Two things `--extract-reply` does at this boundary that the schema cannot do for you:
+
+   - **`--record <confer-id> --as <foreign-role>` writes down which model ACTUALLY ran.** The
+     envelope's `modelUsage` is the only honest answer, because an alias can be *accepted and
+     remapped*: `--model haiku` runs `claude-sonnet-5` and is billed as Sonnet (see "Choosing the
+     foreign model"). Read it naively and you will get the wrong answer — Claude Code bills its own
+     housekeeping to a background model, so a `claude-haiku-4-5-*` key with ~15 output tokens sits
+     in envelopes where Haiku never served a turn. The model that served it is the one whose token
+     counts **are** the envelope's top-level `usage` block. That resolved id goes to `models_ran`
+     with the requested alias beside it, `models` keeps the request, and `--render-record` carries
+     both to the durable tier — so the confer's claim about who reviewed what stays true and stays
+     honestly priced. Without `--record` the read-back is still printed on stderr and simply not
+     recorded. (Gated by `S47h`.)
+   - **It strips trailing tag-like scaffolding out of `prose`.** `prose`'s schema type is `string`,
+     so validation cannot see *what* is in it — schema-valid is not clean. `ca4`'s turn-4 capture
+     ends in a literal `</prose>\n</invoke>\n`, the foreign model's own tool-call framing, and it
+     was scribed into the transcript verbatim. The strip is **trailing-only and closing-tags-only**,
+     so prose that legitimately discusses markup keeps it (`Array<string>` at the end of a sentence
+     survives; a `</prose>` does not). If a reply was *nothing but* scaffolding, that is exit 3 —
+     an honest refusal rather than a turn with nothing in it. (Gated by `S47d`.)
+6. `safe-run.mjs` stamps the real process exit code into a beat. A non-zero exit **or invalid
    normalized reply** → retry once, else escalate to the user. A valid reply supplies the signals
    without guessing; the host appends the foreign turn on its behalf with
    `confer.mjs --append --as <foreign-role> …`. In Auto, the host is the scribe for both sides — one
    file, one writer, race-free.
-6. `confer.mjs --judge` (below). Not terminated → loop to 1.
+7. `confer.mjs --judge` (below). Not terminated → loop to 1.
 
 ### The Manual loop (two live sessions, shared file)
 
@@ -270,6 +318,15 @@ round-robin code is present and tested).
   `moderator`, so any caller can run it (the verdict is deterministic from the transcript, and the
   status flip is idempotent, so concurrent judges converge rather than corrupt). The runbook simply
   has the moderator make the call. For N=2 the opener is the implicit moderator.
+- **Roles must be distinct, and `--open` enforces it.** `turn_token` names exactly one speaker *by
+  role*, so two participants sharing a name is not a naming wart — it is a deadlock: `--append`
+  credits whichever side ran and round-robin hands the token straight back to the same name.
+  `--open` refuses a duplicate role with exit 2 and names the fix, because at Open it is one flag
+  away, whereas at turn 3 the transcript is already half-written. **A Claude Code host conferring
+  `--with claude` is the common case** — `--participants claude,claude` looks natural and is exactly
+  the trap; name your own side instead: `--participants <your-agent-id>,claude`, or rename one side
+  and pass that name as its `--as` (`--participants claude,claude-2 … --as claude-2`). `ca4` hit
+  this on the first live round and worked around it undocumented. (Gated by `S47f`.)
 - **Double collision-safety.** (1) the explicit single-holder `turn_token`; (2) the atomic-mkdir
   `<confer-id>.lock` on every append — even if two sessions both believed it was their turn, the
   appends serialize and the second sees the flipped token and aborts. Both reuse existing primitives.
@@ -292,9 +349,21 @@ not a guessed one:
 - **`--cli claude`** returns Claude Code's stable latest-family aliases (`opus`, `sonnet`, `haiku`,
   `fable`) and the CLI's effort vocabulary, including `xhigh`. Claude Code has no `models` listing
   command, so aliases are the non-stale contract; the user may still type a full model ID.
+- **⚠ An accepted alias is not necessarily the model you get.** `--model haiku` is **accepted** and
+  silently serves **`claude-sonnet-5`** — and is billed as Sonnet. This is deliberate remapping, not
+  a missing check: `opus`/`sonnet`/`fable` are honoured, and a junk string like `zz-control` **is**
+  refused with `[claude-code:unrecognized_model]`. Measured by `ca4` on 2026-09-09 (Claude Code
+  2.1.267) with a 5-token call per alias, and re-measured live by `fc1` on 2026-09-10: `rc 0`, and
+  the envelope's only `modelUsage` key was `claude-sonnet-5`. `--list-models --cli claude` prints
+  this warning against the affected alias, so the operator chooses knowingly. **Do not rely on that
+  table staying current** — it is a courtesy at the point of choice, while `--extract-reply --record`
+  is the mechanism: it records what really served each turn, so the confer record stays true even
+  after the remapping changes. Pick `haiku` for its price at your peril; pick it for its speed and
+  you get neither.
 - **`--cli agy`** parses the real `agy models` output, where reasoning is baked into the model name.
 - The chosen model + reasoning are passed to `--open` (`--models "<as>=…, <with>=<model>"` and
-  `--reasoning <effort>`), which records them in the transcript frontmatter (`models` / `reasoning`).
+  `--reasoning <effort>`), which records them in the transcript frontmatter (`models` / `reasoning`)
+  as the **request**; `models_ran` is filled in later, per turn, from what the envelope reports.
   The Auto loop replays them using that adapter's flags: Codex gets
   `-m <model> -c model_reasoning_effort=<effort>`, Claude gets
   `--model <model> --effort <effort>`, and agy gets its model name. The Manual paste-brief names the
@@ -404,9 +473,11 @@ never land; (2) `SAFE_BEATS_DIR=<the resolved beats dir>` explicitly — otherwi
 `confer.mjs --render-record` resolves a different beats dir (basename `_safe`), can't find the
 off-git transcript, and the `--stage` commit fails ("edit-cmd failed"). With the env set, `--render-record` reads the
 off-git transcript from `local_beats_dir` and emits the condensed record into `.safe/confer/`.
-The record carries the subject, participants, models, mode, status, turn count, the
-decision/consensus, key tradeoffs, and unresolved/deferred items (each with the models'
-recommendations). The orchestrating agent fills the prose sections from the discussion before the
+The record carries the subject, participants, models **and `models_ran`**, mode, status, turn count,
+the decision/consensus, key tradeoffs, and unresolved/deferred items (each with the models'
+recommendations). Both model lines travel: since the transcript itself dies with the machine, this
+record is the *only* surviving evidence of who reviewed what — and `models_ran` is the half that
+survives an alias having been remapped underneath the request. The orchestrating agent fills the prose sections from the discussion before the
 commit. **The full minute-by-minute transcript stays in the beat tier and dies with the machine** —
 durability is the distillation, not the chatter (the same way a handoff carries a distilled line,
 not the raw table).
