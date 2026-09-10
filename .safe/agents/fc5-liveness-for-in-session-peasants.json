@@ -1,0 +1,36 @@
+{
+  "id": "fc5",
+  "name": "fc5-liveness-for-in-session-peasants",
+  "milestone": "liveness-for-in-session-peasants",
+  "worktree": null,
+  "branch": "fc5/liveness-for-in-session-peasants",
+  "scope": "Fix the contract that made the monitoring tree unreliable. The liveness clock is the tail of a beat JSONL, specified as emitted by the agent's loop every ~minute — true for a Peasant driving a terminal, false for one dispatched as an in-session agent, which beats only when it happens to wrap a command in `safe-run.mjs`. Long stretches of reading and editing produce no beat at all.",
+  "owns": [
+    "skills/threadmill/references/peasant-comms.md",
+    "skills/threadmill/references/launch-modes.md"
+  ],
+  "depends_on": [],
+  "done_when": "`references/peasant-comms.md` states that a Peasant dispatched as an in-session agent emits its own beat at every step boundary rather than relying on `safe-run.mjs` as a side effect, gives the exact `safe-beat.mjs` call a brief must carry, and names branch-commit recency as the second liveness input the silent-peasant tree reads before it may classify a member dead; and `references/launch-modes.md`'s dispatch-brief section carries that beat mandate in the paste-ready wording, so a brief copied verbatim produces a member the tree can read.",
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-09-10T16:03:27Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}

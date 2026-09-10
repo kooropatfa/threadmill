@@ -1,0 +1,36 @@
+{
+  "id": "fc4",
+  "name": "fc4-archive-targets-a-run-not-a-repo",
+  "milestone": "archive-targets-a-run-not-a-repo",
+  "worktree": null,
+  "branch": "fc4/archive-targets-a-run-not-a-repo",
+  "scope": "Close the one data-loss path this repair left open. `archiveOneRun` recomputes its target from `beatsDirFor(slug)` — the repo basename — and `fs.rmSync(..., {recursive: true})`s it, while `pickRun` only places the log line. With two runs of one repo, archiving either deletes the beat tier both write to. Target the run, and refuse an ambiguous request.",
+  "owns": [
+    "skills/threadmill/bin/threadmill-panel.mjs",
+    "skills/threadmill/bin/panel-selftest.mjs"
+  ],
+  "depends_on": [],
+  "done_when": "`POST /api/runs/archive` for one run of a repo that has TWO runs deletes only that run's beat tier and leaves the other's intact — asserted in `panel-selftest.mjs` against the existing two-coordination-record fixture by writing a beat for each run, archiving one by `run_id`, and requiring the surviving run's beat file to still exist and its row to still read `state: active` — and an archive request that cannot resolve to exactly one run is refused rather than served.",
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-09-10T16:03:27Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}
