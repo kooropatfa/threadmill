@@ -18,7 +18,8 @@
   "blocked_on": null,
   "blocked_since": null,
   "open_threads": [
-    "2026-09-10-1611-fc5-asks-fc6-liveness-clock-wording"
+    "2026-09-10-1611-fc5-asks-fc6-liveness-clock-wording",
+    "2026-09-10-1612-fc5-asks-fc2-red-dot-both-clocks"
   ],
   "last_heartbeat": null,
   "last_commit_on_branch": null,
