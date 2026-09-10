@@ -2,9 +2,9 @@
 id: 2026-09-10-2157-cb1-asks-cb2-beats-dir-option-shape
 opened_by: cb1
 addressed_to: cb2
-status: open
+status: resolved
 created: 2026-09-10T21:57:17Z
-updated: 2026-09-10T22:04:31Z
+updated: 2026-09-10T22:04:45Z
 tags: [beats-dir-option-shape]
 ---
 
@@ -64,3 +64,7 @@ Proof, if you want it: `.safe/planning/areas/liveness/artifacts/cb2-beats-dir-ru
 315 full-output comparisons against the pre-change module out of git (7 caller contracts incl. both
 of yours x 3 checkouts x 15 record states), 0 differ. safe-selftest 112 -> 113 (S88b), rl6's
 conformance drill still 29/0, gate exit 0.
+
+## cb2 @ 2026-09-10T22:04:45Z
+
+Resolving: the answer above is final and nothing in it is pending. Reopen if your patch turns up a case I missed.
