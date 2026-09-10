@@ -67,25 +67,49 @@ function realpath(p) {
   try { return fs.realpathSync(p); } catch { return path.resolve(p); }
 }
 
-// Read-both resolution over `bin/lib/record-location.mjs`'s probe: prefer .safe, then .ledger, then
-// legacy .agents-hub. Both .safe and .ledger present = half-migrated → manual resolution (decision
-// 1003 keeps the die; SAFE_WORKTREE is the escape hatch).
+// Read-both resolution over `bin/lib/record-location.mjs` at READ intent: prefer .safe, then
+// .ledger, then legacy .agents-hub. Both .safe and .ledger present = half-migrated → manual
+// resolution (decision 1003 keeps the die; SAFE_WORKTREE is the escape hatch).
 //
-// MIGRATED, not copied (bin-architecture.md §4.2, this site's disposition): the DERIVATION — which
-// record dirs are present, and which one a read-both precedence picks — is the lib's, and the `die`
-// stays HERE, because a lib may not terminate its host (§2 rule 2) and this bin's exit-1 + its
-// `safe-ownership: ` prefix are its own contract. Both refusal strings are byte-for-byte today's:
-// the .safe/.ledger pair names the state AND the --safe-root escape hatch, the .ledger/.agents-hub
-// pair has always been the shorter sentence, and changing either would move text the operator reads.
-export function resolveSafeDir(rootAbs) {
-  const probed = probeRecordDirName(probeRecordDirs(rootAbs));
-  if (probed.conflictCode === "half-migrated") {
-    const [a, b] = probed.pair;
-    die(a === ".safe"
-      ? halfMigratedMessage(a, b) + " (or point --safe-root at the intended one)"
-      : `both ${a} and ${b} exist — resolve manually`);
+// WHY THE WHOLE RESOLVER AND NOT ONLY ITS PROBE — and why the call site below moved. rl6 migrated
+// this site onto `probeRecordDirs` + `probeRecordDirName`, which answer exactly one question: which
+// record dirs are on disk, and which one does read-both prefer. That left this bin honouring
+// neither `field.yml safe.dir` (tier 3 of decision 1601's ladder) nor the intent contract — it
+// resolved a legacy `.ledger/` record and classified it in SILENCE. That is the gap S93 recorded as
+// `loud: false` with a written reason, and backlog 20260910-0100 filed against all five read-intent
+// bins. `resolveRecordLocation({ intent: "read" })` closes both halves at once: the ladder decides
+// the dir, and a legacy resolution arrives as a `warnings` entry carrying the verbatim migrate hint.
+//
+// LOUDNESS IS THE CALLER'S HALF of that contract (safe-protocol.md), and so is termination: the lib
+// is INERT by contract — it returns warnings as DATA and never writes to a stream — so the
+// printing, the `safe-ownership: ` prefix and the `die` all stay HERE (bin-architecture.md §2
+// rule 2: a lib may not terminate its host; §4.2 assigns this site's disposition). Both refusal
+// strings are byte-for-byte today's: the .safe/.ledger pair names the state AND the --safe-root
+// escape hatch, the .ledger/.agents-hub pair has always been the shorter sentence, and changing
+// either would move text the operator reads.
+export function resolveSafeDir(rootAbs, { declaration = undefined, env = process.env } = {}) {
+  // `cwd: rootAbs` on purpose: the declaration that governs this resolution is the one belonging to
+  // the CHECKOUT UNDER CLASSIFICATION, never the one where the operator happened to be standing.
+  const r = resolveRecordLocation({ intent: "read", root: rootAbs, cwd: rootAbs, env, declaration });
+  if (r.error) {
+    // `absent` is not this function's sentence to pass — the CLI below names the checkout it was
+    // given plus the --safe-root escape hatch, and that is the message the operator has always read.
+    if (r.error.code === "absent") return null;
+    if (r.error.code === "half-migrated") {
+      // The refused pair, read back off what is on disk: `present` is in read-both order and
+      // `probeRecordDirName` calls only these two pairs half-migrated.
+      const [a, b] = r.present.includes(".safe") ? [".safe", ".ledger"] : [".ledger", ".agents-hub"];
+      die(a === ".safe"
+        ? halfMigratedMessage(a, b) + " (or point --safe-root at the intended one)"
+        : `both ${a} and ${b} exist — resolve manually`);
+    }
+    die(r.error.message);
   }
-  return probed.dir;
+  // The line this milestone owes. A legacy record still resolves — that capability is deliberate and
+  // `safe-protocol.md` names this bin among the five that depend on it — but it may no longer
+  // resolve without naming what it resolved and how to migrate it.
+  for (const w of r.warnings) console.error("safe-ownership: " + w.message);
+  return r.dir;
 }
 
 // ---------------------------------------------------------------------------------------------
