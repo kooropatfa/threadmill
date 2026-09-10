@@ -766,8 +766,9 @@ const CLAUDE_REASONING = ["low", "medium", "high", "xhigh", "max"];
 // rather than a missing check. Note it at the point of choice; `--extract-reply` then records what
 // actually ran either way, so the record stays true even if this table ages.
 const CLAUDE_ALIAS_NOTES = {
-  haiku: "MEASURED 2026-09-09 (Claude Code 2.1.267): accepted but REMAPPED — runs claude-sonnet-5, " +
-         "and is billed as Sonnet. Pick it knowingly; models_ran records what really served the turn.",
+  haiku: "MEASURED 2026-09-09, re-confirmed live 2026-09-10 (Claude Code 2.1.267): accepted but " +
+         "REMAPPED — runs claude-sonnet-5, and is billed as Sonnet. Pick it knowingly; models_ran " +
+         "records what really served the turn.",
 };
 function listClaudeModels() {
   return {
