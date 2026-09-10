@@ -29,12 +29,15 @@
 //                      /tmp/claude). One dir per RUN, never one per worktree — see beatsDir() below.
 //   AGENT_ID           beat `id` field       (default "agent")
 //
-// Exit codes: the wrapped command's code; 124 on timeout; 2 on usage error.
+// Exit codes: the wrapped command's code; 124 on timeout; 2 on usage error. Telemetry NEVER changes
+// the exit code — a beacon or a beat this process cannot write costs one loud line on stderr and
+// nothing else (backlog 20260910-1700; see the block above appendBeat).
 
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { resolveBeatsDir } from "./lib/beats-dir.mjs";
+import { resolveBeatsDir, repoPathsForBeats, beatsRecordRoots } from "./lib/beats-dir.mjs";
+import { resolveRecordLocation } from "./lib/record-location.mjs";
 
 const HB = process.env.HEARTBEAT_FILE || ".agent-heartbeat";
 const BEACON = process.env.BEACON_FILE || ".agent-beacon.local.json";
@@ -69,12 +72,53 @@ const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 //
 // Cached because a wrapped command resolves twice (start + close) and the derivation spawns git;
 // the lib itself is deliberately cache-free so its answer stays testable.
+let _beatPathsCache;
+function beatPaths() { return (_beatPathsCache ??= repoPathsForBeats()); }
 let _beatsDirCache;
 function beatsDir() {
   if (_beatsDirCache !== undefined) return _beatsDirCache;
-  return (_beatsDirCache = resolveBeatsDir().dir);
+  // The paths are handed in rather than re-derived: the announcement below needs the SAME candidate
+  // order the beat tier resolved from, and the two git spawns are worth making exactly once.
+  return (_beatsDirCache = resolveBeatsDir(beatPaths()).dir);
 }
+
+// ---- name the record this beat tier belongs to, when it is a LEGACY one (read intent) ----------
+// THE SILENT-LEGACY CLASS (backlog 20260910-0100; fc2's thread 2026-09-10-2051 §1). This bin is the
+// SIXTH read-intent bin. fc2 made the other five name the legacy record they resolved and left this
+// one as an S93 row carrying `loud: false` plus a written reason — the right way to ship an
+// unfinished half — because `safe-run.mjs` was in nobody's `owns` that wave. It is in cb1's now.
+//
+// The sentence is NOT written here. It is `record-location.mjs`'s own `legacy-record` warning,
+// printed verbatim with this bin's prefix, so `safe-run:` and `confer:` and the five before them
+// differ in the prefix and in NOTHING ELSE — which is the only thing that makes S93b's
+// "byte-identical migrate hint" assertion mean anything. Agreed with cb4 (confer.mjs) in thread
+// 2026-09-10-2151 before either half landed.
+//
+// The candidate order is the BEAT TIER's own (`beatsRecordRoots`), so the record named is the record
+// the tier would have taken its directory from — not some other copy sitting nearby.
+//
+// `declaration: false` is THE NARROWING, stated rather than inherited by omission, and it is
+// safe-beat's reasoning turned up one notch: reading `field.yml safe.dir` costs a `field-config.mjs`
+// SPAWN, and this wrapper runs around EVERY command an agent issues. What the sentence needs is what
+// is ON DISK, which the probe answers for three stats.
+function announceLegacyRecord() {
+  for (const root of beatsRecordRoots(beatPaths())) {
+    const r = resolveRecordLocation({ intent: "read", root, declaration: false });
+    if (!r.ok) continue;                    // nothing here, or a conflict this bin does not adjudicate
+    for (const w of r.warnings) console.error("safe-run: " + w.message);
+    return;                                 // the FIRST record in the tier's own candidate order
+  }
+}
+
+// ---- TELEMETRY MAY FAIL; IT MAY NOT FAIL SILENTLY (backlog 20260910-1700) ----------------------
+// Under the default Bash sandbox a Peasant's worktree is outside the write allowlist, so this
+// wrapper's very first `writeBeacon` threw EPERM on `.agent-beacon.local.json.tmp` — uncaught, at
+// module top level, BEFORE the child was ever spawned. The wrapped command did not run, and the
+// caller saw exit 1 as though it had run and failed: the exact class of confusion (catalogue C1)
+// this bin exists to remove. Both writers below are now non-fatal AND loud-once.
+let beatWarned = false;
 function appendBeat(beacon, exitCode) {
+  let target = null;
   try {
     const dir = beatsDir();
     fs.mkdirSync(dir, { recursive: true });
@@ -83,18 +127,74 @@ function appendBeat(beacon, exitCode) {
       last_cmd: beacon.last_cmd ?? null, last_exit_code: exitCode,
       progress_counter: beacon.progress_counter || 0, attention: null,
     };
-    fs.appendFileSync(path.join(dir, AGENT_ID + ".jsonl"), JSON.stringify(line) + "\n");
-  } catch { /* telemetry must never break the command */ }
+    target = path.join(dir, AGENT_ID + ".jsonl");
+    fs.appendFileSync(target, JSON.stringify(line) + "\n");
+  } catch (e) {
+    // Telemetry must never break the command — but a beat that stops landing and says nothing is
+    // precisely the defect. Once per process: two beats per command would double every line.
+    if (beatWarned) return;
+    beatWarned = true;
+    console.error(`safe-run: BEAT NOT WRITTEN — ${target || "the beat tier"}: ${errWhy(e)}. The command is unaffected, `
+      + "but these beats are the minute-grade liveness signal the tree reads, so while they do not land this member "
+      + "has ONE honest clock instead of two. Re-run with the Bash sandbox disabled, or point SAFE_BEATS_DIR at a "
+      + "writable directory.");
+  }
 }
 
+const errWhy = (e) => (e && (e.code || e.message)) || "unknown error";
+// When the mirror cannot be written, THIS is the authoritative copy for the rest of the process.
+// Without it the close beat re-reads the unchanged file and reports the PREVIOUS command's step and
+// progress counter — the beat tier would stay alive and start lying, which is worse than a warning.
+// Only ever set while our own write failed, so it can never discard another writer's update.
+let memBeacon = null;
 function readBeacon() {
+  if (memBeacon) return { ...memBeacon };
   try { return JSON.parse(fs.readFileSync(BEACON, "utf8")); } catch { return {}; }
 }
+/**
+ * Atomic: write to a temp file then rename (rename is atomic on every OS/filesystem). When the temp
+ * path is not writable, retry with the temp file in the BEAT TIER — outside the repo, outside the
+ * worktree the sandbox fences, and writable by construction — so a beacon whose `.tmp` sibling alone
+ * is unwritable succeeds instead of throwing. EXDEV (the tier is usually on another filesystem)
+ * falls back to copy+unlink. Never throws; warns once and returns false.
+ */
+let beaconWarned = false;
 function writeBeacon(obj) {
-  // atomic: write to a temp file then rename (rename is atomic on every OS/filesystem)
-  const tmp = BEACON + ".tmp";
-  fs.writeFileSync(tmp, JSON.stringify(obj, null, 2));
-  fs.renameSync(tmp, BEACON);
+  const data = JSON.stringify(obj, null, 2);
+  let last = null;
+  for (const inTier of [false, true]) {
+    let tmp = null;
+    try {
+      if (!inTier) tmp = BEACON + ".tmp";
+      else {
+        const d = beatsDir();
+        fs.mkdirSync(d, { recursive: true });
+        tmp = path.join(d, path.basename(BEACON) + "." + process.pid + ".tmp");
+      }
+      fs.writeFileSync(tmp, data);
+      try { fs.renameSync(tmp, BEACON); }
+      catch (e) {
+        if (e.code !== "EXDEV") throw e;
+        fs.copyFileSync(tmp, BEACON);
+        fs.unlinkSync(tmp);
+      }
+      memBeacon = null;                     // the file is authoritative again
+      return true;
+    } catch (e) {
+      last = e;
+      if (tmp) { try { fs.unlinkSync(tmp); } catch { /* never written, or not ours to remove */ } }
+    }
+  }
+  memBeacon = { ...obj };                   // the mirror is stale; memory carries the truth
+  if (!beaconWarned) {
+    beaconWarned = true;
+    console.error(`safe-run: BEACON NOT WRITTEN — ${path.resolve(BEACON)}: ${errWhy(last)}. The command still runs and `
+      + "still exits with its real code, but the beacon this wrapper exists to stamp (step, last_cmd, last_exit_code — "
+      + "folded into the record by 'safe-write.mjs --beacon') is now stale, so the record will show the model's reading "
+      + "of the command instead of the wrapper's. Re-run with the Bash sandbox disabled, or point BEACON_FILE at a "
+      + "writable path.");
+  }
+  return false;
 }
 function touchHeartbeat() {
   try { fs.writeFileSync(HB, nowISO() + "\n"); } catch { /* non-fatal */ }
@@ -111,6 +211,10 @@ const label = argv.slice(0, sep).join(" ");
 const cmd = argv[sep + 1];
 const cmdArgs = argv.slice(sep + 2);
 const cmdStr = [cmd, ...cmdArgs].join(" ");
+
+// After the usage gate, before the first write: a usage error must not pay for a record probe, and
+// a legacy record must be named before the child's own output starts arriving on this stderr.
+announceLegacyRecord();
 
 // ---- step start: record step, clear exit code, capture the command, open the beat ----
 {

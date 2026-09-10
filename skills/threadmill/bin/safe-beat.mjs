@@ -32,7 +32,9 @@
 // SAFE_THREADMILL_DEAD_MIN (preferred) / SAFE_TRAKTOR_DEAD_MIN (default 15). CLAUDE_TMP_ROOT
 // overrides /tmp/claude.
 //
-// Exit codes: 0 ok; 2 usage; 5 THREADMILL-STALE.
+// Exit codes: 0 ok; 2 usage; 5 THREADMILL-STALE; 6 THE BEAT COULD NOT BE WRITTEN (see the block
+// beside the mkdir below — a beat that cannot land says so on one line and exits non-zero, because
+// a member that is told re-runs it and a member that is not told goes dark for the rest of its run).
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -126,20 +128,79 @@ for (const root of beatsRecordRoots(beatPaths)) {
   break;                                  // the FIRST record in the tier's own candidate order
 }
 
-fs.mkdirSync(dir, { recursive: true });
+// ════════════════════════════════════════════════════════════════════════════════════════════
+// A BEAT THAT CANNOT BE WRITTEN IS NEVER SILENT (backlog 20260910-1700).
+//
+// THE DEFECT. Under the default Bash sandbox a Peasant's worktree is outside the write allowlist,
+// so `writeBeacon`'s `.agent-beacon.local.json.tmp` EPERM'd — an UNCAUGHT throw, raised BEFORE the
+// beat line was ever appended. The member got a Node stack trace naming `node:fs`, no beat, and no
+// statement of what to do; one hit and no retry left it silent for the REST of its run.
+//
+// WHY THAT IS WORSE THAN A MISSING BEAT. fc5 had just made commit recency the tree's SECOND
+// liveness input, precisely so one stale clock cannot condemn a working member (R4 now requires two
+// stale clocks before declaring death). This defect removed the FIRST clock — so a member doing a
+// long non-committing stretch of reading was again indistinguishable from a corpse, and the
+// redundancy fc5's fix depends on was gone. It silently defeated the context-fill report too.
+//
+// THREE RULES, ordered by what they protect:
+//   1. THE BEAT LINE GOES FIRST. It is the liveness signal; the beacon is a LOCAL MIRROR of it.
+//      Nothing about the mirror may stand between a live member and its clock — which is exactly
+//      what the old ordering (writeBeacon, then appendBeat) did.
+//   2. A BEACON THAT CANNOT BE WRITTEN IS A WARNING, NOT A DEATH — one line naming the path, the
+//      errno and the fix, then exit 0, because the beat landed and liveness is intact.
+//   3. A BEAT THAT CANNOT BE WRITTEN IS FATAL AND LOUD (exit 6). Silence is the defect.
+//
+// Both messages are ONE line and both name the remedy, because the reader is an agent mid-run that
+// has to decide what to do next — a stack trace is not a decision.
+const BEAT_UNWRITABLE = 6;
+const errWhy = (e) => (e && (e.code || e.message)) || "unknown error";
+function beatUnwritable(target, err) {
+  console.error(`safe-beat: BEAT NOT WRITTEN — ${target}: ${errWhy(err)}. Your liveness clock is SILENT until this is fixed, `
+    + "and the tree then has ONE honest clock instead of two (a long non-committing stretch reads as a corpse). "
+    + "Fix it before you work: re-run this beat with the Bash sandbox disabled, or point SAFE_BEATS_DIR at a writable directory.");
+  process.exit(BEAT_UNWRITABLE);
+}
+try { fs.mkdirSync(dir, { recursive: true }); }
+catch (e) { beatUnwritable(dir, e); }
 
 // refresh the local beacon mirror (atomic temp-file + rename) so mirror and beats never drift
 const BEACON = process.env.BEACON_FILE || ".agent-beacon.local.json";
 function readBeacon() {
   try { return JSON.parse(fs.readFileSync(BEACON, "utf8")); } catch { return {}; }
 }
+/**
+ * Atomic write (temp file + rename), and when the temp path is not writable, a SECOND attempt with
+ * the temp file in the beat tier — the one directory this process has already proved it can write,
+ * because it just created it and is about to append a beat there. `local_beats_dir` lives outside
+ * the repo and therefore outside the worktree the sandbox fences, which is the cheapest correct fix
+ * for the EPERM class: a beacon whose own directory is writable but whose `.tmp` sibling is not now
+ * SUCCEEDS instead of throwing. Cross-filesystem `rename` cannot reach out of /tmp, so EXDEV falls
+ * back to copy+unlink. Never throws: it returns `{ok}` and the caller decides how loud to be.
+ */
 function writeBeacon(obj) {
-  const tmp = BEACON + ".tmp";
-  fs.writeFileSync(tmp, JSON.stringify(obj, null, 2));
-  fs.renameSync(tmp, BEACON);
+  const data = JSON.stringify(obj, null, 2);
+  const attempts = [BEACON + ".tmp", path.join(dir, path.basename(BEACON) + "." + process.pid + ".tmp")];
+  let last = null;
+  for (const tmp of attempts) {
+    try {
+      fs.writeFileSync(tmp, data);
+      try { fs.renameSync(tmp, BEACON); }
+      catch (e) {
+        if (e.code !== "EXDEV") throw e;
+        fs.copyFileSync(tmp, BEACON);
+        fs.unlinkSync(tmp);
+      }
+      return { ok: true };
+    } catch (e) {
+      last = e;
+      try { fs.unlinkSync(tmp); } catch { /* never written, or not ours to remove */ }
+    }
+  }
+  return { ok: false, error: last };
 }
-function appendBeat(beatId, fields) {
-  const b = readBeacon();
+/** Returns `{ok, target, error}` — the append is never allowed to throw past its caller. */
+function appendBeat(beatId, fields, prior = null) {
+  const b = prior || readBeacon();
   const line = {
     // One identity per line as well as per file: an orchestrator beat says `threadmill` whichever
     // spelling invoked it, so nothing downstream has to know there were ever two names.
@@ -152,8 +213,10 @@ function appendBeat(beatId, fields) {
     attention: fields.attention ?? null,
   };
   if (fields.ack) line.ack = fields.ack;
-  fs.appendFileSync(beatFile(dir, beatId), JSON.stringify(line) + "\n");
-  return b;
+  const target = beatFile(dir, beatId);
+  try { fs.appendFileSync(target, JSON.stringify(line) + "\n"); }
+  catch (e) { return { ok: false, target, error: e }; }
+  return { ok: true, target };
 }
 
 // ---- --check-threadmill: the peasant-side half of mutual staleness detection ----
@@ -184,27 +247,38 @@ if (opt.checkOrch) {
     console.log(`orchestrator beats fresh (${Math.round(ageMs / 1000)}s old, T_threadmill_dead ${deadMin}m)`);
     process.exit(0);
   }
-  appendBeat(id, { step: step ?? "orchestrator staleness check", attention: "THREADMILL-STALE" });
+  // The VERDICT is what this exit code carries, so a failed append warns and keeps the 5 rather
+  // than replacing a real staleness escalation with an exit 6 about the beat tier.
+  const rec = appendBeat(id, { step: step ?? "orchestrator staleness check", attention: "THREADMILL-STALE" });
+  if (!rec.ok) console.error(`safe-beat: BEAT NOT WRITTEN — ${rec.target}: ${errWhy(rec.error)}. The THREADMILL-STALE verdict below stands, `
+    + "but it was NOT recorded in the beat tier — re-run with the Bash sandbox disabled, or point SAFE_BEATS_DIR at a writable directory.");
   console.error(`safe-beat: THREADMILL-STALE — ${files.map((f) => path.basename(f)).join(" + ")} newest beat is ` +
     `${Math.round(ageMs / 60000)}m old (> ${deadMin}m). Escalate: PushNotification + human-escalations/ entry.`);
   process.exit(5);
 }
 
 // ---- normal beat (and inbox ack) ----
-{
-  const b = readBeacon();
-  b.step = step;
-  if (opt.phase !== undefined) b.phase = opt.phase;
-  if (opt.cmd !== undefined) b.last_cmd = opt.cmd;
-  if (opt.exit !== undefined) b.last_exit_code = opt.exit;
-  b.last_heartbeat = nowISO();
-  writeBeacon(b);
-}
-appendBeat(id, {
+// RULE 1: the beat line goes FIRST. The mirror is computed here but WRITTEN after, so a mirror this
+// process cannot write costs the member a stale `phase`/`step`/`last_exit_code` — never its clock.
+const beacon = readBeacon();
+beacon.step = step;
+if (opt.phase !== undefined) beacon.phase = opt.phase;
+if (opt.cmd !== undefined) beacon.last_cmd = opt.cmd;
+if (opt.exit !== undefined) beacon.last_exit_code = opt.exit;
+beacon.last_heartbeat = nowISO();
+
+const beat = appendBeat(id, {
   step, phase: opt.phase, last_cmd: opt.cmd ?? null,
   last_exit_code: opt.exit ?? null, attention: opt.attention ?? null,
   ack: opt.ack,
-});
+}, beacon);
+if (!beat.ok) beatUnwritable(beat.target, beat.error);           // rule 3
+
+const mirror = writeBeacon(beacon);                              // rule 2
+if (!mirror.ok) console.error(`safe-beat: BEACON NOT WRITTEN — ${path.resolve(BEACON)}: ${errWhy(mirror.error)}. `
+  + `The beat line DID land in ${dir}, so liveness is intact, but the local mirror (phase/step/exit code, folded into the `
+  + "record by 'safe-write.mjs --beacon') is now stale. Re-run this beat with the Bash sandbox disabled, or point "
+  + "BEACON_FILE at a writable path.");
 
 // Fire an off-model context-fill report on EVERY beat so the panel's series grows automatically on
 // the beat loop (was opt-in behind --report-fill, which peasants never passed → series stayed []).

@@ -3865,6 +3865,197 @@ await check("S88b beat tier: two runs of one repo resolve DIFFERENT dirs when ea
   eq(matched.source, bare.source, "…including which run.json it credits as the source");
 });
 
+// ════════════════════════════════════════════════════════════════════════════════════════════
+// S88d / S88e — A BEAT THAT CANNOT BE WRITTEN IS NEVER SILENT (cb1; backlog
+// 20260910-1700-beat-dies-silently-on-the-sandbox-and-never-retries). Appended HERE, beside S87/S88
+// — the file's other beat-tier scenarios — under the shared-file waiver: suffixed ids in their own
+// region, no total asserted, and deliberately far from the S93-S99 tail where this wave's peers
+// append.
+//
+// THE INCIDENT. Under the default Bash sandbox a Peasant's worktree is outside the write allowlist,
+// so `safe-beat.mjs`'s `.agent-beacon.local.json.tmp` EPERM'd — UNCAUGHT, and raised BEFORE the beat
+// line was appended. The member got a `node:fs` stack trace, no beat, and no statement of what to
+// do; one hit and no retry left it silent for the rest of its run. It is worse than the missing beat
+// it replaces: fc5 had just made commit recency the tree's SECOND liveness input so that ONE stale
+// clock cannot condemn a working member (S93d), and this defect removed the first clock — the very
+// redundancy that fix depends on.
+//
+// THE THREE PROPERTIES, and each is asserted with the OPPOSITE case beside it so none is vacuous:
+//   1. an unwritable TEMP path RECOVERS (the fix: the temp file moves to the beat tier) — exit 0,
+//      the mirror actually updated, and NOT one word of warning, because nothing went wrong;
+//   2. an unwritable BEACON is a warning and the BEAT STILL LANDS — exit 0, exactly one line;
+//   3. an unwritable BEAT TIER is fatal, loud and non-zero — never a stack trace.
+// Every failure is provoked with a PORTABLE shape (a `.tmp` path that is a directory, a beacon under
+// a directory that does not exist, a beats dir whose parent is a file) plus, where the platform
+// allows it, the production shape itself: a real chmod'd directory answering EACCES.
+const S88D_HINT = "node ~/.claude/skills/threadmill/bin/safe-write.mjs --migrate-legacy";
+const s88dChmod = process.platform !== "win32" && typeof process.getuid === "function" && process.getuid() !== 0;
+// One line, not a paragraph: the reader is an agent mid-run deciding what to do next.
+const s88dLoud = (err, needle) => err.split("\n").filter((l) => l.includes(needle));
+
+await check("S88d a beat that cannot write: the temp path recovers, a dead beacon warns, a dead beat tier exits 6", () => {
+  const root = fs.mkdtempSync(path.join(tmp, "s88d-"));
+  const beats = path.join(root, "beats");
+  const beat = (cwd, args, env = {}) => {
+    const e = { ...process.env, AGENT_ID: "", CLAUDE_TMP_ROOT: root, SAFE_BEATS_DIR: beats, ...env };
+    for (const k of ["LEDGER_BEATS_DIR", "BEACON_FILE"]) if (!(k in env)) delete e[k];
+    const r = spawnSync(NODE, [path.join(BIN, "safe-beat.mjs"), ...args], { cwd, encoding: "utf8", env: e });
+    return { code: r.status ?? 1, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() };
+  };
+  const beatLines = (id) => {
+    const f = path.join(beats, id + ".jsonl");
+    return fs.existsSync(f) ? fs.readFileSync(f, "utf8").trim().split("\n").filter(Boolean) : [];
+  };
+
+  // ---- 0. THE CONTROL. Everything writable: exit 0, the mirror on disk, and total silence. ------
+  const okDir = path.join(root, "healthy");
+  fs.mkdirSync(okDir);
+  const control = beat(okDir, ["b0", "S88d control"]);
+  eq(control.code, 0, "a beat with everything writable exits 0: " + control.err);
+  eq(control.err, "", "…and says nothing — the loud paths below are diagnoses, not noise");
+  eq(readJSON(path.join(okDir, ".agent-beacon.local.json")).step, "S88d control", "the mirror was written");
+  eq(beatLines("b0").length, 1, "and the beat line landed");
+
+  // ---- 1. THE TEMP PATH ALONE IS UNWRITABLE → the beat tier's copy recovers it -------------------
+  // This is the cheapest correct fix for the EPERM class made observable: the beacon's own directory
+  // is fine, only the `<beacon>.tmp` sibling cannot be created. Provoked portably by making that
+  // exact path a DIRECTORY, which is what `writeFileSync` refuses with EISDIR.
+  const tmpDir = path.join(root, "tmp-blocked");
+  fs.mkdirSync(tmpDir);
+  fs.mkdirSync(path.join(tmpDir, ".agent-beacon.local.json.tmp"));
+  const recovered = beat(tmpDir, ["b1", "S88d temp blocked"]);
+  eq(recovered.code, 0, "an unwritable temp path is RECOVERED, not reported: " + recovered.err);
+  eq(recovered.err, "", "…silently, because nothing was lost: " + recovered.err);
+  eq(readJSON(path.join(tmpDir, ".agent-beacon.local.json")).step, "S88d temp blocked",
+    "the mirror really was written through the fallback, not just declared written");
+  eq(beatLines("b1").length, 1, "and the beat line landed");
+  eq(fs.readdirSync(beats).filter((n) => n.includes(".tmp")).length, 0,
+    "the fallback left no temp file behind in the beat tier");
+
+  // ---- 2. THE BEACON IS UNWRITABLE → one line, and THE BEAT STILL LANDS --------------------------
+  // The production shape (a sandbox EPERM on the whole worktree) reproduced two ways: a beacon under
+  // a directory that does not exist, and — where the platform allows it — a real chmod'd directory.
+  const shapes = [{ tag: "absent dir", beacon: path.join(root, "no-such-dir", "b.json") }];
+  if (s88dChmod) {
+    const ro = path.join(root, "readonly");
+    fs.mkdirSync(ro);
+    fs.chmodSync(ro, 0o555);
+    shapes.push({ tag: "chmod 0555", beacon: path.join(ro, ".agent-beacon.local.json"), restore: ro });
+  }
+  let n = 2;
+  for (const s of shapes) {
+    const id = "b" + n++;
+    const r = beat(okDir, [id, `S88d beacon dead (${s.tag})`], { BEACON_FILE: s.beacon });
+    eq(r.code, 0, `[${s.tag}] a dead beacon is NOT a dead beat — exit 0: ` + r.err);
+    const loud = s88dLoud(r.err, "BEACON NOT WRITTEN");
+    eq(loud.length, 1, `[${s.tag}] exactly ONE line about it, not a paragraph and not silence: ` + JSON.stringify(r.err));
+    ok(loud[0].includes(s.beacon), `[${s.tag}] the line names the path that failed: ` + loud[0]);
+    ok(/BEACON_FILE/.test(loud[0]) && /sandbox/.test(loud[0]),
+      `[${s.tag}] …and what to do about it: ` + loud[0]);
+    ok(!/node:fs|at Object\.|Error:/.test(r.err), `[${s.tag}] and it is a sentence, never a stack trace: ` + r.err.slice(0, 200));
+    // THE WHOLE POINT: the liveness signal survived the mirror.
+    const lines = beatLines(id);
+    eq(lines.length, 1, `[${s.tag}] the BEAT LINE landed anyway — this is the clock fc5's R4 conjunction needs`);
+    eq(JSON.parse(lines[0]).step, `S88d beacon dead (${s.tag})`, `[${s.tag}] carrying this step, not a stale one`);
+    if (s.restore) fs.chmodSync(s.restore, 0o755);
+  }
+
+  // ---- 3. THE BEAT TIER IS UNWRITABLE → fatal, loud, exit 6 --------------------------------------
+  // Provoked portably: a beats dir whose parent is a FILE, so `mkdirSync` answers ENOTDIR.
+  const notADir = path.join(root, "a-file");
+  fs.writeFileSync(notADir, "x\n");
+  const dead = beat(okDir, ["b9", "S88d tier dead"], { SAFE_BEATS_DIR: path.join(notADir, "beats") });
+  eq(dead.code, 6, "a beat that cannot be written exits 6, never 0 and never a bare 1: " + dead.err);
+  const deadLoud = s88dLoud(dead.err, "BEAT NOT WRITTEN");
+  eq(deadLoud.length, 1, "exactly ONE line: " + JSON.stringify(dead.err));
+  ok(/SAFE_BEATS_DIR/.test(deadLoud[0]) && /sandbox/.test(deadLoud[0]),
+    "…naming what to do about it: " + deadLoud[0]);
+  ok(/SILENT/.test(deadLoud[0]), "…and why it matters — a silent clock is the defect: " + deadLoud[0]);
+  ok(!/node:fs|at Object\.|Error:/.test(dead.err), "and never a stack trace: " + dead.err.slice(0, 200));
+});
+
+// S88e — THE SAME DEFECT IN safe-run.mjs, WHERE IT COST MORE, plus the loudness fc2 threaded here.
+// `safe-run.mjs`'s first `writeBeacon` runs at module top level, BEFORE the child is spawned: under
+// the sandbox the wrapped command never ran at all and the caller saw exit 1 as though it had run
+// and failed — catalogue C1, produced by the wrapper built to prevent it. Telemetry may fail; it may
+// neither break the command nor fail in silence. The second half is fc2's follow-up (thread
+// 2026-09-10-2051 §1): this is the SIXTH read-intent bin, and it now prints the same legacy-record
+// sentence as the five before it — same text, different prefix.
+await check("S88e safe-run: telemetry never breaks the command and never fails silently, and a legacy record is named", () => {
+  const root = fs.mkdtempSync(path.join(tmp, "s88c-"));
+  const beats = path.join(root, "beats");
+  const wd = path.join(root, "wd");
+  fs.mkdirSync(wd);
+  const srun = (cwd, args, env = {}) => {
+    const e = { ...process.env, AGENT_ID: "s88c", CLAUDE_TMP_ROOT: root, SAFE_BEATS_DIR: beats, ...env };
+    for (const k of ["LEDGER_BEATS_DIR", "BEACON_FILE"]) if (!(k in env)) delete e[k];
+    const r = spawnSync(NODE, [path.join(BIN, "safe-run.mjs"), ...args], { cwd, encoding: "utf8", env: e });
+    return { code: r.status ?? 1, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() };
+  };
+
+  // ---- the CONTROL, so every assertion below is about a failure and not about the bin ------------
+  const control = srun(wd, ["S88e control", "--", "true"]);
+  eq(control.code, 0, "the wrapper runs a passing command: " + control.err);
+  eq(control.err, "", "…silently");
+  const controlFail = srun(wd, ["S88e control fail", "--", process.execPath, "-e", "process.exit(3)"]);
+  eq(controlFail.code, 3, "…and stamps a real non-zero exit code through");
+
+  // ---- 1. A DEAD BEACON: the command still RUNS and still returns its OWN code -------------------
+  const deadBeacon = { BEACON_FILE: path.join(root, "no-such-dir", "b.json") };
+  const ran = srun(wd, ["S88e beacon dead", "--", process.execPath, "-e", "console.log('ran')"], deadBeacon);
+  eq(ran.code, 0, "the command RAN despite the dead beacon — the old code threw before the spawn: " + ran.err);
+  eq(ran.out, "ran", "…and its stdout reached the caller");
+  const three = srun(wd, ["S88e beacon dead exit", "--", process.execPath, "-e", "process.exit(3)"], deadBeacon);
+  eq(three.code, 3, "…and the wrapper still returns the command's REAL code, never the telemetry's");
+  const bLoud = s88dLoud(three.err, "BEACON NOT WRITTEN");
+  eq(bLoud.length, 1, "exactly ONE line about it, though the wrapper writes the beacon three times: " + JSON.stringify(three.err));
+  ok(/BEACON_FILE/.test(bLoud[0]) && /sandbox/.test(bLoud[0]), "…naming what to do: " + bLoud[0]);
+  ok(!/node:fs|at Object\.|Error:/.test(three.err), "and never a stack trace: " + three.err.slice(0, 200));
+  // The beat tier stays HONEST rather than replaying the previous command: with no writable mirror
+  // to read back, the close beat must still carry THIS step and THIS exit code.
+  const lines = fs.readFileSync(path.join(beats, "s88c.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  const close = lines[lines.length - 1];
+  eq(close.step, "S88e beacon dead exit", "the close beat carries the CURRENT step, not the mirror's stale one");
+  eq(close.last_exit_code, 3, "…and the real exit code");
+
+  // ---- 2. A DEAD BEAT TIER: still not fatal, still not silent ------------------------------------
+  const notADir = path.join(root, "a-file");
+  fs.writeFileSync(notADir, "x\n");
+  const noTier = srun(wd, ["S88e tier dead", "--", process.execPath, "-e", "process.exit(5)"],
+    { SAFE_BEATS_DIR: path.join(notADir, "beats") });
+  eq(noTier.code, 5, "a dead beat tier NEVER changes the wrapped command's exit code: " + noTier.err);
+  const tLoud = s88dLoud(noTier.err, "BEAT NOT WRITTEN");
+  eq(tLoud.length, 1, "one line, once — not one per beat: " + JSON.stringify(noTier.err));
+  ok(/SAFE_BEATS_DIR/.test(tLoud[0]) && /sandbox/.test(tLoud[0]), "…naming what to do: " + tLoud[0]);
+
+  // ---- 3. THE SIXTH READ-INTENT BIN names the legacy record it resolved --------------------------
+  // Asserted the way S93b asserts the other five: the dir, the root it sits in, and decision 1204's
+  // byte-identical hint — and NOT vacuously, because the same invocation against a repo whose only
+  // difference is a healthy `.safe/` must say nothing at all.
+  const mkrepo = (tag, dir) => {
+    const r = path.join(root, tag);
+    fs.mkdirSync(path.join(r, dir), { recursive: true });
+    mustGit(["init", "-q", "-b", "main", r], root);
+    configRepo(r);
+    writeJSON(path.join(r, dir, "run.json"), { run_id: tag, base_branch: "main" });
+    fs.writeFileSync(path.join(r, "f"), "x\n");
+    mustGit(["add", "f"], r);
+    mustGit(["commit", "-q", "-m", "seed"], r);
+    return r;
+  };
+  const legacy = mkrepo("s88c-legacy", ".ledger");
+  const healthy = mkrepo("s88c-healthy", ".safe");
+  const lr = srun(legacy, ["S88e legacy", "--", "true"]);
+  eq(lr.code, 0, "a read-intent resolution of a legacy record still SUCCEEDS — loudness, not refusal: " + lr.err);
+  const named = lr.err.split("\n").find((l) => /reading the legacy \.ledger\/ record at /.test(l));
+  ok(named, "safe-run resolved a legacy record without saying so: " + lr.err.slice(0, 200));
+  ok(named && named.startsWith("safe-run: "), "…under its own prefix, which is the only part that may differ: " + named);
+  ok(named && named.includes(path.basename(legacy)), "…naming WHICH root: " + named);
+  ok(lr.err.includes(S88D_HINT), "…with the verbatim migrate hint beside it: " + lr.err.slice(0, 300));
+  const hr = srun(healthy, ["S88e healthy", "--", "true"]);
+  eq(hr.err, "", "and NOTHING on a healthy .safe/ repo — the line is a diagnosis, not an unconditional banner");
+});
+
 // S89 — COMMIT PREFIX IDENTITY: every safe commit is `safe(<id>): …`.
 // The record's git log is read by humans and by the resume path; a run whose commits are half
 // `ledger`-prefixed and half `safe(m1):` is a record you cannot grep. Static audit over the bins plus
@@ -4359,11 +4550,12 @@ await check("S93 intent conformance: every record-dir-resolving bin, asserted ag
       args: (f) => ["--cwd", f.wt, "--json"], expect: "read", exit: 0, loud: true },
     { bin: "safe-beat.mjs", note: "record probe → beats dir", intent: "read",
       args: () => ["rl5", "step"], expect: "read", exit: 0, loud: true },
+    // cb1 closed this one: `safe-run.mjs` is the SIXTH read-intent bin and now prints the same
+    // legacy-record sentence as the five before it. The literal assertion — dir, root and the
+    // verbatim hint, which this column's `/\.ledger/` test can satisfy by accident — is S88c,
+    // beside the other beat-tier scenarios. S93b's own list is untouched: it asserts a total.
     { bin: "safe-run.mjs", note: "record probe → beats dir", intent: "read",
-      args: () => ["rl5 step", "--", "true"], expect: "read", exit: 0, loud: false,
-      gap: "the same beat-tier probe safe-beat now announces, and the announcement is owed here too — "
-         + "but this bin is in nobody's owns this wave, so it stays a recorded follow-up rather than "
-         + "an unowned edit" },
+      args: () => ["rl5 step", "--", "true"], expect: "read", exit: 0, loud: true },
     { bin: "panel-metrics.mjs", note: "record probe → beats dir", intent: "read",
       args: () => ["--get", "--id", "rl5"], expect: "read", exit: 0, loud: true },
     { bin: "confer.mjs", note: "record probe → conference dir", intent: "read",
