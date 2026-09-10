@@ -1,0 +1,36 @@
+{
+  "id": "cb3",
+  "name": "cb3-one-schema-two-surfaces",
+  "milestone": "one-schema-two-surfaces",
+  "worktree": null,
+  "branch": "cb3/one-schema-two-surfaces",
+  "scope": "Two bins each describe themselves as the source of truth the Control Panel renders from, and they disagree: **60 knobs versus 54**, nine paths only in the first and three only in the second, five group names spelled dotted in one and flat in the other, `project.stack.test` defaulting to `\"\"` versus `null`. Nothing gates any of it. Reconcile them and add the gate that keeps them reconciled.",
+  "owns": [
+    "skills/threadmill/bin/field-config.mjs",
+    "skills/threadmill/bin/panel-config.mjs"
+  ],
+  "depends_on": [],
+  "done_when": "A parity assertion compares both bins' `--schema` output and fails when a knob exists in one and not the other, when a shared knob's type, default or enum disagree, or when a group name is spelled differently — and it passes on the reconciled pair, with every intentional asymmetry carried as a NAMED exception in the assertion's own data rather than by loosening the comparison.",
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-09-10T21:46:35Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}
