@@ -2,7 +2,7 @@
   "id": "cb5",
   "name": "cb5-the-branch-model-in-every-remaining-document",
   "milestone": "the-branch-model-in-every-remaining-document",
-  "worktree": null,
+  "worktree": "/Users/m/projects/threadmill-worktrees/the-branch-model-in-every-remaining-document",
   "branch": "cb5/the-branch-model-in-every-remaining-document",
   "scope": "`fc6` settled the branch model in the two documents it owned and recorded, with per-line repro, that the drift survives in every other skill that mentions it. Finish the sweep: point each at `safe-protocol.md`'s canonical section rather than restating it, and regenerate the mirrors.",
   "owns": [
@@ -18,10 +18,10 @@
     "skills/threadmill-r/**"
   ],
   "depends_on": [],
-  "done_when": "A grep for the old model across every file this milestone owns returns only prose that agrees with `safe-protocol.md`'s canonical section — no document says the git tier lives on the repository's default branch, none hardcodes `-B safe`, and none asserts the record travels without qualifying it on the `safe.push` mirror — and every alias mirror is byte-identical to a fresh `node skills/_aliases/generate-aliases.mjs` run with `git status` clean afterwards.",
+  "done_when": "A grep for the old model across every file this milestone owns returns only prose that agrees with `safe-protocol.md`'s canonical section \u2014 no document says the git tier lives on the repository's default branch, none hardcodes `-B safe`, and none asserts the record travels without qualifying it on the `safe.push` mirror \u2014 and every alias mirror is byte-identical to a fresh `node skills/_aliases/generate-aliases.mjs` run with `git status` clean afterwards.",
   "epoch": 0,
   "resume": null,
-  "status": "idle",
+  "status": "working",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -30,7 +30,7 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "booting",
+    "phase": "dispatched",
     "step": null,
     "last_tool": null,
     "last_cmd": null,
@@ -39,6 +39,7 @@
     "expected_done_by": null,
     "quiet_until": null,
     "progress_counter": 0,
-    "subagents": null
+    "subagents": null,
+    "updated": "2026-09-10T21:46:38Z"
   }
 }

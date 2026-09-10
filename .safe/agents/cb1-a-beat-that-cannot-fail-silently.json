@@ -2,18 +2,18 @@
   "id": "cb1",
   "name": "cb1-a-beat-that-cannot-fail-silently",
   "milestone": "a-beat-that-cannot-fail-silently",
-  "worktree": null,
+  "worktree": "/Users/m/projects/threadmill-worktrees/a-beat-that-cannot-fail-silently",
   "branch": "cb1/a-beat-that-cannot-fail-silently",
-  "scope": "Make the beat's failure impossible to miss, and finish the loudness `fc2` left owed in this file. `safe-beat.mjs` writes `.agent-beacon.local.json.tmp` inside the Peasant's worktree, which is outside the sandbox write allowlist, so the call `EPERM`s. A member that hits it once and does not retry **goes silent for the rest of its run** — and then looks exactly like the false-dead case `fc5` just fixed.",
+  "scope": "Make the beat's failure impossible to miss, and finish the loudness `fc2` left owed in this file. `safe-beat.mjs` writes `.agent-beacon.local.json.tmp` inside the Peasant's worktree, which is outside the sandbox write allowlist, so the call `EPERM`s. A member that hits it once and does not retry **goes silent for the rest of its run** \u2014 and then looks exactly like the false-dead case `fc5` just fixed.",
   "owns": [
     "skills/threadmill/bin/safe-beat.mjs",
     "skills/threadmill/bin/safe-run.mjs"
   ],
   "depends_on": [],
-  "done_when": "A beat invoked from a Peasant worktree under the default Bash sandbox either succeeds or prints one line naming the failure and what to do about it — never exits silently — proved by a fixture that makes the beacon temp path unwritable and asserts both the exit status and the message, and `safe-run.mjs` on a legacy-only record names the record it resolved with the verbatim migrate hint the other five read-intent bins already print.",
+  "done_when": "A beat invoked from a Peasant worktree under the default Bash sandbox either succeeds or prints one line naming the failure and what to do about it \u2014 never exits silently \u2014 proved by a fixture that makes the beacon temp path unwritable and asserts both the exit status and the message, and `safe-run.mjs` on a legacy-only record names the record it resolved with the verbatim migrate hint the other five read-intent bins already print.",
   "epoch": 0,
   "resume": null,
-  "status": "idle",
+  "status": "working",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -22,7 +22,7 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "booting",
+    "phase": "dispatched",
     "step": null,
     "last_tool": null,
     "last_cmd": null,
@@ -31,6 +31,7 @@
     "expected_done_by": null,
     "quiet_until": null,
     "progress_counter": 0,
-    "subagents": null
+    "subagents": null,
+    "updated": "2026-09-10T21:46:38Z"
   }
 }

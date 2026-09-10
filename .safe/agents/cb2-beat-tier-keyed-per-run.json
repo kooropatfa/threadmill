@@ -2,17 +2,17 @@
   "id": "cb2",
   "name": "cb2-beat-tier-keyed-per-run",
   "milestone": "beat-tier-keyed-per-run",
-  "worktree": null,
+  "worktree": "/Users/m/projects/threadmill-worktrees/beat-tier-keyed-per-run",
   "branch": "cb2/beat-tier-keyed-per-run",
-  "scope": "Give the beat tier a per-run answer. Every bin derives it from the **repo name** (`/tmp/claude/safe/<repo-slug>/`), so N concurrent runs of one repository write their beats — agent JSONL, `inbox-<id>.md`, `threadmill.jsonl` — into **one shared directory**. That is the beat-tier twin of the git-tier defect PR #39 fixed, and it is why `fc4` had to teach the archive route that a shared tier is not one run's to delete.",
+  "scope": "Give the beat tier a per-run answer. Every bin derives it from the **repo name** (`/tmp/claude/safe/<repo-slug>/`), so N concurrent runs of one repository write their beats \u2014 agent JSONL, `inbox-<id>.md`, `threadmill.jsonl` \u2014 into **one shared directory**. That is the beat-tier twin of the git-tier defect PR #39 fixed, and it is why `fc4` had to teach the archive route that a shared tier is not one run's to delete.",
   "owns": [
     "skills/threadmill/bin/lib/beats-dir.mjs"
   ],
   "depends_on": [],
-  "done_when": "Two runs of one repository resolve DIFFERENT beat dirs when each record declares its own, and the same dir when neither does — asserted in a fixture with two records of one repo, both directions — while every existing caller that passes no new option resolves byte-for-byte what it resolves today, proved by diffing the full resolver output against the pre-change implementation across the three checkouts rl6's conformance drill already covers.",
+  "done_when": "Two runs of one repository resolve DIFFERENT beat dirs when each record declares its own, and the same dir when neither does \u2014 asserted in a fixture with two records of one repo, both directions \u2014 while every existing caller that passes no new option resolves byte-for-byte what it resolves today, proved by diffing the full resolver output against the pre-change implementation across the three checkouts rl6's conformance drill already covers.",
   "epoch": 0,
   "resume": null,
-  "status": "idle",
+  "status": "working",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -21,7 +21,7 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "booting",
+    "phase": "dispatched",
     "step": null,
     "last_tool": null,
     "last_cmd": null,
@@ -30,6 +30,7 @@
     "expected_done_by": null,
     "quiet_until": null,
     "progress_counter": 0,
-    "subagents": null
+    "subagents": null,
+    "updated": "2026-09-10T21:46:38Z"
   }
 }

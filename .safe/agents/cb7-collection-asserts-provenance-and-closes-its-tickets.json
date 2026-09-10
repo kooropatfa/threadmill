@@ -2,7 +2,7 @@
   "id": "cb7",
   "name": "cb7-collection-asserts-provenance-and-closes-its-tickets",
   "milestone": "collection-asserts-provenance-and-closes-its-tickets",
-  "worktree": null,
+  "worktree": "/Users/m/projects/threadmill-worktrees/collection-asserts-provenance-and-closes-its-tickets",
   "branch": "cb7/collection-asserts-provenance-and-closes-its-tickets",
   "scope": "Close the two gaps the orchestrator put in the record itself. Both are contract, not code, and both were found only after `main` had moved.",
   "owns": [
@@ -10,10 +10,10 @@
     "skills/threadmill/references/handoffs.md"
   ],
   "depends_on": [],
-  "done_when": "`launch-modes.md`'s collection step states that a milestone whose job is to land an existing PR carries `git merge-base --is-ancestor gh/<branch> HEAD` in its own `done_when`, that a Peasant intending to REIMPLEMENT rather than merge must say so in its report before collection, and that stamping the backlog tickets a milestone closes happens in the same commit as its checklist tick — with `handoffs.md`'s STATUS contract naming an unstamped closed ticket as a resume hazard.",
+  "done_when": "`launch-modes.md`'s collection step states that a milestone whose job is to land an existing PR carries `git merge-base --is-ancestor gh/<branch> HEAD` in its own `done_when`, that a Peasant intending to REIMPLEMENT rather than merge must say so in its report before collection, and that stamping the backlog tickets a milestone closes happens in the same commit as its checklist tick \u2014 with `handoffs.md`'s STATUS contract naming an unstamped closed ticket as a resume hazard.",
   "epoch": 0,
   "resume": null,
-  "status": "idle",
+  "status": "working",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -22,7 +22,7 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "booting",
+    "phase": "dispatched",
     "step": null,
     "last_tool": null,
     "last_cmd": null,
@@ -31,6 +31,7 @@
     "expected_done_by": null,
     "quiet_until": null,
     "progress_counter": 0,
-    "subagents": null
+    "subagents": null,
+    "updated": "2026-09-10T21:46:38Z"
   }
 }

@@ -2,17 +2,17 @@
   "id": "cb6",
   "name": "cb6-a-fallback-read-must-not-serve-divergent-content",
   "milestone": "a-fallback-read-must-not-serve-divergent-content",
-  "worktree": null,
+  "worktree": "/Users/m/projects/threadmill-worktrees/a-fallback-read-must-not-serve-divergent-content",
   "branch": "cb6/a-fallback-read-must-not-serve-divergent-content",
-  "scope": "`rl5` measured this and left the ruling open: a fallback read does not serve a *stale* copy of the same record, it serves a **divergent** one. `resolveReadRef()` walks candidates and takes the first that resolves; when the coordination branch is absent or behind, the base branch's record answers — and the two can legitimately disagree, because the coordination branch is where writes land and the base is where they are mirrored only if `safe.push` is on.",
+  "scope": "`rl5` measured this and left the ruling open: a fallback read does not serve a *stale* copy of the same record, it serves a **divergent** one. `resolveReadRef()` walks candidates and takes the first that resolves; when the coordination branch is absent or behind, the base branch's record answers \u2014 and the two can legitimately disagree, because the coordination branch is where writes land and the base is where they are mirrored only if `safe.push` is on.",
   "owns": [
     "skills/threadmill/bin/safe-write.mjs"
   ],
   "depends_on": [],
-  "done_when": "A read that falls back past the coordination branch to the base either refuses, or serves the fallback while naming it and the divergence — never silently returns content that differs from what the coordination branch holds — asserted in a fixture where the two refs carry DIFFERENT records for the same agent id and the read is required to make that visible in its output or its exit status.",
+  "done_when": "A read that falls back past the coordination branch to the base either refuses, or serves the fallback while naming it and the divergence \u2014 never silently returns content that differs from what the coordination branch holds \u2014 asserted in a fixture where the two refs carry DIFFERENT records for the same agent id and the read is required to make that visible in its output or its exit status.",
   "epoch": 0,
   "resume": null,
-  "status": "idle",
+  "status": "working",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -21,7 +21,7 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "booting",
+    "phase": "dispatched",
     "step": null,
     "last_tool": null,
     "last_cmd": null,
@@ -30,6 +30,7 @@
     "expected_done_by": null,
     "quiet_until": null,
     "progress_counter": 0,
-    "subagents": null
+    "subagents": null,
+    "updated": "2026-09-10T21:46:38Z"
   }
 }
