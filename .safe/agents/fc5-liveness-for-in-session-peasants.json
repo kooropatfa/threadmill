@@ -12,8 +12,14 @@
   "depends_on": [],
   "done_when": "`references/peasant-comms.md` states that a Peasant dispatched as an in-session agent emits its own beat at every step boundary rather than relying on `safe-run.mjs` as a side effect, gives the exact `safe-beat.mjs` call a brief must carry, and names branch-commit recency as the second liveness input the silent-peasant tree reads before it may classify a member dead; and `references/launch-modes.md`'s dispatch-brief section carries that beat mandate in the paste-ready wording, so a brief copied verbatim produces a member the tree can read.",
   "epoch": 0,
-  "resume": null,
-  "status": "working",
+  "resume": {
+    "next_step": "Nothing pending for fc5 — both owned files are committed on fc5/liveness-for-in-session-peasants (3a40486, f9fefb2) and done_when is met. If resumed: (1) re-read the two threads fc5 opened — 2026-09-10-1611-fc5-asks-fc6-liveness-clock-wording (SKILL.md liveness bullet + safe-run-as-liveness wording + tree summary must gain the commit conjunct) and 2026-09-10-1612-fc5-asks-fc2-red-dot-both-clocks (safe-table.mjs dot derivation must require BOTH clocks stale for RED; no new flag needed) — and reply/close them; (2) if fc2 declines the dot change this wave, file a backlog item 'safe-table dot derivation still paints RED off beat_age alone' so the prose contract is not left unimplemented. Do NOT push.",
+    "pr": null,
+    "milestone_eta": null,
+    "summary": "peasant-comms.md gained clock-1's dispatch-mode rule (an in-session Peasant has no implicit pulse; it beats explicitly via `safe-beat.mjs <id> \"<what you just did>\"` at every step boundary) and now names branch-commit recency as the SECOND liveness input: R4 requires beat_age > T_liveness AND last_commit_age > T_liveness, with a guard explaining the dangerous direction; the table columns, the dot semantics, the catalogue compact view and the dead-peasant handler all say the same. launch-modes.md gained 'Dispatch bookkeeping (c)' — the paste-ready beat paragraph a brief carries verbatim, plus two orchestrator notes (the mandate is on the member, never stamp beats on its behalf; dispatching without (c) rebuilds the false red). selftest: exit 0, 4 PASS.",
+    "verified": "node skills/threadmill/bin/selftest.mjs -> exit 0, 4 PASS (safe-selftest, panel-selftest, panel-config, scr-audit)"
+  },
+  "status": "done",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -21,20 +27,19 @@
     "2026-09-10-1611-fc5-asks-fc6-liveness-clock-wording",
     "2026-09-10-1612-fc5-asks-fc2-red-dot-both-clocks"
   ],
-  "last_heartbeat": null,
+  "last_heartbeat": "2026-09-10T16:13:03Z",
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "dispatched",
-    "step": null,
-    "last_tool": null,
-    "last_cmd": null,
-    "last_exit_code": null,
-    "last_step_started": "2026-09-10T16:03:27Z",
+    "phase": "done",
+    "step": "fold: status done + resume",
+    "last_tool": "Bash",
+    "last_cmd": "node skills/threadmill/bin/selftest.mjs",
+    "last_exit_code": 0,
+    "last_step_started": "2026-09-10T16:12:00Z",
     "expected_done_by": null,
     "quiet_until": null,
-    "progress_counter": 0,
-    "subagents": null,
-    "updated": "2026-09-10T16:03:38Z"
+    "progress_counter": 6,
+    "subagents": null
   }
 }
