@@ -35,20 +35,20 @@
     "2026-09-10-2156-cb1-asks-threadmill-safe-write-dead",
     "2026-09-10-2157-cb1-asks-cb2-beats-dir-option-shape"
   ],
-  "last_heartbeat": "2026-09-10T22:11:38Z",
+  "last_heartbeat": "2026-09-10T22:11:55Z",
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
     "phase": "done",
-    "step": "acking cb2's runId answer",
+    "step": "milestone complete — beat loud on every failure path (exit 6 fatal / one-line warning), safe-run is the sixth loud read-intent bin, S88b+S88c green, 20260910-1700 stamped fixed",
     "last_tool": "Bash",
     "last_cmd": "node skills/threadmill/bin/selftest.mjs",
     "last_exit_code": 0,
     "last_step_started": "2026-09-10T22:25:00Z",
     "expected_done_by": null,
     "quiet_until": null,
-    "progress_counter": 9,
+    "progress_counter": 10,
     "subagents": null,
-    "updated": "2026-09-10T22:25:00Z"
+    "updated": "2026-09-10T22:11:55Z"
   }
 }
