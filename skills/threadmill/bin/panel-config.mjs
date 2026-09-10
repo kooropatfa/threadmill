@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // panel-config.mjs — the Control Panel's field.yml read/write bin. Standalone, ZERO deps (Node
-// stdlib only: node:fs / node:path / node:os). Reads field.yml into JSON, gets/sets values by dotted
+// stdlib only: node:fs / node:path / node:os / node:url, plus node:child_process in --selftest,
+// which runs the sibling bin's --schema to prove the two schemas still agree). Reads field.yml into JSON, gets/sets values by dotted
 // path, and emits the config SCHEMA the Config UI renders from. The whole point of --set is a
 // LINE-LEVEL SURGICAL edit: it finds the one line owning the target leaf key (by indentation depth +
 // path) and rewrites only the text after `key:` — comments and key order are never disturbed. It
@@ -30,9 +31,11 @@
 // field-config exits 3. The Config UI reads absent-as-null to render a knob's default, so that is a
 // UI contract, not schema drift — and the parity gate compares --schema, not --get.)
 
+import { spawnSync } from "node:child_process"; // --selftest only: runs the sibling bin's --schema
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os"; // (resolution helpers; kept for parity with sibling bins)
+import { fileURLToPath } from "node:url";
 
 const die = (m, code = 2) => { console.error("panel-config: " + m); process.exit(code); };
 
@@ -603,6 +606,147 @@ function buildSchema() {
   return { knobs };
 }
 
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════════
+// THE PARITY GATE — one schema, two surfaces, and something that notices when they part
+//
+// field-config.mjs and this bin each described themselves as "the source of truth the Control Panel
+// renders from", and nothing ever compared them. Measured before this gate existed: 63 knobs against
+// 57, nine paths registered only there and three only here, five group names spelled dotted on one
+// side and flat on the other, project.stack.test defaulting to "" against null — and safe.push,
+// documented in field-yml-schema.md and live in this repo's own field.yml, registered on NEITHER.
+// None of that was a hard bug on any single day. It was drift, and drift is what a gate is for.
+//
+// What this refuses:
+//   • a knob registered on one surface and absent from the other (either direction);
+//   • a shared knob whose type, default, enum, min, max or reader disagrees;
+//   • a group name spelled differently (project.stack here, stack there);
+//   • a knob missing help text on either side;
+//   • a NAMED exception that no longer describes reality (a stale excuse is drift too).
+//
+// EXCEPTIONS ARE DATA, NOT A LOOSER COMPARISON. Every intentional asymmetry is a named row below
+// with the reason written out. There is deliberately no "close enough" mode, no field-name pattern,
+// no tolerance: if the two surfaces should differ somewhere, that somewhere is named here, one row
+// at a time, and the comparison itself stays exact.
+// ═══════════════════════════════════════════════════════════════════════════════════════════════
+
+// The fields compared on every shared knob. A field NOT in this list must be named in
+// PARITY_FIELD_EXCEPTIONS with its reason — the list and the exceptions together account for every
+// field either surface emits, so a newly added field cannot slip through unnoticed.
+const PARITY_COMPARED_FIELDS = ["type", "default", "enum", "min", "max", "group", "reader"];
+
+// Fields that exist on one surface only, or are compared for presence rather than value. NAMED,
+// with the reason. Anything not listed here and not in PARITY_COMPARED_FIELDS makes the gate fail
+// as an unaccounted field.
+const PARITY_FIELD_EXCEPTIONS = {
+  path: "the identity of the knob — compared as the join key, not as a field.",
+  basic: "panel-config ONLY. It is a Config-UI layout hint (which knobs land in the BASIC section); " +
+         "field-config is a CLI with no UI section to place a knob in, so there is nothing for it to " +
+         "hold. A UI-only field, not a schema disagreement.",
+  help: "compared for PRESENCE on both surfaces, never for text. The two write help for different " +
+        "readers — a one-line row in a terminal listing vs a tooltip beside a control — and forcing " +
+        "the prose to match byte-for-byte would make wording drift look like schema drift.",
+};
+
+// Knobs deliberately registered on ONE surface only. Each row names the surface that may carry it
+// and why. EMPTY ON PURPOSE, and that emptiness is the point of the reconciliation: every knob one
+// bin knew about is now known to both. A row added here must stay true — the gate fails a stale
+// exception (one whose knob is present on both surfaces, or on neither) just as loudly as it fails
+// an unexplained asymmetry, so this list cannot rot into a list of excuses.
+const PARITY_KNOB_EXCEPTIONS = {
+  // "some.knob": { surface: "panel", reason: "…" },
+};
+
+// The comparison itself. Pure — it takes both knob lists and the exception data and returns the
+// failures, so the selftest can drill it on synthetic pairs and prove it actually refuses each
+// class rather than merely passing on the real one.
+function schemaParityFailures(fieldKnobs, panelKnobs, opts = {}) {
+  const compared = opts.comparedFields || PARITY_COMPARED_FIELDS;
+  const fieldExceptions = opts.fieldExceptions || PARITY_FIELD_EXCEPTIONS;
+  const knobExceptions = opts.knobExceptions || PARITY_KNOB_EXCEPTIONS;
+  const fails = [];
+  const norm = (v) => JSON.stringify(v === undefined ? null : v);
+  const F = new Map(fieldKnobs.map((kn) => [kn.path, kn]));
+  const P = new Map(panelKnobs.map((kn) => [kn.path, kn]));
+
+  // ---- 1. every field either surface emits is either compared or named ----
+  const accounted = new Set([...compared, ...Object.keys(fieldExceptions)]);
+  for (const [surface, list] of [["field-config", fieldKnobs], ["panel-config", panelKnobs]]) {
+    for (const kn of list) {
+      for (const f of Object.keys(kn)) {
+        if (!accounted.has(f)) {
+          fails.push(surface + " " + kn.path + ": field \"" + f + "\" is neither compared nor a named " +
+            "exception — add it to PARITY_COMPARED_FIELDS or name it in PARITY_FIELD_EXCEPTIONS");
+        }
+      }
+    }
+  }
+
+  // ---- 2. one-sided knobs ----
+  for (const [path, only] of [...[...F.keys()].filter((p) => !P.has(p)).map((p) => [p, "field-config"]),
+                              ...[...P.keys()].filter((p) => !F.has(p)).map((p) => [p, "panel-config"])]) {
+    const ex = knobExceptions[path];
+    const allowed = only === "field-config" ? "field" : "panel";
+    if (ex && ex.surface === allowed) continue;              // named, and it names the right surface
+    if (ex) {
+      fails.push(path + ": named exception says it lives on " + ex.surface + "-config, but it is " +
+        "registered on " + only + " instead");
+      continue;
+    }
+    fails.push(path + ": registered on " + only + " and absent from the other surface. One schema, " +
+      "two surfaces — register it on both, or name it in PARITY_KNOB_EXCEPTIONS with the reason");
+  }
+
+  // ---- 3. stale exceptions ----
+  for (const [path, ex] of Object.entries(knobExceptions)) {
+    const onField = F.has(path), onPanel = P.has(path);
+    if (onField && onPanel) {
+      fails.push(path + ": stale PARITY_KNOB_EXCEPTIONS row — the knob is now on BOTH surfaces, so " +
+        "the exception no longer describes anything (" + ex.reason + ")");
+    } else if (!onField && !onPanel) {
+      fails.push(path + ": stale PARITY_KNOB_EXCEPTIONS row — the knob is registered on NEITHER " +
+        "surface (" + ex.reason + ")");
+    }
+  }
+
+  // ---- 4. shared knobs, field by field ----
+  for (const path of [...F.keys()].filter((p) => P.has(p))) {
+    const a = F.get(path), b = P.get(path);
+    for (const f of compared) {
+      if (norm(a[f]) === norm(b[f])) continue;
+      if (f === "group") {
+        fails.push(path + ": group name spelled two ways — field-config says " + norm(a.group) +
+          ", panel-config says " + norm(b.group) + ". One spelling, on both.");
+      } else {
+        fails.push(path + ": " + f + " disagrees — field-config " + norm(a[f]) + " vs panel-config " + norm(b[f]));
+      }
+    }
+    for (const [surface, kn] of [["field-config", a], ["panel-config", b]]) {
+      if (typeof kn.help !== "string" || kn.help.trim() === "") {
+        fails.push(path + ": no help text on " + surface + " — a knob the panel renders without a " +
+          "description is a knob nobody can safely change");
+      }
+    }
+  }
+  return fails;
+}
+
+// Read the OTHER surface: run field-config.mjs --schema --json. A sibling that cannot be run is a
+// FAILURE, never a skip — "the schemas agree" is a claim, and an unrunnable sibling means nobody
+// checked. (--schema touches no file and spawns no git, so this stays hermetic.)
+function readFieldConfigSchema() {
+  const sibling = path.join(path.dirname(fileURLToPath(import.meta.url)), "field-config.mjs");
+  if (!fs.existsSync(sibling)) return { error: "field-config.mjs not found beside this bin (" + sibling + ")" };
+  const r = spawnSync(process.execPath, [sibling, "--schema", "--json"], { encoding: "utf8" });
+  if (r.error) return { error: "could not run field-config.mjs --schema: " + r.error.message };
+  if (r.status !== 0) return { error: "field-config.mjs --schema exited " + r.status + ": " + String(r.stderr || "").trim() };
+  try {
+    const knobs = JSON.parse(r.stdout);
+    if (!Array.isArray(knobs)) return { error: "field-config.mjs --schema did not return an array" };
+    return { knobs };
+  } catch (e) { return { error: "field-config.mjs --schema is not JSON: " + e.message }; }
+}
+
 // ───────────────────────────────────────────────────────────────────────────
 // The knob's own declaration, enforced on --set. Mirrors field-config.mjs exactly (same rule, same
 // exit 4, same loose scalar comparison): the value from the CLI is coerced before it arrives, so
@@ -699,6 +843,81 @@ function selftest() {
   ok(sch.knobs.every((kn) => kn.path && kn.type && "default" in kn && kn.help && kn.group && kn.reader && "basic" in kn),
      "every knob has the required fields");
   ok(sch.knobs.filter((kn) => kn.basic).length === 18, "exactly 18 basic knobs (" + sch.knobs.filter((kn) => kn.basic).length + ")");
+
+
+  // ── THE PARITY GATE ──────────────────────────────────────────────────────────────────────────
+  // First the comparator is DRILLED: a gate nobody has watched refuse anything is a gate nobody
+  // should trust. Each drill mutates one field of a synthetic pair and demands exactly one failure
+  // naming that class — so a comparator that silently returns [] can never pass this selftest.
+  const baseKnobs = () => ([
+    { path: "g.one", type: "string", default: null, group: "g", reader: "bin", help: "h" },
+    { path: "g.two", type: "enum", default: "x", enum: ["x", "y"], min: 1, max: 9, group: "g", reader: "agent", help: "h" },
+  ]);
+  const noKnobExceptions = { knobExceptions: {} };
+  const drill = (label, mutate, expect, opts = noKnobExceptions) => {
+    const f = baseKnobs(), p = baseKnobs();
+    mutate(f, p);
+    const out = schemaParityFailures(f, p, opts);
+    const hit = out.length === 1 && out[0].includes(expect);
+    ok(hit, "parity gate refuses " + label + (hit ? "" : " — got " + JSON.stringify(out)));
+  };
+
+  ok(schemaParityFailures(baseKnobs(), baseKnobs(), noKnobExceptions).length === 0,
+     "parity gate passes an identical pair");
+  drill("a knob only field-config registers", (f) => { f.push({ path: "g.three", type: "string", default: null, group: "g", reader: "bin", help: "h" }); },
+        "registered on field-config and absent from the other surface");
+  drill("a knob only panel-config registers", (f, p) => { p.push({ path: "g.three", type: "string", default: null, group: "g", reader: "bin", help: "h" }); },
+        "registered on panel-config and absent from the other surface");
+  drill("a type that disagrees", (f, p) => { p[0].type = "number"; }, "type disagrees");
+  drill("a default that disagrees", (f, p) => { p[0].default = ""; }, "default disagrees");
+  drill("an enum that disagrees", (f, p) => { p[1].enum = ["x", "y", "z"]; }, "enum disagrees");
+  drill("a min that disagrees", (f, p) => { p[1].min = 2; }, "min disagrees");
+  drill("a max that disagrees", (f, p) => { p[1].max = 40; }, "max disagrees");
+  drill("a reader that disagrees", (f, p) => { p[0].reader = "agent"; }, "reader disagrees");
+  drill("a group name spelled two ways", (f, p) => { p[0].group = "g.dotted"; }, "group name spelled two ways");
+  drill("a knob with no help text", (f, p) => { p[0].help = "   "; }, "no help text on panel-config");
+  drill("a field that is neither compared nor named", (f, p) => { p[0].surprise = 1; },
+        'field "surprise" is neither compared nor a named exception');
+
+  // The exception mechanism itself: it suppresses EXACTLY the knob it names, on EXACTLY the surface
+  // it names, and it rots loudly. (PARITY_KNOB_EXCEPTIONS ships empty — this proves the mechanism
+  // works before anyone needs to add a row to it.)
+  {
+    const f = baseKnobs(), p = baseKnobs();
+    p.push({ path: "g.panelonly", type: "string", default: null, group: "g", reader: "bin", help: "h" });
+    const ex = { "g.panelonly": { surface: "panel", reason: "a drill" } };
+    ok(schemaParityFailures(f, p, { knobExceptions: ex }).length === 0,
+       "a NAMED exception suppresses the one-sided knob it names");
+    const wrong = schemaParityFailures(f, p, { knobExceptions: { "g.panelonly": { surface: "field", reason: "a drill" } } });
+    ok(wrong.length === 1 && wrong[0].includes("but it is registered on panel-config"),
+       "…and refuses it when the exception names the WRONG surface");
+    f.push({ path: "g.fieldonly", type: "string", default: null, group: "g", reader: "bin", help: "h" });
+    const still = schemaParityFailures(f, p, { knobExceptions: ex });
+    ok(still.length === 1 && still[0].includes("g.fieldonly"),
+       "…and suppresses ONLY that knob — a second one-sided knob still fails");
+  }
+  {
+    const stale = schemaParityFailures(baseKnobs(), baseKnobs(), { knobExceptions: { "g.one": { surface: "panel", reason: "a drill" } } });
+    ok(stale.length === 1 && stale[0].includes("stale") && stale[0].includes("BOTH surfaces"),
+       "parity gate refuses a stale exception whose knob is on both surfaces");
+    const ghost = schemaParityFailures(baseKnobs(), baseKnobs(), { knobExceptions: { "g.gone": { surface: "panel", reason: "a drill" } } });
+    ok(ghost.length === 1 && ghost[0].includes("registered on NEITHER"),
+       "…and one whose knob is on neither");
+  }
+
+  // Now the real thing: this bin's schema against field-config.mjs's, through the same comparator
+  // and the shipped exception data.
+  const other = readFieldConfigSchema();
+  ok(!other.error, "field-config.mjs answers --schema" + (other.error ? " — " + other.error : ""));
+  if (!other.error) {
+    ok(other.knobs.length === sch.knobs.length,
+       "both surfaces register the same number of knobs (field-config " + other.knobs.length +
+       " · panel-config " + sch.knobs.length + ")");
+    const parityFails = schemaParityFailures(other.knobs, sch.knobs);
+    if (parityFails.length) for (const pf of parityFails) ok(false, "PARITY: " + pf);
+    else ok(true, "one schema, two surfaces: all " + sch.knobs.length + " knobs agree on path, type, " +
+                  "default, enum, min, max, group and reader (help present on both)");
+  }
 
   if (fails) { console.error(`\nselftest: ${fails} FAIL`); process.exit(1); }
   console.log("\nselftest: all PASS");
