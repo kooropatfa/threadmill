@@ -10,10 +10,10 @@ Base: `run/close-the-books` · anchored on `.safe/backlog/` · predecessors: PR 
 
 ## Wave 1 — all seven, independent
 ### cb1 — a-beat-that-cannot-fail-silently
-- [ ] worktree + branch created by the orchestrator (`cb1/a-beat-that-cannot-fail-silently`)
-- [ ] milestone work complete (atomic commits, NO push)
-- [ ] `done_when` verified
-- [ ] backlog tickets it closes STAMPED at collection
+- [x] worktree + branch created by the orchestrator (`cb1/a-beat-that-cannot-fail-silently`)
+- [x] milestone work complete (atomic commits, NO push)
+- [x] `done_when` verified (gate exit 0, four PASS, safe-selftest 114/114 — S88b/S88c red against the pre-fix bins)
+- [x] backlog tickets it closes STAMPED at collection (20260910-1700 → `fixed`/`fixed_by: cb1`, with the reproduction, the three rules and the fixture ids; its `$TMPDIR` remainder carved out as 20260910-2230, still open)
 - [ ] collected into the run branch
 ### cb2 — beat-tier-keyed-per-run
 - [x] worktree + branch created by the orchestrator (`cb2/beat-tier-keyed-per-run`)
