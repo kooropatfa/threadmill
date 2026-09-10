@@ -53,7 +53,9 @@
 //     POST /api/compact               save baton — per-Peasant (body {id,repo?}, a `compact` thread)
 //                                     OR fleet-wide (body {fleet:true|all:true|id:"*"}[,targets,
 //                                     liveness_min]) firing safe-write --broadcast-save to all live
-//     POST /api/runs/archive          delete a dead run's /tmp beats dir (body {repo} | {repos:[…]})
+//     POST /api/runs/archive          delete ONE resolved run's /tmp beat tier — its own dir when
+//                                     exclusive, else just its own agents' beat files (body
+//                                     {repo:<key|run_id|unambiguous basename>} | {repos:[…]})
 //
 //   Env: SAFE_BEATS_DIR / legacy LEDGER_BEATS_DIR (override the scan to a single run's beats);
 //        SAFE_DISCOVERY_ROOTS (hermetic-test seam: replace ALL discovery roots, path.delimiter-separated);
@@ -537,9 +539,10 @@ function discoverRunsUncached() {
   //    kept `beats_dir: null`, and a null beats_dir is load-bearing: no beat credit in scanAgents
   //    (so every `working` agent tallies DEAD), no needs-you, no SSE watch or tail, no confer list,
   //    no metrics, no inbox. A live run therefore rendered as a dead one — and a dead row invites
-  //    POST /api/runs/archive, which deletes the beat tier by slug, i.e. the tier the OTHER, live
-  //    run is still writing. Fanning the shared tier out to every safe row of the repo is the only
-  //    option under which a live run of a multi-run repo reads live.
+  //    POST /api/runs/archive, which USED TO delete the beat tier by slug, i.e. the tier the OTHER,
+  //    live run was still writing (backlog 20260909-2300, closed: the route now resolves ONE run and
+  //    scopes a shared tier to that run's own beat files). Fanning the shared tier out to every safe
+  //    row of the repo is the only option under which a live run of a multi-run repo reads live.
   const seenSlugs = new Set();
   for (const beatsRootDir of beatsRoots()) {
     let beatEntries;
@@ -2393,17 +2396,37 @@ async function apiCompact(req, res) {
 }
 
 // ================================================================================================
-// /api/runs/archive — archive (clear) a dead run by DELETING its ephemeral /tmp beats directory
-// (<beats_dir> == /tmp/claude/safe/<slug>/). Body {repo:<slug>} or {repos:[<slug>,…]} for batch.
-// Returns {archived:[{repo, freed_bytes}], errors:[{repo, error}]}.
+// /api/runs/archive — archive (clear) ONE RUN's ephemeral /tmp beat tier. Body {repo:<target>} or
+// {repos:[<target>,…]} for batch, where a target is anything the ONE run selector resolves: a run
+// `key`, the run's own `run_id`, or a repo basename that names exactly ONE run.
+// Returns {archived:[{repo, run_id, key, scope, freed_bytes}], errors:[{repo, error}]}.
 //
-// This is the ONE genuinely destructive op in the whole server — it removes a directory tree — so it
-// is guarded by TWO independent layers before any fs op runs:
-//   1. SLUG SANITIZE  — the slug is a single path component; reject anything with / \ or .. (the same
-//      ID_TRAVERSAL guard the other id-bearing routes use). 400 on an invalid slug.
-//   2. UNDER-BEATS-ROOT — resolve the run's beats_dir and require it to live strictly UNDER
-//      beatsRoot() (/tmp/claude/safe, or the legacy /tmp/claude/ledger). A dir resolving outside the root is refused, never deleted.
-// We delete ONLY the /tmp beats tier (the ephemeral beat files). We NEVER touch the repo's .ledger/
+// This is the ONE genuinely destructive op in the whole server — it removes files — so it is guarded
+// by THREE independent layers before any fs op runs:
+//   1. TARGET SANITIZE — the target is a single path component; reject anything with / \ or .. (the
+//      same ID_TRAVERSAL guard the other id-bearing routes use). 400 on an invalid target. (This is
+//      also why `record_path` is not a usable HTTP target here even though pickRun accepts one
+//      in-process: the guard rejects every value carrying a path separator. `run_id` round-trips.)
+//   2. RESOLVE THE RUN, NEVER THE REPO (backlog 20260909-2300). The delete target is the RESOLVED
+//      RUN's own tier — `run.beats_dir`: the `local_beats_dir` its record declares, else the
+//      repo-keyed shared one — and NOT `beatsDirFor(<argument>)`. It used to be the latter: the
+//      target was recomputed from the repo BASENAME and pickRun was consulted only to place the LOG
+//      line, so with two runs of one repo, archiving either rmSync'd the tier BOTH were beating
+//      into. A target that resolves to more than one run is a QUESTION, not a target: for a delete
+//      it is refused (400, candidates named), never answered by sort order.
+//   3. UNDER-BEATS-ROOT — the tier must resolve strictly UNDER a beats root (/tmp/claude/safe, or
+//      the legacy /tmp/claude/ledger). A dir resolving outside is refused, never deleted — INCLUDING
+//      one a run declared for itself: a record's own field is a hint, not a licence to rm a path.
+//
+// SHARED TIER → SCOPED DELETE. Until the tier is keyed per run (decision 1704, deferred in backlog
+// 20260910-0100) N runs of one repo share ONE slug-keyed dir, so that dir is no single run's to
+// remove. When any OTHER discovered run is beating into it we delete only the per-agent artifacts
+// THIS run's record accounts for (`<id>.jsonl`, `<id>.metrics.jsonl`, `inbox-<id>.md` for each of its
+// own agents, minus any id a sharer also claims) and leave the directory — and every other run's
+// beats — standing. When the tier is exclusive (the common case: one run of a repo, and every run
+// that declares its own `local_beats_dir`) the whole dir goes, exactly as before.
+//
+// We delete ONLY the /tmp beats tier (the ephemeral beat files). We NEVER touch the repo's .safe/
 // git dir — that is durable git state. A best-effort archival line is appended to
 // <safe_path>/archived-runs.jsonl when that safe dir exists + is writable (a log-write failure
 // never fails the request). A missing/already-gone beats dir is reported in `errors`, never a 500.
@@ -2424,51 +2447,133 @@ function dirSizeBytes(dir) {
   return total;
 }
 
-// Archive a single slug. Returns {repo, freed_bytes} on success, or {repo, error, status?} on
-// failure (status carries an HTTP code for the single-slug path; batch ignores it).
-function archiveOneRun(slug) {
-  if (typeof slug !== "string" || !slug || ID_TRAVERSAL.test(slug)) {
-    return { repo: slug ?? null, error: "invalid slug", status: 400 };
+// The per-agent artifacts a beat tier holds, and the agent id each one belongs to: `<id>.jsonl` (the
+// beat log), `<id>.metrics.jsonl` (its context-fill series) and `inbox-<id>.md` (the fast lane).
+// Everything else a tier can hold is run-agnostic (confer/, safe-push.override.json,
+// safe-push.status.json), so nothing else is ATTRIBUTABLE to a run — and a scoped delete, which may
+// only remove what it can attribute, leaves all of it alone. Returns null for an unattributable name.
+function beatArtifactAgentId(name) {
+  if (name.startsWith("inbox-") && name.endsWith(".md")) return name.slice(6, -3) || null;
+  if (name.endsWith(".metrics.jsonl")) return name.slice(0, -14) || null;
+  if (name.endsWith(".jsonl")) return name.slice(0, -6) || null;
+  return null;
+}
+
+// The agent ids ONE run's record accounts for (its `agents/*.json`). The record is the only thing
+// that makes a SHARED tier divisible: the dir's name is a repo basename and says nothing about which
+// run wrote which file, while each record names its own agents. Ids are ID_TRAVERSAL-screened because
+// they are about to be joined onto a delete path.
+function runAgentIds(run) {
+  const ids = new Set();
+  if (!run || !run.safe_path) return ids;
+  const dir = path.join(run.safe_path, "agents");
+  for (const f of safeReadDir(dir)) {
+    if (!f.endsWith(".json")) continue;
+    const ag = readJSON(path.join(dir, f));
+    const id = ag && typeof ag.id === "string" ? ag.id.trim() : "";
+    if (id && !ID_TRAVERSAL.test(id)) ids.add(id);
   }
-  // LAYER 2: prove the target beats dir is strictly under a beats root before any delete. We don't
-  // trust a run's stored beats_dir blindly (and a .safe-origin run may carry none) — the archive
-  // targets the /tmp beats tier by SLUG, so recompute the canonical child read-both (prefer /safe,
-  // fall back to the legacy /ledger dir) and require it to live strictly under EITHER beats root.
-  const run = pickRun(slug);
-  const beatsDir = beatsDirFor(slug);
+  return ids;
+}
+
+// Archive a single target. Returns {repo, run_id, key, scope, freed_bytes} on success, or
+// {repo, error, status?} on failure (status carries an HTTP code for the single-target path; batch
+// ignores it and reports the error entry). `scope` is "tier" when the whole directory went, or
+// "run-files" when the tier is shared and only this run's own artifacts were cleared.
+function archiveOneRun(target) {
+  if (typeof target !== "string" || !target || ID_TRAVERSAL.test(target)) {
+    return { repo: target ?? null, error: "invalid slug", status: 400 };
+  }
+  // LAYER 2: the RUN, not the repo. A delete has to name exactly one run, so the ambiguity pickRun
+  // reports is fatal here rather than cosmetic — refuse with the candidates named (the same body the
+  // three write routes hand back) instead of deleting whichever run happened to sort first.
+  const run = pickRun(target);
+  if (!run) {
+    const amb = pickAmbiguityFor(target);
+    return {
+      repo: target, error: noRunError(target), status: 400,
+      ambiguous: !!amb, candidates: (amb && amb.candidates) || null,
+    };
+  }
+  const repo = run.repo || target;
+  // The resolved run's OWN tier: its declared local_beats_dir (attached as beats_dir in discovery,
+  // precedence 1), else the repo-keyed shared dir read-both (prefer /safe, fall back to the legacy
+  // /ledger dir). LAYER 3 then proves it lives strictly under a beats root — we don't trust a stored
+  // or declared path blindly, whoever named it.
+  const beatsDir = run.beats_dir || run.local_beats_dir || beatsDirFor(repo);
   const resolved = path.resolve(beatsDir);
   let underARoot = false;
   for (const r of beatsRoots()) {
     const root = path.resolve(r);
     const rootPrefix = root.endsWith(path.sep) ? root : root + path.sep;
     if (resolved === root) {
-      return { repo: slug, error: "refusing to delete the beats root itself", status: 400 };
+      return { repo, error: "refusing to delete the beats root itself", status: 400 };
     }
     if (resolved.startsWith(rootPrefix)) underARoot = true;
   }
   if (!underARoot) {
-    return { repo: slug, error: "beats dir escapes beats root — refusing to delete", status: 400 };
+    return { repo, error: "beats dir escapes beats root — refusing to delete", status: 400 };
   }
   // Missing dir → treat as already-archived; report as an error entry, never throw.
   let existed = false;
   try { existed = fs.existsSync(resolved); } catch { existed = false; }
-  if (!existed) return { repo: slug, error: "beats dir not found (already archived?)" };
+  if (!existed) return { repo, error: "beats dir not found (already archived?)" };
 
-  const freed = dirSizeBytes(resolved);
-  try {
-    fs.rmSync(resolved, { recursive: true, force: true });
-  } catch (e) {
-    return { repo: slug, error: `delete failed: ${String(e && e.message || e)}`, status: 500 };
-  }
-  // Best-effort archival log into the DURABLE .ledger (never the thing we just deleted). Failures
-  // here must not fail the request — the archive itself already succeeded.
-  if (run && run.safe_path) {
+  // WHO ELSE IS BEATING INTO THIS EXACT DIR? Under the repo-keyed default every run of one repo is,
+  // so the tier is shared and only this run's own artifacts may go. Compared by canonicalized path
+  // (realpath-then-resolve), so /tmp vs /private/tmp is one dir, not two.
+  const sharers = discoverRuns().filter((r) => r.key !== run.key && r.beats_dir && samePath(r.beats_dir, resolved));
+  let freed = 0, files_deleted = null, scope = "tier";
+  if (!sharers.length) {
+    freed = dirSizeBytes(resolved);
     try {
-      const line = JSON.stringify({ ts: nowISO(), event: "run-archived", repo: slug, freed_bytes: freed, beats_dir: resolved }) + "\n";
+      fs.rmSync(resolved, { recursive: true, force: true });
+    } catch (e) {
+      return { repo, error: `delete failed: ${String(e && e.message || e)}`, status: 500 };
+    }
+  } else {
+    scope = "run-files";
+    // An id a sharer ALSO claims is not attributable to this run (two records naming one agent id is
+    // the same class of question as an ambiguous target) — so it stays.
+    const theirs = new Set();
+    for (const s of sharers) for (const id of runAgentIds(s)) theirs.add(id);
+    const mine = new Set([...runAgentIds(run)].filter((id) => !theirs.has(id)));
+    const names = safeReadDir(resolved).filter((n) => {
+      const id = beatArtifactAgentId(n);
+      return !!id && mine.has(id);
+    });
+    if (!names.length) {
+      return {
+        repo, status: 409, shared: true,
+        error: `beat tier ${resolved} is shared with ${sharers.length} other run(s) `
+          + `(${sharers.map((s) => s.run_id || s.record_path || s.key).join(", ")}) and no file in it is `
+          + `attributable to this run alone — refusing to delete another run's beats`,
+      };
+    }
+    files_deleted = 0;
+    for (const n of names) {
+      const abs = path.join(resolved, n);
+      try {
+        const st = fs.statSync(abs);
+        if (!st.isFile()) continue;          // only ever the flat per-agent artifacts, never a subtree
+        fs.rmSync(abs, { force: true });
+        freed += st.size;
+        files_deleted++;
+      } catch { /* raced or unreadable — skip it; freed_bytes reports what actually went */ }
+    }
+  }
+  // Best-effort archival log into the DURABLE .safe (never the thing we just deleted). Failures
+  // here must not fail the request — the archive itself already succeeded.
+  if (run.safe_path) {
+    try {
+      const line = JSON.stringify({
+        ts: nowISO(), event: "run-archived", repo, run_id: run.run_id ?? null, key: run.key,
+        scope, freed_bytes: freed, files_deleted, beats_dir: resolved,
+      }) + "\n";
       fs.appendFileSync(path.join(run.safe_path, "archived-runs.jsonl"), line);
     } catch { /* log-only — swallow */ }
   }
-  return { repo: slug, freed_bytes: freed };
+  return { repo, run_id: run.run_id ?? null, key: run.key, scope, files_deleted, freed_bytes: freed };
 }
 
 async function apiRunsArchive(req, res) {
@@ -2484,22 +2589,33 @@ async function apiRunsArchive(req, res) {
   else if (body.repo != null) slugs = [body.repo];
   if (!slugs.length) return sendJSON(res, 400, { error: "body needs {repo} or {repos:[…]}" });
 
-  // Single-slug shape: if the lone slug is structurally invalid, fail the whole request with 400
-  // (the destructive route should be loud about a bad target rather than silently 200-ing).
+  // The success entry every shape returns: the run it actually resolved, not just the argument.
+  const entry = (r) => ({ repo: r.repo, run_id: r.run_id ?? null, key: r.key ?? null, scope: r.scope, files_deleted: r.files_deleted ?? null, freed_bytes: r.freed_bytes });
+  // Single-target shape: a REFUSAL carries its own HTTP status (400 invalid/unknown/ambiguous, 409 a
+  // shared tier with nothing attributable, 500 a failed delete) — the destructive route is loud
+  // about a target it would not serve rather than silently 200-ing. Only the idempotent
+  // already-archived case (no status) stays a 200 with the reason in `errors`.
   if (slugs.length === 1) {
     const r = archiveOneRun(slugs[0]);
-    if (r.error && r.status === 400) return sendJSON(res, 400, { error: r.error, repo: r.repo, archived: [], errors: [{ repo: r.repo, error: r.error }] });
+    _discoverMemo = null; _runsCache = null;   // the tier changed on disk — the next /api/runs must re-scan
+    if (r.error && r.status) {
+      return sendJSON(res, r.status, {
+        error: r.error, repo: r.repo, ambiguous: !!r.ambiguous, candidates: r.candidates || null,
+        shared: !!r.shared, archived: [], errors: [{ repo: r.repo, error: r.error }],
+      });
+    }
     if (r.error) return sendJSON(res, 200, { archived: [], errors: [{ repo: r.repo, error: r.error }] });
-    return sendJSON(res, 200, { archived: [{ repo: r.repo, freed_bytes: r.freed_bytes }], errors: [] });
+    return sendJSON(res, 200, { archived: [entry(r)], errors: [] });
   }
 
-  // Batch: process each independently; structurally-bad slugs land in `errors`, not a global 400.
+  // Batch: process each independently; a refused target lands in `errors`, not a global non-2xx.
   const archived = [], errors = [];
   for (const slug of slugs) {
     const r = archiveOneRun(slug);
     if (r.error) errors.push({ repo: r.repo, error: r.error });
-    else archived.push({ repo: r.repo, freed_bytes: r.freed_bytes });
+    else archived.push(entry(r));
   }
+  _discoverMemo = null; _runsCache = null;     // as above, once for the whole batch
   sendJSON(res, 200, { archived, errors });
 }
 

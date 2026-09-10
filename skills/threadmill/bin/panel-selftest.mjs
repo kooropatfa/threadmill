@@ -38,6 +38,15 @@
 //      /api/confer/list with codex at participant zero, and confer.js's own speaker classification
 //      — sliced out of the file the server actually serves and evaluated in bare Node — puts CODEX
 //      on the main bubble and CLAUDE on a foreign accent with the "→ review" join marker.
+//  11. THE DELETE TARGETS A RUN (backlog 20260909-2300, §8.2-7): driven against the SAME shared
+//      beat tier the two records in 8 beat into — an archive whose target does not resolve to
+//      EXACTLY one run is refused and deletes nothing (two runs, with both named; no run; or a
+//      separator-bearing record_path, which the ID_TRAVERSAL guard stops); archived BY run_id — the
+//      discriminator that does round-trip — it clears only that run's own
+//      per-agent artifacts, leaving the shared dir, the other run's beat and the unattributable
+//      files standing; and the surviving row still reads state "active" while only the archived one
+//      goes dead — while an EXCLUSIVE tier still goes whole, leaving the shared one alone. Runs
+//      LAST: it ends run A's liveness.
 //
 // Hermetic: the fixture lives in a mkdtemp scratch dir; the panel is pinned to it via
 // SAFE_DISCOVERY_ROOTS (discovery) + CLAUDE_TMP_ROOT (the beat tier), and git identity/config are
@@ -866,6 +875,97 @@ async function main() {
     && String(note.attrs.title).includes(stubRun.json.warning),
     "the degraded note names the derivation that actually answered, with the server's reason in its tooltip",
     { dataset: note.attrs.dataset, kids: note.kids.map((k) => k.attrs.text) });
+
+  // ---- fc4 §8.2-7 / backlog 20260909-2300 — THE DELETE TARGETS A RUN, NOT A REPO ----------------
+  // The one data-loss path #39 left open. `archiveOneRun` recomputed its target from the repo
+  // BASENAME (`beatsDirFor(slug)`) and `fs.rmSync(…, {recursive:true})`'d it, with `pickRun`
+  // consulted only to place the archival LOG line — so with these two runs of ONE repo, archiving
+  // either removed the tier BOTH were beating into. decision 1700 took away the INVITATION (the
+  // second row no longer reads dead with a fresh beat) but not the deletion. This block drives the
+  // real route against the real shared tier, so it goes red the moment the target is a repo again.
+  // LAST in the file on purpose: it ends run A's liveness, which every assertion above depends on.
+  const tier = path.join(TMP_ROOT, "safe", "threadfix");
+  const tierFile = (name) => path.join(tier, name);
+  const tierList = () => { try { return fs.readdirSync(tier).sort(); } catch { return ["(missing)"]; } };
+  assert(fs.existsSync(tierFile("pz1.jsonl")) && fs.existsSync(tierFile("pz2.jsonl")),
+    "fixture precondition: BOTH runs of one repo are beating into the same slug-keyed tier",
+    { tier, entries: tierList() });
+
+  // A basename that names two runs is not a target for a DELETE. The read side may fall through to a
+  // basename; a delete must refuse the question instead of answering it by sort order.
+  const ambArchive = await POST("/api/runs/archive", { repo: "threadfix" });
+  assert(ambArchive.status === 400 && ambArchive.json && ambArchive.json.ambiguous === true
+    && /ambiguous target 'threadfix'/.test(String(ambArchive.json.error))
+    && String(ambArchive.json.error).includes(RUN_ID_A) && String(ambArchive.json.error).includes(RUN_ID_B)
+    && (ambArchive.json.archived || []).length === 0
+    && fs.existsSync(tierFile("pz1.jsonl")) && fs.existsSync(tierFile("pz2.jsonl")),
+    "an archive whose target resolves to TWO runs is REFUSED with both named — and deletes nothing",
+    { body: ambArchive.json, entries: tierList() });
+
+  // The other half of "cannot resolve to exactly one run" is ZERO. A target naming no run is refused
+  // as well — before the fix it never had to resolve at all, so the outcome depended only on whether
+  // a directory of that name happened to sit in the beats root.
+  const nosuch = await POST("/api/runs/archive", { repo: "no-such-run" });
+  assert(nosuch.status === 400 && !!nosuch.json && (nosuch.json.archived || []).length === 0
+    && fs.existsSync(tierFile("pz1.jsonl")) && fs.existsSync(tierFile("pz2.jsonl")),
+    "a target that resolves to NO run is refused too — the rule is EXACTLY one, not at most one",
+    { body: nosuch.json, entries: tierList() });
+
+  // And the discriminator that round-trips through this route is `run_id`, NOT `record_path`: every
+  // id-bearing route runs the ID_TRAVERSAL guard, so a value carrying a path separator is refused
+  // before any resolution happens (decision 1701). That guard stays — it is the reason the delete
+  // has to be resolvable from a separator-free target in the first place.
+  const byPath = await POST("/api/runs/archive", { repo: beta.record_path });
+  assert(byPath.status === 400 && !!byPath.json && /invalid slug/.test(String(byPath.json.error))
+    && (byPath.json.archived || []).length === 0
+    && fs.existsSync(tierFile("pz1.jsonl")) && fs.existsSync(tierFile("pz2.jsonl")),
+    "a record_path target is refused by the ID_TRAVERSAL guard — never resolved, never served",
+    { body: byPath.json, entries: tierList() });
+
+  // Named by its own run_id (the id that round-trips through a route — `record_path` cannot, the
+  // ID_TRAVERSAL guard rejects a value carrying a separator), the archive resolves to THAT run.
+  const arch = await POST("/api/runs/archive", { repo: RUN_ID_A });
+  const cleared = arch.json && Array.isArray(arch.json.archived) ? arch.json.archived[0] : null;
+  assert(arch.status === 200 && !!cleared && cleared.run_id === RUN_ID_A && cleared.key === fix.key
+    && cleared.scope === "run-files" && cleared.freed_bytes > 0 && cleared.files_deleted >= 2
+    && (arch.json.errors || []).length === 0,
+    "archiving BY run_id resolves to that ONE run and reports the run it cleared, not the repo",
+    arch.json);
+  assert(!fs.existsSync(tierFile("pz1.jsonl")) && !fs.existsSync(tierFile("pz1.metrics.jsonl"))
+    && fs.existsSync(tier) && fs.existsSync(tierFile("pz2.jsonl"))
+    && fs.existsSync(tierFile("traktor.metrics.jsonl")),
+    "…clearing ONLY that run's own artifacts: the shared dir, pz2's beat and the unattributable files stand",
+    { entries: tierList() });
+
+  // The assertion the old rmSync could not survive: the OTHER run is still live.
+  const afterArchive = await GET("/api/runs");
+  const listAfter = Array.isArray(afterArchive.json) ? afterArchive.json : [];
+  const betaAfter = listAfter.find((r) => r.run_id === RUN_ID_B);
+  const fixAfter = listAfter.find((r) => r.run_id === RUN_ID_A);
+  assert(afterArchive.status === 200
+    && !!betaAfter && betaAfter.state === "active" && betaAfter.counts.working === 1
+    && !!fixAfter && fixAfter.state === "dead",
+    "the SURVIVING run still reads state active off the shared tier; only the archived one went dead",
+    { archived: fixAfter && { state: fixAfter.state, counts: fixAfter.counts },
+      survivor: betaAfter && { state: betaAfter.state, counts: betaAfter.counts } });
+
+  // And the COMMON case must survive the rewrite. The pre-fix route took its target from the
+  // ARGUMENT; it now takes it from the resolved run's OWN row, so the ordinary archive — one run,
+  // a tier nobody else beats into — has to still remove the whole directory (`scope: "tier"`), and
+  // has to still be scoped to THAT run's tier: the other repo's shared dir, which pz2 is still
+  // beating into, must be standing when it returns.
+  const ghostTier = path.join(TMP_ROOT, "safe", ghost.repo);
+  writeFileDeep(path.join(ghostTier, "zz1.jsonl"),
+    JSON.stringify({ ts: nowISO(), agent: "zz1", step: "fixture: an exclusive tier", exit: 0 }) + "\n");
+  const solo = await POST("/api/runs/archive", { repo: "ghost-run" });
+  const soloEntry = solo.json && Array.isArray(solo.json.archived) ? solo.json.archived[0] : null;
+  assert(solo.status === 200 && !!soloEntry && soloEntry.run_id === "ghost-run"
+    && soloEntry.scope === "tier" && soloEntry.freed_bytes > 0
+    && (solo.json.errors || []).length === 0
+    && !fs.existsSync(ghostTier)
+    && fs.existsSync(tierFile("pz2.jsonl")),
+    "an EXCLUSIVE tier still goes whole — and taking it leaves the other repo's shared tier alone",
+    { body: solo.json, ghost_tier_gone: !fs.existsSync(ghostTier), shared_entries: tierList() });
 
   // ---- done ----
   console.log(`\npanel-selftest: ALL ${passCount} assertions passed (port ${port}) — killing the self-hosted server`);
