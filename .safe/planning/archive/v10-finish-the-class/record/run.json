@@ -1,0 +1,33 @@
+{
+  "run_id": "finish-the-class",
+  "base_branch": "run/finish-the-class",
+  "base_branch_note": "decision 1503's pattern, second run: the run base carries the plan, and main follows via the run PR under promote: ask-each-time.",
+  "launch_mode": "auto",
+  "milestone_count": 6,
+  "milestones_dir": ".safe/planning/milestones",
+  "predecessor_run": "open-pr-repair (16 milestones, merged as PR #44); its record is archived at .safe/planning/archive/v9-open-pr-repair/",
+  "source_of_truth": ".safe/backlog/",
+  "source_of_truth_note": "This run is anchored on the BACKLOG the previous run produced, not on a spec doc. Each milestone cites the ticket ids it closes; every ticket was measured, none speculative.",
+  "waves": {
+    "w1": [
+      "fc1",
+      "fc2",
+      "fc3",
+      "fc4",
+      "fc5",
+      "fc6"
+    ]
+  },
+  "wave_note": "All six are independent \u2014 disjoint owns, no depends_on edges. One wave.",
+  "remote": "gh",
+  "worktrees_root": "/Users/m/projects/threadmill-worktrees",
+  "local_beats_dir": "/tmp/claude/safe/threadmill",
+  "updated": "2026-09-10T16:02:59Z",
+  "threadmill": {
+    "session_label": "finish-the-class-orchestrator-2026-09-10",
+    "last_monitor_pass": null,
+    "predecessor": "open-pr-repair-orchestrator-2026-09-09",
+    "takeover_at": "2026-09-10T16:02:59Z"
+  },
+  "shared_file_note": "skills/threadmill/bin/safe-selftest.mjs is deliberately in NO milestone's owns. fc1, fc2 and fc3 each append scenarios to it under the decision-1802 convention \u2014 suffixed ids, appended in a DISTINCT region, never at a spot a peer would also pick, never asserting a total. Leaving it unowned keeps owns fully disjoint; the convention is what keeps it safe. The orchestrator verifies at collection that the three blocks did not collide."
+}
