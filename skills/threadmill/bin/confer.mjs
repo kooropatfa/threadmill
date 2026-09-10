@@ -26,6 +26,12 @@
 //     --emit-schema
 //         print the fixed reply JSON Schema (the Auto-mode --output-schema contract). The single
 //         source of truth for the {convergence,resolved,unresolved,prose} shape. No <id> needed.
+//     --check-schema [<file>]
+//         FAIL CLOSED before spending a foreign call: assert the schema file is present, non-empty,
+//         valid JSON and actually the reply contract. Defaults to <local_beats_dir>/confer/
+//         confer-schema.json. `claude --json-schema` takes the schema TEXT, so `"$(cat <bad path>)"`
+//         passes an EMPTY string and the call runs UNSCHEMA'D — exit 0, no structured_output, paid
+//         for. Run this ahead of every spawn. Exit 2 on any of the four failures. No <id> needed.
 //     --extract-reply --cli claude --reply-file <file>
 //         normalize and validate a foreign CLI response. Claude Code's --output-format json wraps
 //         the validated reply under structured_output; this extracts that object and rejects API
@@ -251,6 +257,9 @@ for (let i = 0; i < a.length; i++) {
   else if (k === "--cli") opt.cli = a[++i];                   // which CLI (codex|claude|agy)
   else if (k === "--reply-file") opt.replyFile = a[++i];
   else if (k === "--emit-schema") opt.mode = "emitSchema";   // no <id> — print the fixed reply JSON Schema
+  // no <id> — assert the schema file BEFORE a foreign call is spent; the path is optional and
+  // defaults to the canonical <local_beats_dir>/confer/confer-schema.json the runbook writes.
+  else if (k === "--check-schema") { opt.mode = "checkSchema"; if (a[i + 1] && !a[i + 1].startsWith("-")) opt.schemaFile = a[++i]; }
   else if (k === "--subject") opt.subject.push(a[++i]);
   else if (k === "--participants") opt.participants = splitList(a[++i]);
   else if (k === "--models") opt.models = a[++i];
@@ -271,8 +280,8 @@ for (let i = 0; i < a.length; i++) {
   else if (k === "--json") opt.json = true;
   else die("unknown arg: " + k);
 }
-if (!opt.mode) die("no mode (--open/--append/--wait/--sync/--judge/--render-record/--status/--list-models/--extract-reply/--emit-schema)");
-if (!opt.id && !["listModels", "extractReply", "emitSchema"].includes(opt.mode)) die(`${opt.mode} needs a <confer-id>`);
+if (!opt.mode) die("no mode (--open/--append/--wait/--sync/--judge/--render-record/--status/--list-models/--extract-reply/--emit-schema/--check-schema)");
+if (!opt.id && !["listModels", "extractReply", "emitSchema", "checkSchema"].includes(opt.mode)) die(`${opt.mode} needs a <confer-id>`);
 // Validate the confer-id BEFORE it reaches any path.join (mdPath/jsonlPath/lockPath own the
 // filesystem layout). The id is minted by the agent from a free-text subject-slug, so a `/` or `..`
 // could otherwise write outside the confer/ subtree (`--open ../escape`) or crash with a raw ENOENT
@@ -775,6 +784,44 @@ const REPLY_SCHEMA = {
 };
 function cmdEmitSchema() { console.log(JSON.stringify(REPLY_SCHEMA, null, 2)); }
 
+// ── check-schema: FAIL CLOSED before a foreign call is spent ────────────────────────────────────
+// Claude Code's `--json-schema` takes the schema TEXT, not a path (`claude -p --help`: "JSON Schema
+// for structured output validation"), so the Auto loop passes `--json-schema "$(cat
+// …/confer-schema.json)"`. When that path resolves to nothing the shell substitutes an EMPTY
+// STRING, the flag is ACCEPTED, and the call runs UNSCHEMA'D: exit 0, `subtype:"success"`, no
+// `structured_output` anywhere — a fail-OPEN discovered only after the call has been paid for. ca4
+// lost a live call to exactly this ($TMPDIR resolves differently inside and outside the Bash
+// sandbox, so the `cat` produced nothing). S47e pins the shape that comes back; this is the guard
+// that stops the loop reaching it. One cheap local read, ahead of every spawn.
+//
+// It asserts four things, because "the file exists" is not the failure that happened: present,
+// NON-EMPTY, parseable, and actually the reply contract — a stale or hand-edited schema whose
+// `required` has drifted would validate the foreign reply against the wrong shape and the drift
+// would surface as `--extract-reply` rejecting an honest turn.
+function cmdCheckSchema() {
+  const file = opt.schemaFile || path.join(conferDir(), "confer-schema.json");
+  const hint = `write it from the single source of truth: confer.mjs --emit-schema > "${file}"`;
+  let raw;
+  try { raw = fs.readFileSync(file, "utf8"); }
+  catch (e) {
+    die(`--check-schema: no readable schema at ${file} (${e.code || e.message}). ` +
+        `A foreign call whose --json-schema is empty runs UNSCHEMA'D and is wasted — ${hint}`);
+  }
+  if (!raw.trim())
+    die(`--check-schema: ${file} is EMPTY (${Buffer.byteLength(raw)} bytes) — "$(cat …)" would pass ` +
+        `an empty --json-schema and the foreign call would run UNSCHEMA'D (exit 0, no ` +
+        `structured_output). ${hint}`);
+  let parsed;
+  try { parsed = JSON.parse(raw); }
+  catch (e) { die(`--check-schema: ${file} is not valid JSON (${e.message}) — ${hint}`); }
+  const want = REPLY_SCHEMA.required.slice().sort();
+  const got = Array.isArray(parsed.required) ? parsed.required.slice().sort() : [];
+  if (got.join(",") !== want.join(","))
+    die(`--check-schema: ${file} is not the reply contract — required=[${got.join(", ")}], ` +
+        `expected [${want.join(", ")}]. ${hint}`);
+  console.log(`schema ok: ${file} · ${Buffer.byteLength(raw)} bytes · required ${want.join(",")}`);
+}
+
 function validateReply(reply) {
   if (!reply || typeof reply !== "object" || Array.isArray(reply)) die("reply is not an object", 3);
   for (const key of REPLY_SCHEMA.required) if (!(key in reply)) die(`reply missing required field: ${key}`, 3);
@@ -806,7 +853,7 @@ function cmdExtractReply() {
 // ───────────────────────── dispatch ─────────────────────────
 async function main() {
   parseArgs();
-  const run = { open: cmdOpen, append: cmdAppend, wait: cmdWait, sync: cmdSync, judge: cmdJudge, render: cmdRender, status: cmdStatus, listModels: cmdListModels, extractReply: cmdExtractReply, emitSchema: cmdEmitSchema }[opt.mode];
+  const run = { open: cmdOpen, append: cmdAppend, wait: cmdWait, sync: cmdSync, judge: cmdJudge, render: cmdRender, status: cmdStatus, listModels: cmdListModels, extractReply: cmdExtractReply, emitSchema: cmdEmitSchema, checkSchema: cmdCheckSchema }[opt.mode];
   await run();
 }
 
