@@ -10,8 +10,10 @@ description: Alias of /threadmill-resume — revive a Threadmill run after resta
 `references/agent-runtime-adapters.md`, map vendor tool names and resolve the installed skill root
 before any command. Resume semantics do not change across Claude Code, Codex or fallback runtimes.
 
-One command that brings a fallen run back. It reads the **safe** — `.safe/` on the default
-branch; a run that predates the rename and still has only a legacy record dir is a hard error —
+One command that brings a fallen run back. It reads the **safe** — the record dir (`.safe/` by
+default) on the run's **coordination branch**, per the `threadmill` skill's
+`references/safe-protocol.md` → *Where the safe lives*, which states that model once so nobody has
+to restate it; a run that predates the rename and still has only a legacy record dir is a hard error —
 plus the local beat tier and `docs/handoffs/` — never the memory of a dead session — and
 revives exactly what died. **Resume, never re-plan: a run with a handoff is never re-planned.**
 This file is the runbook only; all protocol mechanics (merged Phase 0 boot ritual, clocks, epoch
@@ -20,8 +22,15 @@ invoked from the detected Threadmill skill root, never assumed to exist in the p
 
 ## Locate the safe
 
-1. `git fetch <remote> <base>` FIRST — read committed state only after the fetch.
-2. **The safe dir on the default branch** (`.safe/`) → continue. A legacy `.ledger/` (or
+1. `git fetch <remote> <base>` FIRST — but **only when the record can arrive from somewhere else**:
+   the `safe.push` mirror is ON, or you are reading another clone's / machine's record. With the
+   mirror off (the default) nothing was ever pushed, the local coordination branch already carries
+   every writer's commit, and a fetch is a no-op you must not mistake for freshness. Either way,
+   read committed state — never a working tree.
+2. **The safe dir** (`safe.dir`, `.safe/` by default) **on the run's coordination branch** →
+   continue; resolve both with `safe-resolve.mjs --print dir` / `--print branch` rather than
+   assuming either (`threadmill` skill, `references/safe-protocol.md` → *Where the safe lives*).
+   A legacy `.ledger/` (or
    `.agents-hub/`) and no `.safe/` is a **HARD ERROR** — the toolchain no longer reads it. Do NOT
    auto-migrate: stop and print the one-command migrate hint verbatim, then let the user run it —
    `node ~/.claude/skills/threadmill/bin/safe-write.mjs --migrate-legacy` (one command for either
@@ -36,10 +45,17 @@ invoked from the detected Threadmill skill root, never assumed to exist in the p
    why every handoff carries `## Filesystem context` as its FIRST section (`threadmill` skill,
    `references/handoffs.md`): it is the anchor, and this step is where you use it.
 
-   1. **Find the newest handoff.** Prefer the fetched default branch, so a stale feature checkout
-      cannot hide a newer handoff: `git ls-tree --name-only <remote>/<base> docs/handoffs/ | sort
-      | tail -1`, read it with `git show <remote>/<base>:<path>`. Fall back to the working tree's
-      `docs/handoffs/` when the fetch failed or the path is absent there. Names sort by their
+   1. **Find the newest handoff — from the freshest ref that actually CARRIES it, resolved, not
+      assumed.** A multi-agent handoff is committed *with* the record (a `safe-write.mjs --stage`
+      write lands in the `_safe` worktree), so the coordination branch is where it is; `<remote>/<base>`
+      carries it too, but only with the `safe.push` mirror ON. Take the ref the way the read side
+      does — the `_safe` worktree's own HEAD and, when the mirror is on, `<remote>/<base>`, whichever
+      is fresher (`threadmill` skill, `references/safe-protocol.md` → *Where the safe lives* →
+      "Reading it — resolve a ref, never assume a branch"). Then
+      `git ls-tree --name-only <ref> docs/handoffs/ | sort | tail -1`, read it with
+      `git show <ref>:<path>`. Fall back to the working tree's
+      `docs/handoffs/` when no ref carries the path — but say which ref answered, so a stale feature
+      checkout is never mistaken for the record. Names sort by their
       `<YYYY-MM-DD>` prefix; on a same-day tie take the one whose commit is newest
       (`git log -1 --format=%ct -- <path>`).
    2. **Read its repo ABS** — the `- **Repo (ABS):** <abs>` bullet of `## Filesystem context`.
