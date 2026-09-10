@@ -1,7 +1,7 @@
 # safe protocol — `.safe/`, threads, locks, escalations, deadlock + lock recovery
 
 The multi-agent coordination layer. Loaded on demand when a run has more than one agent (a
-`.safe/` directory exists on the default branch). The per-agent isolation/autonomy layer
+`.safe/` record exists on the run's coordination branch). The per-agent isolation/autonomy layer
 (Phases 0–6) and the three status clocks are in `SKILL.md` and `peasant-comms.md`; this file is the
 **social** layer: how agents present state, talk, share serialized resources, and how the Threadmill
 detects + recovers from deadlocks and dead-held locks.
@@ -30,21 +30,26 @@ multi_agent.local_beats_dir`, default `/tmp/claude/safe/<repo-slug>/`):
 Ephemeral by design: it dies with the machine — a dead machine means everything on it is dead
 anyway. Durability lives in the git tier. Beat-tier content is **never committed**.
 
-**Git tier — `.safe/` on the default branch, committable, transferable.** **Material transitions
+**Git tier — `.safe/` on the run's coordination branch, committable, durable across sessions;
+transferable to another machine only with the `safe.push` mirror ON (*Where the safe lives*).** **Material transitions
 ONLY** — status changes, milestone done, blocked/unblocked, PR opened/merged, lock ops,
 resume-block changes, threads, escalations, `run.json` — plus a slow **safety fold every ≥10 min**
-(`multi_agent.safety_fold`) while working, keeping the cross-machine view ≤10 min stale.
+(`multi_agent.safety_fold`) while working, keeping the cross-machine view — which exists only with
+the `safe.push` mirror ON (*Where the safe lives*) — ≤10 min stale.
 
 The same split governs a **confer** (a cross-model design discussion, `confer-protocol.md`): its
 rapid turns — possibly 20+ — live entirely in the beat tier (`local_beats_dir/confer/`); only the
 distilled **outcome** folds to `.safe/confer/`, as ONE commit. Routing per-turn chatter through
-the git tier would be exactly the per-minute default-branch spam this rule forbids.
+the git tier would be exactly the per-minute record-branch commit spam this rule forbids.
 
 **This replaces the old "publish a beacon every ~60s" rule.** Field-proven: minute-cadence folds
-are default-branch spam — fatal where the safe rides an API that commits every write — and they
+are record-branch spam — fatal where the safe rides an API that commits every write — and they
 buy nothing the beat tier doesn't provide cheaper. The liveness clocks re-base accordingly:
-same-machine = beat-file tail/mtime; cross-machine = branch commits + safety folds + material
-transitions (full clock semantics: `peasant-comms.md`).
+same-machine = beat-file tail/mtime **plus branch-commit recency — both clocks, never the beat
+alone** (`peasant-comms.md` → R4's commit conjunct); cross-machine = branch commits + safety folds + material
+transitions — and cross-machine exists **only with the `safe.push` mirror ON**; with it off there is
+no remote view to be stale (full clock semantics: `peasant-comms.md`; the knob: *Where the safe
+lives*).
 
 ---
 
@@ -52,7 +57,7 @@ transitions (full clock semantics: `peasant-comms.md`).
 
 ```
 <repo>/
-  .safe/                                  # lives on the default branch
+  .safe/                                  # committed on the coordination branch (see below)
     README.md                             # protocol summary, links to this skill
     checklist.md                          # roadmap progress (edits via safe-write)
     run.json                              # run metadata, single writer = the Threadmill (see Run metadata)
@@ -78,15 +83,65 @@ transitions (full clock semantics: `peasant-comms.md`).
       <ts>-<from>-<topic>.md              # user-visible; created when no agent can help
 ```
 
-The safe lives on the run's **coordination branch** — `run.json.base_branch` (or an explicit
-`SAFE_BASE`), which for most runs is the repo's default branch (`git symbolic-ref
-refs/remotes/<remote>/HEAD`) but is never assumed to be: `safe-write.mjs` refuses to write when
-neither is known rather than guessing one. The branch NAME is a knob, not a constant — `SAFE_BRANCH`
-(env) → `safe.branch` in `field.yml` → the `safe` default, the ladder `SKILL.md` states and
-`safe-resolve.mjs --print branch` answers. Every agent has read-only awareness of the whole safe and
-write access only to its own files plus shared locks (acquired/released through the helper). A
-`_safe` worktree (always on that branch) lets agents read the latest safe state without disturbing
-their own branch.
+### Where the safe lives — ONE branch model
+
+Three separate answers, in this order — the record **directory**, the **coordination branch** the
+git tier is committed on, and the **base branch** that branch is forked from (and mirrored to).
+None of them is "the repository's default branch" by rule, and none of them is guessed:
+
+1. **Directory** — `.safe/` by default; `safe.dir` declares it. Ask
+   `safe-resolve.mjs --print dir` (Legacy migration, below).
+2. **Coordination branch** — the local branch the `_safe` worktree is checked out on and every
+   git-tier commit lands on. The NAME is a knob, never a constant: `safe-resolve.mjs --branch`
+   (CLI) → `SAFE_BRANCH` (env) → `safe.branch` in `field.yml` → the `safe` default — decision
+   1601's ladder, spelled out in `field-yml-schema.md` → `safe:` and answered by
+   `safe-resolve.mjs --print branch`. Created once per repo, **forked off the base branch** so
+   blobs and lock fences carry over (`git worktree add -B "$SAFE_BRANCH" <wtpath> <base>`), and
+   reused on later runs (`git worktree add <wtpath> "$SAFE_BRANCH"`).
+3. **Base branch** — `SAFE_BASE` (env) → `run.json.base_branch`, recorded at bootstrap →
+   **refuse**. `safe-write.mjs` dies rather than guess one, and dies again when the two disagree,
+   because a wrong base lands the record on the wrong branch. It is *often* the repo's default
+   branch (`git symbolic-ref refs/remotes/<remote>/HEAD`) but is **never assumed to be**: decision
+   1503 made a pushed run branch the base for an entire 16-milestone run, and this repo has now
+   done that twice.
+
+**The never-pushed local `safe` branch is the DEFAULT, not the invariant.** With `safe.push: false`
+(the default) nothing is ever pushed: the record is durable across sessions through local git and
+visible only on this machine — decisions 0101-B/0102-A's model, and the right answer for a
+single-machine, single-repo run with no remote mirror. With `safe.push: true` every successful local
+commit is **mirrored by plain push to `<remote>/<base_branch>`** — the coordination branch's HEAD
+pushed onto the base ref (`git push <remote> HEAD:<base>`), never `--force`, never rewriting remote
+history; that refspec is why a mirrored record appears on the run branch's remote counterpart and on
+no `safe` ref at all. **Multi-machine runs REQUIRE `true`**: with the mirror off, cross-machine liveness
+clocks do not exist at all, they are not merely stale. The branch NAME is not universal either — a
+repo carrying `safe/<slug>-planning` refs (the convention `/t-pp` itself creates) can never hold
+`refs/heads/safe`, because git will not keep a ref that is both a file and a directory (PR #41), so
+the knob must move (`SAFE_BRANCH=safe-record`, or `safe.branch`). Prose that hardcodes `-B safe`, or
+that says the safe "lives on the default branch", is wrong for those repos and for every run whose
+base is a run branch.
+
+The canonical statement of this model is `docs/rfcs/2026-07-11-safe-push-design.md` → "Canonical
+branch model" (decision 1304). The reasoning is already done and is **not re-derived here**:
+`docs/rfcs/2026-07-11-safe-architecture-assessment.md` — **§7.2's remediation story** (§5.2: both
+historical models become the OFF/ON positions of one knob, forked from `run.json.base_branch`, "not
+necessarily the repository default"; and §4.3, which resolves the spec's own "local-only"
+parenthetical as a description of the 0101/0102 *contract* rather than of the code) — with the
+contradiction this section settles (four live documents, three models, the code a fourth) catalogued
+in §3.2, whose §7 recommendation 3 is the rule this section exists to satisfy: **state the branch
+model once, and defer to it everywhere else.**
+
+**Reading it — resolve a ref, never assume a branch.** `safe-write.mjs`'s read modes take the
+freshest ref that actually carries a record: the `_safe` worktree's own HEAD and `<remote>/<base>`
+(the remote first when it is at least as fresh — and a read *fetches* at all only when the mirror is
+on), then the coordination branch, then the base branch. The ref that answered is announced on
+stderr, and when the branch was NAMED (env or declaration) and did not carry the read, that fallback
+is named too (decision 1604). One gap recorded rather than hidden: a named coordination branch that
+exists can still lose to `<remote>/<base>` and serve **divergent** record content, not merely an
+older copy — `backlog/20260910-0120-coordination-branch-fallback-serves-divergent-content.md`.
+
+Every agent has read-only awareness of the whole safe and write access only to its own files plus
+shared locks (acquired/released through the helper). The `_safe` worktree — always on the
+coordination branch — lets agents read the latest safe state without disturbing their own branch.
 
 **Legacy migration (`.agents-hub/` / `.ledger/` → `.safe/`) — the rule is scoped by INTENT, not
 blanket.** Older runs used `.agents-hub/`, then `.ledger/`, for this same directory. `.safe/` is the
@@ -124,7 +179,7 @@ create the directory.
 
 ## Run metadata (run.json)
 
-**One safe = one run.** `.safe/run.json` is the run's identity card on the default branch —
+**One safe = one run.** `.safe/run.json` is the run's identity card on the coordination branch —
 **single writer: the Threadmill.** Shape (schema-level field docs in `field-yml-schema.md` → run.json):
 
 ```json
@@ -150,7 +205,9 @@ create the directory.
   when the committed `threadmill.session_label` is not yours — unless you are performing the CAS
   takeover below.
 - **CAS takeover (`--run --takeover --predecessor <label>`).** A compare-and-swap: after the
-  helper's in-lock fetch+reset it DIES if the committed `session_label != <predecessor>` OR if the
+  helper's in-lock catch-up (a fetch + fast-forward **only with the `safe.push` mirror ON** — with
+  it off there is no remote to catch up to, and the local record is already the freshest state) it
+  DIES if the committed `session_label != <predecessor>` OR if the
   committed `last_monitor_pass`/`takeover_at` is fresher than `T_threadmill_dead` (override: `--force`
   plus explicit user confirmation). Deadness is re-validated inside the write-lock, so two
   concurrent resumers cannot both become Threadmill.
@@ -197,7 +254,8 @@ The check runs at:
   (warns, never refuses to seed).
 - **Wave launch** — the Threadmill launches (or prints paste-blocks for) approved members only
   (`launch-modes.md` → wave runbook).
-- **Peasant boot** — step 8 of the boot ritual below, fetch-first.
+- **Peasant boot** — step 8 of the boot ritual below, on a freshly-read record (step 4's rule: read
+  through `_safe`; fetch first only with the mirror ON or from another clone).
 - **Every material transition** — the ≥10-min safety fold and the PR gate re-run the same check.
   **A mid-flight spec edit stops the Peasant at its NEXT material transition, not instantly.**
 
@@ -221,14 +279,15 @@ Every step is cheap and idempotent. Before any feature work or any response to t
    (`~/.claude/skills/threadmill/bin/…`) — **NEVER assume they exist in the project repo** (the
    field-proven root cause of silent telemetry loss). Run a no-op `safe-write.mjs` check and
    append one test beat to `local_beats_dir/<id>.jsonl`. Tools unavailable → degrade to
-   material-only git cadence and escalate; **never emulate the minute cadence with default-branch
-   commits (git or API).**
+   material-only git cadence and escalate; **never emulate the minute cadence with commits on the
+   coordination branch (git or API).**
    1a. **Global self-install check (consented, ask once).** `node ~/.claude/skills/threadmill/bin/claude-md.mjs --check ~/.claude/CLAUDE.md`. Exit 0 (the `THREADMILL-META` block — or a legacy `TRAKTOR-META` block — is present) or the output reports `declined` → do nothing, move on. Exit 3 and *not* declined → **ask the user once, in their language**, whether to add threadmill's meta-instruction to the top of their global `~/.claude/CLAUDE.md` (so every session routes build/dev work through threadmill). On **yes**: `claude-md.mjs --install ~/.claude/CLAUDE.md`. On **no**: `claude-md.mjs --decline ~/.claude/CLAUDE.md` (records the sentinel so we never re-ask) and give the in-character nudge + `/threadmill-uninstall` pointer (SKILL.md "Self-install"). This is the ONE permitted `~/home` write (Hard rules); it is idempotent and consented. Cheap — skip silently once present/declined.
 2. **Confirm identity.** From your launch brief or `.agent-session.md` in your worktree —
    `agent-id` must match `.safe/agents/<id>-*.json`. The two disagree → stop and ask. Neither
    exists → you weren't started under this protocol; stop and ask.
-   2b. **Read the run handoff** (`docs/handoffs/<date>-<slug>.md`, on the default branch — read via
-   `_safe` after step 4's fetch; full contract in `references/handoffs.md`). It is the resume
+   2b. **Read the run handoff** (`docs/handoffs/<date>-<slug>.md` — written with the record, so it
+   is on the coordination branch; read it through `_safe`, per step 4; full contract in
+   `references/handoffs.md`). It is the resume
    contract: STATUS, decisions already locked, next step. Read it before acting, *especially* if
    this session is a restart/takeover. **Threadmill only:** you are its single writer — update it via
    `safe-write.mjs` on every material transition. While sweeping, flag any handoff describing
@@ -242,22 +301,25 @@ Every step is cheap and idempotent. Before any feature work or any response to t
    brief's value) and rewrite `.agent-session.md` with the new epoch. From here, every git fold
    compares your epoch against the committed one; mismatch → stop and escalate instead of
    committing (the zombie fence — see `field-yml-schema.md`).
-4. **Refresh the safe view — FETCH FIRST — then load compact state.** Other agents publish their
-   status by committing `agents/<id>.json` to the default branch and pushing. Your local view is
-   frozen until you pull their commits, so **always `git fetch <remote> <base>` before you read.**
-   Then read agent files from the `_safe` worktree *after* fast-forwarding it to the
-   freshly-fetched base:
+4. **Refresh the safe view — read it through `_safe`, never through your own branch — then load
+   compact state.** Other agents publish their status by committing `agents/<id>.json` on the
+   **coordination branch** (*Where the safe lives*). Same machine, same clone: the `_safe`
+   worktree's HEAD already carries every writer's commit the moment it lands, so read it directly —
+   there is nothing to fetch and nothing to reset. **Fetch first only when the record can arrive
+   from somewhere else** — the `safe.push` mirror is ON, or you are reading from a second
+   clone/machine/CI — and then read the fetched ref. **Never `reset --hard` the `_safe` worktree:**
+   with the mirror off its local-only commits ARE the record, and resetting it to `<remote>/<base>`
+   throws the run's history away.
    ```sh
-   git fetch <remote> <base>
-   git -C ../<project>-worktrees/_safe fetch <remote> <base> && \
-     git -C ../<project>-worktrees/_safe reset --hard <remote>/<base>     # _safe is detached; safe to reset
-   ls ../<project>-worktrees/_safe/.safe/agents/
+   ls ../<project>-worktrees/_safe/.safe/agents/              # local-first: already current
+   git fetch <remote> <base>                                  # mirror ON / another clone only
+   git show <remote>/<base>:.safe/agents/<id>.json            # …then read the fetched ref
    ```
    You do NOT switch your own branch.
    - **NEVER read another agent's status from your own working tree / feature branch.** Your branch
      forked off an old `<base>` and carries the *seed* (`status: idle`, `phase: booting`) — reading it
      reports everyone as un-started even when they're `done`. This is the #1 status-reporting bug.
-   - **If `fetch` fails (auth / offline):** do NOT silently fall back to stale local state and present it
+   - **With the mirror ON, if `fetch` fails (auth / offline):** do NOT silently fall back to stale local state and present it
      as current. Read from the freshest ref you *do* have (`<remote>/<base>` via
      `git show <remote>/<base>:.safe/agents/<id>.json`, or the `_safe` worktree) and **state the
      staleness explicitly** ("read from local `<remote>/<base>` @ <sha>, fetch failed — may be N min
@@ -279,18 +341,21 @@ Every step is cheap and idempotent. Before any feature work or any response to t
    not yours → decide if in scope (your `owns`/`scope`); threads you opened with no reply >10 min →
    escalation ladder. A takeover, deadlock break, or fleet-wide fix may have happened while you
    were dead — the inbox knows before you do.
-8. **Start the beat loop, check the gate, go.** Beats via `safe-run.mjs`/`safe-beat.mjs` at
-   step boundaries, targeting ≤60s; every beat also (a) polls your local inbox and (b) checks
+8. **Start the beat loop, check the gate, go.** Beat **explicitly via `safe-beat.mjs` at every step
+   boundary** — including the boundaries that run no command — targeting ≤60s; `safe-run.mjs`
+   additionally beats around the commands it wraps, which is not a liveness strategy on its own
+   (`peasant-comms.md` → clock 1's dispatch-mode rule). Every beat also (a) polls your local inbox and (b) checks
    `threadmill.jsonl` age — older than `T_threadmill_dead` → append `attention: "THREADMILL-STALE"`,
    `PushNotification` the user, and write a `human-escalations/` entry (a stale Threadmill must be
    visible without being asked). Before feature work, check your **`depends_on` gate**: re-read
-   (per step 4, post-fetch) the `agents/<id>.json` of every id you depend on; start **only** when
+   (per step 4 — through `_safe`, fetched first only with the mirror ON) the `agents/<id>.json` of every id you depend on; start **only** when
    *all* are `status: done`. Gate unmet → set `status: waiting_for_agent`, open/keep a thread to
    the laggard, and **re-check the gate on your beat cadence** — don't block-and-forget. Each
    re-check reports the live gate ("m1 done ✅, m2 still working ⏳ — waiting"); never report a
-   dependency's status without a fresh fetch in the same turn.
+   dependency's status without a fresh read of the record in the same turn (and, with the mirror ON,
+   a fetch in that same turn).
    **Ready-to-build re-check (when `workflow.ready_gate` is non-empty OR your agent file carries
-   an `approval` block; fetch-first, per step 4):** read the stamped `approval` block in your own
+   an `approval` block; on a fresh read per step 4):** read the stamped `approval` block in your own
    `agents/<id>.json` — **knob non-empty + no block = UNMET, fail-closed** — then read your
    milestone doc at `approval.spec_path` (including its `cites:`) **before first code**, recompute
    its sha256, and require every effective-required tier (`field-yml-schema.md` → Approvals
@@ -510,17 +575,28 @@ poll the user; record the resolution in the file even if the answer comes via ch
 
 All safe writes go through this helper (run it with `node ~/.claude/skills/threadmill/bin/safe-write.mjs …`
 — the skill install path, never assumed in the project repo; it ships as a portable Node script so
-it works on macOS, Linux, and Windows). The only race in the design is two agents pushing to the
-default branch at the same millisecond; the helper closes it. It: acquires a **cross-OS
-write-lock** (an atomic `mkdir` of `.safe/.write-lock`, with a stale-lock TTL and exit/signal
-cleanup so a failure mid-section can't orphan it — no `flock` dependency); `git fetch <remote> <base>
-&& git reset --hard <remote>/<base>` in `_safe` (so `_safe` is always exactly the run's base branch); runs
-your edits; `git add` only the paths you touched (never `-A`); commits with the Claude co-author
-trailer; pushes. **Push-retry preserves validation:** on a non-fast-forward push of a JSON mutation
-(`--run`, the lock modes, a `--send --block` agent-file edit) the helper resets `_safe` to the
-fresh remote and **re-runs the mutation plus its validation** — never rebase-replays a stale
-mutation onto new state; plain content merges (`--stage`, `--beacon`) may `fetch && rebase && push`.
-Up to 5 backoff retries either way; then it releases the lock. Reading in `_safe` directly is
+it works on macOS, Linux, and Windows). **Local-first:** the commit lands on the coordination branch
+inside `_safe` and IS the truth the moment it lands; the network is touched only by the optional
+mirror, strictly afterwards. The only race in the design is two agents writing the record at the
+same millisecond; the helper closes it. It: acquires a **cross-OS write-lock** (an atomic `mkdir` of
+`.safe/.write-lock`, with a stale-lock TTL and exit/signal cleanup so a failure mid-section can't
+orphan it — no `flock` dependency); runs your edits in `_safe`; `git add` only the paths you touched
+(never `-A`); commits with the Claude co-author trailer; then releases the lock. It does **not** open
+with `fetch + reset --hard`: local-first has no remote race to reset for, and a reset would discard
+local-only record commits and revert an operator's uncommitted correction (decision 1004). Instead
+the local phase is all-or-nothing — whatever the helper modified and did not commit is restored from
+HEAD on every exit path, while edits that were already there when it took the lock are the
+operator's and are never touched.
+
+**The mirror — `safe.push: true` only.** It runs strictly after a successful local commit and can
+never un-commit, rewrite or block it: fetch; **if behind**, JSON CAS mutations (`--run`, the lock
+modes, a `--send --block` agent-file edit) are **re-run with their validation against the fetched
+remote HEAD** — never rebase-replayed, so a stale takeover or a double lock cannot land — while
+plain content (`--stage`, `--beacon`) is rebase-replayed; then a plain push to
+`<remote>/<base_branch>`, never `--force`. Up to 5 backoff attempts. **Network failures are SOFT**
+(one warning, retried on the next write); local commit/lock failures stay hard. Knob, precedence and
+the dashboard override: `field-yml-schema.md` → `safe:`; design:
+`docs/rfcs/2026-07-11-safe-push-design.md`. Reading in `_safe` directly is
 fine; **all writing must go through the helper.** Modes:
 `--stage "<p1,p2>" --edit-cmd "<shell>" --message "<msg>"` (general — `<shell>` runs in `_safe` and
 mutates the named paths); `--beacon` (fold the local `.agent-beacon.local.json` +
@@ -564,7 +640,7 @@ When the project uses ONE shared database (or any globally-serialized resource),
    pull the latest schema before their next session.
 5. **Release immediately** after apply + broadcast: `node bin/safe-write.mjs --release-lock migration`.
 
-**Rule of thumb:** hold the lock for minutes, not hours — it covers create→apply→push only. Do schema
+**Rule of thumb:** hold the lock for minutes, not hours — it covers create→apply→commit only. Do schema
 *thinking* before grabbing it.
 
 ---
@@ -590,7 +666,7 @@ Resolve each blocked agent's `blocked_on`:
 
 Iterative DFS with WHITE/GRAY/BLACK marks; a back-edge to a GRAY node = a cycle; walk the GRAY stack
 to print the exact path. Advisory + idempotent (read-only) — run it on every Threadmill monitor pass
-(watcher wakeups + fetch passes) and on-demand whenever any peasant transitions to
+(watcher wakeups + record-read passes) and on-demand whenever any peasant transitions to
 `waiting_for_agent`/`blocked_on_lock`. Catches both
 shapes: mutual-thread (2-cycle A→B, B→A) and mixed thread+lock.
 
@@ -665,7 +741,7 @@ reproducible across Threadmill restarts.
 - **Lock ordering.** Need more than one lock? Acquire in a fixed global order: **lexicographic by lock
   name.** Never hold lock B while requesting lock A < B. (Eliminates lock-only cycles.)
 - **Never block on a thread while holding a lock.** If mid-migration you discover you need another
-  agent's input, **release the lock first**, ask, then re-acquire. The lock covers create→apply→push only.
+  agent's input, **release the lock first**, ask, then re-acquire. The lock covers create→apply→commit only.
 - **Prefer broadcast-with-default over a hard block.** If you can proceed on a reasonable assumption,
   set `blocked_on` only if you genuinely cannot continue — a soft FYI thread (`status: working`)
   creates no wait-for edge and can't deadlock.
@@ -758,7 +834,8 @@ on a `released` tombstone, and aborts.
 Trigger: on the monitor pass where the LAST milestone flips `done`, the Threadmill runs the green
 check, then asks. Never cleans automatically.
 
-**Green preconditions — ALL must hold, on freshly-fetched state:**
+**Green preconditions — ALL must hold, on freshly-read record state (per step 4: through `_safe`;
+fetched first only with the `safe.push` mirror ON or when reading from another clone):**
 
 1. `checklist.md` fully ticked.
 2. Every agent `status: done`.
