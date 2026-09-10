@@ -2,7 +2,7 @@
   "id": "fc3",
   "name": "fc3-safe-write-refuses-its-own-lock",
   "milestone": "safe-write-refuses-its-own-lock",
-  "worktree": null,
+  "worktree": "/Users/m/projects/threadmill-worktrees/safe-write-refuses-its-own-lock",
   "branch": "fc3/safe-write-refuses-its-own-lock",
   "scope": "Make the write path incapable of committing its own lock, and stop a comment from documenting a defect that no longer exists. Both are small; the first is a real hazard and it was the previous orchestrator's own mistake.",
   "owns": [
@@ -12,7 +12,7 @@
   "done_when": "`safe-write.mjs --stage \".safe\" --edit-cmd <anything>` commits the record without capturing `.safe/.write-lock/**`, proved by a fixture that stages the whole record dir while the lock is held and then asserts the lock path is absent from the resulting commit AND that a caller naming the lock path explicitly is refused with a message saying why, and `rg -n 'post-condition' skills/threadmill/bin/safe-write.mjs` no longer describes the resolver defect rl5 fixed.",
   "epoch": 0,
   "resume": null,
-  "status": "idle",
+  "status": "working",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -21,7 +21,7 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "booting",
+    "phase": "dispatched",
     "step": null,
     "last_tool": null,
     "last_cmd": null,
@@ -30,6 +30,7 @@
     "expected_done_by": null,
     "quiet_until": null,
     "progress_counter": 0,
-    "subagents": null
+    "subagents": null,
+    "updated": "2026-09-10T16:03:38Z"
   }
 }

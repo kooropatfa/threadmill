@@ -2,7 +2,7 @@
   "id": "fc2",
   "name": "fc2-record-resolution-loudness",
   "milestone": "record-resolution-loudness",
-  "worktree": null,
+  "worktree": "/Users/m/projects/threadmill-worktrees/record-resolution-loudness",
   "branch": "fc2/record-resolution-loudness",
   "scope": "Finish the loudness half of the intent rule. `safe-table.mjs` derives everything from `git rev-parse --show-toplevel` against the caller's cwd and honours no declaration, so it reports on whichever branch the caller happens to stand in; and five read-intent bins resolve a legacy record without ever saying so. Route all six through `rl1`'s lib at read intent and make every legacy resolution name itself.",
   "owns": [
@@ -13,10 +13,10 @@
     "skills/threadmill/bin/panel-metrics.mjs"
   ],
   "depends_on": [],
-  "done_when": "`safe-table.mjs` run from a directory whose checked-out branch carries a DIFFERENT record than the one `SAFE_WORKTREE`/`field.yml safe.dir` names reports the declared record and not the cwd's — proved by a fixture where the two disagree and the header names the run the declaration selects — and each of the five bins, run on a legacy-only repo at read intent, prints one line naming the legacy dir it resolved and the migrate hint, with the S93 conformance table's `loud: false` rows flipped to `loud: true` and their written reasons removed rather than left stale.",
+  "done_when": "`safe-table.mjs` run from a directory whose checked-out branch carries a DIFFERENT record than the one `SAFE_WORKTREE`/`field.yml safe.dir` names reports the declared record and not the cwd's \u2014 proved by a fixture where the two disagree and the header names the run the declaration selects \u2014 and each of the five bins, run on a legacy-only repo at read intent, prints one line naming the legacy dir it resolved and the migrate hint, with the S93 conformance table's `loud: false` rows flipped to `loud: true` and their written reasons removed rather than left stale.",
   "epoch": 0,
   "resume": null,
-  "status": "idle",
+  "status": "working",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -25,7 +25,7 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "booting",
+    "phase": "dispatched",
     "step": null,
     "last_tool": null,
     "last_cmd": null,
@@ -34,6 +34,7 @@
     "expected_done_by": null,
     "quiet_until": null,
     "progress_counter": 0,
-    "subagents": null
+    "subagents": null,
+    "updated": "2026-09-10T16:03:38Z"
   }
 }

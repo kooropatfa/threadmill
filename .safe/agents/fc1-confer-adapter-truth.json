@@ -2,7 +2,7 @@
   "id": "fc1",
   "name": "fc1-confer-adapter-truth",
   "milestone": "confer-adapter-truth",
-  "worktree": null,
+  "worktree": "/Users/m/projects/threadmill-worktrees/confer-adapter-truth",
   "branch": "fc1/confer-adapter-truth",
   "scope": "Make the confer record true and the Auto loop honest. Four defects `ca4` found while running the first real `--with claude` round, plus the beats-dir port that `ca1` deferred: record the model that ran rather than the alias asked for, refuse a duplicate role instead of breaking round-robin later, fail closed on a missing schema before spending a foreign call, strip leaked scaffolding at the extract boundary, and take the shared derivation from `bin/lib`.",
   "owns": [
@@ -10,10 +10,10 @@
     "skills/threadmill/references/confer-protocol.md"
   ],
   "depends_on": [],
-  "done_when": "A confer opened with `--model haiku` records in its frontmatter the model that ACTUALLY ran (proved by a 5-token live call whose recorded value reads claude-sonnet-5, with the requested alias kept beside it), `--open` refuses a duplicate participant role naming `--as` as the remedy, `--json-schema` pointing at a missing or empty file exits non-zero BEFORE any foreign call is spent, `--extract-reply` strips trailing tag-like scaffolding so a prose field cannot end in `</prose>`, and `confer.mjs` imports the beats-dir derivation from `bin/lib/beats-dir.mjs` instead of carrying its own copy — with `rg -n 'function recordedBeatsDirFor' skills/threadmill/bin/confer.mjs` returning nothing and the unset-env smoke still exiting 3.",
+  "done_when": "A confer opened with `--model haiku` records in its frontmatter the model that ACTUALLY ran (proved by a 5-token live call whose recorded value reads claude-sonnet-5, with the requested alias kept beside it), `--open` refuses a duplicate participant role naming `--as` as the remedy, `--json-schema` pointing at a missing or empty file exits non-zero BEFORE any foreign call is spent, `--extract-reply` strips trailing tag-like scaffolding so a prose field cannot end in `</prose>`, and `confer.mjs` imports the beats-dir derivation from `bin/lib/beats-dir.mjs` instead of carrying its own copy \u2014 with `rg -n 'function recordedBeatsDirFor' skills/threadmill/bin/confer.mjs` returning nothing and the unset-env smoke still exiting 3.",
   "epoch": 0,
   "resume": null,
-  "status": "idle",
+  "status": "working",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -22,7 +22,7 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "booting",
+    "phase": "dispatched",
     "step": null,
     "last_tool": null,
     "last_cmd": null,
@@ -31,6 +31,7 @@
     "expected_done_by": null,
     "quiet_until": null,
     "progress_counter": 0,
-    "subagents": null
+    "subagents": null,
+    "updated": "2026-09-10T16:03:38Z"
   }
 }
