@@ -36,7 +36,41 @@ legitimately runs longer than a couple of minutes is what `quiet_until`/`expecte
 fresh while the loop is wedged, hiding every C-class hang. The beat must be a side effect of the
 agent making a step, so "beats frozen" reliably means "loop not advancing."
 
-No beat for `T_liveness` (default 10 min) **not covered by `quiet_until`** ⇒ presumed not-alive.
+**Dispatch-mode rule (closes the false-red gap): a Peasant dispatched as an in-session agent has
+NO implicit pulse — it beats EXPLICITLY.** The clock above says "the agent's own work loop", and for
+a Peasant driving its own terminal loop `safe-run.mjs` supplies that loop for free: nearly every step
+is a wrapped command. It does **not** hold for a Peasant dispatched as an in-session agent (Auto
+mode's `Agent` spawn), whose steps are mostly reads, reasoning and file edits that wrap no command at
+all. Such a member beats only when it *happens* to shell out through `safe-run.mjs`, so a long
+stretch of real work emits **no beat at all** and the clock ages while the agent works. Field record:
+`safe-table.mjs` painted a working member **R** — the tree's "presumed dead or hung" class — off a
+12-minute stale beat **77 seconds before that member committed exactly the work it was dispatched
+for**, and the same false red recurred across all three waves of that run
+(`backlog/20260910-0030-beat-clock-reads-healthy-subagent-peasants-as-dead.md`).
+
+So the mandate sits on the **member**, not on the wrapper, and it is **the same single call in either
+dispatch mode** — at every step boundary, including the boundaries that run no command:
+
+```
+node ~/.claude/skills/threadmill/bin/safe-beat.mjs <id> "<what you just did>"
+```
+
+This does not replace `safe-run.mjs`: wrapping commands stays mandatory, because that is what keeps
+`last_exit_code` honest (clock 2). It is simply not a *liveness* strategy for a member that spends
+most of its steps running no command. And note where the mandate has to live: **a dispatched Peasant
+never reads this file — it reads its brief.** The rule is therefore only real once it is pasted into
+the dispatch brief, in the paste-ready wording of `launch-modes.md` → "Dispatch bookkeeping" (c). An
+orchestrator that dispatches without it has rebuilt the false red.
+
+No beat for `T_liveness` (default 10 min) **not covered by `quiet_until`** ⇒ presumed not-alive —
+**only when the commit clock agrees.** Beat staleness on its own is NOT death. **Branch-commit
+recency is the second liveness input, and the tree MUST consult it before it may classify a member
+dead** (R4 below): `git log -1 <p.branch>` moving inside the same window is a member proving itself
+alive by doing the work, and that column was honest in every false-red case on record. A stale beat
+over a fresh commit is an **under-beating** member, not a dead one — nudge-shaped, never
+restart-shaped. This is the same doctrine the lock-liveness probe already applies: death is never
+declared on a single clock (`safe-protocol.md` → "Detect — who, and what proves death (not
+slowness)").
 The beat cadence (≤60s) is for **live legibility**; the death threshold stays at `T_liveness` so a
 single long tool call doesn't false-alarm — don't tighten one because you tightened the other. The
 beat tier is **same-machine and ephemeral by design**: it dies with the machine, and a dead machine
@@ -219,7 +253,12 @@ outside, the beacon is missing a field.** Four categories. Each maps to a decisi
 
 **Compact view:** A = self-terminating + announced (`quiet_until`); B = blocked on a named live ref;
 C = no `quiet_until`, no advancing `phase/step`, no new commit — regardless of whether the beats
-tick; D = beats dead (or task handle dead in Auto).
+tick; D = beats dead **and the commit clock dead with them** (or task handle dead in Auto).
+
+**The inverse failure — a live member misread as D.** Beats stale while the branch keeps committing
+is not a catalogue entry at all: it is an under-beating in-session member (clock 1's dispatch-mode
+rule). It is excluded at **R4**, by requiring both clocks to agree — never by inventing a cause for
+it, and never by acting on the beat clock alone.
 
 ---
 
@@ -300,8 +339,8 @@ tier; no model work to render:
 | `status` | the git-tier `status` field |
 | `help` | `[!]` when `status ∈ {waiting_for_human, broadcasting_help}` OR `blocked_on != null` OR an open escalation names the agent |
 | `eta ms/step` | `resume.milestone_eta` / `beacon.expected_done_by` |
-| `beat` | beat-tail age (`<id>.jsonl` last line ts / mtime); cross-machine rows show `—` — judge by `commit` |
-| `commit` | age of `git log -1 <branch>` |
+| `beat` | beat-tail age (`<id>.jsonl` last line ts / mtime); cross-machine rows show `—` — judge by `commit`. **Never read this column alone:** an in-session member under-beats by construction (clock 1's dispatch-mode rule), so a stale `beat` next to a fresh `commit` means under-beating, not death |
+| `commit` | age of `git log -1 <branch>` — the **second liveness input**, not decoration: no verdict may classify a member dead while this is fresh (R4) |
 | `wt` | worktree size (`du -s`) — runaway growth flags build artifacts / loops |
 | `diff` | uncommitted diff lines in the worktree — large `diff` + old `commit` = salvage risk |
 | `exit` | `last_exit_code` from the beat tail |
@@ -315,10 +354,11 @@ row. The step line carries `step: <step from the beat tail> (since <ts>)`; a par
 **Alive-dot = decision-tree verdict class.** Display only — the R0–R10 tree below is the logic; the
 dot never changes it:
 
-- 🔴 RED — R0/R4/R9: presumed dead or confirmed hung.
+- 🔴 RED — R0/R4/R9: presumed dead or confirmed hung. **R4 needs `beat` AND `commit` both stale**, so a stale beat over a fresh commit never paints RED — that row is the under-beating in-session member.
 - 🟡 YELLOW — R3 or R8 tripped, ETA overshoot (`resume.milestone_eta`/`expected_done_by` in the
   past), or beat age in `(2×status_cadence, T_liveness]` — a display-only suspicion band; it does
-  NOT move the death threshold.
+  NOT move the death threshold. A beat past `T_liveness` whose branch committed **inside** that
+  window is YELLOW at most (it lands on R5 or R8): suspicion and a nudge, never a death verdict.
 - 🟢 GREEN — everything else. **Blocked-but-alive = GREEN + `[!]`**, never yellow: a healthy block
   is the system working, and `[!]` already routes the attention.
 - A row that trips a rule still gets the verdict appended (e.g. `← R3 nudged: npm test exited 1`).
@@ -332,7 +372,9 @@ Evaluated **in order, first match wins**, on every wakeup (watcher event or fall
 per peasant `p`: `beat_age` (now − the last line's `ts` in `<local_beats_dir>/<p>.jsonl`, falling
 back to the file's mtime; cross-machine substitute: branch-commit age + last fold), plus in Auto
 the task handle (`TaskList`/`TaskOutput`); `beacon`/beat fields (`step`, `last_cmd`,
-`last_exit_code`, `progress_counter`, `attention`); `last_commit_age` from `git log -1 <p.branch>`;
+`last_exit_code`, `progress_counter`, `attention`); `last_commit_age` from `git log -1 <p.branch>`
+— **a first-class liveness input in its own right, not merely a cross-machine substitute for the
+beat**, and the one the tree must consult before any dead verdict;
 `p.status`/`blocked_on`; and the global wait-for graph. Thresholds from `field.yml`
 `multi_agent.timeouts`.
 
@@ -358,10 +400,20 @@ R3  beacon.last_exit_code != 0 (and != null)  AND  last_commit_age > T_step_susp
     condition. A stale non-zero from an already-handled earlier step cannot trip R3 because the next
     safe-run.mjs call nulled it.
 
-R4  beat_age > T_liveness  AND  quiet_until not in future
+R4  beat_age > T_liveness  AND  last_commit_age > T_liveness  AND  quiet_until not in future
     - many peasants' beats stale at the same timestamp -> D2 (machine slept). Escalate machine-level,
       do NOT restart individuals. STOP.
     - else -> PRESUMED DEAD (D1/D3/D6 + frozen-loop C3/C6/C7/C10/C11) -> dead-peasant handler. STOP.
+    GUARD (the false-red gap): the commit conjunct is REQUIRED, not advisory. A Peasant dispatched as
+    an in-session agent under-beats by construction (clock 1's dispatch-mode rule), so beat_age alone
+    reports dead in the DANGEROUS direction: restarting a healthy member or reclaiming its lock
+    mid-work. Field record — a member painted R off a 12-minute stale beat committed its milestone
+    work 77 seconds later. A member whose beat is stale but whose branch committed inside T_liveness
+    is NOT dead: fall through to R5 (fresh commit -> alive and working) or R8 (older commit, nothing
+    moving -> soft nudge, which is also the correct answer to "and you are not beating"). Death still
+    requires the clocks to agree, exactly as the lock-liveness probe requires (safe-protocol.md).
+    Do NOT hand-check commit times outside the tree: the whole point of naming this input is that
+    the orchestrator stops doing by hand what the clocks are for.
 
 R5  last_commit_age < T_step_suspect  OR  progress_counter increased since last pass
     -> ALIVE AND WORKING (A3/A6, normal implementing). WAIT; remember counter/commit for next pass. STOP.
@@ -394,14 +446,19 @@ R10 none matched -> ordinary short-lived state. WAIT to next pass.
 tree); B5→R6/R6a. C1→R3; C2,C5,C7→R8→R9; C3,C6,C10,C11(frozen loop)→R4; C4→caught earlier as a
 safe-run timeout (non-zero)→R3, backstop R4; C8→rollup + surfaces as R8/R9 on the parent; C9→R6a;
 C12→frozen loop→R4 (lock-reclaim in R7 clears the root). D1,D3,D6→R4; D2→R4 same-timestamp branch;
-D4→R0; D5→R7. Every catalogue entry has a leaf.
+D4→R0; D5→R7. Every catalogue entry has a leaf. The D-class leaves survive R4's second conjunct unchanged —
+a killed process, an OOM and a destroyed worktree all stop *committing* too, and D2's
+same-timestamp branch now reads "every beat AND every commit clock froze together."
+
 
 **Dead-peasant handler — diagnose first, never wipe:**
 
 1. **Diagnose FIRST** from the dead peasant's beat tail
    (`tail -20 <local_beats_dir>/<id>.jsonl` — what was it doing, what was the last exit code, was
    `attention` set?) plus, in Auto, `TaskOutput` of the dead handle. Know the probable cause before
-   acting; it goes into the successor's brief.
+   acting; it goes into the successor's brief. **Re-confirm the commit clock in the same breath** —
+   `git log -1 <branch>`: a commit inside `T_liveness` means you are looking at an under-beating
+   in-session member, not a corpse. Close the handler, nudge instead, and fix the brief.
 2. Auto: **`TaskStop` the old handle BEFORE any re-dispatch** — even one that looks exited. A
    half-dead session resuming next to its replacement is the zombie-peasant race; the epoch fence
    refuses the zombie's folds, but don't rely on the fence to clean up after sloppy dispatch.

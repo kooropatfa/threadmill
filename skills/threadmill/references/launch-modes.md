@@ -228,9 +228,52 @@ dispatch is sufficient on its own — no bin change is involved.
   ```
 
 Why this is not cosmetic: "live" means a working-ish `status` **AND** a fresh beat in the *attached*
-beats dir. (a) supplies the first half, (b) the second — either half missing and the entire liveness
+beats dir. (a) supplies the first half, (b) points the beats at the dir the readers watch, and (c)
+below is what makes there be beats at all — any one of the three missing and the entire liveness
 chain reads dead, the SSE hub never watches that run's threads, and the Threadmill's own
 silent-peasant decision tree starts judging a healthy Peasant off beats it cannot see.
+
+### (c) Every dispatch MANDATES the beat — an in-session Peasant has no implicit pulse
+
+`SAFE_BEATS_DIR` says *where* the beats land. It does not make any. A Peasant dispatched as an
+in-session agent (the Auto-mode `Agent` spawn) emits a beat only when it *happens* to wrap a command
+in `safe-run.mjs`; its normal work — reading, reasoning, editing files, committing through plain git
+— wraps no command, so it produces **no beat at all** while working. The orchestrator then reads a
+working member as dead in the dangerous direction: `safe-table.mjs` painted a member **R** off a
+12-minute stale beat **77 seconds before that member committed exactly the work it was dispatched
+for**, across all three waves of one run
+(`backlog/20260910-0030-beat-clock-reads-healthy-subagent-peasants-as-dead.md`).
+
+The fix is one paragraph in the brief, and it belongs there rather than only in
+`peasant-comms.md` — **a dispatched Peasant never reads the reference file that governs it; it reads
+its brief.** Paste this verbatim into every dispatch brief (both modes), immediately after the
+`export SAFE_BEATS_DIR=…` line from (b), substituting the member's id:
+
+> **Beat at every step boundary** — you are an in-session agent, so **nothing beats for you**.
+> `safe-run.mjs` only beats around commands it wraps, and reading, reasoning and editing wrap no
+> command, so a working stretch emits nothing. Run this yourself at every step boundary — after a
+> batch of reads, before and after an edit, at each commit — targeting ≤60s between beats:
+>
+> ```
+> node ~/.claude/skills/threadmill/bin/safe-beat.mjs <id> "<what you just did>"
+> ```
+>
+> It is one cheap shell call, not a status report, and it also carries your context-fill report for
+> free. If your beat goes stale past ~10 min the orchestrator's decision tree starts treating you as
+> dead and may nudge you, reclaim your lock, or restart you mid-work — so beat even when all you
+> have to say is "still reading X". Keep wrapping shell commands in `safe-run.mjs` as well: that
+> keeps `last_exit_code` honest, which is a different clock.
+
+Two notes for the orchestrator:
+
+- **The mandate is on the member, not on the wrapper.** Never "solve" a silent member by telling it
+  to route more work through `safe-run.mjs`, and never by stamping beats on its behalf — a beat the
+  member did not emit is a detached toucher with extra steps and hides every real hang
+  (`peasant-comms.md`, clock 1's hard rule).
+- **Dispatching without this paragraph rebuilds the false red**, and it is not repairable by
+  monitoring harder: the counter-signal is `commit`, which the silent-peasant tree is now required
+  to read before it may classify a member dead (`peasant-comms.md` → R4). Both halves are the
+  contract; the brief is your half.
 
 ---
 
@@ -302,8 +345,9 @@ How "launch" happens:
   automatically, and surfaces each transition via `PushNotification` so the user is never surprised.
 
 Either way, each launch carries the bookkeeping above it — the `status: working` + `worktree` +
-`branch` stamp and the `SAFE_BEATS_DIR` pass-through ("Dispatch bookkeeping"). They are part of the
-dispatch step, not follow-up chores.
+`branch` stamp, the `SAFE_BEATS_DIR` pass-through, and the pasted **beat mandate** ("Dispatch
+bookkeeping" (a)/(b)/(c)). All three are part of the dispatch step, not follow-up chores; a brief
+that ships without (c) produces a member the monitor cannot read.
 
 Between wave events, monitoring is **watcher-first**: arm a file watcher (the harness Monitor
 facility where available) over `local_beats_dir` — beat staleness and `attention` flags wake the
