@@ -10,14 +10,16 @@
     "skills/threadmill/bin/panel-config.mjs"
   ],
   "depends_on": [],
-  "done_when": "A parity assertion compares both bins' `--schema` output and fails when a knob exists in one and not the other, when a shared knob's type, default or enum disagree, or when a group name is spelled differently \u2014 and it passes on the reconciled pair, with every intentional asymmetry carried as a NAMED exception in the assertion's own data rather than by loosening the comparison.",
+  "done_when": "A parity assertion compares both bins' `--schema` output and fails when a knob exists in one and not the other, when a shared knob's type, default or enum disagree, or when a group name is spelled differently — and it passes on the reconciled pair, with every intentional asymmetry carried as a NAMED exception in the assertion's own data rather than by loosening the comparison.",
   "epoch": 0,
   "resume": null,
   "status": "working",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
-  "open_threads": [],
+  "open_threads": [
+    "2026-09-10-2208-cb3-asks-threadmill-config-ui-group-keys"
+  ],
   "last_heartbeat": null,
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
