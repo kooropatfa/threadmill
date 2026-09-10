@@ -4,34 +4,36 @@
   "milestone": "the-last-loudness-and-the-stale-dispositions",
   "worktree": "/Users/m/projects/threadmill-worktrees/the-last-loudness-and-the-stale-dispositions",
   "branch": "cb4/the-last-loudness-and-the-stale-dispositions",
-  "scope": "Two leftovers from `fc2`, both small and both about the record telling the truth. `confer.mjs` is the last read-intent bin still resolving a legacy record without naming it, and `bin-architecture.md` \u00a74.2's settled rows now describe an implementation that no longer exists \u2014 `rl6` recorded them against `probeRecordDirs`/`probeRecordDirName`, which `fc2` retired for two of those bins.",
+  "scope": "Two leftovers from `fc2`, both small and both about the record telling the truth. `confer.mjs` is the last read-intent bin still resolving a legacy record without naming it, and `bin-architecture.md` §4.2's settled rows now describe an implementation that no longer exists — `rl6` recorded them against `probeRecordDirs`/`probeRecordDirName`, which `fc2` retired for two of those bins.",
   "owns": [
     "skills/threadmill/bin/confer.mjs",
     "skills/threadmill/references/bin-architecture.md"
   ],
   "depends_on": [],
-  "done_when": "`confer.mjs` on a legacy-only record names the record it resolved with the verbatim migrate hint, matching the six bins that already do, and `bin-architecture.md` \u00a74.2's rows describe the implementation that is actually on `main` \u2014 asserted by a grep that the rows name `resolveRecordLocation` rather than the retired `probeRecordDirs` pair, plus S93's table carrying `confer.mjs` as `loud: true` with no surviving written reason for silence.",
+  "done_when": "`confer.mjs` on a legacy-only record names the record it resolved with the verbatim migrate hint, matching the six bins that already do, and `bin-architecture.md` §4.2's rows describe the implementation that is actually on `main` — asserted by a grep that the rows name `resolveRecordLocation` rather than the retired `probeRecordDirs` pair, plus S93's table carrying `confer.mjs` as `loud: true` with no surviving written reason for silence.",
   "epoch": 0,
-  "resume": null,
-  "status": "working",
+  "resume": {
+    "updated": "2026-09-11T00:00:00Z",
+    "pr": null,
+    "milestone_eta": null,
+    "next_step": "DONE — nothing owed. cb4 landed both leftovers on cb4/the-last-loudness-and-the-stale-dispositions (9c3005f confer.mjs loudness, 159e05f + 9d48535 bin-architecture.md dispositions, 12c32b9 S93 row + S71h/S71i). Gate on the branch: exit 0, four PASS (safe-selftest 114/114, panel-selftest 78, panel-config PASS, scr-audit 34 PASS). Nothing pushed. If resumed: re-run `node skills/threadmill/bin/selftest.mjs` unsandboxed (a sandboxed run cannot bind a loopback port and panel-selftest reports COULD-NOT-RUN) and hand the branch to collection.",
+    "locks_held": [],
+    "assumptions": [
+      "The loudness sentence is agreed with cb1 in thread 2026-09-10-2151: both bins print record-location.mjs's `legacy-record` warning verbatim behind their own prefix, so confer.mjs and safe-run.mjs differ only in `confer: ` vs `safe-run: `.",
+      "S93's table header comment (which still says two rows remain silent) is cb1's to correct — cb4 deliberately did not touch that paragraph so the two branches cannot collide in a file neither owns.",
+      "S93b's five-bin array and its `ok(bins.length === 5)` total are untouched by cb4 by design; the new assertions are S71h/S71i beside the confer block, cb1 takes S88b/S88c."
+    ]
+  },
+  "status": "done",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
   "open_threads": [],
-  "last_heartbeat": null,
+  "last_heartbeat": "2026-09-10T22:14:37Z",
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "dispatched",
-    "step": null,
-    "last_tool": null,
-    "last_cmd": null,
-    "last_exit_code": null,
-    "last_step_started": "2026-09-10T21:46:35Z",
-    "expected_done_by": null,
-    "quiet_until": null,
-    "progress_counter": 0,
-    "subagents": null,
-    "updated": "2026-09-10T21:46:38Z"
+    "step": "done — both leftovers landed, gate exit 0, four PASS",
+    "phase": "done"
   }
 }
