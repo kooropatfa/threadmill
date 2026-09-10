@@ -34,11 +34,11 @@ Base: `run/close-the-books` · anchored on `.safe/backlog/` · predecessors: PR 
 - [ ] backlog tickets it closes STAMPED at collection
 - [ ] collected into the run branch
 ### cb5 — the-branch-model-in-every-remaining-document
-- [ ] worktree + branch created by the orchestrator (`cb5/the-branch-model-in-every-remaining-document`)
-- [ ] milestone work complete (atomic commits, NO push)
-- [ ] `done_when` verified
-- [ ] backlog tickets it closes STAMPED at collection
-- [ ] collected into the run branch
+- [x] worktree + branch created by the orchestrator (`cb5/the-branch-model-in-every-remaining-document`)
+- [x] milestone work complete (atomic commits, NO push)
+- [x] `done_when` verified
+- [x] backlog tickets it closes STAMPED at collection
+- [x] collected into the run branch
 ### cb6 — a-fallback-read-must-not-serve-divergent-content
 - [x] worktree + branch created by the orchestrator (`cb6/a-fallback-read-must-not-serve-divergent-content`)
 - [x] milestone work complete (atomic commits, NO push)
