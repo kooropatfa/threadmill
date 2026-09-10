@@ -1570,7 +1570,11 @@ await check("S81 resume-smoke: a transition record is taken over and de-aliased;
     const env = { ...f.env, ...tableEnv };
 
     // ── classify: the table SEES the run either way, and is honest about which shape it found ──
-    const t = run("safe-table.mjs", ["--json"], { cwd: f.wt, agent: "", env: tableEnv });
+    // `env`, not `tableEnv`: the fixture declares its own record root (`f.env.LEDGER_WORKTREE`), and
+    // safe-table honours that declaration now (decision 1601 tier 2). With only `tableEnv` here,
+    // run()'s blanket default would point the render at the suite's `hub` fixture and the header
+    // would name a different run than the one this drill just built.
+    const t = run("safe-table.mjs", ["--json"], { cwd: f.wt, agent: "", env });
     eq(t.code, 0, `${shape}: safe-table exits 0: ` + t.err);
     const table = JSON.parse(t.out);
     ok(table.header.includes(`resume-smoke-${shape}`), `${shape}: the table found the run: ` + table.header);
@@ -1641,7 +1645,7 @@ await check("S81 resume-smoke: a transition record is taken over and de-aliased;
     ok(rj.threadmill.takeover_at != null, `${shape}: takeover_at stamped`);
 
     // ── and the table now reports the SUCCESSOR — the resume really is complete ───────────────
-    const t2 = JSON.parse(run("safe-table.mjs", ["--json"], { cwd: f.wt, agent: "", env: tableEnv }).out);
+    const t2 = JSON.parse(run("safe-table.mjs", ["--json"], { cwd: f.wt, agent: "", env }).out);
     ok(t2.header.includes(rj.threadmill.last_monitor_pass), `${shape}: the table reads the successor's pass: ` + t2.header);
   }
 });
@@ -1837,7 +1841,12 @@ await check("S84 read isolation: no resolver, fallback or migration ever reads .
   // (3) the READ side renders an empty run, not the ghost.
   const beats84 = path.join(tmp, "s84-beats");
   fs.mkdirSync(beats84, { recursive: true });
-  const tEnv = { SAFE_BEATS_DIR: beats84, LEDGER_BEATS_DIR: "" };
+  // The record root is NAMED, exactly as `env` names it for the write calls above. safe-table honours
+  // decision 1601's tier 2 now — it used to derive the record from its cwd alone and ignore every
+  // declaration, which is backlog 20260909-2100 — so run()'s blanket LEDGER_WORKTREE default would
+  // otherwise aim this render at the suite's own `hub` fixture instead of the poisoned repo the
+  // scenario built. The bait is at `wt`, so `wt` is what this render must be pointed at.
+  const tEnv = { SAFE_BEATS_DIR: beats84, LEDGER_BEATS_DIR: "", LEDGER_WORKTREE: wt };
   const t = run("safe-table.mjs", ["--json"], { cwd: wt, agent: "", env: tEnv });
   eq(t.code, 0, "safe-table tolerates a repo with no record: " + t.err);
   const table = JSON.parse(t.out);
@@ -1910,7 +1919,11 @@ await check("S85 safe-table from a Peasant worktree renders the LIVE record, ide
   mkRecord(coordWt, "working", "S85 live step");          // the live coordination record
 
   const render = (cwd) => {
-    const r = run("safe-table.mjs", ["--json"], { cwd, agent: "", env: { SAFE_BEATS_DIR: "", LEDGER_BEATS_DIR: "" } });
+    // `LEDGER_WORKTREE: ""` is load-bearing: this scenario asserts the CWD derivation and the Peasant
+    // demotion inside it, and an env root is tier 2 of decision 1601's ladder — it outranks the whole
+    // candidate scan and would answer the question the fixture is asking. run() sets that variable
+    // for every bin by default, so the scenario has to blank it to test what it says it tests.
+    const r = run("safe-table.mjs", ["--json"], { cwd, agent: "", env: { SAFE_BEATS_DIR: "", LEDGER_BEATS_DIR: "", LEDGER_WORKTREE: "" } });
     eq(r.code, 0, `safe-table --json from ${path.basename(cwd)} exits 0: ` + r.err);
     return JSON.parse(r.out);
   };
@@ -2295,14 +2308,20 @@ await check("S30 safe-table: columns + attn + --dead exactly the dead peasant", 
   mustGit(["fetch", "-q", "origin", "main"], m1);
   mustGit(["reset", "-q", "--hard", "origin/main"], m1);
   fs.appendFileSync(path.join(m1, "README.md"), "uncommitted line for the diff column\n");
-  const r = run("safe-table.mjs", [], { cwd: m1, agent: "" });
+  // The record under test is the one in `m1`, refreshed from the remote two lines up, and it is
+  // reached FROM THE CWD. safe-table honours an env-named root outright now (decision 1601 tier 2),
+  // and run()'s default names `hub` — a clone this fixture never refreshed, so it still carries the
+  // pre-edit seed where m2's clocks are fresh. Blank it, or this scenario silently grades a
+  // different repo.
+  const tblEnv = { LEDGER_WORKTREE: "" };
+  const r = run("safe-table.mjs", [], { cwd: m1, agent: "", env: tblEnv });
   eq(r.code, 0, "table renders: " + r.err);
   for (const col of ["dot", "id", "task", "pr/ms", "status", "help", "eta ms/step", "beat", "commit", "wt", "diff", "exit", "attn", "blocked_on"])
     ok(r.out.includes(col), `column '${col}' present`);
   ok(r.out.includes("THREADMILL-STALE"), "attention surfaces in the table");
   ok(r.out.includes("legend:"), "legend printed");
   ok(r.out.includes("step:"), "step line printed");
-  const j = JSON.parse(run("safe-table.mjs", ["--json"], { cwd: m1, agent: "" }).out);
+  const j = JSON.parse(run("safe-table.mjs", ["--json"], { cwd: m1, agent: "", env: tblEnv }).out);
   const r1 = j.rows.find((x) => x.id === "m1");
   const r2 = j.rows.find((x) => x.id === "m2");
   ok(r1 && r2, "both agents in rows");
@@ -2313,12 +2332,12 @@ await check("S30 safe-table: columns + attn + --dead exactly the dead peasant", 
   // value (emitted by a pre-rebrand peasant) must still be DETECTED and surfaced verbatim.
   fs.appendFileSync(path.join(beats, "m1.jsonl"),
     JSON.stringify({ ts: nowISO(), id: "m1", step: "legacy stale", attention: "TRAKTOR-STALE" }) + "\n");
-  const legacy = JSON.parse(run("safe-table.mjs", ["--json"], { cwd: m1, agent: "" }).out);
+  const legacy = JSON.parse(run("safe-table.mjs", ["--json"], { cwd: m1, agent: "", env: tblEnv }).out);
   eq(legacy.rows.find((x) => x.id === "m1").attn, "TRAKTOR-STALE", "legacy TRAKTOR-STALE still detected/surfaced");
   ok(r1.wt_bytes > 0, "wt size from fs walk");
   ok(r1.diff_lines > 0, "uncommitted diff lines counted");
   eq(r1.pr, 7, "pr from resume.pr.number");
-  const d = run("safe-table.mjs", ["--dead"], { cwd: m1, agent: "" });
+  const d = run("safe-table.mjs", ["--dead"], { cwd: m1, agent: "", env: tblEnv });
   eq(d.code, 0, "--dead renders: " + d.err);
   ok(/^m2/m.test(d.out), "--dead lists m2");
   ok(!/^m1[\s(:]/m.test(d.out), "--dead does NOT list m1");
