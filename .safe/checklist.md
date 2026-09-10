@@ -40,10 +40,10 @@ Base: `run/close-the-books` · anchored on `.safe/backlog/` · predecessors: PR 
 - [ ] backlog tickets it closes STAMPED at collection
 - [ ] collected into the run branch
 ### cb6 — a-fallback-read-must-not-serve-divergent-content
-- [ ] worktree + branch created by the orchestrator (`cb6/a-fallback-read-must-not-serve-divergent-content`)
-- [ ] milestone work complete (atomic commits, NO push)
-- [ ] `done_when` verified
-- [ ] backlog tickets it closes STAMPED at collection
+- [x] worktree + branch created by the orchestrator (`cb6/a-fallback-read-must-not-serve-divergent-content`)
+- [x] milestone work complete (atomic commits, NO push)
+- [x] `done_when` verified
+- [x] backlog tickets it closes STAMPED at collection (20260910-0120 → `fixed`/`fixed_by: cb6`, with the ruling and the lock-drill evidence)
 - [ ] collected into the run branch
 ### cb7 — collection-asserts-provenance-and-closes-its-tickets
 - [x] worktree + branch created by the orchestrator (`cb7/collection-asserts-provenance-and-closes-its-tickets`)
