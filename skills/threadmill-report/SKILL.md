@@ -11,10 +11,17 @@ commit, never touch `run.json`, locks, threads, or agent files. Fetch, render, p
 
 ## The pass
 
-1. **Fetch first.** `git fetch <remote> <base>` (remote/base from `field.yml`, env
-   `SAFE_REMOTE`/`SAFE_BASE`, fallback `origin` + default branch). Never report from a stale
-   local view. Fetch fails (auth/offline) → read `<remote>/<base>` anyway and state the staleness
-   explicitly ("may be N min behind").
+1. **Fetch first — but only when the record can arrive from somewhere else.** `git fetch <remote>
+   <base>` (remote from `field.yml` / `SAFE_REMOTE`, default `origin`; base from `SAFE_BASE` →
+   `run.json.base_branch`, **never guessed from the repo's default branch**) buys you something
+   only with the `safe.push` mirror ON, or when you are reading another clone's / machine's record.
+   With the mirror off — the default — nothing was ever pushed, so the local record already IS the
+   freshest view and there is nothing to fetch. Where the record lives (dir · coordination branch ·
+   base) is stated once in the `threadmill` skill's `references/safe-protocol.md` → *Where the safe
+   lives*, including "Reading it — resolve a ref, never assume a branch"; resolve it with
+   `safe-resolve.mjs --print dir` / `--print branch` rather than restating it here. Never report
+   from a stale view: a fetch that fails (auth/offline) → read what you have anyway and state the
+   staleness explicitly ("may be N min behind").
 2. **Render the table.**
    ```sh
    node ~/.claude/skills/threadmill/bin/safe-table.mjs
