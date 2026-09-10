@@ -215,7 +215,10 @@ Run `node ~/.claude/skills/threadmill/bin/safe-table.mjs --dead` after the fetch
 
 Verdicts LIVE / SUSPECT / DEAD per the thresholds in `field.yml multi_agent.timeouts`; agents
 with `status: done` are excluded. The Threadmill itself: same machine → `threadmill.jsonl` tail age;
-cross-machine → `run.json` `threadmill.last_monitor_pass` older than `T_threadmill_dead` → dead.
+cross-machine → `run.json` `threadmill.last_monitor_pass` older than `T_threadmill_dead` → dead —
+**and a cross-machine clock exists at all only with the `safe.push` mirror ON**; with it off (the
+default) there is no remote view to read, so it is not a stale clock, it is no clock
+(`threadmill` skill, `references/safe-protocol.md` → *Where the safe lives*).
 **Machine-sleep tell:** ALL beat tails stale at the same timestamp → everything died together,
 worktrees and branches intact → full takeover, no per-agent debugging.
 
