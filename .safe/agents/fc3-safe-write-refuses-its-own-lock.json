@@ -12,17 +12,16 @@
   "done_when": "`safe-write.mjs --stage \".safe\" --edit-cmd <anything>` commits the record without capturing `.safe/.write-lock/**`, proved by a fixture that stages the whole record dir while the lock is held and then asserts the lock path is absent from the resulting commit AND that a caller naming the lock path explicitly is refused with a message saying why, and `rg -n 'post-condition' skills/threadmill/bin/safe-write.mjs` no longer describes the resolver defect rl5 fixed.",
   "epoch": 0,
   "resume": {
-    "died": "account session limit (HTTP 429) killed all five of wave 1 simultaneously at ~2026-09-10T17:0x",
-    "stopped_at": "mid-step, about to correct the post-condition comment in resolveSafeDir",
-    "branch_state": "committed work present on fc3/safe-write-refuses-its-own-lock, pushed to gh",
-    "salvage_commit": "8667366",
-    "salvage_note": "the orchestrator committed the peasant's in-flight edits AS FOUND \u2014 they parse but were never gated by their author; re-verify before building on them",
-    "gate_at_death": "exit 0 \u2014 all four harnesses PASS",
-    "gate_caveat": "a green aggregate does NOT mean done_when is met; every member died mid-step",
-    "next_step": "Re-verify the salvage commit (safe-selftest.mjs, committed AS FOUND), then land the comment correction. Remember the constraint: KEEP rl2's post-condition guard, correct only its words.",
-    "updated": "2026-09-10T20:26:15Z"
+    "done_at": "2026-09-10T20:34:19Z",
+    "set_by": "threadmill at collection \u2014 fc3 reported honestly that it had not written its own record",
+    "summary": "safe-write.mjs cannot commit its own lock: underWriteLock() compares path IDENTITY (not a string prefix, so .safe/.write-lock-notes.md is still content), refuseWriteLockPaths() dies before --edit-cmd spawns AND again inside stageAndCommit, writeLockExclude() appends one :(exclude) pathspec that narrows every positive pathspec of the same git add, and unstageWriteLock() resets the path out of the index rather than dying. All four sit beside the mkdir so they travel with writeLockDir, which --migrate reassigns.",
+    "gates": "S27b/S27c in a third region (after S27), suffixed ids, no total asserted. safe-selftest 106/106; aggregate exit 0.",
+    "non_vacuity": "negative control: bin reverted to ebec55e^ -> exactly 2 failures, 104/106, S27b failing on got \".safe/.write-lock/owner\" (the literal 4b0ddff symptom) and S27c on the refusal. Fixture deliberately carries NO .gitignore so it measures the bin, and its edit-cmd reads the lock into a witness file so a stage without a live lock fails rather than passing vacuously.",
+    "second_clause": "rl2's existsSync guard KEPT; only its words changed. rg 'post-condition' now yields one hit describing the write-lock index post-condition, no resolver defect.",
+    "salvage_verified": "8667366 contained only the safe-selftest.mjs helpers + S27b/S27c; re-verified as found, no edit needed, S92b clean.",
+    "next_step": "none \u2014 milestone complete and collected"
   },
-  "status": "working",
+  "status": "done",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -31,7 +30,7 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "died-session-limit; resume block written",
+    "phase": "done",
     "step": null,
     "last_tool": null,
     "last_cmd": null,
@@ -41,6 +40,6 @@
     "quiet_until": null,
     "progress_counter": 0,
     "subagents": null,
-    "updated": "2026-09-10T20:26:15Z"
+    "updated": "2026-09-10T20:34:19Z"
   }
 }

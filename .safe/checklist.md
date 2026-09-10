@@ -19,10 +19,10 @@ Base: `run/finish-the-class` · anchored on `.safe/backlog/` · predecessor: `op
 - [ ] `done_when` verified
 - [ ] collected into the run branch
 ### fc3 — safe-write-refuses-its-own-lock
-- [ ] worktree + branch created by the orchestrator (`fc3/safe-write-refuses-its-own-lock`)
-- [ ] milestone work complete on branch (atomic commits, NO push)
-- [ ] `done_when` verified
-- [ ] collected into the run branch
+- [x] worktree + branch created by the orchestrator (`fc3/safe-write-refuses-its-own-lock`)
+- [x] milestone work complete on branch (atomic commits, NO push)
+- [x] `done_when` verified
+- [x] collected into the run branch
 ### fc4 — archive-targets-a-run-not-a-repo
 - [ ] worktree + branch created by the orchestrator (`fc4/archive-targets-a-run-not-a-repo`)
 - [ ] milestone work complete on branch (atomic commits, NO push)
