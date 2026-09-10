@@ -881,13 +881,17 @@ function resolveSafeDir(rootAbs) {
   if (!r.ok && r.error.code === "absent") return null;
   if (!r.ok) die(r.error.message);
   // POST-CONDITION, not a second copy of the ladder: a write must never be pointed at a record dir
-  // that is not there. Today it can be — threaded to rl5/threadmill against the lib: when
-  // SAFE_WORKTREE names the root AND `field.yml safe.dir` declares a dir the disk does not carry,
-  // `resolveRecordLocation` promotes `tier` to `env` and derives `overridden` from the PROMOTED
-  // tier, which switches off its own declaration-conflict check and returns the declared dir as if
-  // it existed. The symptom without this guard is an unhandled ENOENT from `mkdir` deep inside
-  // withLock — a stack trace instead of this bin's error. Unreachable with no declaration (the
-  // probe can only return a dir it found), so it costs today's behaviour nothing.
+  // that is not there. THE LIB NOW REFUSES THAT STATE ITSELF — this is the belt to that pair of
+  // braces, not a live-bug workaround. The state in question: SAFE_WORKTREE names the root AND
+  // `field.yml safe.dir` declares a dir the disk does not carry. `resolveRecordLocation` used to
+  // promote `tier` to `env` and then derive `overridden` from the PROMOTED tier, switching off its
+  // own declaration-conflict check and returning the declared dir as if it existed. Decision 1505
+  // fixed it in the lib (`dirTier` is captured BEFORE the promotion), so that repo now answers
+  // `declaration-conflict` with the migrate hint and S98's leg observes the LIB's error rather than
+  // this guard's. Kept because it is one existsSync on a write path and the symptom if the pair
+  // ever comes apart again is an unhandled ENOENT from `mkdir` deep inside withLock — a stack trace
+  // instead of this bin's error. Unreachable with no declaration (the probe can only return a dir
+  // it found), so it costs today's behaviour nothing.
   if (!fs.existsSync(path.join(rootAbs, r.dir)))
     die(`resolved record dir ${r.dir} does not exist under ${rootAbs} (present: ${r.present.join(", ") || "none"})`
       + ` — refusing to write into a record that is not there.\n`
