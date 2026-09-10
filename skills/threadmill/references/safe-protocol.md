@@ -30,7 +30,8 @@ multi_agent.local_beats_dir`, default `/tmp/claude/safe/<repo-slug>/`):
 Ephemeral by design: it dies with the machine — a dead machine means everything on it is dead
 anyway. Durability lives in the git tier. Beat-tier content is **never committed**.
 
-**Git tier — `.safe/` on the run's coordination branch, committable, transferable.** **Material transitions
+**Git tier — `.safe/` on the run's coordination branch, committable, durable across sessions;
+transferable to another machine only with the `safe.push` mirror ON (*Where the safe lives*).** **Material transitions
 ONLY** — status changes, milestone done, blocked/unblocked, PR opened/merged, lock ops,
 resume-block changes, threads, escalations, `run.json` — plus a slow **safety fold every ≥10 min**
 (`multi_agent.safety_fold`) while working, keeping the cross-machine view — which exists only with
