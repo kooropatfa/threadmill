@@ -2738,13 +2738,21 @@ await check("S47d confer --extract-reply normalises ca4's REAL captured Claude e
     eq(reply.resolved, resolved, `${name}: resolved survives`);
     ok(Array.isArray(reply.unresolved) && reply.unresolved.every((s) => typeof s === "string"),
       `${name}: unresolved is an array of strings`);
-    // LOSSLESS at the boundary: multi-line prose carrying quotes and angle brackets comes through
-    // byte for byte. Whether that prose is CLEAN is a different question — the turn-4 capture ends
-    // in leaked `</prose>` scaffolding from the foreign model's own output format, and backlog
-    // 20260909-2310 owns stripping it. If that strip lands, THIS assertion is what tells you to
-    // re-record the fixture on purpose instead of discovering the change in a transcript.
-    eq(reply.prose, fx.structured_output.prose, `${name}: prose crosses the boundary verbatim`);
+    // LOSSLESS at the boundary, up to the ONE thing the boundary is now allowed to remove. This
+    // assertion used to demand byte-for-byte equality and its comment named itself as the tell-tale
+    // for the strip landing; fc1 landed it (backlog 20260909-2310 edge 3), so the contract is now
+    // PREFIX-PRESERVING: every byte the model wrote survives except trailing tag scaffolding, so
+    // prose can never end in `</prose>` again and nothing else can quietly go missing either. The
+    // turn-4 capture is what makes this non-vacuous — it really does end in leaked
+    // `</prose>\n</invoke>\n` — and the happy-path capture is still byte-identical.
+    ok(fx.structured_output.prose.startsWith(reply.prose),
+      `${name}: prose is a PREFIX of the capture — the boundary removes, never rewrites`);
+    const removed = fx.structured_output.prose.slice(reply.prose.length);
+    ok(/^(\s*<\/?[A-Za-z_][A-Za-z0-9_:.-]*(\s[^<>]*)?\/?>\s*)*$/.test(removed),
+      `${name}: what was removed is only trailing tag scaffolding: ${JSON.stringify(removed)}`);
     ok(reply.prose.length > 0, `${name}: prose is non-empty`);
+    ok(!/<\/[A-Za-z_][A-Za-z0-9_:.-]*\s*>\s*$/.test(reply.prose),
+      `${name}: the normalised prose does not END in a closing tag`);
   }
 });
 

@@ -32,10 +32,14 @@
 //         confer-schema.json. `claude --json-schema` takes the schema TEXT, so `"$(cat <bad path>)"`
 //         passes an EMPTY string and the call runs UNSCHEMA'D — exit 0, no structured_output, paid
 //         for. Run this ahead of every spawn. Exit 2 on any of the four failures. No <id> needed.
-//     --extract-reply --cli claude --reply-file <file>
+//     --extract-reply --cli claude --reply-file <file> [--record <id> [--as <role>]]
 //         normalize and validate a foreign CLI response. Claude Code's --output-format json wraps
 //         the validated reply under structured_output; this extracts that object and rejects API
-//         errors or missing/invalid structured output. No <id> needed.
+//         errors or missing/invalid structured output. Strips trailing tag-like scaffolding the
+//         foreign model leaked into `prose` (schema-valid is not clean). Reads the model that
+//         ACTUALLY ran out of the envelope and prints it on stderr; with --record it stamps that
+//         into the confer's `models_ran` frontmatter, keeping the requested alias beside it when
+//         they differ (`--model haiku` really runs claude-sonnet-5). No <id> needed.
 //     --append <id> --as <role> --turn-body-file <f>
 //                 --convergence converging|stuck|diverging --resolved true|false
 //                 [--unresolved a,b] [--pass] [--next <role>] [--attention <reason>]
@@ -256,6 +260,9 @@ for (let i = 0; i < a.length; i++) {
   else if (k === "--extract-reply") opt.mode = "extractReply"; // no <id> — normalize a CLI response
   else if (k === "--cli") opt.cli = a[++i];                   // which CLI (codex|claude|agy)
   else if (k === "--reply-file") opt.replyFile = a[++i];
+  // --extract-reply --record <confer-id>: stamp the model the envelope says actually ran into that
+  // confer's frontmatter (`models_ran`), under the same lock every other frontmatter write takes.
+  else if (k === "--record") opt.record = a[++i];
   else if (k === "--emit-schema") opt.mode = "emitSchema";   // no <id> — print the fixed reply JSON Schema
   // no <id> — assert the schema file BEFORE a foreign call is spent; the path is optional and
   // defaults to the canonical <local_beats_dir>/confer/confer-schema.json the runbook writes.
@@ -286,8 +293,13 @@ if (!opt.id && !["listModels", "extractReply", "emitSchema", "checkSchema"].incl
 // filesystem layout). The id is minted by the agent from a free-text subject-slug, so a `/` or `..`
 // could otherwise write outside the confer/ subtree (`--open ../escape`) or crash with a raw ENOENT
 // (`--open /abs/path`). A strict slug charset closes both: safe chars only, no traversal.
-if (opt.id && (!/^[A-Za-z0-9._-]+$/.test(opt.id) || opt.id.includes("..")))
-  die(`invalid confer-id "${opt.id}" — use only [A-Za-z0-9._-] and no "..". (the id is a filename, not a path)`);
+// `--record <id>` reaches the very same path.join (recordRanModel → parseDoc → mdPath), so it is
+// held to the same charset — a guard that covered only one of the two id-shaped arguments would be
+// a guard with a hole in it.
+for (const [flag, v] of [["confer-id", opt.id], ["--record", opt.record]]) {
+  if (v && (!/^[A-Za-z0-9._-]+$/.test(v) || v.includes("..")))
+    die(`invalid ${flag} "${v}" — use only [A-Za-z0-9._-] and no "..". (the id is a filename, not a path)`);
+}
 }
 
 // Knob resolution: env CONFER_* (highest) → field.yml multi_agent.confer.<key> → literal default.
@@ -637,7 +649,12 @@ function cmdRender() {
     `plan: ${fmGet(doc.fmBlock, "plan") || ""}`,   // link back to the plan this confer reviews (decision 0201 id-only; graceful when absent)
     `subject: ${fmtInlineList(subjects)}`,
     `participants: ${fmtInlineList(participants)}`,
-    `models: ${fmGet(doc.fmBlock, "models") || "{}"}`,
+    `models: ${fmGet(doc.fmBlock, "models") || "{}"}`,          // what was REQUESTED
+    // …and what actually RAN, read back from each foreign envelope. The durable record is the only
+    // surviving audit artifact once the transcript dies with the machine, so the claim about who
+    // reviewed what must travel with it — an alias that was remapped (`haiku` → `claude-sonnet-5`)
+    // is named here, at the price it really cost. `{}` when no foreign call was recorded (Manual).
+    `models_ran: ${fmGet(doc.fmBlock, "models_ran") || "{}"}`,
     `mode: ${fmGet(doc.fmBlock, "mode") || "auto"}`,
     `status: ${status}`,
     `turns: ${realTurns}`,
@@ -742,6 +759,16 @@ function listAgyModels() {
 // model-dependent, so the runbook still asks the user and lets Claude reject an unsupported pair.
 const CLAUDE_MODEL_ALIASES = ["opus", "sonnet", "haiku", "fable"];
 const CLAUDE_REASONING = ["low", "medium", "high", "xhigh", "max"];
+// An alias the CLI ACCEPTS but REMAPS is the worst case for a "which model?" prompt: nothing in the
+// interface warns the caller, and the confer would name a model that never ran. ca4 measured all
+// four with a 5-token call each (backlog 20260909-2300) — `opus`/`sonnet`/`fable` are honoured,
+// `haiku` runs `claude-sonnet-5`, and a `zz-control` string IS refused, so the remap is deliberate
+// rather than a missing check. Note it at the point of choice; `--extract-reply` then records what
+// actually ran either way, so the record stays true even if this table ages.
+const CLAUDE_ALIAS_NOTES = {
+  haiku: "MEASURED 2026-09-09 (Claude Code 2.1.267): accepted but REMAPPED — runs claude-sonnet-5, " +
+         "and is billed as Sonnet. Pick it knowingly; models_ran records what really served the turn.",
+};
 function listClaudeModels() {
   return {
     source: "claude-cli aliases",
@@ -750,6 +777,7 @@ function listClaudeModels() {
       display_name: `Claude ${slug[0].toUpperCase()}${slug.slice(1)} (latest)`,
       reasoning: CLAUDE_REASONING,
       default_reasoning: null,
+      note: CLAUDE_ALIAS_NOTES[slug] || null,
     })),
   };
 }
@@ -761,9 +789,11 @@ function cmdListModels() {
     : cli === "claude" ? listClaudeModels() : listCodexModels();
   if (opt.json) { console.log(JSON.stringify({ cli, source, models })); return; }
   console.log(`available ${cli} models (${source}):`);
-  for (const m of models)
+  for (const m of models) {
     console.log(`  ${m.slug}  —  ${m.display_name}` +
       (m.reasoning.length ? `  · reasoning: ${m.reasoning.join("/")}${m.default_reasoning ? ` (default ${m.default_reasoning})` : ""}` : ""));
+    if (m.note) console.log(`      ⚠ ${m.note}`);
+  }
 }
 
 // ───────────────────────── emit-schema (the fixed reply contract) ─────────────────────────
@@ -836,7 +866,89 @@ function validateReply(reply) {
   return reply;
 }
 
-function cmdExtractReply() {
+// ── which model ACTUALLY ran ────────────────────────────────────────────────────────────────────
+// `--model haiku` is ACCEPTED by Claude Code and silently runs `claude-sonnet-5` (ca4 measured all
+// four aliases with a 5-token call each, plus a `zz-control` string that IS refused with
+// `[claude-code:unrecognized_model]` — so this is remapping, not a missing check; backlog
+// 20260909-2300). A confer's frontmatter is the durable claim about WHO REVIEWED WHAT: recording
+// the alias would make it false, and falsely cheap — Haiku requested, Sonnet run, Sonnet billed.
+//
+// The envelope answers the question, and the naive read of it is wrong. `modelUsage` is keyed by
+// model id and carries MORE THAN ONE key: Claude Code bills small housekeeping calls to a
+// background model, so `claude-haiku-4-5-20251001` appears in BOTH of ca4's captures with ~15
+// output tokens — "a haiku key is present" is NOT "haiku ran". The model that served the turn is
+// the one whose token counts ARE the envelope's top-level `usage` block; that match is exact and
+// unique in both captured envelopes. Highest output-tokens is the fallback for an envelope whose
+// shape does not match, and the `basis` is reported rather than silently guessed.
+export function resolvedModelFromEnvelope(envelope) {
+  const mu = envelope && envelope.modelUsage;
+  if (!mu || typeof mu !== "object" || Array.isArray(mu)) return { model: null, basis: "absent" };
+  const entries = Object.entries(mu).filter(([k, v]) => k && v && typeof v === "object");
+  if (!entries.length) return { model: null, basis: "absent" };
+  const u = envelope.usage || {};
+  const want = {
+    inputTokens: u.input_tokens, outputTokens: u.output_tokens,
+    cacheReadInputTokens: u.cache_read_input_tokens, cacheCreationInputTokens: u.cache_creation_input_tokens,
+  };
+  const keys = Object.keys(want).filter((k) => Number.isFinite(want[k]));
+  const exact = keys.length ? entries.filter(([, v]) => keys.every((k) => v[k] === want[k])) : [];
+  if (exact.length === 1) return { model: exact[0][0], basis: "usage-match" };
+  const busiest = entries.slice().sort((a, b) => (b[1].outputTokens || 0) - (a[1].outputTokens || 0))[0];
+  return { model: busiest[0], basis: exact.length > 1 ? "ambiguous-usage-match" : "max-output-tokens" };
+}
+
+// `models: { claude=haiku, ca4=claude-opus-5[1m] }` is our own inline pseudo-map (never arbitrary
+// YAML — same narrowness as the frontmatter reader above). One parse/format pair beats a regex at
+// each call site.
+const parseModelsMap = (s) => {
+  const out = new Map();
+  const inner = String(s || "").trim().replace(/^\{/, "").replace(/\}$/, "");
+  for (const part of inner.split(",")) {
+    const t = part.trim();
+    const i = t.indexOf("=");
+    if (i > 0) out.set(t.slice(0, i).trim(), t.slice(i + 1).trim());
+  }
+  return out;
+};
+const fmtModelsMap = (m) => (m.size ? "{ " + [...m].map(([k, v]) => `${k}=${v}`).join(", ") + " }" : "{}");
+
+// Stamp the model that RAN into the transcript frontmatter, BESIDE the alias that was requested,
+// never over it. `models` stays the request (what the operator chose, still auditable); `models_ran`
+// carries what the envelope says served the turn, with the requested alias in parentheses whenever
+// the two differ — which is precisely the `haiku → claude-sonnet-5` case, made visible instead of
+// silent. `--render-record` carries both to the durable git-tier record.
+async function recordRanModel(id, role, ran) {
+  await withLock(id, async () => {
+    const doc = parseDoc(id);
+    const requested = parseModelsMap(fmGet(doc.fmBlock, "models")).get(role) || null;
+    const ranMap = parseModelsMap(fmGet(doc.fmBlock, "models_ran"));
+    ranMap.set(role, requested && requested !== ran ? `${ran} (requested ${requested})` : ran);
+    writeAtomic(doc.file, fmSetMany(doc.fmBlock, { models_ran: fmtModelsMap(ranMap), updated: nowISO() }) + doc.body);
+  });
+}
+
+// SCHEMA-VALID IS NOT CLEAN. `prose`'s schema type is "string", so validation cannot see WHAT is in
+// it (audit §4.5: a schema constrains shape, never content). ca4's turn-4 capture ends with the
+// literal `</prose>\n</invoke>\n` — the foreign model's own tool-call scaffolding leaking through —
+// and it was scribed into the transcript verbatim. Strip it at the extract boundary.
+//
+// TRAILING-ONLY, CLOSING-TAGS-ONLY, and BOUNDED, so prose that legitimately discusses markup keeps
+// it: `Array<string>` at the end of a sentence is not a closing tag and survives; a `</prose>` at
+// the end is. If the whole field was scaffolding this returns empty and the CALLER refuses the
+// reply — better an honest exit 3 than a turn with nothing in it.
+const TRAILING_CLOSE_TAG = /\s*<\/[A-Za-z_][A-Za-z0-9_:.-]*\s*>\s*$/;
+const TRAILING_SELF_TAG = /\s*<[A-Za-z_][A-Za-z0-9_:.-]*(?:\s[^<>]*?)?\/>\s*$/;
+export function stripTrailingScaffold(prose) {
+  let s = String(prose ?? "");
+  for (let i = 0; i < 8; i++) {
+    const next = s.replace(TRAILING_CLOSE_TAG, "").replace(TRAILING_SELF_TAG, "");
+    if (next === s) break;
+    s = next;
+  }
+  return s.replace(/\s+$/, "");
+}
+
+async function cmdExtractReply() {
   const cli = (opt.cli || "").toLowerCase();
   if (cli !== "claude") die(`--extract-reply currently supports --cli claude (got "${cli || "blank"}")`);
   if (!opt.replyFile) die("--extract-reply needs --reply-file <file>");
@@ -847,7 +959,21 @@ function cmdExtractReply() {
   if (envelope.type !== "result" || envelope.subtype !== "success")
     die(`claude result was not successful (type=${envelope.type || "?"}, subtype=${envelope.subtype || "?"})`, 3);
   if (!envelope.structured_output) die("claude success response has no structured_output", 3);
-  console.log(JSON.stringify(validateReply(envelope.structured_output)));
+  const reply = validateReply(envelope.structured_output);
+  const raw = reply.prose;
+  reply.prose = stripTrailingScaffold(raw);
+  if (raw.trim() && !reply.prose)
+    die("reply.prose was nothing but trailing tag scaffolding — no turn to scribe", 3);
+
+  // The read-back, on stderr so it never contaminates the normalized reply on stdout.
+  const { model: ran, basis } = resolvedModelFromEnvelope(envelope);
+  const role = opt.as || cli;
+  if (ran) console.error(`confer: ${cli} ran ${ran} (envelope modelUsage, basis ${basis})`);
+  if (opt.record) {
+    if (!ran) console.error(`confer: --record ${opt.record}: this envelope names no model (no modelUsage) — models_ran left unchanged`);
+    else await recordRanModel(opt.record, role, ran);
+  }
+  console.log(JSON.stringify(reply));
 }
 
 // ───────────────────────── dispatch ─────────────────────────
