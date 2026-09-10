@@ -18,7 +18,8 @@
   "blocked_on": null,
   "blocked_since": null,
   "open_threads": [
-    "2026-09-10-2156-cb1-asks-threadmill-safe-write-dead"
+    "2026-09-10-2156-cb1-asks-threadmill-safe-write-dead",
+    "2026-09-10-2157-cb1-asks-cb2-beats-dir-option-shape"
   ],
   "last_heartbeat": null,
   "last_commit_on_branch": null,
