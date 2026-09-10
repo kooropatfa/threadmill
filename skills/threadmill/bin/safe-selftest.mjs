@@ -4661,13 +4661,14 @@ await check("S96 the coordination branch collides with a safe/<slug>-planning re
 // rather than merely an older copy of the same tree — and named rl5 as the milestone that builds the
 // two-branch fixture and settles it. IT CAN. Three legs on the same repo shape:
 //   A  the coordination branch is the only record → the read answers from it and names it
-//   B  the base branch also carries a record, and a DIFFERENT one → the read answers from the BASE
-//      while the writers commit to the coordination branch, and the two contents disagree
-//   C  with nothing naming a branch, that same fallback is silent — by design, because a record
-//      committed on the base with no coordination branch is a supported layout
-// So the blast radius is real, and the mitigation is loudness at the tiers where somebody asserted
-// something. Recorded as a backlog finding, not escalated to a hard error here: a hard error on a
-// read path contradicts the intent-scoped rule (decision 1604 rejected `assume-worst-case`).
+//   B  the base branch also carries a record, and a DIFFERENT one → the two contents disagree, so
+//      a fallback here serves a DIVERGENT record rather than an older copy of the same tree
+//   C  with nothing naming a branch, the fallback to the base is silent — by design, because a
+//      record committed on the base with no coordination branch is a supported layout
+// So the blast radius is real. cb6 later RULED on leg B (backlog 20260910-0120): the branch that was
+// NAMED wins over a base-derived ref that has forked from it, because that is where writes land —
+// still not a hard error, which would contradict the intent-scoped rule (1604 rejected
+// `assume-worst-case`), and still loud. Leg B below now pins the ruling; S97b pins its edges.
 await check("S97 a coordination-branch fallback can serve DIVERGENT content — 1604's unverified half, settled", () => {
   const E = { SAFE_BASE: "main", AGENT_ID: "rl5" };
   const ID_COORD = "2026-01-01-0001-x-asks-rl5-on-the-coordination-branch";
@@ -4707,13 +4708,15 @@ await check("S97 a coordination-branch fallback can serve DIVERGENT content — 
   put(b.wt, "safe-record", ID_COORD);
   put(b.wt, "main", ID_BASE);
   const rb = rl5("safe-write.mjs", ["--inbox", "rl5"], { cwd: b.wt, env: { ...E, ...NOWT, SAFE_BRANCH: "safe-record" } });
-  eq(rb.code, 0, "leg B: the read still succeeds — a read MAY fall back: " + rb.err);
-  ok(rb.all.includes(ID_BASE), "leg B: it answered from the BASE branch: " + rb.out.slice(0, 200));
-  ok(!rb.all.includes(ID_COORD),
-     "leg B: THE FINDING — the read never saw the coordination branch's thread, so a fallback serves "
-     + "DIVERGENT content, not merely an older copy (decision 1604's UNVERIFIED half, now verified)");
-  ok(/coordination branch 'safe-record' \(SAFE_BRANCH\)/.test(rb.err) && /fell back to/.test(rb.err),
-     "leg B: and it SAYS it fell back past the branch that was named: " + JSON.stringify(rb.err.slice(0, 300)));
+  eq(rb.code, 0, "leg B: the read still succeeds — a divergence is answered, never refused: " + rb.err);
+  ok(rb.all.includes(ID_COORD),
+     "leg B: cb6's RULING — it answers from the branch that was NAMED, where the writers commit: "
+     + rb.out.slice(0, 200));
+  ok(!rb.all.includes(ID_BASE),
+     "leg B: THE FINDING it rests on — the base's record is a DIFFERENT thread, not an older copy of "
+     + "the same one, so whichever ref loses here loses CONTENT (1604's UNVERIFIED half, verified)");
+  ok(/DIVERGED from the coordination branch 'safe-record' \(SAFE_BRANCH\)/.test(rb.err),
+     "leg B: and the fork is announced, not silently resolved: " + JSON.stringify(rb.err.slice(0, 300)));
 
   // ── leg C: nothing named a branch. The same fallback, deliberately silent — a record on the base
   // with no coordination branch is a supported layout and warning on it would fire on every fold.
@@ -4722,6 +4725,100 @@ await check("S97 a coordination-branch fallback can serve DIVERGENT content — 
   ok(rc.all.includes(ID_BASE), "leg C: serving the same base-branch record");
   ok(!/fell back to/.test(rc.err), "leg C: and saying nothing about a fallback, because nobody asserted anything");
   ok(/reading \.safe\/ from /.test(rc.err), "leg C: it still names the ref it read — silent about the TIER, never about the SOURCE");
+});
+
+// ---- S97b: the ruling S97 measured but deliberately did not make (cb6, backlog 20260910-0120) --
+// rl5 proved a fallback past a NAMED coordination branch serves DIVERGENT content, and left the
+// escalation to a later run. cb6 ruled, and the three legs here are the reasons rather than the
+// conclusion: NOT a refusal (leg 3 — `--inbox` on a fresh clone legitimately has only the base, and
+// a read that cannot answer is worse than one that answers with a caveat), NOT stderr alone (leg 1
+// — `--check-lock --fence` is the revived-holder drill run BEFORE a release or a DDL, and a wrong
+// verdict there is not repaired by a warning nobody reads in time), and NOT a blanket promotion
+// (leg 2 — a base-derived ref that CONTAINS the branch is strictly fresher, which is exactly what
+// rf1's cross-machine takeover detection asks a read to prefer).
+await check("S97b the NAMED coordination branch outranks a FORKED base ref — lock drill included", () => {
+  const E = { SAFE_BASE: "main", AGENT_ID: "cb6" };
+  // The coordination WORKTREE must not exist, or its HEAD outranks every ref (S97's shape).
+  const NOWT = { SAFE_WORKTREE: path.join(tmp, "cb6-no-such-worktree") };
+  const T_BRANCH = "2026-01-01-0001-x-asks-cb6-on-the-coordination-branch";
+  const T_BASE = "2026-01-01-0002-x-asks-cb6-on-the-base-branch";
+  const thread = (id) => ["---", `id: ${id}`, "opened_by: x", "addressed_to: cb6", "status: open",
+    "created: 2026-01-01T00:00:00Z", "updated: 2026-01-01T00:00:00Z", "---", "",
+    "## x @ 2026-01-01T00:00:00Z", "", `body of ${id}`, ""].join("\n");
+  // Write one thread and one LOCK into the record in `wt`, and commit them on `branch`. The lock is
+  // what makes leg 1 a safety argument rather than an aesthetic one: the same lock name carries a
+  // different holder and a different fence on the two refs.
+  const write = (wt, id, holder, fence) => {
+    fs.mkdirSync(path.join(wt, ".safe", "threads"), { recursive: true });
+    fs.mkdirSync(path.join(wt, ".safe", "locks"), { recursive: true });
+    fs.writeFileSync(path.join(wt, ".safe", "threads", `${id}.md`), thread(id));
+    fs.writeFileSync(path.join(wt, ".safe", "locks", "schema.lock.json"),
+      JSON.stringify({ state: "held", holder, fence, expires: null }, null, 2) + "\n");
+    fs.writeFileSync(path.join(wt, ".safe", "run.json"),
+      JSON.stringify({ run_id: "cb6-fallback", base_branch: "main" }, null, 2) + "\n");
+    fs.writeFileSync(path.join(wt, ".safe", "checklist.md"), "# Roadmap\n");
+    mustGit(["add", ".safe"], wt);
+  };
+  const put = (wt, branch, id, holder, fence) => {
+    if (branch !== "main") mustGit(["checkout", "-q", "-B", branch, "main"], wt);
+    write(wt, id, holder, fence);
+    mustGit(["commit", "-q", "-m", `${branch}: ${id}`], wt);
+    mustGit(["push", "-q", "origin", `HEAD:${branch}`], wt);
+    mustGit(["checkout", "-q", "main"], wt);
+    mustGit(["fetch", "-q", "origin"], wt);
+  };
+
+  // ── leg 1: the revived-holder drill, asked on a repo whose two refs disagree about the fence.
+  // cb6 holds `schema` at fence 7 on the branch the run named; the base says the lock went to a
+  // rival at fence 3. Before the ruling this answered LOST/exit 3 — the losing verdict of the two —
+  // with the divergence relegated to stderr. The exit STATUS is the assertion here, not the prose.
+  const a = rl5Repo("cb6-lock", []);
+  put(a.wt, "safe-record", T_BRANCH, "cb6", 7);
+  put(a.wt, "main", T_BASE, "a-rival", 3);
+  const held = rl5("safe-write.mjs", ["--check-lock", "schema", "--fence", "7"],
+    { cwd: a.wt, env: { ...E, ...NOWT, SAFE_BRANCH: "safe-record" } });
+  eq(held.code, 0, "leg 1: the drill answers from the branch the run NAMED: " + held.err);
+  ok(/HELD-BY-YOU fence=7/.test(held.out), "leg 1: and confirms the fence the holder actually holds: " + held.out);
+  ok(/DIVERGED from the coordination branch 'safe-record'/.test(held.err),
+     "leg 1: while still naming the refs it declined: " + JSON.stringify(held.err.slice(0, 300)));
+  // The same repo, the same lock, the same fence — read off the base, the answer INVERTS. That is
+  // the divergence stated as an exit status, and the reason stderr alone could not be the ruling.
+  const lost = rl5("safe-write.mjs", ["--check-lock", "schema", "--fence", "7"],
+    { cwd: a.wt, env: { ...E, ...NOWT } });
+  eq(lost.code, 3, "leg 1: the base's copy of the SAME lock reports the holder LOST: " + lost.all.slice(0, 200));
+  ok(/holder=a-rival/.test(lost.out), "leg 1: naming a different holder entirely: " + lost.out);
+
+  // ── leg 2: rf1 survives. The base-derived ref CONTAINS the coordination branch — the mirror
+  // running ahead, not a fork — so it still wins, serves the branch's record PLUS what it added,
+  // and says nothing, because there is nothing to warn about.
+  const b = rl5Repo("cb6-ahead", []);
+  put(b.wt, "safe-record", T_BRANCH, "cb6", 7);
+  mustGit(["merge", "-q", "--ff-only", "safe-record"], b.wt);      // main now contains the branch
+  write(b.wt, T_BASE, "cb6", 8);                                   // …and one commit more
+  mustGit(["commit", "-q", "-m", "main: mirrored, and then some"], b.wt);
+  mustGit(["push", "-q", "origin", "HEAD:main"], b.wt);
+  mustGit(["fetch", "-q", "origin"], b.wt);
+  const ahead = rl5("safe-write.mjs", ["--inbox", "cb6"],
+    { cwd: b.wt, env: { ...E, ...NOWT, SAFE_BRANCH: "safe-record" } });
+  eq(ahead.code, 0, "leg 2: the read succeeds: " + ahead.err);
+  ok(ahead.all.includes(T_BRANCH) && ahead.all.includes(T_BASE),
+     "leg 2: a ref that CONTAINS the branch still wins, serving a SUPERSET: " + ahead.out.slice(0, 200));
+  ok(/reading \.safe\/ from the remote base/.test(ahead.err),
+     "leg 2: and it is the base-derived ref that answered, so rf1's freshness is intact: " + ahead.err.slice(0, 200));
+  ok(!/DIVERGED/.test(ahead.err) && !/fell back to/.test(ahead.err),
+     "leg 2: silently — a mirror running ahead is neither a fork nor a fallback, and a warning that "
+     + "fires on every mirrored read is not read on the day it matters: " + JSON.stringify(ahead.err.slice(0, 300)));
+
+  // ── leg 3: the reason this is not a refusal. A fresh clone names a branch that does not exist
+  // here at all; the base is the only record there is, and an unanswerable read would be worse.
+  const c = rl5Repo("cb6-fresh", []);
+  put(c.wt, "main", T_BASE, "cb6", 3);
+  const fresh = rl5("safe-write.mjs", ["--inbox", "cb6"],
+    { cwd: c.wt, env: { ...E, ...NOWT, SAFE_BRANCH: "safe-record" } });
+  eq(fresh.code, 0, "leg 3: a named branch that does not exist does not make the read refuse: " + fresh.err);
+  ok(fresh.all.includes(T_BASE), "leg 3: the base answers, as it must on a fresh clone");
+  ok(/does not exist in this repo/.test(fresh.err) && /fell back to/.test(fresh.err),
+     "leg 3: loudly — the fallback that remains is still named: " + JSON.stringify(fresh.err.slice(0, 300)));
 });
 
 // ---- S98: the tier-promotion regression, in the shapes rl2 measured ---------------------------
