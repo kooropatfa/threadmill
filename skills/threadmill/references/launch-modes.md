@@ -290,7 +290,9 @@ Drive waves off the `depends_on` DAG:
 1. **Wave 1:** launch agents whose `depends_on` is empty (typically the foundational milestone, `m1`).
 2. When a milestone flips `status: done`, **launch the next wave** (agents whose `depends_on` ⊆ {done})
    and **update `run.json.waves`** (`current`, `members`, `launched`) on every wave launch — the
-   agents' `depends_on` DAG stays the truth; `waves` is a cache of it.
+   agents' `depends_on` DAG stays the truth; `waves` is a cache of it. Flipping that flag IS the
+   **collection** step, and it carries two obligations of its own — assert *provenance*, and stamp the
+   backlog tickets the milestone closed (“Collecting a milestone”, below).
 3. Continue until all done.
 
 When the ready-to-build gate is active — `field.yml workflow.ready_gate` non-empty, OR any
@@ -299,7 +301,8 @@ member's agent file carries a stamped `approval` block from a `--ready-gate` boo
 wave boundary (neither ⇒ this whole block is inert and the runbook above reads exactly as today):
 
 - **Approved members only.** A wave member is launched (Auto) or gets its paste-block printed
-  (Manual) only when — **fetch-first**, on the freshly-fetched default branch — its
+  (Manual) only when — **fetch-first**, from the freshly-resolved record (through `_safe`; a fetch
+  only matters with the `safe.push` mirror ON — `safe-protocol.md` → *Where the safe lives*) — its
   `<SAFE>/approvals/<id>-<slug>.json` record derives `ready` for every effective-required tier
   (`field-yml-schema.md` → Approvals record — the SAME set at every check). **Fail-closed:** an agent file lacking
   `approval` metadata is UNMET approval — never launch it. Unapproved members are held back while
@@ -357,8 +360,82 @@ EVERY wakeup: render the table via `safe-table.mjs`, append the Threadmill's own
 `safe-beat.mjs threadmill "<step>"` (never a hand-rolled append) — one command grows both
 `threadmill.jsonl` and `threadmill.metrics.jsonl`, the dashboard's orchestrator fill meter (decision
 1404) — run the silent-peasant decision tree (`peasant-comms.md`), plus the deadlock /
-lock-recovery procedures (`safe-protocol.md`) as needed. Cross-machine view: `git fetch` at a
-≥60s floor. Monitoring is the default activity, not a side effect of happening to wake up.
+lock-recovery procedures (`safe-protocol.md`) as needed. **Cross-machine view exists only with the
+`safe.push` mirror ON:** with the mirror off (the default) the other machine's clocks do not exist at
+all — they are not merely stale — so there is nothing to fetch; where it is on, `git fetch` at a ≥60s
+floor (`safe-protocol.md` → *Where the safe lives*). Monitoring is the default activity, not a side
+effect of happening to wake up.
+
+### Collecting a milestone — assert PROVENANCE, and stamp the tickets it closed
+
+Flipping a milestone to `done` (step 2) is **collection**, and collection has two obligations that
+sixteen consecutive collections in run `open-pr-repair` did not discharge — filed by the orchestrator
+against itself as `<SAFE>/backlog/20260910-2200-the-orchestrator-verifies-outcomes-not-provenance.md`.
+
+Say plainly why they matter: **neither gap cost correctness.** Both cost **truth about state**, which
+is the one thing the record exists to hold. The entire argument for a git-backed safe is that a later
+reader trusts it without reconstructing the session — and a stale `open` and a mis-attributed close
+are exactly the two ways that trust is spent.
+
+#### (1) Verify that the author's COMMIT landed, not just that the behaviour did
+
+A grep, a line number and a green aggregate prove an **outcome**. They say nothing about *whose
+commit* produced it — and when the work arrived as someone else's PR, that difference is the author
+keeping their commit in the history or not.
+
+- **A milestone whose job is to land an existing PR carries the provenance assertion in its own
+  `done_when`**, in this exact shape:
+
+  ```sh
+  git merge-base --is-ancestor gh/<branch> HEAD   # exit 0 ⇒ the author's commits ARE in this tree
+  ```
+
+  `done_when` is where it belongs and nowhere else. The Peasant reads `done_when` before it starts,
+  so the merge-or-reimplement decision is forced into the open at dispatch; and the orchestrator can
+  re-run one command on the collected tree instead of asking anybody what “landed” meant.
+- **A Peasant that intends to REIMPLEMENT rather than merge says so in its report, before the
+  collection** — in those words, with the reason. Reimplementing is a legitimate choice (a stale
+  branch, a conflicting refactor, a shape the run has already outgrown); making it *silently* is
+  not, because “landed” reads as *merged* to every later reader, starting with the orchestrator.
+- **A reimplementation is closed as superseded-by-implementation, with the evidence** — never as
+  merged. GitHub cannot auto-close a PR whose commits are not ancestors, and claiming otherwise puts
+  a false statement in the one place the author is certain to read.
+- **The assertion is cheap only while the milestone is still open.** On PR #41 `rl2` reported
+  *“#41 landed on that ladder”*, the orchestrator read *merged*, and `70d5fcd` was never an ancestor
+  of the run branch. By the time the gap surfaced the region had been rewritten `+68/-157`, so a late
+  merge would have conflicted and reintroduced the pre-library shape. There was no repair left —
+  only an accurate close.
+
+#### (2) Stamp the backlog tickets the milestone closes — in the SAME commit as its checklist tick
+
+A ticket closed in code but still reading `status: open` in `<SAFE>/backlog/` is not a bookkeeping
+lag; it is a **false record**. The next run triages from that file and re-plans work that is already
+merged. **A backlog whose status lags the code is worse than no status at all** — no status makes a
+reader check; a wrong status makes a reader act.
+
+- **Verify on the collected tree, then stamp, then tick — one commit.** Same evidence discipline as
+  the code gate: re-run the ticket's own repro against the collected tree, then write
+  `status: fixed` + `fixed_by: <milestone-id>` + the evidence into the ticket, then tick
+  `<SAFE>/checklist.md`. Staging both in a single `safe-write.mjs --stage` means the two can never
+  disagree, and no successor has to work out which one is current.
+- **`tracked_by:` vs `fixed_by:` binds the collector too.** `open-pr-repair` locked the rule — *a
+  report may carry `tracked_by:`; only the milestone that actually merges the fix writes
+  `fixed_by:`* — and applied it correctly to incoming reports while never applying it to its own
+  output. The rule is about who may claim a fix, so it binds whoever is claiming one; at collection
+  that party is the orchestrator.
+- **A ticket that cannot be stamped at collection is a scoping signal, not a deferral.** If the
+  collected tree does not let you verify the ticket, its milestone's `done_when` never actually
+  covered it. Say so in the collection and either re-scope the milestone or file what remains — do
+  not tick the box and promise the stamp later.
+- **Precedent.** `finish-the-class` closed ten tickets in code, was gated, and merged as PR #47 —
+  and all ten still read `status: open` afterwards, because closing them was nobody's `done_when`
+  and the orchestrator did not do it either. They were stamped a run later, by hand, after
+  re-verifying each against `main`. The run after *that* opened by nearly re-planning them.
+
+Neither rule is enforced by a tool today, and neither is waiting for one — both are checks a
+collector runs and writes down; gate them in a later run if the discipline slips. The record side of
+the same obligation — why an unstamped closed ticket is a **resume hazard** — is
+`references/handoffs.md` → the STATUS contract.
 
 ---
 
