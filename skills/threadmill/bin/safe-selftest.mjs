@@ -2786,6 +2786,145 @@ await check("S47e confer --extract-reply refuses an unschema'd Claude success (t
   eq(e.out, "", "no reply printed for an errored envelope");
 });
 
+// ────────────────────────────────────────────────────────────────────────────────────────────
+// S47f–S47h — WHAT ca4's FIRST LIVE `--with claude` ROUND EXPOSED (fc1). Three defects that shared
+// one shape: the confer PROCEEDED, exited 0, and left a record that was WRONG rather than absent —
+// the failure mode a green suite cannot see. Same masks-deleted spawn as S47c–S47e, because each of
+// these is a surface an operator touches directly.
+
+// S47f — A DUPLICATE PARTICIPANT ROLE IS REFUSED AT OPEN. `turn_token` names exactly one speaker,
+// so `--participants claude,claude` can never round-robin: --append credits whichever side ran and
+// hands the token straight back to the same name. ca4 hit this driving the first live round and
+// worked around it with an undocumented `--as ca4`. Refuse it at Open, where it is one flag away
+// from fixed, rather than at turn 3 — and the message must carry that flag, or the operator is left
+// where ca4 was.
+await check("S47f confer --open refuses a duplicate participant role, naming --as as the remedy (masks deleted)", () => {
+  const r = unmasked(["--open", "s47f-dupe", "--subject", "docs/x.md",
+    "--participants", "claude,claude", "--mode", "auto", "--repo-root", m1]);
+  eq(r.code, 2, "a duplicate role is refused with the usage exit, not opened: " + r.err);
+  ok(r.err.includes('duplicate participant role "claude"'), "…naming the offending role: " + r.err);
+  ok(r.err.includes("--as"), "…and naming --as, the one flag that fixes it: " + r.err);
+  ok(/--participants\s+\S*claude-2/.test(r.err), "…with a concrete renamed --participants to copy: " + r.err);
+  ok(!r.out.includes("transcript:"), "no transcript was written for a confer that could never take turns");
+
+  // the same guard in the middle of an N-party list, where the collision is easier to miss
+  const n = unmasked(["--open", "s47f-dupe3", "--subject", "docs/x.md",
+    "--participants", "fc1,codex,codex", "--mode", "auto", "--repo-root", m1]);
+  eq(n.code, 2, "a dupe later in a 3-party list is caught too: " + n.err);
+  ok(n.err.includes('"codex"'), "…and names codex, not merely the first participant: " + n.err);
+
+  // NOT VACUOUS: the guard rejects the COLLISION, not the shape. Distinct roles still open.
+  const d = unmasked(["--open", "s47f-distinct", "--subject", "docs/x.md",
+    "--participants", "fc1,claude", "--mode", "auto", "--repo-root", m1]);
+  eq(d.code, 0, "distinct roles still open with no beats-dir env at all: " + d.err);
+  ok(d.out.includes("transcript:"), "…and really did write a transcript: " + d.out);
+});
+
+// S47g — --check-schema FAILS CLOSED BEFORE A FOREIGN CALL IS SPENT. `claude --json-schema` takes
+// the schema TEXT, so the runbook's `"$(cat <path>)"` passes an EMPTY STRING when that path resolves
+// to nothing — and the CLI then runs the turn UNSCHEMA'D: exit 0, subtype success, no
+// structured_output, fully paid for. S47e pins the shape that comes back; THIS pins the preflight
+// that stops it being spent at all. ca4 lost a live call to exactly this, because $TMPDIR differs
+// inside and outside the Bash sandbox. Every way the file can be useless must exit non-zero, print
+// nothing a caller could splice into --json-schema, and name the one remedy.
+await check("S47g confer --check-schema exits non-zero on every unusable schema file (masks deleted)", () => {
+  const mk = (name, body) => { const f = path.join(tmp, name); fs.writeFileSync(f, body); return f; };
+  const bad = [
+    ["absent", path.join(tmp, "s47g-no-such-dir", "schema.json")],
+    ["empty", mk("s47g-empty.json", "")],
+    ["whitespace-only", mk("s47g-blank.json", "  \n\t\n")],
+    ["not-JSON", mk("s47g-notjson.json", "{bad json")],
+    ["valid-JSON-wrong-contract", mk("s47g-wrong.json", JSON.stringify({ required: ["prose"] }))],
+  ];
+  for (const [why, f] of bad) {
+    const r = unmasked(["--check-schema", f]);
+    ok(r.code !== 0, `a ${why} schema is refused (got exit ${r.code}) instead of spending a call: ` + r.err);
+    eq(r.out, "", `a ${why} schema prints nothing on stdout for --json-schema to swallow`);
+    ok(r.err.includes("--emit-schema"), `a ${why} schema names the remedy that writes a real one: ` + r.err);
+  }
+  // the empty case IS ca4's accident, so its message has to explain why an empty file is expensive
+  const e = unmasked(["--check-schema", bad[1][1]]);
+  ok(/\bEMPTY\b/.test(e.err) && e.err.includes("UNSCHEMA"),
+    "the empty-file message says the call would run unschema'd, not just that a file is empty: " + e.err);
+
+  // NOT VACUOUS: the file --emit-schema itself writes passes. Asserting the preflight against the
+  // single source of truth is what stops the two drifting into a check nothing can satisfy.
+  const emitted = unmasked(["--emit-schema"]);
+  eq(emitted.code, 0, "--emit-schema exits 0: " + emitted.err);
+  const good = path.join(tmp, "s47g-good.json");
+  fs.writeFileSync(good, emitted.out);
+  const g = unmasked(["--check-schema", good]);
+  eq(g.code, 0, "the schema --emit-schema wrote is accepted by --check-schema: " + g.err);
+  ok(g.out.includes("schema ok:"), "…and says so on stdout: " + g.out);
+});
+
+// S47h — THE RECORDED MODEL IS THE ONE THAT RAN, NOT THE ALIAS ASKED FOR. `--model haiku` is
+// ACCEPTED by Claude Code and silently serves `claude-sonnet-5` (fc1 re-measured it live on
+// 2026-09-10: one tiny call, rc 0, and the envelope's ONLY modelUsage key was claude-sonnet-5; a
+// `zz-control` string IS refused, so this is deliberate remapping, not a missing check — backlog
+// 20260909-2300). Frontmatter is the durable claim about WHO REVIEWED WHAT, so recording the alias
+// would make it false AND falsely cheap: Haiku requested, Sonnet run, Sonnet billed.
+//
+// The trap pinned here is the NAIVE read of the envelope. Both of ca4's captures carry a
+// `claude-haiku-4-5-*` key with ~15 output tokens, because Claude Code bills its own housekeeping
+// to a background model — so "a haiku key is present" is NOT "haiku ran". The model that served the
+// turn is the one whose token counts ARE the top-level `usage` block.
+await check("S47h confer --extract-reply --record stamps the model that RAN, alias beside it (masks deleted)", () => {
+  const fxPath = path.join(CONFER_FIXTURES, "claude-envelope-round-turn4.json");
+  const fx = readJSON(fxPath);
+  const keys = Object.keys(fx.modelUsage || {});
+  ok(keys.length > 1 && keys.some((k) => /haiku/.test(k)) && keys.some((k) => /sonnet/.test(k)),
+    "ca4's capture really carries BOTH a haiku and a sonnet modelUsage key — the trap is real, not hypothetical: " + keys.join(","));
+  eq(fx.modelUsage[keys.find((k) => /sonnet/.test(k))].outputTokens, fx.usage.output_tokens,
+    "…and it is the SONNET key whose output tokens are the envelope's top-level usage (the disambiguator)");
+  ok(fx.modelUsage[keys.find((k) => /haiku/.test(k))].outputTokens < 100,
+    "…while the haiku key is a housekeeping crumb, which is exactly why counting keys would lie");
+
+  const o = unmasked(["--open", "s47h", "--subject", "docs/x.md", "--participants", "fc1,claude",
+    "--models", "fc1=claude-opus-5,claude=haiku", "--mode", "auto", "--repo-root", m1]);
+  eq(o.code, 0, "opened the confer that will carry the claim: " + o.err);
+  const md = (o.out.match(/transcript:\s*(\S+)/) || [])[1];
+  ok(md && fs.existsSync(md), "--open reported the transcript path it wrote: " + o.out);
+
+  const r = unmasked(["--extract-reply", "--cli", "claude", "--reply-file", fxPath,
+    "--record", "s47h", "--as", "claude"]);
+  eq(r.code, 0, "--record extracts and records in one pass: " + r.err);
+  ok(/ran claude-sonnet-5/.test(r.err), "…reporting the resolved model on STDERR: " + r.err);
+  eq(Object.keys(JSON.parse(r.out)).sort().join(","), "convergence,prose,resolved,unresolved",
+    "…while stdout stays exactly the four-field reply contract, uncontaminated by the read-back");
+
+  const fm = fs.readFileSync(md, "utf8").split("\n---")[0];
+  ok(/^models_ran: \{ claude=claude-sonnet-5 \(requested haiku\) \}$/m.test(fm),
+    "models_ran names what RAN with the requested alias beside it: " + fm);
+  ok(/^models: \{ fc1=claude-opus-5,claude=haiku \}$/m.test(fm),
+    "…and `models` still records the REQUEST, unrewritten — both claims survive: " + fm);
+
+  // the DURABLE tier carries it too, or the audit dies with the machine that held the beat tier
+  const rec = unmasked(["--render-record", "s47h"]);
+  eq(rec.code, 0, "--render-record exits 0: " + rec.err);
+  ok(rec.out.includes("models_ran: { claude=claude-sonnet-5 (requested haiku) }"),
+    "the git-tier record carries models_ran, not just the off-git transcript: " + rec.out.slice(0, 400));
+
+  // FAIL SOFT, NEVER FALSE: an envelope naming no model must leave the record alone AND say so.
+  const { modelUsage, ...noMU } = fx;
+  ok(modelUsage, "the capture had a modelUsage block to remove (otherwise the negative is vacuous)");
+  const f2 = path.join(tmp, "s47h-no-modelusage.json");
+  writeJSON(f2, noMU);
+  const n = unmasked(["--extract-reply", "--cli", "claude", "--reply-file", f2,
+    "--record", "s47h", "--as", "claude"]);
+  eq(n.code, 0, "a modelUsage-less envelope still yields its reply: " + n.err);
+  ok(n.err.includes("names no model") && n.err.includes("left unchanged"),
+    "…and says the record was left alone rather than inventing a model: " + n.err);
+  ok(/claude=claude-sonnet-5 \(requested haiku\)/.test(fs.readFileSync(md, "utf8")),
+    "…and the earlier, TRUE claim is still standing, not blanked by the silent envelope");
+
+  // --record reaches the very same path.join as <confer-id>, so it takes the same charset guard
+  const t = unmasked(["--extract-reply", "--cli", "claude", "--reply-file",
+    path.join(CONFER_FIXTURES, "claude-envelope-happy-path.json"), "--record", "../escape"]);
+  ok(t.code !== 0 && t.err.includes("invalid --record"),
+    "--record is traversal-guarded like the id it shadows: " + t.err);
+});
+
 // S39 — --emit-schema is the single source of truth for the reply contract, and its convergence
 // enum matches exactly what --append accepts (so the schema can't drift from the judge's inputs).
 await check("S39 confer --emit-schema (valid contract; enum matches --append)", () => {
