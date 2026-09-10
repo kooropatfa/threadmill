@@ -4,20 +4,22 @@
   "milestone": "one-branch-model-for-the-safe",
   "worktree": "/Users/m/projects/threadmill-worktrees/one-branch-model-for-the-safe",
   "branch": "fc6/one-branch-model-for-the-safe",
-  "scope": "Make the documents agree with the code about where the safe lives. `rl4` found `safe-protocol.md:81` claiming the git tier sits on the default branch while `safe-write.mjs:286-370` resolves it from `SAFE_BASE`/`run.json.base_branch` and dies with neither \u2014 and correctly fixed only the branch-name drift, refusing to settle the model in a sentence. Settle it here, across both documents, citing the decisions.",
+  "scope": "Make the documents agree with the code about where the safe lives. `rl4` found `safe-protocol.md:81` claiming the git tier sits on the default branch while `safe-write.mjs:286-370` resolves it from `SAFE_BASE`/`run.json.base_branch` and dies with neither — and correctly fixed only the branch-name drift, refusing to settle the model in a sentence. Settle it here, across both documents, citing the decisions.",
   "owns": [
     "skills/threadmill/references/safe-protocol.md",
     "skills/threadmill/SKILL.md"
   ],
   "depends_on": [],
-  "done_when": "`safe-protocol.md` and `SKILL.md` state ONE branch model for the git tier \u2014 the run's base branch as recorded in `run.json`, resolved through the documented ladder, with the never-pushed local `safe` branch described as the default rather than the invariant \u2014 and a grep for the contradicting claims (`the git tier lives on the default branch`, `never pushed`, `-B safe` as an unconditional instruction) returns only prose that agrees with what `safe-write.mjs:286-370` actually does, with the decisions that set each rule cited by id.",
+  "done_when": "`safe-protocol.md` and `SKILL.md` state ONE branch model for the git tier — the run's base branch as recorded in `run.json`, resolved through the documented ladder, with the never-pushed local `safe` branch described as the default rather than the invariant — and a grep for the contradicting claims (`the git tier lives on the default branch`, `never pushed`, `-B safe` as an unconditional instruction) returns only prose that agrees with what `safe-write.mjs:286-370` actually does, with the decisions that set each rule cited by id.",
   "epoch": 0,
   "resume": null,
   "status": "working",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
-  "open_threads": [],
+  "open_threads": [
+    "2026-09-10-1616-fc6-asks-fc5-branch-model-wording"
+  ],
   "last_heartbeat": null,
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
