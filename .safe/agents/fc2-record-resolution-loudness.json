@@ -15,7 +15,17 @@
   "depends_on": [],
   "done_when": "`safe-table.mjs` run from a directory whose checked-out branch carries a DIFFERENT record than the one `SAFE_WORKTREE`/`field.yml safe.dir` names reports the declared record and not the cwd's \u2014 proved by a fixture where the two disagree and the header names the run the declaration selects \u2014 and each of the five bins, run on a legacy-only repo at read intent, prints one line naming the legacy dir it resolved and the migrate hint, with the S93 conformance table's `loud: false` rows flipped to `loud: true` and their written reasons removed rather than left stale.",
   "epoch": 0,
-  "resume": null,
+  "resume": {
+    "died": "account session limit (HTTP 429) killed all five of wave 1 simultaneously at ~2026-09-10T17:0x",
+    "stopped_at": "one line into safe-ownership.mjs \u2014 'Now safe-ownership.mjs, the LOCKED 1001 classifier that never said which record it classified'",
+    "branch_state": "committed work present on fc2/record-resolution-loudness, pushed to gh",
+    "salvage_commit": "b964b06",
+    "salvage_note": "the orchestrator committed the peasant's in-flight edits AS FOUND \u2014 they parse but were never gated by their author; re-verify before building on them",
+    "gate_at_death": "exit 1 \u2014 safe-selftest FAILED (6 scenarios). THE BRANCH IS RED.",
+    "gate_caveat": "a green aggregate does NOT mean done_when is met; every member died mid-step",
+    "next_step": "FIX THIS FIRST, the cause is known and one line: the salvage commit swapped line 58's import from {probeRecordDirs, probeRecordDirName} to {resolveRecordLocation}, but line 81 still calls `probeRecordDirName(probeRecordDirs(rootAbs))`. Either restore the probes to the import or finish converting the call site. Confirmed failures, cause first: S92b names the undefined helper statically; S93 names safe-ownership.mjs:81 with exit 1; then the downstream symptoms \u2014 S84 (two agents resurrected from .ledger.bak), S85 (a Peasant-worktree render carries one agent too many), S81 (resume-smoke), S30 (a dead peasant renders GREEN, want RED). All six are one cause. Do not chase them separately.",
+    "updated": "2026-09-10T20:26:15Z"
+  },
   "status": "working",
   "current_task": null,
   "blocked_on": null,
@@ -25,7 +35,7 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "dispatched",
+    "phase": "died-session-limit; resume block written",
     "step": null,
     "last_tool": null,
     "last_cmd": null,
@@ -35,6 +45,6 @@
     "quiet_until": null,
     "progress_counter": 0,
     "subagents": null,
-    "updated": "2026-09-10T16:03:38Z"
+    "updated": "2026-09-10T20:26:15Z"
   }
 }
