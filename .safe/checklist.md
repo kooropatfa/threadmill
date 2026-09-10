@@ -16,11 +16,11 @@ Base: `run/close-the-books` · anchored on `.safe/backlog/` · predecessors: PR 
 - [ ] backlog tickets it closes STAMPED at collection
 - [ ] collected into the run branch
 ### cb2 — beat-tier-keyed-per-run
-- [ ] worktree + branch created by the orchestrator (`cb2/beat-tier-keyed-per-run`)
-- [ ] milestone work complete (atomic commits, NO push)
-- [ ] `done_when` verified
-- [ ] backlog tickets it closes STAMPED at collection
-- [ ] collected into the run branch
+- [x] worktree + branch created by the orchestrator (`cb2/beat-tier-keyed-per-run`)
+- [x] milestone work complete (atomic commits, NO push)
+- [x] `done_when` verified
+- [x] backlog tickets it closes STAMPED at collection
+- [x] collected into the run branch
 ### cb3 — one-schema-two-surfaces
 - [ ] worktree + branch created by the orchestrator (`cb3/one-schema-two-surfaces`)
 - [ ] milestone work complete (atomic commits, NO push)
@@ -44,10 +44,10 @@ Base: `run/close-the-books` · anchored on `.safe/backlog/` · predecessors: PR 
 - [x] milestone work complete (atomic commits, NO push)
 - [x] `done_when` verified
 - [x] backlog tickets it closes STAMPED at collection (20260910-0120 → `fixed`/`fixed_by: cb6`, with the ruling and the lock-drill evidence)
-- [ ] collected into the run branch
+- [x] collected into the run branch
 ### cb7 — collection-asserts-provenance-and-closes-its-tickets
 - [x] worktree + branch created by the orchestrator (`cb7/collection-asserts-provenance-and-closes-its-tickets`)
 - [x] milestone work complete (atomic commits, NO push)
 - [x] `done_when` verified
 - [x] backlog tickets it closes STAMPED at collection (20260910-2200 → `fixed`/`fixed_by: cb7`; 20260910-1617 stays OPEN — cb5 owns the remainder)
-- [ ] collected into the run branch
+- [x] collected into the run branch
