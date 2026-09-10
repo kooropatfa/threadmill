@@ -66,57 +66,42 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { BEATS_ENV_KEYS, repoPathsForBeats, resolveBeatsDir } from "./lib/beats-dir.mjs";
 
 const die = (m, code = 2) => { console.error("confer: " + m); process.exit(code); };
 const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// The run's RECORDED beats dir outranks anything derived from first principles — safe-beat,
-// safe-write and safe-table all honour it, and a writer that ignores it lands its lines where no
-// reader looks. Cheap: one file read, only when a record is present. This is a LOCAL copy on
-// purpose: confer.mjs is a standalone entrypoint invoked through the ~/.claude/skills symlink farm
-// and pulls in no sibling bin, exactly like safe-run/safe-beat/safe-table, which each carry their
-// own. The call below was added without it (ae707bb4) and every invocation without SAFE_BEATS_DIR /
-// LEDGER_BEATS_DIR set died on `ReferenceError: recordedBeatsDirFor is not defined`.
-function recordedBeatsDirFor(dir) {
-  for (const name of [".safe", ".ledger", ".agents-hub"]) {
-    try {
-      const rj = JSON.parse(fs.readFileSync(path.join(dir, name, "run.json"), "utf8"));
-      const d = rj && rj.local_beats_dir;
-      if (d && typeof d === "string") return d;
-    } catch { /* no record here */ }
-  }
-  return null;
-}
-
+// WHERE THIS FLEET BEATS — imported, not copied. There is ONE derivation of the beat tier's
+// location and it lives in `bin/lib/beats-dir.mjs` (decision 1603). #43 landed a LOCAL
+// `recordedBeatsDirFor` here because `bin/lib` did not exist yet; that copy was recorded as a
+// NAMED, EXPIRING exception (`references/bin-architecture.md` §3.4, §4.6) with the port owed. This
+// is the port. An executable bin may import a side-effect-free `bin/lib` helper — `beats-dir.mjs`
+// is inert by contract: nothing in it exits, writes, mutates the environment, or touches the
+// filesystem at import time, so `confer.mjs` stays a standalone entrypoint reachable through the
+// ~/.claude/skills symlink farm.
+//
+// THE CONTRACT STAYS NARROW, AND SAYS SO. The lib ships the SUPERSET of the five derivations that
+// shipped, behind an options object precisely so an adopting bin keeps a narrower contract
+// EXPLICITLY rather than by omission. Taking the lib's DEFAULT would hand confer two behaviours it
+// has never had — `safe-beat`'s `<repo>-worktrees/{_safe,_ledger,_hub}` scan and its
+// absolute-path requirement — which is a behaviour change to be gated on its own, not smuggled in
+// as a port. confer keeps exactly what it had: the run's recorded dir read from `[top, mainClone]`
+// only, and any non-empty string accepted. Same shape `safe-run` declares.
+let _beatsDirCache = null;
 function beatsDir() {
-  // Env override, highest precedence: SAFE_BEATS_DIR preferred, LEDGER_BEATS_DIR kept as fallback.
-  if (process.env.SAFE_BEATS_DIR) return process.env.SAFE_BEATS_DIR;
-  if (process.env.LEDGER_BEATS_DIR) return process.env.LEDGER_BEATS_DIR;
-  // The SHARED repo, stable from the main clone AND from every linked worktree — the same
-  // derivation safe-beat/safe-write/safe-table use. basename(--show-toplevel) is the WORKTREE name
-  // and is exactly what fragmented the beat tier: a writer in a peasant worktree wrote to
-  // /tmp/claude/safe/<worktree>/ while every reader looked under the repo name, so liveness read
-  // "no beat file" and a working agent classified DEAD. --path-format=absolute normalizes the
-  // main-clone case; an old git that rejects the flag falls back to the toplevel.
-  const cwd = process.cwd();
-  const topRes = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8" });
-  const top = ((topRes.stdout || "").trim()) || cwd;
-  const commonRes = spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd, encoding: "utf8" });
-  const mainCloneDir = (commonRes.status === 0 && (commonRes.stdout || "").trim())
-    ? path.dirname(path.resolve(cwd, (commonRes.stdout || "").trim()))
-    : top;
-  const recorded = recordedBeatsDirFor(top) || recordedBeatsDirFor(mainCloneDir);
-  if (recorded) return recorded;
-  const repo = path.basename(mainCloneDir);
-  const root = process.platform === "win32" ? path.join(os.tmpdir(), "claude") : "/tmp/claude";
-  const base = process.env.CLAUDE_TMP_ROOT || root;
-  const safeDir = path.join(base, "safe", repo);
-  const ledgerDir = path.join(base, "ledger", repo);
-  // READ-BOTH: an in-flight confer already living under <root>/ledger/<repo>/confer keeps appending
-  // THERE (never orphaned mid-discussion); only when neither exists do new confers write /safe.
-  if (!fs.existsSync(safeDir) && fs.existsSync(ledgerDir)) return ledgerDir;
-  return safeDir;
+  if (_beatsDirCache) return _beatsDirCache;
+  // Env override first — and BEFORE the two `git rev-parse` spawns `repoPathsForBeats` needs, since
+  // this bin runs once per turn and inside `--wait` poll loops. The SPELLINGS come from the lib too
+  // (SAFE_BEATS_DIR preferred, LEDGER_BEATS_DIR kept as fallback), so a bin that silently honours
+  // only one of them cannot drift back in.
+  for (const k of BEATS_ENV_KEYS) if (process.env[k]) return (_beatsDirCache = process.env[k]);
+  const { top, mainCloneDir } = repoPathsForBeats();
+  return (_beatsDirCache = resolveBeatsDir({
+    top, mainCloneDir,
+    roots: [top, mainCloneDir],   // confer's contract: no worktree-sibling scan (see above)
+    requireAbsolute: false,       // …and any non-empty recorded string, exactly as before
+  }).dir);
 }
 const conferDir = () => path.join(beatsDir(), "confer");
 const mdPath = (id) => path.join(conferDir(), id + ".md");
