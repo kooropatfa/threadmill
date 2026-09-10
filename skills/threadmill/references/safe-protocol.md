@@ -33,7 +33,8 @@ anyway. Durability lives in the git tier. Beat-tier content is **never committed
 **Git tier — `.safe/` on the run's coordination branch, committable, transferable.** **Material transitions
 ONLY** — status changes, milestone done, blocked/unblocked, PR opened/merged, lock ops,
 resume-block changes, threads, escalations, `run.json` — plus a slow **safety fold every ≥10 min**
-(`multi_agent.safety_fold`) while working, keeping the cross-machine view ≤10 min stale.
+(`multi_agent.safety_fold`) while working, keeping the cross-machine view — which exists only with
+the `safe.push` mirror ON (*Where the safe lives*) — ≤10 min stale.
 
 The same split governs a **confer** (a cross-model design discussion, `confer-protocol.md`): its
 rapid turns — possibly 20+ — live entirely in the beat tier (`local_beats_dir/confer/`); only the
@@ -43,7 +44,8 @@ the git tier would be exactly the per-minute record-branch commit spam this rule
 **This replaces the old "publish a beacon every ~60s" rule.** Field-proven: minute-cadence folds
 are record-branch spam — fatal where the safe rides an API that commits every write — and they
 buy nothing the beat tier doesn't provide cheaper. The liveness clocks re-base accordingly:
-same-machine = beat-file tail/mtime; cross-machine = branch commits + safety folds + material
+same-machine = beat-file tail/mtime **plus branch-commit recency — both clocks, never the beat
+alone** (`peasant-comms.md` → R4's commit conjunct); cross-machine = branch commits + safety folds + material
 transitions — and cross-machine exists **only with the `safe.push` mirror ON**; with it off there is
 no remote view to be stale (full clock semantics: `peasant-comms.md`; the knob: *Where the safe
 lives*).
@@ -118,10 +120,14 @@ that says the safe "lives on the default branch", is wrong for those repos and f
 base is a run branch.
 
 The canonical statement of this model is `docs/rfcs/2026-07-11-safe-push-design.md` → "Canonical
-branch model" (decision 1304). The contradiction it settles — four live documents, three models, the
-code a fourth — is catalogued in `docs/rfcs/2026-07-11-safe-architecture-assessment.md` §3.2, and its
-§7 recommendation 3 is the rule this section exists to satisfy: **state the branch model once, and
-defer to it everywhere else.**
+branch model" (decision 1304). The reasoning is already done and is **not re-derived here**:
+`docs/rfcs/2026-07-11-safe-architecture-assessment.md` — **§7.2's remediation story** (§5.2: both
+historical models become the OFF/ON positions of one knob, forked from `run.json.base_branch`, "not
+necessarily the repository default"; and §4.3, which resolves the spec's own "local-only"
+parenthetical as a description of the 0101/0102 *contract* rather than of the code) — with the
+contradiction this section settles (four live documents, three models, the code a fourth) catalogued
+in §3.2, whose §7 recommendation 3 is the rule this section exists to satisfy: **state the branch
+model once, and defer to it everywhere else.**
 
 **Reading it — resolve a ref, never assume a branch.** `safe-write.mjs`'s read modes take the
 freshest ref that actually carries a record: the `_safe` worktree's own HEAD and `<remote>/<base>`
@@ -198,7 +204,9 @@ create the directory.
   when the committed `threadmill.session_label` is not yours — unless you are performing the CAS
   takeover below.
 - **CAS takeover (`--run --takeover --predecessor <label>`).** A compare-and-swap: after the
-  helper's in-lock fetch+reset it DIES if the committed `session_label != <predecessor>` OR if the
+  helper's in-lock catch-up (a fetch + fast-forward **only with the `safe.push` mirror ON** — with
+  it off there is no remote to catch up to, and the local record is already the freshest state) it
+  DIES if the committed `session_label != <predecessor>` OR if the
   committed `last_monitor_pass`/`takeover_at` is fresher than `T_threadmill_dead` (override: `--force`
   plus explicit user confirmation). Deadness is re-validated inside the write-lock, so two
   concurrent resumers cannot both become Threadmill.
@@ -245,7 +253,8 @@ The check runs at:
   (warns, never refuses to seed).
 - **Wave launch** — the Threadmill launches (or prints paste-blocks for) approved members only
   (`launch-modes.md` → wave runbook).
-- **Peasant boot** — step 8 of the boot ritual below, fetch-first.
+- **Peasant boot** — step 8 of the boot ritual below, on a freshly-read record (step 4's rule: read
+  through `_safe`; fetch first only with the mirror ON or from another clone).
 - **Every material transition** — the ≥10-min safety fold and the PR gate re-run the same check.
   **A mid-flight spec edit stops the Peasant at its NEXT material transition, not instantly.**
 
@@ -269,8 +278,8 @@ Every step is cheap and idempotent. Before any feature work or any response to t
    (`~/.claude/skills/threadmill/bin/…`) — **NEVER assume they exist in the project repo** (the
    field-proven root cause of silent telemetry loss). Run a no-op `safe-write.mjs` check and
    append one test beat to `local_beats_dir/<id>.jsonl`. Tools unavailable → degrade to
-   material-only git cadence and escalate; **never emulate the minute cadence with default-branch
-   commits (git or API).**
+   material-only git cadence and escalate; **never emulate the minute cadence with commits on the
+   coordination branch (git or API).**
    1a. **Global self-install check (consented, ask once).** `node ~/.claude/skills/threadmill/bin/claude-md.mjs --check ~/.claude/CLAUDE.md`. Exit 0 (the `THREADMILL-META` block — or a legacy `TRAKTOR-META` block — is present) or the output reports `declined` → do nothing, move on. Exit 3 and *not* declined → **ask the user once, in their language**, whether to add threadmill's meta-instruction to the top of their global `~/.claude/CLAUDE.md` (so every session routes build/dev work through threadmill). On **yes**: `claude-md.mjs --install ~/.claude/CLAUDE.md`. On **no**: `claude-md.mjs --decline ~/.claude/CLAUDE.md` (records the sentinel so we never re-ask) and give the in-character nudge + `/threadmill-uninstall` pointer (SKILL.md "Self-install"). This is the ONE permitted `~/home` write (Hard rules); it is idempotent and consented. Cheap — skip silently once present/declined.
 2. **Confirm identity.** From your launch brief or `.agent-session.md` in your worktree —
    `agent-id` must match `.safe/agents/<id>-*.json`. The two disagree → stop and ask. Neither
@@ -331,18 +340,21 @@ Every step is cheap and idempotent. Before any feature work or any response to t
    not yours → decide if in scope (your `owns`/`scope`); threads you opened with no reply >10 min →
    escalation ladder. A takeover, deadlock break, or fleet-wide fix may have happened while you
    were dead — the inbox knows before you do.
-8. **Start the beat loop, check the gate, go.** Beats via `safe-run.mjs`/`safe-beat.mjs` at
-   step boundaries, targeting ≤60s; every beat also (a) polls your local inbox and (b) checks
+8. **Start the beat loop, check the gate, go.** Beat **explicitly via `safe-beat.mjs` at every step
+   boundary** — including the boundaries that run no command — targeting ≤60s; `safe-run.mjs`
+   additionally beats around the commands it wraps, which is not a liveness strategy on its own
+   (`peasant-comms.md` → clock 1's dispatch-mode rule). Every beat also (a) polls your local inbox and (b) checks
    `threadmill.jsonl` age — older than `T_threadmill_dead` → append `attention: "THREADMILL-STALE"`,
    `PushNotification` the user, and write a `human-escalations/` entry (a stale Threadmill must be
    visible without being asked). Before feature work, check your **`depends_on` gate**: re-read
-   (per step 4, post-fetch) the `agents/<id>.json` of every id you depend on; start **only** when
+   (per step 4 — through `_safe`, fetched first only with the mirror ON) the `agents/<id>.json` of every id you depend on; start **only** when
    *all* are `status: done`. Gate unmet → set `status: waiting_for_agent`, open/keep a thread to
    the laggard, and **re-check the gate on your beat cadence** — don't block-and-forget. Each
    re-check reports the live gate ("m1 done ✅, m2 still working ⏳ — waiting"); never report a
-   dependency's status without a fresh fetch in the same turn.
+   dependency's status without a fresh read of the record in the same turn (and, with the mirror ON,
+   a fetch in that same turn).
    **Ready-to-build re-check (when `workflow.ready_gate` is non-empty OR your agent file carries
-   an `approval` block; fetch-first, per step 4):** read the stamped `approval` block in your own
+   an `approval` block; on a fresh read per step 4):** read the stamped `approval` block in your own
    `agents/<id>.json` — **knob non-empty + no block = UNMET, fail-closed** — then read your
    milestone doc at `approval.spec_path` (including its `cites:`) **before first code**, recompute
    its sha256, and require every effective-required tier (`field-yml-schema.md` → Approvals
@@ -653,7 +665,7 @@ Resolve each blocked agent's `blocked_on`:
 
 Iterative DFS with WHITE/GRAY/BLACK marks; a back-edge to a GRAY node = a cycle; walk the GRAY stack
 to print the exact path. Advisory + idempotent (read-only) — run it on every Threadmill monitor pass
-(watcher wakeups + fetch passes) and on-demand whenever any peasant transitions to
+(watcher wakeups + record-read passes) and on-demand whenever any peasant transitions to
 `waiting_for_agent`/`blocked_on_lock`. Catches both
 shapes: mutual-thread (2-cycle A→B, B→A) and mixed thread+lock.
 
@@ -821,7 +833,8 @@ on a `released` tombstone, and aborts.
 Trigger: on the monitor pass where the LAST milestone flips `done`, the Threadmill runs the green
 check, then asks. Never cleans automatically.
 
-**Green preconditions — ALL must hold, on freshly-fetched state:**
+**Green preconditions — ALL must hold, on freshly-read record state (per step 4: through `_safe`;
+fetched first only with the `safe.push` mirror ON or when reading from another clone):**
 
 1. `checklist.md` fully ticked.
 2. Every agent `status: done`.
