@@ -139,8 +139,8 @@ why this ticket carries `tracked_by`, and closing it must not be read as closing
 
 | document | line(s) still drifted | owner |
 |---|---|---|
-| `skills/threadmill/references/handoffs.md` | 48, 74, 78 | **`cb7`** (threaded above) |
-| `skills/threadmill/references/launch-modes.md` | 302 (`:48` is CORRECT — it describes the harness bug) | **`cb7`** |
+| `skills/threadmill/references/handoffs.md` | 48, 74, 78 | **`cb7`** — **landed** (`2eae438`, `b947fcb`; collected into `run/close-the-books` at `95ed332`), confirmed in thread `2026-09-10-2157` |
+| `skills/threadmill/references/launch-modes.md` | 302 (`:48` is CORRECT — it describes the harness bug, and `cb7` agrees it must not be swept) | **`cb7`** — **landed**, same commits |
 | `docs/feature-catalog.md` | 46, 156 | none — `20260910-2210` |
 | `skills/threadmill/references/field-yml-schema.md` | 82, 393 | none — `20260910-2210` |
 | `skills/threadmill/references/remediation.md` | 37 (anti-pattern noun) | none — `20260910-2210` |
