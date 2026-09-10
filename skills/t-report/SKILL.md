@@ -18,8 +18,9 @@ commit, never touch `run.json`, locks, threads, or agent files. Fetch, render, p
    only with the `safe.push` mirror ON, or when you are reading another clone's / machine's record.
    With the mirror off — the default — nothing was ever pushed, so the local record already IS the
    freshest view and there is nothing to fetch. Where the record lives (dir · coordination branch ·
-   base) is stated once in the `threadmill` skill's `references/safe-protocol.md` → *Where the safe
-   lives*, including "Reading it — resolve a ref, never assume a branch"; resolve it with
+   base) is stated once, in the `threadmill` skill's
+   `references/safe-protocol.md` → *Where the safe lives* — including its
+   "Reading it — resolve a ref, never assume a branch". Resolve it with
    `safe-resolve.mjs --print dir` / `--print branch` rather than restating it here. Never report
    from a stale view: a fetch that fails (auth/offline) → read what you have anyway and state the
    staleness explicitly ("may be N min behind").
