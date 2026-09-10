@@ -10,14 +10,16 @@
     "skills/threadmill/references/handoffs.md"
   ],
   "depends_on": [],
-  "done_when": "`launch-modes.md`'s collection step states that a milestone whose job is to land an existing PR carries `git merge-base --is-ancestor gh/<branch> HEAD` in its own `done_when`, that a Peasant intending to REIMPLEMENT rather than merge must say so in its report before collection, and that stamping the backlog tickets a milestone closes happens in the same commit as its checklist tick \u2014 with `handoffs.md`'s STATUS contract naming an unstamped closed ticket as a resume hazard.",
+  "done_when": "`launch-modes.md`'s collection step states that a milestone whose job is to land an existing PR carries `git merge-base --is-ancestor gh/<branch> HEAD` in its own `done_when`, that a Peasant intending to REIMPLEMENT rather than merge must say so in its report before collection, and that stamping the backlog tickets a milestone closes happens in the same commit as its checklist tick — with `handoffs.md`'s STATUS contract naming an unstamped closed ticket as a resume hazard.",
   "epoch": 0,
   "resume": null,
   "status": "working",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
-  "open_threads": [],
+  "open_threads": [
+    "2026-09-10-2157-cb7-asks-cb5-branch-model-pointer-wording"
+  ],
   "last_heartbeat": null,
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
