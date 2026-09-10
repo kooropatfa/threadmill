@@ -46,8 +46,8 @@ Base: `run/close-the-books` · anchored on `.safe/backlog/` · predecessors: PR 
 - [ ] backlog tickets it closes STAMPED at collection
 - [ ] collected into the run branch
 ### cb7 — collection-asserts-provenance-and-closes-its-tickets
-- [ ] worktree + branch created by the orchestrator (`cb7/collection-asserts-provenance-and-closes-its-tickets`)
-- [ ] milestone work complete (atomic commits, NO push)
-- [ ] `done_when` verified
-- [ ] backlog tickets it closes STAMPED at collection
+- [x] worktree + branch created by the orchestrator (`cb7/collection-asserts-provenance-and-closes-its-tickets`)
+- [x] milestone work complete (atomic commits, NO push)
+- [x] `done_when` verified
+- [x] backlog tickets it closes STAMPED at collection (20260910-2200 → `fixed`/`fixed_by: cb7`; 20260910-1617 stays OPEN — cb5 owns the remainder)
 - [ ] collected into the run branch
