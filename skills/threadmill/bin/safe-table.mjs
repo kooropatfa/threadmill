@@ -5,11 +5,15 @@
 // Portable: macOS + Linux + Windows (pure Node — no jq, no du,
 // no bash; spawnSync git only).
 //
-//   Usage:  node safe-table.mjs [--dead] [--json]
+//   Usage:  node safe-table.mjs [--dead] [--json] [--root <dir>]
 //
 //   --dead   only RED candidates, with the three-clock evidence (beat age, last-commit age,
 //            heartbeat age) — the input to the takeover protocol, never a verdict by itself.
 //   --json   machine-readable rows (same data the table renders).
+//   --root   the directory the record sits IN — tier 1 of decision 1601's ladder, for a caller that
+//            positioned this process DELIBERATELY (the panel spawns one table per run with
+//            cwd = that run's worktree) and must not be redirected by an unrelated SAFE_WORKTREE in
+//            its own environment. Without it the ladder below decides.
 //
 // Columns: dot | id | task | pr/ms | status | help | eta ms/step | beat | commit | wt | diff |
 // exit | attn | blocked_on — plus a step line per agent from its beat tail.
@@ -24,12 +28,17 @@
 // `local_beats_dir`, then /tmp/claude/safe/<repo>/ read-both with /tmp/claude/ledger/<repo>/
 // (CLAUDE_TMP_ROOT overrides /tmp/claude). <repo> is the SHARED repo's name, so every worktree of a
 // run resolves the same dir.
+// The RECORD's location follows decision 1601's ladder, not the cwd alone: --root, then
+// SAFE_WORKTREE / LEDGER_WORKTREE / HUB_WORKTREE, then `field.yml safe.dir`, then the probe below.
 // Tolerates a missing run.json, missing beats, even a missing .safe/ — renders what exists.
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { resolveBeatsDir } from "./lib/beats-dir.mjs";
+import {
+  resolveRecordLocation, readDeclaration, probeRecordDirs, WORKTREE_ENV_KEYS, MIGRATE_HINT,
+} from "./lib/record-location.mjs";
 
 const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 function git(args, cwd) {
@@ -39,7 +48,17 @@ function git(args, cwd) {
 function readJSON(f) { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } }
 
 const a = process.argv.slice(2);
-const opt = { dead: a.includes("--dead"), json: a.includes("--json") };
+const opt = { dead: a.includes("--dead"), json: a.includes("--json"), root: null };
+{
+  // Unknown args stay IGNORED, as they always were — this bin is invoked by three skills and a
+  // server, and turning a stray flag into an exit code is not this milestone's change.
+  const i = a.indexOf("--root");
+  if (i >= 0) {
+    const v = a[i + 1];
+    if (!v || v.startsWith("--")) { console.error("safe-table: --root needs a directory"); process.exit(2); }
+    opt.root = path.resolve(v);
+  }
+}
 
 // ---- locate repo, safe, beats ----
 // THE TABLE MUST READ THE SAME RUN FROM ANY CWD. /threadmill-resume classifies agents LIVE/DEAD
@@ -64,12 +83,14 @@ const mainCloneDir = (commonRes.code === 0 && commonRes.out)
 const repoName = path.basename(mainCloneDir);
 const realpath = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
 
+// Is there a record here at all, and which one does read-both prefer? `probeRecordDirs` reports the
+// present dirs in exactly the order this function used to hardcode (.safe → .ledger → .agents-hub),
+// so the pick is byte-for-byte today's — it is now the LIB's one derivation rather than a seventh
+// copy of it. Used for the Peasant-demotion test below and as the reporter's last-resort fallback.
 function recordAt(root) {
-  for (const d of [".safe", ".ledger", ".agents-hub"]) {       // prefer .safe; .ledger + legacy still resolve
-    const abs = path.join(root, d);
-    if (fs.existsSync(abs)) return { root, dir: abs, name: d };
-  }
-  return null;
+  const present = probeRecordDirs(root).present;
+  if (!present.length) return null;
+  return { root, dir: path.join(root, present[0]), name: present[0], tier: "probe" };
 }
 // Does this record identify `root` as one of its OWN Peasants' checkouts? Two independent signals,
 // either is enough — a Peasant's copy of the record is frozen at its fork point, so the one that
@@ -93,6 +114,69 @@ function recordOwnsRootAsPeasant(rec, root) {
   }
   return false;
 }
+// ── THE DECLARED LOCATION: tiers 1-3 of decision 1601's ladder ─────────────────────────────────
+// THE DEFECT THIS CLOSES (.safe/backlog/20260909-2100). Everything above is derived from
+// `git rev-parse --show-toplevel` against the CALLER'S CWD, and this file honoured neither
+// SAFE_WORKTREE nor a `field.yml safe.dir` declaration — while `safe-write.mjs` and
+// `bootstrap-agents.mjs`, the two bins that WRITE the same record, honour both. So the toolchain
+// disagreed with itself about where the record is, and the reporter was the half that guessed.
+//
+// The failure was silent and plausible: the orchestrator of the open-pr-repair run pointed this bin
+// at the main clone for its mandated monitor pass and got a complete, well-formed table of a
+// 33-day-old COMPLETED run with every row red. That reads as "your fleet is dead", not "you are
+// looking at the wrong record" — it was caught only because the run name in the header was wrong.
+// This is the run's own monitoring instrument; it may not answer from whichever branch the caller
+// happens to be standing on when something above it has NAMED the record.
+//
+//   1. --root        a caller that positioned this process deliberately (the panel)
+//   2. env           SAFE_WORKTREE / LEDGER_WORKTREE / HUB_WORKTREE name the ROOT, and outright:
+//                    no candidate scan at all, because an operator who exported it has answered
+//                    the question this scan exists to guess at
+//   3. declaration   `field.yml safe.dir` names the DIR inside whichever root wins
+//   4. probe         today's candidate order, byte for byte, Peasant demotion included
+//
+// Read ONCE: `readDeclaration` spawns `field-config.mjs --get` (exit 3 = absent) and `resolveSafe()`
+// consults several candidate roots, so the pre-read declaration is handed to every call below.
+const callerCwd = process.cwd();
+const declaration = readDeclaration({ cwd: callerCwd });
+const envRoot = (() => {
+  for (const k of WORKTREE_ENV_KEYS) {
+    const v = process.env[k];
+    if (typeof v === "string" && v.trim()) return { key: k, root: path.resolve(v.trim()) };
+  }
+  return null;
+})();
+
+// The dir inside one candidate root, decided by bin/lib/record-location.mjs at READ intent — the
+// same resolver the write side asks, so both halves of the toolchain agree. LOUDNESS IS THE
+// CALLER'S HALF of the intent contract (safe-protocol.md): the lib returns `warnings` as DATA and
+// never writes to a stream, so this bin prints them with its own prefix. A legacy `.ledger/` still
+// resolves — that capability is deliberate — but it can no longer resolve in silence.
+function pickRecord(root) {
+  const r = resolveRecordLocation({
+    intent: "read",
+    root,
+    cwd: callerCwd,
+    cli: opt.root ? { root: opt.root } : {},
+    declaration,
+  });
+  if (r.ok) {
+    for (const w of r.warnings) console.error(`safe-table: ${w.message}`);
+    return { root: r.root, dir: r.path, name: r.dir, tier: r.tier };
+  }
+  if (r.error.code === "absent") return null;                  // nothing here — try the next candidate
+  // The one state a `read` intent refuses: a half-migrated root with nothing selecting between the
+  // two records. A REPORTER must not go blank on it — that is exactly the capability the confer
+  // refused to remove when it superseded audit §7.3's blanket gate — so it names the conflict and
+  // renders the read-both preference anyway. Silence is the defect here, never the read.
+  console.error(`safe-table: ${r.error.message}`);
+  const fallback = recordAt(root);
+  if (fallback)
+    console.error(`safe-table: reading ${fallback.name}/ at ${root} anyway — this is a read-only reporter.\n`
+      + `  declare which one is live (field.yml safe.dir), or migrate: ${MIGRATE_HINT}`);
+  return fallback;
+}
+
 function resolveSafe() {
   // Root candidates, read-both: normally the repo top (committed-on-default record) first, then the
   // coordination worktree under <repo>-worktrees/ — `_safe` first (the local-`safe`-branch model,
@@ -100,20 +184,39 @@ function resolveSafe() {
   // main clone. Without `_safe` here a run on f1's write path renders as "no agents".
   const wtRoot = path.join(path.dirname(mainCloneDir), `${repoName}-worktrees`);
   const coordination = ["_safe", "_ledger", "_hub"].map((n) => path.join(wtRoot, n));
-  const here = recordAt(top);
+  // A NAMED root skips the scan entirely (tiers 1-2). The Peasant demotion is a tie-breaker BETWEEN
+  // candidates, so it is only computed — and only reported — when there are candidates to break.
+  const named = opt.root ? { key: "--root", root: opt.root } : envRoot;
+  const here = named ? null : recordAt(top);
   // …EXCEPT when `top` is itself a Peasant worktree of the run it is describing. Then its record is
   // the frozen fork-point copy and `top` goes LAST, so the live coordination record wins.
   const topIsPeasant = !!here && realpath(top) !== realpath(mainCloneDir) && recordOwnsRootAsPeasant(here, top);
-  const order = topIsPeasant ? [...coordination, mainCloneDir, top] : [top, ...coordination, mainCloneDir];
+  const order = named ? [named.root]
+    : topIsPeasant ? [...coordination, mainCloneDir, top]
+    : [top, ...coordination, mainCloneDir];
   for (const root of order) {
-    const rec = recordAt(root);
+    const rec = pickRecord(root);
     if (!rec) continue;
-    if (rec.name === ".agents-hub") console.error("safe-table: legacy .agents-hub — run safe-write.mjs --migrate-legacy");
+    // The legacy announcement is the LIB's `legacy-record` warning now, printed by pickRecord: it
+    // names the dir AND the root AND carries the verbatim migrate hint, and it fires for `.ledger/`
+    // too — where this bin used to say nothing at all.
     if (topIsPeasant && realpath(rec.root) !== realpath(top))
       console.error(`safe-table: invoked from the Peasant worktree ${top} — reading the run's live record at ${rec.dir} `
         + `(that worktree's own .safe/ is frozen at its fork point and would render live agents as dead)`);
+    // THE LINE THAT WOULD HAVE CAUGHT THE INCIDENT: when something NAMED the record, say so, and say
+    // what the cwd would have answered instead. A table of the wrong run is then one line away from
+    // being recognised as one.
+    if (named) {
+      const wouldHave = recordAt(top);
+      if (wouldHave && realpath(wouldHave.root) !== realpath(rec.root))
+        console.error(`safe-table: ${named.key} names ${rec.dir} — reporting THAT record, not the ${wouldHave.name}/ `
+          + `in this checkout (${wouldHave.dir})`);
+    }
     return rec;
   }
+  if (named)
+    console.error(`safe-table: ${named.key} names ${named.root} as the record root, but no record directory `
+      + `(.safe, .ledger, .agents-hub) is there — nothing to report on`);
   return null;
 }
 const led = resolveSafe();
@@ -322,13 +425,26 @@ const legacyOnlyRun = Boolean(run && !run.threadmill && run.traktor);
 const passCell = orch && orch.last_monitor_pass ? orch.last_monitor_pass
   : legacyOnlyRun ? "? (pre-rebrand run.json — migrate: safe-write.mjs --run --migrate-orch-key)"
   : "?";
+// The header keeps the shape `/threadmill-report` documents (`… · safe @ <sha>`) and ADDS the record
+// it read. A well-formed table of the wrong run is the failure this bin shipped; the run_id alone
+// caught it only because someone happened to know the run's name, and the PATH is the thing that
+// says which record answered.
+const recordCell = led ? `${led.dir} (${led.tier})` : "none";
 const header = run
-  ? `run ${run.run_id} · wave ${run.waves ? `${run.waves.current}/${run.waves.total}` : "?"} · mode ${run.launch_mode || "?"} · pass ${passCell} · safe @ ${ledSha}`
-  : `run ? · no run.json${led ? " (reconstruct: /threadmill-resume)" : " (no .safe/ found)"} · safe @ ${ledSha}`;
+  ? `run ${run.run_id} · wave ${run.waves ? `${run.waves.current}/${run.waves.total}` : "?"} · mode ${run.launch_mode || "?"} · pass ${passCell} · safe @ ${ledSha} · record ${recordCell}`
+  : `run ? · no run.json${led ? " (reconstruct: /threadmill-resume)" : " (no .safe/ found)"} · safe @ ${ledSha} · record ${recordCell}`;
 
 // ---- output ----
 if (opt.json) {
-  console.log(JSON.stringify({ generated: nowISO(), header, thresholds, beats_dir: beats, rows }, null, 2));
+  // `record` is ADDITIVE (nothing keys off it yet) and it closes the second half of backlog
+  // 20260910-0100's table: the human render names the record incidentally, the JSON carried no
+  // record field AT ALL — so a machine consumer (the panel's run-detail seam) could not tell which
+  // record produced these rows, nor that it was a legacy one. `tier` says WHO decided.
+  console.log(JSON.stringify({
+    generated: nowISO(), header, thresholds, beats_dir: beats,
+    record: led ? { path: led.dir, dir: led.name, root: led.root, tier: led.tier } : null,
+    rows,
+  }, null, 2));
   process.exit(0);
 }
 

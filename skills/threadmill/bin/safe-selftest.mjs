@@ -1676,7 +1676,11 @@ await check("S81 resume-smoke: a transition record is taken over and de-aliased;
     const env = { ...f.env, ...tableEnv };
 
     // ── classify: the table SEES the run either way, and is honest about which shape it found ──
-    const t = run("safe-table.mjs", ["--json"], { cwd: f.wt, agent: "", env: tableEnv });
+    // `env`, not `tableEnv`: the fixture declares its own record root (`f.env.LEDGER_WORKTREE`), and
+    // safe-table honours that declaration now (decision 1601 tier 2). With only `tableEnv` here,
+    // run()'s blanket default would point the render at the suite's `hub` fixture and the header
+    // would name a different run than the one this drill just built.
+    const t = run("safe-table.mjs", ["--json"], { cwd: f.wt, agent: "", env });
     eq(t.code, 0, `${shape}: safe-table exits 0: ` + t.err);
     const table = JSON.parse(t.out);
     ok(table.header.includes(`resume-smoke-${shape}`), `${shape}: the table found the run: ` + table.header);
@@ -1747,7 +1751,7 @@ await check("S81 resume-smoke: a transition record is taken over and de-aliased;
     ok(rj.threadmill.takeover_at != null, `${shape}: takeover_at stamped`);
 
     // ── and the table now reports the SUCCESSOR — the resume really is complete ───────────────
-    const t2 = JSON.parse(run("safe-table.mjs", ["--json"], { cwd: f.wt, agent: "", env: tableEnv }).out);
+    const t2 = JSON.parse(run("safe-table.mjs", ["--json"], { cwd: f.wt, agent: "", env }).out);
     ok(t2.header.includes(rj.threadmill.last_monitor_pass), `${shape}: the table reads the successor's pass: ` + t2.header);
   }
 });
@@ -1943,7 +1947,12 @@ await check("S84 read isolation: no resolver, fallback or migration ever reads .
   // (3) the READ side renders an empty run, not the ghost.
   const beats84 = path.join(tmp, "s84-beats");
   fs.mkdirSync(beats84, { recursive: true });
-  const tEnv = { SAFE_BEATS_DIR: beats84, LEDGER_BEATS_DIR: "" };
+  // The record root is NAMED, exactly as `env` names it for the write calls above. safe-table honours
+  // decision 1601's tier 2 now — it used to derive the record from its cwd alone and ignore every
+  // declaration, which is backlog 20260909-2100 — so run()'s blanket LEDGER_WORKTREE default would
+  // otherwise aim this render at the suite's own `hub` fixture instead of the poisoned repo the
+  // scenario built. The bait is at `wt`, so `wt` is what this render must be pointed at.
+  const tEnv = { SAFE_BEATS_DIR: beats84, LEDGER_BEATS_DIR: "", LEDGER_WORKTREE: wt };
   const t = run("safe-table.mjs", ["--json"], { cwd: wt, agent: "", env: tEnv });
   eq(t.code, 0, "safe-table tolerates a repo with no record: " + t.err);
   const table = JSON.parse(t.out);
@@ -2016,7 +2025,11 @@ await check("S85 safe-table from a Peasant worktree renders the LIVE record, ide
   mkRecord(coordWt, "working", "S85 live step");          // the live coordination record
 
   const render = (cwd) => {
-    const r = run("safe-table.mjs", ["--json"], { cwd, agent: "", env: { SAFE_BEATS_DIR: "", LEDGER_BEATS_DIR: "" } });
+    // `LEDGER_WORKTREE: ""` is load-bearing: this scenario asserts the CWD derivation and the Peasant
+    // demotion inside it, and an env root is tier 2 of decision 1601's ladder — it outranks the whole
+    // candidate scan and would answer the question the fixture is asking. run() sets that variable
+    // for every bin by default, so the scenario has to blank it to test what it says it tests.
+    const r = run("safe-table.mjs", ["--json"], { cwd, agent: "", env: { SAFE_BEATS_DIR: "", LEDGER_BEATS_DIR: "", LEDGER_WORKTREE: "" } });
     eq(r.code, 0, `safe-table --json from ${path.basename(cwd)} exits 0: ` + r.err);
     return JSON.parse(r.out);
   };
@@ -2401,14 +2414,20 @@ await check("S30 safe-table: columns + attn + --dead exactly the dead peasant", 
   mustGit(["fetch", "-q", "origin", "main"], m1);
   mustGit(["reset", "-q", "--hard", "origin/main"], m1);
   fs.appendFileSync(path.join(m1, "README.md"), "uncommitted line for the diff column\n");
-  const r = run("safe-table.mjs", [], { cwd: m1, agent: "" });
+  // The record under test is the one in `m1`, refreshed from the remote two lines up, and it is
+  // reached FROM THE CWD. safe-table honours an env-named root outright now (decision 1601 tier 2),
+  // and run()'s default names `hub` — a clone this fixture never refreshed, so it still carries the
+  // pre-edit seed where m2's clocks are fresh. Blank it, or this scenario silently grades a
+  // different repo.
+  const tblEnv = { LEDGER_WORKTREE: "" };
+  const r = run("safe-table.mjs", [], { cwd: m1, agent: "", env: tblEnv });
   eq(r.code, 0, "table renders: " + r.err);
   for (const col of ["dot", "id", "task", "pr/ms", "status", "help", "eta ms/step", "beat", "commit", "wt", "diff", "exit", "attn", "blocked_on"])
     ok(r.out.includes(col), `column '${col}' present`);
   ok(r.out.includes("THREADMILL-STALE"), "attention surfaces in the table");
   ok(r.out.includes("legend:"), "legend printed");
   ok(r.out.includes("step:"), "step line printed");
-  const j = JSON.parse(run("safe-table.mjs", ["--json"], { cwd: m1, agent: "" }).out);
+  const j = JSON.parse(run("safe-table.mjs", ["--json"], { cwd: m1, agent: "", env: tblEnv }).out);
   const r1 = j.rows.find((x) => x.id === "m1");
   const r2 = j.rows.find((x) => x.id === "m2");
   ok(r1 && r2, "both agents in rows");
@@ -2419,12 +2438,12 @@ await check("S30 safe-table: columns + attn + --dead exactly the dead peasant", 
   // value (emitted by a pre-rebrand peasant) must still be DETECTED and surfaced verbatim.
   fs.appendFileSync(path.join(beats, "m1.jsonl"),
     JSON.stringify({ ts: nowISO(), id: "m1", step: "legacy stale", attention: "TRAKTOR-STALE" }) + "\n");
-  const legacy = JSON.parse(run("safe-table.mjs", ["--json"], { cwd: m1, agent: "" }).out);
+  const legacy = JSON.parse(run("safe-table.mjs", ["--json"], { cwd: m1, agent: "", env: tblEnv }).out);
   eq(legacy.rows.find((x) => x.id === "m1").attn, "TRAKTOR-STALE", "legacy TRAKTOR-STALE still detected/surfaced");
   ok(r1.wt_bytes > 0, "wt size from fs walk");
   ok(r1.diff_lines > 0, "uncommitted diff lines counted");
   eq(r1.pr, 7, "pr from resume.pr.number");
-  const d = run("safe-table.mjs", ["--dead"], { cwd: m1, agent: "" });
+  const d = run("safe-table.mjs", ["--dead"], { cwd: m1, agent: "", env: tblEnv });
   eq(d.code, 0, "--dead renders: " + d.err);
   ok(/^m2/m.test(d.out), "--dead lists m2");
   ok(!/^m1[\s(:]/m.test(d.out), "--dead does NOT list m1");
@@ -4186,11 +4205,13 @@ const RL5_REFUSAL = "the safe toolchain no longer reads .ledger/.";
 // path and its read path) sit on opposite sides of the table, which is the finding §8.1-5 corrected
 // the audit with — the contradiction is INSIDE the reference implementation.
 //
-// `loud` marks the read rows that must NAME the record they resolved. Four read rows do not, and
-// they are marked `loud: false` with the reason rather than quietly dropped: safe-ownership prints
-// only its verdict, and the three beat-tier consumers resolve the record to find the BEATS dir, not
-// to serve record content. That gap is real and recorded as backlog rather than fixed here — this
-// milestone asserts, it does not change a bin's behaviour (and all four are other milestones' files).
+// `loud` marks the read rows that must NAME the record they resolved. rl5 shipped FOUR rows as
+// `loud: false` with a written reason — the right way to ship an unfinished half — and fc2 closed
+// three of them: safe-ownership, safe-beat and panel-metrics now name the legacy record they
+// resolved and carry the verbatim migrate hint (S93b asserts that literally, dir and root and hint,
+// where this column's `/\.ledger/` test can be satisfied by accident). The two that remain are in
+// nobody's `owns` this wave, so their reasons point at the follow-up instead of justifying the
+// silence — a `loud: false` row without a reason still fails this gate.
 await check("S93 intent conformance: every record-dir-resolving bin, asserted against its own intent", () => {
   const legacy = rl5Repo("t-legacy", [".ledger"]);
   const healthy = rl5Repo("t-healthy", [".safe"]);
@@ -4219,20 +4240,20 @@ await check("S93 intent conformance: every record-dir-resolving bin, asserted ag
       // resolution — so the row asserts loudness and the absence of a refusal, not a status.
       exit: null },
     { bin: "safe-ownership.mjs", note: "the 1001 classifier's record probe", intent: "read",
-      args: (f) => ["--cwd", f.wt, "--json"], expect: "read", exit: 0, loud: false,
-      gap: "prints a verdict only — it never names the record dir it classified" },
+      args: (f) => ["--cwd", f.wt, "--json"], expect: "read", exit: 0, loud: true },
     { bin: "safe-beat.mjs", note: "record probe → beats dir", intent: "read",
-      args: () => ["rl5", "step"], expect: "read", exit: 0, loud: false,
-      gap: "resolves the record to find the BEAT tier, not to serve record content" },
+      args: () => ["rl5", "step"], expect: "read", exit: 0, loud: true },
     { bin: "safe-run.mjs", note: "record probe → beats dir", intent: "read",
       args: () => ["rl5 step", "--", "true"], expect: "read", exit: 0, loud: false,
-      gap: "resolves the record to find the BEAT tier, not to serve record content" },
+      gap: "the same beat-tier probe safe-beat now announces, and the announcement is owed here too — "
+         + "but this bin is in nobody's owns this wave, so it stays a recorded follow-up rather than "
+         + "an unowned edit" },
     { bin: "panel-metrics.mjs", note: "record probe → beats dir", intent: "read",
-      args: () => ["--get", "--id", "rl5"], expect: "read", exit: 0, loud: false,
-      gap: "resolves the record to find the BEAT tier, not to serve record content" },
+      args: () => ["--get", "--id", "rl5"], expect: "read", exit: 0, loud: true },
     { bin: "confer.mjs", note: "record probe → conference dir", intent: "read",
       args: () => ["--status", "rl5-definitely-absent"], expect: "read", exit: 3, loud: false,
-      gap: "resolves the record to find the BEAT tier, not to serve record content" },
+      gap: "resolves the record to find the CONFERENCE dir; same follow-up as safe-run.mjs above, "
+         + "and neither bin is this milestone's file" },
   ];
 
   const bad = [];
@@ -4274,6 +4295,182 @@ await check("S93 intent conformance: every record-dir-resolving bin, asserted ag
 
   ok(table.length >= 12, `the table is NOT vacuous — ${table.length} rows`);
   eq(bad.length, 0, "these bins do not honour the intent their own record resolution claims:\n  " + bad.join("\n  "));
+});
+
+// ---- S93b: LOUD means the dir AND the verbatim hint, in all five read-intent bins --------------
+// S93's `loud` predicate is `/\.ledger/` over the whole output, which a bin can satisfy by accident
+// — `scr-audit` printed `safe …/.ledger` in its own report line and passed the row while saying
+// nothing about the record being legacy. This is the milestone's `done_when` asserted literally: on
+// a legacy-only repo at read intent, each of the five bins prints ONE statement that names the dir
+// it resolved AND the root it resolved it in AND carries decision 1204's byte-identical migrate
+// hint. That is the half the confer left owed when it superseded audit §7.3's blanket refusal:
+// read-only diagnostics MAY read a legacy record, and the price of the permission is loudness.
+await check("S93b loudness: the five read-intent bins name the legacy dir, its root, and the verbatim hint", () => {
+  const legacy = rl5Repo("t-loud", [".ledger"]);
+  const healthy = rl5Repo("t-loud-ok", [".safe"]);
+  const E = { SAFE_BASE: "main", AGENT_ID: "rl5" };
+  const bins = [
+    { bin: "safe-table.mjs", args: (f) => [] },
+    { bin: "safe-ownership.mjs", args: (f) => ["--cwd", f.wt, "--json"] },
+    { bin: "scr-audit.mjs", args: (f) => ["--force", "--reason", "rl5 fixture"] },
+    { bin: "safe-beat.mjs", args: (f) => ["rl5", "step"] },
+    { bin: "panel-metrics.mjs", args: (f) => ["--get", "--id", "rl5"] },
+  ];
+  // The root is matched by BASENAME: `git rev-parse --show-toplevel` hands some bins the realpath
+  // (/private/var/… on macOS) where others carry the path as given, and which of the two a bin holds
+  // is not what this scenario is about.
+  const rootTell = path.basename(legacy.wt);
+  const bad = [];
+  for (const row of bins) {
+    const r = rl5(row.bin, row.args(legacy), { cwd: legacy.wt, env: { ...E, SAFE_WORKTREE: legacy.wt } });
+    if (r.err.includes(RL5_REFUSAL)) bad.push(`${row.bin}: a read intent printed the WRITE-side refusal`);
+    const line = r.err.split("\n").find((l) => /reading the legacy \.ledger\/ record at /.test(l));
+    if (!line) { bad.push(`${row.bin}: resolved a legacy record without saying so: ${r.err.slice(0, 200)}`); continue; }
+    if (!line.includes(rootTell)) bad.push(`${row.bin}: the line names the dir but not WHICH root: ${line}`);
+    if (!r.err.includes(RL5_HINT)) bad.push(`${row.bin}: no verbatim migrate hint beside it: ${r.err.slice(0, 200)}`);
+  }
+  // NOT VACUOUS, and this is the half that keeps the sentence honest rather than unconditional: the
+  // same five invocations against a repo whose only difference is a healthy `.safe/` must say
+  // NOTHING about a legacy record.
+  for (const row of bins) {
+    const r = rl5(row.bin, row.args(healthy), { cwd: healthy.wt, env: { ...E, SAFE_WORKTREE: healthy.wt } });
+    if (/legacy/.test(r.err)) bad.push(`${row.bin}: cries legacy on a healthy .safe/ repo — the loud line is unconditional, not a diagnosis: ${r.err.slice(0, 200)}`);
+  }
+  ok(bins.length === 5, `all five read-intent bins are here — ${bins.length}`);
+  eq(bad.length, 0, "these read-intent bins are not loud enough about the legacy record they resolved:\n  " + bad.join("\n  "));
+});
+
+// ---- S93c: safe-table reports the DECLARED record, not the one under its feet ------------------
+// THE INCIDENT (.safe/backlog/20260909-2100). safe-table derived everything from
+// `git rev-parse --show-toplevel` against the caller's cwd and honoured neither SAFE_WORKTREE nor
+// `field.yml safe.dir` — while safe-write and bootstrap-agents, which WRITE the same record, honour
+// both. The previous run's orchestrator pointed it at the main clone for its mandated monitor pass
+// and got a complete, well-formed table of a 33-day-old COMPLETED run, every row red. It reads as
+// "your fleet is dead", not "you are looking at the wrong record".
+//
+// So the fixture is the disagreement itself: two records naming two different runs, and each rung of
+// decision 1601's ladder in turn has to select the declared one over the one in the cwd.
+await check("S93c safe-table honours the DECLARED record over the cwd's own, on every rung of the ladder", () => {
+  const home = path.join(tmp, "s93c");
+  fs.mkdirSync(home, { recursive: true });
+  const beats93c = path.join(home, "beats");
+  fs.mkdirSync(beats93c, { recursive: true });
+  // A standalone repo carrying `dirs` records, each naming its own run. `agentOf` deliberately never
+  // sets `worktree`, so the Peasant demotion in resolveSafe() cannot fire and confuse the reading.
+  const mkRepo = (name, dirs) => {
+    const root = path.join(home, name);
+    mustGit(["init", "-q", root], home);
+    mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], root);
+    configRepo(root);
+    for (const [dir, runId] of Object.entries(dirs)) {
+      fs.mkdirSync(path.join(root, dir, "agents"), { recursive: true });
+      writeJSON(path.join(root, dir, "run.json"),
+        { run_id: runId, base_branch: "main", launch_mode: "auto", local_beats_dir: beats93c });
+      writeJSON(path.join(root, dir, "agents", "m1-alpha.json"), { ...agentSeed("m1", "alpha"), status: "working" });
+    }
+    fs.writeFileSync(path.join(root, "README.md"), name + "\n");
+    mustGit(["add", "-A"], root);
+    mustGit(["commit", "-q", "-m", "seed"], root);
+    return root;
+  };
+  const checkout = mkRepo("checkout", { ".safe": "s93c-THE-CWD" });
+  const declared = mkRepo("declared", { ".safe": "s93c-THE-DECLARATION" });
+  const T = (args, env = {}) => {
+    const r = rl5("safe-table.mjs", [...args, "--json"], { cwd: checkout, env: { SAFE_BEATS_DIR: beats93c, ...env } });
+    eq(r.code, 0, "safe-table --json exits 0: " + r.err);
+    return { ...r, j: JSON.parse(r.out) };
+  };
+
+  // rung 4 — PROBE: with nothing naming a record the cwd answers, exactly as it always did. Without
+  // this the three rungs below could pass on a bin that had simply stopped reading its own checkout.
+  const probe = T([]);
+  ok(probe.j.header.includes("s93c-THE-CWD"), "rung 4: the cwd's own record answers when nothing names one: " + probe.j.header);
+  eq(probe.j.record.tier, "probe", "rung 4: …and the reporter says the probe decided it");
+
+  // rung 2 — ENV: SAFE_WORKTREE names the ROOT. The header must name the DECLARED run, and the
+  // reporter must print THE LINE that would have caught the incident: what the cwd would have said.
+  const env = T([], { SAFE_WORKTREE: declared });
+  ok(env.j.header.includes("s93c-THE-DECLARATION"), "rung 2: SAFE_WORKTREE outranks the cwd: " + env.j.header);
+  ok(!env.j.header.includes("s93c-THE-CWD"), "rung 2: and the cwd's run is NOT what got reported: " + env.j.header);
+  eq(env.j.record.tier, "env", "rung 2: the JSON names the tier that decided");
+  eq(env.j.record.root, declared, "rung 2: …and the root it read");
+  ok(/SAFE_WORKTREE names .*not the \.safe\/ in this checkout/.test(env.err),
+     "rung 2: one line names the override AND what the cwd would have answered instead: " + env.err);
+
+  // rung 1 — CLI: --root outranks even an env that points somewhere else entirely.
+  const cli = T(["--root", declared], { SAFE_WORKTREE: checkout });
+  ok(cli.j.header.includes("s93c-THE-DECLARATION"), "rung 1: --root outranks SAFE_WORKTREE: " + cli.j.header);
+  eq(cli.j.record.tier, "cli", "rung 1: and says a flag decided it");
+
+  // rung 3 — DECLARATION: `field.yml safe.dir` names the DIR inside the cwd's own root. The fixture
+  // is half-migrated on purpose — that is where a declaration earns its keep, because the probe
+  // refuses to guess — and it selects the LEGACY one, so the same call must also be loud about it.
+  const both = mkRepo("both", { ".safe": "s93c-THE-SAFE", ".ledger": "s93c-THE-LEDGER" });
+  fs.writeFileSync(path.join(both, "field.yml"), "safe:\n  push: false\n  dir: .ledger\n");
+  mustGit(["add", "field.yml"], both);
+  mustGit(["commit", "-q", "-m", "declare .ledger"], both);
+  const decl = rl5("safe-table.mjs", ["--json"], { cwd: both, env: { SAFE_BEATS_DIR: beats93c } });
+  eq(decl.code, 0, "rung 3: safe-table --json exits 0: " + decl.err);
+  const dj = JSON.parse(decl.out);
+  ok(dj.header.includes("s93c-THE-LEDGER"), "rung 3: the declaration selects which of two records is live: " + dj.header);
+  ok(!dj.header.includes("s93c-THE-SAFE"), "rung 3: and the read-both preference does NOT overrule it: " + dj.header);
+  eq(dj.record.dir, ".ledger", "rung 3: the JSON carries the dir the declaration named");
+  eq(dj.record.tier, "declaration", "rung 3: …and credits the declaration, not the probe");
+  ok(/field\.yml safe\.dir selected \.ledger/.test(decl.err), "rung 3: the half-migrated selection is NAMED: " + decl.err);
+  ok(/reading the legacy \.ledger\/ record at /.test(decl.err) && decl.err.includes(RL5_HINT),
+     "rung 3: and a declared LEGACY record is still loud + carries the verbatim hint: " + decl.err);
+});
+
+// ---- S93d: the RED dot is a CONJUNCTION of clocks, never one stale clock -----------------------
+// fc5's contract (peasant-comms.md R4, threaded 2026-09-10-1612): a member may be classified dead
+// only when the beat clock AND the branch-commit clock are both stale. A stale beat alone must not
+// paint RED — an in-session-dispatched Peasant under-beats by construction, and the old rule painted
+// a working member dead off a 12-minute-stale beat, 77 seconds before it committed its milestone
+// work. safe-table already required all three clocks (beat, heartbeat, commit), which is STRICTER
+// than R4 and satisfies it; what was missing is a gate, so the conjunction cannot be relaxed into a
+// disjunction by a later edit without a scenario going red.
+await check("S93d safe-table: a stale beat with a FRESH commit is never RED — the dot is a conjunction", () => {
+  const root = path.join(tmp, "s93d");
+  const beats93d = path.join(root, "beats");
+  mustGit(["init", "-q", root], tmp);
+  mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], root);
+  configRepo(root);
+  fs.mkdirSync(path.join(root, ".safe", "agents"), { recursive: true });
+  fs.mkdirSync(beats93d, { recursive: true });
+  writeJSON(path.join(root, ".safe", "run.json"), { run_id: "s93d-run", base_branch: "main", launch_mode: "auto" });
+  // Both members are equally quiet: a 30-minute-old beat and a 30-minute-old heartbeat, well past
+  // the 10-minute T_liveness default. The ONLY difference between them is the commit clock.
+  for (const [id, slug, branch] of [["live", "alpha", "live/alpha"], ["quiet", "beta", "quiet/never-pushed"]]) {
+    writeJSON(path.join(root, ".safe", "agents", `${id}-${slug}.json`),
+      { ...agentSeed(id, slug), id, name: `${id}-${slug}`, branch, status: "working", last_heartbeat: isoAgo(1800) });
+    fs.writeFileSync(path.join(beats93d, `${id}.jsonl`),
+      JSON.stringify({ ts: isoAgo(1800), id, phase: "implement", step: "quiet but working", last_exit_code: 0 }) + "\n");
+  }
+  fs.writeFileSync(path.join(root, "README.md"), "s93d\n");
+  mustGit(["add", "-A"], root);
+  mustGit(["commit", "-q", "-m", "seed"], root);
+  // `live/alpha` exists and its commit is seconds old; `quiet/never-pushed` was never created, so
+  // its commit clock reads null — which `stale()` treats as stale, the third of the three.
+  mustGit(["branch", "live/alpha", "main"], root);
+
+  const r = rl5("safe-table.mjs", ["--json"], { cwd: root, env: { SAFE_BEATS_DIR: beats93d } });
+  eq(r.code, 0, "safe-table --json exits 0: " + r.err);
+  const rows = JSON.parse(r.out).rows;
+  const live = rows.find((x) => x.id === "live");
+  const quiet = rows.find((x) => x.id === "quiet");
+  ok(live && quiet, "both members render: " + JSON.stringify(rows.map((x) => x.id)));
+  // The preconditions, so a pass cannot come from the fixture being accidentally fresh.
+  ok(live.beat_age_ms > 600000, `precondition: live's beat really is stale (${live.beat_age_ms}ms)`);
+  ok(live.heartbeat_age_ms > 600000, `precondition: and so is its heartbeat (${live.heartbeat_age_ms}ms)`);
+  ok(live.commit_age_ms != null && live.commit_age_ms < 600000, `precondition: but its branch commit is FRESH (${live.commit_age_ms}ms)`);
+  eq(live.dot, "YELLOW", "a stale beat with a fresh commit is YELLOW at most — never dead (R4)");
+  // NOT VACUOUS: the same clocks with the commit clock ALSO stale still classify RED, so the
+  // scenario gates the conjunction rather than disabling the RED band.
+  eq(quiet.commit_age_ms, null, "the control's branch was never created, so its commit clock is stale too");
+  eq(quiet.dot, "RED", "…and with all of them stale it IS RED — the band still works");
+  const d = rl5("safe-table.mjs", ["--dead"], { cwd: root, env: { SAFE_BEATS_DIR: beats93d } });
+  ok(/^quiet/m.test(d.out), "--dead lists the control: " + d.out);
+  ok(!/^live[\s(:]/m.test(d.out), "--dead does NOT offer the quiet-but-committing member for re-dispatch: " + d.out);
 });
 
 // ---- S94: a bin that resolves a record dir and is not in the table fails the gate --------------

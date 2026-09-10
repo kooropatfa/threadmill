@@ -45,7 +45,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { probeRecordDirs, probeRecordDirName } from "./lib/record-location.mjs";
+import { resolveRecordLocation, readDeclaration } from "./lib/record-location.mjs";
 
 const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 const die = (msg, code = 3) => { console.error("scr-audit: " + msg); process.exit(code); };
@@ -388,43 +388,67 @@ const repoTop = topRes.code === 0 ? topRes.out : callerCwd;
 const commonRes = git(["rev-parse", "--path-format=absolute", "--git-common-dir"], callerCwd);
 const mainCloneDir = (commonRes.code === 0 && commonRes.out) ? path.dirname(path.resolve(callerCwd, commonRes.out)) : repoTop;
 
-// MIGRATED to bin/lib/record-location.mjs (bin-architecture.md §4.2, this site's disposition):
-// which record dirs are present, and which one read-both precedence picks, is the lib's derivation —
-// the sixth variant of it used to live here. Two things stay EXPLICIT rather than being inherited by
-// omission, because both are this bin's contract and neither is the lib's default:
+// RESOLVED THROUGH bin/lib/record-location.mjs AT READ INTENT (bin-architecture.md §4.2, this
+// site's disposition; decision 1601's ladder). rl6 migrated the sixth copy of the *probe* here —
+// which dirs are present, which one read-both prefers — and that answered only half the question:
+// this bin still honoured no `field.yml safe.dir` declaration, and it resolved a legacy `.ledger/`
+// record and audited against it in SILENCE. That is the gap S93 recorded as a `loud: false` row and
+// backlog 20260910-0100 filed against all five read-intent bins. The whole resolver closes both
+// halves: the ladder decides, and the legacy resolution comes back as a warning this bin PRINTS.
+//
+// TWO NARROWINGS STAY EXPLICIT, at the `io` seam, rather than being inherited by omission — both are
+// this bin's contract and neither is the lib's default:
 //   - THE NARROW DIR SET. scr-audit has only ever recognised .safe and .ledger; a lone .agents-hub
-//     is "no safe here", not a record to audit against. The probe reports all three, so the legacy
-//     name is masked off HERE and the narrowing is visible instead of silent. (Widening it would
-//     make the sibling-worktree loop below select a legacy record it has never selected.)
+//     is "no safe here", not a record to audit against. So `.agents-hub` is INVISIBLE to this bin's
+//     probe, and the narrowing is a visible line of code instead of a silent omission. (Widening it
+//     would make the sibling-worktree loop below select a record this bin has never selected.)
 //   - THE `isDir` PREDICATE. `resolveSafe()` walks candidate sibling worktrees, where a stray FILE
-//     named `.safe` must not count as a record; the lib's default `exists` would accept one. Passing
-//     `isDir` as the probe's `exists` seam keeps today's stat-based test.
+//     named `.safe` must not count as a record; the lib's default `exists` would accept one.
 // The die() stays in this bin (§2 rule 2: a lib never terminates its host) and keeps its message
-// verbatim, root and all — resolveSafe() calls this inside a loop and the root is what tells an
-// operator WHICH candidate is half-migrated.
-function resolveSafeDirName(rootAbs) {
-  const probe = probeRecordDirs(rootAbs, { io: { exists: isDir, isDir } });
-  const narrowed = { ...probe, hasLegacy: false, present: probe.present.filter((n) => n !== ".agents-hub") };
-  const probed = probeRecordDirName(narrowed);
-  if (probed.conflictCode === "half-migrated") die(`both ${probed.pair[0]} and ${probed.pair[1]} exist under ${rootAbs} (half-migrated) — resolve manually`);
-  return probed.dir;
+// verbatim, root and all — the loop below calls this per candidate and the root is what tells an
+// operator WHICH candidate is half-migrated. With `.agents-hub` masked off, `.safe`+`.ledger` is the
+// only pair that can be half-migrated here, which is why the message names them literally.
+const RECORD_IO = {
+  exists: (p) => path.basename(p) !== ".agents-hub" && isDir(p),
+  isDir: (p) => path.basename(p) !== ".agents-hub" && isDir(p),
+};
+// Read ONCE and reused for every candidate: `readDeclaration` spawns `field-config.mjs --get`
+// (exit 3 = absent) and the loop below asks about up to four roots.
+const recordDeclaration = readDeclaration({ cwd: callerCwd });
+function resolveRecordAt(rootAbs) {
+  const r = resolveRecordLocation({
+    intent: "read", root: rootAbs, cwd: callerCwd, io: RECORD_IO, declaration: recordDeclaration,
+  });
+  if (r.error) {
+    if (r.error.code === "absent") return null;               // no record here — try the next candidate
+    if (r.error.code === "half-migrated") die(`both .safe and .ledger exist under ${rootAbs} (half-migrated) — resolve manually`);
+    die(r.error.message);
+  }
+  return r;
+}
+// LOUDNESS IS THE CALLER'S HALF of the intent contract (safe-protocol.md): the lib is inert and
+// returns warnings as DATA, so this bin prints them — with its own prefix, and only for the
+// candidate that WON, because a warning about a root this audit then walked past is noise.
+function announce(r) {
+  for (const w of r.warnings) console.error("scr-audit: " + w.message);
+  return { wt: r.root, dirName: r.dir };
 }
 function resolveSafe() {
   const envWt = process.env.SAFE_WORKTREE || process.env.LEDGER_WORKTREE || process.env.HUB_WORKTREE;
   if (envWt) {
-    const n = resolveSafeDirName(envWt);
-    if (!n) die(`SAFE_WORKTREE=${envWt} has no .safe/ (or .ledger/) inside`);
-    return { wt: envWt, dirName: n };
+    const r = resolveRecordAt(envWt);
+    if (!r) die(`SAFE_WORKTREE=${envWt} has no .safe/ (or .ledger/) inside`);
+    return announce(r);
   }
   const wtRoot = path.join(path.dirname(mainCloneDir), `${path.basename(mainCloneDir)}-worktrees`);
   for (const sib of ["_safe", "_ledger", "_hub"]) {
     const p = path.join(wtRoot, sib);
     if (!isDir(p)) continue;
-    const n = resolveSafeDirName(p);
-    if (n) return { wt: p, dirName: n };
+    const r = resolveRecordAt(p);
+    if (r) return announce(r);
   }
-  const n = resolveSafeDirName(repoTop);          // single-agent run: safe committed in-tree
-  if (n) return { wt: repoTop, dirName: n };
+  const r = resolveRecordAt(repoTop);             // single-agent run: safe committed in-tree
+  if (r) return announce(r);
   die("no safe found: no SAFE_WORKTREE, no sibling _safe/_ledger worktree, no .safe/ in the repo — nothing to audit against");
 }
 const { wt: safeWt, dirName: safeDirName } = resolveSafe();
