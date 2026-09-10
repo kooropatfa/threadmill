@@ -18,7 +18,8 @@
   "blocked_on": null,
   "blocked_since": null,
   "open_threads": [
-    "2026-09-10-2208-cb3-asks-threadmill-config-ui-group-keys"
+    "2026-09-10-2208-cb3-asks-threadmill-config-ui-group-keys",
+    "2026-09-10-2209-cb3-asks-threadmill-schema-doc-gaps"
   ],
   "last_heartbeat": null,
   "last_commit_on_branch": null,
