@@ -313,6 +313,22 @@ const FOREIGN_SILENT = knobNum("CONFER_FOREIGN_SILENT", "foreign_timeout", 600);
 async function cmdOpen() {
   if (!opt.subject.length) die("--open needs at least one --subject");
   if (!opt.participants || opt.participants.length < 2) die("--open needs --participants with ≥2 roles");
+  // A ROLE NAMES ONE SPEAKER, so two participants may not share a name. `--with claude` from a
+  // Claude Code host derives `claude,claude` (the host role defaults to the host CLI), and --open
+  // used to accept it: the single-holder `turn_token` then names both sides at once, `--append`
+  // credits whichever ran, and `nextRole` hands the token straight back to the same name — the
+  // round-robin has no way to advance. ca4 hit exactly this and worked around it with `--as ca4`,
+  // undocumented. Refuse it at Open, where it is one flag away from fixed, rather than at turn 3.
+  const dupe = opt.participants.find((p, i, a) => a.indexOf(p) !== i);
+  if (dupe) {
+    const distinct = [...new Set(opt.participants)];
+    die(`--open: duplicate participant role "${dupe}" in [${opt.participants.join(", ")}] — ` +
+        `each participant needs a DISTINCT role (turn_token names exactly one speaker, so two ` +
+        `"${dupe}"s deadlock the round-robin). Rename one side and use that name as its --as: e.g. ` +
+        `--participants ${[...distinct, dupe + "-2"].join(",")} … --as ${dupe}-2. ` +
+        `(A Claude Code host conferring --with claude is the common case: name your own side, ` +
+        `e.g. --participants <your-agent-id>,claude.)`);
+  }
   const cmode = opt.confMode || "auto";
   if (!["auto", "manual"].includes(cmode)) die("--mode must be auto|manual");
   fs.mkdirSync(conferDir(), { recursive: true });
