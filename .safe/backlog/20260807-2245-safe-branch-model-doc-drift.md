@@ -1,12 +1,13 @@
 ---
 id: 20260807-2245-safe-branch-model-doc-drift
 title: Four live documents state three different branch models for the safe
-status: open
+status: fixed
 type: defect
 origin: "run:repair/comprehensive · milestone:rf3 · decision:1304 (defer-to-backlog-with-routing) · spec §7.1 · rfc:docs/rfcs/2026-07-11-safe-architecture-assessment.md §3.2/§6 G3"
 priority: medium
+fixed_by: fc6  # run finish-the-class, PR #47
 created: 2026-08-07T22:45:00Z
-updated: 2026-08-07T22:45:00Z
+updated: 2026-09-10
 cites: ["§7.1", "decision:1304"]
 ---
 # Four live documents state three different branch models for the safe
@@ -86,3 +87,11 @@ models.
 - Re-opening the branch model itself (locked: decisions 0101-B/0102-A + 1303/1304, canonical text
   in `docs/rfcs/2026-07-11-safe-push-design.md`).
 - Historical documents, handoffs and run-branch records — never rewritten (decision 1202).
+
+## Fixed
+
+Closed by `fc6` in run `finish-the-class` (PR #47). safe-protocol.md gained the canonical section 'Where the safe lives — ONE branch model': three separate answers (record dir / coordination branch / run base), none of them the default branch by rule; the never-pushed local branch is the DEFAULT, not the invariant.
+
+Stamped by the orchestrator at run close, after verifying the evidence on `main` — the previous
+close left every one of these reading `open` while the code was already merged, which is the exact
+`tracked_by:`/`fixed_by:` discipline this run locked and then failed to apply to itself.

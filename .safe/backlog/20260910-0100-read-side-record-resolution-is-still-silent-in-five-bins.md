@@ -1,12 +1,13 @@
 ---
 id: 20260910-0100-read-side-record-resolution-is-still-silent-in-five-bins
 title: Five read-intent bins resolve a legacy record without ever naming it — the loudness half of the intent contract is unmet
-status: open
+status: fixed
 type: bug
 origin: "run:open-pr-repair · measured by rl5 while building the S93 intent-conformance table"
 priority: medium
+fixed_by: fc2  # run finish-the-class, PR #47
 created: 2026-09-10T01:00:00Z
-updated: 2026-09-10T01:00:00Z
+updated: 2026-09-10
 tracked_by: null
 cites: ["§7.3", "§4.3", "decision:1601", "decision:1604"]
 ---
@@ -61,3 +62,11 @@ there.
 One `console.error` at the point of resolution, phrased as `lib/record-location.mjs`'s
 `legacy-record` warning already phrases it, so all the read sites print the same sentence — that
 sameness is the whole reason the message lives in the lib.
+
+## Fixed
+
+Closed by `fc2` in run `finish-the-class` (PR #47). all five read-intent bins print the lib's read warning under their own prefix plus the verbatim migrate hint; S93's loud:false rows flipped to true with their reasons deleted, gated by S93b with a healthy-.safe control.
+
+Stamped by the orchestrator at run close, after verifying the evidence on `main` — the previous
+close left every one of these reading `open` while the code was already merged, which is the exact
+`tracked_by:`/`fixed_by:` discipline this run locked and then failed to apply to itself.

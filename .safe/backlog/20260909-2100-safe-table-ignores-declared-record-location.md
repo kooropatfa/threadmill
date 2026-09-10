@@ -1,12 +1,13 @@
 ---
 id: 20260909-2100-safe-table-ignores-declared-record-location
 title: safe-table.mjs resolves the record from cwd only — it honours neither SAFE_WORKTREE nor run.json
-status: open
+status: fixed
 type: bug
 origin: "run:open-pr-repair · found by the orchestrator during the wave-1 monitor pass"
 priority: medium
+fixed_by: fc2  # run finish-the-class, PR #47
 created: 2026-09-09T21:00:00Z
-updated: 2026-09-09T21:00:00Z
+updated: 2026-09-10
 cites: ["§4.3", "§7.1", "§7.4", "§8.1-5"]
 ---
 # `safe-table.mjs` reads whatever record the cwd happens to sit on
@@ -61,3 +62,11 @@ workaround is: **always run `safe-table.mjs` with the coordination worktree as c
 Out of doc: the anchor covers the eight open PRs and what they leave owed, and nothing in it reports
 this. Per the plan's defer-to-backlog rule it is recorded here rather than becoming a silent
 milestone. It is a natural follow-on once `rl1` lands and `rl3`/`rl6` have shown the adoption shape.
+
+## Fixed
+
+Closed by `fc2` in run `finish-the-class` (PR #47). safe-table.mjs resolves through the 1601 ladder instead of git rev-parse --show-toplevel against the caller's cwd.
+
+Stamped by the orchestrator at run close, after verifying the evidence on `main` — the previous
+close left every one of these reading `open` while the code was already merged, which is the exact
+`tracked_by:`/`fixed_by:` discipline this run locked and then failed to apply to itself.

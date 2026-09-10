@@ -1,12 +1,13 @@
 ---
 id: 20260909-2300-archive-deletes-the-shared-beat-tier-of-a-live-run
 title: /api/runs/archive targets the beat tier by repo slug, so archiving one run of a repo deletes the other's live beats
-status: open
+status: fixed
 type: bug
 origin: "run:planning/open-pr-audit · milestone:pn1-coord-record-dedup-and-run-identity · decision:1704-panel-beat-tier-slug-collapse"
 priority: medium
+fixed_by: fc4  # run finish-the-class, PR #47
 created: 2026-09-09T23:00:00Z
-updated: 2026-09-09T23:00:00Z
+updated: 2026-09-10
 cites: ["§8.2-7", "decision:1700-panel-beats-attachment-after-dedup", "decision:1704-panel-beat-tier-slug-collapse"]
 ---
 # Archiving one run of a repo deletes the beat tier every run of that repo is writing
@@ -45,3 +46,11 @@ Either of, in order of preference:
 ## Related
 
 - `20260909-0100-beat-tier-keyed-on-repo-not-run.md` — the storage-layer parent of this ticket.
+
+## Fixed
+
+Closed by `fc4` in run `finish-the-class` (PR #47). the route resolves ONE run and takes its target from that run's own row; a SHARED tier is no longer removed at all (only per-agent artifacts that run accounts for, scope: run-files, 409 when nothing is attributable); ambiguity is refused with both run_ids named. Verified to bite: the pre-fix panel frees 1904 bytes and leaves the tier missing.
+
+Stamped by the orchestrator at run close, after verifying the evidence on `main` — the previous
+close left every one of these reading `open` while the code was already merged, which is the exact
+`tracked_by:`/`fixed_by:` discipline this run locked and then failed to apply to itself.
