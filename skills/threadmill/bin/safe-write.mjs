@@ -645,12 +645,43 @@ function refResolves(ref) {
   return names.includes(".safe") || names.includes(".ledger") || names.includes(".agents-hub");
 }
 
-// The candidate list is unchanged — the coordination worktree's HEAD / the remote base first, then
-// the coordination BRANCH, then the base branch — with two differences: the branch is the knob
-// (#41), never the literal "safe", and the winner is returned WITH the label of where it came from,
-// so the caller can name the ref it actually read instead of leaving the answer invisible.
+// The candidate list is ORDERED, and as of cb6 the order is itself a ruling. The coordination
+// worktree's HEAD / the remote base first, then the coordination BRANCH, then the base branch —
+// with three differences from the original: the branch is the knob (#41), never the literal "safe";
+// the winner is returned WITH the label of where it came from, so the caller can name the ref it
+// actually read instead of leaving the answer invisible; and a base-derived ref that has DIVERGED
+// from a NAMED coordination branch is demoted BELOW that branch instead of quietly outranking it.
+//
+// WHY THE DEMOTION — decision 1604's open half, settled (backlog 20260910-0120). rl5 proved by
+// fixture that a read which falls back past the coordination branch does not serve a stale copy of
+// the same record: it serves a DIFFERENT record. The coordination branch is where writes land; the
+// base carries them only when the `safe.push` mirror is on. So `<remote>/<base>` winning over a
+// branch this session explicitly named is not "slightly behind" — it is another branch's answer to
+// the question that was asked, and the thread/lock the writers are committing to is never seen.
+//
+// Three options existed. REFUSING loses: `--inbox` on a fresh clone legitimately has only the base
+// ref, and a read that cannot answer is worse than one that answers with a caveat (1604 rejected
+// `assume-worst-case` for exactly this reason). SERVE-AND-SHOUT alone loses too — rl2's stderr
+// warning is kept below, but it cannot be the whole answer, because `--check --fence` is the
+// revived-holder drill run BEFORE a release or a DDL: answering that from a ref the writers are not
+// committing to, and relying on a human to read stderr in time, is not a lock check. So the ruling
+// is PREFER THE NAMED BRANCH, and keep the shout for the fallbacks that legitimately remain.
+//
+// The demotion is deliberately narrow, and it is the SAME ancestry test the wt/remote pair already
+// uses below. A base-derived ref that CONTAINS the coordination branch is strictly fresher, not
+// divergent — that is the mirror doing its job, and rf1 ("read modes freshen", so a lock lost to
+// another machine's takeover is detectable from the losing machine) depends on it, so it still
+// wins. Only a ref that has actually FORKED is demoted. Three further limits:
+//   · only when the branch was NAMED (env or declaration). Under the default tier nobody asserted
+//     anything, and a record committed on the base with no coordination branch is a supported
+//     layout — demoting there would change the answer on every ordinary fold.
+//   · only when the named branch actually CARRIES a record. Otherwise there is nothing to prefer,
+//     and the base answers as before — loudly, via announceRead.
+//   · the coordination WORKTREE's own HEAD is never demoted. It is the record's local truth rather
+//     than a base-derived ref, and re-ranking it would be the write path's ladder, which is settled.
 function resolveReadRef() {
-  const { branch: coordBranch } = coordination();
+  const coord = coordination();
+  const coordBranch = coord.branch;
   if (pushEnabled()) git(["fetch", remote, base], callerCwd, { timeout: FETCH_TIMEOUT_MS });
   const remoteRef = git(["rev-parse", "--verify", "--quiet", `${remote}/${base}`], callerCwd).code === 0
     ? `${remote}/${base}` : null;
@@ -660,14 +691,24 @@ function resolveReadRef() {
     if (h.code === 0 && h.out && git(["cat-file", "-e", `${h.out}^{commit}`], callerCwd).code === 0) localSha = h.out;
   }
   const wt = { ref: localSha, via: `the coordination worktree's HEAD` };
-  const rem = { ref: remoteRef, via: `the remote base '${remote}/${base}'` };
+  const rem = { ref: remoteRef, via: `the remote base '${remote}/${base}'`, baseDerived: true };
   const cands = [];
   if (localSha && remoteRef && git(["merge-base", "--is-ancestor", localSha, remoteRef], callerCwd).code === 0)
     cands.push(rem, wt);                    // remote carries everything local has (and maybe more)
   else { if (localSha) cands.push(wt); if (remoteRef) cands.push(rem); }
-  cands.push({ ref: coordBranch, via: `the coordination branch '${coordBranch}'` },
-             { ref: base, via: `the base branch '${base}'` });
-  for (const c of cands) if (refResolves(c.ref)) return c;
+  const branchCand = { ref: coordBranch, via: `the coordination branch '${coordBranch}'` };
+  cands.push(branchCand, { ref: base, via: `the base branch '${base}'`, baseDerived: true });
+
+  let ordered = cands;
+  if (coord.tier !== "default" && refResolves(coordBranch)) {
+    const forked = cands.filter((c) => c.baseDerived && c.ref
+      && git(["merge-base", "--is-ancestor", coordBranch, c.ref], callerCwd).code !== 0);
+    if (forked.length) {
+      branchCand.declined = forked;         // so announceRead can name what was demoted, and why
+      ordered = [...cands.filter((c) => !forked.includes(c)), ...forked];
+    }
+  }
+  for (const c of ordered) if (refResolves(c.ref)) return c;
   return null;
 }
 
