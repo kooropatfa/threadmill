@@ -108,6 +108,7 @@ get the picture from the first screen:
 - Phase/wave: <e.g. wave 2 of 3 running>
 - Orchestra: m1 done ✅ · m3 working (implementing event bus) · m4 blocked on m3 ⏳
 - Blocked on / waiting for: <nothing | the concrete thing>
+- Backlog stamped through: <the last milestone whose closed tickets are stamped `fixed` in <SAFE>/backlog/ | "none closed yet">
 - Next step: `cd <repo-abs>` FIRST, then <the single next action a successor would take>
 
 ## The ask (distilled intent)
@@ -141,7 +142,10 @@ get the picture from the first screen:
 **HARD RULE: Any decision, verdict, or handle that exists only in this session's context MUST be written here BEFORE any /clear.**
 
 ## Review & backlog
-<!-- Per-PR review verdicts so a successor does not re-review or lose deferred work. -->
+<!-- Per-PR review verdicts so a successor does not re-review or lose deferred work. Tickets a merged
+     milestone CLOSED are already stamped `fixed` in <SAFE>/backlog/ (that stamp rides the milestone's
+     checklist tick, not this table) — this table carries verdicts and DEFERRED work only. A ticket
+     that appears here because it was closed but never stamped is the resume hazard below. -->
 | PR | verdict | blocking? | notes / deferred tickets |
 |---|---|---|---|
 | <!-- #N --> | <!-- approved / changes-requested / nits only --> | <!-- yes/no --> | <!-- link or one-liner --> |
@@ -165,6 +169,18 @@ get the picture from the first screen:
   milestone), not the raw table — the live table comes from the safe on demand.
 - Link, don't restate: threads, escalations, backlog tickets, `checklist.md` carry their own detail.
 - Keep it under ~2 screens. A handoff that needs scrolling to find "next step" has failed its test.
+- **STATUS is a CLAIM about state, and an unstamped closed ticket makes it false — treat one as a
+  resume hazard.** A milestone that closed backlog tickets in code and left them reading
+  `status: open` in `<SAFE>/backlog/` has not merely lagged its bookkeeping: a successor's *first*
+  act is to triage from that file, so it re-plans work that is already merged. `finish-the-class`
+  merged as PR #47 with ten such tickets still `open`; they were stamped a run later, by hand, and
+  the run in between opened by nearly re-planning all ten. The stamp — `status: fixed` +
+  `fixed_by: <milestone-id>` + the evidence — belongs in the **same commit as that milestone's
+  checklist tick** (`references/launch-modes.md` → "Collecting a milestone"), and
+  `Backlog stamped through:` is where a successor reads whether it actually happened. Behind the
+  Orchestra line, or blank on a run that has closed something: **verify before you triage.** The
+  cost here is not correctness — it is *truth about state*, which is the one thing this file
+  exists to carry.
 
 ## Run distillate (the run's accumulated learnings)
 
