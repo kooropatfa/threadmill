@@ -14,7 +14,7 @@ Base: `run/close-the-books` · anchored on `.safe/backlog/` · predecessors: PR 
 - [x] milestone work complete (atomic commits, NO push)
 - [x] `done_when` verified (gate exit 0, four PASS, safe-selftest 114/114 — S88b/S88c red against the pre-fix bins)
 - [x] backlog tickets it closes STAMPED at collection (20260910-1700 → `fixed`/`fixed_by: cb1`, with the reproduction, the three rules and the fixture ids; its `$TMPDIR` remainder carved out as 20260910-2230, still open)
-- [ ] collected into the run branch
+- [x] collected into the run branch
 ### cb2 — beat-tier-keyed-per-run
 - [x] worktree + branch created by the orchestrator (`cb2/beat-tier-keyed-per-run`)
 - [x] milestone work complete (atomic commits, NO push)
@@ -28,11 +28,11 @@ Base: `run/close-the-books` · anchored on `.safe/backlog/` · predecessors: PR 
 - [x] backlog tickets it closes STAMPED at collection
 - [x] collected into the run branch
 ### cb4 — the-last-loudness-and-the-stale-dispositions
-- [ ] worktree + branch created by the orchestrator (`cb4/the-last-loudness-and-the-stale-dispositions`)
-- [ ] milestone work complete (atomic commits, NO push)
-- [ ] `done_when` verified
-- [ ] backlog tickets it closes STAMPED at collection
-- [ ] collected into the run branch
+- [x] worktree + branch created by the orchestrator (`cb4/the-last-loudness-and-the-stale-dispositions`)
+- [x] milestone work complete (atomic commits, NO push)
+- [x] `done_when` verified
+- [x] backlog tickets it closes STAMPED at collection
+- [x] collected into the run branch
 ### cb5 — the-branch-model-in-every-remaining-document
 - [x] worktree + branch created by the orchestrator (`cb5/the-branch-model-in-every-remaining-document`)
 - [x] milestone work complete (atomic commits, NO push)
