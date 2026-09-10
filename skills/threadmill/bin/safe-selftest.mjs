@@ -3237,6 +3237,121 @@ await check("S71 confer through a symlinked bin dir: real command works, bad fla
   eq(evaled.err.trim(), "", "…silent on stderr");
 });
 
+// ════════════════════════════════════════════════════════════════════════════════════════════
+// S71h / S71i — CONFER NAMES THE LEGACY RECORD IT RESOLVED (cb4; backlog 20260910-0100, and fc2's
+// follow-up 1 in thread 2026-09-10-2051). Appended HERE, beside the confer block, under the
+// shared-file waiver S27b/S27c states: this file is in nobody's `owns`, so a milestone that must
+// assert in it takes SUFFIXED ids in its own region, asserts NO total, and stays deliberately far
+// from the anchors its peers use — `cb1` lands the same sentence in `safe-run.mjs` and takes
+// S88b/S88c beside the beat-tier region, so the two never touch the same lines.
+//
+// THE CLASS. `safe-protocol.md` permits a handful of read-intent diagnostics to resolve a legacy
+// `.ledger/` record — the confer superseded audit §7.3's blanket refusal precisely so a repair can
+// still be driven from a legacy repo — and the price of the permission is LOUDNESS: such a bin may
+// read a legacy record, it may not do so in silence. S93's table carried `confer.mjs` as the last
+// `loud: false` row, and the row above is now `loud: true`.
+//
+// WHY THESE ASSERTIONS AND NOT S93b's. S93b owns the FLEET-WIDE predicate and asserts a total
+// (`bins.length === 5`); a region under the waiver may not touch a total it does not own. What is
+// asserted here is this ONE bin's half of the contract, and the half S93's `/\.ledger/` column
+// cannot see — the dir AND the root AND decision 1204's byte-identical hint — plus the two silences
+// that keep the sentence a diagnosis rather than a decoration.
+//
+// THE TWO BEAT TIERS ARE BOTH ASSERTED because the announcement is deliberately unconditional on
+// which tier answered. `SAFE_BEATS_DIR` short-circuits the DERIVATION without consulting a record
+// at all, and the repo is legacy either way — a bin that fell silent whenever the env tier won
+// would be silent in exactly the fleet configuration every Peasant runs under.
+//
+// THE LITERALS ARE QUOTED, NOT IMPORTED, and they are the same two `record-location.mjs` exports
+// S93b quotes: an assertion that imported them would still pass on the day the module changed the
+// text, and decision 1204's whole point is that the hint is byte-identical wherever it is printed.
+// The sentence is agreed with `cb1` (thread 2026-09-10-2151) — both bins print the lib's own
+// `legacy-record` warning behind their own name, so these are the literals `safe-run.mjs` must
+// satisfy too, differing only in the prefix.
+const CB4_HINT = "node ~/.claude/skills/threadmill/bin/safe-write.mjs --migrate-legacy";
+const CB4_LEGACY_LINE = /^confer: reading the legacy \.ledger\/ record at /;
+
+// A plain repo carrying `dirs`. No clone and no coordination worktree on purpose: confer asks git
+// only for `--show-toplevel` and `--git-common-dir`, and its candidate order is its OWN narrow
+// `[top, mainCloneDir]` — which in a checkout that is not a linked worktree is one root named twice.
+function cb4Repo(tag, dirs) {
+  const wt = path.join(tmp, `cb4-${tag}`);
+  fs.mkdirSync(wt, { recursive: true });
+  mustGit(["init", "-q", wt], tmp);
+  configRepo(wt);
+  for (const dir of dirs) {
+    fs.mkdirSync(path.join(wt, dir, "threads"), { recursive: true });
+    fs.writeFileSync(path.join(wt, dir, "run.json"),
+      JSON.stringify({ run_id: `cb4-${tag}`, base_branch: "main", record_dir: dir }, null, 2) + "\n");
+    mustGit(["add", dir], wt);
+  }
+  fs.writeFileSync(path.join(wt, "README.md"), `cb4 ${tag}\n`);   // so `dirs: []` is still a commit
+  mustGit(["add", "README.md"], wt);
+  mustGit(["commit", "-q", "-m", `cb4 ${tag}: ${dirs.join("+") || "no record"}`], wt);
+  return wt;
+}
+// EVERY SPAWN BUILDS ITS OWN ENVIRONMENT WITH THE MASKS DELETED. `run()` at the top of this file
+// injects `LEDGER_BEATS_DIR` into every child, and that variable's presence is exactly what hid
+// #43's undefined call through ninety-one green scenarios (audit §4.5). Here it would also decide
+// the tier before the scenario did, so `beats` — not the ambient shell — chooses which tier answers.
+function cb4Confer(wt, args, { beats = null, tmpRoot } = {}) {
+  const env = { ...process.env };
+  for (const k of ["SAFE_BEATS_DIR", "LEDGER_BEATS_DIR", "SAFE_WORKTREE", "SAFE_BRANCH", "AGENT_ID"]) delete env[k];
+  env.CLAUDE_TMP_ROOT = tmpRoot;
+  if (beats) env.SAFE_BEATS_DIR = beats;
+  const r = spawnSync(NODE, [path.join(BIN, "confer.mjs"), ...args], { cwd: wt, encoding: "utf8", env });
+  return { code: r.status ?? 1, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() };
+}
+
+await check("S71h confer names the legacy record it resolved — dir, root and verbatim hint, in BOTH beat tiers", () => {
+  const legacy = cb4Repo("loud-legacy", [".ledger"]);
+  const tmpRoot = fs.mkdtempSync(path.join(tmp, "cb4-root-"));
+  // The root is matched by BASENAME: `git rev-parse --show-toplevel` hands back the realpath
+  // (/private/var/… on macOS) where the fixture holds the path as given, and which of the two the
+  // bin is carrying is not what this scenario is about.
+  const rootTell = path.basename(legacy);
+
+  for (const tier of ["derived", "env"]) {
+    const beats = tier === "env" ? path.join(tmpRoot, "env-beats") : null;
+    const r = cb4Confer(legacy, ["--status", "cb4-definitely-absent"], { tmpRoot, beats });
+    eq(r.code, 3, `${tier} tier: --status on an absent id still exits 3, the DOCUMENTED not-found: ${r.err.slice(0, 200)}`);
+    const line = r.err.split("\n").find((l) => CB4_LEGACY_LINE.test(l));
+    ok(line, `${tier} tier: confer resolved a legacy record and never said so: ${r.err.slice(0, 300)}`);
+    ok(line.includes(rootTell), `${tier} tier: the line names the dir but not WHICH root: ${line}`);
+    ok(r.err.includes(CB4_HINT), `${tier} tier: no verbatim migrate hint beside it: ${r.err.slice(0, 300)}`);
+  }
+});
+
+await check("S71i confer stays SILENT where silence is owed: a healthy .safe/, no record at all, and a path that resolves no conference dir", () => {
+  const tmpRoot = fs.mkdtempSync(path.join(tmp, "cb4-quiet-root-"));
+  const healthy = cb4Repo("quiet-healthy", [".safe"]);
+  const norecord = cb4Repo("quiet-norecord", []);
+  const legacy = cb4Repo("quiet-legacy", [".ledger"]);
+
+  // NOT VACUOUS, and this is the half that keeps the sentence a DIAGNOSIS: the same invocation
+  // against a repo whose only difference is a healthy `.safe/` must say nothing about a legacy
+  // record, and neither must one with no record at all. A line that always prints diagnoses nothing.
+  const onSafe = cb4Confer(healthy, ["--status", "cb4-definitely-absent"], { tmpRoot });
+  ok(!/legacy/.test(onSafe.err), "confer cries legacy on a healthy .safe/ repo: " + onSafe.err.slice(0, 200));
+  const onNothing = cb4Confer(norecord, ["--status", "cb4-definitely-absent"], { tmpRoot });
+  ok(!/legacy/.test(onNothing.err), "confer cries legacy in a repo with NO record at all: " + onNothing.err.slice(0, 200));
+
+  // The announcement sits at the CONFERENCE-DIR SEAM, not at startup. A subcommand that never asks
+  // where this fleet confers resolved no record and has none to name — inventing one there is the
+  // same class of untruth as the silence this closes, and it would also break S71's neighbouring
+  // property that this bin's cheap paths are quiet.
+  const schema = cb4Confer(legacy, ["--emit-schema"], { tmpRoot });
+  eq(schema.code, 0, "--emit-schema exits 0 inside a legacy repo: " + schema.err.slice(0, 200));
+  ok(schema.out.length > 0, "--emit-schema still printed the reply schema (exit 0 + silence IS the bug)");
+  eq(schema.err, "", "--emit-schema resolves no conference dir, so it names no record: " + schema.err.slice(0, 200));
+
+  // …and the loud path is REACHABLE from this very fixture, or the three silences above would prove
+  // only that nothing in this scenario ever resolved anything.
+  const loud = cb4Confer(legacy, ["--status", "cb4-definitely-absent"], { tmpRoot });
+  ok(loud.err.split("\n").some((l) => CB4_LEGACY_LINE.test(l)),
+     "the legacy fixture is live — the SAME repo is loud on a path that does resolve the conference dir: " + loud.err.slice(0, 300));
+});
+
 // S72 — the PERMANENT audit (§11.3). S66/S71 catch the regression in confer.mjs; this catches it in
 // the bin that does not exist yet. The old guard sold itself in a comment as "the standard Node
 // idiom", which is exactly why it will be copied into the next bin that wants import-without-
@@ -4559,9 +4674,7 @@ await check("S93 intent conformance: every record-dir-resolving bin, asserted ag
     { bin: "panel-metrics.mjs", note: "record probe → beats dir", intent: "read",
       args: () => ["--get", "--id", "rl5"], expect: "read", exit: 0, loud: true },
     { bin: "confer.mjs", note: "record probe → conference dir", intent: "read",
-      args: () => ["--status", "rl5-definitely-absent"], expect: "read", exit: 3, loud: false,
-      gap: "resolves the record to find the CONFERENCE dir; same follow-up as safe-run.mjs above, "
-         + "and neither bin is this milestone's file" },
+      args: () => ["--status", "rl5-definitely-absent"], expect: "read", exit: 3, loud: true },
   ];
 
   const bad = [];

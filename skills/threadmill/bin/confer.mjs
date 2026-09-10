@@ -77,6 +77,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { BEATS_ENV_KEYS, repoPathsForBeats, resolveBeatsDir } from "./lib/beats-dir.mjs";
+import { resolveRecordLocation } from "./lib/record-location.mjs";
 
 const die = (m, code = 2) => { console.error("confer: " + m); process.exit(code); };
 const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -101,15 +102,53 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let _beatsDirCache = null;
 function beatsDir() {
   if (_beatsDirCache) return _beatsDirCache;
-  // Env override first — and BEFORE the two `git rev-parse` spawns `repoPathsForBeats` needs, since
-  // this bin runs once per turn and inside `--wait` poll loops. The SPELLINGS come from the lib too
-  // (SAFE_BEATS_DIR preferred, LEDGER_BEATS_DIR kept as fallback), so a bin that silently honours
-  // only one of them cannot drift back in.
-  for (const k of BEATS_ENV_KEYS) if (process.env[k]) return (_beatsDirCache = process.env[k]);
+  // The SPELLINGS of the env override come from the lib too (SAFE_BEATS_DIR preferred,
+  // LEDGER_BEATS_DIR kept as fallback), so a bin that silently honours only one of them cannot
+  // drift back in. What moved is only WHEN the two `git rev-parse` spawns happen: they used to sit
+  // behind the env short-circuit, and now precede it, because the announcement below is
+  // unconditional and needs the roots. The cost is bounded by the cache — `beatsDir()` resolves
+  // ONCE per process, so a `--wait` poll loop and a multi-turn `--append` still pay for the spawns
+  // exactly once, and every path that reaches them is already about to stat a conference dir or
+  // spawn a foreign CLI.
   const { top, mainCloneDir } = repoPathsForBeats();
+  const roots = [top, mainCloneDir];   // confer's contract: no worktree-sibling scan (see above)
+
+  // ---- name the record this conference dir belongs to, when it is a LEGACY one (read intent) ----
+  // THE SILENT-LEGACY CLASS (audit §4.3; backlog 20260910-0100). `safe-protocol.md` names this bin
+  // among the read-intent diagnostics permitted to resolve a legacy `.ledger/` record, and the price
+  // of the permission is LOUDNESS: it may read a legacy record, it may not do so in silence. S93
+  // carried the gap as confer's `loud: false` row; this closes the last one.
+  //
+  // THE SENTENCE IS THE LIB'S, NOT THIS BIN'S — agreed with `cb1` (thread 2026-09-10-2151), who
+  // lands the same announcement in `safe-run.mjs`. Both bins print `resolveRecordLocation`'s own
+  // `legacy-record` warning verbatim behind their own name, so the two outputs differ ONLY in the
+  // prefix and neither can drift a hand-written copy of decision 1204's migrate hint out of sync.
+  //
+  // THE CANDIDATE ORDER IS CONFER'S OWN — `[top, mainCloneDir]`, the same narrow contract the block
+  // above declares, and deliberately NOT `beatsRecordRoots`. safe-beat announces over the union
+  // order because that is the order ITS tier searched; borrowing it here would name a record the
+  // conference-dir tier never consulted, which trades the old silence for a new untruth.
+  //
+  // UNCONDITIONAL ON WHICH TIER ANSWERED, for safe-beat's reason: the env tier can win without
+  // consulting a record at all, and the repo is legacy either way. The sentence is about the repo
+  // the operator is standing in, not about the arithmetic that produced a directory.
+  //
+  // `declaration: false` is THE NARROWING, stated rather than inherited by omission. Reading
+  // `field.yml safe.dir` costs a `field-config.mjs` SPAWN, and a declaration cannot make a legacy
+  // record stop being legacy — it can only say which of two records is live, a question that
+  // belongs to the bins serving record CONTENT (safe-table, panel-metrics, scr-audit), not to a bin
+  // locating an off-git conference transcript.
+  for (const root of roots) {
+    const r = resolveRecordLocation({ intent: "read", root, declaration: false });
+    if (!r.ok) continue;                    // nothing here, or a conflict this bin does not adjudicate
+    for (const w of r.warnings) console.error("confer: " + w.message);
+    break;                                  // the FIRST record in this bin's own candidate order
+  }
+
+  for (const k of BEATS_ENV_KEYS) if (process.env[k]) return (_beatsDirCache = process.env[k]);
   return (_beatsDirCache = resolveBeatsDir({
     top, mainCloneDir,
-    roots: [top, mainCloneDir],   // confer's contract: no worktree-sibling scan (see above)
+    roots,
     requireAbsolute: false,       // …and any non-empty recorded string, exactly as before
   }).dir);
 }
