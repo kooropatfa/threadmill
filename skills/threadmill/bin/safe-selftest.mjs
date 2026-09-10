@@ -3749,6 +3749,122 @@ await check("S88 beat tier: every worktree of one run writes to ONE beats dir (r
     "…and minted no parallel per-checkout beats dir");
 });
 
+// S88b — ONE DIRECTORY PER RUN IS ONLY TRUE IF A RUN CAN SAY WHICH ONE IS ITS OWN (cb2; backlog
+// 20260909-0100, decision 1704's deferral taken).
+//
+// S88 above fixed the WORKTREE half: every checkout of ONE run agrees. The other half stayed broken
+// for a year — the derived tier is keyed on the shared REPO (`<root>/safe/<repo>`) and the record
+// tier took the FIRST `run.json` in a candidate order that is a property of the CHECKOUT, so N
+// concurrent runs of one repository wrote their agent JSONL, their `inbox-<id>.md` and their
+// `threadmill.jsonl` into one shared directory. It is the beat-tier twin of the git-tier collapse
+// #39 fixed, and it is why `/api/runs/archive` had to learn that a shared tier is not one run's to
+// delete.
+//
+// The key is `runId`, and it is OPT-IN: absent, the resolution is byte-for-byte the old one (proved
+// by diffing 315 full-output resolutions against the pre-change module — cb2's parity artifact under
+// .safe/planning/areas/liveness/artifacts/). This case states the BEHAVIOUR instead, so it keeps
+// holding when that artifact's git base is long gone.
+//
+// The lib is exercised through a CHILD IMPORT rather than through a bin, on purpose: no bin passes
+// the key yet (cb1 owns two of them in the same wave and needs none of this), so a bin-level
+// assertion could only restate S88. What must not regress is the LIB's answer.
+await check("S88b beat tier: two runs of one repo resolve DIFFERENT dirs when each record declares its own, the SAME when neither does", () => {
+  const sroot = fs.mkdtempSync(path.join(tmp, "s88b-root-"));
+  const main = path.join(tmp, "s88b-main");
+  fs.mkdirSync(main, { recursive: true });
+  mustGit(["init", "-q", "-b", "main", main], tmp);
+  configRepo(main);
+  fs.writeFileSync(path.join(main, "f"), "x\n");
+  mustGit(["add", "f"], main);
+  mustGit(["commit", "-q", "-m", "seed"], main);
+  const peasantWt = path.join(tmp, "s88b-main-worktrees", "p1-slice");
+  const coordWt = path.join(tmp, "s88b-main-worktrees", "_safe");
+  fs.mkdirSync(path.dirname(peasantWt), { recursive: true });
+  mustGit(["worktree", "add", "-q", "-B", "p1/slice", peasantWt, "HEAD"], main);
+  mustGit(["worktree", "add", "-q", "-B", "safe", coordWt, "HEAD"], main);
+
+  const LIBURL = "file://" + path.join(BIN, "lib", "beats-dir.mjs");
+  const resolve = (cwd, opts = {}) => {
+    const env = { ...process.env, CLAUDE_TMP_ROOT: sroot };
+    for (const k of ["SAFE_BEATS_DIR", "LEDGER_BEATS_DIR"]) delete env[k];
+    const src = `import { resolveBeatsDir } from ${JSON.stringify(LIBURL)};`
+      + `console.log(JSON.stringify(resolveBeatsDir({ cwd: process.cwd(), ...${JSON.stringify(opts)} })));`;
+    const r = spawnSync(NODE, ["--input-type=module", "-e", src], { cwd, encoding: "utf8", env });
+    eq(r.status ?? 1, 0, `resolveBeatsDir from ${path.basename(cwd)}: ${(r.stderr || "").trim()}`);
+    return JSON.parse(r.stdout);
+  };
+
+  // TWO CONCURRENT RUNS OF ONE REPOSITORY, in the shape they actually take: run A coordinates from
+  // the `_safe` worktree, run B is the in-tree record on the main clone. Both sit in the candidate
+  // order from every checkout — which is exactly what the un-keyed reader cannot tell apart.
+  const dirA = path.join(sroot, "run-a-beats");
+  const dirB = path.join(sroot, "run-b-beats");
+  const seed = (declare) => {
+    for (const [root, id, d] of [[coordWt, "s88b-A", dirA], [main, "s88b-B", dirB]]) {
+      fs.mkdirSync(path.join(root, ".safe"), { recursive: true });
+      writeJSON(path.join(root, ".safe", "run.json"),
+        declare ? { run_id: id, base_branch: "main", local_beats_dir: d } : { run_id: id, base_branch: "main" });
+    }
+  };
+  const checkouts = [["main clone", main], ["Peasant worktree", peasantWt], ["coordination worktree", coordWt]];
+
+  // (A) Each record declares its own dir: the key decides, and it decides the SAME way from every
+  // checkout — which is the property that makes a beat dir a run's, not a checkout's.
+  seed(true);
+  const keyless = new Set();
+  for (const [label, cwd] of checkouts) {
+    const a = resolve(cwd, { runId: "s88b-A" });
+    const b = resolve(cwd, { runId: "s88b-B" });
+    eq(a.dir, dirA, `run A's own dir, from the ${label}`);
+    eq(b.dir, dirB, `run B's own dir, from the ${label}`);
+    eq(a.tier, "record", `run A answered from the record tier, from the ${label}`);
+    eq(b.tier, "record", `run B answered from the record tier, from the ${label}`);
+    keyless.add(resolve(cwd, {}).dir);
+  }
+  // NOT VACUOUS: the collapse is still reproducible with no key. Un-keyed, the answer is a property
+  // of the CHECKOUT — the main clone reads its own in-tree record first, a linked worktree reads the
+  // coordination record first — so one repository's two runs get an answer that depends on where the
+  // caller is standing rather than on which run it belongs to.
+  ok(keyless.size > 1, `precondition: with no key the checkouts must still disagree (all said ${[...keyless][0]})`);
+  ok([...keyless].every((d) => d === dirA || d === dirB),
+    `precondition: with no key SOME record still answers everywhere (got ${[...keyless].join(", ")})`);
+
+  // (B) Neither record declares one: both runs share the derived, repo-keyed dir. The fix is a KEY
+  // on the record tier, NOT a re-keying of the derivation — a run that declares nothing is expected
+  // to share, and changing that would break every caller that never declared anything.
+  seed(false);
+  const derived = path.join(sroot, "safe", "s88b-main");
+  for (const [label, cwd] of checkouts) {
+    const a = resolve(cwd, { runId: "s88b-A" });
+    const b = resolve(cwd, { runId: "s88b-B" });
+    eq(a.dir, derived, `an undeclared run A shares the repo-keyed dir, from the ${label}`);
+    eq(b.dir, derived, `…and so does an undeclared run B, from the ${label}`);
+    eq(a.tier, "derived", `…from the derived tier, from the ${label}`);
+  }
+
+  // (C) A run whose record is not reachable falls through to DERIVED. Serving it ANOTHER run's
+  // declared dir would be the collapse wearing the fix's clothes.
+  seed(true);
+  const stranger = resolve(peasantWt, { runId: "s88b-nobody" });
+  ok(stranger.dir !== dirA && stranger.dir !== dirB,
+    `an unknown run was handed a declared dir that is not its own: ${stranger.dir}`);
+  eq(stranger.tier, "derived", "an unknown run lands on the derived tier");
+
+  // (D) BACK-COMPAT, stated as behaviour: absent, null and blank are the same option — the absent
+  // one. Five bins call this lib with no key at all and must keep resolving what they resolve today.
+  const bare = resolve(main, {});
+  for (const blank of [null, "", "   "]) {
+    const r = resolve(main, { runId: blank });
+    eq(r.dir, bare.dir, `runId=${JSON.stringify(blank)} must be the absent option, not a key`);
+    eq(r.tier, bare.tier, `runId=${JSON.stringify(blank)} must not change which tier answered`);
+    eq(r.source, bare.source, `runId=${JSON.stringify(blank)} must not change which record answered`);
+  }
+  // …and a key that MATCHES the record the un-keyed call would have taken changes nothing either.
+  const matched = resolve(main, { runId: "s88b-B" });
+  eq(matched.dir, bare.dir, "keying on the run the un-keyed call already resolved is a no-op");
+  eq(matched.source, bare.source, "…including which run.json it credits as the source");
+});
+
 // S89 — COMMIT PREFIX IDENTITY: every safe commit is `safe(<id>): …`.
 // The record's git log is read by humans and by the resume path; a run whose commits are half
 // `ledger`-prefixed and half `safe(m1):` is a record you cannot grep. Static audit over the bins plus
