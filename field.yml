@@ -61,7 +61,7 @@ multi_agent:
   confer:                                # cross-model design discussion (threadmill-confer; confer-protocol.md)
     # read by bin/confer.mjs (env CONFER_* > field.yml > default):
     loop_window: 6
-    loop_similarity: 0.8
+    loop_similarity: 0.85
     loop_grace: 2
     wait_timeout: 1800
     foreign_timeout: 600
