@@ -16,7 +16,19 @@
 //   --file <path>   override the field.yml path (else env FIELD_YML, else nearest walking up, else ./field.yml)
 //
 // Value parsing for --set: true/false→bool, numeric→number, [..]/{..}→JSON, else string. Durations
-// like 30m / 900s stay strings (not numbers). Exit 0 on success; non-zero + stderr on error.
+// like 30m / 900s stay strings (not numbers).
+//
+// --set enforces the knob's OWN declaration: a value outside its enum, or past its min/max, is
+// REFUSED and the file is left untouched. An enum that is declared and not enforced is decoration —
+// `--set workflow.push totally-invalid` used to exit 0 and write the garbage. Only a REGISTERED path
+// is checked (an unregistered one declares nothing); an array knob's enum lists its allowed MEMBERS.
+//
+// Exit codes, identical to field-config.mjs — the same CLI answering the same question the same way:
+//   0 ok · 2 usage · 3 no such line (field.yml missing, or --set on a path the file does not carry,
+//   even when that path IS registered) · 4 value refused by the knob's declared enum/min/max.
+// (One deliberate difference remains: `--get` on an absent path prints null and exits 0 here, while
+// field-config exits 3. The Config UI reads absent-as-null to render a knob's default, so that is a
+// UI contract, not schema drift — and the parity gate compares --schema, not --get.)
 
 import fs from "node:fs";
 import path from "node:path";
@@ -592,6 +604,35 @@ function buildSchema() {
 }
 
 // ───────────────────────────────────────────────────────────────────────────
+// The knob's own declaration, enforced on --set. Mirrors field-config.mjs exactly (same rule, same
+// exit 4, same loose scalar comparison): the value from the CLI is coerced before it arrives, so
+// `--set multi_agent.enabled true` is the BOOLEAN true against a string "true" enum member, and both
+// spell the same line. Only a registered path is checked; an array knob's enum lists its MEMBERS.
+// ───────────────────────────────────────────────────────────────────────────
+function knobFor(dotted) {
+  return buildSchema().knobs.find((kn) => kn.path === dotted) || null;
+}
+function validateAgainstSchema(dotted, value) {
+  const knob = knobFor(dotted);
+  if (!knob) return null;                                   // unregistered → nothing declared
+  if (Array.isArray(knob.enum)) {
+    const members = Array.isArray(value) ? value : [value];
+    const bad = members.filter((v) => !knob.enum.some((e) => e === v || String(e) === String(v)));
+    if (bad.length) {
+      return `${dotted}: ${bad.map((b) => JSON.stringify(b)).join(", ")} ` +
+        `${bad.length > 1 ? "are" : "is"} not allowed here — this knob declares ` +
+        `[${knob.enum.map((e) => JSON.stringify(e)).join(", ")}]` +
+        (knob.type === "array" ? " (an array knob's enum lists the allowed MEMBERS)" : "");
+    }
+  }
+  if (typeof value === "number") {
+    if (knob.min !== undefined && value < knob.min) return `${dotted}: ${value} is below this knob's declared min ${knob.min}`;
+    if (knob.max !== undefined && value > knob.max) return `${dotted}: ${value} is above this knob's declared max ${knob.max}`;
+  }
+  return null;
+}
+
+// ───────────────────────────────────────────────────────────────────────────
 // Self-test (in-memory; touches no file). Run with --selftest.
 // ───────────────────────────────────────────────────────────────────────────
 function selftest() {
@@ -721,13 +762,19 @@ if (opt.mode === "set") {
   const dotted = opt.args[0];
   const rawValue = opt.args[1];
   if (!dotted || rawValue === undefined) die("--set needs <dotted.path> <value>");
-  if (!fs.existsSync(fieldPath)) die("cannot --set: no field.yml at " + fieldPath);
-  const { text } = readDoc();
   const parsedValue = parseSetArg(rawValue);
+  // Refuse BEFORE touching the file, exactly as field-config does: a value the knob forbids is
+  // refused whether or not field.yml carries the line, and never leaves a half-written profile.
+  const refusal = validateAgainstSchema(dotted, parsedValue);
+  if (refusal) die(refusal, 4);
+  if (!fs.existsSync(fieldPath)) die("cannot --set: no field.yml at " + fieldPath, 3);
+  const { text } = readDoc();
   const yamlValue = serializeValue(parsedValue, rawValue);
   // One spelling (rr5): --set edits the line the path names, in place, or reports it missing.
+  // Exit 3, the same answer field-config gives for the same situation — "no such line", which is
+  // NOT the same answer as "no such knob" and must not be confusable with a usage error.
   const res = setPathSurgical(text, dotted, yamlValue);
-  if (!res || !res.found) die("unknown path (no matching leaf line): " + dotted);
+  if (!res || !res.found) die("no such line (and auto-create of new paths is intentionally unsupported): " + dotted, 3);
   try { fs.writeFileSync(fieldPath, res.text); }
   catch (e) { die("cannot write " + fieldPath + ": " + e.message); }
   // re-read and print the new value (proving the edit round-trips through the parser)
