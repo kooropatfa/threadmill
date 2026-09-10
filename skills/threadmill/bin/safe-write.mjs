@@ -732,7 +732,16 @@ function announceRead(read, dirName) {
   if (c.tier !== "default") {
     const coordSha = git(["rev-parse", "--verify", "--quiet", c.branch], callerCwd);
     const readSha = git(["rev-parse", "--verify", "--quiet", read.ref], callerCwd);
-    if (!(coordSha.code === 0 && readSha.code === 0 && coordSha.out === readSha.out))
+    const same = coordSha.code === 0 && readSha.code === 0 && coordSha.out === readSha.out;
+    // cb6 widens "the same content" to "CONTAINS it". A ref the coordination branch is an ancestor
+    // of holds every record the branch holds and possibly more — the mirror running ahead, which is
+    // exactly what rf1 asks a read to prefer. Calling that a fallback is the same lie as calling an
+    // identical SHA one, and a warning that fires on every mirrored read is a warning nobody is
+    // still reading on the day it means something. Genuine fallbacks — the branch is absent, or it
+    // exists and carries no record — keep the message they have always had.
+    const ahead = !same && coordSha.code === 0 && readSha.code === 0
+      && git(["merge-base", "--is-ancestor", c.branch, read.ref], callerCwd).code === 0;
+    if (!same && !ahead)
       console.error(`safe-write: coordination branch '${c.branch}' (${c.source}) `
         + `${coordSha.code === 0 ? "does not carry this read" : "does not exist in this repo"}`
         + ` — fell back to ${read.via} ('${read.ref}')`);
