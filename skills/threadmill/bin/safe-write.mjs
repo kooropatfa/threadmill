@@ -28,6 +28,9 @@
 // Modes:
 //   --stage "p1,p2,..." --edit-cmd "<shell>" --message "<msg>"
 //                     general write: run <shell> in _safe (it mutates the named paths), stage them, commit
+//                     A path may be as coarse as the whole record dir, but NO path — coarse or
+//                     explicit — can stage this writer's own `<SAFE>/.write-lock/` (backlog
+//                     20260909-2200; see the block beside withLock()).
 //   --beacon [--epoch <mine>]
 //                     fold the caller's local beacon mirror into agents/<id>.json — plus, in the
 //                     SAME commit: the resume mirror (.agent-resume.local.json / RESUME_FILE) into
@@ -878,13 +881,17 @@ function resolveSafeDir(rootAbs) {
   if (!r.ok && r.error.code === "absent") return null;
   if (!r.ok) die(r.error.message);
   // POST-CONDITION, not a second copy of the ladder: a write must never be pointed at a record dir
-  // that is not there. Today it can be — threaded to rl5/threadmill against the lib: when
-  // SAFE_WORKTREE names the root AND `field.yml safe.dir` declares a dir the disk does not carry,
-  // `resolveRecordLocation` promotes `tier` to `env` and derives `overridden` from the PROMOTED
-  // tier, which switches off its own declaration-conflict check and returns the declared dir as if
-  // it existed. The symptom without this guard is an unhandled ENOENT from `mkdir` deep inside
-  // withLock — a stack trace instead of this bin's error. Unreachable with no declaration (the
-  // probe can only return a dir it found), so it costs today's behaviour nothing.
+  // that is not there. THE LIB NOW REFUSES THAT STATE ITSELF — this is the belt to that pair of
+  // braces, not a live-bug workaround. The state in question: SAFE_WORKTREE names the root AND
+  // `field.yml safe.dir` declares a dir the disk does not carry. `resolveRecordLocation` used to
+  // promote `tier` to `env` and then derive `overridden` from the PROMOTED tier, switching off its
+  // own declaration-conflict check and returning the declared dir as if it existed. Decision 1505
+  // fixed it in the lib (`dirTier` is captured BEFORE the promotion), so that repo now answers
+  // `declaration-conflict` with the migrate hint and S98's leg observes the LIB's error rather than
+  // this guard's. Kept because it is one existsSync on a write path and the symptom if the pair
+  // ever comes apart again is an unhandled ENOENT from `mkdir` deep inside withLock — a stack trace
+  // instead of this bin's error. Unreachable with no declaration (the probe can only return a dir
+  // it found), so it costs today's behaviour nothing.
   if (!fs.existsSync(path.join(rootAbs, r.dir)))
     die(`resolved record dir ${r.dir} does not exist under ${rootAbs} (present: ${r.present.join(", ") || "none"})`
       + ` — refusing to write into a record that is not there.\n`
@@ -974,6 +981,71 @@ async function withLock(fn) {
   finally { releaseLock(); }
 }
 
+// ---- THE HELD LOCK IS NOT RECORD CONTENT, WHATEVER THE CALLER NAMED --------------------------
+// Backlog 20260909-2200-write-lock-committed-by-broad-stage. We hold `<SAFE>/.write-lock/` for the
+// whole write, so a directory-wide stage — `--stage ".safe"`, the coarse path an orchestrator
+// moving many files at once reaches for — captures the LIVE lock and commits it. It happened:
+// commit 4b0ddff froze `32973 2026-09-09T21:23:45Z` into version control. Two things then go wrong
+// and only the second is cosmetic:
+//   1. A CHECKOUT INHERITS A HELD LOCK. Anyone on that commit gets a lock owned by a PID that may
+//      not exist on their machine. withLock() above recovers a lock left behind by a dead PROCESS,
+//      and its 2-minute mtime test is the wrong instrument for one git just wrote: the mtime is the
+//      checkout's, so a fresh clone waits out LOCK_TIMEOUT and dies for no reason.
+//   2. EVERY WRITER DIRTIES THE TREE. The release on exit shows up as ` D <SAFE>/.write-lock/owner`
+//      in an otherwise clean worktree — noise that trains agents to ignore `git status`.
+// `.gitignore` carries `.safe/.write-lock/` now and that is the repo's half of the fix. This is the
+// toolchain's half, and it is the half that generalises: an ignore rule names ONE record dir, so a
+// repo whose record is `.ledger/` or a `field.yml safe.dir` is not covered by it, a clone that
+// never landed the rule is not covered by it, and one `git add -f` walks through it. So the refusal
+// lives HERE, beside the mkdir that creates the thing, and it travels with `writeLockDir` — which
+// `--migrate` reassigns after the rename.
+//
+// Repo-relative, forward-slashed, for `git` and for the messages. null iff the lock somehow sits
+// outside the coordination worktree, in which case no stage under it can reach the lock anyway.
+function writeLockRel() {
+  const rel = path.relative(safeWt, writeLockDir).split(path.sep).join("/");
+  return rel && !rel.startsWith("..") ? rel : null;
+}
+// Path identity, not string prefix: `.safe/.write-lock`, `./.safe/.write-lock/owner` and the
+// absolute form are one answer, and `.safe/.write-lock-backup` is not a hit.
+function underWriteLock(p) {
+  const abs = path.resolve(safeWt, p);
+  return abs === writeLockDir || abs.startsWith(writeLockDir + path.sep);
+}
+// A caller who NAMES the lock is refused and told why — there is no legitimate write of it.
+function refuseWriteLockPaths(paths) {
+  const named = paths.filter(underWriteLock);
+  if (!named.length) return;
+  const rel = writeLockRel() || writeLockDir;
+  die(`refusing to stage ${named.join(", ")}: that is ${rel}, this process's own live write-lock — `
+    + `runtime state, never record content.\n`
+    + `  Its whole meaning is "someone is writing RIGHT NOW"; committed, it asserts that forever, and `
+    + `a checkout of that commit inherits a lock held by PID ${process.pid} on a machine that may not `
+    + `have it (backlog 20260909-2200 — it happened, in 4b0ddff).\n`
+    + `  → stage the record content you mean instead. A lock ALREADY tracked from such a commit is a `
+    + `one-time repair, not a write: \`git rm --cached ${rel}/owner\` plus the .gitignore rule.`);
+}
+// A coarse stage is legitimate — it just must not sweep the lock in. `:(exclude)` narrows EVERY
+// positive pathspec of the same `git add`, so one appended magic path covers whatever was listed.
+function writeLockExclude() {
+  const rel = writeLockRel();
+  return rel ? [`:(exclude)${rel}`] : [];
+}
+// Belt to that brace, and the post-condition the fixture watches: re-read the INDEX and drop
+// anything under the lock that reached it anyway (a git too old for the pathspec magic, an add from
+// some other code path, a lock tracked in HEAD). Unstaging rather than dying — the write itself is
+// legitimate; only this one path is not.
+function unstageWriteLock() {
+  const staged = git(["diff", "--cached", "--name-only"], safeWt).out.split("\n").filter(Boolean);
+  const hits = staged.filter(underWriteLock);
+  if (!hits.length) return;
+  const rs = git(["reset", "-q", "--", ...hits], safeWt);
+  if (rs.code !== 0) die(`refusing to commit a held write-lock: ${hits.join(", ")} reached the index and `
+    + `could not be unstaged (${rs.err || "git reset failed"}) — backlog 20260909-2200.`);
+  console.error(`safe-write: dropped ${hits.join(", ")} from the commit — a held write-lock is never `
+    + `record content (backlog 20260909-2200)`);
+}
+
 const safeDir = path.join(safeWt, safeDirName);
 const agentFile = (id) => {
   const dir = path.join(safeDir, "agents");
@@ -987,6 +1059,7 @@ const agentFile = (id) => {
 function stageAndCommit(paths, message) {
   if (!paths.length) die("nothing to stage");
   if (!message) die("no commit message");
+  refuseWriteLockPaths(paths);      // the lock is never content — see the block beside withLock()
   // Commit ONLY the named paths. `git commit` without pathspecs commits the WHOLE INDEX, so
   // anything another code path left staged rides along — and one does: a reconcile whose re-run
   // die()s leaves the paths it restored with `git checkout <ref> -- p` sitting in the index, and
@@ -995,8 +1068,11 @@ function stageAndCommit(paths, message) {
   // never -A" invariant this bin states in its header. Resetting first makes the invariant true
   // by construction instead of by everyone-else's-good-behaviour.
   git(["reset", "-q"], safeWt);
-  const add = git(["add", ...paths], safeWt);
+  const add = git(["add", ...paths, ...writeLockExclude()], safeWt);
   if (add.code !== 0) die("git add failed: " + add.err);
+  unstageWriteLock();                          // BEFORE the emptiness test: a stage whose only
+                                               // content was the lock is "nothing to commit", not a
+                                               // commit of the lock.
   if (git(["diff", "--cached", "--quiet"], safeWt).code === 0) return false;  // genuinely nothing staged
   const ci = git(commitArgs(message), safeWt);
   if (ci.code !== 0) die("git commit failed: " + (ci.err || ci.out));
@@ -1940,9 +2016,14 @@ await withLock(async () => {
     // named paths, commit. Content is rebase-replayed in the mirror (textual replay IS correct here).
     if (!opt.editCmd) die("--stage needs --edit-cmd");
     if (!opt.stage) die("--stage needs paths");
+    // Paths are parsed and screened BEFORE the edit-cmd runs: a refusal that fires after an
+    // arbitrary shell command has already touched the tree leaves debris behind (rollback restores
+    // tracked modifications, never files the edit-cmd created). stageAndCommit screens again — one
+    // helper, two call sites, because it is the commit that must be incapable of it.
+    const paths = opt.stage.split(",").map((s) => s.trim()).filter(Boolean);
+    refuseWriteLockPaths(paths);
     const r = spawnSync(opt.editCmd, { cwd: safeWt, shell: true, stdio: "inherit", env: { ...process.env, CALLER_CWD: callerCwd } });
     if ((r.status ?? 1) !== 0) die("edit-cmd failed");
-    const paths = opt.stage.split(",").map((s) => s.trim()).filter(Boolean);
     if (!stageAndCommit(paths, opt.message)) { console.log("safe-write: nothing to commit"); return; }
     await mirrorPhase("content", null, null);
     return;
@@ -2047,6 +2128,12 @@ await withLock(async () => {
     }
 
     const msg = `safe(${agentId || ORCH}): migrate ${from} -> ${to} (one-time rename)`;
+    // This commit is INDEX-WIDE (the rename `git mv` staged), so the lock reaches it by a different
+    // door than `--stage`: on a repo whose lock is tracked from a 4b0ddff-shaped commit, `git mv`
+    // stages `<from>/.write-lock/owner` -> `<to>/.write-lock/owner` and carries the frozen PID
+    // across the migration. Dropping the new path leaves the old one's DELETION staged, which is
+    // the repair. The migrate path may not DIE on this — it is the escape hatch.
+    unstageWriteLock();
     const ci = git(commitArgs(msg), safeWt);
     if (ci.code !== 0) die("commit failed: " + ci.err);
     localCommitted = true;                 // the rename landed — never roll it back

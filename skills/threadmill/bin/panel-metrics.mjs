@@ -60,6 +60,9 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { resolveBeatsDir } from "./lib/beats-dir.mjs";
+import {
+  resolveRecordLocation, readDeclaration, probeRecordDirs, COORDINATION_WORKTREE_NAMES, MIGRATE_HINT,
+} from "./lib/record-location.mjs";
 
 const die = (m, code = 1) => { console.error("panel-metrics: " + m); process.exit(code); };
 const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -165,24 +168,48 @@ function readSeries(id, { since, limit } = {}) {
   return rows;
 }
 
-// ---- safe discovery (copied from safe-table.mjs — keep the idiom identical) ----
+// ---- safe discovery: bin/lib/record-location.mjs at READ intent (decision 1601's ladder) ----
+// THIS WAS THE SEVENTH COPY of the record-dir rule, and its own comment said so — "copied from
+// safe-table.mjs — keep the idiom identical" is the drift the lib exists to end, written down as an
+// instruction. Two consequences, both closed here: it honoured no `field.yml safe.dir` declaration,
+// and it resolved a legacy `.ledger/` record and read an agent file out of it in SILENCE. That is
+// the gap S93 recorded as a `loud: false` row and backlog 20260910-0100 filed against all five
+// read-intent bins. Unlike `safe-beat`'s beat-tier probe this site serves record CONTENT — the
+// agent file below — so it is a read-intent site in the full sense and it reads the declaration.
+//
+// THE CANDIDATE ORDER IS UNCHANGED, byte for byte: this checkout's top first, then the coordination
+// worktree — `_safe` (which now HOLDS the record: f1 + decision 0103-A), then read-both with the
+// legacy `_ledger` / `_hub`. Under the dedicated-branch model the Peasant's own committed agent file
+// lives in `_safe/.safe/agents/`, not in its feature worktree. The main clone is NOT a candidate
+// here and is deliberately not added: widening the search is not this milestone's change.
+//
+// LOUDNESS IS THE CALLER'S HALF of the intent contract (safe-protocol.md): the lib is inert by
+// contract and hands back `warnings` as DATA, so this bin prints them with its own prefix.
+let _declaration;
 function resolveSafe() {
-  const topRes = git(["rev-parse", "--show-toplevel"], process.cwd());
-  const top = topRes.code === 0 ? topRes.out : process.cwd();
+  const cwd = process.cwd();
+  const topRes = git(["rev-parse", "--show-toplevel"], cwd);
+  const top = topRes.code === 0 ? topRes.out : cwd;
   const repoName = path.basename(top);
-  for (const root of [
-    top,
-    // The coordination worktree now HOLDS the record (f1 + decision 0103-A): prefer the new `_safe`,
-    // then read-both with the legacy `_ledger`/`_hub`. Under the dedicated-branch model the Peasant's
-    // own committed agent file lives in `_safe/.safe/agents/`, not in its feature worktree.
-    path.join(path.dirname(top), `${repoName}-worktrees`, "_safe"),
-    path.join(path.dirname(top), `${repoName}-worktrees`, "_ledger"),
-    path.join(path.dirname(top), `${repoName}-worktrees`, "_hub"),
-  ]) {
-    for (const d of [".safe", ".ledger", ".agents-hub"]) {       // prefer .safe; .ledger + legacy still resolve
-      const abs = path.join(root, d);
-      if (fs.existsSync(abs)) return { root, dir: abs, name: d };
+  const wtRoot = path.join(path.dirname(top), `${repoName}-worktrees`);
+  if (_declaration === undefined) _declaration = readDeclaration({ cwd });
+  for (const root of [top, ...COORDINATION_WORKTREE_NAMES.map((n) => path.join(wtRoot, n))]) {
+    const r = resolveRecordLocation({ intent: "read", root, cwd, declaration: _declaration });
+    if (r.ok) {
+      for (const w of r.warnings) console.error(`panel-metrics: ${w.message}`);
+      return { root: r.root, dir: r.path, name: r.dir };
     }
+    if (r.error.code === "absent") continue;                     // nothing here — try the next root
+    // The one state a `read` intent refuses: a half-migrated root with nothing selecting between the
+    // two records. This is a read-only metrics surface, so going blank on it would lose the agent
+    // file it is about to read — today's loop would simply have picked `.safe`. So it names the
+    // conflict and keeps that same read-both preference, exactly safe-table's disposition.
+    console.error(`panel-metrics: ${r.error.message}`);
+    const present = probeRecordDirs(root).present;
+    if (!present.length) continue;
+    console.error(`panel-metrics: reading ${present[0]}/ at ${root} anyway — this is a read-only metrics surface.\n`
+      + `  declare which one is live (field.yml safe.dir), or migrate: ${MIGRATE_HINT}`);
+    return { root, dir: path.join(root, present[0]), name: present[0] };
   }
   return null;
 }

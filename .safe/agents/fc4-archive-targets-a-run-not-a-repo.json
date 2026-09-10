@@ -1,0 +1,47 @@
+{
+  "id": "fc4",
+  "name": "fc4-archive-targets-a-run-not-a-repo",
+  "milestone": "archive-targets-a-run-not-a-repo",
+  "worktree": "/Users/m/projects/threadmill-worktrees/archive-targets-a-run-not-a-repo",
+  "branch": "fc4/archive-targets-a-run-not-a-repo",
+  "scope": "Close the one data-loss path this repair left open. `archiveOneRun` recomputes its target from `beatsDirFor(slug)` — the repo basename — and `fs.rmSync(..., {recursive: true})`s it, while `pickRun` only places the log line. With two runs of one repo, archiving either deletes the beat tier both write to. Target the run, and refuse an ambiguous request.",
+  "owns": [
+    "skills/threadmill/bin/threadmill-panel.mjs",
+    "skills/threadmill/bin/panel-selftest.mjs"
+  ],
+  "depends_on": [],
+  "done_when": "`POST /api/runs/archive` for one run of a repo that has TWO runs deletes only that run's beat tier and leaves the other's intact — asserted in `panel-selftest.mjs` against the existing two-coordination-record fixture by writing a beat for each run, archiving one by `run_id`, and requiring the surviving run's beat file to still exist and its row to still read `state: active` — and an archive request that cannot resolve to exactly one run is refused rather than served.",
+  "epoch": 0,
+  "resume": {
+    "died": "account session limit (HTTP 429) killed all five of wave 1 simultaneously at ~2026-09-10T17:0x",
+    "stopped_at": "mid-step, about to add the header entry for the new section — tree was CLEAN, so nothing was lost",
+    "branch_state": "committed work present on fc4/archive-targets-a-run-not-a-repo, pushed to gh",
+    "salvage_commit": null,
+    "salvage_note": "none needed — tree was clean",
+    "gate_at_death": "exit 0 — all four harnesses PASS",
+    "gate_caveat": "a green aggregate does NOT mean done_when is met; every member died mid-step",
+    "next_step": "nothing pending — milestone complete; 4 commits on fc4/archive-targets-a-run-not-a-repo, never pushed",
+    "updated": "2026-09-10T20:34:58Z"
+  },
+  "status": "done",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": "0e05ee2",
+  "notes_for_other_agents": "Archive now resolves ONE run and takes its OWN tier (run.beats_dir), never beatsDirFor(<argument>). A shared slug-keyed tier is cleared per-run (that run's <id>.jsonl/.metrics.jsonl/inbox-<id>.md, minus any id a sharer also claims); an exclusive tier still goes whole. Targets that do not resolve to exactly one run are refused: >1 -> 400 {ambiguous,candidates}, 0 -> 400, separator-bearing record_path -> 400 by ID_TRAVERSAL (unchanged, and now gated). Per-run beat keying stays deferred (backlog 20260910-0100) — this only makes it survivable.",
+  "beacon": {
+    "phase": "done — archive targets a run, ambiguity refused; aggregate gate exit 0 (78 panel assertions)",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": "node skills/threadmill/bin/selftest.mjs",
+    "last_exit_code": 0,
+    "last_step_started": "2026-09-10T16:03:27Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null,
+    "updated": "2026-09-10T20:34:58Z"
+  }
+}

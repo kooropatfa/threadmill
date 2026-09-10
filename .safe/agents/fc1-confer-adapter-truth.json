@@ -1,0 +1,45 @@
+{
+  "id": "fc1",
+  "name": "fc1-confer-adapter-truth",
+  "milestone": "confer-adapter-truth",
+  "worktree": "/Users/m/projects/threadmill-worktrees/confer-adapter-truth",
+  "branch": "fc1/confer-adapter-truth",
+  "scope": "Make the confer record true and the Auto loop honest. Four defects `ca4` found while running the first real `--with claude` round, plus the beats-dir port that `ca1` deferred: record the model that ran rather than the alias asked for, refuse a duplicate role instead of breaking round-robin later, fail closed on a missing schema before spending a foreign call, strip leaked scaffolding at the extract boundary, and take the shared derivation from `bin/lib`.",
+  "owns": [
+    "skills/threadmill/bin/confer.mjs",
+    "skills/threadmill/references/confer-protocol.md"
+  ],
+  "depends_on": [],
+  "done_when": "A confer opened with `--model haiku` records in its frontmatter the model that ACTUALLY ran (proved by a 5-token live call whose recorded value reads claude-sonnet-5, with the requested alias kept beside it), `--open` refuses a duplicate participant role naming `--as` as the remedy, `--json-schema` pointing at a missing or empty file exits non-zero BEFORE any foreign call is spent, `--extract-reply` strips trailing tag-like scaffolding so a prose field cannot end in `</prose>`, and `confer.mjs` imports the beats-dir derivation from `bin/lib/beats-dir.mjs` instead of carrying its own copy — with `rg -n 'function recordedBeatsDirFor' skills/threadmill/bin/confer.mjs` returning nothing and the unset-env smoke still exiting 3.",
+  "epoch": 0,
+  "resume": {
+    "next_step": "NOTHING — fc1 is complete. The branch fc1/confer-adapter-truth is ready for collection: 4 commits of fc1 work plus the re-verified salvage 86198b3, tree clean, never pushed (no upstream). If a successor lands here anyway, do not redo the clauses; only re-run `node skills/threadmill/bin/selftest.mjs` (expect exit 0) and hand the branch to the collector.",
+    "state": "complete",
+    "clauses": {
+      "1_recorded_model_is_what_ran": "DONE, PROVEN LIVE. `--extract-reply --record <id> --as <role>` reads modelUsage, picks the model whose token counts equal the envelope's top-level usage, and writes `models_ran: { claude=claude-sonnet-5 (requested haiku) }` beside an unrewritten `models`. Live call 2026-09-10: `claude -p --model haiku` rc 0, only modelUsage key claude-sonnet-5. Gate S47h.",
+      "2_open_refuses_duplicate_role": "DONE. exit 2, message names the role, --as, and a copyable renamed --participants. Gate S47f.",
+      "3_check_schema_fails_closed": "DONE. absent/empty/whitespace/not-JSON/wrong-contract all exit 2 with empty stdout; runbook now runs it as Auto-loop step 3 ahead of every spawn. Gate S47g.",
+      "4_extract_reply_strips_scaffolding": "DONE. trailing-/closing-tag-only strip; ca4's turn-4 capture loses exactly `</prose>\\n</invoke>\\n`; all-scaffolding is exit 3. Gate S47d (rewritten by the salvage, mutation-proven here).",
+      "5_beats_dir_imported_from_lib": "DONE. `rg -n 'function recordedBeatsDirFor' skills/threadmill/bin/confer.mjs` returns nothing; all three imported names have live call sites; unset-env smoke exits 3; S92b static audit green."
+    },
+    "salvage_verdict": "86198b3 RE-VERIFIED and kept. It contained clause 1 (resolvedModelFromEnvelope, parse/fmtModelsMap, recordRanModel, --record, models_ran in --render-record, the CLAUDE_ALIAS_NOTES warning, the --record traversal guard) plus clause 4 (stripTrailingScaffold + its wiring) plus the S47d assertion rewrite its author died mid-way through. That assertion is COMPLETE and non-vacuous: making the strip a no-op fails S47d alone.",
+    "live_calls_spent": "1 of 2. One `claude -p --model haiku` (~5 tokens) for the resolved-model read-back. No 429. The second was not needed — ca4's zz-control negative already stands and re-proving it is out of scope.",
+    "blocked_on": null
+  },
+  "status": "done",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": "2026-09-10T20:52:00Z",
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "done",
+    "step": "all five done_when clauses met and verified; aggregate selftest exit 0",
+    "last_tool": "Bash",
+    "last_cmd": "node skills/threadmill/bin/selftest.mjs",
+    "last_exit_code": 0,
+    "progress_counter": 5
+  }
+}

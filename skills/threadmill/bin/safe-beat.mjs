@@ -38,7 +38,8 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { resolveBeatsDir } from "./lib/beats-dir.mjs";
+import { resolveBeatsDir, repoPathsForBeats, beatsRecordRoots } from "./lib/beats-dir.mjs";
+import { resolveRecordLocation } from "./lib/record-location.mjs";
 
 const BIN = path.dirname(fileURLToPath(import.meta.url));
 const die = (m, code = 2) => { console.error("safe-beat: " + m); process.exit(code); };
@@ -95,7 +96,36 @@ if (!id) die('usage: safe-beat.mjs <id> "<step>" [--phase p] [--cmd c --exit N] 
 const step = pos[1] ?? null;
 if (!opt.checkOrch && step === null) die("a beat needs a step label (what are you doing right now?)");
 
-const dir = resolveBeatsDir().dir;
+// The two git spawns are made ONCE and handed to both consumers below — `resolveBeatsDir` would
+// otherwise re-derive them, and the announcement needs the same candidate order the beat tier used.
+const beatPaths = repoPathsForBeats();
+const dir = resolveBeatsDir(beatPaths).dir;
+
+// ---- name the record this beat tier belongs to, when it is a LEGACY one (read intent) ----
+// THE SILENT-LEGACY CLASS (audit §4.3; backlog 20260910-0100). `safe-protocol.md` names this bin
+// among the five read-intent diagnostics permitted to resolve a legacy `.ledger/` record — the
+// confer superseded §7.3's blanket refusal precisely so that capability survives a repair — and the
+// price of the permission is LOUDNESS: it may read a legacy record, it may not do so in silence.
+// S93 carried the gap as a `loud: false` row with a written reason; this closes it.
+//
+// The candidate order is the BEAT TIER's own (`beatsRecordRoots`), so the record named here is the
+// record the tier would have taken its directory from — not some other copy that happens to sit
+// nearby. `resolveBeatsDir`'s env tier can win without consulting any record at all, and the repo is
+// legacy either way, so the announcement is unconditional rather than tied to which tier answered.
+//
+// `declaration: false` is THE NARROWING, stated rather than inherited by omission: reading
+// `field.yml safe.dir` costs a `field-config.mjs` SPAWN and this bin runs at every step boundary of
+// every agent in the fleet. What the sentence needs is what is ON DISK, which the probe answers for
+// three stats. A declaration cannot make a legacy record stop being legacy — it can only say which
+// of two records is live, and that question belongs to the bins that serve record CONTENT
+// (safe-table, panel-metrics, scr-audit), not to the beat tier.
+for (const root of beatsRecordRoots(beatPaths)) {
+  const r = resolveRecordLocation({ intent: "read", root, declaration: false });
+  if (!r.ok) continue;                    // nothing here, or a conflict this bin does not adjudicate
+  for (const w of r.warnings) console.error("safe-beat: " + w.message);
+  break;                                  // the FIRST record in the tier's own candidate order
+}
+
 fs.mkdirSync(dir, { recursive: true });
 
 // refresh the local beacon mirror (atomic temp-file + rename) so mirror and beats never drift
