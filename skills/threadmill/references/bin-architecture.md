@@ -178,7 +178,7 @@ PR (`safe-write.mjs`'s `beatsDir` sat at `:426` when decision 1603 cited it and 
 drifted line never invalidates an entry — resolve the entry by symbol.
 
 **And a SYMBOL can retire, which the line rule alone does not cover.** `confer.mjs`'s
-`recordedBeatsDirFor` is nowhere in the tree today (`ca1` ported the site at `c2ea5ab`) and
+`recordedBeatsDirFor` is nowhere in the tree today (`fc1` ported the site at `c2ea5ab`) and
 `scr-audit.mjs`'s `resolveSafeDirName` is likewise gone (`fc2` migrated it onto
 `resolveRecordLocation`). An entry whose symbol no longer resolves is **not** thereby void: it is
 resolved through §4.4, whose outcome rows carry the current spelling of every site they settle. A
@@ -210,7 +210,7 @@ Rules for filling it in:
   worked example of the standard is `confer.mjs`'s `recordedBeatsDirFor` comment **as #43 left it**:
   it named the reason (standalone entrypoint through the symlink farm), named the peers that do the
   same, and named the defect that occurred when the call was added without the definition. Read it
-  in history rather than in the file — `ca1` ported that site to `bin/lib/beats-dir.mjs` at
+  in history rather than in the file — `fc1` ported that site to `bin/lib/beats-dir.mjs` at
   `c2ea5ab` and the comment became the port note, which is exactly what `rl6`'s adoption thread
   (`2026-09-09-2147`) said would happen either way (§4.4). The standard is unchanged: a copy whose
   justification is only in a planning document becomes undocumented convention the moment the plan
@@ -375,7 +375,7 @@ exists — the one failure mode a disposition table cannot survive, since its wh
 what was migrated and what was justified in place. A correction note changes **what a row
 describes**, never what it decided: no direction is flipped by re-argument, every `decided by` and
 `accountable` stands, and the only `status` `cb4` moved is `confer.mjs`'s — a file `cb4` owns, whose
-port `ca1` had already landed.
+port `fc1` had already landed.
 
 **No default was flipped.** Every §4.2/§4.3 direction held; the deltas are additive and each is
 named in its own `evidence` cell.
@@ -417,14 +417,14 @@ explaining the move — and **no call to either probe**.
 | `safe-beat.mjs` `recordedBeatsDir` + `beatsDir` | `migrate-to-lib` | rl6 | **settled** | Adopts the lib DEFAULTS with no options object — the lib's superset was built from this variant, so the contract is unchanged byte-for-byte. Local `git`/`readJSON`/`realpath` helpers and the `node:os` import went with the derivation they served. |
 | `safe-table.mjs` `beatsDir` | `migrate-to-lib` | rl6 | **settled** | No behaviour change, and the narrowing is explicit: `roots`/`dirNames` name the record `resolveSafe()` ALREADY picked (letting the lib re-scan could resolve a different record than the one whose rows are being rendered), `requireExists: true` (the reader's deliberate asymmetry with the writer), `requireAbsolute: false` (today's reader accepts any existing value). `top`/`mainCloneDir` are passed in so the lib does not re-spawn git. |
 | `panel-metrics.mjs` `beatsDir` | `migrate-to-lib` | rl6 | **settled** | GAINED recorded-dir honouring, exactly as §4.3 gates it. Scope of the change, measured: invisible on the per-beat path, because `safe-beat` spawns this bin with `SAFE_BEATS_DIR` passed explicitly and env still wins outright; REAL for a direct `--report`/`--series` from an agent or the panel server, which previously wrote and read the context-fill sparkline in a directory beside the one holding that run's beats. On the pre-migration tree it misses the record from all three checkouts. |
-| `confer.mjs` `recordedBeatsDirFor` — **that copy no longer exists**; the site is `beatsDir()` over the lib's `resolveBeatsDir` | `migrate-to-lib` | ca1 lands it; cb4 records | **settled** | **Row corrected by `cb4`, which OWNS `confer.mjs`. This records an outcome that already landed; it does not re-decide one.** `rl6` recorded the site `justified-in-place` / open because §4.0 forbids marking a peer's file settled, and threaded the adoption to `ca1` (`2026-09-09-2147`). `ca1` took the port: `c2ea5ab` deleted #43's local `recordedBeatsDirFor` and `beatsDir()` now delegates to `bin/lib/beats-dir.mjs`, **discharging §3.4's expiring exception for this site** (backlog `20260909-0300`). THE DELTA AGAINST `rl6`'s RECOMMENDATION, kept explicit because §4.3 requires each site to say what it gained or lost: `ca1` passed `roots: [top, mainCloneDir]` and `requireAbsolute: false` instead of taking the union DEFAULTS, so confer did **not** gain safe-beat's `<repo>-worktrees/{_safe,_ledger,_hub}` scan nor the rejection of a relative `local_beats_dir` that `safe-run.mjs` gained above. A port, not a smuggled behaviour change, and the narrowing is written at the call site rather than inherited by omission. `cb4` then added §4.2's intent contract beside it: `beatsDir()` resolves `resolveRecordLocation({ intent: "read", declaration: false })` over confer's OWN `[top, mainCloneDir]` order — not `beatsRecordRoots`, which would name a record this tier never consulted — and prints the lib's `legacy-record` warning as `confer: …`, the sentence agreed with `cb1` for `safe-run.mjs` (thread `2026-09-10-2151`). The `:74-77` justification §4.0 used to cite is therefore gone; it became the port note. |
+| `confer.mjs` `recordedBeatsDirFor` — **that copy no longer exists**; the site is `beatsDir()` over the lib's `resolveBeatsDir` | `migrate-to-lib` | ca1 accountable, `fc1` landed it (PR #47); cb4 records | **settled** | **Row corrected by `cb4`, which OWNS `confer.mjs`. This records an outcome that already landed; it does not re-decide one.** `rl6` recorded the site `justified-in-place` / open because §4.0 forbids marking a peer's file settled, and threaded the adoption to `ca1` (`2026-09-09-2147`). **`ca1` never landed it; `fc1` did**, a run later — `c2ea5ab` on `fc1/confer-adapter-truth`, merged in PR #47 (`finish-the-class`). Backlog `20260909-0300` names `fc1` correctly and this table did not. The port deleted #43's local `recordedBeatsDirFor` and `beatsDir()` now delegates to `bin/lib/beats-dir.mjs`, **discharging §3.4's expiring exception for this site** (backlog `20260909-0300`). THE DELTA AGAINST `rl6`'s RECOMMENDATION, kept explicit because §4.3 requires each site to say what it gained or lost: `fc1` passed `roots: [top, mainCloneDir]` and `requireAbsolute: false` instead of taking the union DEFAULTS, so confer did **not** gain safe-beat's `<repo>-worktrees/{_safe,_ledger,_hub}` scan nor the rejection of a relative `local_beats_dir` that `safe-run.mjs` gained above. A port, not a smuggled behaviour change, and the narrowing is written at the call site rather than inherited by omission. `cb4` then added §4.2's intent contract beside it: `beatsDir()` resolves `resolveRecordLocation({ intent: "read", declaration: false })` over confer's OWN `[top, mainCloneDir]` order — not `beatsRecordRoots`, which would name a record this tier never consulted — and prints the lib's `legacy-record` warning as `confer: …`, the sentence agreed with `cb1` for `safe-run.mjs` (thread `2026-09-10-2151`). The `:74-77` justification §4.0 used to cite is therefore gone; it became the port note. |
 | `threadmill-panel.mjs` `beatsDirFor` | `justified-in-place` likely | plan-panel; rl6 records | **open** | Unmeasured by rl6 by design — it is a different derivation (read-both discovery across both roots, not recorded-dir resolution) and peer-owned. Adoption-or-justification request threaded to pn1. |
 | `safe-write.mjs:431` `beatsDir` | rl2's call | rl2; rl6 records | **open** | rl6 recommends `migrate-to-lib` with the narrower contract passed explicitly: `resolveBeatsDir({ roots: [path.dirname(runInfo.root)], dirNames: [path.basename(runInfo.root)] })`, i.e. the union defaults for `requireAbsolute` (which safe-write already enforces) and the record it already resolved as the only root. That is the same shape safe-table took and it preserves S88(C). |
 
 **The sites that remain `open` are `threadmill-panel.mjs` `beatsDirFor` (adoption requested of
 `pn1`) and `safe-write.mjs:431` `beatsDir` (of `rl2`, with the exact narrower contract `rl6`
 recommends)** — both still carrying their own derivation on `main` (`c757897c`), verified by `cb4`.
-`confer.mjs` was the third and is no longer open: `ca1` landed the port at `c2ea5ab`. §3.4's
+`confer.mjs` was the third and is no longer open: `fc1` landed the port at `c2ea5ab` (PR #47). §3.4's
 exception is therefore **discharged for the ownership predicate** — the three import edges now
 resolve to one implementation — **discharged for `confer.mjs`**, and **still standing** for those two
 beats-dir sites.
