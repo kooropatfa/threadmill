@@ -737,6 +737,16 @@ function announceRead(read, dirName) {
         + `${coordSha.code === 0 ? "does not carry this read" : "does not exist in this repo"}`
         + ` — fell back to ${read.via} ('${read.ref}')`);
   }
+  // cb6: the demotion, said out loud. When a base-derived ref was passed over because it FORKED
+  // from the named branch, the read is now the right one — but the fork itself is news: it means the
+  // mirror is not carrying this run's writes, and a reader who assumed it was should hear so. Same
+  // channel as everything above (stderr only; rows, summary and --json are untouched on stdout).
+  if (read.declined && read.declined.length)
+    console.error(`safe-write: ${read.declined.map((d) => d.via).join(" and ")} `
+      + `${read.declined.length > 1 ? "have" : "has"} DIVERGED from the coordination branch `
+      + `'${c.branch}' (${c.source}) — read the branch, because that is where writes land. `
+      + `The base-derived record is not an older copy of this one, it is a different one`
+      + `${pushEnabled() ? "" : "; the safe.push mirror is off, so nothing ever copies them across"}.`);
   if (LEGACY_RECORD_DIRS.includes(dirName))
     console.error(`safe-write: fell back to the legacy ${dirName}/ record on '${read.ref}' — the safe toolchain writes only .safe/.\n`
       + `  migrate it (one command; git mv, so lock fences and thread history survive):\n`
