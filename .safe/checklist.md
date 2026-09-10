@@ -24,10 +24,10 @@ Base: `run/finish-the-class` · anchored on `.safe/backlog/` · predecessor: `op
 - [x] `done_when` verified
 - [x] collected into the run branch
 ### fc4 — archive-targets-a-run-not-a-repo
-- [ ] worktree + branch created by the orchestrator (`fc4/archive-targets-a-run-not-a-repo`)
-- [ ] milestone work complete on branch (atomic commits, NO push)
-- [ ] `done_when` verified
-- [ ] collected into the run branch
+- [x] worktree + branch created by the orchestrator (`fc4/archive-targets-a-run-not-a-repo`)
+- [x] milestone work complete on branch (atomic commits, NO push)
+- [x] `done_when` verified
+- [x] collected into the run branch
 ### fc5 — liveness-for-in-session-peasants
 - [x] worktree + branch created by the orchestrator (`fc5/liveness-for-in-session-peasants`)
 - [x] milestone work complete on branch (atomic commits, NO push)
