@@ -45,7 +45,7 @@ Copy this block verbatim into the handoff and fill it — absolute paths only, n
 - **Repo (ABS):** `<git rev-parse --show-toplevel>` — `cd` here before ANY command. HEAD `<sha>` on `<branch>`.
 - **This session's cwd is NOT the repo:** `<abs path of what it actually is>`  <!-- state it whenever true -->
 - **Do NOT write these siblings:** `<abs>` · `<abs>` · …  <!-- one per line when the list is long -->
-- safe dir: `<abs path to .safe/ on the default branch>`
+- safe dir: `<abs path to the record dir — safe.dir, default .safe/>` · coordination branch: `<safe-resolve.mjs --print branch>`
 - peasant worktrees root: `<abs, e.g. /Users/<u>/projects/<project>-worktrees/>`
 - main clone: `<abs path to the main checkout, when it differs from the run worktree>`
 - base_branch: `<e.g. main>` · code_base_branch: `<omit if same as base_branch>`
@@ -65,19 +65,24 @@ Read it before writing your own.
 ## Where it lives (hard rule)
 
 ```
-<working repo>/docs/handoffs/<YYYY-MM-DD>-<slug>.md     # committed; travels with the project
+<working repo>/docs/handoffs/<YYYY-MM-DD>-<slug>.md     # committed with the record; travels with the project
+                                                        # (off-machine only with the `safe.push` mirror ON)
 ```
 
 - **Always in the repo the run works on** — the handoff must travel with the project, so any future
   agent opening that repo finds it. Never in a user-home folder, never in a scratch dir, never only
   in the chat. Threadmill deliberately keeps **no local state outside the repo**: the profile is
-  `field.yml` (repo root), coordination is `.safe/` (default branch), worktrees are siblings
-  (`../<project>-worktrees/`), and the handoff is `docs/handoffs/` — all of it in or beside the repo,
-  nothing in `~`. (When the threadmill skill repo is itself the project being worked on, the same rule
+  `field.yml` (repo root), coordination is the record dir (`safe.dir`, default `.safe/`) on the run's
+  coordination branch, worktrees are siblings (`../<project>-worktrees/`), and the handoff is
+  `docs/handoffs/` — all of it in or beside the repo, nothing in `~`. (When the threadmill skill repo is itself the project being worked on, the same rule
   puts its handoffs in its own `docs/handoffs/` — that is the rule applying, not an exception.)
-- **Multi-agent run:** the handoff lives **on the default branch**, written via `bin/safe-write.mjs`
+- **Multi-agent run:** the handoff is committed **with the rest of the record**, written via
+  `bin/safe-write.mjs`
   (`--stage docs/handoffs/<file> --edit-cmd … --message "safe(threadmill): handoff — <what changed>"`),
-  same as every safe write — so a successor sees it regardless of any feature branch's state.
+  same as every safe write — so it lands in `_safe` on the run's **coordination branch**, and a
+  successor sees it regardless of any feature branch's state. Which branch that is — and why it is
+  not the repository's default branch by rule — is stated once in `references/safe-protocol.md` →
+  *Where the safe lives* (canonical: decision 1304). Do not restate the model here; point at it.
 - **Single-agent run (single-member safe, no multi-agent protocol):** the handoff lives in the
   agent's worktree on the feature branch, committed with normal atomic commits (the agent created it,
   the agent owns it) — alongside the agent's own `agents/<id>.json`. The durable record is always
