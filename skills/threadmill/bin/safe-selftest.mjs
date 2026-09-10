@@ -940,6 +940,112 @@ await check("S27 concurrent folds both land (write-lock serializes); stale write
   eq(r.code, 0, "write proceeds through a stale lock: " + r.err);
 });
 
+// ════════════════════════════════════════════════════════════════════════════════════════════
+// S27b / S27c — THE HELD WRITE-LOCK IS NEVER RECORD CONTENT (fc3; backlog
+// 20260909-2200-write-lock-committed-by-broad-stage). Appended HERE, beside S27 — the file's other
+// write-lock scenario — under the shared-file waiver: suffixed ids in their own region, no total
+// asserted, and deliberately far from the confer block and the S93-S99 tail where this wave's peers
+// append.
+//
+// THIS IS THE ASSERTION THAT WOULD HAVE CAUGHT 4b0ddff. safe-write holds `<SAFE>/.write-lock/` for
+// the duration of its write, so `--stage ".safe"` — the whole record dir, the coarse path an
+// orchestrator moving many files at once reaches for — captured the LIVE lock and committed
+// `32973 2026-09-09T21:23:45Z` into version control. S27's stale-lock recovery just above is the
+// wrong instrument for the result: it breaks a lock left by a dead PROCESS on an mtime test, and the
+// mtime of a lock git wrote is the checkout's, so an inherited one is never stale.
+//
+// TWO PROPERTIES OF THE FIXTURE ARE LOAD-BEARING:
+//   * IT CARRIES NO `.gitignore`. The repo's half of this fix is an ignore rule; a fixture with one
+//     would prove the rule and say nothing about the bin — and the bin's refusal is the half that
+//     generalises to a `.ledger/` record, a `field.yml safe.dir` record, and a clone that never got
+//     the rule.
+//   * IT DOES NOT ASSUME THE LOCK WAS HELD. The edit-cmd READS `<SAFE>/.write-lock/owner` and copies
+//     it into a witness file, so a stage that ran without a live lock fails the edit-cmd instead of
+//     passing vacuously.
+const lockFixture = () => {
+  const root = fs.mkdtempSync(path.join(tmp, "lockstage-"));
+  const rem = path.join(root, "remote.git");
+  mustGit(["init", "-q", "--bare", rem], root);
+  mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], rem);
+  const sd = path.join(root, "seed");
+  mustGit(["clone", "-q", rem, sd], root);
+  configRepo(sd);
+  mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], sd);
+  fs.mkdirSync(path.join(sd, ".safe", "agents"), { recursive: true });
+  writeJSON(path.join(sd, ".safe", "agents", "L1-lock.json"), agentSeed("L1", "lock"));
+  fs.writeFileSync(path.join(sd, ".safe", "checklist.md"), "# Roadmap\n\n- [ ] L1 lock\n");
+  fs.writeFileSync(path.join(sd, "README.md"), "write-lock fixture (no .gitignore, on purpose)\n");
+  mustGit(["add", ".safe", "README.md"], sd);
+  mustGit(["commit", "-q", "-m", "seed the write-lock fixture"], sd);
+  mustGit(["push", "-q", "origin", "main"], sd);
+  const wt = path.join(root, "wt");                 // the clone IS the coordination worktree
+  mustGit(["clone", "-q", rem, wt], root);
+  configRepo(wt);
+  return { root, rem, wt };
+};
+// Its own spawn, its own environment: SAFE_PUSH=0 (this fixture asserts what the COMMIT carries, not
+// the mirror, and the file pins SAFE_PUSH=1 globally), the beats tier pinned inside the fixture, and
+// every worktree/base variable that could point the bin at another repo deleted rather than
+// inherited from `run()`'s defaults.
+const lockWrite = (fx, args) => {
+  const env = { ...process.env, AGENT_ID: "L1", SAFE_WORKTREE: fx.wt, SAFE_BASE: "main",
+                SAFE_REMOTE: "origin", SAFE_PUSH: "0", LOCK_TIMEOUT: "20",
+                SAFE_BEATS_DIR: path.join(fx.root, "beats") };
+  for (const k of ["LEDGER_WORKTREE", "HUB_WORKTREE", "LEDGER_BASE", "LEDGER_REMOTE", "LEDGER_BEATS_DIR"]) delete env[k];
+  const r = spawnSync(NODE, [path.join(BIN, "safe-write.mjs"), ...args], { cwd: fx.wt, encoding: "utf8", env });
+  return { code: r.status ?? 1, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() };
+};
+const nodeEval = (js) => `${JSON.stringify(NODE)} -e ${JSON.stringify(js)}`;
+
+// S27b — the whole record dir staged WHILE THE LOCK IS HELD; the lock is absent from the commit.
+await check("S27b coarse --stage of the whole record dir cannot capture the held write-lock (4b0ddff)", () => {
+  const fx = lockFixture();
+  ok(!fs.existsSync(path.join(fx.wt, ".gitignore")), "the fixture has no .gitignore — this measures the BIN");
+  const st = lockWrite(fx, ["--stage", ".safe", "--edit-cmd", nodeEval(
+    "const fs=require('fs');" +
+    "fs.writeFileSync('.safe/lock-witness.txt', fs.readFileSync('.safe/.write-lock/owner','utf8'));" +
+    "fs.writeFileSync('.safe/content.txt','fc3\\n');"),
+    "--message", "safe(L1): coarse stage of the whole record dir"]);
+  eq(st.code, 0, "the coarse stage is still a legitimate write and still commits: " + st.err);
+  const tree = mustGit(["ls-tree", "-r", "--name-only", "HEAD"], fx.wt).split("\n").filter(Boolean);
+  ok(tree.includes(".safe/content.txt"), "the content the caller MEANT landed: " + tree.join(" "));
+  ok(/^\d+ \d{4}-\d\d-\d\dT/.test(mustGit(["show", "HEAD:.safe/lock-witness.txt"], fx.wt)),
+     "the lock was genuinely HELD while the stage ran — the witness carries a PID + ISO stamp");
+  eq(tree.filter((p) => p.includes(".write-lock")).join(","), "",
+     "and nothing under .write-lock reached the commit: " + tree.join(" "));
+  eq(mustGit(["status", "--porcelain"], fx.wt), "",
+     "the tree is clean once the lock is released — no phantom ' D .safe/.write-lock/owner'");
+  eq(mustGit(["log", "--all", "--name-only", "--format="], fx.wt).split("\n").filter((p) => p.includes(".write-lock")).join(","), "",
+     "no revision in the fixture's history carries a lock — one commit poisons every later checkout");
+});
+
+// S27c — naming it explicitly is refused, in every form a caller can write it, and the refusal
+// says WHY. The screen runs BEFORE the edit-cmd, so a refused call leaves neither commit nor debris.
+await check("S27c naming the write-lock is refused in every path form, before the edit-cmd runs", () => {
+  const fx = lockFixture();
+  const before = mustGit(["rev-parse", "HEAD"], fx.wt);
+  const forms = [".safe/.write-lock", ".safe/.write-lock/owner", "./.safe/.write-lock/owner",
+                 path.join(fx.wt, ".safe", ".write-lock"), ".safe/agents,.safe/.write-lock/owner"];
+  for (const form of forms) {
+    const r = lockWrite(fx, ["--stage", form, "--edit-cmd", nodeEval("require('fs').writeFileSync('.safe/debris.txt','x')"),
+      "--message", "safe(L1): name the lock"]);
+    ok(r.code !== 0, `--stage '${form}' must be refused (exit ${r.code})`);
+    ok(/write-lock/.test(r.err), `the refusal names the lock for '${form}': ${r.err.slice(0, 200)}`);
+    ok(/never record content|runtime state/.test(r.err), `and says WHY for '${form}': ${r.err.slice(0, 200)}`);
+    ok(/20260909-2200|4b0ddff/.test(r.err), `and cites the incident for '${form}': ${r.err.slice(0, 200)}`);
+  }
+  eq(mustGit(["rev-parse", "HEAD"], fx.wt), before, "no refused call left a commit behind");
+  eq(mustGit(["status", "--porcelain"], fx.wt), "",
+     "and none of them ran the edit-cmd — the screen is BEFORE the shell, so there is no debris");
+  // Identity, not string prefix: a neighbour whose name merely starts with the lock's is content.
+  const near = lockWrite(fx, ["--stage", ".safe/.write-lock-notes.md", "--edit-cmd",
+    nodeEval("require('fs').writeFileSync('.safe/.write-lock-notes.md','not the lock\\n')"),
+    "--message", "safe(L1): a path that only looks like the lock"]);
+  eq(near.code, 0, "a path that merely starts with '.write-lock' is not the lock: " + near.err);
+  ok(mustGit(["ls-tree", "-r", "--name-only", "HEAD"], fx.wt).split("\n").includes(".safe/.write-lock-notes.md"),
+     "…and it lands, both in the pathspec exclusion and in the refusal");
+});
+
 // S69 — safe.push, the whole knob (decision 1302; design docs/rfcs/2026-07-11-safe-push-design.md).
 // The safe is LOCAL-FIRST: the commit is truth and lands first, and the mirror is one opt-in step
 // after it that can never un-commit or block anything. ABSENT MEANS OFF — so the dangerous failure
