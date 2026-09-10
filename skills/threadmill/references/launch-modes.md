@@ -301,7 +301,8 @@ member's agent file carries a stamped `approval` block from a `--ready-gate` boo
 wave boundary (neither ⇒ this whole block is inert and the runbook above reads exactly as today):
 
 - **Approved members only.** A wave member is launched (Auto) or gets its paste-block printed
-  (Manual) only when — **fetch-first**, on the freshly-fetched default branch — its
+  (Manual) only when — **fetch-first**, from the freshly-resolved record (through `_safe`; a fetch
+  only matters with the `safe.push` mirror ON — `safe-protocol.md` → *Where the safe lives*) — its
   `<SAFE>/approvals/<id>-<slug>.json` record derives `ready` for every effective-required tier
   (`field-yml-schema.md` → Approvals record — the SAME set at every check). **Fail-closed:** an agent file lacking
   `approval` metadata is UNMET approval — never launch it. Unapproved members are held back while
@@ -359,8 +360,11 @@ EVERY wakeup: render the table via `safe-table.mjs`, append the Threadmill's own
 `safe-beat.mjs threadmill "<step>"` (never a hand-rolled append) — one command grows both
 `threadmill.jsonl` and `threadmill.metrics.jsonl`, the dashboard's orchestrator fill meter (decision
 1404) — run the silent-peasant decision tree (`peasant-comms.md`), plus the deadlock /
-lock-recovery procedures (`safe-protocol.md`) as needed. Cross-machine view: `git fetch` at a
-≥60s floor. Monitoring is the default activity, not a side effect of happening to wake up.
+lock-recovery procedures (`safe-protocol.md`) as needed. **Cross-machine view exists only with the
+`safe.push` mirror ON:** with the mirror off (the default) the other machine's clocks do not exist at
+all — they are not merely stale — so there is nothing to fetch; where it is on, `git fetch` at a ≥60s
+floor (`safe-protocol.md` → *Where the safe lives*). Monitoring is the default activity, not a side
+effect of happening to wake up.
 
 ### Collecting a milestone — assert PROVENANCE, and stamp the tickets it closed
 
