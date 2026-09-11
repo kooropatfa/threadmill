@@ -19,8 +19,14 @@
 
 ## STATUS
 
-**WAVE 1 COLLECTED 8/8. WAVE 2 (`cs8`) PARKED ON A SECOND SESSION LIMIT — revive after 11:00Z.
-WAVE 3 is `cs9` + `cs11` + `cs12`, all gated on cs8.**
+**12/12 COLLECTED. WAVE 4 (`cs13`, the six loose ends this run found in itself) IN FLIGHT.**
+Then the pr_gate finisher (`/simplify` + `/code-review` over `main...run/clear-the-shelf`), the final
+handoff checked with `scr-audit --fs-context`, the run PR, and the merge (standing authorization).
+Twenty-two backlog tickets closed by this run with evidence re-verified on the collected tree; one
+closed by the operator's decision (`20260807-2245`, superseded).
+
+(History below: wave 2 was parked once on a second session limit; the operator renewed the limit and
+cs8 was revived at once.)
 
 `cs8` died 07:47Z on `HTTP 429 — session limit · resets 1pm (Europe/Warsaw)` = **11:00Z**. Its FIRST
 death (it was dispatched fresh in wave 2), so it has its one restart — but not before the reset, or the
@@ -78,7 +84,12 @@ record commits (threads, beacons, this handoff) plus wave 0.
 merge without a per-PR ask (overrides `promote: ask-each-time` for this run only; recorded in
 `run.json.promote_note`).
 
-**Next step:** `cd /Users/m/projects/threadmill` — monitor batch A (cs6 cs1 cs3 cs4); collect each as
+**Next step (current):** `cd /Users/m/projects/threadmill` — collect `cs13` when it reports done (throwaway
+worktree + ff); dispatch ONE finisher on the run tip for the pr_gate; collect it; run
+`scr-audit.mjs --fs-context --handoff <this file>` BEFORE committing the final handoff; open the PR
+`run/clear-the-shelf` → `main`; verify the definition of done; merge; sync the main checkout.
+
+**Next step (history):** `cd /Users/m/projects/threadmill` — monitor batch A (cs6 cs1 cs3 cs4); collect each as
 it reports done (throwaway worktree + ff, see *Collection procedure*); launch batch B (cs2 cs5 cs7 cs10)
 as batch A drains; then cs8 once cs1+cs3+cs4 are collected, then cs9 once cs6+cs7+cs8 are.
 
@@ -94,6 +105,10 @@ as batch A drains; then cs8 once cs1+cs3+cs4 are collected, then cs9 once cs6+cs
 | `cs5` | `b9cbe27` | aggregate now FIVE harnesses, exit 0; farm-guard 25/25 (red-before 13/25); `--doctor` present on the tree |
 | `cs7` | `b9cbe27` | `safe-beat` refuses the legacy id on the tree; panel-selftest 82 → 90; the fixture is now written by production, which is what let the bug survive |
 | `cs10` | `b9cbe27` | the RFC exists with all six sections and a paste-ready decision; `git diff --name-only` = exactly one file; zero UNVERIFIED markers |
+| `cs8` | `ab7ac82` | safe-selftest 136/136; per-item red-before by reverting one fix at a time; its recovered finding (a raw NUL byte hid the panel from every grep) became 0720/0730 |
+| `cs9` | `eb02fbd` | knob on both config surfaces + documented; S111–S114-cs9 the only four red before |
+| `cs11` | `c23937b` | installers 0 `traktor`; count re-measured 27 = doc; **0 trigger-phrase lines changed vs main**; farm-guard 43/43 |
+| `cs12` | `db86954` | cs10's repro from the main checkout now leads with `INHERITED`, `--dead` exits 10; 0 NUL bytes; the reader norm written |
 
 Provenance asserted for each (`git merge-base --is-ancestor <branch> run/clear-the-shelf`): all three
 are merges, no reimplementation. Collection ran in the throwaway `_collect` worktree with the
@@ -143,6 +158,36 @@ four and close the rebrand**. The orchestrator removed exactly those four (each 
 dangling symlink first; farm now reports zero dangling, every canonical entry resolves). The
 documentation half — no `/traktor*` promises, installers creating no `traktor` entry, and an install
 that reconciles rather than only adds — is milestone **`cs11`**, added to wave 3.
+
+## The operator's decisions this run (all recorded in the record, none inferred)
+
+1. **"i merguj i samonaprawiaj się do końca autonomicznie"** — standing authorization to merge the run
+   PR without a per-PR ask (`run.json.promote_note`).
+2. **The farm:** remove the four dead `~/.claude/skills/traktor*` entries and close the rebrand —
+   executed 07:18Z. **Corrected afterwards, by the orchestrator, before it reached code:** the question
+   blurred SYMLINK SHIMS (R5: they die) with SKILL.md TRIGGER PHRASES (R5: matchable indefinitely, S90).
+   The shims are gone, the installer no longer re-creates one (cs11), and zero trigger-phrase lines
+   changed across the whole run. Whether to reverse R5 itself was put back to the operator; unanswered,
+   so R5 stands. A working `~/.codex/skills/traktor` shim (Aug 21) is reported, not removed — outside
+   the decision's scope.
+3. **Subtree-scoped safe: `close-superseded`** — after asking for the orchestrator's own view (the
+   0701 argument: its one unique capability, two live runs per checkout, was already declined). The
+   condition it rests on is cs12's: `safe-table` asks the classifier, and the reader norm is written.
+
+## Lessons recorded against the orchestrator (the record should not flatter it)
+
+- **Wave 0 stamped a guessed clock** (12:00Z at ~01:35Z) — a future `takeover_at` would have blocked any
+  successor's CAS for hours. Corrected in `b12a888`.
+- **The first dispatch brief folded the beacon only at finish** — eight members sat at `booting`/
+  `resume: null` for twenty minutes of real work. Filed against itself (`0220`), fixed by cs1 as
+  mandate (d); the next death (cs8) left a TRUE `next_step`.
+- **An owns handover sent cs7 at a file cs6 had already rewritten** — the run's one merge conflict.
+- **cs8 was dispatched before its worktree existed.**
+- **The collection stamper looked tickets up by PREFIX**; two tickets share `20260807-2245`, and one
+  note landed on the wrong one. Restored byte-for-byte; every other stem audited; exact names since.
+- **The dispatch briefs checked ancestry against the moving run branch**, not the fork sha (cs9).
+- **Concurrency:** eight parallel Opus members burned a fresh session budget in ~20 min; four to five
+  burned the next in ~90. Cap is four.
 
 ## Revival log
 
