@@ -42,7 +42,8 @@
   "blocked_on": null,
   "blocked_since": null,
   "open_threads": [
-    "2026-09-11-2245-tz1-asks-tz3-refusal-message-now-false"
+    "2026-09-11-2245-tz1-asks-tz3-refusal-message-now-false",
+    "2026-09-11-2245-tz1-asks-tz4-allowlist-doc-renamed"
   ],
   "last_heartbeat": null,
   "last_commit_on_branch": null,
