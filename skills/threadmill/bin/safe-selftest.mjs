@@ -3351,6 +3351,105 @@ await check("S111-cs12 no text file under skills/threadmill carries a raw NUL by
      "a raw 0x00 turns the whole file BINARY for rg and grep, which then skip it without a word — write it as an escape (\\u0000)");
 });
 
+// S112-cs12 — SAFE-TABLE ASKS WHO OWNS THE RECORD BEFORE IT PRESENTS IT (backlog 20260911-0715). The
+// table is the reader the orchestrator's decision tree and every resume consult FIRST, and it was the
+// ONE reader with no classifier import: from a checkout that carried a finished run's record it
+// printed that run's rows green at exit 0 with no marker — a confident wrong answer — while
+// `safe-ownership.mjs` answered `inherited` one import away. Decision 1402-A is mirrored, not
+// re-invented: the ghost stays VISIBLE (the rows still render) under the classifier's own verdict,
+// reason and cd_hint, and nothing hands its members to an action — `--dead` refuses at exit 10.
+// The fixture is the ticket's shape: a record whose `base_branch` does not match the checkout that
+// renders it. The control leg renders the SAME record from its own run's checkout, so the verdict is
+// provably the classifier's, not "any record on a branch called main".
+await check("S112-cs12 safe-table classifies the record it resolved: an INHERITED one renders under its verdict, reason and cd_hint, --dead refuses it (exit 10), --json carries it", () => {
+  const fx = fs.mkdtempSync(path.join(tmp, "s112-"));
+  const repo = path.join(fx, "repo");
+  mustGit(["init", "-q", "-b", "main", repo], fx);
+  configRepo(repo);
+  const sd = path.join(repo, ".safe");
+  fs.mkdirSync(path.join(sd, "agents"), { recursive: true });
+  writeJSON(path.join(sd, "run.json"), {
+    run_id: "finished-foreign", base_branch: "run/finished-foreign", launch_mode: "auto",
+    waves: { current: 1, total: 1, members: { 1: ["f1", "f2"] }, launched: { f1: isoAgo(86400), f2: isoAgo(86400) } },
+  });
+  writeJSON(path.join(sd, "agents", "f1-done.json"), { ...agentSeed("f1", "done"), status: "done" });
+  // f2 is a textbook dead candidate by the clocks — launched, `working`, every clock days old — so a
+  // table that did not ask would hand it to the takeover protocol.
+  writeJSON(path.join(sd, "agents", "f2-stale.json"), { ...agentSeed("f2", "stale"), status: "working", last_heartbeat: isoAgo(3 * 86400) });
+  fs.writeFileSync(path.join(repo, "README.md"), "s112\n");
+  mustGit(["add", "-A"], repo);
+  mustGit(["commit", "-q", "-m", "a fork of main that carried a finished run's record"], repo);
+  const bt = path.join(fx, "beats");
+  fs.mkdirSync(bt);
+  const env = { SAFE_WORKTREE: "", LEDGER_WORKTREE: "", HUB_WORKTREE: "", SAFE_BEATS_DIR: bt, LEDGER_BEATS_DIR: bt };
+  const tbl = (args, cwd = repo) => run("safe-table.mjs", args, { cwd, agent: "", env });
+  const own = (cwd = repo) => JSON.parse(run("safe-ownership.mjs", ["--json"], { cwd, agent: "", env }).out);
+
+  // The ground truth, from the classifier itself — never restated by this scenario.
+  const v = own();
+  eq(v.verdict, "inherited", "fixture: the classifier calls this record inherited");
+  eq(v.matched_predicate, "branch-mismatch", "fixture: …by branch-mismatch");
+  ok(!!v.cd_hint, "fixture: …with a cd_hint to print");
+
+  // (1) THE TABLE: the verdict comes FIRST, then the rows — still rendered, never hidden (1402-A).
+  const t = tbl([]);
+  eq(t.code, 0, "a render of a foreign record is still a render (exit 0): " + t.err);
+  const lines = t.out.split("\n");
+  ok(lines[0].startsWith("INHERITED (branch-mismatch)"), "the first line is the verdict, before the header: " + JSON.stringify(lines[0]));
+  ok(t.out.includes(v.reason), "…the classifier's reason, verbatim: " + t.out);
+  ok(t.out.includes(`→ ${v.cd_hint}`), "…and its cd_hint, verbatim and pasteable: " + t.out);
+  const hdr = lines.findIndex((l) => l.startsWith("run finished-foreign"));
+  ok(hdr > 0, "the header still renders, below the verdict: " + t.out);
+  ok(/^\| [A-Z]\s+\| f1 /m.test(t.out) && /^\| [A-Z]\s+\| f2 /m.test(t.out), "the foreign rows stay VISIBLE — the ghost is marked, never hidden: " + t.out);
+
+  // (2) --dead: the takeover protocol's input. A foreign run's members are neither alive nor dead
+  // HERE, so neither answer the old code gave — "nothing looks dead" or a DEAD-candidate list — is
+  // allowed; the verdict and the way out are, at the exit status the classifier CLI uses for it.
+  const d = tbl(["--dead"]);
+  eq(d.code, 10, "--dead over an INHERITED record exits 10, never 0: " + d.out + d.err);
+  ok(d.out.includes("INHERITED (branch-mismatch)") && d.out.includes(`→ ${v.cd_hint}`), "…printing the verdict and the cd_hint: " + d.out);
+  ok(!/DEAD candidate/.test(d.out), "…and handing the takeover protocol NONE of the foreign members: " + d.out);
+  ok(!/nothing looks dead/.test(d.out), "…nor vouching for them as alive: " + d.out);
+
+  // (3) --json: the panel's seam. Additive, and exit 0 stays the contract — a non-zero there reads as
+  // "bin failed" and would degrade the panel instead of informing it.
+  const j = tbl(["--json"]);
+  eq(j.code, 0, "--json exits 0 whatever the verdict: " + j.err);
+  const jo = JSON.parse(j.out);
+  eq(jo.ownership && jo.ownership.verdict, "inherited", "--json carries the verdict");
+  eq(jo.ownership.matched_predicate, "branch-mismatch", "…its predicate");
+  eq(jo.ownership.cd_hint, v.cd_hint, "…and the classifier's cd_hint, unedited");
+  eq(jo.rows.length, 2, "…beside the rows, which stay");
+
+  // (4) THE cd_hint IS THE CLASSIFIER'S, NOT A GUESS: once a worktree of this repo sits on the run's
+  // base branch, the classifier points at it, and the table prints exactly that.
+  const onBase = path.join(fx, "on-base");
+  mustGit(["worktree", "add", "-q", "-b", "run/finished-foreign", onBase], repo);
+  const v2 = own();
+  ok(/^cd /.test(v2.cd_hint || ""), "fixture: the classifier now answers with a cd: " + v2.cd_hint);
+  ok(tbl([]).out.includes(`→ ${v2.cd_hint}`), "the table prints the classifier's new cd_hint verbatim");
+
+  // (5) CONTROL: the SAME record, rendered from its own run's checkout, is OWNED — no marker, and
+  // --dead behaves exactly as it always did (f2 IS a candidate there; the refusal is about ownership).
+  eq(own(onBase).verdict, "owned", "fixture: from the base-branch checkout the classifier says owned");
+  const c = tbl([], onBase);
+  eq(c.code, 0, "control renders: " + c.err);
+  ok(!/INHERITED/.test(c.out), "an OWNED record carries no marker: " + c.out.split("\n")[0]);
+  ok(c.out.split("\n")[0].startsWith("run finished-foreign"), "…and the header is the first line again");
+  const cd = tbl(["--dead"], onBase);
+  eq(cd.code, 0, "control --dead exits 0: " + cd.err);
+  ok(/^f2 \(stale\):.*DEAD candidate/m.test(cd.out), "control --dead still names the stale member: " + cd.out);
+  eq(JSON.parse(tbl(["--json"], onBase).out).ownership.verdict, "owned", "control --json: owned");
+
+  // (6) THE OTHER INHERITED SHAPE: a run.json that cannot be read. The header has no run to name, so
+  // the verdict is the only thing telling the reader why — and it must still come first.
+  fs.writeFileSync(path.join(sd, "run.json"), "{ not json");
+  const u = tbl([]);
+  ok(u.out.split("\n")[0].startsWith("INHERITED (unreadable-run-json)"), "an unreadable run.json renders under its own verdict: " + u.out.split("\n")[0]);
+  ok(/→ # resolve manually/.test(u.out), "…with the classifier's resolve-by-hand hint: " + u.out);
+  eq(tbl(["--dead"]).code, 10, "…and --dead refuses it too");
+});
+
 // ════════════════════════════════════════════════════════════════════════════════════════════
 // CONFER scenarios (bin/confer.mjs) — the beat-tier cross-model discussion helper. All off-git;
 // the ONLY git write is the final --stage outcome (S35). The confer dir lives under the fixture
