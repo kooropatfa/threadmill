@@ -14,7 +14,7 @@ Hooper is an **AI-first** company building a basketball product. Everything the 
 in **one Brain** — a Git repo of plain Markdown the whole team reads, plans from, and writes back to.
 Product code lives in **one repository** that mounts the Brain read-only. The team works **together**
 when planning and designing, then implements in specialties; pull requests stay clean not by splitting
-the repo but by assigning a **DRI (Directly Responsible Individual) per ticket** and letting Traktor's
+the repo but by assigning a **DRI (Directly Responsible Individual) per ticket** and letting Threadmill's
 `owns:` globs enforce the boundaries mechanically. A discussion becomes shipped product through three
 human gates: **(0)** *enough context — build the RFC*, **(1)** *verify the RFC and co-plan the
 implementation*, **(2)** *the two-key ship gate*. Knowledge compounds every round.
@@ -27,7 +27,7 @@ The bet is the one from [`the-brain-concept.md`](../../the-brain-concept.md): a 
 AI-first operation if its knowledge is a **single, living, version-controlled Markdown base** that both
 humans and AI agents read from and write to. Hooper is where that model meets a real product. Nothing
 here is novel technology — it is the disciplined assembly of proven parts (Markdown-in-Git, Obsidian,
-docs-as-code reviewed in PRs, headless Claude in CI, the Traktor multi-agent skill) into one operating
+docs-as-code reviewed in PRs, headless Claude in CI, the Threadmill multi-agent skill) into one operating
 loop, applied to one company from day one.
 
 Two things this document deliberately does **not** do: it does not name headcount, and it does not
@@ -55,7 +55,7 @@ The whole team works in **one** product repo: backend and client in one tree, wi
 `brain/`. The headline advantage, and the reason we keep it as one repo:
 
 > **One repo = one clone = one shared context + one shared domain language.**
-> When anyone — a person or a Traktor agent — picks up work, the full aligned chain
+> When anyone — a person or a Threadmill agent — picks up work, the full aligned chain
 > (design ← product ← business ← backend ← client) plus the domain glossary is in reach of a single
 > `git clone`. No skipping across three repos to assemble context.
 
@@ -76,8 +76,8 @@ hooper/                                ← ONE product repo · the whole team wo
 ├─ brain/        ← submodule → hooper-brain  (read-only; bump pointer in a PR to adopt newer knowledge)
 ├─ api/          ← backend (each product = its own backend; YAGNI on a shared monolith)
 ├─ app/          ← client PLACEHOLDER (tech deferred — see §8; the boundary is owns:, not the contents)
-├─ field.yml     ← Traktor project profile (stack, push/promote policy, db, multi_agent timeouts)
-├─ .agents-hub/  ← Traktor coordination hub (lives on the default branch)
+├─ field.yml     ← Threadmill project profile (stack, push/promote policy, db, multi_agent timeouts)
+├─ .agents-hub/  ← Threadmill coordination hub (lives on the default branch)
 ├─ _build_plan/milestones/<id>-<slug>/prompt.md   ← per-milestone contract (owns/depends_on/done_when)
 └─ bin/          ← hub-write.mjs · beacon-run.mjs · bootstrap-agents.mjs (portable Node)
 ```
@@ -96,19 +96,19 @@ because that would fight the *one shared context* property of §2. Instead:
 1. **A ticket targets one technology and gets one DRI.** When the RFC is turned into tickets (Gate 1,
    §5), each ticket is scoped to a single technology and assigned a single **Directly Responsible
    Individual** — the person accountable for that slice.
-2. **The agent makes the PR on the DRI's behalf.** A Traktor agent (a Peasant) takes the ticket and
+2. **The agent makes the PR on the DRI's behalf.** A Threadmill agent (a Peasant) takes the ticket and
    produces the PR. Because the ticket was single-technology, the PR is single-technology too — clean by
    construction.
 3. **The technology's DRI reviews and approves the merge.** The human specialist in that technology owns
    the review. Anyone *may* open a PR in another specialty's area (contribution is never blocked), but the
    **merge is approved by that technology's DRI**.
-4. **Traktor `owns:` globs enforce it mechanically.** Each milestone declares disjoint `owns:` globs;
+4. **Threadmill `owns:` globs enforce it mechanically.** Each milestone declares disjoint `owns:` globs;
    an agent literally cannot edit files outside its scope. A backend agent (`owns: api/**`) cannot touch
    client files; a client agent (`owns: app/**`) cannot touch backend files. The clean PR is not a
    politeness convention — it is enforced by what files the agent is allowed to write at all.
 
-This maps directly onto Traktor's milestone contract (confirmed against `skills/traktor/SKILL.md` and
-`skills/traktor/references/launch-modes.md`): `owns` (disjoint globs), `depends_on` (acyclic), `done_when`
+This maps directly onto Threadmill's milestone contract (confirmed against `skills/threadmill/SKILL.md` and
+`skills/threadmill/references/launch-modes.md`): `owns` (disjoint globs), `depends_on` (acyclic), `done_when`
 (externally testable), `out_of_scope` (so agents don't gold-plate).
 
 ---
@@ -148,7 +148,7 @@ gated by three human decisions.
         │                    co-decides the technical details, then the work is split into tickets —
         │                    one technology, one DRI each.
         ▼
-   DRIs + AGENTS implement   (Traktor: each Peasant in its own worktree, scoped to its owns: globs;
+   DRIs + AGENTS implement   (Threadmill: each Peasant in its own worktree, scoped to its owns: globs;
         │                     a clean PR per technology by construction — see §3)
         │
    ═══[ GATE 2 · two-key ]══  Before merge & ship.
@@ -214,9 +214,9 @@ people's heads, not on disk). So the stand-up order is:
 
 ---
 
-## 7. How Hooper uses Traktor to build from the Brain
+## 7. How Hooper uses Threadmill to build from the Brain
 
-Once tickets exist (Gate 1), Traktor carries the build:
+Once tickets exist (Gate 1), Threadmill carries the build:
 
 - **`field.yml`** at the product repo root is the project profile — stack, push/promote policy, DB config,
   notification channels, and `multi_agent` timeouts (deadlock policy, lock TTL, the three-clock windows).
@@ -225,7 +225,7 @@ Once tickets exist (Gate 1), Traktor carries the build:
   is a contract: a scope paragraph, `owns` (disjoint globs), `depends_on` (acyclic), `done_when` (testable),
   `out_of_scope` (≥3 bullets).
 - **Peasants work in isolated git worktrees** and coordinate only through the git-backed `.agents-hub/`
-  (per-agent status, threads, locks). The Traktor session plans, launches, watches the three clocks, breaks
+  (per-agent status, threads, locks). The Threadmill session plans, launches, watches the three clocks, breaks
   deadlocks, and recovers dead-held locks — it never writes feature code itself.
 - **Agents read `brain/` while they code.** The mounted Brain (and its glossary) is the agent's grounding:
   it builds against the same context a senior teammate would have, and emits knowledge changes back as PRs

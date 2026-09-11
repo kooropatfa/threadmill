@@ -1,7 +1,7 @@
 # The `~/.claude/skills` farm contract
 
 **Status:** living reference. Written by milestone `rr3` (comprehensive-repair, 2026-08-11), the
-link in the Traktor → Threadmill chain that owns configuration and installation — the surfaces that
+link in the rebrand chain that owns configuration and installation — the surfaces that
 decide what a FRESH install and a FRESH run look like.
 
 The **farm** is the set of entries under `~/.claude/skills/`. It is the user's LIVE slash-command
@@ -31,19 +31,21 @@ Three classes of entry, and the distinction is load-bearing:
 |---|---|---|
 | **Canonical** | `threadmill`, `threadmill-resume`, `threadmill-report`, `threadmill-confer`, `threadmill-parallel-planning`, `threadmill-save`, `threadmill-uninstall` | permanent |
 | **Short aliases** | `t-c`, `t-confer`, `t-pp`, `t-r`, `t-report`, `t-resume`, `t-s`, `t-save`, `t-scr`, `threadmill-c`, `threadmill-r` | permanent; bodies are GENERATED (§3) |
-| **Legacy `traktor*`** | whatever `traktor*` entries a pre-rebrand install left behind | **mechanical shims — rr5 removes them** |
+| **Legacy (pre-rebrand)** | whatever pre-rebrand entries an old install left behind | **retired — rr5 removed them; no installer re-creates them** |
 
-The legacy class exists only so a farm installed before the rename keeps answering. In the repo
-they are real symlinks (`skills/traktor -> threadmill`, and six siblings); in the farm they are
-whatever the last installer happened to create, which is **not** guaranteed to mirror the repo. On
-this machine the farm carries four (`traktor`, `traktor-parallel-planning`, `traktor-report`,
-`traktor-resume`) while the repo carries seven. Do not assume symmetry; enumerate.
+The legacy class existed only so a farm installed before the rename kept answering. In the repo the
+entries were real symlinks onto the canonical skills — seven of them; in the farm they were whatever
+the last installer happened to create, which was **not** guaranteed to mirror the repo, and at the
+time this contract was written that machine's farm carried four against the repo's seven. rr5 deleted
+both sides and the installers no longer re-create them, so the class is closed. The lesson outlives
+the entries: **do not assume symmetry between repo and farm; enumerate.**
 
-**The `/traktor-*` TRIGGER PHRASES are a different thing entirely and they do NOT expire.** They
-live in SKILL.md frontmatter, are matched against what a user types, and stay matchable
-indefinitely — recognized, never advertised. See `docs/traktor-purge-allowlist.md` §1 and the
-area-R consensus (`.safe/confer/2026-08-06-2324-area-r-rebrand-approach.md`, amendment 1). Deleting
-a farm *entry* named `traktor*` at rr5 does not touch them.
+**The pre-rename TRIGGER PHRASES were a different thing entirely, and they are gone too.** They lived
+in SKILL.md frontmatter, were matched against what a user typed, and the area-R consensus
+(`.safe/confer/2026-08-06-2324-area-r-rebrand-approach.md`, amendment 1) kept them matchable
+indefinitely after the farm shims were retired — recognized, never advertised. The operator reversed
+that on 2026-09-11: the phrases came off the typed surface with the rest of the old name, and nothing
+in the frontmatter answers to them any more.
 
 ## 2. The failure mode this contract exists to prevent
 
@@ -106,7 +108,8 @@ ln -sfn /Users/m/projects/threadmill/skills/<name> ~/.claude/skills/<name>
 ## 5. Uninstall
 
 `skills/threadmill-uninstall/SKILL.md` prints the teardown commands. Note that the farm may hold
-**more** entries than that list names — the short aliases and any legacy `traktor*` shims — so a
+**more** entries than that list names — the short aliases and any pre-rebrand shims an old install
+left behind — so a
 teardown should enumerate `~/.claude/skills/` and remove every entry whose target resolves into the
 threadmill checkout, rather than working from a hardcoded list that silently goes stale.
 
@@ -116,5 +119,6 @@ threadmill checkout, rather than working from a hardcoded list that silently goe
 - **rr4** — executes the machine-side relink and owns the durable guard from the alias-farm ticket
   (a doctor check that reports dangling farm entries and names the restore command). §4 above is the
   behaviour that guard must have.
-- **rr5** — deletes the repo's `skills/traktor*` symlinks and the farm's `traktor*` entries, and
-  asserts the `/traktor-*` trigger phrases are **still present**.
+- **rr5** — deleted the repo's pre-rebrand symlinks and the farm's pre-rebrand entries, and asserted
+  at the time that the legacy trigger phrases were **still present**. That last assertion was
+  reversed on 2026-09-11, when the phrases came off the typed surface too.

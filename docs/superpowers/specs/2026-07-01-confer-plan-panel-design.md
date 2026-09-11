@@ -34,7 +34,7 @@ restart proved chat→peasant, confer, and the save-baton ALL work at the backen
   crash-safe, git-backed, already built. The DB ("cyk cyk cyk") and held-process models are
   explicitly deferred — and neither speeds up the TURN (model think-time 3-30s is the floor;
   transport only speeds delivery + panel read).
-- No change to how peasants execute milestones (that's the traktor skill, unchanged).
+- No change to how peasants execute milestones (that's the threadmill skill, unchanged).
 - No mass cleanup of the 34 dead runs in this spec (separate hygiene task).
 
 ## Decisions (locked in brainstorm)
@@ -72,7 +72,7 @@ restart proved chat→peasant, confer, and the save-baton ALL work at the backen
   (D1); on CONSENSUS it stamps `confer_id` into the plan (U2) and marks it review-ready (D4).
   Adds the `/simplify` + `/code-review` finisher obligation (D6).
 - **Interface:** runbook prose (a skill), not code. Cites the confer contract, doesn't reimplement.
-- **Depends on:** U1, U2, the existing `traktor-confer` skill + `confer.mjs`.
+- **Depends on:** U1, U2, the existing `threadmill-confer` skill + `confer.mjs`.
 
 ### U4 — Panel confer/review tab (panel/confer.js + /api/confer/*)
 - **Does:** list ALL confers (in-progress no-plan + finished with-plan); live transcript view;

@@ -1,6 +1,6 @@
 # Handoff — Fleet-class self-remediation must propagate to live peers (not just persist)
 
-> **For the agent fixing the `traktor` skill.** This is a real protocol gap caught in a live run, not
+> **For the agent fixing the `threadmill` skill.** This is a real protocol gap caught in a live run, not
 > a hypothetical. It must be fixed. The handoff is self-contained: it states the problem, the exact
 > root cause with file/line anchors, the design decision already made (with the human), and a
 > concrete, testable implementation across the skill's files. You should be able to execute it
@@ -21,18 +21,18 @@ identical wall and re-diagnose from scratch — often wrongly.
 **The fix:** add a distinct remediation branch — *fleet-class fix* — that **does two things at once**:
 1. **Propagate actively** — open a `broadcast` hub thread ("I hit X, here's the fix, apply it to
    yourself") that every agent reads at boot-triage **and** at each wakeup, *before* it can hit X.
-2. **Persist durably** — append the env fix to the **Traktor env-quirks note**
-   (`docs/agent-env-quirks.md` in the traktor repo, alongside the skill), not only to `field.yml`.
+2. **Persist durably** — append the env fix to the **Threadmill env-quirks note**
+   (`docs/agent-env-quirks.md` in the threadmill repo, alongside the skill), not only to `field.yml`.
 
-Decisions already locked with the human (do not re-litigate): **durable knowledge → the Traktor
+Decisions already locked with the human (do not re-litigate): **durable knowledge → the Threadmill
 env-quirks note** (`docs/agent-env-quirks.md` — env-quirks are fleet/machine knowledge, NOT product
-knowledge, so they live with Traktor, not in a per-project Brain); **active propagation → broadcast
+knowledge, so they live with Threadmill, not in a per-project Brain); **active propagation → broadcast
 thread consumed at boot-triage AND every wakeup**.
 
 > **Note — this supersedes an earlier draft assumption.** An initial version of this handoff said the
 > env-quirks note should live in the Brain. The human corrected that: the Brain is reusable *per
 > project* and holds *product* knowledge; environment quirks are about the *agent fleet / machine* and
-> would not (and should not) travel to another project's Brain. They belong in the traktor repo.
+> would not (and should not) travel to another project's Brain. They belong in the threadmill repo.
 
 ---
 
@@ -63,8 +63,8 @@ and *could* have talked. That is exactly the failure the hub exists to prevent.
 
 ## 2. Root cause in the skill (precise anchors)
 
-The editable skill is symlinked: `~/.claude/skills/traktor → /Users/m/projects/traktor/skills/traktor`.
-Edit the files under `/Users/m/projects/traktor/skills/traktor/`.
+The editable skill is symlinked: `~/.claude/skills/threadmill → /Users/m/projects/threadmill/skills/threadmill`.
+Edit the files under `/Users/m/projects/threadmill/skills/threadmill/`.
 
 1. **`references/remediation.md` §1 ("Is it a flaw in MY workflow? → fix + persist")** — its step 3
    "Persist so it can't recur" lists four channels: `field.yml` quirks, a proposed SKILL change via
@@ -95,7 +95,7 @@ never connects the two for environment-class problems, and never makes propagati
 
 | Question | Decision | Why |
 |----------|----------|-----|
-| Where does durable "how to fix X" knowledge live? | **Traktor env-quirks note**: `docs/agent-env-quirks.md` in the traktor repo, alongside the skill. (A stub already exists.) | Env quirks are **fleet/machine** knowledge, not product knowledge — they must NOT live in a per-project Brain (which is reusable per project and would not carry them across). They belong with Traktor. `field.yml` is repo config, not a knowledge base. |
+| Where does durable "how to fix X" knowledge live? | **Threadmill env-quirks note**: `docs/agent-env-quirks.md` in the threadmill repo, alongside the skill. (A stub already exists.) | Env quirks are **fleet/machine** knowledge, not product knowledge — they must NOT live in a per-project Brain (which is reusable per project and would not carry them across). They belong with Threadmill. `field.yml` is repo config, not a knowledge base. |
 | How does a fixer actively notify live peers? | **`broadcast` hub thread, `status: working`, NO `blocked_on`** (so it creates no wait-for edge → cannot deadlock). Every agent applies it at **boot-triage and at each wakeup**, *before* hitting the problem. | Purely file-based, async, no central bottleneck. Reuses the existing broadcast-consume path; just adds the produce side + wakeup re-triage. |
 
 Both are the **recommended** options the human picked. Implement exactly these; don't substitute a
@@ -127,8 +127,8 @@ fleet-class? (will my peers hit it too?) → propagate + persist."** Required co
      other agents will see, verbatim — e.g. the `OSStatus -26276` string), **Root cause** (what it
      really is, with the evidence that rules out the obvious-wrong cause), **Fix** (copy-paste
      commands), and **Verify** (how a peer confirms it worked). One commit via `bin/hub-write.mjs`.
-  2. **Persist (durable):** append an entry to the **Traktor env-quirks note**
-     (`docs/agent-env-quirks.md` in the traktor repo). Same Symptom/Cause/Fix/Verify/First-seen shape.
+  2. **Persist (durable):** append an entry to the **Threadmill env-quirks note**
+     (`docs/agent-env-quirks.md` in the threadmill repo). Same Symptom/Cause/Fix/Verify/First-seen shape.
 - **Do NOT mark yourself blocked** and do NOT wait for acknowledgement — propagation is fire-and-continue.
 - Cross-link: "self-improvement (§1) persists; **fleet-class (§1b) persists *and* propagates** — the
   difference is whether peers are exposed *right now*."
@@ -140,7 +140,7 @@ In the self-remediation section (~line 206), add a fleet-class line to the decis
 > 1b. **Is it fleet-class** (a shared-environment fault every parallel agent will also hit)? → **fix
 >     now, then in one motion (a) broadcast the fix to all agents** (`addressed_to: broadcast`,
 >     `status: working`, no `blocked_on`) so peers apply it *before* they hit it, **and (b) persist it
->     to the Traktor env-quirks note (`docs/agent-env-quirks.md`).** Active propagation, not just
+>     to the Threadmill env-quirks note (`docs/agent-env-quirks.md`).** Active propagation, not just
 >     passive persistence (`references/remediation.md` §1b).
 
 Keep it to a couple of lines; the mechanics live in `remediation.md`.
@@ -156,9 +156,9 @@ Keep it to a couple of lines; the mechanics live in `remediation.md`.
 - Optionally define a frontmatter tag, e.g. `kind: fleet-fix`, so these threads are unambiguous to
   scan and so the consume-side check ("apply if not applied") keys off it.
 
-### 4.4 Traktor env-quirks note (the persistence target — STUB ALREADY EXISTS)
+### 4.4 Threadmill env-quirks note (the persistence target — STUB ALREADY EXISTS)
 
-A stub is already in place: **`docs/agent-env-quirks.md`** in the traktor repo, seeded with the
+A stub is already in place: **`docs/agent-env-quirks.md`** in the threadmill repo, seeded with the
 `gh`-auth quirk and the entry shape (**Symptom / Root cause / Fix / Verify / First seen**). Your job:
 (1) wire the boot ritual / Phase 2.5 environment bootstrap to **read it and apply relevant fixes**
 before work starts, so a fix learned in run N is available at boot in run N+1; (2) reference it from
@@ -169,7 +169,7 @@ are fleet/machine knowledge, not product knowledge (see §0 note).
 
 As a per-repo stopgap, add a `quirks` entry to the consumer repo's `field.yml` capturing the
 `gh`/`GH_TOKEN` diagnosis (Symptom/Cause/Fix/Verify from §1 above). This is the stopgap; the durable,
-cross-run home is the Traktor env-quirks note (`docs/agent-env-quirks.md`, §4.4).
+cross-run home is the Threadmill env-quirks note (`docs/agent-env-quirks.md`, §4.4).
 
 ---
 
@@ -193,9 +193,9 @@ cross-run home is the Traktor env-quirks note (`docs/agent-env-quirks.md`, §4.4
 
 ## 6. Out of scope / guardrails for the fixer
 
-- **Don't** build a daemon, a central notifier, or have the Traktor poll-and-relay — the human chose
+- **Don't** build a daemon, a central notifier, or have the Threadmill poll-and-relay — the human chose
   the file-based broadcast + boot/wakeup-triage path precisely to avoid a central bottleneck.
-- **Don't** put fleet fixes in a new `known-fixes/` hub dir or in `field.yml` *instead of* the Traktor
+- **Don't** put fleet fixes in a new `known-fixes/` hub dir or in `field.yml` *instead of* the Threadmill
   env-quirks note — the hub is ephemeral per run; `docs/agent-env-quirks.md` is the durable cross-run
   memory. (A `field.yml` quirk is only the per-repo stopgap in §4.5.) And **don't** route them into a
   per-project Brain — they're fleet/machine knowledge, not product knowledge (§0 note).

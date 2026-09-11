@@ -9,7 +9,7 @@
     /* inherited demo base */
     --bg:#0e1116; --panel:#161b22; --panel2:#1c2230; --line:#2b3444;
     --ink:#e6edf3; --dim:#9aa7b8; --faint:#6b7888;
-    --traktor:#f4a259; --peasant:#5fb0e6; --sub:#8b7fd6;
+    --brand:#f4a259; --peasant:#5fb0e6; --sub:#8b7fd6;
     --ok:#5ad19a; --warn:#f0c54a; --bad:#f06d6d; --human:#e879c4; --brain:#2bb6a6;
     --r:14px;
     /* night-game additions: brighter, sportier */
@@ -47,7 +47,7 @@
     border-bottom-color:transparent;pointer-events:none}
   .eyebrow{font-size:11.5px;letter-spacing:2.4px;text-transform:uppercase;color:var(--faint);margin:0 0 14px}
   .wordmark{font-size:46px;font-weight:800;letter-spacing:1px;margin:0;line-height:1;
-    background:linear-gradient(90deg,var(--traktor),#ffd9a8 40%,var(--electric));
+    background:linear-gradient(90deg,var(--brand),#ffd9a8 40%,var(--electric));
     -webkit-background-clip:text;background-clip:text;color:transparent;
     text-shadow:0 0 30px rgba(63,140,255,.25)}
   .wordmark .ball{ -webkit-text-fill-color:initial;filter:drop-shadow(0 0 10px var(--glow-orange))}
@@ -78,7 +78,7 @@
   .lane h4{margin:0 0 4px;font-size:13.5px}
   .lane p{margin:0;font-size:12px;color:var(--dim)}
   .lane .ico{font-size:18px;margin-bottom:6px;display:block}
-  .lane.product{border-top:2px solid var(--traktor)}
+  .lane.product{border-top:2px solid var(--brand)}
   .lane.design{border-top:2px solid var(--human)}
   .lane.business{border-top:2px solid var(--warn)}
   .lane.eng{border-top:2px solid var(--peasant)}
@@ -119,7 +119,7 @@
     background:linear-gradient(180deg, rgba(90,209,154,.10), rgba(90,209,154,.04))}
   .gate.two-key .glabel,.gate.two-key .who2{color:var(--ok)}
 
-  /* ---------- traktor detail (sec 4) ---------- */
+  /* ---------- orchestrator detail (sec 4) ---------- */
   .owns{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:6px}
   @media(max-width:820px){.owns{grid-template-columns:1fr}}
   .ocard{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--panel2)}
@@ -220,7 +220,7 @@
 
     <div class="stage">
       <div class="mark"><div class="dotnum agent">🚜</div></div>
-      <div class="who"><b>DRIs + agents implement (Traktor)</b><span>Each ticket's agent (a Peasant) works in its own isolated worktree, scoped to its <span class="mono">owns:</span> globs — a clean PR per technology by construction (section 4).</span></div>
+      <div class="who"><b>DRIs + agents implement (Threadmill)</b><span>Each ticket's agent (a Peasant) works in its own isolated worktree, scoped to its <span class="mono">owns:</span> globs — a clean PR per technology by construction (section 4).</span></div>
     </div>
 
     <div class="gate two-key">
@@ -237,7 +237,7 @@
 
   </div>
 
-  <!-- ===================== 4 · CLEAN PRs (traktor) ===================== -->
+  <!-- ===================== 4 · CLEAN PRs (threadmill) ===================== -->
   <h2><span class="num">4</span> One repo, clean PRs — how</h2>
   <p class="sub">The whole team works in one product repo — one clone, one shared context, one shared
     language. PRs stay clean not by splitting the repo, but by deciding ownership when the ticket is planned.</p>

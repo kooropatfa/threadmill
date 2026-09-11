@@ -2,7 +2,7 @@
 
 Date: 2026-07-04. Author: Threadmill session (familyhub, gałąź wide-dress). Status: **CONFIRMED**
 (audyt 15 agentów, adwersarialna weryfikacja, 0 błędów). Ten plik jest bug-reportem dla maintainerów
-skilla `threadmill`/`traktor` (repo binarek: `~/.claude/skills/traktor/bin/`). NIE jest to bug
+skilla `threadmill` (repo binarek: `~/.claude/skills/traktor/bin/`). NIE jest to bug
 familyhuba — to defekt narzędzia orkiestracji.
 
 ## TL;DR
@@ -27,7 +27,7 @@ bootstrap-agents: both .safe and .ledger exist (half-migrated) — resolve manua
 Repo familyhub ma w cwd (`wide-dress` worktree) OBA katalogi:
 - `.safe/planning/` (134 pliki, untracked) — **właściwy** run sklepika
 - `.ledger/planning/` (19 plików, **tracked, jest na gh/main**) — INNY, starszy run "rename-db" +
-  copy milestones, który przyszedł z historii gałęzi (wzorzec "Traktor ledger branch leak" z pamięci)
+  copy milestones, który przyszedł z historii gałęzi (wzorzec "ledger branch leak" z pamięci)
 
 `.ledger/` nie jest mój do usunięcia (żyje na main, należy do zamkniętego kontekstu), więc nie mogłem
 go po prostu skasować.

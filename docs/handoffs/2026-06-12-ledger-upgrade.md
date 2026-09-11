@@ -8,21 +8,22 @@
   (`worktree-wf_bbba2928-c2f-1…-6`) merged into `hooper/workflow-viz`; m8 integration landed
   (SKILL.md `761f6e9`, README `8dfaec1`); `ledger-selftest.mjs` verified **30/30 PASS, 0 FAIL,
   0 SKIP**; rename grep clean; three skill symlinks installed
-  (`traktor`, `traktor-resume`, `traktor-report`). Released (branch pushed).
-- **Branch:** `hooper/workflow-viz` (traktor repo, `/Users/m/projects/traktor`)
+  (`threadmill`, `threadmill-resume`, `threadmill-report` — under the names they carried then).
+  Released (branch pushed).
+- **Branch:** `hooper/workflow-viz` (this repo, `/Users/m/projects/traktor`)
 - **Phase:** done
 - **Orchestra:** m1–m8 ✅ (m2: 10 commits · m3: 1 · m4: 4 · m5: 8 · m6: 1 · m7: 5 · m8: 2)
 - **Blocked on:** nothing
 - **Next step (cleanup, needs user yes):** delete this handoff; delete merged
   `worktree-wf_bbba2928-c2f-*` branches + their worktrees under `.claude/worktrees/`; remove the
-  run's beat dir `/tmp/claude/ledger/traktor-ledger-upgrade/`.
+  run's beat dir under `/tmp/claude/ledger/`.
 
 ## The ask (distilled intent)
 
-Approved plan at `~/.claude/plans/chc-eby-traktor-w-cozy-twilight.md` (self-contained). Summary:
+Approved plan (self-contained; the plan file is no longer in `~/.claude/plans/`). Summary:
 rename `.agents-hub/`→`.ledger/` ("The Ledger"); two-tier telemetry (local minute-grade beat jsonl +
-git tier for material transitions only — field-report fix, no default-branch spam); `/traktor-resume`
-+ `/traktor-report` mini-skills; status table v2 via `ledger-table.mjs` (wt/diff/attn columns);
+git tier for material transitions only — field-report fix, no default-branch spam); `/threadmill-resume`
++ `/threadmill-report` mini-skills; status table v2 via `ledger-table.mjs` (wt/diff/attn columns);
 messaging one-liners (`--send/--reply/--inbox`) + local inbox fast lane with acks; lock fixes G1–G10
 (minus G9) + `--suspect-lock/--check-lock`; safety invariants I1–I4 (CAS takeover, epoch fence,
 reset-and-rerun push, takeover-as-first-write); end-of-run "clean the ledger?" ritual;
@@ -35,10 +36,10 @@ Design logs (if still present): `/tmp/claude-501/design-designA.md`, `design-des
 
 - [ ] m1 `ledger-rename` — wave 1, solo, main tree
 - [ ] m2 `state-shapes` — wave 2 (field-yml-schema.md, ledger-protocol.md)
-- [ ] m3 `resume-command` — wave 2 (skills/traktor-resume/, new)
+- [ ] m3 `resume-command` — wave 2 (skills/threadmill-resume/, new)
 - [ ] m4 `status-table-v2` — wave 2 (peasant-comms.md)
 - [ ] m5 `ledger-tools + selftest` — wave 2 (bin/**)
-- [ ] m6 `report-command` — wave 2 (skills/traktor-report/, new)
+- [ ] m6 `report-command` — wave 2 (skills/threadmill-report/, new)
 - [ ] m7 `lifecycle-docs` — wave 2 (handoffs.md, launch-modes.md, remediation.md)
 - [ ] m8 `core-integration` — wave 3, solo (SKILL.md, README.md) + selftest green + push
 
@@ -58,6 +59,6 @@ Design logs (if still present): `/tmp/claude-501/design-designA.md`, `design-des
   modified `docs/superpowers/specs/2026-06-08-superset-launch-test-log.md`, local `main`.
 - Wave-2 owns are disjoint per milestone — see plan §Milestones. Merge wave-2 branches into
   `hooper/workflow-viz` sequentially (disjoint files → clean merges) before m8.
-- Commit style: `feat(traktor):`/`docs(traktor):`/`fix(traktor):`, atomic, stage by name,
+- Commit style: `feat(<skill>):`/`docs(<skill>):`/`fix(<skill>):`, atomic, stage by name,
   trailer `Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>`.
-- Selftest must pass before push: `node skills/traktor/bin/ledger-selftest.mjs`.
+- Selftest must pass before push: `node skills/threadmill/bin/ledger-selftest.mjs`.

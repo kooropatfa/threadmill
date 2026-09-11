@@ -27,7 +27,7 @@ no caller in the beat loop — so the chart was dead. And the existing 75% "bato
   → re-reads its own fresh handoff and resumes from next_step. The Seif handoff REPLACES the model
   summary → cheap, lossless restart, zero re-analysis.
 - **Command.** New mini-skill `/threadmill-safe-compact-resume` (alias `/threadmill-scr`; dual-trigger
-  `/traktor-save`/`/traktor-scr`). Symmetric with `/threadmill-resume` — it writes exactly what resume
+  `/threadmill-save`/`/threadmill-scr`). Symmetric with `/threadmill-resume` — it writes exactly what resume
   reads.
 - **Panel baton.** Beside each Peasant's fill chart, a clickable "🔒 save to safe" baton — yellow at
   ≥75%, red at ≥95% — that DELIVERS the `/threadmill-scr` command (one path, the hard contract) via the
@@ -38,8 +38,8 @@ no caller in the beat loop — so the chart was dead. And the existing 75% "bato
   document the cadence + the off-model source.
 - **m-ctx-chart** (dashboard.js) — revive the dormant chart; confirm `/api/agent/beats` serves the
   series for live runs (v8's live-only gate must not starve it); height-coloured sparkline + meter.
-- **m-ctx-scr** (new skills/traktor-save/SKILL.md) — the command + the save↔resume symmetry contract.
-- **m-ctx-baton** (dashboard.js + traktor-panel.mjs) — the save baton + apiCompact delivering the command.
+- **m-ctx-scr** (new skills/threadmill-save/SKILL.md) — the command + the save↔resume symmetry contract.
+- **m-ctx-baton** (dashboard.js + threadmill-panel.mjs) — the save baton + apiCompact delivering the command.
 
 ## Verification
 A Peasant reporting fill shows a rising sparkline (green→yellow 75%→red 95%); the baton appears yellow

@@ -1,25 +1,25 @@
-# Handoff — Traktor Control Panel (v1 + v2 COMPLETE)
+# Handoff — Threadmill Control Panel (v1 + v2 COMPLETE)
 
 ## STATUS: DONE & verified. All committed on `main` (`/Users/m/projects/traktor`), NOT pushed (Phase-6 promote gate not invoked). Working tree clean. Panel live on http://127.0.0.1:4317.
 
-The Traktor Control Panel is built, redesigned, and finished. Two rounds:
+The Threadmill Control Panel is built, redesigned, and finished. Two rounds:
 - **v1** — the working panel (8 milestones): localhost singleton server aggregating all machine runs, config editing, dashboard, confer livestream, plan review + comments, messaging, compact mechanism. + finisher (17 fixes incl. 2 security path-traversals).
 - **v2** — the masterpiece pass: Command Center redesign, context_fill time-series charts, run archiving. + finisher (7 fixes).
 
 ## How to run
-`node /Users/m/projects/traktor/skills/traktor/bin/threadmill-panel.mjs` → open http://127.0.0.1:4317
+`node /Users/m/projects/threadmill/skills/threadmill/bin/threadmill-panel.mjs` → open http://127.0.0.1:4317
 (needs sandbox-disabled for the port bind in this harness). Stop: `pkill -f threadmill-panel.mjs`.
 
 ## What exists (files, all on main)
-- `skills/traktor/bin/threadmill-panel.mjs` — server: singleton (port-busy → print URL), multi-run
+- `skills/threadmill/bin/threadmill-panel.mjs` — server: singleton (port-busy → print URL), multi-run
   aggregator (`/tmp/claude/ledger/*`), full /api/* table incl. `/api/agent/beats` (context_fill
   series) + `POST /api/runs/archive` (deletes ONLY the ephemeral /tmp beats dir, two-layer guard:
   slug-sanitize + resolved-path-under-beats-root). Serves /fonts/*.woff2.
-- `skills/traktor/bin/panel-config.mjs` — comment-preserving field.yml CLI (--dump/--get/--set/--schema,
+- `skills/threadmill/bin/panel-config.mjs` — comment-preserving field.yml CLI (--dump/--get/--set/--schema,
   50-knob schema, CRLF-safe).
-- `skills/traktor/bin/panel-metrics.mjs` — context_fill reporter; appends a time-series to
+- `skills/threadmill/bin/panel-metrics.mjs` — context_fill reporter; appends a time-series to
   `<beats_dir>/<id>.metrics.jsonl` + folds latest into beacon.metrics; `--series` read.
-- `skills/traktor/bin/panel/` — fonts/ (Geist Sans+Mono, OFL, vendored, zero CDN) + index.html
+- `skills/threadmill/bin/panel/` — fonts/ (Geist Sans+Mono, OFL, vendored, zero CDN) + index.html
   (mission-control chrome) + styles.css (Command Center design system: frosted glass, gradient
   mesh, grain, glow, Geist @font-face, premium control + .dial/.sparkline hooks) + app.js (runtime:
   window.panel.{mount,on,fetchJSON,showTab,sse}) + dashboard.js (cockpit: command cards, per-agent
@@ -40,7 +40,7 @@ Both finishers ran (/simplify + adversarially-verified /code-review); all confir
 
 ## Architecture seams reserved (next steps, NOT built)
 - Remote/multi-machine aggregation: discoverRuns() is the pluggable resolver (today scans local
-  /tmp/claude/ledger/*; future = shared GIT repo / registry / remote Traktor on a server).
+  /tmp/claude/ledger/*; future = shared GIT repo / registry / remote Threadmill on a server).
 - Exact token counts (vs estimate) for context_fill; tokens_*/compaction_window render-if-present.
 - Blocking plan-gate (today: signal-only via attention/status).
 
@@ -52,7 +52,7 @@ Both finishers ran (/simplify + adversarially-verified /code-review); all confir
 
 ## Notes
 - /api/messages/send + /api/compact need a run with run.json (base branch) to actually send via
-  ledger-write; the traktor run here has none (Auto in-session) → clean structured error. Real
+  ledger-write; the Threadmill run here has none (Auto in-session) → clean structured error. Real
   launched runs have run.json → works.
 - The compact mechanism (75% baton → 95% banner + continuation command) + the context_fill
   sparklines light up once agents call panel-metrics --report (m8) during a real run.

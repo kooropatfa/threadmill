@@ -18,7 +18,7 @@ to do this:
 > starts better-grounded than the last.
 
 The Brain is the operating center. Humans curate it; AI reads it to plan, builds against it (via
-Traktor), and writes results back into it. This is what "AI-first" means here — not "we use AI
+Threadmill), and writes results back into it. This is what "AI-first" means here — not "we use AI
 sometimes," but "the company's knowledge is the substrate everything runs on."
 
 ## 2. Repo ↔ Brain architecture (recap)
@@ -72,9 +72,9 @@ owner per project** — a single person who can break the tie and be answerable 
 and what was rejected, is **recorded as an ADR** in `decisions/` so the reasoning survives and isn't
 re-litigated.
 
-**Traktor is operated by whoever owns the milestone** — there is no separate "Traktor operator"
+**Threadmill is operated by whoever owns the milestone** — there is no separate "Threadmill operator"
 role. The person accountable for a milestone runs the orchestration for it (Manual or Auto mode) and
-owns its outcome. (See the multi-agent-hub skill for the mechanics: the Traktor session plans and
+owns its outcome. (See the multi-agent-hub skill for the mechanics: the Threadmill session plans and
 dispatches; peasants do the work in isolated worktrees; coordination flows through the hub.)
 
 ## 5. Ingestion & follow-up as the default operating mode
@@ -123,13 +123,13 @@ brain/                         ← dedicated repo = Obsidian vault
 └─ .obsidian/                   ← committed config so the vault is portable
 ```
 
-**(b) How a product/code repo references it** — Brain mounted read-only; Traktor coordinates the
+**(b) How a product/code repo references it** — Brain mounted read-only; Threadmill coordinates the
 build:
 
 ```
 product-repo/
 ├─ brain/                       ← the Brain, as a READ-ONLY submodule pinned to a commit
-├─ .agents-hub/                 ← Traktor coordination, lives on the default branch
+├─ .agents-hub/                 ← Threadmill coordination, lives on the default branch
 │  ├─ agents/<id>.json          ← per-agent presence/status (scope, owns, blocked_on, quiet_until)
 │  ├─ threads/                  ← async cross-agent coordination
 │  └─ roadmap.md                ← the milestone checklist (progress source of truth)

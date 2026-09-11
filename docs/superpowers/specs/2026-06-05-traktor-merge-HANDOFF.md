@@ -1,4 +1,4 @@
-# HANDOFF — Traktor merge refactor (kontynuacja w nowej sesji / na innym koncie)
+# HANDOFF — Threadmill merge refactor (kontynuacja w nowej sesji / na innym koncie)
 
 > **Po co ten plik:** Marek wylogowuje się z tego konta i loguje na inne. Ten dokument
 > ma zawierać CAŁY kontekst potrzebny innemu agentowi, żeby podjąć pracę bez dostępu
@@ -26,17 +26,17 @@
 
 ## 1. Co to za projekt
 
-`traktor` = repo będące ŹRÓDŁEM PRAWDY dwóch skilli Claude Code (symlinkowanych do
+To repo jest ŹRÓDŁEM PRAWDY dwóch skilli Claude Code (symlinkowanych do
 `~/.claude/skills/`). Nie jest pluginem ani aplikacją — to czyste skille.
 
 - **`skills/parallel-work/`** — izolacja + autonomia JEDNEGO agenta: worktree, dedykowana DB,
   caffeinate (no-sleep), tab title, autonomy contract, atomic commits, push/promote protokół,
   fazy 0–6. Profil projektu cache'owany dziś w `.claude/parallel-work.json` (+ `profile-template.json`).
 - **`skills/multi-agent-hub/`** — koordynacja MIĘDZY agentami przez git-backed `.agents-hub/`:
-  role **Traktor** (orkiestrator, nigdy nie pisze kodu, nie ma worktree) i **Peasant** (parobek,
+  role **Threadmill** (orkiestrator, nigdy nie pisze kodu, nie ma worktree) i **Peasant** (parobek,
   worker w swoim worktree); threads, locks (migration lock dla wspólnej DB), human-escalations,
   heartbeat. Dwa tryby launchu: **Manual** (user odpala terminale, peasant ma własny remote-control)
-  i **Auto** (Traktor odpala peasanty jako background `Agent` taski — bez własnego mobile, ale Traktor
+  i **Auto** (Threadmill odpala peasanty jako background `Agent` taski — bez własnego mobile, ale Threadmill
   może je `TaskStop`+restart). Subagenty (in-session) NIE są członkami huba.
 
 Demo: `docs/system-demo.html` + `docs/system-demo.pl.html` (mockup; baner `.mockbanner` ma zostać).
@@ -57,12 +57,12 @@ samodzielne i uniwersalne. Neutralna tabela detekcji stacków została (to OK wg
 
 ## 3. Decyzje projektowe podjęte w tej sesji (ZATWIERDZONE — brainstorming)
 
-Cel refaktoru: **scalić `parallel-work` + `multi-agent-hub` w JEDEN samodzielny skill `traktor`.**
+Cel refaktoru: **scalić `parallel-work` + `multi-agent-hub` w JEDEN samodzielny skill `threadmill`.**
 
-1. **Architektura:** OPCJA 3 — jeden skill `traktor` wchłania oba. Stare skille potem usuwamy
+1. **Architektura:** OPCJA 3 — jeden skill `threadmill` wchłania oba. Stare skille potem usuwamy
    („inne potem wyjebiemy"). NIE robimy „dwóch skilli gdzie jeden nie zależy od drugiego" — robimy
    jeden zjednoczony skill.
-2. **superpowers:** Traktor jest samodzielny WZGLĘDEM własnych skilli usera, ale **dalej deleguje
+2. **superpowers:** Threadmill jest samodzielny WZGLĘDEM własnych skilli usera, ale **dalej deleguje
    do `superpowers:*`** Anthropica (using-git-worktrees, writing-plans, subagent-driven-development,
    finishing-a-development-branch) — nie reimplementujemy cudzej działającej roboty.
 3. **Struktura pliku:** jeden `SKILL.md` (RDZEŃ, zawsze ładowany) + katalog `references/` z plikami
@@ -78,11 +78,11 @@ Cel refaktoru: **scalić `parallel-work` + `multi-agent-hub` w JEDEN samodzielny
    notifications: [push, macos, slack, agent-session-file]
    multi_agent: <auto: true gdy .agents-hub/ istnieje>
    ```
-5. **Brak field.yml → 3 ścieżki** (Traktor pyta usera):
+5. **Brak field.yml → 3 ścieżki** (Threadmill pyta usera):
    1. **Zrób default** — auto-wykryj max (remote, base, stack, naming z historii), dopytaj TYLKO
       o policy niewidoczne z repo (push? promote? DB współdzielona?) → zapisz field.yml.
    2. **Zmodyfikuj default** — pokaż wykryty default, user zmienia wybrane pola.
-   3. **Własny workflow** — Traktor wypisuje DOKŁADNIE sloty schematu i pyta o każdy po kolei,
+   3. **Własny workflow** — Threadmill wypisuje DOKŁADNIE sloty schematu i pyta o każdy po kolei,
       nic poza tym („nie pierdoli rzeczy niezwiązanych"), składa field.yml z odpowiedzi.
 6. **Klasyfikacja requestu** (zachowana z multi-agent-hub): mały-spójny → inline bez huba;
    duży-NIEustrukturyzowany → STOP, najpierw planowanie (emit plan contract); duży-ustrukturyzowany
@@ -110,8 +110,8 @@ Gdy agent, który **trzymał lock** (np. migration lock), **zdechł/zawiesił si
 się bezpiecznie zwolnić. Dziś jest tylko 1h TTL. Trzeba: wykrycie martwego holdera, bezpieczne
 przejęcie/zwolnienie locka, log do human-escalations, brak korupcji.
 
-### 4c. ⭐ Komunikacja Traktor↔Peasant — „zamulony czy pracuje?" (NAJWAŻNIEJSZE dla usera)
-Traktor MUSI umieć odróżnić peasanta, który **legalnie długo mieli task i potrzebuje czasu**, od
+### 4c. ⭐ Komunikacja Threadmill↔Peasant — „zamulony czy pracuje?" (NAJWAŻNIEJSZE dla usera)
+Threadmill MUSI umieć odróżnić peasanta, który **legalnie długo mieli task i potrzebuje czasu**, od
 peasanta, który **się zamulił i trzeba go szturchnąć**. Przykład usera (cytat sensu): peasant
 „czeka na efekt komendy, która się nie powiodła, ale on tego nie zauważył i ciągle czeka".
 **User polecił: rozkminić WSZYSTKIE możliwe przyczyny zawieszenia/nieodpowiadania peasanta LUB
@@ -126,7 +126,7 @@ Wstępny katalog przyczyn (do rozszerzenia w następnej sesji, NIE jest kompletn
   subagent zawiesił rodzica-peasanta.
 - **Martwy:** proces zabity; maszyna uśpiona; OOM/crash.
 
-Dodatkowo user chce: **w jaki sposób peasanty I ICH SUBAGENTY komunikują się z Traktorem** —
+Dodatkowo user chce: **w jaki sposób peasanty I ICH SUBAGENTY komunikują się z Threadmillem** —
 hub to jedno, ale muszą **w jasny, USTRUKTURYZOWANY sposób pokazywać na zewnątrz, co się w nich
 dzieje**. To ma być ustrukturyzowana forma komunikacji międzyagentowej.
 
@@ -136,7 +136,7 @@ Proponowany kierunek (zatwierdzony jako kierunek, szczegóły do domknięcia) �
   `phase`, `step`, `last_tool`, `last_exit_code`, `expected_done_by`, `quiet_until`.
 - **Attention** (potrzebuję usera) — natychmiast: PushNotification + hub status + tab title.
 
-Drzewo decyzji Traktora „peasant milczy":
+Drzewo decyzji Threadmilla „peasant milczy":
 - `quiet_until` w przyszłości → czekaj (zapowiedziana długa operacja).
 - `last_exit_code ≠ 0` + brak progresu → SZTURCHNIJ (czeka na wynik padniętej komendy).
 - `last_commit` ruszył w oknie → żyje, daj czas.
@@ -174,6 +174,6 @@ z sekcji 4 (deadlocki, odlockowywanie, komunikacja/klasyfikacja stanów). Więc 
 3. Sprawdź czy istnieje `docs/superpowers/specs/2026-06-05-traktor-merge-design.md`.
 4. Odpal `/plan` (lub `superpowers:writing-plans`/brainstorming) skupiony na SEKCJI 4:
    deadlocki, odlockowywanie po śmierci, pełny katalog przyczyn zwisu + ustrukturyzowana
-   komunikacja peasant/subagent → Traktor. To jest priorytet usera.
-5. Dopiero potem domykać scalenie w jeden skill `traktor` (sekcja 3) i wygaszać stare.
+   komunikacja peasant/subagent → Threadmill. To jest priorytet usera.
+5. Dopiero potem domykać scalenie w jeden skill `threadmill` (sekcja 3) i wygaszać stare.
 6. Trzymaj się: commit co krok, anonimowość, polski w rozmowie, brak push bez zgody.

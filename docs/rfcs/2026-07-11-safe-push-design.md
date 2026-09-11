@@ -227,8 +227,8 @@ clean rule is fetch-success-or-skip.
 ## Multi-machine liveness and fold semantics
 
 **With `safe.push: false`, cross-machine liveness clocks DO NOT EXIST.** This is the sentence
-the knob's default makes true and every operator must know: `run.json.traktor.last_monitor_pass`
-(the cross-machine Threadmill-death clock, `timeouts.T_traktor_dead`), `agents/<id>.json`
+the knob's default makes true and every operator must know: `run.json.threadmill.last_monitor_pass`
+(the cross-machine Threadmill-death clock, `timeouts.T_threadmill_dead`), `agents/<id>.json`
 `last_heartbeat` folds, thread updates, lock states — none of it is visible from another
 machine. A resume or monitor elsewhere sees a record frozen at the last mirrored commit, or no
 record at all. **Multi-machine runs therefore REQUIRE `safe.push: true`.** Flipping it on is not
@@ -246,7 +246,7 @@ With `safe.push: true`:
   healthy network; unbounded during an outage — the `MIRROR-PENDING`/`pending` status is the
   operator's signal that the remote view is going stale).
 - **Observers read the remote run branch.** Cross-machine liveness verdicts (peasant-comms
-  clocks `T_liveness`, `T_traktor_dead`) are computed from `<remote>/<base_branch>` after a
+  clocks `T_liveness`, `T_threadmill_dead`) are computed from `<remote>/<base_branch>` after a
   fetch. Same-machine verdicts keep using the beat tier — unchanged. An observer must treat an
   outage conservatively: a dark mirror is indistinguishable from a dead run; check
   `MIRROR-PENDING` markers/status on the machine before declaring death, when reachable.
