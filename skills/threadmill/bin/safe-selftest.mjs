@@ -3841,6 +3841,80 @@ console.log(JSON.stringify({
      "…it returns {ok:false, target, error} — for an unwritable dir and for no dir at all: " + JSON.stringify([p.bad, p.nodir]));
 });
 
+// S120-cs13 — A BEAT WRITES ITS MIRROR INTO ITS OWN CHECKOUT (backlog 20260911-0915). An in-session
+// member's Bash cwd resets to the SESSION's directory — the main checkout — between calls, and
+// safe-beat resolved `.agent-beacon.local.json` against that bare cwd: cs12's beats rewrote a
+// pre-existing mirror in the main checkout three times, silently (the name is gitignored and the
+// checkout is on the sandbox's allowlist), while its OWN worktree's mirror went stale. The fixture is
+// the incident's shape: a main clone holding its own mirror, a coordination record whose agent file
+// records the member's worktree, the member beating from the main clone. Four legs, each against the
+// opposite case: the redirect (and the fill child told the same file), the own-worktree control, the
+// fold reading what the beat wrote (a reader left on the cwd would publish the main checkout's mirror
+// as the member's), and the refusal — a checkout that DECLARES another member is never written, and
+// says so on one line. The no-evidence path (a plain checkout, a fixture, a hook) stays the cwd:
+// S29 and S88d pin it, unchanged.
+await check("S120-cs13 safe-beat writes <id>'s mirror into <id>'s recorded worktree, never over the cwd's; the fold reads that file; a checkout declaring another member is refused loudly", () => {
+  let peasantWt;
+  const fx = cs1Repo("s120", { seed: (repo) => {
+    peasantWt = path.join(path.dirname(repo), "repo-worktrees", "M1-merge");
+    writeJSON(path.join(repo, ".safe", "agents", "M1-merge.json"), { ...agentSeed("M1", "merge"), worktree: peasantWt });
+  } });
+  mustGit(["worktree", "add", "-q", "-b", "M1/merge", peasantWt, "main"], fx.repo);
+  const MIRROR = ".agent-beacon.local.json";
+  const SENTINEL = JSON.stringify({ step: "the main checkout's OWN mirror", metrics: { context_fill: 0, reported_at: "2026-07-02T13:09:56Z", estimated: true } }, null, 2);
+  fs.writeFileSync(path.join(fx.repo, MIRROR), SENTINEL);
+  const beat = (cwd, args, env = {}) => {
+    const e = { ...process.env, AGENT_ID: "", SAFE_BEATS_DIR: fx.beats, CONTEXT_FILL: "", CONTEXT_TOKENS_USED: "", CONTEXT_WINDOW: "", ...env };
+    for (const k of ["LEDGER_BEATS_DIR", "BEACON_FILE", "RESUME_FILE", "SAFE_WORKTREE", "LEDGER_WORKTREE", "HUB_WORKTREE"]) if (!(k in env)) delete e[k];
+    const r = spawnSync(NODE, [path.join(BIN, "safe-beat.mjs"), ...args], { cwd, encoding: "utf8", env: e });
+    return { code: r.status ?? 1, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() };
+  };
+  const lastStep = (id) => { const l = fs.readFileSync(path.join(fx.beats, `${id}.jsonl`), "utf8").trim().split("\n"); return JSON.parse(l[l.length - 1]).step; };
+
+  // (A) THE INCIDENT. A fill signal is set so the panel-metrics child runs: it merges into a mirror
+  // of its own resolution, and must be handed the parent's answer rather than re-derive the cwd.
+  const a = beat(fx.repo, ["M1", "S120 from the main checkout"], { CONTEXT_FILL: "0.42" });
+  eq(a.code, 0, "the beat exits 0: " + a.err);
+  eq(a.err, "", "…silently: writing into the member's own checkout is the answer, not a diagnosis");
+  eq(lastStep("M1"), "S120 from the main checkout", "the beat LINE landed, as it always did");
+  eq(fs.readFileSync(path.join(fx.repo, MIRROR), "utf8"), SENTINEL,
+     "the main checkout's pre-existing mirror is byte-identical — neither the beat nor its fill child rewrote it");
+  const own = readJSON(path.join(peasantWt, MIRROR));
+  eq(own.step, "S120 from the main checkout", "M1's OWN mirror — in the worktree its agent file records — carries the step");
+  eq(own.metrics && own.metrics.context_fill, 0.42, "…and the fill child merged into that same file");
+
+  // (B) THE CONTROL: from its own worktree the member writes where it always wrote.
+  const b = beat(peasantWt, ["M1", "S120 from its own worktree"]);
+  eq(b.code, 0, "the own-worktree beat exits 0: " + b.err);
+  eq(b.err, "", "…and says nothing");
+  eq(readJSON(path.join(peasantWt, MIRROR)).step, "S120 from its own worktree", "…into the same mirror");
+
+  // (C) THE FOLD READS WHAT THE BEAT WROTE — beacon AND resume, from the same checkout.
+  writeJSON(path.join(peasantWt, ".agent-resume.local.json"), { next_step: "S120 M1's own resume", updated: nowISO() });
+  writeJSON(path.join(fx.repo, ".agent-resume.local.json"), { next_step: "S120 NOT M1's resume", updated: nowISO() });
+  const f = cs1Write(fx, ["--beacon"], { agent: "M1", cwd: fx.repo });
+  eq(f.code, 0, "the fold from the main checkout exits 0: " + f.err);
+  const ag = readJSON(path.join(fx.wt, ".safe", "agents", "M1-merge.json"));
+  eq(ag.beacon && ag.beacon.step, "S120 from its own worktree", "the fold published M1's mirror, not the main checkout's");
+  eq(ag.resume && ag.resume.next_step, "S120 M1's own resume", "…and M1's resume mirror, not the one beside the cwd");
+
+  // (D) THE REFUSAL: a checkout that declares ANOTHER member, and a beat no record can place (the
+  // orchestrator has no agent file). Nothing lands in that checkout's mirror, and one line says why.
+  const other = fs.mkdtempSync(path.join(tmp, "s120-other-"));
+  fs.writeFileSync(path.join(other, ".agent-session.md"), "# session\n\nagent-id: zz1\n");
+  fs.writeFileSync(path.join(other, MIRROR), SENTINEL);
+  const d = beat(other, ["threadmill", "S120 from zz1's checkout"], { CONTEXT_FILL: "0.5" });
+  eq(d.code, 0, "the beat still exits 0 — the line is the liveness signal: " + d.err);
+  eq(lastStep("threadmill"), "S120 from zz1's checkout", "…and it landed");
+  eq(fs.readFileSync(path.join(other, MIRROR), "utf8"), SENTINEL, "zz1's mirror is untouched — by the beat and by the fill child");
+  const loud = d.err.split("\n").filter((l) => l.includes("BEACON NOT WRITTEN"));
+  eq(loud.length, 1, "one loud line, never silence: " + JSON.stringify(d.err));
+  ok(/zz1/.test(loud[0]) && /BEACON_FILE/.test(loud[0]), "…naming whose checkout it is and the way out: " + loud[0]);
+  const named = path.join(other, "named-by-the-caller.json");
+  eq(beat(other, ["threadmill", "S120 explicit"], { BEACON_FILE: named }).code, 0, "an explicit BEACON_FILE still beats");
+  eq(readJSON(named).step, "S120 explicit", "…and is honoured over everything");
+});
+
 // S121-cs13 — NO COMMENT STILL PROMISES THE UNGATED FILL REPORT (backlog 20260911-0912). cs7 made the
 // fill-signal GATE the contract (safe-beat's `hasFillSignal`: a beat runs the report only with
 // CONTEXT_FILL, or CONTEXT_TOKENS_USED + CONTEXT_WINDOW) and S87f-cs7 pins safe-beat's contract
@@ -6429,6 +6503,8 @@ await check("S94 audit: every bin that resolves a record dir is either in S93's 
     ["record-location.mjs", "the lib itself — the single implementation every tabled row exercises"],
     ["beats-dir.mjs", "the beat-tier lib; its record probe is gated behaviourally by rl6's three-checkout conformance"],
     ["ownership.mjs", "the 1001 classifier: it imports the worktree-NAME list from the lib and resolves no record dir of its own — its CLI, safe-ownership.mjs, is the tabled row"],
+    // cs13 (backlog 20260911-0915): the mirror lib looks in the live record for ONE field of ONE file.
+    ["beacon-mirror.mjs", "reads only `worktree` from agents/<id>-*.json to place a member's local mirror; resolves no record on behalf of a caller — gated behaviourally by S120-cs13"],
     ["safe-selftest.mjs", "this harness"],
     // Both config bins DECLARE the legal values of the `safe.dir` knob wc2 registered — the enum
     // `.safe|.ledger|.agents-hub` is why they trip the literal tell — and neither resolves a record
