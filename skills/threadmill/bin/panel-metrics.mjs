@@ -22,8 +22,13 @@
 //
 //   TIME SERIES (additive): --report ALSO appends one line to an append-only series file
 //   <beats_dir>/<id>.metrics.jsonl — each line a single JSON object
-//     { ts, context_fill, tokens_used?, tokens_remaining? }
-//   (ts = ISO now, or --ts <iso> for testing). This file is owned ENTIRELY by this metrics path —
+//     { ts, context_fill, tokens_used?, tokens_remaining?, estimated? }
+//   (ts = ISO now, or --ts <iso> for testing). `estimated: true` rides the ROW under exactly the
+//   rule the metrics object uses — present iff the value did not come from an explicit --fill,
+//   omitted otherwise — because the series is what the dashboard actually derives an agent's fill
+//   from. A row without it is a REAL value, so an estimated zero that lost its flag here renders as
+//   a confident 0% and clears a CRIT alert (decision 1404: an estimated zero is UNKNOWN).
+//   This file is owned ENTIRELY by this metrics path —
 //   it lives parallel to the beat tier (<id>.jsonl) but is NEVER read by safe-table.mjs or any
 //   foreign bin, so adding fields here can collide with nothing. The dashboard reads it for a
 //   per-agent context_fill sparkline; the beacon-mirror write above still carries the single LATEST
@@ -45,7 +50,7 @@
 //   file's beacon.metrics — so it works whether or not a fold has happened yet.
 //
 // context_fill is the headline: a float 0..1. When --fill is omitted we ESTIMATE it (see estimateFill)
-// and mark the metrics `estimated: true` — an MVP heuristic to be replaced when an exact token
+// and mark the metrics object AND the series row `estimated: true` — an MVP heuristic to be replaced when an exact token
 // counter exists. The metrics object is intentionally small and forward-compatible (extra keys allowed).
 //
 // Env: BEACON_FILE (default .agent-beacon.local.json), AGENT_ID, SAFE_BEATS_DIR (preferred) /
@@ -318,12 +323,14 @@ if (opt.mode === "series") {
   // ADDITIVE: append one line to the per-agent time series <beats_dir>/<id>.metrics.jsonl. This is
   // independent of the beacon-mirror write below — it gives the dashboard a context_fill sparkline.
   // Keyed by id, so it needs one; if there's no id we skip it (note on stderr) and still write the beacon.
+  // The row carries `estimated` by the same rule as `metrics` above (see the TIME SERIES note).
   if (agentId) {
     const row = { ts, context_fill: contextFill };
     if (tokensUsed !== undefined) row.tokens_used = tokensUsed;
     if (tokensRemaining !== undefined) row.tokens_remaining = tokensRemaining;
+    if (estimated) row.estimated = true;
     if (appendSeries(agentId, row))
-      console.error(`panel-metrics: appended series line to ${seriesFile(agentId)} (ts=${ts} context_fill=${contextFill})`);
+      console.error(`panel-metrics: appended series line to ${seriesFile(agentId)} (ts=${ts} context_fill=${contextFill}${estimated ? " est" : ""})`);
   } else {
     console.error("panel-metrics: no id (set AGENT_ID/--id) — skipped the <id>.metrics.jsonl series append; beacon mirror unaffected");
   }
