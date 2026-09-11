@@ -1,12 +1,13 @@
 ---
 id: 20260911-0640-an-install-removes-nothing-so-a-rename-dangles-forever
 title: "An install ADDS only, so every renamed or dropped skill leaves a dangling farm entry forever — four are dead on this machine right now"
-status: open
+status: fixed
 tracked_by: "half (a) DONE (operator decision); half (b) -> cs11"
+fixed_by: "operator decision (half a) + cs11 (half b)"
 type: defect
 priority: medium
 created: 2026-09-11T06:40:00Z
-updated: 2026-09-11T08:36:51Z
+updated: 2026-09-11T09:19:13Z
 origin: "run:clear-the-shelf · found by cs5's new doctor pointed READ-ONLY at the operator's real farm; predates this run"
 cites: ["backlog:20260808-0700-alias-farm-repointed-to-temp-dir"]
 ---
@@ -83,3 +84,7 @@ never advertised"; S90 pins them). They were never broken: with the symlinks gon
 still routes an old habit to the right skill. So the symlink removal stands; the trigger phrases stay;
 `cs11` removes the installer line that re-creates a `traktor` shim on every install. Whether to reverse
 R5 itself is a separate question put back to the operator with the correct facts.
+
+## Resolution — operator decision (half a) + cs11 (half b), run clear-the-shelf (2026-09-11T09:19:13Z)
+
+**Both halves closed.** Half (a): the four dead `~/.claude/skills/traktor*` shims were removed by the orchestrator on the operator's explicit decision (recorded above). Half (b): fixed by `cs11` (`3a96f8a` red, `e3c3c94`, `67f3bc1`, `726e216`), collected at `c23937b` — every install ends with a report of each farm entry pointing into the checkout under a name the checkout no longer ships, classed **renamed** (a `RENAMED` map names the successor) or **dropped**; nothing is removed without `--prune` / `-Prune`. Red-before: `farm-guard-selftest: 30/43 PASS, 13 FAIL` → 43/43; the fixture is a healthy checkout plus a farm holding a dangling renamed entry, a live old `traktor` shim and a dangling dropped entry. **And the shim that would have undone the operator's decision is gone:** `install.sh:115` / `install.ps1:102` no longer create a `traktor` link (re-verified: 0 mentions of traktor in either installer). **Under the R5 split, as corrected above:** zero SKILL.md trigger-phrase lines changed across the whole run (`git diff main -- 'skills/*/SKILL.md'`), S90 green. One residue outside the operator's decision, reported rather than touched: `~/.codex/skills/traktor` (the Codex farm's working shim, Aug 21) — the next `install.sh --codex` reports it and `--codex --prune` removes exactly that entry; that is the operator's call.
