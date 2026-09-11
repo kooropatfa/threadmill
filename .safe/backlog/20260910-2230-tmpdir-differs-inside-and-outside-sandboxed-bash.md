@@ -7,7 +7,7 @@ type: docs
 origin: "run:close-the-books · carved out of 20260910-1700 by cb1 when that ticket was stamped fixed"
 priority: low
 created: 2026-09-10T22:30:00Z
-updated: 2026-09-11T01:34:37Z
+updated: 2026-09-11T06:25:36Z
 cites: ["backlog:20260910-1700-beat-dies-silently-on-the-sandbox-and-never-retries"]
 ---
 # The briefs say "use \$TMPDIR" and \$TMPDIR is not one path
@@ -35,3 +35,7 @@ sandboxed call is not necessarily the path a sandbox-disabled call reads, so pin
 when the two modes must meet. The bins are not affected — this is brief and reference prose
 (`references/peasant-comms.md`, the dispatch brief template), which was in nobody's `owns` during
 `close-the-books` wave 1.
+
+## Partial — cs6, run clear-the-shelf (2026-09-11T06:25:36Z)
+
+**Half closed by `cs6`** (commit `d9eb907`, collected at `f14a160`): `references/peasant-comms.md:199` now tells a member that a file written under `$TMPDIR` in a sandboxed call is not necessarily the path an unsandboxed call reads, and to pin an absolute path where the two must meet. Verified on the collected tree. **Still open:** the dispatch brief template in `references/launch-modes.md`, which is `cs1`'s file — cs6 sent it the exact sentence on thread `2026-09-11-0145-cs6-asks-cs1-tmpdir-brief-line`. Flip to `fixed` only when that half lands.

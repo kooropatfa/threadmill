@@ -42,11 +42,11 @@ Base: `run/clear-the-shelf` (forked from `main@34a850f`) · anchored on `.safe/b
 - [ ] backlog tickets it closes STAMPED at collection (20260808-0700)
 - [ ] collected into the run branch (throwaway worktree + ff)
 ### cs6 — the-reference-shelf-defers-to-one-branch-model
-- [ ] worktree + branch created by the orchestrator (`cs6/the-reference-shelf-defers-to-one-branch-model`)
-- [ ] milestone work complete (atomic commits, NO push)
-- [ ] `done_when` verified on the collected tree
-- [ ] backlog tickets it closes STAMPED at collection (20260910-2210, 20260910-2230, 20260812-0200 purge allowlist)
-- [ ] collected into the run branch (throwaway worktree + ff)
+- [x] worktree + branch created by the orchestrator (`cs6/the-reference-shelf-defers-to-one-branch-model`)
+- [x] milestone work complete (atomic commits, NO push)
+- [x] `done_when` verified on the collected tree — gate exit 0 (4 PASS, safe-selftest 118/118); repro `rg 'default branch'` → zero hits on the collected tree
+- [x] backlog tickets it closes STAMPED at collection (20260910-2210, 20260910-2230, 20260812-0200 purge allowlist) — 20260910-2210 → fixed/cs6; 20260910-2230 → half (cs1 owns the brief-template line); 20260812-0200 purge-allowlist item → noted
+- [x] collected into the run branch (throwaway worktree + ff) — f14a160 (throwaway worktree + ff; provenance asserted)
 ### cs7 — an-estimated-zero-is-unknown
 - [ ] worktree + branch created by the orchestrator (`cs7/an-estimated-zero-is-unknown`)
 - [ ] milestone work complete (atomic commits, NO push)

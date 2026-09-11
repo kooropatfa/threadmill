@@ -5,7 +5,7 @@ status: open
 type: defect
 priority: medium
 created: 2026-08-12T02:00:00Z
-updated: 2026-09-11T01:34:37Z
+updated: 2026-09-11T06:25:36Z
 tracked_by: "cs1, cs4, cs6, cs7, cs8"
 triaged: "2026-09-11 · run clear-the-shelf wave 0 · re-checked on main@34a850f"
 triage_evidence: "Split by owner: S91 --check-traktor assertion → cs1; safe-write's reconcile ownPaths replay, migrate write-lock orphan and legacy-MIRROR hint → cs8 (wave 2, after cs1 releases safe-write.mjs); the proposals-doc invocation → cs4; the purge allowlist → cs6; panel-metrics `estimated`, safe-beat hasFillSignal contract, safe-beat AGENT_ID=traktor, save-baton wording, run-level fill alert → cs7. Each owner re-verifies its items first; an item already fixed is closed with the commit that fixed it."
@@ -47,3 +47,7 @@ Remaining, roughly by value:
   - the run-level fill alert cannot render for a run whose detail was never fetched, and completed
     or dead sections are collapsed by default — so a >=95% agent in a stopped run never raises it.
 Provenance: /code-review at high effort, 2026-08-12, over repair/comprehensive vs gh/main.
+
+## Partial — cs6, run clear-the-shelf (2026-09-11T06:25:36Z)
+
+**Item closed by `cs6`** (commit `eeb8076`, collected at `f14a160`): the `docs/traktor-purge-allowlist.md` item. Both rr5-falsified assertions corrected, and cs6 re-verified each load-bearing claim empirically rather than trusting the prose — `--check-traktor` really exits 2 with `unknown arg`; the panel's `~/.claude/skills/traktor/bin` probe is gone (only the rr5 comment at `threadmill-panel.mjs:102` remains); both cited commits exist with matching subjects; the two CSS aliases are present as unreferenced zero-cost aliases; `git grep -l -i traktor -- skills/` = 26 files as the file claims. Other items remain with cs1 (S91), cs7 (the five fill-chain findings) and cs8 (three safe-write correctness items).
