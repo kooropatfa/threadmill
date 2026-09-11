@@ -126,8 +126,8 @@ Updated **locally every step** — the gitignored `.agent-beacon.local.json` mir
   PR opened/merged, lock ops, a `resume`-block change (`resume.pr`, `resume.milestone_eta`,
   `next_step`), entering/leaving a build, a non-zero exit, opening/closing a thread.
 - **Safety fold — every ≥10 min** (`safety_fold: 10m` in `field.yml`) while working, so the
-  cross-machine view — which exists only with the `safe.push` mirror ON — is never more than
-  ~10 min stale through a long quiet stretch.
+  cross-machine view — which exists only with the `safe.push` mirror ON (`safe-protocol.md` →
+  *Where the safe lives*) — is never more than ~10 min stale through a long quiet stretch.
 
 **There is NO minute-cadence git fold.** Field-proven: publishing the beacon every ~60s is
 record-branch spam — fatal where the safe rides an API that commits every write — and it buys
@@ -308,7 +308,8 @@ Every wakeup, whatever woke it:
    one machine, so `git fetch <remote> <base>` + fast-forward `_safe` **only when the record can
    arrive from somewhere else** (the `safe.push` mirror is ON, or another clone/machine) — at a
    **≥60s floor**, never tighter (cross-machine state only moves at fold cadence anyway). Never
-   `reset --hard` `_safe`: with the mirror off its local commits ARE the record.
+   `reset --hard` `_safe`: with the mirror off its local commits ARE the record (*Where the safe
+   lives*, same file).
 3. Read every `agents/*.json` + every beat tail; run the decision tree below.
 4. **Render the status table — every wakeup, no exceptions.** It is produced by
    `bin/safe-table.mjs`, not model work, so there is no cost argument for skipping it; the old
