@@ -22,9 +22,9 @@
     "tz2"
   ],
   "done_when": "A one-time migration exists, is pinned by a test, and HAS BEEN RUN over this machine's artifacts — legacy `traktor.jsonl` beat files, any `traktor:` orchestrator key in an archived `run.json`, any legacy metrics series — with its output recorded; after it, every legacy READ path is deleted (`ORCH_LEGACY`, the dual-key run.json read, `--migrate-orch-key`, the `TRAKTOR-STALE` token, `ORCH_IDS`' second entry) together with the assertions that pinned them; `git grep -i -a traktor -- skills/` returns nothing but survivors named in the report; and the aggregate selftest exits 0 with the panel booting for real.",
-  "epoch": 0,
+  "epoch": 1,
   "resume": null,
-  "status": "working",
+  "status": "booting",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
