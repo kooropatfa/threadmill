@@ -1,0 +1,90 @@
+{
+  "run_id": "clear-the-shelf",
+  "base_branch": "run/clear-the-shelf",
+  "launch_mode": "auto",
+  "milestone_count": 14,
+  "milestones_dir": ".safe/planning/milestones",
+  "source_of_truth": ".safe/backlog/",
+  "predecessor_runs": "open-pr-repair (PR #44) -> finish-the-class (PR #47) -> close-the-books (PR #48) -> this; records archived under .safe/planning/archive/",
+  "waves": {
+    "current": 5,
+    "total": 5,
+    "members": {
+      "1": [
+        "cs1",
+        "cs2",
+        "cs3",
+        "cs4",
+        "cs5",
+        "cs6",
+        "cs7",
+        "cs10"
+      ],
+      "2": [
+        "cs8"
+      ],
+      "3": [
+        "cs9",
+        "cs11",
+        "cs12"
+      ],
+      "4": [
+        "cs13"
+      ],
+      "5": [
+        "cs14"
+      ]
+    },
+    "launched": {
+      "cs1": "2026-09-11T01:38:54Z",
+      "cs2": "2026-09-11T01:38:54Z",
+      "cs3": "2026-09-11T01:38:54Z",
+      "cs4": "2026-09-11T01:38:54Z",
+      "cs5": "2026-09-11T01:38:54Z",
+      "cs6": "2026-09-11T01:38:54Z",
+      "cs7": "2026-09-11T01:38:54Z",
+      "cs10": "2026-09-11T01:38:54Z",
+      "cs9": "2026-09-11T08:34:32Z",
+      "cs11": "2026-09-11T08:34:32Z",
+      "cs12": "2026-09-11T08:34:32Z",
+      "cs13": "2026-09-11T12:43:29Z",
+      "cs14": "2026-09-11T13:29:08Z"
+    }
+  },
+  "wave_note": "Wave 1 is eight independent members with disjoint owns. cs8 depends on cs1+cs3+cs4; cs9 on cs6+cs7+cs8.",
+  "handover_note": "owns are disjoint WITHIN every wave. Across waves a file passes only along a depends_on edge, never concurrently: cs8 takes safe-write.mjs from cs1, safe-ownership.mjs from cs3, scr-audit.mjs from cs4; cs9 takes panel-metrics.mjs from cs7, field-yml-schema.md from cs6, panel-config.mjs from cs8. Decided at collection (deviations from the milestone docs, see the handoff): docs/traktor-purge-allowlist.md passes from cs6 (collected) to cs7 for one re-wording; skills/threadmill/references/bin-architecture.md passes to cs8 at dispatch (backlog 20260911-0625).",
+  "shared_file_note": "skills/threadmill/bin/safe-selftest.mjs is in NO milestone's owns; members append under the decision-1802 convention (suffixed ids, distinct regions, never the file tail, no total asserted). cs1 may edit the existing S91 assertion — the one exception.",
+  "collection_note": "Collect in a throwaway worktree on the run branch, gate there, then fast-forward _safe (backlog 20260911-0010, direction 1) — never git merge inside _safe while members write through it.",
+  "promote_note": "Standing user authorization 2026-09-11 ('i merguj i samonaprawiaj sie do konca autonomicznie'): merge the run PR to main without a per-PR ask once the full definition of done holds. Overrides field.yml workflow.promote: ask-each-time for THIS run only.",
+  "remote": "gh",
+  "worktrees_root": "/Users/m/projects/threadmill-worktrees",
+  "local_beats_dir": "/tmp/claude/safe/threadmill",
+  "updated": "2026-09-11T16:59:42Z",
+  "threadmill": {
+    "session_label": "clear-the-shelf-orchestrator-2026-09-11",
+    "last_monitor_pass": "2026-09-11T16:59:41Z",
+    "predecessor": "close-the-books-orchestrator-2026-09-10",
+    "takeover_at": "2026-09-11T01:34:26Z"
+  },
+  "collected": {
+    "cs6": "f14a160",
+    "cs3": "802fb9e",
+    "cs4": "802fb9e",
+    "cs1": "b9cbe27",
+    "cs2": "b9cbe27",
+    "cs5": "b9cbe27",
+    "cs7": "b9cbe27",
+    "cs10": "b9cbe27",
+    "cs8": "ab7ac82",
+    "cs9": "eb02fbd",
+    "cs11": "c23937b",
+    "cs12": "db86954",
+    "cs13": "f788597",
+    "cs14": "1ce623c"
+  },
+  "decisions": {
+    "20260807-2245": "close-superseded — user, 2026-09-11 (human-escalations/2026-09-11-0720)"
+  },
+  "limit_note": "THREE session-limit deaths this run: wave 1 (all eight, 01:57-02:00Z, revived 06:11Z in two batches of four), cs8 (07:47Z, revived at once when the operator renewed), cs14 (14:25Z, revived 2026-09-11T16:33:22Z). Every revival was built from committed state; from cs8 onward every dying member left a true resume.next_step, because mandate (d) landed mid-run.",
+  "status": "all milestones collected — PR pending"
+}
