@@ -783,7 +783,8 @@ async function main() {
   let core = null;
   try {
     core = new Function(coreSrc + "; return {ctxSev, metricsOf, fillIsUnknown, contextFillOf," +
-      " resumeIsFresh, recommendFor, fillAlertModel, latestFill, splitInherited, liveCount};")();
+      " resumeIsFresh, recommendFor, fillAlertModel, latestFill, splitInherited, liveCount," +
+      " normalizeSeries, sectionFillRollup};")();
   } catch (e) { fail("the PURE-CORE region evaluates in bare Node (no DOM)", e.message); }
   assert(!!core && typeof core.recommendFor === "function",
     "the PURE-CORE region evaluates in bare Node and exports the fill/ghost rules");
@@ -886,10 +887,7 @@ async function main() {
     "a 96% agent whose newest point is an estimated zero still reads 96% and keeps its CRIT alert (/t-scr)",
     { series: sxSeries, model: sxModel });
   // …and its sparkline plots the same truth: the estimated zero is dropped, never drawn as 0%.
-  let fillCore = null;
-  try { fillCore = new Function(coreSrc + "; return {normalizeSeries};")(); }
-  catch (e) { fail("the PURE-CORE region exports normalizeSeries (the sparkline's 1404 rule)", e.message); }
-  const sxPts = fillCore.normalizeSeries(sxSeries);
+  const sxPts = core.normalizeSeries(sxSeries);
   assert(sxPts.length === 1 && sxPts[0].fill === 0.96,
     "the sparkline drops the estimated zero: one plotted point, at 96% — no 0% 'now' dot, no fake compact",
     sxPts);
@@ -910,20 +908,17 @@ async function main() {
   // by a SECTION-level rollup on the closed section's head. The rollup is a pure function, so the
   // decision half is asserted for real below; the wiring half is asserted against the served source,
   // because it lives in the DOM layer this suite deliberately does not emulate.
-  let secCore = null;
-  try { secCore = new Function(coreSrc + "; return {sectionFillRollup, fillAlertModel};")(); }
-  catch (e) { fail("the PURE-CORE region exports sectionFillRollup (the section-level fill rollup)", e.message); }
-  const stopModel = secCore.fillAlertModel([{ id: "sx1" }], () => null, () => core.latestFill(sxSeries));
-  const warmModel = secCore.fillAlertModel([{ id: "w1", metrics: { context_fill: 0.80 } }], () => true);
-  assert(secCore.sectionFillRollup([]) === null && secCore.sectionFillRollup([null, null]) === null
-    && secCore.sectionFillRollup(null) === null,
+  const stopModel = core.fillAlertModel([{ id: "sx1" }], () => null, () => core.latestFill(sxSeries));
+  const warmModel = core.fillAlertModel([{ id: "w1", metrics: { context_fill: 0.80 } }], () => true);
+  assert(core.sectionFillRollup([]) === null && core.sectionFillRollup([null, null]) === null
+    && core.sectionFillRollup(null) === null,
     "the section rollup is null when no run in the section has an alert — no chip, no noise");
-  const rollup = secCore.sectionFillRollup([warmModel, null, stopModel]);
+  const rollup = core.sectionFillRollup([warmModel, null, stopModel]);
   assert(rollup && rollup.sev === "crit" && rollup.runs === 2 && rollup.agents === 2
     && rollup.top.id === "sx1" && rollup.top.fill === 0.96,
     "a collapsed section rolls up to CRIT, counting the runs and agents behind it and naming the worst",
     rollup);
-  assert(secCore.sectionFillRollup([warmModel]).sev === "warn",
+  assert(core.sectionFillRollup([warmModel]).sev === "warn",
     "…and stays WARN while nothing in the section crossed 95%");
   // The wiring: the alert fetches its own rows on first sight, the closed section head renders the
   // rollup, and the rollup is in the structure signature (or the chip could never appear at all).
