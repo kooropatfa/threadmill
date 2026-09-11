@@ -18,8 +18,8 @@
   "done_when": "The field.yml pr_gate has run over the whole run — `/simplify` then standard `/code-review` over `git diff main...HEAD` excluding `.safe/**` and `docs/handoffs/**` — every Critical and Important finding is fixed with an atomic commit (or rebutted in the report with its reason) and the rest filed as backlog tickets; the documents cs13's last change made stale (traktor-purge-allowlist entry 8, its survivors row and its file count; bin-architecture's table for the two new libs) are true on the collected tree; backlog 20260911-1321 is fixed and 20260911-1320 fixed or left open with a written reason; and the aggregate selftest exits 0.",
   "epoch": 1,
   "resume": {
-    "next_step": "run /code-review (standard effort, never ultra) over main...HEAD excluding .safe + docs/handoffs; fix Critical/Important with own commits + red-first tests; file Minor as tickets; then 1320 (safe-run + panel-metrics mirror via lib/beacon-mirror) ",
-    "updated": "2026-09-11T13:53:33Z"
+    "next_step": "verify + commit 1320 (safe-run + panel-metrics via lib/beacon-mirror, S120b-cs14); file Low finding (migrate-orch-key corrupt mirror) as ticket; aggregate selftest; self-review 4ea238b...HEAD; fold done",
+    "updated": "2026-09-11T14:13:17Z"
   },
   "status": "working",
   "current_task": null,
@@ -31,8 +31,8 @@
   "notes_for_other_agents": null,
   "beacon": {
     "phase": "working",
-    "step": "/simplify done (7 fix commits, 7 tickets dfd4df2, aggregate exit 0); starting /code-review standard",
-    "progress_counter": 4,
+    "step": "code-review: 2 Medium fixed (4465e70, af222cb); applying 1320 in worktree",
+    "progress_counter": 5,
     "last_exit_code": 0
   }
 }
