@@ -1506,8 +1506,11 @@ await check("S102-cs1 --run --open archives a COMPLETE predecessor and opens a n
   for (const p of [".safe/agents/M1-merge.json", ".safe/planning/milestones/M1-alpha.md"])
     ok(new RegExp(`^R\\d*\\t${p.replace(/[.]/g, "[.]")}\\t`, "m").test(names),
       `${p} is a RENAME in the commit (the blob is preserved, the history readable): ` + names);
-  for (const p of [".safe/threads", ".safe/backlog", ".safe/checklist.md"])
+  for (const p of [".safe/threads", ".safe/backlog"])
     ok(has(p), `the CONTINUOUS part of the record stayed put: ${p}`);
+  // The checklist is PER-RUN and is archived with its run (backlog 20260911-2250, S118-tz3 below);
+  // what stays at the live path is a fresh stub for the run that just opened, never the old file.
+  ok(has(".safe/checklist.md"), "the record still has a checklist at the live path");
   eq(mustGit(["status", "--porcelain", "--untracked-files=all"], fx.wt), "",
     "nothing was left behind uncommitted or untracked");
 
@@ -1609,6 +1612,75 @@ await check("S102b-cs14 --run --open archives a half-tracked record: an untracke
     ok(tracked.includes(p), "archived AND committed: " + p);
   eq(readJSON(path.join(fx.wt, ".safe", "run.json")).run_id, "cs1", "run.json names the new run");
   eq(mustGit(["status", "--porcelain", "--untracked-files=all"], fx.wt), "", "nothing was left behind uncommitted or untracked");
+});
+
+// S118-tz3 — THE OPENER ARCHIVES THE WHOLE RUN, NOT JUST ITS AGENTS (backlog 20260911-2250).
+// The first real use of `--run --open` archived milestones and agents and left the predecessor's
+// `run.json` and `checklist.md` in the live record. The consequence that matters is the checklist:
+// its first line names a run, so a finished run's checklist sat at the live path inside the NEXT
+// run's record, and the next run either ticked boxes in a checklist belonging to a run that is over
+// or noticed and cleaned up by hand. The run.json half is quieter and just as real — every hand-made
+// archive (v8..v11) carries it, and it is where a later reader finds that run's waves, its collected
+// shas and its promote note; after the mechanism took over, it survived only in git history.
+//
+// So both go into `record/` beside `agents/`, blob-preserving like everything else the opener moves,
+// and the new run gets its OWN checklist: a stub, not a copy — a copy would carry the predecessor's
+// ticked boxes into a run that has not planned anything yet. Only when one was actually archived: a
+// record that never kept a checklist does not acquire one here.
+await check("S118-tz3 --run --open archives the predecessor's run.json AND checklist.md, and leaves a fresh checklist naming the new run", () => {
+  const fx = cs1Repo("open-runlevel", { seed: (repo) => {
+    cs1PrevRun(repo);
+    fs.writeFileSync(path.join(repo, ".safe", "checklist.md"),
+      "# Checklist — run `prev`\n\n- [x] M1 alpha\n- [x] M2 beta\n");
+  } });
+  const at = (p) => path.join(fx.wt, p);
+  const has = (p) => fs.existsSync(at(p));
+  const ARCH = ".safe/planning/archive/v8-prev/record";
+
+  const r = cs1Write(fx, ["--run", "--open", "cs1"], { agent: "threadmill" });
+  eq(r.code, 0, "the opener exits 0: " + r.err);
+
+  // …all THREE run-level things are in the archive, the shape every hand-made archive has.
+  for (const p of [`${ARCH}/run.json`, `${ARCH}/checklist.md`, `${ARCH}/agents/M1-merge.json`])
+    ok(has(p), "archived: " + p);
+  eq(readJSON(at(`${ARCH}/run.json`)).run_id, "prev", "the archived run.json is the PREDECESSOR's");
+  ok(readJSON(at(`${ARCH}/run.json`)).waves, "…with the run-level facts a later reader comes for");
+  ok(fs.readFileSync(at(`${ARCH}/checklist.md`), "utf8").includes("[x] M1 alpha"),
+    "…and the archived checklist is the predecessor's own, ticks and all");
+
+  // …the live checklist names THIS run, and carries none of the predecessor's state.
+  const live = fs.readFileSync(at(".safe/checklist.md"), "utf8");
+  ok(/^# Checklist — run `cs1`/.test(live), "the LIVE checklist names the run that just opened: " + live.split("\n")[0]);
+  ok(!/\[x\]/.test(live), "…and starts empty — a stub, never a copy of the predecessor's ticks: " + live);
+  ok(live.includes(`${ARCH}/checklist.md`), "…and says where the predecessor's went: " + live);
+
+  // …the move is a `git mv`, so the BLOB is preserved: the archived copy is byte-for-byte the file
+  // that was live, and it is committed. Git cannot RENDER it as a rename the way the milestone docs
+  // and agent files are rendered, because the live path is immediately re-occupied by the stub — the
+  // same is true of run.json, which step (4) rewrites at the old path. Content, not the display, is
+  // what a later reader of the archive depends on, so that is what this asserts.
+  eq(mustGit(["show", `HEAD:${ARCH}/checklist.md`], fx.wt),
+     "# Checklist — run `prev`\n\n- [x] M1 alpha\n- [x] M2 beta",
+     "the archived checklist is committed, byte-for-byte the file that was live");
+  ok(mustGit(["ls-files", "--", `${ARCH}/run.json`], fx.wt).includes("run.json"),
+     "…and so is the archived run.json");
+  // The renames that CAN be rendered still are — the opener did not stop using `git mv`.
+  const names = mustGit(["show", "--name-status", "-M", "--format=", "HEAD"], fx.wt);
+  ok(/^R\d*\t[.]safe\/agents\/M1-merge[.]json\t/m.test(names),
+    "an agent file still moves as a RENAME: " + names);
+  eq(Number(mustGit(["rev-list", "--count", "HEAD~1..HEAD"], fx.wt)), 1, "exactly ONE commit");
+  eq(mustGit(["status", "--porcelain", "--untracked-files=all"], fx.wt), "",
+    "nothing was left behind uncommitted or untracked");
+
+  // …and a record that never kept a checklist does not acquire one.
+  const bare = cs1Repo("open-nochecklist", { seed: (repo) => {
+    cs1PrevRun(repo);
+    fs.rmSync(path.join(repo, ".safe", "checklist.md"));
+  } });
+  eq(cs1Write(bare, ["--run", "--open", "cs1"], { agent: "threadmill" }).code, 0, "the opener exits 0 without a checklist");
+  ok(!fs.existsSync(path.join(bare.wt, ".safe", "checklist.md")), "…and no stub was invented");
+  ok(fs.existsSync(path.join(bare.wt, ".safe", "planning", "archive", "v8-prev", "record", "run.json")),
+    "…while the run.json half still archives");
 });
 
 // S103-cs1 — THE THREAD RECEIPTS (backlog 20260808-0600). `--send` has printed `SENT <tid>` since it

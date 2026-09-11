@@ -56,7 +56,9 @@
 //                     AGENT_ID=threadmill. Refuses while any agents/*.json is non-terminal, over
 //                     uncommitted record edits, and (like every write) in a mid-merge worktree.
 //                     Archives the predecessor blob-preserving into
-//                     planning/archive/v<N>-<prev_run_id>/{milestones,record/agents}/, writes a fresh
+//                     planning/archive/v<N>-<prev_run_id>/{milestones,record/{agents,run.json,
+//                     checklist.md}}/ — the two run-level files go with the run they describe
+//                     (backlog 20260911-2250) and the new run gets a fresh checklist stub — writes a fresh
 //                     run.json (run_id + base_branch + the record/machine fields; counts and waves
 //                     stay the later --run fold's), and resolves every still-open thread one of the
 //                     archived run's members opened, with one appended `closed with run <prev>`
@@ -2096,6 +2098,10 @@ function nextArchiveVersion(rootAbs) {
 // `parked` stanza) and is archived with it: carrying a predecessor's `parked` block or wave map into
 // a run it does not describe is worse than carrying nothing.
 const RUN_CARRY_FIELDS = ["milestones_dir", "source_of_truth", "remote", "worktrees_root", "local_beats_dir"];
+// The per-RUN record files that live at the top of the record next to the per-record ones. Both are
+// archived with the run they describe (backlog 20260911-2250); `run.json` is named literally at its
+// other read sites, so only the checklist needs a constant here.
+const CHECKLIST_NAME = "checklist.md";
 
 function mutRunOpen() {
   const runId = String(opt.open).trim();
@@ -2147,11 +2153,24 @@ function mutRunOpen() {
 
   // (3) Archive the predecessor. `git mv` preserves the blob, which is the fork-time ritual's own
   // mechanic and exactly what ac311d9 did by hand: planning/milestones/*.md and agents/*.json into
-  // planning/archive/v<N>-<prev_run_id>/{milestones,record/agents}/. NOTHING is deleted and the
-  // renames stay visible in history. Everything else under the record — threads, backlog, locks,
-  // human-escalations, docs, the checklist — is CONTINUOUS across runs and deliberately stays put.
+  // planning/archive/v<N>-<prev_run_id>/{milestones,record/agents}/.
+  //
+  // …AND THE TWO RUN-LEVEL FILES (backlog 20260911-2250). `checklist.md` and the outgoing `run.json`
+  // go into `record/` beside `agents/`, because they describe the RUN and not the record. The first
+  // real use of this mode archived agents and milestones and left both behind, so a finished run's
+  // checklist stayed LIVE in the new run's record — a reader either ticks boxes in a checklist
+  // belonging to a run that is over, or notices and cleans up by hand. (Every hand-made archive, v8
+  // through v11, carries all three; the archive shape silently changed with the mechanism.) The
+  // run.json move is blob-preserving too: the file is renamed here and step (4) writes the new run's
+  // one at the old path.
+  //
+  // Everything else under the record — threads, backlog, locks, human-escalations, docs — is
+  // CONTINUOUS across runs and deliberately stays put. NOTHING is deleted and the renames stay
+  // visible in history.
   const paths = [];
   let archiveRel = null;
+  const checklistAbs = path.join(safeDir, CHECKLIST_NAME);
+  const archivedChecklist = fs.existsSync(checklistAbs);
   if (prevRunId) {
     const archiveRootAbs = path.join(safeDir, ...ARCHIVE_SUBDIR);
     const destAbs = path.join(archiveRootAbs, `v${nextArchiveVersion(archiveRootAbs)}-${prevRunId}`);
@@ -2163,6 +2182,7 @@ function mutRunOpen() {
     const groups = [
       [msAbs, path.join(destAbs, "milestones"), (f) => f.endsWith(".md")],
       [path.join(safeDir, "agents"), path.join(destAbs, "record", "agents"), (f) => f.endsWith(".json")],
+      [safeDir, path.join(destAbs, "record"), (f) => f === "run.json" || f === CHECKLIST_NAME],
     ];
     const byHand = [], mvFailed = [];
     for (const [srcDir, dstDir, keep] of groups) {
@@ -2203,6 +2223,20 @@ function mutRunOpen() {
     if (mvFailed.length)
       console.error(`safe-write: 'git mv' failed on TRACKED ${mvFailed.join(", ")} — moved on disk and BOTH ends staged, `
         + `so the archive commit is whole, but git may read it as a delete + an add rather than a rename`);
+  }
+
+  // (3a) …and the new run gets its OWN checklist, if the predecessor had one. A stub, not a copy:
+  // the checklist is the one record file whose first line names a run, so leaving the predecessor's
+  // in place is what made the archive gap visible in the first place. Written only when one was just
+  // archived — a record that never kept a checklist does not acquire one here.
+  if (prevRunId && archivedChecklist) {
+    fs.writeFileSync(checklistAbs,
+      `# Checklist — run \`${runId}\`\n\n` +
+      `Base: \`${base}\` · opened ${nowISO()} with \`safe-write --run --open\`. ` +
+      `Predecessor \`${prevRunId}\` archived as \`${archiveRel}\` — its checklist is at ` +
+      `\`${archiveRel}/record/checklist.md\`.\n\n` +
+      `_The orchestrator fills this in when it plans the run._\n`);
+    paths.push(checklistAbs);
   }
 
   // (3b) …AND ITS CONVERSATIONS ARE CLOSED WITH IT (backlog 20260911-0615, option a). `threads/` stays
