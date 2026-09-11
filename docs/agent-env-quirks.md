@@ -7,7 +7,7 @@
 >
 > **This is a stub.** It starts with the one quirk caught so far and grows by one entry each time an
 > agent self-remediates an environmental fault. Pairs with the fleet-class self-remediation branch
-> in the `traktor` skill (`skills/traktor/references/remediation.md` §1b — see the handoff
+> in the `threadmill` skill (`skills/threadmill/references/remediation.md` §1b — see the handoff
 > `docs/handoffs/2026-06-09-fleet-class-fix-propagation.md`).
 
 ## How to use it
