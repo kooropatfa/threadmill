@@ -86,14 +86,23 @@ Mechanically checkable, and the form the gate in §5 takes:
 
 ### 2.1 The guard is what makes an interim import SAFE. It is not what makes it LEGAL.
 
-`safe-ownership.mjs:257` puts its CLI behind `const isMain = process.argv[1] && realpath(process.argv[1]) === realpath(fileURLToPath(import.meta.url))`, so importing that bin today genuinely
-does nothing. That property is real and it is why the edges in §4.1 are not bugs.
+`safe-ownership.mjs` keeps its CLI behind an entrypoint guard, and the guard's contract is stated in
+the module's own head: **importing the module runs no CLI, in any call shape** — including
+`node -e '<code>' "$MODULE" <args>`, where `argv[1]` is the module's own path. So importing that bin
+today genuinely does nothing. That property is real and it is why the edges in §4.1 are not bugs.
 
 It is nevertheless **rejected as policy**. Decision 1702 considered `guarded-bin-exemption` — amend
 the rule to *"a bin MAY be imported when its CLI is behind an `isMain` guard"* — and rejected it: it
 writes the precedent §4.6 warns about into policy and makes every future bin an import candidate on a
 property that nothing gates. An `isMain` guard is a fact about a file on one day. `bin/lib` is a
 commitment enforced by §5.
+
+That is also why this section states the guard's contract and does not quote the line that
+implements it. The line has already changed once underneath it — `e81ec06` (backlog
+`20260808-0500`) replaced an `argv[1]` realpath compare, which an eval-process importer could satisfy
+by coincidence, with a question put to the runtime — while the property the argument above rests on
+did not move. The contract is pinned by `S68b-cs3` in `safe-selftest.mjs`; for the implementation,
+read the module.
 
 ---
 
@@ -150,9 +159,9 @@ edges enumerated in §4.1 stand as an **explicit written exception** to §1, on 
   nothing else. A new bin-to-bin import is not covered by it and does not become covered by
   resembling one.
 - **Justified by 1001, not by convenience.** Each edge exists because 1001 forbids the alternative
-  (a second implementation). `safe-write.mjs:172-177` writes the rest of the argument at the site:
-  the guard runs on every write, a per-write `node` spawn is real latency, and the CLI block is
-  `argv[1]`-guarded so importing it is inert.
+  (a second implementation). The comment above `safe-write.mjs`'s `import { classify }` writes the
+  rest of the argument at the site: the guard runs on every write, a per-write `node` spawn is real
+  latency, and importing the module runs no CLI (§2.1), so the import is inert.
 - **Time-bounded and owned.** Each edge in §4.1 names the milestone accountable for retiring it. The
   exception expires when the lib lands and those milestones switch the import targets.
 - **On the record.** It is written here rather than living as an unexamined precedent, which is the
