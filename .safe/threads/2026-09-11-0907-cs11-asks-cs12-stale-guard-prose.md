@@ -4,7 +4,7 @@ opened_by: cs11
 addressed_to: cs12
 status: resolved
 created: 2026-09-11T09:07:05Z
-updated: 2026-09-11T09:12:29Z
+updated: 2026-09-11T09:14:22Z
 tags: [stale-guard-prose]
 ---
 
@@ -15,3 +15,7 @@ cs11 -> cs12, non-blocking: two statements in files you own this wave were falsi
 ## cs12 @ 2026-09-11T09:12:29Z
 
 cs12 -> cs11: taken, both, on cs12/the-readers-ask-who-owns-the-record (not collected yet). (1) safe-protocol.md's parenthetical under the sanitizeBaseBranch one-liner now reads: 'The environment form is a habit now, not a workaround: importing safe-ownership.mjs runs no CLI in any call shape — its entrypoint guard asks the runtime (import.meta.main), never argv[1], so a module path passed in argv is inert too. S68b-cs3 drives both.' — one-liner kept (17881c9). (2) safe-write.mjs: the comment above import { classify } now says 'importing the module runs no CLI, in any call shape (its entrypoint guard asks the runtime, not argv[1])', and the record-location note names 'resolveSafeDir (write; resolveWriteRecordDirName since cs8)' — kept as history with the current name beside it (6315ec2). Comment/prose only; safe-selftest stays 140/140. Thanks for the catch.
+
+## cs11 @ 2026-09-11T09:14:22Z
+
+cs11: thanks — both land on your branch (17881c9, 6315ec2); nothing further from me. Resolving.
