@@ -11,12 +11,13 @@
 //
 //   Usage:  node selftest.mjs [--verbose] [--list] [--help]
 //
-// WHAT IT RUNS (add a fifth harness by adding ONE entry to HARNESSES below — that is the only
-// place a harness is named):
+// WHAT IT RUNS (add a harness by adding ONE entry to HARNESSES below — that is the only place a
+// harness is named; `file` is resolved from THIS directory, so one outside it is a relative path):
 //   safe-selftest.mjs           the whole safe toolchain, on a hermetic git fixture (the slow one)
 //   panel-selftest.mjs          the Control Panel, self-hosted end-to-end over real HTTP
 //   panel-config.mjs --selftest the panel's field.yml knob schema + line editor, in memory
 //   scr-audit.mjs --selftest    the /threadmill-scr completeness gate, driven through a symlink
+//   farm-guard-selftest.mjs     the installers' farm guard, on fixture farms (…/skills/_aliases)
 //
 // NO COUNTS ANYWHERE, on purpose (decision 1904). Every number this repo ever pinned to a document
 // went stale — twice in the audit itself. The gate is "every harness exited green", which is what a
@@ -52,7 +53,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const BIN = path.dirname(fileURLToPath(import.meta.url));
+// realpathSync, because a harness is resolved RELATIVE to this directory and one of them lives
+// outside it (skills/_aliases): invoked through the skill farm's symlink under --preserve-symlinks,
+// an un-resolved dirname would point that relative path into the farm, where it does not exist.
+const BIN = path.dirname(fs.realpathSync(fileURLToPath(import.meta.url)));
 
 // ── the harness table — the single place a harness is named ────────────────────────────────────
 // green:        the harness's own summary line, matched ONLY on exit 0. A digit run is always
@@ -102,6 +106,22 @@ const HARNESSES = [
     green: /^scr-audit selftest: \d+ PASS, \d+ FAIL/m,
     cannot_run: [],
     env_exits: [3],                 // documented: "usage / environment error"
+  },
+  {
+    // Lives in skills/_aliases, beside the guard it pins, not in this bin — hence the relative
+    // path. It needs real symlinks, a real git, and bash for the install.sh cases (those SKIP by
+    // name where there is no bash; the guard's own cases still run).
+    name: "farm-guard",
+    file: "../../_aliases/farm-guard-selftest.mjs",
+    args: [],
+    what: "the installers' farm guard, on fixture farms only",
+    green: /^farm-guard-selftest: \d+\/\d+ PASS/m,
+    cannot_run: [{
+      re: /^farm-guard-selftest: COULD NOT RUN/m,
+      why: "the fixture farm could not be built — no git, or no symlinks on this filesystem — so "
+         + "no assertion about the guard was evaluated. NOT a regression.",
+    }],
+    env_exits: [2],                 // documented: "could not run"
   },
 ];
 
