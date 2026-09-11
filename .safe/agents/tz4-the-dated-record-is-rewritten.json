@@ -2,7 +2,7 @@
   "id": "tz4",
   "name": "tz4-the-dated-record-is-rewritten",
   "milestone": "the-dated-record-is-rewritten",
-  "worktree": null,
+  "worktree": "/Users/m/projects/threadmill-worktrees/the-dated-record-is-rewritten",
   "branch": "tz4/the-dated-record-is-rewritten",
   "scope": "About twenty dated records — handoffs from June to August, RFCs, audits, bug writeups, the demo script,",
   "owns": [
@@ -27,7 +27,7 @@
   "done_when": "No case-insensitive `traktor` remains under `docs/` (outside the two purge-allowlist files tz1 owns) EXCEPT occurrences where the word is DATA rather than prose — a git branch, tag, commit subject, run id, worktree path or filename that actually existed — and every such survivor is listed in the report with the command that proves it is real (e.g. `git rev-parse`, `git log --format=%s`). Every HTML doc still renders and its links resolve.",
   "epoch": 0,
   "resume": null,
-  "status": "idle",
+  "status": "working",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,

@@ -2,7 +2,7 @@
   "id": "tz2",
   "name": "tz2-the-panel-forgets-the-old-name",
   "milestone": "the-panel-forgets-the-old-name",
-  "worktree": null,
+  "worktree": "/Users/m/projects/threadmill-worktrees/the-panel-forgets-the-old-name",
   "branch": "tz2/the-panel-forgets-the-old-name",
   "scope": "The panel is where the old name survives most (32 hits), and all of it is internal — the served page",
   "owns": [
@@ -14,7 +14,7 @@
   "done_when": "The panel carries no case-insensitive `traktor` except the single `ORCH_IDS` legacy-series read that tz3 owns in wave 2 (named in the report); the chat wire id and its CSS classes are the canonical name; the `--traktor` CSS alias is gone; the `localStorage` key is renamed WITH a one-time migration so an operator's already-viewed state is not reset; panel-selftest passes; and the panel BOOTS for real — `GET /` returns 200 and serves `/styles.css` and `/app.js`, verified against a live server on a free port, not asserted.",
   "epoch": 0,
   "resume": null,
-  "status": "idle",
+  "status": "working",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
