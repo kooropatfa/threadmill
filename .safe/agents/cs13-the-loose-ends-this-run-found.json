@@ -23,10 +23,10 @@
   "done_when": "Each of the six tickets this run filed against itself is closed with a test that is red against the pre-change code (or, for prose and comments, the repro that produced it) — the fast-lane append has one definition in bin/lib imported by all three bins that wrote it, safe-beat never writes its beacon mirror into an arbitrary cwd, the dashboard's legacy-orchestrator fallback is driven by a fixture again, threadmill/SKILL.md's status-clock summary names the fourth band, the three comments that promise an ungated fill report are corrected, and the open threads of runs archived before the opener stop reaching a booting member's triage without anyone editing a dead run's thread file — and the aggregate selftest exits 0.",
   "epoch": 1,
   "resume": {
-    "next_step": "aggregate gate (node skills/threadmill/bin/selftest.mjs) must exit 0; review git diff e1d405b...HEAD; file follow-up ticket(s) (safe-run/panel-metrics direct mirror resolution; S92b astral-char lexer); fold done + report",
-    "updated": "2026-09-11T13:19:00Z"
+    "next_step": "none — milestone complete at 23e177d; awaiting orchestrator collection (git merge cs13/the-loose-ends-this-run-found). Doc lines outside owns for collection: docs/traktor-purge-allowlist.md entry 8 + table row + count 27->28; bin-architecture.md rows for lib/fast-lane.mjs + lib/beacon-mirror.mjs",
+    "updated": "2026-09-11T13:25:16Z"
   },
-  "status": "working",
+  "status": "done",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -35,8 +35,8 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "working",
-    "step": "all six tickets committed (0907 0900 0912 0915 0930 0906); running the aggregate gate",
-    "progress_counter": 7
+    "phase": "done",
+    "step": "cs13 complete: six tickets closed at 23e177d (19 commits); aggregate gate exit 0 (safe 148/148, panel 93); two follow-ups filed (20260911-1320, -1321)",
+    "progress_counter": 9
   }
 }
