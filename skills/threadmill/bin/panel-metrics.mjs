@@ -24,7 +24,8 @@
 //   <beats_dir>/<id>.metrics.jsonl — each line a single JSON object
 //     { ts, context_fill, tokens_used?, tokens_remaining?, estimated?, nudge? }
 //   (ts = ISO now, or --ts <iso> for testing; `nudge` = the fast-lane hash of the context-fill
-//   auto-nudge this point fired, present only on that point — see THE CONTEXT-FILL AUTO-NUDGE). `estimated: true` rides the ROW under exactly the
+//   auto-nudge this point fired, present only on that point — see THE CONTEXT-FILL AUTO-NUDGE).
+//   `estimated: true` rides the ROW under exactly the
 //   rule the metrics object uses — present iff the value did not come from an explicit --fill,
 //   omitted otherwise — because the series is what the dashboard actually derives an agent's fill
 //   from. A row without it is a REAL value, so an estimated zero that lost its flag here renders as
@@ -426,7 +427,8 @@ function fastLaneDeliver(id, text) {
 
 // Decide, and deliver at most one line. Returns the delivered hash (→ the series point's `nudge`) or
 // null. Called only for a REAL fill with an id. Cheapest check first: the core is a file read, the
-// knob is a spawn, and the record is two more — so a report under the threshold spawns nothing.
+// knob is one spawn, and the record read spawns git and field-config again — so a report under the
+// threshold spawns nothing, and a latched one never reads the record.
 function maybeNudge(id, fill) {
   if (/[\\/]|\.\./.test(id)) return null;                     // an inbox name is ONE path segment
   const loaded = loadFillCore();
