@@ -19,7 +19,26 @@
 
 ## STATUS
 
-**WAVE 1 COMPLETE AND COLLECTED — 8/8. WAVE 2 (`cs8`) IN FLIGHT. WAVE 3 is `cs9` + a new `cs11`.**
+**WAVE 1 COLLECTED 8/8. WAVE 2 (`cs8`) PARKED ON A SECOND SESSION LIMIT — revive after 11:00Z.
+WAVE 3 is `cs9` + `cs11` + `cs12`, all gated on cs8.**
+
+`cs8` died 07:47Z on `HTTP 429 — session limit · resets 1pm (Europe/Warsaw)` = **11:00Z**. Its FIRST
+death (it was dispatched fresh in wave 2), so it has its one restart — but not before the reset, or the
+restart itself is the second death. State at death, and it is the first member of this run whose
+record was TRUE at death, because it followed mandate (d):
+- branch `cs8/one-definition-each`: 1 commit — `7b2dc30` consolidation (one `beatsDir`, one
+  `resolveSafeDir`, one identity parse), behaviour-neutral, 130/130;
+- **uncommitted, salvage-only-by-cs8:** `bin/safe-write.mjs` + `bin/safe-selftest.mjs` (+589/-34) — the
+  three correctness items and scenarios `S105-cs8`..`S110-cs8`, in progress;
+- record `resume.next_step` (verbatim): *"fix safe-write item 1 (ownPaths refresh after reconcile
+  re-run), item 2 (migrate write-lock re-point), item 3 (legacy MIRROR hint + --migrate-orch-key covers
+  the mirror); then panel-config decision; then safe-selftest -cs8 block"*;
+- its last words before the 429: *"Confirmed a significant finding. Let me fix both scenarios."* — the
+  revival brief must ask it to re-find and report that finding, not assume it.
+
+**After 11:00Z:** revive cs8 ALONE (epoch 2), collect it, then dispatch wave 3 (three members) — never
+more than four concurrent Opus members again; eight burned a fresh budget in twenty minutes, and four
+to five burned the next one in ninety.
 Thirteen backlog tickets now read `fixed` with a `fixed_by` and evidence re-verified on the collected
 tree. One decision is with the user (`human-escalations/2026-09-11-0720-subtree-scoped-safe-decision.md`).
 
