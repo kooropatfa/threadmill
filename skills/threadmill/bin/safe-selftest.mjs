@@ -3841,7 +3841,7 @@ await check("S87f-cs7 fill report: a beat with no off-model signal appends NO se
   // application at collection; what is asserted of it here is the half that is true either way, its
   // tier-2 instruction, which is the whole alerting surface and must never quietly disappear.
   const SKILLS = path.resolve(BIN, "..", "..");
-  const FALSE_PROMISE = /on EVERY beat so the panel's series grows|grows on your normal beat cadence by itself|every few beats \(and immediately/;
+  const FALSE_PROMISE = /on EVERY beat so the panel's series grows|grows on your normal beat cadence by itself|every few beats \(and immediately|grows both `threadmill\.jsonl` and `threadmill\.metrics\.jsonl`/;
   for (const rel of ["threadmill/bin/safe-beat.mjs", "threadmill/SKILL.md"]) {
     const text = fs.readFileSync(path.join(SKILLS, rel), "utf8");
     ok(!FALSE_PROMISE.test(text), `${rel} still promises that every beat grows the series — the gate says otherwise`);
