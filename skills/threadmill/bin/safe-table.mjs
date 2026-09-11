@@ -9,6 +9,9 @@
 //
 //   --dead   only RED candidates, with the three-clock evidence (beat age, last-commit age,
 //            heartbeat age) — the input to the takeover protocol, never a verdict by itself.
+//            Over a record this checkout does NOT own (an INHERITED verdict — see OWNERSHIP below)
+//            it names no candidate at all and exits 10: a foreign run's members are neither
+//            alive nor dead HERE, so neither answer may reach the takeover protocol.
 //   --json   machine-readable rows (same data the table renders, plus each agent's newest real
 //            context-fill point as `metrics` — null when unknown; see newestMetrics).
 //   --root   the directory the record sits IN — tier 1 of decision 1601's ladder, for a caller that
@@ -33,11 +36,20 @@
 // The RECORD's location follows decision 1601's ladder, not the cwd alone: --root, then
 // SAFE_WORKTREE / LEDGER_WORKTREE / HUB_WORKTREE, then `field.yml safe.dir`, then the probe below.
 // Tolerates a missing run.json, missing beats, even a missing .safe/ — renders what exists.
+//
+// OWNERSHIP (decision 1001; backlog 20260911-0715). Before it presents the record it resolved as THE
+// run, the table asks the ONE classifier (bin/lib/ownership.mjs) whether that record belongs to the
+// checkout it sits in. An INHERITED answer is printed FIRST — verdict, the classifier's reason and
+// its cd_hint, verbatim — above the header and the rows, which still render (decision 1402-A: mark
+// the ghost, never hide it). `--dead` then exits 10 (the code `safe-ownership.mjs --exit-code`
+// gives the same verdict); `--json` carries the answer as `ownership` and exits 0 as always.
+// Owned and unclassified records print exactly what they printed before.
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { resolveBeatsDir } from "./lib/beats-dir.mjs";
+import { classify } from "./lib/ownership.mjs";
 import {
   resolveRecordLocation, readDeclaration, probeRecordDirs, WORKTREE_ENV_KEYS, MIGRATE_HINT,
 } from "./lib/record-location.mjs";
@@ -226,6 +238,37 @@ function resolveSafe() {
 }
 const led = resolveSafe();
 const run = led ? readJSON(path.join(led.dir, "run.json")) : null;
+
+// ---- WHO OWNS THIS RECORD — asked before anything below presents it as the run ----
+// Every line after this block presents `led` as THE run, and until this block nothing asked whether
+// it is (backlog 20260911-0715). Measured, not imagined: from the main checkout on `main`, which
+// carries a finished run's merged `.safe/`, this table printed that run's seven members green, at
+// exit 0, with no marker — while the classifier one import away answered `inherited` /
+// `branch-mismatch`. Not an error anyone investigates: a confident wrong answer, from the reader the
+// orchestrator's decision tree and every resume consult FIRST.
+//
+// ASKED, NEVER RE-DERIVED (decision 1001): `classify()` is the implementation bootstrap, the write
+// guard, /threadmill-resume and the panel already act on. The checkout under classification is the
+// one the record SITS IN (`led.root`), not the caller's cwd — a record named from elsewhere (--root,
+// SAFE_WORKTREE) belongs, or does not, to its own checkout, and the cwd has no say in that; the same
+// rule the RECORD's-repo block below applies to every other per-run fact. The answer is shown, never
+// acted on here beyond refusing `--dead`: the panel badges and demotes an inherited run (1402-A), and
+// this reader's equivalent is to say so first and keep the rows visible.
+//
+// The shape is decision 1001's CLI shape (what `safe-ownership.mjs --json` prints) plus `checkout`,
+// the directory that was classified — so a reader of --json can tell which question was answered.
+const ownership = (() => {
+  if (!led) return null;
+  const v = classify({ safeRoot: led.dir, cwd: led.root });
+  return { verdict: v.verdict, reason: v.reason, matched_predicate: v.matched_predicate,
+    base_branch: v.base_branch, current_branch: v.current_branch, cd_hint: v.cd_hint, checkout: v.worktree };
+})();
+const inherited = !!ownership && ownership.verdict === "inherited";
+const verdictLines = inherited ? [
+  `INHERITED (${ownership.matched_predicate}) — this record is NOT this checkout's run: the rows below belong to a foreign run, shown so the ghost stays visible, never to be acted on`,
+  `  ${ownership.reason}`,
+  `  → ${ownership.cd_hint}`,
+] : [];
 
 // ---- the RECORD's repo: where every per-run fact below is read from ----
 // Everything ABOVE had to start from the caller's cwd — that is how a record gets found at all.
@@ -529,14 +572,26 @@ if (opt.json) {
   console.log(JSON.stringify({
     generated: nowISO(), header, thresholds, beats_dir: beats,
     record: led ? { path: led.dir, dir: led.name, root: led.root, tier: led.tier } : null,
+    // ADDITIVE like `record`: the classifier's answer about THAT record (null when there is none).
+    // Exit 0 whatever it says — the panel's run-detail seam reads a non-zero as "bin failed" and would
+    // degrade the run instead of being told who owns it.
+    ownership,
     rows,
   }, null, 2));
   process.exit(0);
 }
 
+for (const l of verdictLines) console.log(l);
 console.log(header);
 
 if (opt.dead) {
+  // A FOREIGN RUN HAS NO DEATH CANDIDATES HERE. --dead is the takeover protocol's input, and over an
+  // inherited record both answers the old code gave are wrong: a DEAD-candidate list hands a finished
+  // run's members to /threadmill-resume, and "nothing looks dead" vouches for them as alive.
+  if (inherited) {
+    console.log("--dead: no death candidates from a record this checkout does not own — ask again from the run's own checkout (→ above)");
+    process.exit(10);
+  }
   const dead = rows.filter((r) => r.dot === "RED");
   if (!dead.length) { console.log("no RED candidates — nothing looks dead"); process.exit(0); }
   for (const r of dead) {

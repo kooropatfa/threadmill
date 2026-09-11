@@ -64,8 +64,11 @@
 //                     Archives the predecessor blob-preserving into
 //                     planning/archive/v<N>-<prev_run_id>/{milestones,record/agents}/, writes a fresh
 //                     run.json (run_id + base_branch + the record/machine fields; counts and waves
-//                     stay the later --run fold's), one commit. Prints `RUN-OPENED <id> on <base>`,
-//                     or `RUN-ALREADY-OPEN` when re-run on the run it already opened.
+//                     stay the later --run fold's), and resolves every still-open thread one of the
+//                     archived run's members opened, with one appended `closed with run <prev>`
+//                     line (backlog 20260911-0615) — one commit. Prints `RUN-OPENED <id> on <base>`
+//                     (naming any thread it closed), or `RUN-ALREADY-OPEN` when re-run on the run it
+//                     already opened.
 //   --acquire-lock <name> --reason "<text>" [--ttl <min>]
 //                     create locks/<name>.lock.json (refused while held/suspect; expires = acquired+TTL)
 //   --release-lock <name>                     released tombstone, fence preserved (only the holder)
@@ -186,18 +189,20 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 // Decision 1001 makes safe-ownership.mjs the SINGLE source of the OWNED/INHERITED predicate; this
 // file is its third consumer (decision 1004). The verdict crosses as an IMPORT, not a spawn: the
-// guard runs on EVERY write, a per-write node spawn is real latency, and the module's CLI block is
-// argv[1]-guarded so importing it is inert. (rb2's note: NEVER read the classifier's default exit
-// status as the verdict — `--exit-code` is opt-in precisely because 0 means "classified", not
-// "owned". Importing `classify` sidesteps that seam entirely.)
+// guard runs on EVERY write, a per-write node spawn is real latency, and importing the module runs
+// no CLI, in any call shape (its entrypoint guard asks the runtime, not argv[1]). (rb2's note:
+// NEVER read the classifier's default exit status as the verdict — `--exit-code` is opt-in
+// precisely because 0 means "classified", not "owned". Importing `classify` sidesteps that seam
+// entirely.)
 import { classify } from "./safe-ownership.mjs";
 // THE record location and coordination branch, from ONE implementation (rl1's inert `bin/lib`
 // helper; decision 1601). This bin used to carry TWO of its own and they contradicted each other:
-// `resolveSafeDir` (write) hard-errors on a legacy-only repo while `refSafeDirName` (read-a-ref)
-// served `.ledger` from that identical repo at exit 0, silently (audit §8.1-5 — this file is the
-// third offender in the class, not the correct third implementation). The lib never terminates the
-// process and never writes to a stream: it ANSWERS, and every `die()` and every warning below is
-// still this bin's own text, with this bin's own `safe-write: ` prefix.
+// `resolveSafeDir` (write; `resolveWriteRecordDirName` since cs8) hard-errors on a legacy-only repo
+// while `refSafeDirName` (read-a-ref) served `.ledger` from that identical repo at exit 0, silently
+// (audit §8.1-5 — this file is the third offender in the class, not the correct third
+// implementation). The lib never terminates the process and never writes to a stream: it ANSWERS,
+// and every `die()` and every warning below is still this bin's own text, with this bin's own
+// `safe-write: ` prefix.
 import {
   resolveRecordLocation, resolveCoordinationBranch, readDeclaration,
   probeRecordDirs, probeRecordDirName, LEGACY_RECORD_DIRS, MIGRATE_HINT,
@@ -2150,7 +2155,8 @@ function mutRun() {
 // mode closes. What the hand did, in order, is what this does — and the order is the safety:
 //
 //   refuse if a member might still be live  →  refuse over uncommitted record edits  →  archive the
-//   predecessor blob-preserving  →  write the new run.json  →  ONE commit.
+//   predecessor blob-preserving  →  close the threads its members left open  →  write the new
+//   run.json  →  ONE commit.
 //
 // Two properties make it safe to hand to a machine. It runs inside the write-lock like every other
 // write, so `refuseMidOperation()` has already refused a `_safe` in the middle of a merge before this
@@ -2207,7 +2213,10 @@ function mutRunOpen() {
   // (1) A LIVE RUN IS NEVER DISPLACED. "Terminal" is the protocol's one definition of an agent that
   // holds nothing live (TERMINAL_STATUS, decision 0403) — reused here rather than restated, because a
   // second list of statuses is a second truth about who is alive.
-  const nonTerminal = listAgents().filter((x) => !TERMINAL_STATUS.has(x.status));
+  // Read once, BEFORE step (3) moves these files: step (3b) needs the same list to know whose threads
+  // belong to the run being archived.
+  const members = listAgents();
+  const nonTerminal = members.filter((x) => !TERMINAL_STATUS.has(x.status));
   if (nonTerminal.length) {
     const plural = nonTerminal.length > 1;
     die(`refusing to open run '${runId}': ${nonTerminal.length} agent file${plural ? "s" : ""} in `
@@ -2270,6 +2279,40 @@ function mutRunOpen() {
       console.error(`safe-write: moved on disk, untracked so no blob to preserve: ${byHand.join(", ")}`);
   }
 
+  // (3b) …AND ITS CONVERSATIONS ARE CLOSED WITH IT (backlog 20260911-0615, option a). `threads/` stays
+  // put — it is continuous, like backlog/ — but keeping the file is not keeping it OPEN: fifteen
+  // threads of archived runs still read `status: open`, eleven of them broadcast, so every member of
+  // every later run re-read and dismissed them in Phase 0 step 7 on every boot. A thread belongs to
+  // the run being archived when its `opened_by` is one of that run's members — the agent files read
+  // above, before the move. Anyone else's (an older run's member, the orchestrator, the user) is not
+  // this run's to close. Each gets `status: resolved` and ONE appended line naming the run, exactly
+  // what the orchestrator's own `--reply --resolve` would write; every message already in it stays
+  // verbatim and the file stays where it is.
+  //
+  // THE ownPaths CONTRACT (cs8, thread 2026-09-11-0829): every path this re-runnable mutation writes
+  // goes into its returned `paths`. The mirror reconcile carries any changed path it was NOT told
+  // about across its reset as this machine's single-writer state — and a thread is not single-writer:
+  // a reply another machine pushed mid-race would be overwritten by our restored copy. Listed, the
+  // re-run re-derives the thread from the remote's version instead (S117-cs12 drives that race).
+  const closed = [];
+  if (prevRunId && fs.existsSync(threadsDir())) {
+    const memberIds = new Set(members.map((x) => x.id));
+    for (const f of fs.readdirSync(threadsDir()).sort()) {
+      if (!f.endsWith(".md")) continue;
+      const tf = path.join(threadsDir(), f);
+      let text;
+      try { text = fs.readFileSync(tf, "utf8"); } catch { continue; }
+      const { fm } = parseThread(text);
+      if (fm.status !== "open" || !memberIds.has(fm.opened_by)) continue;
+      text = appendSection(text, agentId, `closed with run ${prevRunId} — archived as ${archiveRel} when run ${runId} opened; --reopen it if it still needs an answer`);
+      text = setFmField(text, "updated", nowISO());
+      text = setFmField(text, "status", "resolved");
+      fs.writeFileSync(tf, text);
+      paths.push(tf);
+      closed.push(f.replace(/\.md$/, ""));
+    }
+  }
+
   // (4) The new run.json. `run_id` + `base_branch` are what the base gate reads on every subsequent
   // write, so this file is what makes the rest of the run ordinary.
   const out = { run_id: runId, base_branch: base };
@@ -2285,10 +2328,13 @@ function mutRunOpen() {
   writeJSON(rj, out);
   paths.push(rj);
   const note = prevRunId ? ` — archive ${prevRunId} to ${archiveRel}` : "";
+  const plural = closed.length > 1 ? "s" : "";
+  const closedNote = closed.length ? `; closed ${closed.length} open thread${plural} its members opened: ${closed.join(", ")}` : "";
   return {
-    paths, message: `safe(${agentId}): open run ${runId} on ${base}${note}`,
+    paths, message: `safe(${agentId}): open run ${runId} on ${base}${note}`
+      + (closed.length ? `, close ${closed.length} thread${plural} it left open` : ""),
     success: () => console.log(`RUN-OPENED ${runId} on ${base}`
-      + (prevRunId ? ` (archived ${prevRunId} -> ${archiveRel})` : " (fresh record — nothing to archive)")),
+      + (prevRunId ? ` (archived ${prevRunId} -> ${archiveRel}${closedNote})` : " (fresh record — nothing to archive)")),
   };
 }
 

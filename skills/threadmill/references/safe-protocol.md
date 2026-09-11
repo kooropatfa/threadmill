@@ -889,6 +889,23 @@ ghost Peasants and shows a ghost run (hit live on the confer-plan-panel run: 15 
   `191209f` / `0304636`, which archived a finished `planning/` subtree exactly this way: `git mv`,
   one `chore:` commit, rename visible in history.
 
+**Every reader asks — the norm that keeps this class closed.** Detect-on-read is not a feature of
+two bins; it is the rule for any code that reads a record and presents it as *the* run — a table, a
+panel, a report, a resume brief, a status line, a reader added tomorrow. Before it renders a
+record's `run.json` or `agents/` as the run, it asks the one classifier (`classify()` in
+`bin/lib/ownership.mjs`; `safe-ownership.mjs --json` from a shell) about the record it actually
+resolved, with the checkout that record sits in as the checkout under classification, and it never
+re-derives the rules (decision 1001). An `inherited` answer is shown, never hidden (decision
+1402-A): the verdict, its reason and the classifier's `cd_hint` come first, verbatim; the record's
+rows stay visible as a foreign run's and are never fed to an action — `safe-table.mjs` prints the
+verdict above its header and its `--dead` exits 10 rather than hand the takeover protocol a foreign
+run's members, the panel badges and demotes the run and drops it from needs-you, and the write
+guard, bootstrap and `/threadmill-resume` act on the same verdict. This is the condition backlog
+`20260807-2245` (subtree-scoped safe + gitignore) was closed on as superseded: the record stays
+one-per-checkout and tracked, so forks keep carrying inherited copies, and those are harmless only
+while every reader asks. A reader that presents a record without asking re-opens the class — treat
+it in review as that defect, not as a style point.
+
 ### The ritual
 
 Run it from the root of the checkout that carries the record, **on the new branch**, before any
@@ -947,9 +964,9 @@ for a non-ASCII branch name take the string from the implementation itself, whic
 OWN="$OWN" BASE="$BASE" node -e 'import(process.env.OWN).then(m=>console.log(m.sanitizeBaseBranch(process.env.BASE)))'
 ```
 
-(Pass the module path in the **environment**, not in `argv` — `safe-ownership.mjs` treats an
-`argv[1]` equal to its own path as "invoked as a CLI" and will try to parse the branch name as a
-flag.)
+(The environment form is a habit now, not a workaround: importing `safe-ownership.mjs` runs no
+CLI in any call shape — its entrypoint guard asks the runtime (`import.meta.main`), never `argv[1]`,
+so a module path passed in `argv` is inert too. S68b-cs3 drives both.)
 
 ### What not to do
 
