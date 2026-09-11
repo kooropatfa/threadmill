@@ -75,7 +75,8 @@ The beat cadence (≤60s) is for **live legibility**; the death threshold stays 
 single long tool call doesn't false-alarm — don't tighten one because you tightened the other. The
 beat tier is **same-machine and ephemeral by design**: it dies with the machine, and a dead machine
 means everything on it is dead anyway — durability lives in the git tier, and cross-machine
-liveness is judged from branch commits + folds (clock 2). This clock catches D-class and the subset
+liveness — which exists only with the `safe.push` mirror ON (`safe-protocol.md` → *Where the safe
+lives*) — is judged from branch commits + folds (clock 2). This clock catches D-class and the subset
 of C-class where the loop itself froze (C3, C6, C7, C10, C11). It does NOT catch C1/C2/C5 where the
 loop still ticks — those are caught by the beat *content* (`last_exit_code`, `progress_counter`)
 and clock 2.
@@ -125,15 +126,18 @@ Updated **locally every step** — the gitignored `.agent-beacon.local.json` mir
   PR opened/merged, lock ops, a `resume`-block change (`resume.pr`, `resume.milestone_eta`,
   `next_step`), entering/leaving a build, a non-zero exit, opening/closing a thread.
 - **Safety fold — every ≥10 min** (`safety_fold: 10m` in `field.yml`) while working, so the
-  cross-machine view is never more than ~10 min stale through a long quiet stretch.
+  cross-machine view — which exists only with the `safe.push` mirror ON — is never more than
+  ~10 min stale through a long quiet stretch.
 
 **There is NO minute-cadence git fold.** Field-proven: publishing the beacon every ~60s is
-default-branch spam — fatal where the safe rides an API that commits every write — and it buys
+record-branch spam — fatal where the safe rides an API that commits every write — and it buys
 nothing on the same machine, where the beat tier already carries `step`/`last_exit_code`/
-`progress_counter`/`attention` live. Minute-grade legibility = beat tier; durable, transferable
-state = git tier. Never emulate the minute cadence with default-branch commits (git or API).
+`progress_counter`/`attention` live. Minute-grade legibility = beat tier; durable state = git tier
+(it reaches another machine only with the `safe.push` mirror ON). Never emulate the minute cadence
+with record-branch commits (git or API) — which branch that is: `safe-protocol.md` → *Where the
+safe lives*.
 
-Each fold still leaves `_safe` freshly reset — in the same pass, glance at threads `addressed_to`
+Each fold leaves `_safe` current — in the same pass, glance at threads `addressed_to`
 you and open broadcasts (fleet-fixes especially): **the fold cadence is your git-thread triage
 cadence** (plus the slow scan, at least every ~5 min). Your **every-beat (≤60s) triage is the local
 inbox** `inbox-<id>.md` — both lanes and the full read-cadence contract are in the messaging
@@ -191,6 +195,12 @@ never a bare foreground call. Before any op you expect to exceed ~3 min, set `qu
 Fold the local mirror into the safe (`node bin/safe-write.mjs --beacon`) immediately on any
 material transition and at least every `safety_fold` — never on a minute cadence (clock-2 rule
 above).
+
+**`$TMPDIR` is not one path.** A file written under `$TMPDIR` in a sandboxed Bash call is not
+necessarily the file a sandbox-disabled call reads, and the miss comes back as an empty file, not an
+error — so wherever the two modes must meet (a schema, a patch, a fixture handed from one call to the
+next), pin an ABSOLUTE path. One live model call has already been lost this way
+(`confer-protocol.md` → the `--check-schema` guard).
 
 ### 3. Attention ("I need the user") — instant, event-driven
 
@@ -294,8 +304,11 @@ Every wakeup, whatever woke it:
    its own fold boundaries and threshold crossings the Threadmill passes real values the same way
    Peasants do: `panel-metrics.mjs --report --id threadmill --fill <0..1>` (tier 2 of the fill
    contract above).
-2. `git fetch <remote> <base>` + fast-forward `_safe` — at a **≥60s floor**, never tighter
-   (cross-machine state only moves at fold cadence anyway).
+2. Refresh the record view per `safe-protocol.md` → Phase 0 step 4: `_safe` is already current on
+   one machine, so `git fetch <remote> <base>` + fast-forward `_safe` **only when the record can
+   arrive from somewhere else** (the `safe.push` mirror is ON, or another clone/machine) — at a
+   **≥60s floor**, never tighter (cross-machine state only moves at fold cadence anyway). Never
+   `reset --hard` `_safe`: with the mirror off its local commits ARE the record.
 3. Read every `agents/*.json` + every beat tail; run the decision tree below.
 4. **Render the status table — every wakeup, no exceptions.** It is produced by
    `bin/safe-table.mjs`, not model work, so there is no cost argument for skipping it; the old
