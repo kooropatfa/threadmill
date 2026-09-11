@@ -4835,26 +4835,6 @@ await check("S54 claude-md --decline sentinel, then --install clears it", () => 
   eq(countMark(f), 1, "block now present");
 });
 
-// S54b — detect-both back-compat: a CLAUDE.md carrying a LEGACY `TRAKTOR-META v1` block (installed
-// before the rebrand) is still DETECTED as present (--check exit 0), --install is a no-op (no
-// duplicate), and --uninstall removes the legacy block byte-clean. Mirrors what a real pre-rebrand
-// global ~/.claude/CLAUDE.md looks like.
-await check("S54b claude-md detect-both: legacy TRAKTOR-META block is found + removable", () => {
-  const f = path.join(cmDir, "legacy.md");
-  const legacyBlock =
-    "<!-- TRAKTOR-META v1 — managed by the traktor skill; edit via /traktor or /traktor-uninstall -->\n" +
-    "> ⚠️ legacy meta-instruction prose from a pre-rebrand install.\n" +
-    "<!-- /TRAKTOR-META -->";
-  const original = "# Global\n\nMy notes.\n";
-  fs.writeFileSync(f, "# Global\n\n" + legacyBlock + "\n\nMy notes.\n");
-  eq(cm(["--check", f]).code, 0, "legacy block detected as PRESENT (exit 0)");
-  eq(cm(["--install", f]).code, 0, "install on a legacy block is a no-op (exits 0)");
-  ok(!fs.readFileSync(f, "utf8").includes("THREADMILL-META"), "no duplicate new-stem block added");
-  eq(cm(["--uninstall", f]).code, 0, "uninstall removes the legacy block");
-  eq(fs.readFileSync(f, "utf8"), original, "legacy block stripped byte-clean");
-  eq(cm(["--check", f]).code, 3, "after uninstall: ABSENT (exit 3)");
-});
-
 // ════════════════════════════════════════════════════════════════════════════════════════════
 // S55 — confer guards bad ids and a phantom --judge. The id is minted from a free-text subject, so
 // a `/`/`..` must be rejected before it reaches path.join (no escape, no raw ENOENT crash); and
@@ -6025,9 +6005,11 @@ await check("S90 prose + typed surface: SKILL.md bodies and references teach Thr
     // field.yml key; rr3 renamed the knob and rr5 deleted the read-both alias, so that spelling now
     // configures nothing and a doc naming it teaches a dead knob — precisely what half 1 is for.
     // Its absence here is load-bearing: this audit FAILS if the old spelling returns to prose.
-    "TRAKTOR-META",                         // pre-rebrand CLAUDE.md marker stem — still detected
+    // tz3 REMOVED `TRAKTOR-META` and the marker-block quote from this list. The legacy marker stem
+    // is no longer detected by claude-md.mjs (no CLAUDE.md on the machine carried one), and
+    // OPEN_MARKER no longer offers the retired trigger phrases — so a doc naming either teaches a
+    // shape nothing writes or reads. Their absence here is load-bearing: half 1 FAILS if one returns.
     "TRAKTOR-STALE",                        // pre-rebrand attention token — still detected
-    "(legacy /traktor* still works)",       // VERBATIM quote of claude-md.mjs's OPEN_MARKER
     "`~/.claude/skills/traktor` is pre-rebrand syntax",   // the one line whose SUBJECT is the old path
     // …and the one line whose subject is the old KNOB (rr5). field-yml-schema.md has to name the
     // dead spelling to warn that it now silently runs the default — a warning that cannot be
@@ -6036,13 +6018,13 @@ await check("S90 prose + typed surface: SKILL.md bodies and references teach Thr
     "A pre-rebrand `T_traktor_dead:`",
   ];
 
-  // The TYPED surface is judged more strictly than prose, and gets its own, much shorter list. A
-  // frontmatter `description:` is matched against WHAT A USER TYPES, so a legacy literal sitting
-  // there is an activation phrase whether or not it was written as one. Exactly one is permitted:
-  // the marker stem `claude-md.mjs` still detects, which threadmill-uninstall's description has to
-  // name in order to say truthfully what the skill removes. When that detection goes (tz3), this
-  // list becomes [] and the description loses the clause in the same commit.
-  const FRONTMATTER_ALLOWED = ["TRAKTOR-META"];
+  // The TYPED surface is judged more strictly than prose, and its list is now EMPTY. A frontmatter
+  // `description:` is matched against WHAT A USER TYPES, so a legacy literal sitting there is an
+  // activation phrase whether or not it was written as one. The one literal that used to be
+  // permitted was the marker stem `claude-md.mjs` detected, which threadmill-uninstall's description
+  // had to name to say truthfully what the skill removes; tz3 retired the detection and dropped the
+  // clause in the same commit, so nothing is allowed here any more.
+  const FRONTMATTER_ALLOWED = [];
 
   const bodyOf = (text) => {
     if (!text.startsWith("---\n")) return text;
@@ -6139,9 +6121,10 @@ await check("S90 prose + typed surface: SKILL.md bodies and references teach Thr
   // ---- half 3: the marker-block quote is not paraphrased ----
   // threadmill/SKILL.md renders the CLAUDE.md block verbatim; a rename applied to the doc but not to
   // claude-md.mjs (rr3's file) would desync the two and make the runbook describe a block that is
-  // never written. Pin them to the same literal. (Both halves move together or not at all — whoever
-  // retires the legacy marker stem changes the bin AND the rendering AND this case in one commit.)
-  const quote = "(legacy /traktor* still works)";
+  // never written. Pin them to the same literal. The literal used to be the marker's trailing
+  // "(legacy …)" clause; tz3 removed that clause from OPEN_MARKER, so the pin moved to the part of
+  // the marker that is actually load-bearing — who manages the block and how it is edited.
+  const quote = "managed by the threadmill skill; edit via /threadmill or /threadmill-uninstall";
   const skillText = fs.readFileSync(path.join(SKILLS, "threadmill", "SKILL.md"), "utf8");
   const cmText = fs.readFileSync(path.join(BIN, "claude-md.mjs"), "utf8");
   ok(skillText.includes(quote), "threadmill/SKILL.md no longer quotes the marker block verbatim");

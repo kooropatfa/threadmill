@@ -1,6 +1,6 @@
 ---
 name: threadmill-uninstall
-description: Reverse Threadmill's self-install — remove the THREADMILL-META meta-instruction block (and a legacy TRAKTOR-META block, and any decline sentinel) from the user's global ~/.claude/CLAUDE.md and from the current project's .claude/CLAUDE.md, then print the symlink-teardown commands that fully remove the skills. Triggers on "/threadmill-uninstall", "uninstall threadmill", "remove the threadmill instruction", "turn threadmill off", or the Polish "odinstaluj threadmilla". Idempotent and read-back-verified; never deletes anything else. Speaks in the user's language.
+description: Reverse Threadmill's self-install — remove the THREADMILL-META meta-instruction block (and any decline sentinel) from the user's global ~/.claude/CLAUDE.md and from the current project's .claude/CLAUDE.md, then print the symlink-teardown commands that fully remove the skills. Triggers on "/threadmill-uninstall", "uninstall threadmill", "remove the threadmill instruction", "turn threadmill off", or the Polish "odinstaluj threadmilla". Idempotent and read-back-verified; never deletes anything else. Speaks in the user's language.
 ---
 
 # /threadmill-uninstall — take Threadmill's meta-instruction back out
@@ -22,8 +22,7 @@ because removing files the user installed is a filesystem action they own).
    ```sh
    node ~/.claude/skills/threadmill/bin/claude-md.mjs --uninstall ~/.claude/CLAUDE.md
    ```
-   This strips the `THREADMILL-META` fenced block (and the legacy `TRAKTOR-META` block from a
-   pre-rebrand install — both stems are detected) **and** any `declined-by-user` sentinel, leaving the
+   This strips the `THREADMILL-META` fenced block **and** any `declined-by-user` sentinel, leaving the
    rest of the file byte-for-byte intact (install→uninstall round-trips exactly). Already gone → it
    prints `nothing to remove` and exits 0.
 
@@ -55,9 +54,11 @@ because removing files the user installed is a filesystem action they own).
 - **Block already absent / never installed** → say so plainly; nothing to undo. Still offer the
   symlink teardown if the user wants the skills gone too.
 - **`bin/claude-md.mjs` missing** (skills already partly removed) → the meta-block is plain Markdown
-  fenced by `<!-- THREADMILL-META v1 … -->` / `<!-- /THREADMILL-META -->` (or the legacy
-  `<!-- TRAKTOR-META v1 … -->` / `<!-- /TRAKTOR-META -->` from a pre-rebrand install); tell the user they can delete
+  fenced by `<!-- THREADMILL-META v1 … -->` / `<!-- /THREADMILL-META -->`; tell the user they can delete
   those lines by hand, or re-symlink the `threadmill` skill first and re-run this.
+- **A block from a pre-rebrand install** (its stem is the old orchestrator name, not `THREADMILL-META`)
+  → this tool no longer detects it; the two fence lines are plain Markdown and the user deletes them
+  by hand. None existed on the machine when the detection was retired.
 - **Mid-run safe present** (`.safe/` with live agents) → uninstalling the *instruction* doesn't
   touch a running safe; warn that removing the skill symlinks would strip the `bin/` tools the run
   depends on, and suggest finishing or `/threadmill-resume`-ing the run first.
