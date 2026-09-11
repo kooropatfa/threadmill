@@ -16,8 +16,8 @@
   "done_when": "A metrics series row keeps its `estimated` flag end to end, so an agent whose newest point is an estimated zero renders as unknown (never a confident 0% that clears a CRIT alert); safe-beat's fill-signal behaviour and every contract statement about it agree; safe-beat refuses AGENT_ID=traktor exactly as safe-write does; the per-Peasant save baton and --broadcast-save deliver the same /threadmill-scr instruction; the run-level fill alert renders for a run whose detail was never fetched and for a stopped run — each pinned by a panel-selftest or safe-selftest assertion that is red against main@34a850f.",
   "epoch": 2,
   "resume": {
-    "next_step": "item 2: keep the hasFillSignal gate, make safe-beat comment + SKILL.md agree; thread orchestrator for peasant-comms.md wording",
-    "updated": "2026-09-11T06:36:14Z"
+    "next_step": "item 4: the per-Peasant baton fast-lane line must lead with /threadmill-scr like --broadcast-save; then item 5 run-level fill alert",
+    "updated": "2026-09-11T06:47:15Z"
   },
   "status": "working",
   "current_task": null,
@@ -31,7 +31,7 @@
   "notes_for_other_agents": null,
   "beacon": {
     "phase": "working",
-    "step": "item 1 DONE (fixture green, 82/82, red-before proven, 12d38b9); starting item 2 hasFillSignal",
-    "progress_counter": 6
+    "step": "items 1-3 committed (12d38b9, d11c11e, 0ea13ca); safe-selftest 119/119; now item 4 baton wording",
+    "progress_counter": 11
   }
 }
