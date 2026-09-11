@@ -170,7 +170,7 @@ directly onto what we need:
 | Dataview / Bases dashboards          | Auto-generated dimension indexes and roadmap views        |
 
 We **re-target** it: its dimensions are personal (perf review); ours are the company dimensions of
-§3, and the writer is wired to Traktor + CI rather than to a single agent's memory. It's a strong
+§3, and the writer is wired to Threadmill + CI rather than to a single agent's memory. It's a strong
 candidate to fork as a starting template (see open questions, §9).
 
 ### Why Obsidian, and not the alternatives
@@ -248,7 +248,7 @@ inbox → Action → classify → PR + issues → review — is the commitment.
 
 ## 7. Deploy & gate model
 
-Knowledge feeds plans; plans get built (by Traktor — see the roles doc) and shipped. Shipping
+Knowledge feeds plans; plans get built (by Threadmill — see the roles doc) and shipped. Shipping
 follows one chain:
 
 ```
