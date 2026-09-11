@@ -20,7 +20,8 @@
 // exit | attn | blocked_on — plus a step line per agent from its beat tail.
 // Alive-dot is a DISPLAY band only (the R0–R10 decision tree in references/peasant-comms.md is the
 // verdict source): RED = all three clocks stale past T_liveness; YELLOW = beat age past
-// 2×status_cadence or ETA overshoot; GREEN = else; blocked-but-alive renders GREEN + [!].
+// 2×status_cadence or ETA overshoot; GREEN = else; blocked-but-alive renders GREEN + [!]. IDLE (I) is
+// the band before any of that applies: a member that was never dispatched — see `everRan` below.
 //
 // Thresholds come from field.yml multi_agent (status_cadence, timeouts.T_liveness,
 // timeouts.T_threadmill_dead) when present;
@@ -431,9 +432,27 @@ for (const f of agentFiles) {
   const cAge = commitAgeMs(ag.branch);
   const done = ag.status === "done";
   const stale = (ms) => ms == null || ms > thresholds.T_liveness;
+  // A member that was never DISPATCHED cannot be dead (thread 2026-09-11-0148; observed live on run
+  // clear-the-shelf, where wave-2 cs8 sat at the seed `status: idle` and this band painted it R). RED
+  // is the presumed-dead band and peasant-comms.md R4 reaches it only for a LAUNCHED member whose beat
+  // AND commit are both stale — but a never-dispatched member has none of the three clocks BY
+  // CONSTRUCTION, so "all three stale" was vacuously true of it and the table reported a death on a
+  // member that never ran. It needs launch EVIDENCE, in falling order of authority: a timestamp in
+  // run.json's `waves.launched` (the dispatch record itself — read only from the canonical object
+  // shape, since this reporter vouches for no other), any clock at all, or a beacon that moved past
+  // the seed `booting` phase. With none of those and the seed status, the row gets its own band: not
+  // dead, and not live either — threadmill-panel's runStaleSummary counts GREEN and RED only, so an
+  // undispatched member never makes a run look alive, and dashboard.js renders an unknown band as its
+  // idle class. No consumer needed a change for the table to stop lying.
+  const launchedMap = run && run.waves && typeof run.waves.launched === "object"
+    && !Array.isArray(run.waves.launched) ? run.waves.launched : null;
+  const everRan = (launchedMap && launchedMap[ag.id] != null)
+    || beatAge != null || hbAge != null || cAge != null
+    || !!(ag.beacon && ag.beacon.phase && ag.beacon.phase !== "booting");
   // Alive-dot (display band; the R-tree owns verdicts)
   let dot = "GREEN";
-  if (!done && stale(beatAge) && stale(hbAge) && stale(cAge)) dot = "RED";
+  if (!done && !everRan && ag.status === "idle") dot = "IDLE";
+  else if (!done && stale(beatAge) && stale(hbAge) && stale(cAge)) dot = "RED";
   else if (!done) {
     const eta = (ag.resume && ag.resume.milestone_eta) || (ag.beacon && ag.beacon.expected_done_by);
     const overshoot = eta && Date.parse(eta) < Date.now();
@@ -534,7 +553,7 @@ if (!rows.length) {
 }
 
 const cols = [
-  ["dot", (r) => ({ GREEN: "G", YELLOW: "Y", RED: "R" }[r.dot])],
+  ["dot", (r) => ({ GREEN: "G", YELLOW: "Y", RED: "R", IDLE: "I" }[r.dot] ?? "?")],
   ["id", (r) => r.id],
   ["task", (r) => trunc(r.task, 32)],
   ["pr/ms", (r) => `${r.pr != null ? "#" + r.pr : "—"}/${trunc(r.milestone ?? "—", 12)}`],
@@ -563,4 +582,4 @@ rows.forEach((r, i) => {
     console.log(`     subagents: ${subs.map((s) => (typeof s === "string" ? s : `${s.id ?? "?"}:${s.status ?? s.step ?? "?"}`)).join(" · ")}`);
   }
 });
-console.log(`legend: G live · Y slow (beat > 2×status_cadence ${fmtAge(2 * thresholds.status_cadence)} or ETA overshoot) · R dead-candidate (beat+commit+heartbeat all > T_liveness ${fmtAge(thresholds.T_liveness)}) — display band only, verdicts via the decision tree (references/peasant-comms.md); blocked-but-alive = G + [!] · reach: mode ${run && run.launch_mode ? run.launch_mode : "?"} (run.json) · beats: ${beats}`);
+console.log(`legend: G live · Y slow (beat > 2×status_cadence ${fmtAge(2 * thresholds.status_cadence)} or ETA overshoot) · R dead-candidate (beat+commit+heartbeat all > T_liveness ${fmtAge(thresholds.T_liveness)}) · I not launched yet (no dispatch record, no clock, no beacon past booting — never ran, so never dead) — display band only, verdicts via the decision tree (references/peasant-comms.md); blocked-but-alive = G + [!] · reach: mode ${run && run.launch_mode ? run.launch_mode : "?"} (run.json) · beats: ${beats}`);

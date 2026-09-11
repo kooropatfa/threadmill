@@ -2265,6 +2265,75 @@ await check("S85d-cs2 safe-table header: explicit wave state for every shipped r
     "a handoff-only commit on top: the sha is still the record's, labelled, and the tip is named: " + h2);
 });
 
+// S85e-cs2 — A MEMBER THAT WAS NEVER DISPATCHED IS NOT A DEAD CANDIDATE (thread
+// 2026-09-11-0148-threadmill-asks-cs2-idle-member-painted-red; observed live on run clear-the-shelf,
+// where wave-2 cs8 sat at the seed `status: idle` and the table painted it R). RED is the
+// presumed-dead band, and peasant-comms.md R4 reaches it only for a LAUNCHED member whose beat AND
+// commit are both stale. A never-dispatched member has no beat, no commit and no heartbeat BY
+// CONSTRUCTION, so "all three clocks stale" was vacuously true of it and the first thing the
+// orchestrator's decision tree reads said a member that never ran was dead. The band now needs LAUNCH
+// EVIDENCE, and every arm of it is pinned here: a timestamp in run.json's `waves.launched` (the
+// canonical record of the dispatch), any clock at all, or a beacon that moved past the seed `booting`
+// phase. The seed status with none of those is its own band — the panel counts it neither live nor
+// dead (threadmill-panel runStaleSummary counts GREEN and RED only) and the dashboard renders an
+// unknown band as its idle class, so no consumer needed a change to stop lying.
+await check("S85e-cs2 safe-table: an idle, never-launched member is not painted RED", () => {
+  const repo = path.join(tmp, "s85e-cs2");
+  fs.mkdirSync(path.join(repo, ".safe", "agents"), { recursive: true });
+  mustGit(["init", "-q", repo], tmp);
+  mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], repo);
+  configRepo(repo);
+  fs.writeFileSync(path.join(repo, "README.md"), "s85e\n");
+  mustGit(["add", "README.md"], repo);
+  mustGit(["commit", "-q", "-m", "seed"], repo);
+  mustGit(["branch", "m1/x"], repo);                       // the only member with a commit clock
+  const runBeats = path.join(tmp, "s85e-cs2-beats");
+  fs.mkdirSync(runBeats, { recursive: true });
+  const beat = (id, ts) => fs.writeFileSync(path.join(runBeats, `${id}.jsonl`),
+    JSON.stringify({ ts, id, phase: "implement", step: "s85e" }) + "\n");
+  beat("m1", nowISO());
+  beat("m5", isoAgo(3600));                                // ran once, long ago: evidence, and stale
+  writeJSON(path.join(repo, ".safe", "run.json"), {
+    run_id: "s85e", base_branch: "main", launch_mode: "auto", local_beats_dir: runBeats,
+    waves: {
+      current: 1, total: 2, members: { 1: ["m1", "m2", "m4", "m5"], 2: ["m3", "m6"] },
+      launched: { m1: isoAgo(600), m2: isoAgo(7200), m4: isoAgo(7200) },
+    },
+  });
+  const agent = (id, extra) => writeJSON(path.join(repo, ".safe", "agents", `${id}-x.json`),
+    { id, name: `${id}-x`, milestone: "x", branch: `${id}/x`, worktree: null, ...extra });
+  agent("m1", { status: "working", last_heartbeat: nowISO(), beacon: { phase: "implement", step: "live" } });
+  agent("m2", { status: "working", last_heartbeat: isoAgo(7200), beacon: { phase: "implement", step: "silent" } });
+  agent("m3", { status: "idle", last_heartbeat: null, beacon: { phase: "booting", step: null } });
+  agent("m4", { status: "idle", last_heartbeat: null, beacon: null });
+  agent("m5", { status: "idle", last_heartbeat: null, beacon: null });
+  agent("m6", { status: "idle", last_heartbeat: null, beacon: { phase: "implement", step: "was working" } });
+
+  const r = run("safe-table.mjs", ["--json"], { cwd: repo, agent: "", env: cs2Env });
+  eq(r.code, 0, "safe-table --json exits 0: " + r.err);
+  const tbl = JSON.parse(r.out);
+  eq(tbl.beats_dir, runBeats, "precondition: the table reads the run's recorded beats dir");
+  const dots = Object.fromEntries(tbl.rows.map((row) => [row.id, row.dot]));
+  eq(dots.m1, "GREEN", "m1: launched and beating — live");
+  eq(dots.m2, "RED", "m2: LAUNCHED and silent on all three clocks — still the dead candidate R4 means");
+  eq(dots.m3, "IDLE", "m3: a wave-2 member never dispatched cannot be dead");
+  eq(dots.m4, "RED", "m4: the seed status but a launch timestamp — dispatched, then silent: dead candidate");
+  eq(dots.m5, "RED", "m5: no launch record, but a beat proves it ran — evidence outranks the missing entry");
+  eq(dots.m6, "RED", "m6: a beacon past `booting` proves it ran too");
+
+  const d = run("safe-table.mjs", ["--dead"], { cwd: repo, agent: "", env: cs2Env });
+  eq(d.code, 0, "safe-table --dead exits 0: " + d.err);
+  for (const id of ["m2", "m4", "m5", "m6"]) ok(new RegExp(`^${id} \\(x\\):`, "m").test(d.out), `--dead names ${id}`);
+  ok(!/^m3 \(/m.test(d.out), "--dead does NOT hand the takeover protocol a member that was never dispatched: " + d.out);
+
+  const t = run("safe-table.mjs", [], { cwd: repo, agent: "", env: cs2Env });
+  eq(t.code, 0, "safe-table (human table) exits 0: " + t.err);
+  ok(!/undefined/.test(t.out), "the rendered table never prints 'undefined' for the new band: " + t.out);
+  const m3Line = t.out.split("\n").find((l) => /\|\s*m3\s*\|/.test(l));
+  ok(!!m3Line && /^\|\s*I\s+\|/.test(m3Line), "m3's dot cell renders the not-launched letter: " + m3Line);
+  ok(/·\s*I not launched/.test(t.out), "and the legend names the band: " + t.out.split("\n").pop());
+});
+
 // S73 — the PR #28 fresh-repo simulation (decision 1205). The legacy-only resolver path (S60, S76)
 // is now a hard error, and the beats tier still reads both (S59b) — but the price of "we still
 // understand the old name" is that the old name keeps leaking into places that have no business
