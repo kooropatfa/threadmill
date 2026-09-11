@@ -30,7 +30,14 @@ record that gets retroactively edited is no longer a record.
 Every `LEDGER_*` variable is read as a silent fallback behind its `SAFE_*` name:
 `SAFE_REMOTE`/`LEDGER_REMOTE`, `SAFE_BASE`/`LEDGER_BASE`, `SAFE_WORKTREE`/`LEDGER_WORKTREE`,
 `SAFE_BEATS_DIR`/`LEDGER_BEATS_DIR`, `SAFE_LOCK_TTL_MIN`, `SAFE_TAKEOVER_GRACE`,
-`SAFE_TRAKTOR_DEAD_MIN`, `SAFE_LIVENESS_MIN` (each also falls back further to a legacy `HUB_*` name).
+`SAFE_THREADMILL_DEAD_MIN`, `SAFE_LIVENESS_MIN` (each also falls back further to a legacy `HUB_*`
+name).
+
+The orchestrator-liveness knob is the one crooked rung in that ladder, and it is crooked for the
+OTHER rename, not this one: its `LEDGER_*` and `HUB_*` fallbacks exist only under the orchestrator's
+pre-rebrand name, so the real chain is `SAFE_THREADMILL_DEAD_MIN` first and three pre-rebrand
+spellings behind it. Read paths, exactly like everything else in this entry; `docs/traktor-removal.md`
+is where they are tracked, and the milestone that deletes them deletes this sentence with them.
 
 The `SAFE_*` name always wins. Existing shells, scripts and running sessions that still export the
 old name keep working, and nothing warns — 1201 chose silence deliberately, because a deprecation

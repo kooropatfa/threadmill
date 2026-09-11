@@ -2218,7 +2218,8 @@ await check("S80 migrate-legacy on a MIXED tracked+untracked record: every file 
 //   • a pre-rebrand record is never silently interpreted. It is REFUSED, by name, and the refusal
 //     hands over a migration that actually runs (rd2a's decision-1204 pattern) — so the shape rr0
 //     protected still resumes, via one explicit command instead of a silent alias.
-//   • nothing about the `/traktor-*` TRIGGER PHRASES changes here; they are permanent (R5, S90).
+//   • the `/traktor-*` TRIGGER PHRASES are gone too, but not here — the operator reversed the R5
+//     split after rr5 and tz1 removed them from the frontmatters; S90 now fails if one returns.
 const MIRROR_CANON = ".threadmill-run.local.json";
 // The pre-rebrand mirror name. It is named here ONLY so the cases below can prove it is dead — no
 // fixture may fold through it, and .gitignore must no longer carry it.
@@ -2439,14 +2440,22 @@ await check("S82 AGENT_ID is one name: threadmill works, traktor is refused with
   eq(r1.code, 0, "--run as AGENT_ID=threadmill (the canonical spelling MUST work): " + r1.err);
   eq(orchOf(remoteJSON(".safe/run.json", f.remote)).session_label, "as-threadmill", "its fold landed");
 
-  // The legacy spelling: refused, and the refusal TEACHES — it names the replacement, and says the
-  // trigger phrases are untouched, so nobody reads this as "/traktor-* stopped working" (confer R5).
+  // The legacy spelling: refused, and the refusal TEACHES — it names the replacement, and (still, as
+  // the bin stands) offers the trigger phrases as a fallback.
+  //
+  // THAT LAST CLAUSE IS STALE SINCE tz1, and deliberately still pinned here. The operator reversed
+  // the R5 split and tz1 removed the phrases, so the message now points at a surface that does not
+  // exist — but safe-write.mjs is tz3's file, not tz1's, and un-pinning a false promise before the
+  // message changes would leave it false AND unguarded. Flip the message and this assertion in ONE
+  // commit (same for S87's copy); the refusal itself stays — it must still name the mistake and the
+  // replacement, it just must not offer a fallback. Raised on thread tz1-asks-tz3.
   for (const flag of ["--run", "--broadcast-save"]) {
     const legacy = lw([flag], { cwd: f.wt, agent: "traktor", env });
     ok(legacy.code !== 0, `AGENT_ID=traktor is no longer an identity for ${flag}: ` + legacy.out);
     ok(/AGENT_ID=traktor is no longer accepted/.test(legacy.err), `${flag}: the refusal names the mistake: ` + legacy.err);
     ok(/use AGENT_ID=threadmill/.test(legacy.err), `${flag}: …and the replacement: ` + legacy.err);
-    ok(/\/traktor-\*/.test(legacy.err), `${flag}: …and that the trigger phrases still work: ` + legacy.err);
+    ok(/\/traktor-\*/.test(legacy.err),
+      `${flag}: …and the fallback the message still offers — STALE since tz1, flip it with safe-write.mjs:513: ` + legacy.err);
   }
   eq(orchOf(remoteJSON(".safe/run.json", f.remote)).session_label, "as-threadmill", "nothing the legacy id did landed");
 
@@ -5422,8 +5431,10 @@ await check("S87 orchestrator beats: the legacy spelling is REFUSED for a write,
     ok(/AGENT_ID=traktor is no longer accepted/.test(res.err),
       `…and says so in safe-write's message shape (${what}): ` + res.err);
     ok(/use AGENT_ID=threadmill/.test(res.err), `…naming the canonical spelling (${what}): ` + res.err);
+    // Same stale clause as S82's, same rule: this pins what safe-beat.mjs:67 PRINTS today. The
+    // phrases are gone (tz1); the message is tz3's to change, and this assertion flips with it.
     ok(/\/traktor-\*\) still work/.test(res.err),
-      `…while promising the trigger phrases survive (${what}) — R5 is permanent: ` + res.err);
+      `…and the fallback the message still offers (${what}) — STALE since tz1, flip it with safe-beat.mjs:67: ` + res.err);
   }
   ok(!fs.existsSync(canonical), "a refused beat wrote NOTHING — no canonical file");
   ok(!fs.existsSync(legacy), "…and did not mint a second traktor.jsonl clock either");
@@ -5983,22 +5994,28 @@ await check("S89 commit prefixes are `safe(<id>):` — no legacy `ledger`/`hub` 
   eq(bad.length, 0, "commits landed with a non-`safe(` prefix: " + bad.slice(0, 5).join(" | "));
 });
 
-// S90 — THE PROSE SURFACE SAYS THREADMILL, THE TRIGGERS STILL SAY TRAKTOR (rr2; confer
-// .safe/confer/2026-08-06-2324-area-r-rebrand-approach.md, amendment 1 — the "R5 split").
+// S90 — THE PROSE *AND* THE TYPED SURFACE SAY THREADMILL (rr2; INVERTED by tz1, 2026-09-12).
 //
-// The consensus put a line through the middle of the old name: MECHANICAL uses die at rr5, but the
-// USER-FACING `/traktor-*` trigger phrases stay matchable forever, because muscle memory and pasted
-// pre-rename handoffs are consumers no repo sweep can prove absent. That split only holds if BOTH
-// halves are enforced — a sweep that also ate the triggers would break activation for exactly the
-// people the rename inconveniences most, and a sweep that stopped at the triggers would leave the
-// runbooks teaching a name that no longer exists.
+// rr2 wrote this as a two-sided guard around the area-R "R5 split" (confer
+// .safe/confer/2026-08-06-2324-area-r-rebrand-approach.md, amendment 1). MECHANICAL uses of the old
+// name died at rr5, but the USER-FACING `/traktor-*` trigger phrases were to stay matchable forever
+// on one argument: a citer sweep can prove a repo has no callers left, it cannot prove a HUMAN has
+// no habits left. So half 2 used to FAIL when a canonical skill LOST its legacy trigger.
 //
-// So this audits both halves over the NORMATIVE surface (every SKILL.md body — canonical and
-// generated mirror — plus every reference doc), and it is deliberately two-sided: it fails if the
-// prose regresses AND it fails if the compat triggers are swept away later by someone reading only
-// half the story. The `docs/traktor-purge-allowlist.md` audit note enumerates the survivors; this
-// test is the executable half of that note.
-await check("S90 rr2 prose/trigger split: SKILL.md bodies + references teach Threadmill, frontmatter still triggers on /traktor-*", () => {
+// The operator reversed that split (2026-09-11, twice and plainly — remove the old name
+// everywhere). The slash-command symlinks are already gone from every farm on the machine, and with
+// them the last surface an old habit could actually reach. Half 2 is therefore INVERTED: the typed
+// surface — every SKILL.md frontmatter, canonical and generated mirror — must carry NO legacy
+// phrase at all. Half 1 is unchanged: live prose still may not teach the old name. Half 3 is
+// unchanged: the marker-block quote stays pinned to the code literal it renders.
+//
+// AN INVERSION IS WHERE NON-VACUITY STOPS BEING A FORMALITY. The old half 2 asserted a PRESENCE, so
+// an empty scan set could only make it fail loudly. The new one asserts an ABSENCE, which an empty
+// scan set makes pass silently. Every count below is therefore load-bearing, and half 2 additionally
+// asserts POSITIVE facts about the very same parsed text — that each frontmatter parsed at all, and
+// that each canonical one still carries its `/threadmill…` trigger — so a broken delimiter, a moved
+// file or a rewritten parser cannot buy silence instead of a failure.
+await check("S90 prose + typed surface: SKILL.md bodies and references teach Threadmill, and no frontmatter carries a legacy trigger", () => {
   const SKILLS = path.resolve(BIN, "..", "..");          // <repo>/skills
 
   // The survivors, verbatim. Each is a LITERAL the code must still recognize, never prose that
@@ -6007,7 +6024,7 @@ await check("S90 rr2 prose/trigger split: SKILL.md bodies + references teach Thr
     // rr5 REMOVED `T_traktor_dead` from this list. It was a survivor because it was the LIVE
     // field.yml key; rr3 renamed the knob and rr5 deleted the read-both alias, so that spelling now
     // configures nothing and a doc naming it teaches a dead knob — precisely what half 1 is for.
-    // Its absence here is load-bearing: this audit now FAILS if the old spelling returns to prose.
+    // Its absence here is load-bearing: this audit FAILS if the old spelling returns to prose.
     "TRAKTOR-META",                         // pre-rebrand CLAUDE.md marker stem — still detected
     "TRAKTOR-STALE",                        // pre-rebrand attention token — still detected
     "(legacy /traktor* still works)",       // VERBATIM quote of claude-md.mjs's OPEN_MARKER
@@ -6019,6 +6036,14 @@ await check("S90 rr2 prose/trigger split: SKILL.md bodies + references teach Thr
     "A pre-rebrand `T_traktor_dead:`",
   ];
 
+  // The TYPED surface is judged more strictly than prose, and gets its own, much shorter list. A
+  // frontmatter `description:` is matched against WHAT A USER TYPES, so a legacy literal sitting
+  // there is an activation phrase whether or not it was written as one. Exactly one is permitted:
+  // the marker stem `claude-md.mjs` still detects, which threadmill-uninstall's description has to
+  // name in order to say truthfully what the skill removes. When that detection goes (tz3), this
+  // list becomes [] and the description loses the clause in the same commit.
+  const FRONTMATTER_ALLOWED = ["TRAKTOR-META"];
+
   const bodyOf = (text) => {
     if (!text.startsWith("---\n")) return text;
     const close = text.indexOf("\n---\n", 4);
@@ -6029,7 +6054,7 @@ await check("S90 rr2 prose/trigger split: SKILL.md bodies + references teach Thr
     const close = text.indexOf("\n---\n", 4);
     return close === -1 ? "" : text.slice(0, close + 5);
   };
-  const strip = (s) => ALLOWED.reduce((acc, lit) => acc.split(lit).join(""), s);
+  const strip = (s, lits) => lits.reduce((acc, lit) => acc.split(lit).join(""), s);
 
   // ---- collect the normative surface ----
   const skillMds = [];
@@ -6037,7 +6062,7 @@ await check("S90 rr2 prose/trigger split: SKILL.md bodies + references teach Thr
   for (const d of fs.readdirSync(SKILLS)) {
     const dir = path.join(SKILLS, d);
     let st; try { st = fs.lstatSync(dir); } catch { continue; }
-    if (st.isSymbolicLink() || !st.isDirectory()) continue;   // traktor* are symlinks; rr5 deletes them
+    if (st.isSymbolicLink() || !st.isDirectory()) continue;   // rr5 deleted the legacy symlinks
     const sm = path.join(dir, "SKILL.md");
     if (fs.existsSync(sm)) skillMds.push(sm);
     const refs = path.join(dir, "references");
@@ -6049,29 +6074,29 @@ await check("S90 rr2 prose/trigger split: SKILL.md bodies + references teach Thr
   ok(skillMds.length >= 15, `the audit is NOT vacuous — found ${skillMds.length} SKILL.md files`);
   ok(referenceMds.length >= 5, `the audit is NOT vacuous — found ${referenceMds.length} reference docs`);
 
-  // ---- half 1: no live prose teaches the old name ----
   const NEEDLE = new RegExp("traktor", "i");
+
+  // ---- half 1: no live prose teaches the old name ----
   const offenders = [];
   for (const f of skillMds) {
     const rel = path.relative(SKILLS, f);
-    strip(bodyOf(fs.readFileSync(f, "utf8"))).split("\n").forEach((line, i) => {
+    strip(bodyOf(fs.readFileSync(f, "utf8")), ALLOWED).split("\n").forEach((line, i) => {
       if (NEEDLE.test(line)) offenders.push(`${rel} body:${i + 1}: ${line.trim().slice(0, 90)}`);
     });
   }
   for (const f of referenceMds) {
     const rel = path.relative(SKILLS, f);
-    strip(fs.readFileSync(f, "utf8")).split("\n").forEach((line, i) => {
+    strip(fs.readFileSync(f, "utf8"), ALLOWED).split("\n").forEach((line, i) => {
       if (NEEDLE.test(line)) offenders.push(`${rel}:${i + 1}: ${line.trim().slice(0, 90)}`);
     });
   }
   eq(offenders.length, 0, "live prose still names the pre-rebrand orchestrator:\n  " + offenders.slice(0, 8).join("\n  "));
 
-  // ---- half 2: the compat triggers survived the sweep ----
-  // Only the CANONICAL skills ever carried `/traktor-*` phrasing; the 11 short aliases are generated
-  // mirrors whose descriptions are minted by _aliases/generate-aliases.mjs and only ever named the
-  // short forms. Judging them would make this assertion meaningless, so they are partitioned out by
-  // the header the generator stamps — and their presence is asserted separately, because a run that
-  // deleted the mirrors would otherwise sail through by having nothing left to judge.
+  // ---- half 2 (INVERTED): the typed surface carries no legacy trigger ----
+  // EVERY SKILL.md is judged, canonical and mirror alike — the milestone's done_when is "no SKILL.md
+  // frontmatter anywhere in the repo". The canonical/mirror partition survives anyway, because the
+  // counts it feeds are what stop this from passing on an empty set: a run that deleted the mirrors,
+  // or the canonical skills, has to fail here rather than have nothing left to judge.
   const canonical = [], mirrors = [];
   for (const f of skillMds) {
     const text = fs.readFileSync(f, "utf8");
@@ -6079,16 +6104,43 @@ await check("S90 rr2 prose/trigger split: SKILL.md bodies + references teach Thr
   }
   ok(mirrors.length >= 11, `expected the generated alias mirrors to be present, found ${mirrors.length}`);
   ok(canonical.length >= 7, `expected the canonical skills to be present, found ${canonical.length}`);
-  const noTrigger = canonical
-    .filter(([, text]) => !/\/traktor-|be the traktor|traktora|uninstall traktor/i.test(frontmatterOf(text)))
+
+  // Non-vacuity (a): the frontmatter was actually PARSED. `frontmatterOf` returns "" for anything it
+  // cannot split, and "" contains no legacy phrase — so without this gate a changed delimiter or a
+  // stray BOM would turn the absence assertion below into a guaranteed pass over empty strings.
+  const unparsed = [];
+  for (const [f, text] of [...canonical, ...mirrors]) {
+    const fm = frontmatterOf(text);
+    if (!fm.includes("name:") || !fm.includes("description:")) unparsed.push(path.relative(SKILLS, f));
+  }
+  eq(unparsed.length, 0,
+    "these SKILL.md files yielded no parsable `name:`/`description:` frontmatter, which would make the check below vacuous: " + unparsed.join(", "));
+
+  // Non-vacuity (b): what was parsed is really the TRIGGER surface. Every canonical skill still
+  // advertises its own `/threadmill…` activation phrase — the positive half that the pre-inversion
+  // assertion used to provide, restated against the name that is actually live now.
+  const noCanonTrigger = canonical
+    .filter(([, text]) => !frontmatterOf(text).includes("/threadmill"))
     .map(([f]) => path.relative(SKILLS, f));
-  eq(noTrigger.length, 0,
-    "these canonical skills lost their legacy activation phrases — the R5 split says they are permanent: " + noTrigger.join(", "));
+  eq(noCanonTrigger.length, 0,
+    "these canonical skills carry no `/threadmill…` trigger, so the text this case reads is not the trigger surface it claims to audit: " + noCanonTrigger.join(", "));
+
+  // …and the assertion itself.
+  const legacyTriggers = [];
+  for (const [f, text] of [...canonical, ...mirrors]) {
+    const rel = path.relative(SKILLS, f);
+    strip(frontmatterOf(text), FRONTMATTER_ALLOWED).split("\n").forEach((line, i) => {
+      if (NEEDLE.test(line)) legacyTriggers.push(`${rel} frontmatter:${i + 1}: ${line.trim().slice(0, 110)}`);
+    });
+  }
+  eq(legacyTriggers.length, 0,
+    "a SKILL.md frontmatter still carries the pre-rebrand name. Frontmatter is matched against what a user TYPES, and the operator removed that surface:\n  " + legacyTriggers.slice(0, 8).join("\n  "));
 
   // ---- half 3: the marker-block quote is not paraphrased ----
   // threadmill/SKILL.md renders the CLAUDE.md block verbatim; a rename applied to the doc but not to
   // claude-md.mjs (rr3's file) would desync the two and make the runbook describe a block that is
-  // never written. Pin them to the same literal.
+  // never written. Pin them to the same literal. (Both halves move together or not at all — whoever
+  // retires the legacy marker stem changes the bin AND the rendering AND this case in one commit.)
   const quote = "(legacy /traktor* still works)";
   const skillText = fs.readFileSync(path.join(SKILLS, "threadmill", "SKILL.md"), "utf8");
   const cmText = fs.readFileSync(path.join(BIN, "claude-md.mjs"), "utf8");

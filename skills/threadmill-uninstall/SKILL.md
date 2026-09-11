@@ -1,6 +1,6 @@
 ---
 name: threadmill-uninstall
-description: Reverse Threadmill's self-install — remove the THREADMILL-META meta-instruction block (and a legacy TRAKTOR-META block, and any decline sentinel) from the user's global ~/.claude/CLAUDE.md and from the current project's .claude/CLAUDE.md, then print the symlink-teardown commands that fully remove the skills. Triggers on "/threadmill-uninstall", "/traktor-uninstall", "uninstall threadmill", "uninstall traktor", "remove the threadmill instruction", "remove the traktor instruction", "turn threadmill off", "turn traktor off", or the Polish "odinstaluj threadmilla", "odinstaluj traktora", "wyłącz traktora", "usuń instrukcję traktora". Idempotent and read-back-verified; never deletes anything else. Speaks in the user's language.
+description: Reverse Threadmill's self-install — remove the THREADMILL-META meta-instruction block (and a legacy TRAKTOR-META block, and any decline sentinel) from the user's global ~/.claude/CLAUDE.md and from the current project's .claude/CLAUDE.md, then print the symlink-teardown commands that fully remove the skills. Triggers on "/threadmill-uninstall", "uninstall threadmill", "remove the threadmill instruction", "turn threadmill off", or the Polish "odinstaluj threadmilla". Idempotent and read-back-verified; never deletes anything else. Speaks in the user's language.
 ---
 
 # /threadmill-uninstall — take Threadmill's meta-instruction back out

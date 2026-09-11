@@ -183,14 +183,22 @@ circle to power a mill has a name: a **treadmill** (a horse-mill, *kierat*).
 That's the machine. That's the name. **Threadmill.**
 
 **What happened to the old name.** This thing was called *Traktor* — from *track*, because the
-orchestrator's job is to **track** every Peasant. Everything it writes now says Threadmill: the
+orchestrator's job is to **track** every Peasant. Everything it writes says Threadmill: the
 orchestrator's heartbeat file is `threadmill.jsonl`, its identity is `AGENT_ID=threadmill`, its
 commits read `safe(<id>):`.
 
-Nothing you typed before stopped working, though. The `/traktor-*` slash commands still reach their
-skills, "be the traktor" still starts a run, and a run already beating into `traktor.jsonl` when the
-rename landed keeps being read there instead of being orphaned. Those are recognized, not
-advertised — you will not see the old name anywhere in the docs, and you never have to learn it.
+**The old name is not an entrance any more.** The `/traktor-*` slash-command symlinks are gone from
+the skill farm, and the trigger phrases that used to route `/traktor-resume` or "be the traktor" to a
+skill are gone from every skill description. For a while both were kept matchable on the argument
+that a repo sweep can prove no code calls them but not that a human has no habits; that argument was
+overruled, and the surface it protected no longer exists. Typing the old name now does nothing at
+all — it is not recognized, and there is nothing left to fall back to.
+
+So the canonical names are the way in, and the only way in: `/threadmill`, `/threadmill-resume`,
+`/threadmill-report`, `/threadmill-save`, `/threadmill-confer`, `/threadmill-parallel-planning`,
+`/threadmill-uninstall`, plus the short `/t-*` aliases each of them ships. You never have to learn
+the old word; `docs/traktor-removal.md` is the record of its removal, kept for the people who have
+to maintain what still reads pre-rename data on disk.
 
 ## Where it sits
 

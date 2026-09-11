@@ -1,9 +1,19 @@
-# The `traktor` functional-compat allowlist
+# The `traktor` removal record
 
-**Status:** living reference. Written by milestone `rr2` (comprehensive-repair, 2026-08-11) as the
-audit note its `done_when` requires. Sibling of `docs/ledger-purge-allowlist.md`, which does the
-same job for the record's own rename (`.ledger/` → `.safe/`); the two eradications were kept in
-separate milestones on purpose, because one diff carrying both would be unreviewable.
+**Status:** the record of a completed removal, not of survivors. Written by milestone `rr2`
+(comprehensive-repair, 2026-08-11) as a functional-compat ALLOWLIST — the register of what the
+rebrand deliberately left behind and why — and **retired into this shape by `tz1`
+(traktor-zero, 2026-09-12)**, when the operator asked for the old name to go everywhere and the last
+permanent entry on the list stopped being permanent. It keeps the old word in its own name because
+its subject IS the removed name: entry 11 below is that rule, and this file is an instance of it.
+
+It is still worth reading, for two reasons. It is the only account of HOW the removal was done and
+what each stage cost; and the machine-facing remainder in entries 2-10 is the worklist the wave-2
+milestones (`tz2`, `tz3`) work from — a shrinking set, and nothing on it is an entrance.
+
+Sibling of `docs/ledger-purge-allowlist.md`, which does the same job for the record's own rename
+(`.ledger/` → `.safe/`) and is still a live allowlist; the two eradications were kept in separate
+milestones on purpose, because one diff carrying both would be unreviewable.
 
 The orchestrator this toolchain is built around was renamed **Traktor → Threadmill**. rr0 laid the
 read-both substrate, rr1 renamed what the bins WRITE, and this milestone swept the live PROSE. It
@@ -13,12 +23,14 @@ deleting them would break real repos, real running sessions, or real muscle memo
 **The rule of thumb is rd2a's, unchanged:** the word may survive where the CODE MUST STILL RECOGNIZE
 the old name. It may not survive where the DOCS TEACH it. Reads stay, instructions go.
 
-**One addition rd2a did not need.** For `ledger` the compat was all machine-facing. For `traktor`
-there is a second, permanent class: the **user-typed trigger phrases**. The area-R consensus
+**One addition rd2a did not need — and the one the operator later took back.** For `ledger` the
+compat was all machine-facing. For `traktor` there was a second class rd2a's rule did not cover,
+and it was marked permanent: the **user-typed trigger phrases**. The area-R consensus
 (`.safe/confer/2026-08-06-2324-area-r-rebrand-approach.md`, amendment 1 — the "R5 split") ruled that
 mechanical shims die at rr5 but `/traktor-*` stays matchable **indefinitely**, because a citer sweep
 can prove a repo has no callers left and cannot prove a human has no habits left. Recognized, never
-advertised.
+advertised. That held for a month. It rested entirely on one person's habits, and in 2026-09 that
+person asked — twice, plainly — for the word to go. See entry 1.
 
 ## Scope of the purge grep
 
@@ -34,24 +46,38 @@ retroactively edited is no longer a record. Also untouched: `field.yml`, `field.
 
 ## The allowlist
 
-### 1. Trigger phrases in SKILL.md frontmatter `description:` — PERMANENT
+### 1. Trigger phrases in SKILL.md frontmatter `description:` — **REMOVED (`tz1`, 2026-09-12)**
 
-`"/traktor-resume"`, `"/traktor-report"`, `"/traktor-confer"`, `"/traktor-parallel-planning"`,
-`"/traktor-save"`, `"/traktor-scr"`, `"/traktor-uninstall"`, `"/traktor"`, `"be the traktor"`,
-`"uninstall traktor"`, `"turn traktor off"`, `"remove the traktor instruction"`, and the Polish
-`"przygotuj plan dla traktora"`, `"odinstaluj traktora"`, `"wyłącz traktora"`,
-`"usuń instrukcję traktora"`.
+This was the one entry marked permanent. It is now empty. The phrases that stood here —
+`"/traktor"`, `"/traktor-resume"`, `"/traktor-report"`, `"/traktor-confer"`,
+`"/traktor-parallel-planning"`, `"/traktor-pp"`, `"/traktor-save"`, `"/traktor-scr"`,
+`"/traktor-uninstall"`, `"be the traktor"`, `"uninstall traktor"`, `"turn traktor off"`,
+`"remove the traktor instruction"`, and the Polish `"przygotuj plan dla traktora"`,
+`"odinstaluj traktora"`, `"wyłącz traktora"`, `"usuń instrukcję traktora"` — are gone from all seven
+canonical `description:` fields. Every OTHER trigger each description carried, and the meaning of
+each description, are untouched: phrases were deleted, nothing was rewritten.
 
-These are matched against **what a user types**. Unlike every other entry here they do not expire at
-rr5. All seven canonical skills carry at least one; **S90 fails if any of them loses it.**
+**Why the permanent entry stopped being permanent.** Its whole argument was asymmetric evidence — a
+citer sweep can prove no repo calls a phrase, and cannot prove a human has no habits. The human whose
+habits it protected asked for the removal. By then the phrases were also the last surface answering
+to the old name: rr5 deleted the repo's `traktor*` symlinks, cs11 stopped the installers re-creating
+them, and the four dangling farm entries went on the operator's decision (see *The farm closes*). A
+phrase in a description with no command behind it is matched by the model and by nothing else.
 
-Descriptive PROSE in the same `description:` field was NOT protected — "revive a Traktor run"
-became "revive a Threadmill run". That is the identical line rd2a drew for `ledger`: only the
-activation strings are load-bearing.
+**S90 was inverted in the same milestone**, because otherwise the removal could not pass its own
+gate: the case used to FAIL when a canonical skill lost a trigger. It now fails if any SKILL.md
+frontmatter — canonical or generated mirror — carries the old name at all, with exactly one allowed
+literal (`TRAKTOR-META`, entry 5). Its non-vacuity discipline was strengthened at the same time,
+because an absence assertion passes on an empty set where the old presence assertion could only fail.
+
+Descriptive PROSE in the same `description:` field was never protected — "revive a Traktor run"
+became "revive a Threadmill run" at rr2. That was the identical line rd2a drew for `ledger`; the
+activation strings outlived it by a month and have now followed it.
 
 The 11 short aliases under `skills/t-*` and `skills/threadmill-{r,c}` never carried these phrases —
-their descriptions are minted by `_aliases/generate-aliases.mjs` and only ever named the short
-forms. S90 partitions them out so the assertion stays meaningful.
+their descriptions are minted by `_aliases/generate-aliases.mjs` and only ever named the short forms.
+S90 keeps the canonical/mirror partition anyway, because the counts it feeds are what stop the
+inverted assertion from passing on an empty tree.
 
 ### 2. The dual-key orchestrator identity (rr0, decision 1503)
 
@@ -198,9 +224,11 @@ Three, and each was mangled by the first blanket pass before being restored by h
 ## What this milestone changed beyond the words
 
 - **S90** was added (the run's highest case; 90/90 PASS). It is the executable half of this note and
-  it is deliberately **two-sided**: it fails if live prose regresses to the old name, and it fails if
-  a later sweep removes the trigger phrases. A one-sided test would have let the second half of the
-  R5 split quietly rot.
+  it was deliberately **two-sided**: it failed if live prose regressed to the old name, and it failed
+  if a later sweep removed the trigger phrases. A one-sided test would have let the second half of the
+  R5 split quietly rot. *(`tz1` inverted that second half on 2026-09-12 — entry 1. The two-sided
+  design is precisely why the reversal had to be an explicit, reviewable edit to the gate instead of a
+  silent sweep.)*
 - **Callers moved to the canonical spelling before rr5 can break them:** the panel's broadcast-save
   spawn (`AGENT_ID`), its plan-approval thread addressee, and its installed-bin probe path.
 - **`docs/feature-catalog.md` was stale in a second way** — it claimed
@@ -226,7 +254,7 @@ entries that survived is in the table below; what replaced the rest:
 - **`T_traktor_dead` is no longer an allowlist survivor.** It was allowed as "the live field.yml
   key"; it now configures nothing, so S90 FAILS if it returns to prose.
 
-**Deliberate survivors beyond the permanent triggers and `TRAKTOR-META`:**
+**Deliberate survivors beyond `TRAKTOR-META`** — the trigger-phrase class that headed this list is gone (entry 1)**:**
 
 | Occurrence | Why it stays |
 |---|---|
@@ -238,13 +266,19 @@ entries that survived is in the table below; what replaced the rest:
 | `safe-table.mjs` `legacyOnlyRun` | detects a pre-rebrand record in order to NAME the migration |
 | `farm-guard.mjs` `RENAMED` (+ `farm-guard-selftest.mjs`'s fixtures) | READ-only, added by cs11: recognizes a pre-rebrand farm entry so an install can REPORT it as *renamed* and remove it only on `--prune`; the installers create none. Its fixtures build the pre-rebrand farm on purpose, as entry 7's do |
 
-Final state, re-measured on the `clear-the-shelf` run branch at cs14 (2026-09-11):
-`git grep -l -i -a traktor -- skills/` = 28 files (`-a` so that no file is skipped as binary), every
-live-code hit one of the survivors this section names (the rr5 list and the table), the allowlist,
-or `TRAKTOR-META`/`TRAKTOR-STALE` detection. At rr5 (`d3124a6`) the same grep counted 26, with
-safe-selftest at 91/91 and panel-selftest at 41/41; since then cs5's farm guard added two files
-(`skills/_aliases/farm-guard.mjs` and its selftest), cs7's fixture removed one
-(`panel-selftest.mjs`, 27 at cs11), and cs13's legacy-orchestrator fixture put that one back.
+Final state, re-measured on the `traktor-zero` run branch at `tz1` (2026-09-12):
+`git grep -l -i -a traktor -- skills/` = **24 files** (`-a` so that no file is skipped as binary),
+every live-code hit one of the survivors this section names (the rr5 list and the table), this
+record, or `TRAKTOR-META`/`TRAKTOR-STALE` detection. Six of the 24 are SKILL.md files and, after
+`tz1`, **none of them is a frontmatter hit**: four resume runbooks name the `TRAKTOR-STALE` token,
+the uninstaller names the `TRAKTOR-META` stem it removes, and `threadmill/SKILL.md` quotes the marker
+block verbatim.
+
+At rr5 (`d3124a6`) the same grep counted 26, with safe-selftest at 91/91 and panel-selftest at 41/41;
+cs5's farm guard then added two files (`skills/_aliases/farm-guard.mjs` and its selftest), cs7's
+fixture removed one (`panel-selftest.mjs`, 27 at cs11), and cs13's legacy-orchestrator fixture put it
+back — 28 at cs14. `tz1` removing the trigger phrases emptied the last hit out of four SKILL.md files
+(report, save, confer, parallel-planning), taking it to 24 with safe-selftest at 150/150.
 Re-measure rather than trust the number: the next change that touches the old word moves it.
 
 ## The farm closes (run `clear-the-shelf`, 2026-09-11)
@@ -270,18 +304,52 @@ them (backlog `20260911-0640`).
   place for this, `farm-guard.mjs`'s `RENAMED` map (the table above) — a READ path, because a name
   has to be recognized to be reported.
 
-**What did NOT change is the R5 split's other half.** The `/traktor-*` TRIGGER PHRASES of entry 1
-are untouched in all seven canonical skills, and S90 still fails if any of them loses its phrase: with
-no farm entry answering to the old name any more, the phrases are what is left to recognize an old
-habit and route it to the right skill. `safe-beat.mjs`'s refusal message — "the trigger phrases (/traktor-*) still work" —
-is therefore still true. The ticket's first framing conflated the two, dead SYMLINKS (shims, which
-die) with trigger PHRASES in frontmatter (which stay); its *Correction* section sets that right.
-Reversing R5 itself would be a separate operator decision and a separate milestone.
+**At that point the R5 split's other half was left standing.** The `/traktor-*` TRIGGER PHRASES of
+entry 1 were untouched in all seven canonical skills, and S90 still failed if any of them lost its
+phrase: with no farm entry answering to the old name any more, the phrases were what was left to
+recognize an old habit and route it to the right skill. `safe-beat.mjs`'s refusal message — "the
+trigger phrases (/traktor-*) still work" — was therefore still true then. The ticket's first framing
+had conflated the two, dead SYMLINKS (shims, which die) with trigger PHRASES in frontmatter (which
+stay); its *Correction* section set that right. **Reversing R5 itself would be a separate operator
+decision and a separate milestone** — which is what happened four weeks later, below.
 
 ## Keeping this honest
 
-`S90` is the guard, and its non-vacuity checks matter as much as its assertions: it counts the files
-it scanned, requires the 11 generated mirrors to exist, and requires at least 7 canonical skills —
-so a future refactor that moves or deletes the prose surface fails loudly instead of passing on an
-empty set. Its allowlist is five literals, written out in the test. **If you add a survivor, add it
-there and here, in the same commit.**
+`S90` is the guard, and its non-vacuity checks matter MORE since the inversion, not less: half 2 now
+asserts an ABSENCE, and an absence is exactly what an empty scan set reports. It counts the files it
+scanned, requires the 11 generated mirrors to exist, requires at least 7 canonical skills, requires
+every frontmatter to actually parse (`name:`/`description:`), and requires every canonical skill to
+still carry its own `/threadmill…` trigger — so a refactor that moves, empties or re-delimits the
+surface fails loudly instead of passing on nothing. Its prose allowlist is five literals and its
+frontmatter allowlist is one, both written out in the test. **If you add a survivor, add it there and
+here, in the same commit** — and when the last one goes, both lists go to `[]` in the same commit as
+the code that made them unnecessary.
+
+## The typed surface dies (run `traktor-zero`, milestone `tz1`, 2026-09-12)
+
+The operator reversed the R5 split — stated twice and plainly: remove the old name everywhere. This
+milestone removed the last surface a person could type it at.
+
+- **Entry 1 is empty.** The seven canonical `description:` fields carry no legacy trigger phrase.
+- **S90 is inverted**, with its non-vacuity discipline strengthened rather than dropped, and both
+  directions were proven by mutation: re-adding a phrase to a canonical frontmatter AND to a
+  generated mirror fails the case naming both files; breaking one frontmatter's delimiter — which is
+  what would make the new absence assertion vacuous — fails on the parse gate instead of passing.
+- **The 11 alias mirrors were REGENERATED**, not hand-edited (`_aliases/generate-aliases.mjs` run
+  twice, byte-identical tree both times). They never carried the phrases; the generator is the proof.
+- **`README.md` was corrected.** It claimed `/traktor-*` slash commands still reached their skills —
+  false after the farm removal, and never verified even before it (cs11 flagged exactly this).
+
+**What this milestone did NOT touch, and who owns it.** The remainder is machine-facing and is the
+wave-2 worklist: the Control Panel's internal wire id, CSS alias and `localStorage` key (`tz2`); and
+every code path that READS the old name — `ORCH_LEGACY`, the legacy `traktor.jsonl` beat file, the
+`traktor:` run.json key, `TRAKTOR-META`, `TRAKTOR-STALE`, `ORCH_IDS`' second entry — together with a
+one-time migration of the artifacts already on disk (`tz3`). Until `tz3` lands, entries 2-10 and the
+survivors table describe the tree accurately.
+
+**One live message this milestone falsified, which it does not own.** `safe-write.mjs` and
+`safe-beat.mjs` refuse `AGENT_ID=traktor` with a line ending *"the trigger phrases (/traktor-*) still
+work"*. As of this milestone they do not. Both bins are `tz3`'s, and the promise is pinned by two
+assertions in `safe-selftest.mjs` — S82 and S87 — which must be flipped in the same commit as the
+message: flipping either alone leaves the tree either lying or unpinned. Raised to `tz3` on a thread
+and named here so it cannot be lost between waves.

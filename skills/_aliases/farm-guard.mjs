@@ -56,9 +56,13 @@ const FOLD = WIN || process.platform === "darwin";            // case-insensitiv
 // Farm-entry names Threadmill once shipped, mapped to the skill that replaced each. A reconcile
 // classes an entry by one of these names RENAMED when this checkout ships its successor (the chain
 // is followed, so a later rename of the successor still resolves), and DROPPED otherwise. This is a
-// READ path only: the installers link skills/* and nothing on top — the `traktor` compat entry they
-// used to add is retired (operator decision 2026-09-11; the area-R consensus's R5 split: mechanical
-// shims die, while the /traktor-* TRIGGER PHRASES in SKILL.md frontmatter stay matchable — S90).
+// READ path only, and the LAST thing in this repo that recognizes a pre-rebrand name: the installers
+// link skills/* and nothing on top — the `traktor` compat entry they used to add is retired
+// (operator decision 2026-09-11). The area-R R5 split that once kept the /traktor-* TRIGGER PHRASES
+// matchable in SKILL.md frontmatter was reversed by the same operator, and tz1 removed them (S90 now
+// FAILS if one returns), so nothing here is a shim or an entrance: a map entry exists only so that a
+// dangling farm symlink someone else's older install left behind can be REPORTED by name — as
+// `renamed` rather than `dropped` — and removed on an explicit --prune, never silently.
 // A rename lands here in the same commit that renames the skill dir, or its old farm entries read
 // as merely "dropped".
 const RENAMED = {
