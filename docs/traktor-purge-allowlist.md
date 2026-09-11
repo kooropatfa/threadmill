@@ -65,15 +65,23 @@ This is the entry with the sharpest teeth. rr0's own first cut wrote only `trakt
 preferred `threadmill:` — the mismatch passed the CAS and let a second machine take over a live run.
 The alias dies at rr5, **after** this run itself (a legacy-key consumer) has ended.
 
-### 3. The orchestrator's beat file, read from both names
+### 3. The orchestrator's beat file, READ from both names — written under one
 
-`safe-beat.mjs` writes `threadmill.jsonl` under either spelling — `safe-beat.mjs traktor …` and
-`safe-beat.mjs threadmill …` are one identity, one file — and READS both, so a run already appending
-to `traktor.jsonl` when the rename landed keeps its history instead of reading as suddenly dead.
-`--check-traktor` was a **silent** alias of `--check-threadmill` until rr5 removed it (6207151):
-`safe-beat.mjs` now accepts only `--check-threadmill`, and `--check-traktor` dies
-`unknown arg: --check-traktor` with exit 2 — a hard failure on any peasant beat loop still passing
-it, not an alias. What S87 pins is the one-file write and the read-both above.
+**The write half closed** (cs7, backlog `20260812-0200`). This entry used to record that
+`safe-beat.mjs` wrote `threadmill.jsonl` under either spelling — that `safe-beat.mjs traktor …` and
+`safe-beat.mjs threadmill …` were one identity, one file. They are not any more: `safe-beat.mjs`
+now REFUSES the legacy spelling from both id sources (positional and `AGENT_ID`), in the same
+message shape `safe-write.mjs`'s `rejectLegacyOrch` uses. The tolerance was worse than either
+alternative — safe-write hard-errors on `AGENT_ID=traktor`, so a session left on the dead spelling
+kept a FRESH beat file, meaning the panel read a live orchestrator, while every git-tier write that
+same session attempted died.
+
+**The READ half is untouched and stays**, which is why this entry survives at all: `--check-threadmill`
+reads `threadmill.jsonl` AND a legacy `traktor.jsonl` and takes the newest signal across both, so a run
+already appending to `traktor.jsonl` when the rename landed keeps its history instead of reading as
+suddenly dead. (`--check-traktor` itself is gone — it falls into `die("unknown arg")`, exit 2; the
+silent-alias sentence that stood here was falsified by rr5 and corrected by cs6.) S87 pins both
+halves: the refusal and the read-both.
 
 ### 4. `T_traktor_dead` / top-level `traktor:` — legacy SPELLINGS, no longer the live keys
 
@@ -215,7 +223,7 @@ entries that survived is in the table below; what replaced the rest:
 
 | Occurrence | Why it stays |
 |---|---|
-| `safe-beat.mjs` `ORCH_LEGACY` + `traktor.jsonl` read-both | the ephemeral beat tier, not the committed record; pinned by **S87** |
+| `safe-beat.mjs` `ORCH_LEGACY` + `traktor.jsonl` read-both | READ-ONLY since cs7: the constant now names the refusal message and the file `--check-threadmill` still reads — the ephemeral beat tier, not the committed record; pinned by **S87** |
 | `SAFE_TRAKTOR_DEAD_MIN` env fallback | part of the `SAFE_*`/`LEDGER_*`/`HUB_*` env-name family |
 | panel wire id `"traktor"` (`chat.js`, `panel-selftest`) | internal orchestrator id; a UI refactor, not a shim |
 | `scr-audit.mjs` temp-dir regex | matches directories already on disk |

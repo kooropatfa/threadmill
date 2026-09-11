@@ -4571,28 +4571,49 @@ await check("S86 every fatal path in safe-write exits NON-ZERO, names itself, an
     "die() normalizes its status — an unusable code (0/undefined/NaN) must floor to 1, not pass through");
 });
 
-// S87 — ORCHESTRATOR BEAT IDENTITY: one file, either spelling, both read.
-// The orchestrator's heartbeat file is `threadmill.jsonl`. Two properties, and the second is the
-// one that makes the rename safe to land mid-run: a session that invokes the tool by the OLD name
-// must not open a second liveness clock (that is a split-brain in the one signal the staleness
-// protocol reads), and a run whose history STARTS in traktor.jsonl must not read as suddenly dead
-// because the newest beat moved to the other file. So: write canonical, read the newest of both.
-await check("S87 orchestrator beats: written as threadmill.jsonl under either spelling, read from both", () => {
+// S87 — ORCHESTRATOR BEAT IDENTITY: ONE spelling writes, BOTH spellings are read.
+// The orchestrator's heartbeat file is `threadmill.jsonl`. Two properties, and they are not the same
+// property: WRITING is an identity question and READING is a history question.
+//
+// WRITE (cs7; backlog 20260812-0200). This case used to assert that the legacy spelling WROTE —
+// collapsed onto the canonical file, one clock, exit 0. rr5 closed that window everywhere else and
+// safe-write hard-errors on `AGENT_ID=traktor`, so what the tolerance actually bought was the worst
+// of the two states: a session left on the dead spelling kept a FRESH beat file, so the panel read a
+// live orchestrator, while every git-tier write that same session attempted died. An identity that
+// only half the tiers accept is not an identity — so the beat tier now REFUSES it by name, in the
+// same message shape safe-write uses, from BOTH id sources (positional and AGENT_ID).
+//
+// READ is untouched, and must stay that way: a run whose history STARTS in traktor.jsonl must not
+// read as suddenly dead because the newest beat moved to the other file. So `--check-threadmill`
+// still reads both files and takes the newest signal across them.
+await check("S87 orchestrator beats: the legacy spelling is REFUSED for a write, and both files are still read", () => {
   const bdir = fs.mkdtempSync(path.join(tmp, "s87-beats-"));
   const wt = fs.mkdtempSync(path.join(tmp, "s87-wt-"));
   const lb = (args, env = {}) => run("safe-beat.mjs", args, { cwd: wt, agent: "", env: { LEDGER_BEATS_DIR: bdir, ...env } });
   const canonical = path.join(bdir, "threadmill.jsonl");
   const legacy = path.join(bdir, "traktor.jsonl");
 
-  // The LEGACY spelling writes the CANONICAL file — one identity, one clock.
-  eq(lb(["traktor", "S87 monitor pass"]).code, 0, "a beat under the legacy spelling exits 0");
+  // THE LEGACY SPELLING IS REFUSED — positionally, and via the AGENT_ID fallback, which is the
+  // shape a resumed session actually arrives in (`AGENT_ID=traktor` exported into its shell).
+  for (const [what, res] of [
+    ["positional", lb(["traktor", "S87 monitor pass"])],
+    ["AGENT_ID", lb(["--check-threadmill"], { AGENT_ID: "traktor" })],
+  ]) {
+    eq(res.code, 2, `a beat on the legacy spelling (${what}) is refused, not written: ` + res.err);
+    ok(/AGENT_ID=traktor is no longer accepted/.test(res.err),
+      `…and says so in safe-write's message shape (${what}): ` + res.err);
+    ok(/use AGENT_ID=threadmill/.test(res.err), `…naming the canonical spelling (${what}): ` + res.err);
+    ok(/\/traktor-\*\) still work/.test(res.err),
+      `…while promising the trigger phrases survive (${what}) — R5 is permanent: ` + res.err);
+  }
+  ok(!fs.existsSync(canonical), "a refused beat wrote NOTHING — no canonical file");
+  ok(!fs.existsSync(legacy), "…and did not mint a second traktor.jsonl clock either");
+
+  // The canonical spelling writes, and the line carries the canonical id.
+  eq(lb(["threadmill", "S87 canonical pass"]).code, 0, "the canonical spelling exits 0");
   ok(fs.existsSync(canonical), "…and landed in threadmill.jsonl");
-  ok(!fs.existsSync(legacy), "…and did NOT mint a second traktor.jsonl clock");
   eq(JSON.parse(fs.readFileSync(canonical, "utf8").trim().split("\n").pop()).id, "threadmill",
     "the beat LINE also carries the canonical id — no spelling drift inside the file either");
-  eq(lb(["threadmill", "S87 second pass"]).code, 0, "the canonical spelling exits 0");
-  eq(fs.readFileSync(canonical, "utf8").trim().split("\n").length, 2,
-    "both spellings appended to the SAME file (2 lines), never to two files");
 
   // READ-BOTH (a): a run whose only history is the LEGACY file is still seen.
   fs.rmSync(canonical);
@@ -4641,6 +4662,68 @@ await check("S87 orchestrator beats: written as threadmill.jsonl under either sp
   eq(canonicalProbe.code, stale.code, "…while --check-threadmill still returns the stale verdict: " + canonicalProbe.err);
   ok(canonicalProbe.err.includes("THREADMILL-STALE"), "…naming THREADMILL-STALE: " + canonicalProbe.err);
   ok(!/deprecat/i.test(canonicalProbe.err), "…silently: no deprecation noise on the beat loop: " + canonicalProbe.err);
+});
+
+// S87f-cs7 — THE FILL-SIGNAL GATE IS THE CONTRACT (cs7; backlog 20260812-0200, the fill chain).
+// Appended in the beat-tier region beside S87/S88 under the shared-file waiver: a suffixed id, no
+// total asserted, and deliberately far from this wave's peers (the file tail, and the region above
+// S69). It pins the reconciliation of a contradiction, not a new mechanism.
+//
+// THE CONTRADICTION. safe-beat spawns the off-model context-fill report only when an off-model
+// SIGNAL exists (CONTEXT_FILL, or CONTEXT_TOKENS_USED + CONTEXT_WINDOW). The gate landed while three
+// live statements — safe-beat's own comment, threadmill/SKILL.md, references/peasant-comms.md —
+// still promised that EVERY beat grows the series. Both cannot be true, and a contract statement
+// nothing asserts is the reason this survived a release.
+//
+// THE CHOSEN TRUTH IS THE GATE, and decision 1404 is why. A beat with no signal would append
+// `{context_fill: 0, estimated: true}`, and 1404 says an estimated zero is UNKNOWN — enforced now at
+// every consumer (contextFillOf → null, latestFill skips it, normalizeSeries refuses to plot it), so
+// a series of nothing but no-signal points renders EXACTLY like an empty series. It bought no
+// information and cost a Node startup per beat per agent plus a file that grows forever. Unknown is
+// the ABSENCE of a point, not a zero-valued one.
+await check("S87f-cs7 fill report: a beat with no off-model signal appends NO series point, and the docs say so", () => {
+  const bdir = fs.mkdtempSync(path.join(tmp, "s87f-beats-"));
+  const wt = fs.mkdtempSync(path.join(tmp, "s87f-wt-"));
+  // Every CONTEXT_* var is pinned explicitly on every call: an operator shell that exports one would
+  // otherwise turn the no-signal case into a real reading and pass this test for the wrong reason.
+  const noSignal = { CONTEXT_FILL: "", CONTEXT_TOKENS_USED: "", CONTEXT_WINDOW: "" };
+  const lb = (id, step, env = {}) => run("safe-beat.mjs", [id, step],
+    { cwd: wt, agent: "", env: { LEDGER_BEATS_DIR: bdir, BEACON_FILE: path.join(wt, "b.json"), ...noSignal, ...env } });
+  const series = (id) => path.join(bdir, id + ".metrics.jsonl");
+  const rows = (id) => fs.readFileSync(series(id), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+
+  // NO SIGNAL — the beat lands, and no series point is appended at all.
+  eq(lb("fg1", "S87f no signal").code, 0, "a signal-less beat still exits 0 — the heartbeat is never held hostage");
+  ok(fs.existsSync(path.join(bdir, "fg1.jsonl")), "…and its beat line landed");
+  ok(!fs.existsSync(series("fg1")), "a beat with no off-model signal appends NO metrics series point");
+
+  // CONTEXT_FILL — one real point, and NOT flagged estimated (it came from a signal, not a guess).
+  eq(lb("fg2", "S87f env fill", { CONTEXT_FILL: "0.8" }).code, 0, "a beat carrying CONTEXT_FILL exits 0");
+  const r2 = rows("fg2");
+  eq(r2.length, 1, "…and appended exactly one series point");
+  eq(r2[0].context_fill, 0.8, "…carrying the signalled fill");
+
+  // The token pair is the other accepted signal — the gate reads BOTH halves, never one.
+  eq(lb("fg3", "S87f token pair", { CONTEXT_TOKENS_USED: "90000", CONTEXT_WINDOW: "200000" }).code, 0,
+    "a beat carrying the token pair exits 0");
+  ok(fs.existsSync(series("fg3")), "…and appended a series point");
+  eq(lb("fg4", "S87f half a pair", { CONTEXT_TOKENS_USED: "90000" }).code, 0, "half the pair still beats");
+  ok(!fs.existsSync(series("fg4")), "…but half a pair is NOT a signal — still no point");
+
+  // THE PROSE HALF, which is the part that was actually broken. The two statements cs7 owns must
+  // state the gate, not the ungated promise. peasant-comms.md is the THIRD statement and is NOT
+  // cs7's file — its wording was threaded to the orchestrator (topic peasant-comms-fill-wording) for
+  // application at collection; what is asserted of it here is the half that is true either way, its
+  // tier-2 instruction, which is the whole alerting surface and must never quietly disappear.
+  const SKILLS = path.resolve(BIN, "..", "..");
+  const FALSE_PROMISE = /on EVERY beat so the panel's series grows|grows on your normal beat cadence by itself|every few beats \(and immediately|grows both `threadmill\.jsonl` and `threadmill\.metrics\.jsonl`/;
+  for (const rel of ["threadmill/bin/safe-beat.mjs", "threadmill/SKILL.md"]) {
+    const text = fs.readFileSync(path.join(SKILLS, rel), "utf8");
+    ok(!FALSE_PROMISE.test(text), `${rel} still promises that every beat grows the series — the gate says otherwise`);
+    ok(/appends nothing/.test(text), `${rel} does not state the no-signal case (a beat with no signal appends nothing)`);
+  }
+  const comms = fs.readFileSync(path.join(SKILLS, "threadmill", "references", "peasant-comms.md"), "utf8");
+  ok(/--fill <0\.\.1>/.test(comms), "peasant-comms.md still teaches the explicit tier — --fill is the alerting surface");
 });
 
 // S88 — THE BEAT TIER IS ONE DIRECTORY PER RUN, not one per worktree.
