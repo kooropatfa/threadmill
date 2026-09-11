@@ -35,8 +35,8 @@ If yes:
 
 **The orchestration loop itself is not exempt.** A flaw detected in the loop that runs the run — e.g.
 minute-cadence commits landing on the record branch (`safe-protocol.md` → *Where the safe lives*), a
-monitor that wakes only on events (and so never notices silence), bin tooling silently assumed to exist in the consumer repo — is a category-1
-workflow flaw like any other. Fix forward via the safe protocol: move minute-grade telemetry to the
+monitor that wakes only on events (and so never notices silence), bin tooling silently assumed to
+exist in the consumer repo — is a category-1 workflow flaw like any other. Fix forward via the safe protocol: move minute-grade telemetry to the
 beat tier, run the tooling preflight before relying on bin scripts (`safe-protocol.md`), and file
 the skill-gap escalation as usual ("proposing a workflow fix", step 3 above).
 
