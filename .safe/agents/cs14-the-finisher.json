@@ -1,0 +1,41 @@
+{
+  "id": "cs14",
+  "name": "cs14-the-finisher",
+  "milestone": "the-finisher",
+  "worktree": "/Users/m/projects/threadmill-worktrees/the-finisher",
+  "branch": "cs14/the-finisher",
+  "scope": "The last member: the field.yml pr_gate over the whole run, plus the docs cs13's last change made stale.",
+  "owns": [
+    "skills/**",
+    "docs/**",
+    "install.sh",
+    "install.ps1",
+    "README.md"
+  ],
+  "depends_on": [
+    "cs13"
+  ],
+  "done_when": "The field.yml pr_gate has run over the whole run — `/simplify` then standard `/code-review` over `git diff main...HEAD` excluding `.safe/**` and `docs/handoffs/**` — every Critical and Important finding is fixed with an atomic commit (or rebutted in the report with its reason) and the rest filed as backlog tickets; the documents cs13's last change made stale (traktor-purge-allowlist entry 8, its survivors row and its file count; bin-architecture's table for the two new libs) are true on the collected tree; backlog 20260911-1321 is fixed and 20260911-1320 fixed or left open with a written reason; and the aggregate selftest exits 0.",
+  "epoch": 0,
+  "resume": null,
+  "status": "working",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-09-11T13:29:08Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}

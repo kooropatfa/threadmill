@@ -96,6 +96,12 @@ Base: `run/clear-the-shelf` (forked from `main@34a850f`) · anchored on `.safe/b
 - [x] backlog tickets it closes STAMPED at collection — 0900, 0915, 0906, 0907, 0912, 0930 → fixed/cs13; filed 1320, 1321
 - [x] collected into the run branch — f788597 (throwaway worktree + ff; provenance asserted)
 
+### cs14 — the-finisher  (wave 5: the pr_gate over the whole run)
+- [x] worktree + branch created by the orchestrator BEFORE the brief (`cs14/the-finisher`)
+- [ ] /simplify + /code-review over main...HEAD; Critical/Important fixed or rebutted
+- [ ] cs13's stale docs true; 1321 fixed; 1320 fixed or reasoned
+- [ ] collected into the run branch (throwaway worktree + ff)
+
 ## Run end
 - [ ] aggregate selftest exit 0 on the run branch (unsandboxed — panel-selftest binds a port)
 - [ ] `/simplify` → `/code-review` on the run branch; Critical/Important fixed
