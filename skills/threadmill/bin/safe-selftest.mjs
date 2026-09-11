@@ -3209,6 +3209,165 @@ await check("S61 safe-beat context-fill: report fires on EVERY beat; --report-fi
   eq(JSON.parse(lines2[lines2.length - 1]).context_fill, 0.51, "the every-beat report carries the fresh figure");
 });
 
+// S111-cs9 … S114-cs9 — THE CONTEXT-FILL AUTO-NUDGE: ONE PER CROSSING, DEFAULT OFF (cs9, run
+// clear-the-shelf; backlog 20260711-0200, spec §8.4). Beside S61 under the shared-file waiver:
+// suffixed ids, no total asserted, a region no peer in this run writes.
+//
+// The nudge was deferred twice as "optional, easy to make noisy, adds no durability", so what these
+// pin is mostly the NOISE contract. Knob off (the default) → nothing is written, anywhere. Knob on →
+// one fast-lane line per crossing of the §8.2 alert threshold, re-armed ONLY by a real drop below it
+// or an ack of the line. An ESTIMATED fill never counts — not to fire, not to re-arm: decision 1404
+// makes an estimated zero unknown, and cs7's fill chain made every env-sourced figure an estimate.
+// Every case builds its OWN beats dir and its own field.yml (FIELD_YML), so neither the shared
+// fixture's tier nor the operator's live one is ever touched.
+const nudgeFixture = (name) => {
+  const root = fs.mkdtempSync(path.join(tmp, `${name}-`));
+  const repo = path.join(root, "repo");
+  fs.mkdirSync(path.join(repo, ".safe", "agents"), { recursive: true });
+  mustGit(["init", "-q", repo], root);
+  configRepo(repo);
+  fs.writeFileSync(path.join(repo, ".agent-beacon.local.json"), JSON.stringify({ phase: "working", step: "nudge fixture" }));
+  const nbeats = path.join(root, "beats");
+  fs.mkdirSync(nbeats);
+  const fy = path.join(root, "field.yml");
+  // Every CONTEXT_* var is pinned blank: an operator shell exporting one would turn an explicit-fill
+  // case into an estimate (or the reverse) and pass for the wrong reason.
+  const env = { SAFE_BEATS_DIR: nbeats, LEDGER_BEATS_DIR: nbeats, FIELD_YML: fy,
+    BEACON_FILE: path.join(repo, ".agent-beacon.local.json"), CONTEXT_FILL: "", CONTEXT_TOKENS_USED: "", CONTEXT_WINDOW: "" };
+  const report = (id, args, extra = {}) => run("panel-metrics.mjs", ["--report", "--id", id, ...args], { cwd: repo, agent: "", env: { ...env, ...extra } });
+  const inbox = (id) => path.join(nbeats, `inbox-${id}.md`);
+  const lines = (id) => (fs.existsSync(inbox(id)) ? fs.readFileSync(inbox(id), "utf8").split("\n").filter(Boolean) : []);
+  const series = (id) => fs.readFileSync(path.join(nbeats, `${id}.metrics.jsonl`), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  const hashOf = (line) => (line.match(/\(hash: ([0-9a-f]{8})\)$/) || [])[1] || null;
+  return { root, repo, beats: nbeats, fy, env, report, inbox, lines, series, hashOf };
+};
+// The fast-lane line shape cs7 unified for the baton and --broadcast-save: the command FIRST, then
+// the reason (bounded at 80 characters, so it never truncates the command), then the ack hash.
+const NUDGE_LINE = /^- (\/threadmill-scr|\/clear) — (.+) \(hash: [0-9a-f]{8}\)$/;
+
+await check("S111-cs9 fill nudge: knob OFF writes nothing; ON = one inbox line per crossing, re-armed by a real drop or an ack; an estimate never counts", () => {
+  const fx = nudgeFixture("s111");
+  const rep = (fill, extra) => { const r = fx.report("n1", fill == null ? [] : ["--fill", String(fill)], extra); eq(r.code, 0, `report ${fill} exits 0: ${r.err}`); return r; };
+
+  // KNOB ABSENT (no field.yml at all) and KNOB FALSE: a real fill well past the threshold writes
+  // no inbox line, and its series point carries no nudge. This is the default, and it is silent.
+  rep(0.8);
+  ok(!fs.existsSync(fx.inbox("n1")), "knob absent → no inbox file is created");
+  fs.writeFileSync(fx.fy, "multi_agent:\n  context_fill_nudge: false\n");
+  rep(0.85);
+  ok(!fs.existsSync(fx.inbox("n1")), "knob false → still no inbox file");
+  ok(fx.series("n1").every((p) => !("nudge" in p)), "knob off → no series point carries a nudge");
+
+  // KNOB ON. Below the threshold: nothing. Across it: exactly ONE line, in the unified form.
+  fs.writeFileSync(fx.fy, "multi_agent:\n  context_fill_nudge: true\n");
+  rep(0.5);
+  eq(fx.lines("n1").length, 0, "knob on, fill below the threshold → no nudge");
+  const crossed = rep(0.8);
+  eq(fx.lines("n1").length, 1, "the crossing wrote exactly one inbox line");
+  const [l1] = fx.lines("n1");
+  ok(NUDGE_LINE.test(l1), "the nudge is a fast-lane line, command first, hash last: " + l1);
+  ok(l1.startsWith("- /threadmill-scr — "), "no resume record to prove /clear safe → /threadmill-scr: " + l1);
+  ok(/80%/.test(l1), "the line names the fill that tripped it: " + l1);
+  const h1 = fx.hashOf(l1);
+  eq(fx.series("n1").slice(-1)[0].nudge, h1, "the latch is the nudge hash on the point that fired it");
+  ok(crossed.err.includes(`--ack ${h1}`), "the reporter is told how to ack it: " + crossed.err);
+
+  // STILL ABOVE, UNACKED → latched. One crossing = one nudge.
+  rep(0.9);
+  eq(fx.lines("n1").length, 1, "a second report above the threshold, unacked → no second nudge");
+
+  // AN ESTIMATE NEVER COUNTS — not a huge env-sourced figure, not through the per-beat spawn, and
+  // not an estimated DROP either (it must not re-arm the latch).
+  rep(null, { CONTEXT_FILL: "0.99" });
+  eq(run("safe-beat.mjs", ["n1", "S111 beat with an env fill"], { cwd: fx.repo, agent: "", env: { ...fx.env, CONTEXT_FILL: "0.99" } }).code, 0, "the per-beat path still beats");
+  ok(fx.series("n1").slice(-1)[0].estimated === true, "…and its point is flagged estimated (cs7's chain)");
+  eq(fx.lines("n1").length, 1, "an ESTIMATED 99% (report or per-beat spawn) never nudges");
+  rep(null, { CONTEXT_FILL: "0.1" });
+  rep(0.88);
+  eq(fx.lines("n1").length, 1, "an ESTIMATED drop does not re-arm — the real 88% after it stays latched");
+
+  // RE-ARM BY ACK. The agent acks the line on its next beat (the broadcast-save ack mechanics), and
+  // the ack is visible on that beat line; the next real report above the threshold nudges again.
+  eq(run("safe-beat.mjs", ["n1", "read the fill nudge", "--ack", h1], { cwd: fx.repo, agent: "", env: fx.env }).code, 0, "ack beat exits 0");
+  const beatLines = fs.readFileSync(path.join(fx.beats, "n1.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  eq(beatLines.slice(-1)[0].ack, h1, "the ack is visible on the agent's beat line");
+  rep(0.86);
+  eq(fx.lines("n1").length, 2, "acked → re-armed → the next real crossing report nudges once more");
+  const h2 = fx.hashOf(fx.lines("n1")[1]);
+  ok(h2 && h2 !== h1, "a fresh line, with its own hash");
+  rep(0.87);
+  eq(fx.lines("n1").length, 2, "…and latches again on the new, unacked line");
+
+  // RE-ARM BY A REAL DROP. Below the threshold writes nothing; crossing it again nudges once.
+  rep(0.4);
+  eq(fx.lines("n1").length, 2, "a real drop below the threshold writes nothing");
+  rep(0.81);
+  eq(fx.lines("n1").length, 3, "…and re-arms: the next crossing nudges exactly once");
+  rep(0.83);
+  eq(fx.lines("n1").length, 3, "…and latches");
+
+  // THE ORCHESTRATOR IS ELIGIBLE TOO — its fast lane is inbox-threadmill.md.
+  const orch = fx.report("threadmill", ["--fill", "0.97"]);
+  eq(orch.code, 0, "the orchestrator's report exits 0: " + orch.err);
+  eq(fx.lines("threadmill").length, 1, "the orchestrator crossing the threshold gets its one nudge too");
+  ok(fx.lines("threadmill")[0].startsWith("- /threadmill-scr — "), "…at ≥95% always /threadmill-scr: " + fx.lines("threadmill")[0]);
+});
+
+await check("S112-cs9 fill nudge: the command is decision 1401-A's — /clear only on a fresh resume record under 95%, else /threadmill-scr", () => {
+  const fx = nudgeFixture("s112");
+  fs.writeFileSync(fx.fy, "multi_agent:\n  context_fill_nudge: true\n");
+  const earlier = isoAgo(600), later = isoAgo(300);
+  const agent = (id, slug, updated) => writeJSON(path.join(fx.repo, ".safe", "agents", `${id}-${slug}.json`),
+    { id, status: "working", resume: { next_step: `continue ${slug}`, updated } });
+  const beat = (id, ts) => fs.writeFileSync(path.join(fx.beats, `${id}.jsonl`), JSON.stringify({ ts, id, step: "material work" }) + "\n");
+  agent("r1", "fresh", later); beat("r1", earlier);     // saved AFTER its last material beat
+  agent("r2", "cliff", later); beat("r2", earlier);     // just as fresh, but at the 95% cliff
+  agent("r3", "stale", earlier); beat("r3", later);     // worked on after its last save
+  const first = (id, fill) => {
+    const r = fx.report(id, ["--fill", String(fill)]);
+    eq(r.code, 0, `${id} report exits 0: ${r.err}`);
+    const ls = fx.lines(id);
+    eq(ls.length, 1, `${id}: exactly one nudge`);
+    const m = ls[0].match(NUDGE_LINE);
+    ok(m, `${id}: unified fast-lane shape: ${ls[0]}`);
+    ok(m[2].length <= 80, `${id}: the reason stays inside the 80-char bound (${m[2].length}): ${m[2]}`);
+    return m[1];
+  };
+  eq(first("r1", 0.8), "/clear", "a fresh committed resume record under 95% → a bare /clear is safe");
+  eq(first("r2", 0.96), "/threadmill-scr", "at ≥95% it is ALWAYS /threadmill-scr, fresh record or not");
+  eq(first("r3", 0.8), "/threadmill-scr", "a resume record older than the last material beat → /threadmill-scr");
+});
+
+await check("S113-cs9 the nudge knob is registered on BOTH config surfaces — boolean, default OFF, read by a bin", () => {
+  const fcs = run("field-config.mjs", ["--schema", "--json"], { cwd: m1, agent: "" });
+  eq(fcs.code, 0, "field-config --schema exits 0: " + fcs.err);
+  const pcs = run("panel-config.mjs", ["--schema"], { cwd: m1, agent: "" });
+  eq(pcs.code, 0, "panel-config --schema exits 0: " + pcs.err);
+  for (const [surface, knobs] of [["field-config", JSON.parse(fcs.out)], ["panel-config", JSON.parse(pcs.out).knobs]]) {
+    const k = knobs.find((x) => x.path === "multi_agent.context_fill_nudge");
+    ok(k, `${surface} registers multi_agent.context_fill_nudge`);
+    eq(k.type, "boolean", `${surface}: the knob is a boolean`);
+    eq(k.default, false, `${surface}: the knob defaults OFF`);
+    eq(k.group, "multi_agent", `${surface}: grouped under multi_agent`);
+    eq(k.reader, "bin", `${surface}: read by a bin (panel-metrics.mjs), not by the agent`);
+    ok(typeof k.help === "string" && /nudge/i.test(k.help), `${surface}: its help text says what it does`);
+  }
+});
+
+await check("S114-cs9 field-yml-schema.md documents the nudge knob in the multi_agent block, default false, with its rules", () => {
+  const doc = fs.readFileSync(path.resolve(BIN, "..", "references", "field-yml-schema.md"), "utf8");
+  const yaml = (doc.match(/```yaml\n([\s\S]*?)\n```/) || [])[1] || "";
+  const ma = (yaml.match(/\nmulti_agent:\n([\s\S]*?)\n(?=[a-z_]+:)/) || [])[1] || "";
+  ok(ma, "the YAML reference still carries a top-level multi_agent: block");
+  ok(/^  context_fill_nudge: false\b/m.test(ma), "the knob sits in the multi_agent block, spelled once, default false");
+  const sec = (doc.match(/### Context-fill auto-nudge\n([\s\S]*?)\n### /) || [])[1] || "";
+  ok(sec, "a 'Context-fill auto-nudge' subsection explains it");
+  for (const [needle, why] of [["inbox-<id>.md", "names the transport"], ["--ack", "names how it is acked"],
+    ["estimated", "says an estimated fill never counts"], ["drops below", "names the re-arm by a real drop"],
+    ["/threadmill-scr", "names the command it carries"], ["orchestrator", "says the orchestrator is eligible"]])
+    ok(sec.includes(needle), `the subsection ${why} ('${needle}')`);
+});
+
 // S62 — threadmill-panel run-state: status:"working" alone is NOT "active" — a run is active ONLY if a
 // working-ish agent still has a FRESH beat (mtime within DEFAULT_STALE_MS). Drives computeRunsList()
 // hermetically via the panel's --print-runs surface (no HTTP server), pinned at a scratch repo +

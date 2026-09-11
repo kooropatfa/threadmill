@@ -524,6 +524,9 @@ function buildSchema() {
     k("multi_agent.beacon_cmd_timeout", "duration", "900s",
       "Default wall-clock cap on one foreground command (bin/safe-run.mjs).",
       "multi_agent", "bin"),
+    k("multi_agent.context_fill_nudge", "boolean", false,
+      "The §8.4 auto-nudge: when an agent's REAL context fill (an explicit --fill — estimates never count) crosses the 75% alert, drop ONE line in its fast lane inbox-<id>.md carrying /threadmill-scr (or /clear per decision 1401-A). One nudge per crossing: re-armed only by a real drop below 75% or an ack. Default OFF.",
+      "multi_agent", "bin"),
 
     // ── multi_agent.timeouts ──
     k("multi_agent.timeouts.T_step_suspect", "duration", "8m",
@@ -858,7 +861,9 @@ function selftest() {
   // ±2 around the real count on purpose: it catches an accidental deletion or a duplicated block
   // without turning every deliberate addition red. It is NOT the parity gate — schemaParityFailures below
   // is what makes a one-sided addition fail, and this bound only notices gross damage.
-  ok(sch.knobs.length >= 65 && sch.knobs.length <= 69, "schema has ~67 knobs (" + sch.knobs.length + ")");
+  // Re-centred 65..69 → 66..70 by cs9 for the one knob it registers on both surfaces
+  // (multi_agent.context_fill_nudge, 67 → 68), keeping the ±2 the paragraph above promises.
+  ok(sch.knobs.length >= 66 && sch.knobs.length <= 70, "schema has ~68 knobs (" + sch.knobs.length + ")");
   ok(sch.knobs.every((kn) => kn.path && kn.type && "default" in kn && kn.help && kn.group && kn.reader && "basic" in kn),
      "every knob has the required fields");
   ok(sch.knobs.filter((kn) => kn.basic).length === 18, "exactly 18 basic knobs (" + sch.knobs.filter((kn) => kn.basic).length + ")");
