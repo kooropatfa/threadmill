@@ -233,6 +233,17 @@ below is what makes there be beats at all — any one of the three missing and t
 chain reads dead, the SSE hub never watches that run's threads, and the Threadmill's own
 silent-peasant decision tree starts judging a healthy Peasant off beats it cannot see.
 
+**And one sentence about the OTHER directory a brief hands over.** Wherever a brief tells a member to
+put a temporary file, or to re-run a call with the sandbox disabled (a Peasant worktree is outside the
+Bash sandbox's write allowlist, so its commits and file writes need exactly that), paste this line
+with it — it costs one sentence and it fails silently without it
+(`backlog/20260910-2230-tmpdir-differs-inside-and-outside-sandboxed-bash.md`; the reference half is in
+`peasant-comms.md`):
+
+> `$TMPDIR` is not one path — a file written in a sandboxed Bash call is not necessarily the file a
+> sandbox-disabled call reads, and the miss comes back as an empty file, not an error; wherever the
+> two modes must meet (a schema, a patch, a fixture), pin an ABSOLUTE path.
+
 ### (c) Every dispatch MANDATES the beat — an in-session Peasant has no implicit pulse
 
 `SAFE_BEATS_DIR` says *where* the beats land. It does not make any. A Peasant dispatched as an
