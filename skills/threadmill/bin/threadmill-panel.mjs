@@ -78,6 +78,8 @@ import { classify as ownershipClassify } from "./safe-ownership.mjs";
 // because a raw NUL byte in this file hid it from every grep (20260911-0730). bin/lib is inert at
 // import (safe-selftest S99), so the panel's standalone start is unaffected.
 import { sessionAgentId } from "./lib/session-id.mjs";
+// The fast-lane wire — line shape + ack hash — from its ONE definition (backlog 20260911-0900).
+import { appendFastLane } from "./lib/fast-lane.mjs";
 
 const SELF_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PANEL_DIR = path.join(SELF_DIR, "panel");
@@ -2152,24 +2154,15 @@ function safeWorktreeExists(run) {
   } catch { return false; }
 }
 
-// Panel-side fast-lane delivery — the EXACT line shape safe-write's fastLaneDeliver writes and the
-// Peasant already polls + acks (`- <text> (hash: <h>)`, appended to <beats>/inbox-<id>.md). Kept in
-// lockstep with safe-write.mjs (same FNV-1a hash recipe); best-effort — the git thread is the
-// durable record, so a beat-dir write failure degrades to fast_lane:"unavailable", never an error.
-function fnv1a(s) {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
-  return (h >>> 0).toString(16).padStart(8, "0");
-}
+// Panel-side fast-lane delivery — the one wire (bin/lib/fast-lane.mjs) the Peasant already polls +
+// acks (`- <text> (hash: <h>)`, appended to <beats>/inbox-<id>.md). Best-effort — the git thread is
+// the durable record, so a beat-dir write failure degrades to fast_lane:"unavailable", never an error.
 function panelFastLaneDeliver(run, to, text) {
   if (!to || to === "broadcast") return null; // fan-out is the broadcast wire's job, not one inbox file
-  try {
-    const dir = run.beats_dir || beatsDirFor(run.repo); // same slug recipe the writers use
-    fs.mkdirSync(dir, { recursive: true });
-    const h = fnv1a(`${to}:${text}:${nowISO()}`);
-    fs.appendFileSync(path.join(dir, `inbox-${to}.md`), `- ${text} (hash: ${h})\n`);
-    return h;
-  } catch { return null; }
+  let dir;
+  try { dir = run.beats_dir || beatsDirFor(run.repo); } catch { return null; } // same slug recipe the writers use
+  const r = appendFastLane(dir, to, text);
+  return r.ok ? r.hash : null;
 }
 
 function tsForThreadId() {
