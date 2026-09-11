@@ -1,4 +1,4 @@
-# Handoff — comprehensive-repair: successor takeover + rebrand amendment (traktor→threadmill)
+# Handoff — comprehensive-repair: successor takeover + rebrand amendment (the rename to Threadmill)
 
 ## STATUS (read this first — updated 2026-08-07 ~00:00 UTC, limit-imminent checkpoint)
 
@@ -15,16 +15,16 @@ EVERYTHING below is committed AND pushed — a fresh session resumes losslessly 
    rg1, rg3 all merged into `repair/comprehensive` (`collect(<id>):` merge commits), selftest
    64/64 green after EVERY merge except the LAST — see FIRST ACTION below. Checklist ticked for
    9 (rg1's tick pending — do it with the S59 fix). Peasant branches kept (never pushed).
-4. **SCOPE AMENDMENT executed**: area R (traktor→threadmill eradication) planned end-to-end:
+4. **SCOPE AMENDMENT executed**: area R (eradicating the pre-rebrand name) planned end-to-end:
    - Decisions 1501/1502/1503 confirmed (same-run; machine-wide migration no-coordination;
      shims-first-removal-last with /t-resume green at every commit).
    - **Confer CONSENSUS** (6 turns, codex gpt-5.5:high + agy Gemini 3.1 Pro High):
      `.safe/confer/2026-08-06-2324-area-r-rebrand-approach.md`. Key rulings: R0 dual-key
      run.json (`threadmill:` canonical + `traktor:` alias until R5); R5 removes MECHANICAL shims
-     only — `/traktor-*` trigger phrases stay recognized forever (invisible, never advertised);
+     only — the legacy trigger phrases stay recognized forever (invisible, never advertised);
      R waves strictly AFTER rd2b.
    - Damage inventory: `.safe/planning/areas/rebrand/artifacts/damage-inventory.md`
-     (748 traktor / 1174 ledger live mentions; structural+prose+behavioral; field.yml hardcodes
+     (748 old-name / 1174 `ledger` live mentions; structural+prose+behavioral; field.yml hardcodes
      remote `kooropatfa/traktor`!; claude-md TRAKTOR-META; selftest fixtures; panel routes).
    - **Final milestones committed**: `.safe/planning/milestones/rr{0..5}-*.md` — sequential
      chain rr0→rr5 (read-both substrate → identity renames → skill-text sweep → farm/install/
@@ -76,7 +76,7 @@ backlog-format; rg1→rc3 beats-dir-dispatch (SSE liveness needs SAFE_BEATS_DIR 
 at dispatch).
 
 ## Locked constraints (user-issued, do not relitigate)
-- **THREADMILL everywhere; traktor eradicated** (mechanical); `/traktor-*` triggers stay as
+- **THREADMILL everywhere; the old name eradicated** (mechanical); the legacy triggers stay as
   invisible compat (confer ruling). Always `safe`, never `ledger` in new prose.
 - **Resume survives everything**: back-compat shims first, removal last (rr5); resume-smoke
   selftest case guards it from rr0 onward.
