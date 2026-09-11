@@ -1,12 +1,13 @@
 ---
 id: 20260911-0220-dispatch-brief-never-asks-for-a-beacon-fold
 title: "The dispatch brief orders a beacon fold only at FINISH, so the git tier reads `booting` and `resume: null` for the whole milestone"
-status: open
+status: fixed
 tracked_by: "cs1"
+fixed_by: "cs1"
 type: defect
 priority: high
 created: 2026-09-11T02:20:00Z
-updated: 2026-09-11T02:20:00Z
+updated: 2026-09-11T07:15:04Z
 origin: "run:clear-the-shelf · wave 1 died on a session limit and every member's committed state was still `booting` / `resume: null`"
 cites: ["backlog:20260910-0030-beat-clock-reads-healthy-subagent-peasants-as-dead"]
 ---
@@ -59,3 +60,7 @@ has beaten and committed but never folded is a CONTRACT failure the dispatcher c
 - The beat cadence and the beat mandate (c) — correct as they are.
 - The ≥10 min safety-fold interval itself (`multi_agent.safety_fold`).
 - Making the orchestrator write another agent's beacon — it must never.
+
+## Resolution — cs1, run clear-the-shelf (2026-09-11T07:15:04Z)
+
+Fixed by `cs1` (`35fa8bf`), collected at `b9cbe27`. `references/launch-modes.md` → Dispatch bookkeeping gained **(d)**: fold the beacon at the first material transition and every ≥10 min, verbatim-pasteable like (c), with `phase: "working"` and a true `resume.next_step`. Filed by the orchestrator against its OWN wave-1 brief; every revival brief and the wave-2 dispatch already carry it, and the effect was visible immediately — wave 1's revived members flipped `booting -> working` in the record within two minutes of boot, where the first dispatch had left all eight at `booting`/`resume: null` for twenty.

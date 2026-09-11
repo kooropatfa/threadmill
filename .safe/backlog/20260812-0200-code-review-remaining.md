@@ -5,7 +5,7 @@ status: open
 type: defect
 priority: medium
 created: 2026-08-12T02:00:00Z
-updated: 2026-09-11T06:25:58Z
+updated: 2026-09-11T07:15:04Z
 tracked_by: "cs1, cs4, cs6, cs7, cs8"
 triaged: "2026-09-11 · run clear-the-shelf wave 0 · re-checked on main@34a850f"
 triage_evidence: "Split by owner: S91 --check-traktor assertion → cs1; safe-write's reconcile ownPaths replay, migrate write-lock orphan and legacy-MIRROR hint → cs8 (wave 2, after cs1 releases safe-write.mjs); the proposals-doc invocation → cs4; the purge allowlist → cs6; panel-metrics `estimated`, safe-beat hasFillSignal contract, safe-beat AGENT_ID=traktor, save-baton wording, run-level fill alert → cs7. Each owner re-verifies its items first; an item already fixed is closed with the commit that fixed it."
@@ -55,3 +55,7 @@ Provenance: /code-review at high effort, 2026-08-12, over repair/comprehensive v
 ## Partial — cs4, run clear-the-shelf (2026-09-11T06:25:58Z)
 
 **Item closed by `cs4`** (commit `a0b2c51`, collected at `802fb9e`): `docs/proposals/2026-07-05-t-scr-completeness-audit.md` no longer gives the canonical invocation under the deleted `skills/traktor` path (that path is ENOENT; following it yielded ERR_MODULE_NOT_FOUND, which read like a structural FAIL of the gate that guards `/clear`). Pinned by `T20`. Remaining items: cs1 (S91), cs7 (five fill-chain findings), cs8 (three safe-write correctness items).
+
+## Partial — cs1, run clear-the-shelf (2026-09-11T07:15:04Z)
+
+**Item closed by `cs1`** (`be4c11e`, collected at `b9cbe27`): the alias assertion that compared `--check-threadmill` to itself now asserts what `--check-traktor` actually does. **Correction to this ticket's own text, from cs1:** the item is filed as "S91's alias assertion" but the assertion lives in **S87** — the ticket named the wrong id. Proof is discriminating rather than red→green (an assertion repair): against a scratch copy of `safe-beat.mjs` with the deleted alias re-added, `--check-traktor` answers exit 5; against the real bin it is exit 2 `unknown arg`. The old leg passed in both worlds, which is exactly why it was worthless. Remaining items: cs8's three safe-write correctness items.

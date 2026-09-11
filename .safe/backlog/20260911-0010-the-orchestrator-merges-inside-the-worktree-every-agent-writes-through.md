@@ -1,12 +1,13 @@
 ---
 id: 20260911-0010-the-orchestrator-merges-inside-the-worktree-every-agent-writes-through
 title: Collection merges run inside `_safe`, the same worktree every live agent's safe-write commits through
-status: open
+status: fixed
 tracked_by: "cs1"
+fixed_by: "cs1"
 priority: high
 type: bug
 created: 2026-09-11T00:10:00Z
-updated: 2026-09-11T01:34:37Z
+updated: 2026-09-11T07:15:04Z
 cites: ["run:close-the-books", "backlog:20260910-2200"]
 ---
 # A peasant branch is merged inside the worktree the fleet is writing through
@@ -58,3 +59,7 @@ collection was green, so the hazard never announced itself. `cb4` saw it only be
 It is a data-integrity window on the record itself, in the one worktree the whole design routes
 writes through — and the run that found it is the third consecutive one to discover that the
 orchestrator's own procedure was never gated.
+
+## Resolution — cs1, run clear-the-shelf (2026-09-11T07:15:04Z)
+
+Fixed by `cs1`, collected at `b9cbe27`. BOTH halves: the code refusal (`66a899b` — `safe-write.mjs:1152` dies `MID-MERGE` naming the state, inside the lock before staging, pinned by `S100-cs1`) and the procedure (`b5f99b5` — `references/launch-modes.md` → *Collecting a milestone* now merges in a throwaway worktree and `git merge --ff-only`s `_safe`). **The orchestrator ran the new procedure for every collection in this run before cs1 landed it, and it earned its keep twice:** on cs6's collection the run branch moved during the gate, the ff was refused, and the retry re-merged onto the new tip without re-gating; and the `--ff-only` concurrency refusal cs1 documented (`Diverging branches can't be fast-forwarded`) is the same one the orchestrator hit. Collection never merged inside `_safe` in this run.

@@ -1,13 +1,14 @@
 ---
 id: 20260911-1130-the-mirror-cannot-create-a-new-run-branch
 title: "The safe.push mirror can never start on a new run branch — a missing remote ref is reported as 'unreachable' forever"
-status: open
+status: fixed
 tracked_by: "cs1"
+fixed_by: "cs1"
 type: defect
 priority: high
 created: 2026-09-11T01:35:52Z
 id_note: "the id's HHMM was assigned before the clock was read — `created` is the true time"
-updated: 2026-09-11T01:35:52Z
+updated: 2026-09-11T07:15:04Z
 origin: "run:clear-the-shelf · wave 0 · the orchestrator's first safe-write on a fresh run branch"
 cites: ["decision:1302"]
 ---
@@ -54,3 +55,7 @@ branch, never base/deploy. Every later write mirrors normally.
 - The reconcile paths (content rebase-replay, JSON CAS re-run).
 - Mirror budget and backoff constants.
 - Any force-push.
+
+## Resolution — cs1, run clear-the-shelf (2026-09-11T07:15:04Z)
+
+Fixed by `cs1` (`8c38e51`), collected at `b9cbe27`, pinned by `S101-cs1`. An absent remote ref is distinguished from an unreachable remote: absent ⇒ push to create, never `--force`; unreachable still reports `MIRROR-PENDING`. Independently corroborated by this run's own history: every safe-write after wave 0's one-time hand push mirrored cleanly (local == remote at each commit).

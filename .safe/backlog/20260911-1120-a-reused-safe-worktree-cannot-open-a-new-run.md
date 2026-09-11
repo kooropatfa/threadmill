@@ -1,13 +1,14 @@
 ---
 id: 20260911-1120-a-reused-safe-worktree-cannot-open-a-new-run
 title: "safe-write cannot open a new run in a reused `_safe` worktree — the coordination-record exemption keeps a FINISHED run's base_branch authoritative"
-status: open
+status: fixed
 tracked_by: "cs1"
+fixed_by: "cs1"
 type: defect
 priority: high
 created: 2026-09-11T01:34:26Z
 id_note: "the id's HHMM was assigned before the clock was read — `created` is the true time"
-updated: 2026-09-11T01:34:26Z
+updated: 2026-09-11T07:15:04Z
 origin: "run:clear-the-shelf · wave 0 · hit by the orchestrator opening this run"
 cites: ["decision:1001", "decision:1004", "decision:0103-A"]
 ---
@@ -56,3 +57,7 @@ complete predecessor opens; a predecessor with one `working` agent refuses.
 - The classifier's rules (decision 1001) — `coordination-record` is right for a live run.
 - Decision 1004's inherited-record behaviour — unchanged.
 - Rewriting any historical run's opening commits.
+
+## Resolution — cs1, run clear-the-shelf (2026-09-11T07:15:04Z)
+
+Fixed by `cs1` (`816a279`), collected at `b9cbe27`, pinned by `S102-cs1`. The sanctioned opener: `AGENT_ID=threadmill SAFE_BASE=run/<new> safe-write.mjs --run --open <run_id>` — a sub-mode of `--run` (run.json has one writer), no `--base` flag because SAFE_BASE is the bin's single base tier and is REQUIRED under `--open`: it is the one write whose base cannot come from the record it displaces. Archives the predecessor blob-preserving with `git mv` into `.safe/planning/archive/v<N>-<prev_run_id>/{milestones,record/agents}/`, writes a fresh run.json, one commit; prints `RUN-OPENED`, or `RUN-ALREADY-OPEN` on a re-run. Refuses on any non-terminal agent, a dirty record, missing SAFE_BASE, a non-orchestrator identity, and MID-MERGE. **The old base-gate dead end now names the mode that resolves it** — which is what made this run open by hand (commit `ac311d9`, kept as the worked example).

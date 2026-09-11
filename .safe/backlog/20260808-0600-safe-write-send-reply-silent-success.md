@@ -1,12 +1,13 @@
 ---
 id: 20260808-0600-safe-write-send-reply-silent-success
 title: "safe-write --reply / --resolve / --redirect / --reopen succeed silently"
-status: open
+status: fixed
 type: defect
 priority: medium
 created: 2026-08-08T06:00:00Z
-updated: 2026-09-11T01:34:37Z
+updated: 2026-09-11T07:15:04Z
 tracked_by: "cs1"
+fixed_by: "cs1"
 triaged: "2026-09-11 · run clear-the-shelf wave 0 · re-checked on main@34a850f"
 triage_evidence: "HALF fixed: --send prints `SENT <tid>` (safe-write.mjs:1697). The reply path returns `{ paths, message }` with no success handler (safe-write.mjs:1739) — --reply/--resolve/--redirect/--reopen still print nothing."
 ---
@@ -33,3 +34,7 @@ Proposed fix: one receipt line per mode, mirroring --claim's CLAIMED. Cheap, and
   whole class of "did it land?" re-sends.
 Provenance: found by rc4 (W3) in rb4's file. rb5's selftest spec had already warned about exactly
   this silent-success failure mode.
+
+## Resolution — cs1, run clear-the-shelf (2026-09-11T07:15:04Z)
+
+Fixed by `cs1` (`f742e1f`), collected at `b9cbe27`, pinned by `S103-cs1`. `safe-write.mjs:1883` emits `REPLIED` / `RESOLVED` / `REOPENED` / `REDIRECTED` with the thread id. cs1's own session is the ticket's own repro one more time: it had to verify both of its thread replies by reading the file by hand, because the reply family printed nothing.

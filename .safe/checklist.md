@@ -12,11 +12,11 @@ Base: `run/clear-the-shelf` (forked from `main@34a850f`) · anchored on `.safe/b
 
 ## Wave 1 — eight members, independent
 ### cs1 — the-record-refuses-to-write-into-a-merge
-- [ ] worktree + branch created by the orchestrator (`cs1/the-record-refuses-to-write-into-a-merge`)
-- [ ] milestone work complete (atomic commits, NO push)
-- [ ] `done_when` verified on the collected tree
-- [ ] backlog tickets it closes STAMPED at collection (20260911-0010, 20260911-1120, 20260808-0600, 20260812-0200 S91)
-- [ ] collected into the run branch (throwaway worktree + ff)
+- [x] worktree + branch created by the orchestrator (`cs1/the-record-refuses-to-write-into-a-merge`)
+- [x] milestone work complete (atomic commits, NO push)
+- [x] `done_when` verified on the collected tree — gate exit 0; safe-selftest 122/122; red-before captured per scenario (S102-cs1, S103-cs1); opener/receipts/MID-MERGE re-read on the collected tree
+- [x] backlog tickets it closes STAMPED at collection (20260911-0010, 20260911-1120, 20260808-0600, 20260812-0200 S91) — 20260911-0010, 20260911-1120, 20260911-1130, 20260808-0600, 20260911-0220 → fixed/cs1; 20260910-2230 → fixed/cs6+cs1 (both halves now in); 20260812-0200 S87 item → noted, with the ticket's S91→S87 mislabel corrected
+- [x] collected into the run branch (throwaway worktree + ff) — b9cbe27 (throwaway worktree + ff; provenance asserted)
 ### cs2 — the-table-reads-the-same-from-anywhere
 - [ ] worktree + branch created by the orchestrator (`cs2/the-table-reads-the-same-from-anywhere`)
 - [ ] milestone work complete (atomic commits, NO push)
