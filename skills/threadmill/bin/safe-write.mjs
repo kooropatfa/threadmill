@@ -694,13 +694,23 @@ const relAge = (iso) => {
 // Scan the inbox of <id> from thread files provided by (listFiles, readFile) — works against the
 // local _safe checkout and against `git show` alike. WAIT = my own open thread where the last
 // word is still mine and nothing moved for >10 min (the escalation-ladder reminder).
-function scanInbox(id, listFiles, readFile) {
+//
+// A MEMBER'S TRIAGE STAYS INSIDE ITS RUN (backlog 20260911-0930; safe-protocol.md → *Forking off a
+// run branch*, the triage rule). `agentNames` is the CURRENT record's agents/ listing. When <id> is a
+// member of it, a row whose thread was opened by anyone but a member, the orchestrator or `user` —
+// the open threads of runs archived before the run opener closed them — is counted on the summary,
+// never listed: its run is over, its opener is gone, and no one may edit its file to close it. A
+// reader that is not a member (the orchestrator, which can still close them; a planner) sees it all.
+function scanInbox(id, listFiles, readFile, agentNames = []) {
   const rows = [];
   // Read-both: asking for either orchestrator spelling opens the SAME lane, so a thread opened
   // against the legacy name is never invisible to a canonically-named successor (and vice versa).
   const me = new Set([id]);
   const mine = (v) => v !== undefined && v !== null && me.has(v);
-  let nOpen = 0, nBcast = 0, nWait = 0;
+  const isMember = (v) => typeof v === "string" && v !== "" && agentNames.some((f) => f.startsWith(v + "-") && f.endsWith(".json"));
+  const scoped = isMember(id);
+  const fromThisRun = (by) => isMember(by) || isOrchestrator(by) || by === "user";
+  let nOpen = 0, nBcast = 0, nWait = 0, nOutside = 0;
   for (const f of listFiles()) {
     if (!f.endsWith(".md")) continue;
     let text;
@@ -708,20 +718,23 @@ function scanInbox(id, listFiles, readFile) {
     const { fm, lastAuthor } = parseThread(text);
     if (fm.status !== "open") continue;
     const tid = fm.id || f.replace(/\.md$/, "");
+    let row = null;
     if (mine(fm.addressed_to) || mine(fm.redirected_to)) {
-      nOpen++;
-      rows.push({ kind: "OPEN", id: tid, from: fm.opened_by, updated: fm.updated });
+      row = { kind: "OPEN", id: tid, from: fm.opened_by, updated: fm.updated };
     } else if (fm.addressed_to === "broadcast" && !mine(fm.opened_by)) {
-      nBcast++;
-      rows.push({ kind: "BCAST", id: tid, from: fm.opened_by, updated: fm.updated });
+      row = { kind: "BCAST", id: tid, from: fm.opened_by, updated: fm.updated };
     } else if (mine(fm.opened_by) && mine(lastAuthor) && Date.now() - Date.parse(fm.updated || "") > 600000) {
-      nWait++;
-      rows.push({ kind: "WAIT", id: tid, to: fm.addressed_to, updated: fm.updated });
+      row = { kind: "WAIT", id: tid, to: fm.addressed_to, updated: fm.updated };
     }
+    if (!row) continue;
+    if (scoped && !fromThisRun(fm.opened_by)) { nOutside++; continue; }
+    if (row.kind === "OPEN") nOpen++; else if (row.kind === "BCAST") nBcast++; else nWait++;
+    rows.push(row);
   }
   rows.sort((x, y) => Date.parse(y.updated || 0) - Date.parse(x.updated || 0));
-  const summary = (nOpen + nBcast + nWait) === 0 ? "INBOX EMPTY"
-    : `INBOX: ${nOpen} open addressed to you, ${nBcast} broadcast, ${nWait} of yours awaiting reply >10m`;
+  const outside = nOutside ? ` (${nOutside} open from outside this run — not shown)` : "";
+  const summary = (nOpen + nBcast + nWait) === 0 ? `INBOX EMPTY${outside}`
+    : `INBOX: ${nOpen} open addressed to you, ${nBcast} broadcast, ${nWait} of yours awaiting reply >10m${outside}`;
   return { rows, summary };
 }
 
@@ -892,11 +905,12 @@ if (opt.mode === "inbox") {
   announceRead(read, dirName);
   const ls = git(["ls-tree", "--name-only", `${ref}:${dirName}/threads`], callerCwd);
   const files = ls.code === 0 ? ls.out.split("\n").filter(Boolean) : [];
+  const la = git(["ls-tree", "--name-only", `${ref}:${dirName}/agents`], callerCwd);
   const { rows, summary } = scanInbox(id, () => files, (f) => {
     const r = git(["show", `${ref}:${dirName}/threads/${f}`], callerCwd);
     if (r.code !== 0) throw new Error("unreadable");
     return r.out;
-  });
+  }, la.code === 0 ? la.out.split("\n").filter(Boolean) : []);
   if (opt.json) {
     console.log(JSON.stringify(rows, null, 2));
   } else {
@@ -1636,9 +1650,11 @@ function mutBeacon() {
 
 function localInboxSummary(id) {
   const tdir = path.join(safeDir, "threads");
+  const adir = path.join(safeDir, "agents");
   const { summary } = scanInbox(id,
     () => (fs.existsSync(tdir) ? fs.readdirSync(tdir) : []),
-    (f) => fs.readFileSync(path.join(tdir, f), "utf8"));
+    (f) => fs.readFileSync(path.join(tdir, f), "utf8"),
+    fs.existsSync(adir) ? fs.readdirSync(adir) : []);
   return summary;
 }
 
