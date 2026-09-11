@@ -5,17 +5,25 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GUARD="$ROOT/skills/_aliases/farm-guard.mjs"
 declare -a TARGETS=()
 CHECK=0
+PRUNE=0
 
 usage() {
   cat <<'EOF'
-Usage: ./install.sh --claude|--codex|--opencode|--all [--target DIR] [--check]
+Usage: ./install.sh --claude|--codex|--opencode|--all [--target DIR] [--check | --prune]
 
 Installs every Threadmill skill as a symlink. Use --target for another harness.
 Restart the coding-agent session after installation so skill discovery refreshes.
 
+After linking, every install RECONCILES each selected skill dir: it reports each
+entry that points into this checkout under a name the checkout no longer ships -
+renamed (it ships that skill under a new name) or dropped (no successor) - and
+removes nothing. A report is not a failure.
+
   --check   install nothing; audit the selected skill dirs instead and name every
             entry that dangles or points into a temporary directory, with the
             command that restores it. Exit 0 = clean, 1 = findings.
+  --prune   install, then REMOVE the entries the reconcile reports. Only symlinks
+            that point into this checkout are ever removed; nothing else is touched.
 
 An install links the skill dirs at THIS checkout, so the checkout has to outlive
 the install: before anything is linked, skills/_aliases/farm-guard.mjs refuses a
@@ -51,6 +59,7 @@ while (($#)); do
       add_target "$1"
       ;;
     --check) CHECK=1 ;;
+    --prune) PRUNE=1 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
   esac
@@ -59,6 +68,10 @@ done
 
 if ((${#TARGETS[@]} == 0)); then
   usage >&2
+  exit 2
+fi
+if ((CHECK && PRUNE)); then
+  echo "install.sh: --check never writes and --prune removes entries - choose one." >&2
   exit 2
 fi
 
@@ -111,8 +124,17 @@ for target in "${TARGETS[@]}"; do
     install_link "$source" "$target/$name" || { failed=1; target_failed=1; }
   done
 
-  # Compatibility for handoffs naming the pre-rebrand core directory.
-  install_link "$ROOT/skills/threadmill" "$target/traktor" || { failed=1; target_failed=1; }
+  # An install used to ADD only, so an entry whose skill this checkout renamed or dropped dangled
+  # forever (ticket 20260911-0640). The reconcile REPORTS every such entry and removes one only on
+  # --prune; exit 0 = nothing stale remains, 1 = stale entries reported and kept (informational
+  # unless --prune was asked for, where it means a removal failed). The installer links skills/*
+  # and nothing on top: the pre-rebrand compat entry it used to add is retired, and the reconcile
+  # names one a previous install left behind.
+  reconcile_args=(--reconcile "$target" --source "$ROOT")
+  if ((PRUNE)); then reconcile_args+=(--prune); fi
+  reconciled=0
+  node "$GUARD" "${reconcile_args[@]}" || reconciled=$?
+  if ((reconciled > 1 || (PRUNE && reconciled != 0))); then failed=1; target_failed=1; fi
   if ((target_failed)); then
     echo "Threadmill installation incomplete in $target" >&2
   else
