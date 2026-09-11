@@ -11,7 +11,7 @@
   ],
   "depends_on": [],
   "done_when": "A safe-write commit attempted while the coordination worktree has an in-progress merge (a MERGE_HEAD, or unmerged index paths) refuses loudly and commits nothing; --reply, --resolve, --redirect and --reopen each print a one-line receipt naming the thread; a sanctioned safe-write mode archives a COMPLETE predecessor run and opens a new one in a reused `_safe` while refusing when any agent is non-terminal; the first write on a run branch absent from the remote creates it instead of reporting the mirror unreachable; launch-modes.md's collection procedure merges in a throwaway worktree and fast-forwards `_safe`; S91 asserts the real --check-traktor behaviour — each pinned by a safe-selftest scenario that is red against main@34a850f's safe-write.mjs.",
-  "epoch": 1,
+  "epoch": 2,
   "resume": null,
   "status": "booting",
   "current_task": null,
