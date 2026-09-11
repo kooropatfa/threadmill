@@ -12,8 +12,8 @@
   "done_when": "docs/rfcs/2026-09-11-subtree-scoped-safe.md evaluates PR #27's fix 3 against the mechanisms that have landed since the ticket was filed (classifier 1001, write guard 1004, the fork-time ritual, bootstrap's archival, cs1's run opener) and against the locked stances it touches (0102-C — the own record stays tracked; \"the remedy is the fork-time ritual, not a gitignore\"), measures the residual leak on this repository today, and ends in ONE decision-queue entry with a recommended option and its cost — and no code is changed.",
   "epoch": 2,
   "resume": {
-    "next_step": "re-verify cs3/cs1 landed evidence, then commit RFC skeleton to docs/rfcs/2026-09-11-subtree-scoped-safe.md",
-    "updated": "2026-09-11T06:29:15Z"
+    "next_step": "write sections 2-4 (landed mechanisms, locked stances, measured leak) into docs/rfcs/2026-09-11-subtree-scoped-safe.md",
+    "updated": "2026-09-11T06:31:06Z"
   },
   "status": "working",
   "current_task": null,
@@ -27,7 +27,7 @@
   "notes_for_other_agents": null,
   "beacon": {
     "phase": "working",
-    "step": "resumed at epoch 2; re-reading spec + thread, re-verifying evidence on run/clear-the-shelf",
-    "progress_counter": 1
+    "step": "skeleton committed (370ee73); measuring what each reader does with an inherited record",
+    "progress_counter": 2
   }
 }
