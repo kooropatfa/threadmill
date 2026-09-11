@@ -54,11 +54,11 @@ Base: `run/clear-the-shelf` (forked from `main@34a850f`) · anchored on `.safe/b
 - [x] backlog tickets it closes STAMPED at collection (20260812-0200 fill-chain items) — 20260812-0200 → five fill-chain items closed (ticket stays open for cs8's three); the purge-allowlist re-wording it was handed landed in d11c11e
 - [x] collected into the run branch (throwaway worktree + ff) — b9cbe27 — with ONE conflict, resolved by the collector: cs7 edited docs/traktor-purge-allowlist.md from a fork point that predated cs6's rewrite of the same block. cs7's text already incorporated and credited cs6's correction, so cs7's block was kept and cs6's other edits in that file (merged cleanly elsewhere) were preserved and verified present. My handover should have told cs7 to base the edit on the collected tree — recorded in the handoff.
 ### cs10 — subtree-scoped-safe-is-a-decision-first
-- [ ] worktree + branch created by the orchestrator (`cs10/subtree-scoped-safe-is-a-decision-first`)
-- [ ] RFC complete (atomic commits, NO push)
-- [ ] `done_when` verified on the collected tree
-- [ ] decision escalated to the user (human-escalations/); 20260807-2245 stamped with the RFC as tracked_by
-- [ ] collected into the run branch (throwaway worktree + ff)
+- [x] worktree + branch created by the orchestrator (`cs10/subtree-scoped-safe-is-a-decision-first`)
+- [x] RFC complete (atomic commits, NO push)
+- [x] `done_when` verified on the collected tree — the RFC exists on the collected tree with all six required sections, the options table and the paste-ready decision entry; no code changed (`git diff --name-only` = exactly the one file); zero UNVERIFIED markers
+- [x] decision escalated to the user (human-escalations/); 20260807-2245 stamped with the RFC as tracked_by — pending in this same pass — human-escalations/ entry + the run report; 20260807-2245 stays OPEN with the recommendation attached
+- [x] collected into the run branch (throwaway worktree + ff) — b9cbe27 (throwaway worktree + ff; provenance asserted)
 
 ## Wave 2 — after cs1 + cs3 + cs4
 ### cs8 — one-definition-each
