@@ -3946,6 +3946,81 @@ await check("S121-cs13 no comment or title under bin/ still promises the fill re
   ok(s61 && /signal/.test(s61[0]), "S61's own title names the gate: " + (s61 && s61[0]));
 });
 
+// S122-cs13 — A MEMBER'S TRIAGE STAYS INSIDE ITS RUN (backlog 20260911-0930). cs12's opener closes
+// every thread the run it ARCHIVES left open, going forward (S117-cs12). Runs archived by hand before
+// it existed were never walked: 31 of their threads — 15 of them broadcasts — still read `open`, so
+// every booting member's Phase 0 step 7 triage re-read and dismissed them. The fix is on the READ side,
+// because nobody may edit a dead run's thread file: its opener is gone, and the single-writer rule does
+// not lapse with the run. A reader that IS a member of the current run (it has `agents/<id>-*.json`)
+// lists only threads opened by a member, the orchestrator or `user`, and counts the rest on its summary
+// line; a reader that is not a member — the orchestrator, which can still close them, and a planner,
+// whose peers are not members either — keeps the whole view. Both triage listers are asserted: the
+// `--inbox` read and the INBOX summary every fold prints.
+await check("S122-cs13 a member's --inbox and fold summary skip open threads opened outside its run (counted, never listed); the orchestrator and a planner keep the full view; no thread file is touched", () => {
+  const T = {
+    member:  "2026-01-01-0100-M2-asks-broadcast-s122-member",
+    orch:    "2026-01-01-0101-threadmill-asks-M1-s122-orchestrator",
+    user:    "2026-01-01-0102-user-asks-M1-s122-operator",
+    oldB:    "2026-01-01-0103-rg1-asks-broadcast-s122-archived-run",
+    oldM:    "2026-01-01-0104-rg6-asks-M1-s122-archived-run-reused-id",
+    planner: "2026-01-01-0105-plan-panel-asks-broadcast-s122-planner",
+    oldDone: "2026-01-01-0106-rg1-asks-broadcast-s122-resolved",
+    toOrch:  "2026-01-01-0107-fc2-asks-threadmill-s122-archived-run",
+  };
+  const seeded = {};
+  const fx = cs1Repo("s122", { seed: (repo) => {
+    const sd = path.join(repo, ".safe");
+    seeded.member = s117Thread(sd, T.member, { by: "M2", to: "broadcast", body: "a member's broadcast" });
+    seeded.orch = s117Thread(sd, T.orch, { by: "threadmill", to: "M1", body: "the orchestrator asks" });
+    seeded.user = s117Thread(sd, T.user, { by: "user", to: "M1", body: "the operator asks" });
+    seeded.oldB = s117Thread(sd, T.oldB, { by: "rg1", to: "broadcast", body: "an archived run's broadcast" });
+    seeded.oldM = s117Thread(sd, T.oldM, { by: "rg6", to: "M1", body: "an archived run's member, to an id this run reuses" });
+    seeded.planner = s117Thread(sd, T.planner, { by: "plan-panel", to: "broadcast", body: "a finished planning session" });
+    seeded.oldDone = s117Thread(sd, T.oldDone, { by: "rg1", to: "broadcast", status: "resolved", body: "answered long ago" });
+    seeded.toOrch = s117Thread(sd, T.toOrch, { by: "fc2", to: "threadmill", body: "an archived run's member, to the orchestrator" });
+  } });
+  const inbox = (who) => cs1Write(fx, ["--inbox", who], { agent: "" });
+  const rows = (r) => r.out.split("\n").filter((l) => /^(OPEN|BCAST|WAIT)\s/.test(l)).map((l) => l.split(/\s+/)[1]).sort();
+
+  const m = inbox("M1");
+  eq(m.code, 0, "a member's --inbox exits 0: " + m.err);
+  eq(rows(m).join(","), [T.member, T.orch, T.user].sort().join(","),
+     "a MEMBER is shown what its run opened — a member, the orchestrator, the operator — and nothing an archived run opened: " + m.out);
+  ok(m.out.includes("INBOX: 2 open addressed to you, 1 broadcast, 0 of yours awaiting reply >10m (3 open from outside this run — not shown)"),
+     "…and the summary COUNTS what it skipped, so the filter is never silent: " + m.out);
+
+  const o = inbox("threadmill");
+  eq(o.code, 0, "the orchestrator's --inbox exits 0: " + o.err);
+  eq(rows(o).join(","), [T.toOrch, T.member, T.oldB, T.planner, T.orch].sort().join(","),
+     "the ORCHESTRATOR is not a member: it keeps the full view (its own unanswered thread included) — it is the one reader that can still close them: " + o.out);
+  ok(!/outside this run/.test(o.out), "…with no skipped count, because nothing was skipped");
+  const p = inbox("plan-docs");
+  eq(rows(p).join(","), [T.member, T.oldB, T.planner].sort().join(","),
+     "a PLANNER is not a member either (its peers are planners): full view: " + p.out);
+
+  // The fold's INBOX summary is the other triage lister — the one a member reads at every fold.
+  writeJSON(path.join(fx.repo, ".agent-beacon.local.json"), { phase: "working", step: "S122 fold", progress_counter: 1 });
+  const f = cs1Write(fx, ["--beacon"], { agent: "M1", cwd: fx.repo });
+  eq(f.code, 0, "the fold exits 0: " + f.err);
+  ok(f.out.includes("INBOX: 2 open addressed to you, 1 broadcast, 0 of yours awaiting reply >10m (3 open from outside this run — not shown)"),
+     "the fold's summary applies the same rule: " + f.out);
+
+  for (const [k, text] of Object.entries(seeded))
+    eq(fs.readFileSync(path.join(fx.wt, ".safe", "threads", `${T[k]}.md`), "utf8"), text, `${k}: the thread file is byte-identical — the rule is read-side only`);
+
+  // The rule is WRITTEN beside cs12's reader norm, outside *Where the safe lives*, with a pointer from step 7.
+  const doc = fs.readFileSync(path.join(path.dirname(BIN), "references", "safe-protocol.md"), "utf8");
+  const at = doc.indexOf("**A member's triage stays inside its run");
+  const norm = doc.indexOf("**Every reader asks");
+  const wl = doc.indexOf("### Where the safe lives"), wlEnd = doc.indexOf("\n## ", wl);
+  ok(at > norm && norm >= 0 && doc.lastIndexOf("\n## ", at) === doc.lastIndexOf("\n## ", norm), "safe-protocol.md states the triage rule in the reader norm's section, after it");
+  ok(!(at > wl && at < wlEnd), "…and not inside *Where the safe lives*");
+  const para = doc.slice(at, doc.indexOf("\n\n", at));
+  for (const needle of ["agents/<id>-*.json", "not shown", "--reply --resolve", "single-writer", "20260911-0930"])
+    ok(para.includes(needle), `the rule carries ${needle}`);
+  ok(/7\. \*\*Triage incoming[\s\S]*?the triage rule\)/.test(doc), "Phase 0 step 7 points at it");
+});
+
 // ════════════════════════════════════════════════════════════════════════════════════════════
 // CONFER scenarios (bin/confer.mjs) — the beat-tier cross-model discussion helper. All off-git;
 // the ONLY git write is the final --stage outcome (S35). The confer dir lives under the fixture
