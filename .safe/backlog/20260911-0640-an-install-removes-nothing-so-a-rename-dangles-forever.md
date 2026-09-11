@@ -2,11 +2,11 @@
 id: 20260911-0640-an-install-removes-nothing-so-a-rename-dangles-forever
 title: "An install ADDS only, so every renamed or dropped skill leaves a dangling farm entry forever — four are dead on this machine right now"
 status: open
-tracked_by: "unassigned — half (a) needs the operator's go-ahead; half (b) is a follow-up milestone"
+tracked_by: "half (a) DONE (operator decision); half (b) -> cs11"
 type: defect
 priority: medium
 created: 2026-09-11T06:40:00Z
-updated: 2026-09-11T06:40:00Z
+updated: 2026-09-11T07:20:00Z
 origin: "run:clear-the-shelf · found by cs5's new doctor pointed READ-ONLY at the operator's real farm; predates this run"
 cites: ["backlog:20260808-0700-alias-farm-repointed-to-temp-dir"]
 ---
@@ -55,3 +55,19 @@ triggers. The documentation promises four commands that silently do nothing.
 - cs5's link-time refusal — correct and unaffected.
 - Whether the `/traktor*` aliases should exist at all (that is half (a)'s decision, not this
   ticket's).
+
+## Half (a) — done, 2026-09-11T07:18Z
+
+The operator answered: **remove all four and close the rebrand.** The four dangling entries
+(`traktor`, `traktor-parallel-planning`, `traktor-report`, `traktor-resume`) were removed from
+`~/.claude/skills/` by the orchestrator under that explicit authorization — each verified to be a
+DANGLING SYMLINK before removal, nothing else touched, no target written. The farm now reports zero
+dangling entries and every canonical entry resolves (`threadmill`, `threadmill-resume`,
+`threadmill-report`, `t-r`, `t-scr`, `t-pp`).
+
+The decision has a second half the operator also asked for: **the documents must stop promising
+`/traktor*`.** That is milestone `cs11` of this run, together with the installer no longer creating
+the `traktor` link. Note for cs11: `safe-beat.mjs`'s new refusal message says "the trigger phrases
+(/traktor-*) still work" — true when cs7 wrote it, false after this decision.
+
+**Half (b) remains open** and is cs11's: an install must reconcile, not only add.
