@@ -298,23 +298,35 @@ if (!mirror.ok) console.error(`safe-beat: BEACON NOT WRITTEN — ${path.resolve(
   + "record by 'safe-write.mjs --beacon') is now stale. Re-run this beat with the Bash sandbox disabled, or point "
   + "BEACON_FILE at a writable path.");
 
-// Fire an off-model context-fill report on EVERY beat so the panel's series grows automatically on
-// the beat loop (was opt-in behind --report-fill, which peasants never passed → series stayed []).
-// Off-model, no git, no network + non-fatal — the heartbeat must still exit 0 even if this fails or
-// panel-metrics.mjs is missing. (--report-fill is now a no-op alias, kept for backward compat.)
-// Without a real signal this reports an honest "unknown" (context_fill 0, estimated) — agents with
-// a real figure pass it via `panel-metrics.mjs --report --id <id> --fill <0..1>` at fold
-// boundaries / ~75%/~95% crossings (decision 1404; contract: references/peasant-comms.md).
+// ---- the off-model context-fill report (decision 1404; contract: references/peasant-comms.md) ----
+//
+// THE CONTRACT, in one sentence: every beat that HAS an off-model fill signal appends a point to
+// `<beats_dir>/<id>.metrics.jsonl`; a beat with no signal appends nothing. No flag, no model tokens,
+// non-fatal — the heartbeat still exits 0 if this spawn fails or panel-metrics.mjs is missing.
+// (`--report-fill` is a no-op alias, kept for backward compat: this was opt-in behind that flag,
+// which Peasants never passed, so the series stayed [].)
+//
+// WHY THE GATE IS THE TRUTH AND "EVERY BEAT GROWS THE SERIES" IS NOT (backlog 20260812-0200 — the
+// gate landed with three contract statements, here and in SKILL.md and peasant-comms.md, still
+// promising the ungated behaviour; this is the reconciliation, and the gate is what survives).
+// Without a signal panel-metrics writes `{context_fill: 0, estimated: true}` — and decision 1404
+// says an estimated zero is UNKNOWN, which is now enforced at every consumer: `contextFillOf`
+// returns null for it, `latestFill` skips it, `normalizeSeries` refuses to plot it. So a series made
+// only of no-signal points renders EXACTLY like an empty series. Appending them bought no
+// information at all, and it cost a full Node startup per beat per agent (~14k/day at fleet size)
+// plus an unpruned file that grows forever. A point you cannot read is not a data point; "unknown"
+// is the ABSENCE of a point, not a zero-valued one.
+//
+// What the operator loses by not appending: nothing the panel can render. What is NOT affected: an
+// agent holding a real measurement still reports it directly — `panel-metrics.mjs --report --id
+// <id> --fill <0..1>` at fold boundaries and immediately on crossing ~75%/~95% (tier 2 of the
+// contract). That is the whole alerting surface, and it was never this spawn's job.
+//
 // SAFE_BEATS_DIR is passed EXPLICITLY, not inherited: panel-metrics.mjs resolves its own beats dir
 // from `basename(git rev-parse --show-toplevel)` — the cwd-keyed derivation that fragmented this
 // tier in the first place — so a metrics series written from a Peasant worktree would land in a
 // different directory than the beat line we just appended, and the panel would read a live agent's
 // fill meter as empty. The parent has already done the resolution; the child is told the answer.
-// Only spawn when a REAL fill signal exists. Without one, panel-metrics reports
-// `{context_fill: 0, estimated: true}` — which the dashboard explicitly renders as "no data" — so
-// the unconditional spawn paid a full Node startup per beat per agent (~14k/day at fleet size) to
-// append a zero that the render layer then discards, and to grow an unpruned series file. An agent
-// holding a real measurement still reports it directly per references/peasant-comms.md.
 const hasFillSignal = process.env.CONTEXT_FILL
   || (process.env.CONTEXT_TOKENS_USED && process.env.CONTEXT_WINDOW);
 if (hasFillSignal) {

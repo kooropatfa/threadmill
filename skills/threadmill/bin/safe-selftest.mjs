@@ -3789,6 +3789,68 @@ await check("S87 orchestrator beats: the legacy spelling is REFUSED for a write,
   ok(!/deprecat/i.test(alias.err), "…silently: no deprecation noise on the beat loop: " + alias.err);
 });
 
+// S87f-cs7 — THE FILL-SIGNAL GATE IS THE CONTRACT (cs7; backlog 20260812-0200, the fill chain).
+// Appended in the beat-tier region beside S87/S88 under the shared-file waiver: a suffixed id, no
+// total asserted, and deliberately far from this wave's peers (the file tail, and the region above
+// S69). It pins the reconciliation of a contradiction, not a new mechanism.
+//
+// THE CONTRADICTION. safe-beat spawns the off-model context-fill report only when an off-model
+// SIGNAL exists (CONTEXT_FILL, or CONTEXT_TOKENS_USED + CONTEXT_WINDOW). The gate landed while three
+// live statements — safe-beat's own comment, threadmill/SKILL.md, references/peasant-comms.md —
+// still promised that EVERY beat grows the series. Both cannot be true, and a contract statement
+// nothing asserts is the reason this survived a release.
+//
+// THE CHOSEN TRUTH IS THE GATE, and decision 1404 is why. A beat with no signal would append
+// `{context_fill: 0, estimated: true}`, and 1404 says an estimated zero is UNKNOWN — enforced now at
+// every consumer (contextFillOf → null, latestFill skips it, normalizeSeries refuses to plot it), so
+// a series of nothing but no-signal points renders EXACTLY like an empty series. It bought no
+// information and cost a Node startup per beat per agent plus a file that grows forever. Unknown is
+// the ABSENCE of a point, not a zero-valued one.
+await check("S87f-cs7 fill report: a beat with no off-model signal appends NO series point, and the docs say so", () => {
+  const bdir = fs.mkdtempSync(path.join(tmp, "s87f-beats-"));
+  const wt = fs.mkdtempSync(path.join(tmp, "s87f-wt-"));
+  // Every CONTEXT_* var is pinned explicitly on every call: an operator shell that exports one would
+  // otherwise turn the no-signal case into a real reading and pass this test for the wrong reason.
+  const noSignal = { CONTEXT_FILL: "", CONTEXT_TOKENS_USED: "", CONTEXT_WINDOW: "" };
+  const lb = (id, step, env = {}) => run("safe-beat.mjs", [id, step],
+    { cwd: wt, agent: "", env: { LEDGER_BEATS_DIR: bdir, BEACON_FILE: path.join(wt, "b.json"), ...noSignal, ...env } });
+  const series = (id) => path.join(bdir, id + ".metrics.jsonl");
+  const rows = (id) => fs.readFileSync(series(id), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+
+  // NO SIGNAL — the beat lands, and no series point is appended at all.
+  eq(lb("fg1", "S87f no signal").code, 0, "a signal-less beat still exits 0 — the heartbeat is never held hostage");
+  ok(fs.existsSync(path.join(bdir, "fg1.jsonl")), "…and its beat line landed");
+  ok(!fs.existsSync(series("fg1")), "a beat with no off-model signal appends NO metrics series point");
+
+  // CONTEXT_FILL — one real point, and NOT flagged estimated (it came from a signal, not a guess).
+  eq(lb("fg2", "S87f env fill", { CONTEXT_FILL: "0.8" }).code, 0, "a beat carrying CONTEXT_FILL exits 0");
+  const r2 = rows("fg2");
+  eq(r2.length, 1, "…and appended exactly one series point");
+  eq(r2[0].context_fill, 0.8, "…carrying the signalled fill");
+
+  // The token pair is the other accepted signal — the gate reads BOTH halves, never one.
+  eq(lb("fg3", "S87f token pair", { CONTEXT_TOKENS_USED: "90000", CONTEXT_WINDOW: "200000" }).code, 0,
+    "a beat carrying the token pair exits 0");
+  ok(fs.existsSync(series("fg3")), "…and appended a series point");
+  eq(lb("fg4", "S87f half a pair", { CONTEXT_TOKENS_USED: "90000" }).code, 0, "half the pair still beats");
+  ok(!fs.existsSync(series("fg4")), "…but half a pair is NOT a signal — still no point");
+
+  // THE PROSE HALF, which is the part that was actually broken. The two statements cs7 owns must
+  // state the gate, not the ungated promise. peasant-comms.md is the THIRD statement and is NOT
+  // cs7's file — its wording was threaded to the orchestrator (topic peasant-comms-fill-wording) for
+  // application at collection; what is asserted of it here is the half that is true either way, its
+  // tier-2 instruction, which is the whole alerting surface and must never quietly disappear.
+  const SKILLS = path.resolve(BIN, "..", "..");
+  const FALSE_PROMISE = /on EVERY beat so the panel's series grows|grows on your normal beat cadence by itself|every few beats \(and immediately/;
+  for (const rel of ["threadmill/bin/safe-beat.mjs", "threadmill/SKILL.md"]) {
+    const text = fs.readFileSync(path.join(SKILLS, rel), "utf8");
+    ok(!FALSE_PROMISE.test(text), `${rel} still promises that every beat grows the series — the gate says otherwise`);
+    ok(/appends nothing/.test(text), `${rel} does not state the no-signal case (a beat with no signal appends nothing)`);
+  }
+  const comms = fs.readFileSync(path.join(SKILLS, "threadmill", "references", "peasant-comms.md"), "utf8");
+  ok(/--fill <0\.\.1>/.test(comms), "peasant-comms.md still teaches the explicit tier — --fill is the alerting surface");
+});
+
 // S88 — THE BEAT TIER IS ONE DIRECTORY PER RUN, not one per worktree.
 // This is the writer half of the fix rr0 made on the reader side. `safe-beat` used to key its
 // directory on `basename(git rev-parse --show-toplevel)` — the WRITER's own checkout — so a run
