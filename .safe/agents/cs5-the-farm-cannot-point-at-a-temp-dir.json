@@ -13,7 +13,7 @@
   ],
   "depends_on": [],
   "done_when": "The installer refuses to link the alias farm from an ephemeral source (a `$TMPDIR`/`/tmp`/`/private/var/folders` path, or a directory that is not a real git checkout), OR a doctor check reports every dangling farm entry and prints the restore command — pinned by a test that builds a FIXTURE farm pointing at a deleted dir and asserts the refusal or report; the real `~/.claude/skills` is never touched by any test.",
-  "epoch": 1,
+  "epoch": 2,
   "resume": null,
   "status": "booting",
   "current_task": null,
