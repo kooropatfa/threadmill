@@ -594,8 +594,8 @@ async function main() {
   // (truncating the very command it delivers — "… run /threadmill-sc") and then tells the agent to
   // `safe-write --reply`, i.e. to ANSWER rather than to save. The wire's line leads with the command.
   // So: the baton's line must now lead with `/threadmill-scr` too, and the SECOND assertion below is
-  // what keeps them from drifting apart again — safe-write.mjs is the reference (cs1's file this
-  // wave), so if the wire's line shape changes, THIS goes red and the baton side is what moves.
+  // what keeps them from drifting apart again — both sides build the text with lib/fast-lane.mjs's
+  // fastLaneCommand, and it goes red the moment safe-write's fan stops doing so.
   const baton = await POST("/api/compact", { repo: fix.key, id: "pz1" });
   assert(baton.status === 200 && baton.json && baton.json.ok === true && baton.json.fast_lane === "delivered",
     "POST /api/compact delivers the per-Peasant save baton (durable thread + fast lane)", baton.json);
@@ -605,8 +605,8 @@ async function main() {
     "the baton's inbox line LEADS with /threadmill-scr — never the chat wording, never a truncated command",
     batonLine);
   const wireSrc = fs.readFileSync(SAFE_WRITE_BIN, "utf8");
-  assert(/fastLaneDeliver\([^)]*`\/threadmill-scr — \$\{/.test(wireSrc),
-    "…and that is the SAME line shape --broadcast-save writes in safe-write.mjs (the reference side)");
+  assert(/fastLaneDeliver\([^)]*fastLaneCommand\("\/threadmill-scr"/.test(wireSrc),
+    "…and that is the SAME line shape --broadcast-save writes in safe-write.mjs — both build it with lib/fast-lane.mjs's fastLaneCommand");
 
   // The thread is readable back through the API (also lets the hub's watcher seed the new file
   // before the reply, so the reply is emitted as the NEXT section — not swallowed by first-sight).

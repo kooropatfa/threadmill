@@ -215,7 +215,7 @@ import { resolveBeatsDir } from "./lib/beats-dir.mjs";
 // THE `.agent-session.md` identity parse (backlog 20260812-0100) — one regex, three askers.
 import { resolveAgentId } from "./lib/session-id.mjs";
 // THE fast-lane wire — line shape + ack hash — shared with the panel and panel-metrics (backlog 20260911-0900).
-import { appendFastLane } from "./lib/fast-lane.mjs";
+import { appendFastLane, fastLaneCommand } from "./lib/fast-lane.mjs";
 // WHICH checkout a member's local mirrors live in — the resolution safe-beat writes by (backlog 20260911-0915).
 import { mirrorPath } from "./lib/beacon-mirror.mjs";
 
@@ -2494,7 +2494,7 @@ function mutBroadcastSave() {
   const targets = [];
   for (const c of live) {
     const thread = openSaveThread(c.id, body, paths);
-    const inboxHash = fastLaneDeliver(bdir, c.id, `/threadmill-scr — ${body.slice(0, 80)}`);
+    const inboxHash = fastLaneDeliver(bdir, c.id, fastLaneCommand("/threadmill-scr", body));
     targets.push({
       id: c.id, thread, inbox_hash: inboxHash,
       fast_lane: inboxHash ? "delivered" : "unavailable",

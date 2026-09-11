@@ -34,6 +34,16 @@ export function fastLaneHash(s) {
   return (h >>> 0).toString(16).padStart(8, "0");
 }
 
+/**
+ * The command-first TEXT of a save or nudge line: `<cmd> — <reason>`, the reason cut at 80 chars so
+ * the command is never the part a reader or the bound loses. One builder for the three writers that
+ * send a command (--broadcast-save, the panel's save baton, the context-fill nudge) — each used to
+ * carry its own copy of the shape and a comment pointing at the others.
+ */
+export function fastLaneCommand(cmd, reason) {
+  return `${cmd} — ${String(reason).slice(0, 80)}`;
+}
+
 /** The line a member parses and acks, and the hash it acks it by. Pure: `now` is the caller's. */
 export function fastLaneLine(id, text, now) {
   const hash = fastLaneHash(`${id}:${text}:${now}`);

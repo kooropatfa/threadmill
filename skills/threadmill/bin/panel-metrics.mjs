@@ -78,7 +78,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveBeatsDir } from "./lib/beats-dir.mjs";
-import { appendFastLane } from "./lib/fast-lane.mjs";
+import { appendFastLane, fastLaneCommand } from "./lib/fast-lane.mjs";
 import {
   resolveRecordLocation, readDeclaration, probeRecordDirs, COORDINATION_WORKTREE_NAMES, MIGRATE_HINT,
 } from "./lib/record-location.mjs";
@@ -318,7 +318,6 @@ function estimateFill(tokensUsed, tokensRemaining) {
 // through too; the record is read (resume freshness), never written.
 // ════════════════════════════════════════════════════════════════════════════════════════════════
 const NUDGE_KNOB = "multi_agent.context_fill_nudge";
-const NUDGE_REASON_BOUND = 80;                              // the baton's bound (saveFastLaneText)
 const pct = (f) => `${Math.round(f * 100)}%`;
 
 // The dashboard's PURE-CORE, evaluated in bare Node. Returns {core} or {error}; never throws.
@@ -399,13 +398,13 @@ function nudgeLatch(core, rows, threshold, acks) {
   return { armed: true, why: "the first real crossing in this series" };
 }
 
-// The line's text, in the unified form: command first, then the bounded reason.
+// The line's text, in the unified form (lib/fast-lane.mjs): command first, then the bounded reason.
+const nudgeCommand = (rec) => (rec === "clear" ? "/clear" : "/threadmill-scr");
 function nudgeText(rec, fill, threshold) {
-  const cmd = rec === "clear" ? "/clear" : "/threadmill-scr";
   const why = rec === "clear"
     ? `auto-nudge: context fill ${pct(fill)} ≥ ${pct(threshold)}; resume record fresh, a bare /clear is safe`
     : `auto-nudge: context fill ${pct(fill)} ≥ ${pct(threshold)}; save a resume-ready handoff, /clear, resume`;
-  return `${cmd} — ${why.slice(0, NUDGE_REASON_BOUND)}`;
+  return fastLaneCommand(nudgeCommand(rec), why);
 }
 
 // Decide, and deliver at most one line. Returns the delivered hash (→ the series point's `nudge`) or
@@ -443,7 +442,7 @@ function maybeNudge(id, fill) {
       + `so the next real report at/over ${pct(threshold)} retries.`);
     return null;
   }
-  console.error(`panel-metrics: context-fill nudge → ${sent.target} (${rec === "clear" ? "/clear" : "/threadmill-scr"}; ${latch.why}) — `
+  console.error(`panel-metrics: context-fill nudge → ${sent.target} (${nudgeCommand(rec)}; ${latch.why}) — `
     + `ack it on your next beat: safe-beat.mjs ${id} "<step>" --ack ${sent.hash}`);
   return sent.hash;
 }
