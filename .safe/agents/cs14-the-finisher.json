@@ -18,8 +18,8 @@
   "done_when": "The field.yml pr_gate has run over the whole run — `/simplify` then standard `/code-review` over `git diff main...HEAD` excluding `.safe/**` and `docs/handoffs/**` — every Critical and Important finding is fixed with an atomic commit (or rebutted in the report with its reason) and the rest filed as backlog tickets; the documents cs13's last change made stale (traktor-purge-allowlist entry 8, its survivors row and its file count; bin-architecture's table for the two new libs) are true on the collected tree; backlog 20260911-1321 is fixed and 20260911-1320 fixed or left open with a written reason; and the aggregate selftest exits 0.",
   "epoch": 1,
   "resume": {
-    "next_step": "collect /simplify findings (4 agents: reuse/simplification/efficiency/altitude) and apply as atomic commits; then /code-review standard; then docs (allowlist entry 8, count, bin-architecture rows) + 1320",
-    "updated": "2026-09-11T13:34:11Z"
+    "next_step": "apply /simplify fixes as atomic commits (fastLaneCommand lib; panel-metrics dead caches + readJsonl; panel-selftest one core; dashboard sectionRollupOf + stale auto-nudge comment; session-id unexport; resolveSelfId inline; install.sh exec; safe-table metrics json-only; S119 stale lexer note), file 7 simplify tickets, aggregate selftest, then /code-review standard",
+    "updated": "2026-09-11T13:47:09Z"
   },
   "status": "working",
   "current_task": null,
@@ -31,7 +31,7 @@
   "notes_for_other_agents": null,
   "beacon": {
     "phase": "working",
-    "step": "/simplify: 4 review agents running over main...HEAD; meanwhile 1321 (S92b codeOnly)",
-    "progress_counter": 2
+    "step": "/simplify: applying fixes (fastLaneCommand, panel-metrics caches/readJsonl, panel-selftest core, dashboard rollup+comment, small inlines)",
+    "progress_counter": 3
   }
 }
