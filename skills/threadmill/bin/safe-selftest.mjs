@@ -3450,6 +3450,139 @@ await check("S112-cs12 safe-table classifies the record it resolved: an INHERITE
   eq(tbl(["--dead"]).code, 10, "…and --dead refuses it too");
 });
 
+// S113-cs12 — THE RUN OPENER CLOSES ITS PREDECESSOR'S CONVERSATIONS (backlog 20260911-0615, option
+// (a)). Fifteen threads from finished, archived runs read `status: open` — eleven of them broadcast —
+// so every booting member's Phase 0 step 7 triage re-read and dismissed them on every boot. The opener
+// already walks the record it archives, so it resolves every still-open thread whose `opened_by` is
+// one of the archived run's members, with ONE appended line naming the run. The file stays where it
+// is and the existing text stays verbatim; a thread opened by anyone else — an older run's member, the
+// orchestrator — is not this run's to close. The second half is cs8's contract (thread
+// 2026-09-11-0829): a JSON-CAS mutation must list every path it writes, or the mirror reconcile
+// carries its own output across the reset as if it were foreign single-writer state. S107-cs8's
+// two-shot race is the fixture: another machine REPLIES to one of those threads mid-push, and the
+// reply must survive both reconciles while the closing line lands exactly once.
+const s113Thread = (sd, id, { by, to, status = "open", body }) => {
+  const text = `---\nid: ${id}\nopened_by: ${by}\naddressed_to: ${to}\nstatus: ${status}\ncreated: 2026-01-01T00:00:00Z\n`
+    + `updated: 2026-01-01T00:00:00Z\ntags: [s113]\n---\n\n## ${by} @ 2026-01-01T00:00:00Z\n\n${body}\n`;
+  fs.writeFileSync(path.join(sd, "threads", `${id}.md`), text);
+  return text;
+};
+const S113 = {
+  t1: "2026-01-01-0000-M1-asks-broadcast-s113-open",
+  t2: "2026-01-01-0001-M2-asks-threadmill-s113-open",
+  answered: "2026-01-01-0002-M1-asks-M2-s113-answered",
+  older: "2026-01-01-0003-rg1-asks-broadcast-s113-older-run",
+  orch: "2026-01-01-0004-threadmill-asks-M1-s113-orchestrator",
+};
+const s113Seed = (seeded) => (repo) => {
+  cs1PrevRun(repo);
+  const sd = path.join(repo, ".safe");
+  seeded.t1 = s113Thread(sd, S113.t1, { by: "M1", to: "broadcast", body: "a broadcast nobody answered" });
+  seeded.t2 = s113Thread(sd, S113.t2, { by: "M2", to: "threadmill", body: "a question the run ended on" });
+  seeded.answered = s113Thread(sd, S113.answered, { by: "M1", to: "M2", status: "resolved", body: "already settled" });
+  seeded.older = s113Thread(sd, S113.older, { by: "rg1", to: "broadcast", body: "an OLDER run's member — not the archived run's" });
+  seeded.orch = s113Thread(sd, S113.orch, { by: "threadmill", to: "M1", body: "the orchestrator is not a member of any one run" });
+};
+await check("S113-cs12 --run --open resolves every still-open thread the archived run's members opened — one line, text verbatim, file in place — and a push race keeps both the other machine's reply and exactly one closing line", () => {
+  const seeded = {};
+  const fx = cs1Repo("s113", { seed: s113Seed(seeded) });
+  const tpath = (id) => path.join(fx.wt, ".safe", "threads", `${id}.md`);
+  const before = mustGit(["rev-parse", "HEAD"], fx.wt);
+  const r = cs1Write(fx, ["--run", "--open", "cs1"], { agent: "threadmill" });
+  eq(r.code, 0, "the opener exits 0: " + r.err);
+  eq(r.out, `RUN-OPENED cs1 on run/cs1 (archived prev -> .safe/planning/archive/v8-prev; closed 2 open threads its members opened: ${S113.t1}, ${S113.t2})`,
+     "the receipt names every thread it closed: " + JSON.stringify(r.out));
+  eq(Number(mustGit(["rev-list", "--count", `${before}..HEAD`], fx.wt)), 1, "still exactly ONE commit");
+
+  for (const k of ["t1", "t2"]) {
+    const now = fs.readFileSync(tpath(S113[k]), "utf8");
+    ok(/^status: resolved$/m.test(now), `${k}: resolved`);
+    ok(!/^updated: 2026-01-01T00:00:00Z$/m.test(now), `${k}: its updated stamp moved`);
+    for (const f of [`id: ${S113[k]}`, "created: 2026-01-01T00:00:00Z", "tags: [s113]"]) ok(now.includes(f), `${k}: frontmatter kept ${f}`);
+    const bodyOf = (t) => t.slice(t.indexOf("\n---\n") + 5);
+    ok(bodyOf(now).startsWith(bodyOf(seeded[k])), `${k}: every existing line is verbatim — the closure is APPENDED, never a rewrite`);
+    const tail = bodyOf(now).slice(bodyOf(seeded[k]).length);
+    eq((now.match(/^closed with run prev\b/gm) || []).length, 1, `${k}: exactly one closing line`);
+    ok(/^\n## threadmill @ \S+\n\nclosed with run prev\b[^\n]*\n$/.test(tail), `${k}: the addition is ONE section of ONE line, signed by the opener: ` + JSON.stringify(tail));
+  }
+  for (const k of ["answered", "older", "orch"])
+    eq(fs.readFileSync(tpath(S113[k]), "utf8"), seeded[k], `${k}: byte-identical — not an open thread of the archived run's members`);
+  const names = mustGit(["show", "--name-only", "--format=", "HEAD"], fx.wt).split("\n");
+  for (const k of ["t1", "t2"]) ok(names.includes(`.safe/threads/${S113[k]}.md`), `${k} is IN the opener's commit, staged by name`);
+  for (const k of ["answered", "older", "orch"]) ok(!names.includes(`.safe/threads/${S113[k]}.md`), `${k} is not in the commit`);
+  eq(mustGit(["status", "--porcelain", "--untracked-files=all"], fx.wt), "", "nothing left behind");
+
+  const settled = mustGit(["rev-parse", "HEAD"], fx.wt);
+  const again = cs1Write(fx, ["--run", "--open", "cs1"], { agent: "threadmill" });
+  eq(again.out, "RUN-ALREADY-OPEN cs1 on run/cs1", "re-opening is still the validated no-op: " + again.err);
+  eq(mustGit(["rev-parse", "HEAD"], fx.wt), settled, "…committing nothing");
+  eq((fs.readFileSync(tpath(S113.t1), "utf8").match(/^closed with run prev\b/gm) || []).length, 1, "…and closing nothing twice");
+
+  // THE ownPaths CONTRACT, under a real two-shot push race (mirror ON). Advance #1 is another machine
+  // REPLYING to t1 on the remote; advance #2 is benign and forces the second reconcile.
+  const LATE = "S113 late answer from another machine";
+  const t1Rel = `.safe/threads/${S113.t1}.md`;
+  const rx = cs1Repo("s113-race", { seed: s113Seed({}), push: true });
+  const race = fs.mkdtempSync(path.join(tmp, "s113-hooks-"));
+  const other = path.join(race, "other");
+  mustGit(["clone", "-q", "-b", CS1_RUN, rx.rem, other], tmp);
+  configRepo(other);
+  const counter = path.join(race, "n");
+  fs.writeFileSync(counter, "0");
+  const adv = path.join(race, "advance.mjs");
+  fs.writeFileSync(adv, `
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+const OTHER = ${JSON.stringify(other)};
+const counter = ${JSON.stringify(counter)};
+const n = Number(fs.readFileSync(counter, "utf8").trim()) + 1;
+if (n > 2) process.exit(0);
+fs.writeFileSync(counter, String(n));
+// A hook inherits the pushing repo's GIT_DIR — and from a LINKED worktree (_safe) that is an
+// ABSOLUTE .git/worktrees/_safe, so an unscrubbed git here would reset the very worktree whose push
+// is in flight. (S107-cs8 never meets this: its hub is a plain clone, and git 2.45 leaves GIT_DIR
+// UNSET for a plain clone's hook — measured, both shapes.) Only the isolation pins survive.
+const env = Object.fromEntries(Object.entries(process.env)
+  .filter(([k]) => !k.startsWith("GIT_") || k === "GIT_CONFIG_GLOBAL" || k === "GIT_CONFIG_NOSYSTEM"));
+const git = (args) => {
+  const r = spawnSync("git", args, { cwd: OTHER, encoding: "utf8", env });
+  if ((r.status ?? 1) !== 0) { console.error("advance: git " + args.join(" ") + ": " + r.stderr); process.exit(1); }
+};
+git(["fetch", "-q", "origin", ${JSON.stringify(CS1_RUN)}]);
+git(["reset", "-q", "--hard", ${JSON.stringify(`origin/${CS1_RUN}`)}]);
+let add;
+if (n === 1) {
+  fs.appendFileSync(path.join(OTHER, ${JSON.stringify(t1Rel)}), "\\n## M2 @ 2026-01-02T00:00:00Z\\n\\n${LATE}\\n");
+  add = [${JSON.stringify(t1Rel)}];
+} else {
+  fs.appendFileSync(path.join(OTHER, ".safe", "checklist.md"), "S113 benign advance\\n");
+  add = [".safe/checklist.md"];
+}
+git(["add", ...add]);
+git(["commit", "-q", "-m", "race: advance " + n]);
+git(["push", "-q", "origin", ${JSON.stringify(`HEAD:${CS1_RUN}`)}]);
+process.exit(0);
+`);
+  fs.writeFileSync(path.join(race, "pre-push"), `#!/bin/sh\nexec "${NODE}" "${adv}"\n`);
+  fs.chmodSync(path.join(race, "pre-push"), 0o755);
+  mustGit(["config", "core.hooksPath", race], rx.repo);
+  const rr = cs1Write(rx, ["--run", "--open", "cs1"], { agent: "threadmill", env: { SAFE_PUSH: "1" } });
+  mustGit(["config", "core.hooksPath", emptyHooks], rx.repo);
+
+  eq(Number(fs.readFileSync(counter, "utf8").trim()), 2, "the fixture forced TWO remote advances — without both, the second reconcile never runs");
+  eq(rr.code, 0, "the open survives both races: " + rr.err);
+  ok((rr.err.match(/push rejected/g) || []).length >= 2, "two push rejections ⇒ two reconciles: " + rr.err);
+  const remote = (p) => mustGit(["show", `${CS1_RUN}:${p}`], rx.rem);
+  const t1 = remote(t1Rel);
+  ok(t1.includes(LATE), "the other machine's reply SURVIVED — an unlisted path is restored over it:\n" + t1);
+  eq((t1.match(/^closed with run prev\b/gm) || []).length, 1, "the closing line landed exactly ONCE:\n" + t1);
+  ok(/^status: resolved$/m.test(t1), "…and the thread is resolved on the remote");
+  eq(JSON.parse(remote(".safe/run.json")).run_id, "cs1", "the remote records the opened run");
+  eq(mustGit(["ls-tree", "--name-only", `${CS1_RUN}:.safe/planning/archive`], rx.rem), "v7-older\nv8-prev",
+     "ONE archive generation — no reconcile archived the run twice");
+});
+
 // ════════════════════════════════════════════════════════════════════════════════════════════
 // CONFER scenarios (bin/confer.mjs) — the beat-tier cross-model discussion helper. All off-git;
 // the ONLY git write is the final --stage outcome (S35). The confer dir lives under the fixture
