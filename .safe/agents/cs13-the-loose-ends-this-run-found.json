@@ -21,9 +21,9 @@
     "cs12"
   ],
   "done_when": "Each of the six tickets this run filed against itself is closed with a test that is red against the pre-change code (or, for prose and comments, the repro that produced it) — the fast-lane append has one definition in bin/lib imported by all three bins that wrote it, safe-beat never writes its beacon mirror into an arbitrary cwd, the dashboard's legacy-orchestrator fallback is driven by a fixture again, threadmill/SKILL.md's status-clock summary names the fourth band, the three comments that promise an ungated fill report are corrected, and the open threads of runs archived before the opener stop reaching a booting member's triage without anyone editing a dead run's thread file — and the aggregate selftest exits 0.",
-  "epoch": 0,
+  "epoch": 1,
   "resume": null,
-  "status": "working",
+  "status": "booting",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
