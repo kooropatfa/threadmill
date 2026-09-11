@@ -46,11 +46,11 @@ the Node module graph this rule governs and no rule here applies to it.
 ### 1.2 What the rule is NOT
 
 **Spawning a sibling bin as a subprocess stays legal.** The rule is about import edges, not process
-boundaries. The reference example is in the tree: `safe-beat.mjs` spawns `panel-metrics.mjs`
-(`safe-beat.mjs:242`) and passes `SAFE_BEATS_DIR` **explicitly rather than inheriting it**, with the
-reasoning written above the call at `:228`. A subprocess gets a fresh interpreter, its own argv and
-its own exit status; nothing crosses but the arguments you chose. That is a boundary, not a coupling,
-and it is unaffected by anything in this document.
+boundaries. The reference example is in the tree: `safe-beat.mjs` spawns `panel-metrics.mjs --report`
+(behind its `hasFillSignal` gate) and passes `SAFE_BEATS_DIR` **explicitly rather than inheriting
+it**, with the reasoning written in the comment above the call. A subprocess gets a fresh
+interpreter, its own argv and its own exit status; nothing crosses but the arguments you chose. That
+is a boundary, not a coupling, and it is unaffected by anything in this document.
 
 The rule is also not a ban on sharing. It is a ban on sharing *through an entrypoint*. See §3.
 
