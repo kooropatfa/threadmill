@@ -182,7 +182,6 @@
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 // Decision 1001 makes safe-ownership.mjs the SINGLE source of the OWNED/INHERITED predicate; this
@@ -203,6 +202,13 @@ import {
   resolveRecordLocation, resolveCoordinationBranch, readDeclaration,
   probeRecordDirs, probeRecordDirName, LEGACY_RECORD_DIRS, MIGRATE_HINT,
 } from "./lib/record-location.mjs";
+// THE beat tier's directory, from the same lib `safe-beat`/`safe-run`/`safe-table`/`confer` use
+// (decision 1603): this bin carried the fifth copy of the ladder, and the one thing that must never
+// differ between a writer and the readers is where the fast lane is. See `beatsDir()` below for the
+// options this bin's narrower contract pins explicitly.
+import { resolveBeatsDir } from "./lib/beats-dir.mjs";
+// THE `.agent-session.md` identity parse (backlog 20260812-0100) — one regex, three askers.
+import { resolveAgentId } from "./lib/session-id.mjs";
 
 const BIN_DIR = path.dirname(fileURLToPath(import.meta.url));
 const TRAILER = (process.env.THREADMILL_COMMIT_TRAILER || "").trim();
@@ -470,14 +476,13 @@ if (opening && !explicitBase)
     + `Falling back to run.json's base_branch would open the run on the very branch it replaces`
     + (runBase ? ` ('${runBase}')` : "") + `.`);
 
-// Sender identity: AGENT_ID, falling back to the `agent-id:` line of ./.agent-session.md.
+// Sender identity: AGENT_ID, falling back to the `agent-id:` line of ./.agent-session.md — the
+// ladder now lives in `bin/lib/session-id.mjs`, the ONE parse of that file (backlog 20260812-0100).
+// The `""` sentinel stays HERE and is not the lib's: `agentId` is interpolated into commit messages
+// (`safe(${agentId || ORCH})`), so "nobody" has to be a string, while `scr-audit` needs `null` to
+// die on. A lib that forced one spelling on both would be a behaviour change wearing consolidation.
 function resolveSelfId() {
-  if (process.env.AGENT_ID) return process.env.AGENT_ID;
-  try {
-    const m = fs.readFileSync(path.join(callerCwd, ".agent-session.md"), "utf8").match(/^-?\s*agent-id:\s*(\S+)/m);
-    if (m) return m[1];
-  } catch { /* no session file */ }
-  return "";
+  return resolveAgentId({ cwd: callerCwd }) ?? "";
 }
 const agentId = resolveSelfId();
 
@@ -501,52 +506,82 @@ const rejectLegacyOrch = (id, what) => {
 };
 // The orchestrator block of a run.json / run mirror. A record carrying ONLY the legacy key is a
 // pre-rebrand record: refuse it loudly and name the fix rather than reading it and pretending.
-const orchBlock = (o) => {
+//
+// THE REFUSAL NAMES THE FILE IT IS DIAGNOSING (backlog 20260812-0200). `orchBlock` is asked of TWO
+// files — the committed `<safe>/run.json` and the orchestrator's machine-local run MIRROR — and it
+// used to call both "this run.json" and hand both the same one-command fix. For the mirror that fix
+// was a DEAD END: `--migrate-orch-key` rewrote the committed record only, so an operator whose
+// mirror carried the legacy key pasted the command, read `ALREADY-MIGRATED` (the record was fine all
+// along), re-ran `--run`, and hit the identical refusal — forever, with nothing in the message
+// pointing at the file that actually needed changing. The remedy now matches the diagnosis on both
+// sides, and `--migrate-orch-key` re-keys the mirror too, so the ONE command the error names can
+// always fix what the error found.
+const orchBlock = (o, source = "run.json") => {
   if (!o || typeof o !== "object") return null;
   if (o[ORCH]) return o[ORCH];
   if (o[ORCH_LEGACY]) {
-    die(`this run.json carries only the pre-rebrand '${ORCH_LEGACY}:' key.\n` +
-        `  migrate it (one command, rewrites the key in place):\n` +
+    die(`${source} carries only the pre-rebrand '${ORCH_LEGACY}:' key.\n` +
+        `  migrate it (one command, rewrites the key in place — record and run mirror both):\n` +
         `    AGENT_ID=${ORCH} node ${process.argv[1]} --run --migrate-orch-key`);
   }
   return null;
 };
 // Run mirror filename — one name; the legacy mirror is neither read nor gitignored.
 const RUN_MIRROR = ".threadmill-run.local.json";
+// WHERE the run mirror is. Resolved in ONE place because two modes now consult it: `--run` folds it
+// (and dies when it is absent — an orchestrator folding without a mirror is a mistake) and
+// `--run --migrate-orch-key` re-keys it when it is there (absent is simply nothing to re-key).
+// RUN_FILE outranks the canonical name, exactly as the fold has always read it. Returns the resolved
+// path plus `exists` and the NAME the operator used, so each caller phrases its own absence.
+function runMirrorLocation() {
+  const abs = (n) => (path.isAbsolute(n) ? n : path.join(callerCwd, n));
+  const named = process.env.RUN_FILE || RUN_MIRROR;
+  const file = abs(named);
+  return { path: file, named, exists: fs.existsSync(file), explicit: !!process.env.RUN_FILE };
+}
 
 // ---- beat tier (the local fast lane) — resolved EXACTLY as safe-beat.mjs does so the inbox/beat
 // paths line up; this is the off-git half of the broadcast (decision 0402). Same env precedence and
 // same read-both /safe ⇄ /ledger fallback, so a broadcast lands in the dir the Peasants actually poll.
 // It is also where the mirror's machine-local override + status files live (rf1's toggle contract):
 // beat-tier = ephemeral by design, and the durable setting is field.yml.
-// The run record's own answer, when it recorded one — read from the record already resolved above,
-// so this bin, safe-beat and safe-table cannot disagree about where the fleet's beat tier lives.
-function recordedBeatsDir() {
-  if (!runInfo.root) return null;
-  try {
-    const v = JSON.parse(fs.readFileSync(path.join(runInfo.root, "run.json"), "utf8")).local_beats_dir;
-    return (typeof v === "string" && v && path.isAbsolute(v)) ? v : null;
-  } catch { return null; }
-}
+// ONE derivation, `bin/lib/beats-dir.mjs` (decision 1603). This bin used to carry the fifth
+// hand-written copy of the ladder — `env → the run's recorded dir → derived` — and the copies had
+// already diverged in the candidate ROOTS they search. The lib ships the union behind an options
+// object precisely so an adopting bin keeps its narrower contract EXPLICITLY rather than by
+// omission, and the three options below are this bin's contract, unchanged and now visible:
+//
+//   roots      [dirname(runInfo.root)]         only the record THIS bin already resolved may answer
+//   dirNames   [basename(runInfo.root)]        …and only under the dir name it resolved it as
+//   requireAbsolute  (the lib default, true)   a relative recorded dir is not an answer
+//
+// Narrow on purpose: `safe-beat`'s wider scan of `<repo>-worktrees/{_safe,_ledger,_hub}` would hand
+// this writer a record it did not resolve, and `resolveWriteRecordDirName`/`runJsonInfo` have already
+// decided which record this write belongs to. With no record at all (`runInfo.root === null`) the
+// roots list is EMPTY — the lib then skips the record tier and derives, byte-for-byte the old
+// `recordedBeatsDir() → null` path.
+//
+// THE RUN'S ANSWER OUTRANKS ANYTHING DERIVED (rr1). Getting this dir wrong is not cosmetic here: it
+// is where `--broadcast-save` reads beat ages to decide who is LIVE (wrong dir ⇒ every Peasant looks
+// like "no-beat-file" and the save signal fans at nobody) and where the fast-lane `inbox-<id>.md`
+// lines land (wrong dir ⇒ messages no Peasant ever polls). Both have to resolve to the SAME
+// directory the Peasants' own beats use — which is the whole argument for importing the lib rather
+// than maintaining a sixth copy of its ladder.
+//
+// `mainCloneDir` is passed in so the derived tier keys on the SHARED repo (the main clone's name,
+// via --git-common-dir) exactly as before, and so the lib never re-spawns git to re-derive what this
+// bin resolved at startup.
+// NOT cached, because the copy it replaces was not: the derived tier's read-both probes the disk on
+// every call, and a run whose `/safe` dir appears mid-process must be seen. There is no git spawn to
+// amortise here — `top` and `mainCloneDir` are handed in.
 function beatsDir() {
-  if (process.env.SAFE_BEATS_DIR) return process.env.SAFE_BEATS_DIR;
-  if (process.env.LEDGER_BEATS_DIR) return process.env.LEDGER_BEATS_DIR;
-  // THE RUN'S ANSWER OUTRANKS ANYTHING DERIVED (rr1). Getting this dir wrong is not cosmetic here:
-  // it is where `--broadcast-save` reads beat ages to decide who is LIVE (wrong dir ⇒ every Peasant
-  // looks like "no-beat-file" and the save signal fans at nobody) and where the fast-lane
-  // `inbox-<id>.md` lines land (wrong dir ⇒ messages no Peasant ever polls). Both have to resolve
-  // to the SAME directory the Peasants' own beats use.
-  const recorded = recordedBeatsDir();
-  if (recorded) return recorded;
-  const root = process.platform === "win32" ? path.join(os.tmpdir(), "claude") : "/tmp/claude";
-  const baseRoot = process.env.CLAUDE_TMP_ROOT || root;
-  // Keyed on the SHARED repo (the main clone's name, via --git-common-dir), never on
-  // basename(--show-toplevel): the latter is the WORKTREE name, and keying on it is precisely what
-  // fragmented the beat tier into one directory per worktree. safe-beat.mjs derives it the same way.
-  const safeBeats = path.join(baseRoot, "safe", mainRepoName);
-  const ledgerBeats = path.join(baseRoot, "ledger", mainRepoName);
-  if (!fs.existsSync(safeBeats) && fs.existsSync(ledgerBeats)) return ledgerBeats;
-  return safeBeats;
+  return resolveBeatsDir({
+    cwd: callerCwd,
+    top: topRes.out,
+    mainCloneDir,
+    roots: runInfo.root ? [path.dirname(runInfo.root)] : [],
+    dirNames: runInfo.root ? [path.basename(runInfo.root)] : [],
+  }).dir;
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════
@@ -981,7 +1016,25 @@ ensureSafeWorktree();
 // place; the intent decides what a state MEANS, and this bin still owns every word it prints.
 // `--migrate-*` is the one mode allowed to resolve a legacy or half-migrated record — it is the
 // escape hatch and must be able to read the dir it is about to rename.
-function resolveSafeDir(rootAbs) {
+//
+// WHY IT IS NO LONGER CALLED `resolveSafeDir` (backlog 20260812-0100, "one definition each").
+// The name was carried by TWO functions — this one and `safe-ownership.mjs`'s export — and the
+// ticket filed them as a duplicated definition. They are not: rl1's `resolveRecordLocation`
+// (decision 1601) IS the one definition, and both of these are ~20-line INTENT-SCOPED LOUDNESS
+// WRAPPERS over it. They cannot be collapsed into one another, and the differences are the reason:
+//
+//   this one              intent write|migrate · cwd = callerCwd    · `safe-write: ` · + the
+//                         existsSync post-condition below · dies on every non-`absent` error
+//   safe-ownership.mjs    intent read          · cwd = the checkout · `safe-ownership: ` · no
+//                         post-condition · its own half-migrated sentences, which an operator reads
+//
+// Nor may the printing move INTO the lib: `bin-architecture.md` §2 rule 2 — a lib may not terminate
+// its host — is exactly why `record-location.mjs` returns warnings and errors as DATA. So what the
+// ticket really found is a NAME shared by two intents, which is how a future reader (or agent) comes
+// to believe one of them is redundant and deletes it. The fix is therefore the name: this one is
+// LOCAL, has a single call site, is exported nowhere and imported by nobody, so it takes the
+// intent-bearing name and leaves exactly one `resolveSafeDir` in the tree — the public export.
+function resolveWriteRecordDirName(rootAbs) {
   const r = resolveRecordLocation({
     intent: opt.mode === "migrate" ? "migrate" : "write",
     root: rootAbs,              // this bin keeps its OWN root derivation (safeWt), byte for byte
@@ -1011,7 +1064,7 @@ function resolveSafeDir(rootAbs) {
       + `  correct field.yml safe.dir, or move the record to ${r.dir}.`);
   return r.dir;
 }
-const safeDirName = resolveSafeDir(safeWt);
+const safeDirName = resolveWriteRecordDirName(safeWt);
 if (!safeDirName) die(`coordination worktree not found at ${safeWt} (no .safe/ inside)`);
 
 // ════════════════════════════════════════════════════════════════════════════════════════════
@@ -1409,7 +1462,24 @@ async function mirrorPhase(kind, rerun, m0) {
   let localTip = headSha();
   let m = m0;
   // Record-relative paths this write itself produced (mutation paths arrive absolute).
-  const ownPaths = new Set((m0 ? m0.paths : []).map((p) => path.relative(safeWt, path.resolve(safeWt, p))));
+  //
+  // A RE-RUN PRODUCES ITS OWN PATHS, AND THEY JOIN THIS SET (backlog 20260812-0200). The set was
+  // computed ONCE, from `m0`, and the attempt loop below can reconcile MORE THAN ONCE — every push
+  // rejection re-fetches, and a remote that advanced again re-enters `reconcileJson`. On that second
+  // reconcile the paths the FIRST re-run produced were not in `ownPaths`, so the restore loop
+  // treated them as single-writer state to carry across the reset and `git checkout`-ed them back.
+  // The re-run then found its own restored file and appended to it: a `--send`/`--reply` message
+  // duplicated inside a durable thread, which is a record defect no later write can see, let alone
+  // repair. Refreshing the set is what makes "the re-run regenerates them from scratch" true for
+  // every re-run rather than only the first.
+  //
+  // UNION, never replacement. A path from an earlier attempt that no longer exists locally simply
+  // never appears in `changed` again, so carrying it is inert; dropping it would re-open exactly the
+  // window above for the shape where a re-run's path set SHRINKS. This is also what keeps cs1's
+  // `--run --open` pin true through a second reconcile: the opener's archive paths stay owned, so
+  // the re-run archives nothing twice (S102-cs1 leg 4).
+  const ownPathsOf = (mu) => (mu ? mu.paths : []).map((p) => path.relative(safeWt, path.resolve(safeWt, p)));
+  const ownPaths = new Set(ownPathsOf(m0));
   const restoreLocal = () => { if (localTip && headSha() !== localTip) git(["reset", "--hard", localTip], safeWt); };
   const soft = (marker, state, detail) => {
     restoreLocal();
@@ -1439,7 +1509,7 @@ async function mirrorPhase(kind, rerun, m0) {
           `uncommitted changes under ${safeDirName} in ${safeWt} — refusing to reset over them; local record intact`);
       const r = kind === "content" ? reconcileContent() : reconcileJson(rerun, localTip, ownPaths);
       if (!r.ok) return soft(r.marker, r.state, r.detail);
-      if (r.m) m = r.m;
+      if (r.m) { m = r.m; for (const p of ownPathsOf(r.m)) ownPaths.add(p); }   // the re-run's paths are OURS now
       localTip = headSha();
     }
     // The create push names the FULL ref: `HEAD:<base>` cannot tell git whether a destination that
@@ -1913,38 +1983,83 @@ function mutClaim() {
 // loudly, then hand over a migration that actually runs). It renames the committed run.json's
 // orchestrator block from the legacy key to the canonical one IN PLACE: same values, same session
 // label, same takeover audit trail, so the very next `--run` fold sees a record it owns and the run
-// carries on. It needs no run mirror — an operator meeting the error has a record, not a session.
+// carries on. It needs no run mirror — an operator meeting the error has a record, not a session —
+// but it RE-KEYS ONE when it finds one (see below).
 // Idempotent by construction: already-canonical is a no-op, and a record carrying BOTH keys keeps
 // the canonical block and drops the dead alias (the canonical one has always been the truth).
+//
+// IT ALSO FIXES THE RUN MIRROR (backlog 20260812-0200). `orchBlock` refuses the legacy key in the
+// committed record AND in the orchestrator's machine-local mirror, and both refusals name this one
+// command — but it only ever rewrote the record. A legacy MIRROR beside a perfectly canonical
+// record therefore produced a closed loop: the refusal named this command, this command printed
+// `ALREADY-MIGRATED` and committed nothing, and the next `--run` read the same mirror and died
+// identically. So the same re-key now runs over both files. The mirror is machine-local and
+// untracked, so it is NOT a mutation path: it is written before the mutation is returned and
+// reported in the success line, and a run with no mirror is simply unchanged.
+//
+// The re-key itself is ONE function over both files, because the two must not drift: a mirror
+// re-keyed by a different rule from the record is the split-brain the dual-key era existed to
+// prevent. Key ORDER is preserved — the legacy slot becomes the canonical one where it already sat,
+// so the migration reads as a rename in the diff rather than a rewrite of the whole record.
+function rekeyOrchBlock(obj) {
+  const hasCanonical = Boolean(obj[ORCH]);
+  const out = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (k === ORCH_LEGACY) { if (!hasCanonical) out[ORCH] = v; }   // rename in place…
+    else out[k] = v;                                               // …or drop, canonical already set
+  }
+  if (hasCanonical) out[ORCH] = obj[ORCH];
+  out.updated = nowISO();
+  return {
+    out,
+    what: hasCanonical
+      ? `dropped the dead '${ORCH_LEGACY}:' alias (canonical block kept)`
+      : `renamed '${ORCH_LEGACY}:' -> '${ORCH}:'`,
+  };
+}
+
 function mutMigrateOrchKey() {
   const rj = path.join(safeDir, "run.json");
   if (!fs.existsSync(rj)) die(`no ${safeDirName}/run.json to migrate`);
   const record = readJSON(rj);                      // raw — orchBlock() would die on the very shape
   if (!record || typeof record !== "object") die(`${safeDirName}/run.json is not a JSON object`);
+
+  // The mirror half, resolved first so the "nothing to do" verdict below can account for it. A
+  // mirror that is absent, unreadable or not an object is nothing to re-key — never a reason this
+  // escape hatch fails, because the record half may still be exactly what the operator came for.
+  const loc = runMirrorLocation();
+  const mirror = loc.exists ? readJSON(loc.path) : null;
+  const mirrorLegacy = !!(mirror && typeof mirror === "object" && mirror[ORCH_LEGACY]);
+  let mirrorWhat = null;
+  if (mirrorLegacy) {
+    const r = rekeyOrchBlock(mirror);
+    writeJSON(loc.path, r.out);
+    mirrorWhat = `${loc.named}: ${r.what}`;
+  }
+
   const hasCanonical = Boolean(record[ORCH]);
   const hasLegacy = Boolean(record[ORCH_LEGACY]);
   if (!hasLegacy) {
+    // The record needs nothing. That is ALREADY-MIGRATED only when the mirror needed nothing
+    // either — otherwise this run just fixed the file the refusal was really about, and saying
+    // "already migrated" is what sent the operator round the loop in the first place.
+    if (mirrorWhat) {
+      console.log(`MIGRATED the run mirror's orchestrator key — ${mirrorWhat}`);
+      console.log(`${safeDirName}/run.json already carried '${ORCH}:' — nothing to commit. Re-run your normal --run fold now.`);
+      return null;                                  // validated no-op on the RECORD: no commit, exit 0
+    }
     if (!hasCanonical) die(`${safeDirName}/run.json has no orchestrator block under either name — nothing to migrate`);
-    console.log(`ALREADY-MIGRATED — ${safeDirName}/run.json already carries '${ORCH}:' and no '${ORCH_LEGACY}:' key`);
+    console.log(`ALREADY-MIGRATED — ${safeDirName}/run.json already carries '${ORCH}:' and no '${ORCH_LEGACY}:' key`
+      + (loc.exists ? ` (and ${loc.named} carries no '${ORCH_LEGACY}:' key either)` : ""));
     return null;                                    // validated no-op: no commit, exit 0
   }
-  // Key ORDER is preserved: the legacy slot becomes the canonical one where it already sat, so the
-  // migration reads as a rename in the diff rather than a rewrite of the whole record.
-  const out = {};
-  for (const [k, v] of Object.entries(record)) {
-    if (k === ORCH_LEGACY) { if (!hasCanonical) out[ORCH] = v; }   // rename in place…
-    else out[k] = v;                                               // …or drop, canonical already set
-  }
-  if (hasCanonical) out[ORCH] = record[ORCH];
-  out.updated = nowISO();
+  const { out, what } = rekeyOrchBlock(record);
   writeJSON(rj, out);
-  const what = hasCanonical
-    ? `dropped the dead '${ORCH_LEGACY}:' alias (canonical block kept)`
-    : `renamed '${ORCH_LEGACY}:' -> '${ORCH}:'`;
   return {
     paths: [rj], message: `safe(${agentId}): migrate run.json orchestrator key (${ORCH_LEGACY} -> ${ORCH})`,
     success: () => {
       console.log(`MIGRATED run.json orchestrator key — ${what}`);
+      if (mirrorWhat) console.log(`MIGRATED the run mirror's orchestrator key — ${mirrorWhat}`);
       console.log(`Session label unchanged ('${out[ORCH] && out[ORCH].session_label}') — re-run your normal --run fold now.`);
     },
   };
@@ -1959,24 +2074,23 @@ function mutRun() {
   }
   if (opt.migrateOrchKey) return mutMigrateOrchKey();
   if (opt.open) return mutRunOpen();            // the opener writes run.json from scratch — no mirror to fold
-  // Read-both on the mirror filename: RUN_FILE outranks everything, then the canonical name, then
-  // the legacy one. An orchestrator mid-rebrand may still be writing the old file.
-  const abs = (n) => (path.isAbsolute(n) ? n : path.join(callerCwd, n));
-  let src = null;
-  if (process.env.RUN_FILE) {
-    src = abs(process.env.RUN_FILE);
-    if (!fs.existsSync(src)) die(`run mirror ${process.env.RUN_FILE} not found at ${src}`);
-  } else {
-    src = fs.existsSync(abs(RUN_MIRROR)) ? abs(RUN_MIRROR) : null;
-    if (!src) die(`run mirror not found in ${callerCwd} — looked for ${RUN_MIRROR}`);
+  // Where the mirror is: RUN_FILE outranks the canonical name. Both absences keep their own
+  // sentence — an explicitly named file that is not there is a different mistake from no mirror.
+  const loc = runMirrorLocation();
+  if (!loc.exists) {
+    if (loc.explicit) die(`run mirror ${loc.named} not found at ${loc.path}`);
+    die(`run mirror not found in ${callerCwd} — looked for ${RUN_MIRROR}`);
   }
+  const src = loc.path;
   const mirror = readJSON(src);
-  const mine = orchBlock(mirror);
+  // Named as the MIRROR, not as "run.json": this refusal's one-command fix has to point the operator
+  // at the file that actually carries the legacy key (backlog 20260812-0200).
+  const mine = orchBlock(mirror, `the run mirror ${loc.named}`);
   const myLabel = mine && mine.session_label;
   if (!myLabel) die(`run mirror has no ${ORCH}.session_label`);
   const rj = path.join(safeDir, "run.json");
   const committed = fs.existsSync(rj) ? readJSON(rj) : null;
-  const committedBlock = orchBlock(committed);
+  const committedBlock = orchBlock(committed, `${safeDirName}/run.json`);
   const committedLabel = committedBlock && committedBlock.session_label;
   // EVERY spelling present in the committed record, not just the preferred one. Preferring
   // `threadmill:` on read is right, but a single-key read is NOT enough to fence a takeover: a
@@ -2425,13 +2539,34 @@ await withLock(async () => {
     // legacy record is exactly the population this migration targets: the hard error added by rd2a
     // hands the user this command, so it must work on a record git has never seen. When nothing is
     // tracked there is no index entry to preserve, so a plain rename is the correct equivalent.
+    // OUR HELD WRITE-LOCK TRAVELS WITH THE RENAME, AND SO MUST THE PATH WE RELEASE (backlog
+    // 20260812-0200). `writeLockDir` was re-pointed at `toAbs` only AFTER the whole move — the
+    // `git mv`, the belt-and-braces rescue sweep, and the refusal that fires when the source dir
+    // survives. Every `die()` in between therefore ran `releaseLock()` against the PRE-MOVE path,
+    // which `rmSync(..., {force: true})` deletes silently and successfully because it is already
+    // gone — while the real lock directory sat at the new path with nobody left to remove it. The
+    // record then stayed locked until the 120s stale breaker, on the one command whose entire job is
+    // to un-wedge a half-migrated repo. `process.exit()` does not run `finally`, so this cannot be
+    // wrapped: it has to be re-pointed BEFORE the next `die()`, from what is actually on disk.
+    //
+    // Idempotent and one-way by construction: it only ever switches to the moved path, and only once
+    // that path exists, so calling it after a FAILED move (where the lock never left `fromAbs`)
+    // changes nothing. Called again after the rescue sweep, which may be what moves the lock.
+    const repointWriteLock = () => {
+      const moved = path.join(toAbs, ".write-lock");
+      if (fs.existsSync(moved)) writeLockDir = moved;
+    };
     const tracked = git(["ls-files", "--", from], safeWt);
     if (tracked.code === 0 && !tracked.out.trim()) {
+      let renameErr = null;
       try { fs.renameSync(fromAbs, toAbs); }
-      catch (e) { die(`rename ${from} -> ${to} failed (untracked record): ` + e.message); }
+      catch (e) { renameErr = e.message; }
+      repointWriteLock();
+      if (renameErr !== null) die(`rename ${from} -> ${to} failed (untracked record): ` + renameErr);
       console.log(`safe-write: ${from}/ was untracked — renamed on disk (no index entry to move)`);
     } else {
       const mv = git(["mv", from, to], safeWt);
+      repointWriteLock();                 // a git that moved entry-by-entry may have taken the lock with it
       if (mv.code !== 0) die(`git mv ${from} ${to} failed: ` + mv.err);
       // BELT AND BRACES on the mixed tracked+untracked record (ticket
       // 20260811-0300-migrate-orphans-untracked-files-in-a-partly-tracked-record). `git mv <dir>`
@@ -2452,6 +2587,7 @@ await withLock(async () => {
           try { fs.rmdirSync(srcDir); } catch { /* not empty → reported below */ }
         };
         rescue(fromAbs, toAbs);
+        repointWriteLock();               // the sweep is what moves the lock when `git mv` stranded it
         if (fs.existsSync(fromAbs))
           die(`migration incomplete — ${from}/ still exists after the move` +
               (stranded.length ? `; could not move: ${stranded.join(", ")}` : "") +
@@ -2459,8 +2595,9 @@ await withLock(async () => {
         console.log(`safe-write: ${from}/ held files git mv left behind — moved them, ${from}/ is gone`);
       }
     }
-    // Our held write-lock directory travelled with the rename; release the right path on exit.
-    writeLockDir = path.join(toAbs, ".write-lock");
+    // ONE derivation (above), called once more here: past the refusal, `fromAbs` is provably gone,
+    // so this is the belt to the braces rather than a second answer to the same question.
+    repointWriteLock();
 
     // Literal-substring sweep `<from>/` -> `<to>/` over the record's own text files.
     const fromSlash = from + "/", toSlash = to + "/";
