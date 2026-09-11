@@ -2,7 +2,7 @@
   "id": "cs4",
   "name": "cs4-the-audit-knows-the-orchestrator",
   "milestone": "the-audit-knows-the-orchestrator",
-  "worktree": null,
+  "worktree": "/Users/m/projects/threadmill-worktrees/the-audit-knows-the-orchestrator",
   "branch": "cs4/the-audit-knows-the-orchestrator",
   "scope": "The completeness audit guards `/clear`, and it cannot pass an orchestrator — nor does anything audit",
   "owns": [
@@ -14,7 +14,7 @@
   "done_when": "scr-audit run as the orchestrator (no agent file, no checklist section) passes on a complete handoff plus run.json resume state, while a Peasant save still fails on a missing agent file or checklist section; the Filesystem-context check can be run on any handoff — including a run-complete one — and handoffs.md's end-of-run step names that invocation; the proposals doc's canonical scr-audit invocation resolves — each pinned by a scr-audit --selftest case that is red against main@34a850f.",
   "epoch": 0,
   "resume": null,
-  "status": "idle",
+  "status": "working",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,

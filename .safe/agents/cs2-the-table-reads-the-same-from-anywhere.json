@@ -2,7 +2,7 @@
   "id": "cs2",
   "name": "cs2-the-table-reads-the-same-from-anywhere",
   "milestone": "the-table-reads-the-same-from-anywhere",
-  "worktree": null,
+  "worktree": "/Users/m/projects/threadmill-worktrees/the-table-reads-the-same-from-anywhere",
   "branch": "cs2/the-table-reads-the-same-from-anywhere",
   "scope": "The status table is what the orchestrator's decision tree and every resume read first; make it tell",
   "owns": [
@@ -12,7 +12,7 @@
   "done_when": "safe-table rendered from inside a Peasant worktree of a run produces the same rows as the render from the coordination worktree (status, beat and heartbeat columns identical, the legend naming the run's real beats dir in both); every row carries the agent's newest non-estimated metrics point; the header never prints `undefined` and labels its sha by what it is — each pinned by a safe-selftest scenario that is red against main@34a850f's safe-table.mjs.",
   "epoch": 0,
   "resume": null,
-  "status": "idle",
+  "status": "working",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,

@@ -2,7 +2,7 @@
   "id": "cs10",
   "name": "cs10-subtree-scoped-safe-is-a-decision-first",
   "milestone": "subtree-scoped-safe-is-a-decision-first",
-  "worktree": null,
+  "worktree": "/Users/m/projects/threadmill-worktrees/subtree-scoped-safe-is-a-decision-first",
   "branch": "cs10/subtree-scoped-safe-is-a-decision-first",
   "scope": "The ticket proposes two things: a subtree-scoped record (one run writes only under its own subtree)",
   "owns": [
@@ -12,7 +12,7 @@
   "done_when": "docs/rfcs/2026-09-11-subtree-scoped-safe.md evaluates PR #27's fix 3 against the mechanisms that have landed since the ticket was filed (classifier 1001, write guard 1004, the fork-time ritual, bootstrap's archival, cs1's run opener) and against the locked stances it touches (0102-C — the own record stays tracked; \"the remedy is the fork-time ritual, not a gitignore\"), measures the residual leak on this repository today, and ends in ONE decision-queue entry with a recommended option and its cost — and no code is changed.",
   "epoch": 0,
   "resume": null,
-  "status": "idle",
+  "status": "working",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,

@@ -2,7 +2,7 @@
   "id": "cs6",
   "name": "cs6-the-reference-shelf-defers-to-one-branch-model",
   "milestone": "the-reference-shelf-defers-to-one-branch-model",
-  "worktree": null,
+  "worktree": "/Users/m/projects/threadmill-worktrees/the-reference-shelf-defers-to-one-branch-model",
   "branch": "cs6/the-reference-shelf-defers-to-one-branch-model",
   "scope": "Third generation of the same remainder: six reference documents still say the record lives \"on the",
   "owns": [
@@ -18,7 +18,7 @@
   "done_when": "The ticket's repro — `rg -n 'default branch'` over the six files it names — returns only sentences that are true about the repository's default branch (none describing where the record lives), every changed sentence DEFERS to safe-protocol.md → *Where the safe lives* instead of restating it, peasant-comms.md tells a member to pin an absolute path wherever sandboxed and unsandboxed calls must share a `$TMPDIR` file, and docs/traktor-purge-allowlist.md asserts nothing rr5 falsified.",
   "epoch": 0,
   "resume": null,
-  "status": "idle",
+  "status": "working",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
