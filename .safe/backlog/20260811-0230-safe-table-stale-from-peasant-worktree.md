@@ -1,3 +1,16 @@
+---
+id: 20260811-0230-safe-table-stale-from-peasant-worktree
+title: "safe-table renders a live run as stale/dead when invoked from inside a Peasant worktree"
+status: fixed
+type: defect
+priority: medium
+created: 2026-08-11T02:30:00Z
+updated: 2026-09-11T07:15:07Z
+tracked_by: "cs2"
+fixed_by: "cs2"
+triaged: "2026-09-11 · run clear-the-shelf wave 0 · re-checked on main@34a850f"
+triage_evidence: "Not re-run by the orchestrator; cs2 re-verifies by rendering from both locations first."
+---
 id: bk-safe-table-stale-from-peasant-worktree
 slug: safe-table-stale-from-peasant-worktree
 scope: safe-table.mjs renders the whole run as stale/dead when invoked from INSIDE a Peasant
@@ -39,3 +52,7 @@ Proposed fix: derive repoName from `git rev-parse --git-common-dir` (the shared 
 Provenance: found by rd2b AFTER its own collection, while running /threadmill-resume properly from
   its worktree. Reported rather than edited — not its file. Routed to rr0, which already owns both
   safe-table.mjs and safe-selftest.mjs and is the next milestone in flight.
+
+## Resolution — cs2, run clear-the-shelf (2026-09-11T07:15:07Z)
+
+Fixed by `cs2` (`df2d5d4`), collected at `b9cbe27`, pinned by `S85b-cs2`. Closed one level deeper than the ticket asked: record *resolution* still starts at the cwd, but every fact ABOUT THE RUN now comes from the record's own repo (`repoAt(led.root)`) — the commit clock and the derived beats dir. cs2's live proof on this run: renders from its Peasant worktree, from `_safe`, and from `/tmp` (no repo at all) produce identical `beats_dir`, identical header and identical rows, with the three clocks agreeing to ~275 ms.

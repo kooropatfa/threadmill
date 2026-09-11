@@ -1,0 +1,38 @@
+{
+  "id": "cs12",
+  "name": "cs12-the-readers-ask-who-owns-the-record",
+  "milestone": "the-readers-ask-who-owns-the-record",
+  "worktree": "/Users/m/projects/threadmill-worktrees/the-readers-ask-who-owns-the-record",
+  "branch": "cs12/the-readers-ask-who-owns-the-record",
+  "scope": "Two leftovers of the same shape: a reader that presents state it never checked, and a run that leaves",
+  "owns": [
+    "skills/threadmill/bin/safe-table.mjs",
+    "skills/threadmill/bin/safe-write.mjs",
+    "skills/threadmill/references/safe-protocol.md",
+    "skills/threadmill/bin/threadmill-panel.mjs"
+  ],
+  "depends_on": [
+    "cs8"
+  ],
+  "done_when": "safe-table classifies the record it resolved and says so — an `inherited` verdict prints the verdict, the reason and the classifier's `cd_hint` instead of presenting the foreign run as live, and exits non-zero under `--dead`; the panel carries no raw NUL byte (so `rg` reads it as text) and its `.agent-session.md` identity parse imports `bin/lib/session-id.mjs` instead of keeping a fourth copy; the run opener resolves every still-open thread whose `opened_by` belongs to the run it archives, stamping a one-line reason; and `references/safe-protocol.md` states the norm that any reader of a record asks the classifier before presenting it as the run — each pinned by a selftest scenario, the first over a record whose `base_branch` does not match the rendering checkout.",
+  "epoch": 1,
+  "resume": {
+    "next_step": "none — milestone complete on cs12/the-readers-ask-who-owns-the-record @ b30be5e; awaiting collection (no push, no merge)",
+    "updated": "2026-09-11T09:19:27Z"
+  },
+  "status": "done",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [
+    "2026-09-11-0903-cs12-asks-cs11-report-inherited-verdict"
+  ],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "done",
+    "step": "cs12 done: 0730 (75ed338, S115), 0720 (8f13641), 0715 (cd8f7e2, S116), 0615 (96c6af4, S117), norm (a8d64a8, S118); aggregate exit 0, safe-selftest 140/140; awaiting collection",
+    "progress_counter": 4
+  }
+}

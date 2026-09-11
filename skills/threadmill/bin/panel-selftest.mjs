@@ -68,6 +68,7 @@ const SELF_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PANEL_BIN = path.join(SELF_DIR, "threadmill-panel.mjs");
 const SAFE_WRITE_BIN = path.join(SELF_DIR, "safe-write.mjs");
 const CONFER_BIN = path.join(SELF_DIR, "confer.mjs");
+const PANEL_METRICS_BIN = path.join(SELF_DIR, "panel-metrics.mjs");
 const HOST = "127.0.0.1";
 const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 
@@ -117,8 +118,10 @@ const SAFE_WT = path.join(ROOT, "threadfix-worktrees", "_safe"); // the coordina
 const ALT_SAFE_WT = path.join(ROOT, "threadfix-alt-worktrees", "_safe");
 const GHOST = path.join(ROOT, "ghostfix");                       // in-repo record, base_branch mismatch → INHERITED
 const STUB = path.join(ROOT, "stubfix");                         // record with NO agents/ → the run-detail fallback fires
+const STOP = path.join(ROOT, "stopfix");                         // an OWNED run that STOPPED with a Peasant at 96%
 const BASE_BRANCH = "base-x";
 const STUB_BRANCH = "stub-x";
+const STOP_BRANCH = "stop-x";
 // The run_id each record calls itself in run.json — the discriminator decision 1701 puts on the row.
 const RUN_ID_A = "panel-selftest";
 const RUN_ID_B = "panel-selftest-beta";
@@ -128,9 +131,11 @@ const CONFER_ID = "cf-host-neutral";
 // ambient safe/ledger overrides scrubbed so the operator's shell can't leak into the fixture.
 function childEnv(extra) {
   const env = { ...process.env, ...extra };
+  // CONTEXT_* too: panel-metrics sources an estimate from them, and a harness that exports one would
+  // otherwise turn the fixture's deliberate no-signal report into a real-looking number.
   for (const k of ["SAFE_BEATS_DIR", "LEDGER_BEATS_DIR", "SAFE_WORKTREE", "LEDGER_WORKTREE", "HUB_WORKTREE",
     "SAFE_BASE", "LEDGER_BASE", "HUB_BASE", "SAFE_REMOTE", "LEDGER_REMOTE", "HUB_REMOTE", "AGENT_ID",
-    "BEACON_FILE", "RESUME_FILE", "RUN_FILE"]) {
+    "BEACON_FILE", "RESUME_FILE", "RUN_FILE", "CONTEXT_FILL", "CONTEXT_TOKENS_USED", "CONTEXT_WINDOW"]) {
     if (!(extra && k in extra)) delete env[k];
   }
   env.GIT_CONFIG_GLOBAL = GITCONFIG;
@@ -154,6 +159,21 @@ function writeFileDeep(abs, text) {
   fs.mkdirSync(path.dirname(abs), { recursive: true });
   fs.writeFileSync(abs, text);
 }
+// A context-fill SERIES POINT, written by THIS checkout's panel-metrics.mjs — never by hand. The
+// fixture used to hand-write `{context_fill: 0, estimated: true}` lines, a shape production never
+// emitted (panel-metrics dropped the flag from the row), so the 1404 assertions below were green
+// over a bug that hid a 96% agent's CRIT alert. Every metrics line in the fixture now comes from the
+// real writer, so a row shape that drifts goes red HERE. `fill` omitted = the no-signal report.
+function reportFill(beatsDir, id, ts, fill) {
+  const beacon = path.join(scratch, `beacon-${id}.local.json`);  // Path 1 of --report: a local mirror
+  if (!fs.existsSync(beacon)) fs.writeFileSync(beacon, "{}\n");
+  const args = [PANEL_METRICS_BIN, "--report", "--id", id, "--ts", ts];
+  if (fill !== undefined) args.push("--fill", String(fill));
+  const r = spawnSync("node", args, { cwd: scratch, encoding: "utf8",
+    env: childEnv({ SAFE_BEATS_DIR: beatsDir, BEACON_FILE: beacon }) });
+  if ((r.status ?? 1) !== 0) fail(`fixture panel-metrics --report --id ${id} failed`, ((r.stderr || "") + (r.stdout || "")).trim());
+}
+
 // confer.mjs, run from the main clone so its beat-tier derivation lands in the fixture's CLAUDE_TMP_ROOT.
 function conferCLI(args) {
   const r = spawnSync("node", [CONFER_BIN, ...args], { cwd: MAIN, encoding: "utf8", env: childEnv() });
@@ -219,15 +239,13 @@ function buildFixture() {
     JSON.stringify({ ts: nowISO(), agent: "pz1", step: "fixture: beating", exit: 0 }) + "\n");
 
   // rg2 §8.2/1404 — the metrics SERIES the dashboard derives fills from, plus the ORCHESTRATOR's
-  // own series. Both carry a trailing ESTIMATED ZERO on purpose: it must be treated as unknown.
+  // own series, which ends in a no-signal report on purpose: an ESTIMATED ZERO, which must read as
+  // unknown. All of it written by the real panel-metrics (see reportFill), never by hand.
   const ago = (ms) => new Date(Date.now() - ms).toISOString().replace(/\.\d{3}Z$/, "Z");
-  const series = (rows) => rows.map((o) => JSON.stringify(o)).join("\n") + "\n";
-  writeFileDeep(path.join(beats, "pz1.metrics.jsonl"), series([
-    { ts: ago(120000), context_fill: 0.66 }, { ts: ago(20000), context_fill: 0.84 },
-  ]));
-  writeFileDeep(path.join(beats, "traktor.metrics.jsonl"), series([
-    { ts: ago(30000), context_fill: 0.61 }, { ts: ago(5000), context_fill: 0, estimated: true },
-  ]));
+  reportFill(beats, "pz1", ago(120000), 0.66);
+  reportFill(beats, "pz1", ago(20000), 0.84);
+  reportFill(beats, "threadmill", ago(30000), 0.61);
+  reportFill(beats, "threadmill", ago(5000));
 
   // ---- THE SECOND COORDINATION RECORD of the SAME repo (§7.5 — #39's missing regression) --------
   // A second `_safe` coordination worktree of the SAME main clone, on its own branch, carrying its
@@ -293,6 +311,32 @@ function buildFixture() {
   }, null, 2) + "\n");
   git(["add", "-A"], STUB);
   git(["commit", "-q", "-m", "fixture: record with no agents"], STUB);
+
+  // ---- A STOPPED run with a Peasant at 96% (backlog 20260812-0200, the fill chain) --------------
+  // The exact case the review named: sx1 reported a REAL 0.96, then got ONE `--report` without
+  // `--fill` — the series ends in an estimated zero. Its `working` status has no beat behind it, so
+  // the run reads state "dead" (the UI's "Stopped"): the section the dashboard collapses by default,
+  // holding a run whose detail nothing would ever fetch. Owned (base_branch = its own branch).
+  fs.mkdirSync(STOP, { recursive: true });
+  git(["init", "-b", STOP_BRANCH, "."], STOP);
+  writeFileDeep(path.join(STOP, "README.md"), "# stopfix — a stopped run with a Peasant at 96%\n");
+  writeFileDeep(path.join(STOP, ".safe", "run.json"), JSON.stringify({
+    run_id: "stop-run", launch_mode: "auto", base_branch: STOP_BRANCH, updated: nowISO(),
+  }, null, 2) + "\n");
+  writeFileDeep(path.join(STOP, ".safe", "agents", "sx1-stopped-work.json"), JSON.stringify({
+    id: "sx1", name: "sx1-stopped-work", milestone: "stopped-work", branch: "sx1/stopped-work",
+    worktree: null, status: "working", epoch: 1,
+  }, null, 2) + "\n");
+  git(["add", "-A"], STOP);
+  git(["commit", "-q", "-m", "fixture: a stopped run"], STOP);
+  const stopBeats = path.join(TMP_ROOT, "safe", "stopfix");      // metrics only — NO sx1.jsonl beat
+  reportFill(stopBeats, "sx1", ago(60000), 0.96);
+  reportFill(stopBeats, "sx1", ago(10000));
+  // …and this run's ORCHESTRATOR beat under the pre-rename id (backlog 20260911-0906): a legacy
+  // `traktor` metrics series and no `threadmill` one. safe-beat has refused the legacy id since cs7, so
+  // only a beat tier older than that holds such a file — which is exactly what dashboard.js's
+  // read-both fallback (ORCH_IDS, the R5 read half that stays) is for. Written by the real writer.
+  reportFill(stopBeats, "traktor", ago(40000), 0.7);
 
   log("fixture built at", scratch);
 }
@@ -442,6 +486,7 @@ async function main() {
   const beta = runs.json.find((r) => r.run_id === RUN_ID_B);
   const ghost = runs.json.find((r) => r.repo === "ghostfix");
   const stub = runs.json.find((r) => r.repo === "stubfix");
+  const stop = runs.json.find((r) => r.repo === "stopfix");
   assert(!!fix && !!ghost, "both fixture runs discovered (threadfix `_safe` model + ghostfix in-repo record)",
     runs.json.map((r) => r.repo));
   assert(fix.inherited === false && fix.ownership && fix.ownership.verdict === "owned",
@@ -541,6 +586,27 @@ async function main() {
   assert(inboxText.includes(tid) && /\(hash: [0-9a-f]{8}\)/.test(inboxText),
     "the fast-lane line landed in inbox-pz1.md (thread id + ack hash)", inboxText || "(missing)");
   assert(send.json.fast_lane === "delivered", "send response reports fast_lane: delivered", send.json);
+
+  // ---- ONE INTENT, ONE INSTRUCTION: the save baton vs --broadcast-save (backlog 20260812-0200) ----
+  // The per-Peasant baton and the going-down orchestrator's --broadcast-save are the same operator
+  // intent, and a Peasant can receive BOTH into one inbox file. They used to disagree there: the
+  // baton went out through the CHAT fast lane, which leads with prose, bounds the body at 80 chars
+  // (truncating the very command it delivers — "… run /threadmill-sc") and then tells the agent to
+  // `safe-write --reply`, i.e. to ANSWER rather than to save. The wire's line leads with the command.
+  // So: the baton's line must now lead with `/threadmill-scr` too, and the SECOND assertion below is
+  // what keeps them from drifting apart again — both sides build the text with lib/fast-lane.mjs's
+  // fastLaneCommand, and it goes red the moment safe-write's fan stops doing so.
+  const baton = await POST("/api/compact", { repo: fix.key, id: "pz1" });
+  assert(baton.status === 200 && baton.json && baton.json.ok === true && baton.json.fast_lane === "delivered",
+    "POST /api/compact delivers the per-Peasant save baton (durable thread + fast lane)", baton.json);
+  const batonLine = fs.readFileSync(inboxFile, "utf8").trim().split("\n").pop();
+  assert(/^- \/threadmill-scr — /.test(batonLine) && /\(hash: [0-9a-f]{8}\)/.test(batonLine)
+    && !/safe-write --reply/.test(batonLine),
+    "the baton's inbox line LEADS with /threadmill-scr — never the chat wording, never a truncated command",
+    batonLine);
+  const wireSrc = fs.readFileSync(SAFE_WRITE_BIN, "utf8");
+  assert(/fastLaneDeliver\([^)]*fastLaneCommand\("\/threadmill-scr"/.test(wireSrc),
+    "…and that is the SAME line shape --broadcast-save writes in safe-write.mjs — both build it with lib/fast-lane.mjs's fastLaneCommand");
 
   // The thread is readable back through the API (also lets the hub's watcher seed the new file
   // before the reply, so the reply is emitted as the NEXT section — not swallowed by first-sight).
@@ -717,7 +783,8 @@ async function main() {
   let core = null;
   try {
     core = new Function(coreSrc + "; return {ctxSev, metricsOf, fillIsUnknown, contextFillOf," +
-      " resumeIsFresh, recommendFor, fillAlertModel, latestFill, splitInherited, liveCount};")();
+      " resumeIsFresh, recommendFor, fillAlertModel, latestFill, splitInherited, liveCount," +
+      " normalizeSeries, sectionFillRollup};")();
   } catch (e) { fail("the PURE-CORE region evaluates in bare Node (no DOM)", e.message); }
   assert(!!core && typeof core.recommendFor === "function",
     "the PURE-CORE region evaluates in bare Node and exports the fill/ghost rules");
@@ -754,19 +821,125 @@ async function main() {
     "the run-level alert names only agents >=75%, highest fill first, and reads CRIT past 95%", model);
 
   // the ORCHESTRATOR's fill: newest REAL point of <id>.metrics.jsonl, skipping estimated zeros.
-  const orch = await GET(`/api/agent/beats?repo=${encodeURIComponent(fix.key)}&id=traktor&limit=80`);
+  const orch = await GET(`/api/agent/beats?repo=${encodeURIComponent(fix.key)}&id=threadmill&limit=80`);
   assert(orch.status === 200 && Array.isArray(orch.json.series) && orch.json.series.length === 2,
-    "GET /api/agent/beats?id=traktor serves the ORCHESTRATOR's metrics series", orch.json);
-  assert(core.latestFill(orch.json.series) === 0.61,
+    "GET /api/agent/beats?id=threadmill serves the ORCHESTRATOR's metrics series", orch.json);
+  // THE ROW SHAPE, END TO END (backlog 20260812-0200). The no-signal report's line — written by the
+  // real panel-metrics, served verbatim by the route — must still SAY it is an estimate: everything
+  // decision 1404 does downstream hangs on that one flag, and the writer used to drop it.
+  const orchRows = orch.json.series;
+  assert(orchRows[1].context_fill === 0 && orchRows[1].estimated === true && !("estimated" in orchRows[0]),
+    "a production series row keeps `estimated: true` end to end (writer → route); a real --fill row carries none",
+    orchRows);
+  assert(core.latestFill(orchRows) === 0.61,
     "the orchestrator meter reads 0.61 — the last REAL point, not the trailing estimated zero",
-    core.latestFill(orch.json.series));
+    core.latestFill(orchRows));
+
+  // ---- THE LEGACY-ORCHESTRATOR FALLBACK, DRIVEN (backlog 20260911-0906) ---------------------------
+  // dashboard.js probes the orchestrator's series under `threadmill` and falls back to the legacy
+  // `traktor` id (ORCH_IDS) — the R5 read-both half, which stays. cs7's production-shaped fixture moved
+  // the only legacy series onto the canonical id, after which the fallback could be deleted with this
+  // suite still green. ensureOrchFill is outside the PURE-CORE (it fetches), so it is SLICED out of the
+  // served file with the three constants it reads and run in bare Node, its panel.fetchJSON pointed at
+  // THIS server. Two runs: threadfix, where the canonical id must answer (the fallback stays a
+  // fallback), and stopfix, whose ONLY orchestrator series is the legacy one, which the meter must read.
+  const orchFrom = dashSrc.text.indexOf("function orchEntry(runKey)");
+  const orchTo = dashSrc.text.indexOf("function resumeFreshFor(");
+  const orchConsts = ["ORCH_IDS", "ORCH_TTL_MS", "SERIES_LIMIT"].map((n) => (dashSrc.text.match(new RegExp(`var ${n} = [^;]*;`)) || [])[0]);
+  if (orchFrom < 0 || orchTo <= orchFrom || orchConsts.some((c) => !c)) {
+    fail("could not slice dashboard.js's orchestrator probe (orchEntry → ensureOrchFill, ORCH_IDS/ORCH_TTL_MS/SERIES_LIMIT) — its anchors moved",
+      { orchEntry: orchFrom, resumeFreshFor: orchTo, consts: orchConsts });
+  }
+  const landed = [];
+  let orchProbe = null;
+  try {
+    orchProbe = new Function("panel", "patchOrchMeter", "window", coreSrc + ";\n" + orchConsts.join("\n")
+      + "\nvar orchCache = Object.create(null);\n" + dashSrc.text.slice(orchFrom, orchTo)
+      + "; return { ensureOrchFill, orchEntry, ORCH_IDS };")(
+      { fetchJSON: (p) => GET(p).then((r) => (r.status === 200 ? r.json : Promise.reject(new Error(`HTTP ${r.status} for ${p}`)))) },
+      (runKey) => landed.push(String(runKey)),
+      { console });
+  } catch (e) { fail("dashboard.js's orchestrator probe does not evaluate in bare Node", e.message); }
+  const orchOf = async (runKey) => {
+    orchProbe.ensureOrchFill(runKey);
+    for (let i = 0; i < 150 && !landed.includes(String(runKey)); i++) await sleep(20);
+    return orchProbe.orchEntry(runKey);
+  };
+  assert(orchProbe.ORCH_IDS[0] === "threadmill" && orchProbe.ORCH_IDS.includes("traktor"),
+    "ORCH_IDS asks the canonical id first and still reads the legacy one (R5: the read half stays)", orchProbe.ORCH_IDS);
+  const canonOrch = await orchOf(fix.key);
+  assert(!!canonOrch && canonOrch.id === "threadmill" && canonOrch.fill === 0.61,
+    "a run with a canonical orchestrator series is answered by `threadmill` — the fallback is never consulted first", canonOrch);
+  const legacyOrch = await orchOf(stop.key);
+  assert(!!legacyOrch && legacyOrch.id === "traktor" && legacyOrch.fill === 0.7,
+    "a run whose ONLY orchestrator series is the legacy `traktor` one still gets a meter: 70%, answered by the legacy id", legacyOrch);
+
+  // THE REVIEW'S CASE: an agent at 96% that gets ONE `--report` without `--fill`. Its newest point is
+  // an estimated zero, and it must still read 96% — one confident 0% and its CRIT alert disappears.
+  assert(!!stop && stop.inherited === false && stop.state === "dead" && stop.counts.dead === 1,
+    "the stopped fixture run is discovered OWNED and reads state dead (its Peasant has no beat)",
+    stop && { state: stop.state, counts: stop.counts, inherited: stop.inherited });
+  const sxRes = await GET(`/api/agent/beats?repo=${encodeURIComponent(stop.key)}&id=sx1&limit=80`);
+  const sxSeries = sxRes.json && Array.isArray(sxRes.json.series) ? sxRes.json.series : [];
+  const sxModel = core.fillAlertModel([{ id: "sx1" }], () => null, () => core.latestFill(sxSeries));
+  assert(sxSeries.length === 2 && sxModel && sxModel.sev === "crit" && sxModel.agents.length === 1
+    && sxModel.agents[0].fill === 0.96 && sxModel.agents[0].rec === "scr",
+    "a 96% agent whose newest point is an estimated zero still reads 96% and keeps its CRIT alert (/t-scr)",
+    { series: sxSeries, model: sxModel });
+  // …and its sparkline plots the same truth: the estimated zero is dropped, never drawn as 0%.
+  const sxPts = core.normalizeSeries(sxSeries);
+  assert(sxPts.length === 1 && sxPts[0].fill === 0.96,
+    "the sparkline drops the estimated zero: one plotted point, at 96% — no 0% 'now' dot, no fake compact",
+    sxPts);
+
+  // ---- THE ALERT HAS TO BE ABLE TO REACH THE OPERATOR (backlog 20260812-0200, the fill chain) ----
+  // The run-level alert rides a run HEADER so it survives that run being collapsed. Two gaps meant
+  // the review's own case — sx1, at 96%, in a STOPPED run — raised nothing anywhere on screen:
+  //
+  //   (a) it could not render for a run whose detail was never fetched. `runAlertModel` read
+  //       `runDetailCache` and gave up when cold, on the stated principle that it "never fetches a
+  //       run's rows on its own". So only a run somebody had already expanded could alert — and
+  //       ACTIVE runs are the only ones expanded by default.
+  //   (b) a run in a COLLAPSED SECTION has no header on screen at all, and Completed + Dead start
+  //       collapsed. Both gaps hit the same run at once, which is why nothing showed.
+  //
+  // (a) is fixed by the alert kicking its own first-sight detail fetch (bounded: one request per
+  // discovered run per session — the lazy model's per-run cost paid once rather than never), and (b)
+  // by a SECTION-level rollup on the closed section's head. The rollup is a pure function, so the
+  // decision half is asserted for real below; the wiring half is asserted against the served source,
+  // because it lives in the DOM layer this suite deliberately does not emulate.
+  const stopModel = core.fillAlertModel([{ id: "sx1" }], () => null, () => core.latestFill(sxSeries));
+  const warmModel = core.fillAlertModel([{ id: "w1", metrics: { context_fill: 0.80 } }], () => true);
+  assert(core.sectionFillRollup([]) === null && core.sectionFillRollup([null, null]) === null
+    && core.sectionFillRollup(null) === null,
+    "the section rollup is null when no run in the section has an alert — no chip, no noise");
+  const rollup = core.sectionFillRollup([warmModel, null, stopModel]);
+  assert(rollup && rollup.sev === "crit" && rollup.runs === 2 && rollup.agents === 2
+    && rollup.top.id === "sx1" && rollup.top.fill === 0.96,
+    "a collapsed section rolls up to CRIT, counting the runs and agents behind it and naming the worst",
+    rollup);
+  assert(core.sectionFillRollup([warmModel]).sev === "warn",
+    "…and stays WARN while nothing in the section crossed 95%");
+  // The wiring: the alert fetches its own rows on first sight, the closed section head renders the
+  // rollup, and the rollup is in the structure signature (or the chip could never appear at all).
+  // Sliced to runAlertModel's OWN body on purpose: `if (!ent) fetchRunDetail(runKey)` also appears in
+  // the expanded-run builder, where it has always been correct, so a file-wide match would have been
+  // green on the broken code. And the lazy model's old "read the cache, never fetch" promise must be
+  // gone from the prose, or the file would document the opposite of what it does.
+  const alertFn = (dashSrc.text.match(/function runAlertModel\(runKey\) \{[\s\S]*?\n  \}/) || [])[0] || "";
+  assert(/fetchRunDetail\(runKey\)/.test(alertFn) && !/it never fetches a run's rows on its own/.test(dashSrc.text),
+    "runAlertModel kicks its own first-sight detail fetch — a never-expanded run can raise the alert",
+    alertFn || "(runAlertModel not found in the served source)");
+  assert(/\(!open && rollup\) \? el\("span", \{\s*\n?\s*class: "sec-fill-alert"/.test(dashSrc.text)
+    && /parts\.push\("SF:"/.test(dashSrc.text),
+    "a CLOSED section's head renders the rollup chip, and the rollup is in the structure signature");
 
   // decision 1402-A — ghosts are split out of the live counts but never dropped.
-  // Three owned rows now: threadfix's TWO coordination records (#39) plus stubfix; ghostfix is the
-  // one inherited record. The split is by the `inherited` flag, so un-collapsing the records moves
-  // the owned count, never the ghost group.
+  // Four owned rows now: threadfix's TWO coordination records (#39) plus stubfix plus stopfix;
+  // ghostfix is the one inherited record. The split is by the `inherited` flag, so un-collapsing the
+  // records moves the owned count, never the ghost group.
   const split = core.splitInherited(runs.json);
-  assert(split.live.length === 3 && split.ghosts.length === 1 && core.liveCount(runs.json) === 3
+  assert(split.live.length === 4 && split.ghosts.length === 1 && core.liveCount(runs.json) === 4
     && split.ghosts[0].repo === "ghostfix",
     "1402: the inherited record is excluded from the live count and kept in its own ghost group",
     { live: split.live.map((r) => r.run_id || r.repo), ghosts: split.ghosts.map((r) => r.repo) });
@@ -933,7 +1106,7 @@ async function main() {
     arch.json);
   assert(!fs.existsSync(tierFile("pz1.jsonl")) && !fs.existsSync(tierFile("pz1.metrics.jsonl"))
     && fs.existsSync(tier) && fs.existsSync(tierFile("pz2.jsonl"))
-    && fs.existsSync(tierFile("traktor.metrics.jsonl")),
+    && fs.existsSync(tierFile("threadmill.metrics.jsonl")),
     "…clearing ONLY that run's own artifacts: the shared dir, pz2's beat and the unattributable files stand",
     { entries: tierList() });
 

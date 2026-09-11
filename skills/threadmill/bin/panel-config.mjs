@@ -307,10 +307,29 @@ function resolveFieldYml(cliFile) {
 // ONE schema, two surfaces. field-config.mjs's SCHEMA describes the SAME field.yml, and
 // the two were never compared: 63 knobs against 57, nine paths in one and three in the
 // other, five group names spelled dotted here and flat there, and `safe.push` — documented
-// and live — registered on neither. `--selftest` now carries the parity gate (parityCheck
-// below): a knob added on one surface and not the other turns it red, as does a shared
-// knob whose type/default/enum/min/max/reader disagrees or a group name spelled two ways.
-// Every intentional asymmetry is a NAMED row in PARITY_EXCEPTIONS, never a looser compare.
+// and live — registered on neither. `--selftest` now carries the parity gate
+// (schemaParityFailures below): a knob added on one surface and not the other turns it red, as
+// does a shared knob whose type/default/enum/min/max/reader disagrees or a group name spelled two
+// ways. Every intentional asymmetry is a NAMED row in PARITY_KNOB_EXCEPTIONS or
+// PARITY_FIELD_EXCEPTIONS, never a looser compare.
+//
+// THE GATE IS THE SINGLE SOURCE — THIS REGISTRY STAYS (backlog 20260812-0100, decided by cs8 in run
+// clear-the-shelf). "Remove the parallel registry" was weighed and refused, for reasons that are
+// properties of this bin rather than of taste: (1) it is standalone and stdlib-only BY CONTRACT —
+// the Control Panel server spawns it for /api/config/{get,set,schema}, and making its schema a
+// runtime spawn or import of field-config.mjs couples every Config-UI request to a second bin;
+// (2) it carries UI-only data field-config has nowhere to hold (`basic`, and help written as a
+// tooltip rather than a terminal row) and one deliberate CLI difference (`--get` absent-as-null,
+// exit 0 — a UI contract);
+// (3) the drift the ticket measured (12 knobs, both directions) is what the gate now makes
+// impossible to land green: `panel-config.mjs --selftest` is one of the five harnesses the
+// aggregate `selftest.mjs` runs, and safe-selftest S110-cs8 proves it on copies of the REAL bins —
+// a knob on one surface fails and names the knob, the same knob on both passes.
+//
+// ADDING A KNOB is therefore two rows, one per surface, in the same commit: a `k(path, type,
+// default, help, group, reader)` line in buildSchema() below, and the matching
+// `{ path, type, default, help, group, reader }` row in field-config.mjs's SCHEMA. Run
+// `node panel-config.mjs --selftest`; a red parity line names whatever the two rows disagree on.
 //
 // Group names are DOTTED (project.stack, multi_agent.confer, …) — the spelling
 // safe-selftest S58 pins on field-config's side, so it is the one both can hold.
@@ -504,6 +523,9 @@ function buildSchema() {
       "multi_agent", "agent"),
     k("multi_agent.beacon_cmd_timeout", "duration", "900s",
       "Default wall-clock cap on one foreground command (bin/safe-run.mjs).",
+      "multi_agent", "bin"),
+    k("multi_agent.context_fill_nudge", "boolean", false,
+      "The §8.4 auto-nudge: when an agent's REAL context fill (an explicit --fill — estimates never count) crosses the 75% alert, drop ONE line in its fast lane inbox-<id>.md carrying /threadmill-scr (or /clear per decision 1401-A). One nudge per crossing: re-armed only by a real drop below 75% or an ack. Default OFF.",
       "multi_agent", "bin"),
 
     // ── multi_agent.timeouts ──
@@ -837,9 +859,11 @@ function selftest() {
   // ask_models_on_implement / live_summary / live_summary_detail, brain.choice) plus safe.push,
   // which was documented and live and registered on NEITHER surface — 57 → 67. The window stays
   // ±2 around the real count on purpose: it catches an accidental deletion or a duplicated block
-  // without turning every deliberate addition red. It is NOT the parity gate — parityCheck below
+  // without turning every deliberate addition red. It is NOT the parity gate — schemaParityFailures below
   // is what makes a one-sided addition fail, and this bound only notices gross damage.
-  ok(sch.knobs.length >= 65 && sch.knobs.length <= 69, "schema has ~67 knobs (" + sch.knobs.length + ")");
+  // Re-centred 65..69 → 66..70 by cs9 for the one knob it registers on both surfaces
+  // (multi_agent.context_fill_nudge, 67 → 68), keeping the ±2 the paragraph above promises.
+  ok(sch.knobs.length >= 66 && sch.knobs.length <= 70, "schema has ~68 knobs (" + sch.knobs.length + ")");
   ok(sch.knobs.every((kn) => kn.path && kn.type && "default" in kn && kn.help && kn.group && kn.reader && "basic" in kn),
      "every knob has the required fields");
   ok(sch.knobs.filter((kn) => kn.basic).length === 18, "exactly 18 basic knobs (" + sch.knobs.filter((kn) => kn.basic).length + ")");

@@ -1,0 +1,43 @@
+{
+  "id": "cs8",
+  "name": "cs8-one-definition-each",
+  "milestone": "one-definition-each",
+  "worktree": "/Users/m/projects/threadmill-worktrees/one-definition-each",
+  "branch": "cs8/one-definition-each",
+  "scope": "Wave 2. Takes `safe-write.mjs` from cs1, `safe-ownership.mjs` from cs3 and `scr-audit.mjs` from cs4",
+  "owns": [
+    "skills/threadmill/bin/safe-write.mjs",
+    "skills/threadmill/bin/safe-ownership.mjs",
+    "skills/threadmill/bin/scr-audit.mjs",
+    "skills/threadmill/bin/lib/**",
+    "skills/threadmill/bin/panel-config.mjs",
+    "skills/threadmill/bin/safe-run.mjs",
+    "skills/threadmill/bin/confer.mjs"
+  ],
+  "depends_on": [
+    "cs1",
+    "cs3",
+    "cs4"
+  ],
+  "done_when": "beatsDir, resolveSafeDir and the `.agent-session.md` identity parse each have ONE definition (in `bin/lib/` or `safe-ownership.mjs`) imported by every bin that needs it; panel-config's parallel schema is either gone or its parity gate is recorded in the ticket as the chosen single-source mechanism; and safe-write's reconcile ownPaths replay, migrate write-lock orphan and legacy-MIRROR hint are fixed — each pinned by a safe-selftest scenario, and the aggregate selftest exits 0.",
+  "epoch": 2,
+  "resume": {
+    "next_step": "none — milestone complete at f5413f6; awaiting orchestrator collection (git merge cs8/one-definition-each). cs12 inherits safe-write.mjs (thread 2026-09-11-0829-cs8-asks-cs12-ownpaths-contract).",
+    "updated": "2026-09-11T08:30:15Z"
+  },
+  "status": "done",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [
+    "2026-09-11-0829-cs8-asks-cs12-ownpaths-contract"
+  ],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "done",
+    "step": "cs8 done at f5413f6 — consolidation (7b2dc30) + 3 safe-write fixes (f57b8d9) + S105-S110-cs8; aggregate exit 0 (safe-selftest 136/136); backlog 0720/0730 filed; panel-config decision recorded",
+    "progress_counter": 5
+  }
+}

@@ -196,6 +196,38 @@
     return null;
   }
 
+  // A raw metrics series → the ascending {ts, fill} points a sparkline plots. The SAME 1404 rule as
+  // latestFill, applied per point: an UNKNOWN point (an estimated zero, or no finite fill) is dropped,
+  // never drawn as 0% — plotted, a trailing estimated zero would put the glowing "now" dot at 0%,
+  // colour the curve "ok" and tick a fake compact where the agent was really at 96%.
+  function normalizeSeries(raw) {
+    var pts = [];
+    (Array.isArray(raw) ? raw : []).forEach(function (p) {
+      var f = contextFillOf({ metrics: p });
+      if (f != null) pts.push({ ts: p.ts != null ? String(p.ts) : null, fill: f });
+    });
+    return pts;
+  }
+
+  // THE SECTION-LEVEL ROLLUP (cs7; backlog 20260812-0200). The run-level alert rides a run HEADER so
+  // it survives that run being collapsed — but a run in a COLLAPSED SECTION has no header on screen
+  // at all, and Completed + Dead start collapsed. A ≥95% agent in a stopped run therefore raised
+  // nothing anywhere, which is the exact case worth seeing: a run usually goes quiet BECAUSE its
+  // agent is drowning in context, and the save is still worth taking (the handoff is what survives).
+  // So the same signal rolls one level up: given each run's alert model, the section head carries the
+  // worst severity and how many runs and agents are behind it. Null when nothing crossed 75%.
+  function sectionFillRollup(models) {
+    var list = (Array.isArray(models) ? models : []).filter(function (m) { return m && Array.isArray(m.agents) && m.agents.length; });
+    if (!list.length) return null;
+    var agents = 0, crit = false, top = null;
+    list.forEach(function (m) {
+      agents += m.agents.length;
+      if (m.sev === "crit") crit = true;
+      m.agents.forEach(function (a) { if (!top || a.fill > top.fill) top = a; });
+    });
+    return { sev: crit ? "crit" : "warn", runs: list.length, agents: agents, top: top };
+  }
+
   // DECISION 1402-A — the ghost split. Inherited records are NEVER hidden; they are separated so the
   // live counts stop counting them and the render layer can badge + demote them into a dimmed group.
   function splitInherited(list) {
@@ -479,6 +511,20 @@
     recScrTitle: "Recommended: /threadmill-scr — save a resume-ready handoff to the safe, THEN /clear, then resume. Always safe. This is the default whenever the panel cannot see a fresh resume record, and always at ≥95%.",
     recClearTitle: "A bare /clear is safe here: this Peasant already has a resume-ready record (agents/<id>.json resume.next_step) newer than its last material beat, so clearing loses nothing. Approximation — when in doubt run /t-scr.",
     // decision 1404 again: while fills are estimated the alert says so plainly.
+    // cs7 — the SECTION-level rollup, for a collapsed section (Completed + Dead start collapsed, so a
+    // >=95% agent in a stopped run had nowhere to show at all). Deliberately terse: it is a pointer
+    // into the section, not the alert — open the section and the run-level alert says who and what.
+    secFillAlert: function (r) {
+      return (r.sev === "crit" ? "\u25b2 " : "\u26a0 ") + (r.top ? r.top.id + " " + fmtPct(r.top.fill) : "")
+        + (r.agents > 1 ? " +" + (r.agents - 1) : "");
+    },
+    secFillAlertTitle: function (r) {
+      return (r.sev === "crit" ? "CRITICAL: " : "") + r.agents + (r.agents === 1 ? " peasant" : " peasants")
+        + " at or over 75% context in " + r.runs + (r.runs === 1 ? " run" : " runs")
+        + " inside this collapsed section. Open it to see who, and the recommended command per Peasant. "
+        + "A stopped run is exactly where this matters: the run usually went quiet BECAUSE its agent filled up, "
+        + "and the save (/t-scr) is still worth taking — the handoff is what survives.";
+    },
     fillAlertEstimated: "estimated",
     fillAlertEstimatedTitle: "These readings come from whatever the agents reported. Until agents pass a real --fill (see peasant-comms.md), a series can be flat/estimated and the thresholds only fire on real values.",
 
@@ -909,22 +955,7 @@
     });
   }
 
-  // Normalise a raw series into ascending {ts, fill} points, clamped to 0..1 (tolerating a 0..100
-  // percentage just like contextFillOf). Points without a usable fill are dropped.
-  function normalizeSeries(raw) {
-    if (!Array.isArray(raw)) return [];
-    var pts = [];
-    for (var i = 0; i < raw.length; i++) {
-      var p = raw[i];
-      if (!p || typeof p !== "object") continue;
-      var v = p.context_fill;
-      if (typeof v !== "number" || !isFinite(v)) continue;
-      if (v > 1) v = v / 100;
-      v = Math.max(0, Math.min(1, v));
-      pts.push({ ts: p.ts != null ? String(p.ts) : null, fill: v });
-    }
-    return pts;
-  }
+  // normalizeSeries (raw series → plottable {ts, fill} points) lives in PURE-CORE: it applies 1404.
 
   // Severity of a fill value → the data-sev the .sparkline CSS keys its stroke/area colour on.
   function sevOf(fill) { return ctxSev(fill) || "ok"; }
@@ -1477,19 +1508,33 @@
   // the run you must see without expanding anything. So this alert rides the run HEADER: one line
   // per run, naming every Peasant at/over 75%, each with its fill and decision 1401's recommendation.
   //
-  // DISPLAY-ONLY, by decision 1405: it does not deliver anything (§8.4's auto-nudge is deferred —
-  // backlog 20260711-0200-defer-auto-nudge.md). The existing baton stays the one delivery path; this
-  // only tells the operator WHAT to run and WHERE. It reads the run's already-cached detail rows —
-  // it never fetches a run's rows on its own (that is the lazy model's whole point).
+  // DISPLAY-ONLY, by decision 1405: the alert delivers nothing itself. The baton is the operator's
+  // delivery path, and §8.4's auto-nudge (panel-metrics.mjs, `multi_agent.context_fill_nudge`,
+  // default OFF — backlog 20260711-0200) the opt-in agent-side one; this only tells the operator WHAT
+  // to run and WHERE. It DOES fetch a run's rows when it has none — runAlertModel says why and what
+  // that costs.
   // ==============================================================================================
 
-  // The model for one run's alert, or null. Reads the run's cached rows (present for any run whose
-  // detail has been fetched — i.e. every expanded run, and ACTIVE runs are expanded by default), and
-  // kicks the resume-freshness probe for exactly the agents the alert names.
+  // The model for one run's alert, or null.
+  //
+  // IT FETCHES ITS OWN ROWS, ONCE (cs7; backlog 20260812-0200). This used to read `runDetailCache`
+  // and give up when it was cold, on the lazy model's stated rule: read the cache, never fetch.
+  // The consequence was that the alert could only ever fire for a run somebody
+  // had already expanded: a Peasant at 96% in a run whose detail was never fetched raised NOTHING,
+  // and Completed/Dead runs start collapsed, so that was most of them. An alert you have to go
+  // looking for is not an alert. The light `/api/runs` list carries no agent ids, so there is no
+  // cheaper source for "which agents, at what fill" than the run's own rows.
+  // The cost is bounded and one-shot: `fetchRunDetail` is first-sight/in-flight guarded and this
+  // kick is `!ent` only, so it is ONE request per discovered run for the life of the session — the
+  // lazy model's per-run cost paid once, rather than never. It lands via render() like any other
+  // detail fetch, and `:fa` is already in the structure signature, so the alert appears by itself.
   function runAlertModel(runKey) {
     var ent = runDetailCache[runKey];
     var detail = ent && ent.detail ? ent.detail : null;
-    if (!detail || !Array.isArray(detail.rows)) return null;
+    if (!detail || !Array.isArray(detail.rows)) {
+      if (!ent) fetchRunDetail(runKey);   // first sight only: a failed fetch is not retried from here
+      return null;
+    }
     // The alert must work on a COLLAPSED run (that is its whole point), and a collapsed run renders no
     // agent rows — so nothing else would ever fetch its agents' series. Kick them here; ensureSeries is
     // first-sight/TTL-guarded, so this is one request per agent per window, not per render.
@@ -1501,6 +1546,12 @@
     );
     if (model) model.agents.forEach(function (a) { ensureResumeFreshness(runKey, a.id); });
     return model;
+  }
+
+  // A section's fill rollup over its LIVE runs' alert models (ghosts never raise a live alarm, 1402).
+  // One helper for the closed section's head and for the structure signature that must mirror it.
+  function sectionRollupOf(split) {
+    return sectionFillRollup(split.live.map(function (g) { return runAlertModel(g.key || g.repo); }));
   }
 
   // A compact signature of the alert so structureSig can decide rebuild-vs-patch: the severity plus
@@ -2155,6 +2206,13 @@
     var ghosts = split.ghosts;
     var open = !!sectionOpen[cfg.key];
 
+    // cs7 — THE ROLLUP. Computed for every section, rendered only while it is CLOSED: open, the
+    // per-run alerts on the run headers say it better. Ghosts are excluded exactly as they are from
+    // the run-level alert (1402: a ghost's stale rows never raise a live alarm). Calling
+    // runAlertModel here is also what makes a closed section's runs fetch their rows at all — it is
+    // the only caller a closed section has, and it is first-sight guarded inside.
+    var rollup = sectionRollupOf(split);
+
     var caret = el("span", { class: "sec-caret", "aria-hidden": "true", text: open ? "▾" : "▸" });
     var toggle = el("button", {
       class: "sec-toggle", type: "button", "aria-expanded": open ? "true" : "false",
@@ -2164,6 +2222,10 @@
       el("span", { class: "sec-count mono", text: STR.secCount(n) }),
       ghosts.length ? el("span", {
         class: "faint sec-ghosts mono", title: STR.inheritedChipTitle, text: STR.inheritedChip(ghosts.length),
+      }) : null,
+      (!open && rollup) ? el("span", {
+        class: "sec-fill-alert", dataset: { sev: rollup.sev },
+        title: STR.secFillAlertTitle(rollup), text: STR.secFillAlert(rollup),
       }) : null,
       el("span", { class: "faint sec-hint", text: open ? "" : cfg.hint }),
     ]);
@@ -3112,6 +3174,13 @@
       ".dash .sec-title.sec-dead{color:var(--dim)}" +
       ".dash .sec-count{font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums}" +
       ".dash .sec-hint{font-size:11px}" +
+      // cs7 — the section-level fill rollup chip (closed sections only). Same severity language as
+      // the run-level alert so the eye reads one signal, not two: amber at >=75%, red past 95%.
+      ".dash .sec-fill-alert{flex:0 0 auto;font-size:10.5px;font-family:var(--font-mono);padding:3px 9px;" +
+        "border-radius:var(--r-pill);border:1px solid rgba(244,162,89,.45);color:var(--brand);" +
+        "background:rgba(244,162,89,.12);white-space:nowrap}" +
+      ".dash .sec-fill-alert[data-sev=\"crit\"]{border-color:rgba(230,109,109,.55);color:var(--bad);" +
+        "background:rgba(230,109,109,.14);box-shadow:0 0 10px -3px rgba(230,109,109,.5)}" +
       ".dash .sec-actions{flex:0 0 auto}" +
       ".dash .sec-collapse-all{flex:0 0 auto;margin-left:auto;font-size:10.5px;padding:4px 10px;border-radius:var(--r-pill);cursor:pointer;" +
         "background:transparent;border:1px solid var(--glass-edge);color:var(--dim);font-family:var(--font-ui)}" +
@@ -3385,7 +3454,15 @@
       // rg2/1402: live-vs-ghost counts BOTH shape the section head (the "(n)" and the ghost chip) and
       // the body ORDER (live first, ghosts last, in their own group), so both belong in the signature.
       parts.push("S:" + secKey + ":" + (open ? 1 : 0) + ":" + secSplit.live.length + ":g" + secSplit.ghosts.length);
-      if (!open) return; // a closed section renders no run cards → its runs don't affect structure
+      if (!open) {
+        // cs7 — a closed section renders no run cards, but its HEAD carries the fill rollup, so that
+        // has to be in the signature or the chip could never appear. Severity + counts + the worst
+        // agent's id only: its PERCENTAGE is deliberately absent, like the run-level alert's, so a
+        // fill ticking 0.81→0.83 inside a closed section never rebuilds the scene.
+        var ru = sectionRollupOf(secSplit);
+        parts.push("SF:" + secKey + ":" + (ru ? ru.sev + ":" + ru.runs + ":" + ru.agents + ":" + (ru.top ? ru.top.id : "-") : "-"));
+        return;
+      }
       secSplit.live.concat(secSplit.ghosts).forEach(function (g) {
         var runKey = g.key || g.repo || "—";
         var state = g.state || "dead";

@@ -25,6 +25,10 @@
 //
 //   Usage:  node safe-ownership.mjs [--safe-root <dir>] [--cwd <dir>] [--json] [--exit-code]
 //
+//   IMPORTING this file runs no CLI, in any call shape — including `node -e '<code>' "$THIS_FILE"
+//   <args>`, where argv[1] IS this file's path. The entrypoint guard asks the runtime, not argv[1]
+//   (see ENTRYPOINT GUARD below), so an importer never needs an env-passing workaround.
+//
 //   --safe-root  the record directory ITSELF (…/.safe, …/.ledger). Default: resolved from the
 //                checkout under classification, preferring .safe, then .ledger, then .agents-hub.
 //   --cwd        the checkout under classification ("W"). Default: process.cwd() when --safe-root
@@ -113,9 +117,22 @@ export function resolveSafeDir(rootAbs, { declaration = undefined, env = process
 }
 
 // ---------------------------------------------------------------------------------------------
-// CLI
+// CLI — ENTRYPOINT GUARD (backlog 20260808-0500)
 // ---------------------------------------------------------------------------------------------
-const isMain = process.argv[1] && realpath(process.argv[1]) === realpath(fileURLToPath(import.meta.url));
+// "Am I the entrypoint?" is asked of the RUNTIME, not of argv[1]. argv[1] names the entry script
+// only when there is one: under `node -e '<code>' "$OWN" <arg>` (or -p, --eval, --print) it is the
+// eval's first ARGUMENT, and an importer that passed this module's own path there made the old
+// compare match by coincidence — realpath-correct on both sides, which was never the bug. The
+// import then ran the CLI: the importer's next argument was parsed as a flag (a usage die), or
+// `--json` printed a verdict and exited the importer's process under it. `import.meta.main` is true
+// only for the module Node actually started. A runtime that predates it leaves it undefined, and
+// there the realpath compare still decides — but never inside an eval process, where no entry
+// script exists and argv[1] is just data. Both paths are driven by S68b-cs3 in safe-selftest.mjs.
+const EVAL_FLAG = /^(?:-[ep]{1,2}|--eval|--print)(?:=|$)/;
+const isMain = typeof import.meta.main === "boolean"
+  ? import.meta.main
+  : !process.execArgv.some((a) => EVAL_FLAG.test(a))
+    && !!process.argv[1] && realpath(process.argv[1]) === realpath(fileURLToPath(import.meta.url));
 if (isMain) {
   const args = process.argv.slice(2);
   let safeRootArg = null, cwdArg = null, asJson = false, useExitCode = false;

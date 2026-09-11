@@ -1,0 +1,40 @@
+{
+  "id": "cs6",
+  "name": "cs6-the-reference-shelf-defers-to-one-branch-model",
+  "milestone": "the-reference-shelf-defers-to-one-branch-model",
+  "worktree": "/Users/m/projects/threadmill-worktrees/the-reference-shelf-defers-to-one-branch-model",
+  "branch": "cs6/the-reference-shelf-defers-to-one-branch-model",
+  "scope": "Third generation of the same remainder: six reference documents still say the record lives \"on the",
+  "owns": [
+    "docs/feature-catalog.md",
+    "docs/traktor-purge-allowlist.md",
+    "skills/threadmill/references/field-yml-schema.md",
+    "skills/threadmill/references/remediation.md",
+    "skills/threadmill/references/confer-protocol.md",
+    "skills/threadmill/references/peasant-comms.md",
+    "skills/threadmill-parallel-planning/references/**"
+  ],
+  "depends_on": [],
+  "done_when": "The ticket's repro — `rg -n 'default branch'` over the six files it names — returns only sentences that are true about the repository's default branch (none describing where the record lives), every changed sentence DEFERS to safe-protocol.md → *Where the safe lives* instead of restating it, peasant-comms.md tells a member to pin an absolute path wherever sandboxed and unsandboxed calls must share a `$TMPDIR` file, and docs/traktor-purge-allowlist.md asserts nothing rr5 falsified.",
+  "epoch": 2,
+  "resume": {
+    "next_step": "nothing — milestone done; awaiting collection",
+    "updated": "2026-09-11T06:19:01Z"
+  },
+  "status": "done",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [
+    "2026-09-11-0145-cs6-asks-cs1-tmpdir-brief-line",
+    "2026-09-11-0155-cs6-asks-cs7-traktor-beat-id-doc"
+  ],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "done",
+    "step": "milestone complete: repro clean, directory sweep clean, gate exit 0, diff reviewed, cs7 seam filed in thread",
+    "progress_counter": 14
+  }
+}

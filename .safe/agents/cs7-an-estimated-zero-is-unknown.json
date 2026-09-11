@@ -1,0 +1,38 @@
+{
+  "id": "cs7",
+  "name": "cs7-an-estimated-zero-is-unknown",
+  "milestone": "an-estimated-zero-is-unknown",
+  "worktree": "/Users/m/projects/threadmill-worktrees/an-estimated-zero-is-unknown",
+  "branch": "cs7/an-estimated-zero-is-unknown",
+  "scope": "Five findings from the 2026-08-12 high-effort review, all on the context-fill chain. The first is the",
+  "owns": [
+    "skills/threadmill/bin/panel-metrics.mjs",
+    "skills/threadmill/bin/safe-beat.mjs",
+    "skills/threadmill/bin/panel/**",
+    "skills/threadmill/bin/panel-selftest.mjs",
+    "skills/threadmill/SKILL.md"
+  ],
+  "depends_on": [],
+  "done_when": "A metrics series row keeps its `estimated` flag end to end, so an agent whose newest point is an estimated zero renders as unknown (never a confident 0% that clears a CRIT alert); safe-beat's fill-signal behaviour and every contract statement about it agree; safe-beat refuses AGENT_ID=traktor exactly as safe-write does; the per-Peasant save baton and --broadcast-save deliver the same /threadmill-scr instruction; the run-level fill alert renders for a run whose detail was never fetched and for a stopped run — each pinned by a panel-selftest or safe-selftest assertion that is red against main@34a850f.",
+  "epoch": 2,
+  "resume": {
+    "next_step": "nothing — milestone complete, awaiting collection; two threads open to the orchestrator (peasant-comms-fill-wording, purge-allowlist-panel-row) both requiring a one-line doc edit at collection",
+    "updated": "2026-09-11T06:59:02Z"
+  },
+  "status": "done",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [
+    "2026-09-11-0642-cs7-asks-threadmill-peasant-comms-fill-wording",
+    "2026-09-11-0658-cs7-asks-threadmill-purge-allowlist-panel-row"
+  ],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "done",
+    "step": "all 5 fill-chain items closed; 7 commits; aggregate selftest exit 0 (safe 119/119, panel 90/90, panel-config PASS, scr-audit 34/34)",
+    "progress_counter": 22
+  }
+}

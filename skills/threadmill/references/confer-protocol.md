@@ -11,10 +11,11 @@ the termination math, N-party turn discipline, and the durable outcome.
 **The load-bearing rule (why confer mirrors the beat tier).** The rapid back-and-forth — which may
 run 20+ turns on a hard problem — lives **entirely in the off-git beat tier**
 (`local_beats_dir/confer/`). Routing it through the durable git tier would mean one commit on the
-default branch *per turn* — exactly the per-minute default-branch spam the safe forbids
-(`safe-protocol.md` → Two tiers). Confer therefore commits to git **exactly once**, at the end:
-the distilled outcome, as a single material transition. Minute-grade chatter = beat tier; durable,
-transferable state = git tier. `bin/confer.mjs` enforces this — it **never touches git**.
+record branch *per turn* — exactly the per-minute record-branch commit spam the safe forbids
+(`safe-protocol.md` → Two tiers; which branch that is: *Where the safe lives*). Confer therefore
+commits to git **exactly once**, at the end: the distilled outcome, as a single material
+transition. Minute-grade chatter = beat tier; durable state = git tier (it reaches another machine
+only with the `safe.push` mirror ON). `bin/confer.mjs` enforces this — it **never touches git**.
 
 ---
 
@@ -467,8 +468,8 @@ AGENT_ID=confer node "$THREADMILL_SKILL_ROOT/bin/safe-write.mjs" \
 
 `--stage`'s `--edit-cmd` runs inside `_safe` (`safe-write.mjs:830`) — a worktree whose
 git-toplevel basename is `_safe`, not the repo. Two things the edit-cmd MUST therefore carry: (1)
-`mkdir -p .safe/confer &&` — after `_safe` resets to the base branch, `.safe/confer/` does not
-exist on the FIRST confer in a repo, so the `>` redirect would fail and the only durable write would
+`mkdir -p .safe/confer &&` — git tracks no empty directory, so `.safe/confer/` does not exist on
+the FIRST confer in a repo, the `>` redirect would fail, and the only durable write would
 never land; (2) `SAFE_BEATS_DIR=<the resolved beats dir>` explicitly — otherwise
 `confer.mjs --render-record` resolves a different beats dir (basename `_safe`), can't find the
 off-git transcript, and the `--stage` commit fails ("edit-cmd failed"). With the env set, `--render-record` reads the

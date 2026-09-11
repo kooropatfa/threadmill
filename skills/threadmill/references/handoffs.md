@@ -248,6 +248,21 @@ reader. Rules:
    describing work that is verifiably done goes on the cleanup-proposal list in your first report to
    the user. This is how stale handoffs actually get removed: every boot is a sweep.
 
+**End-of-run: audit the final handoff's anchor BEFORE committing it.** The run-complete handoff is
+the first thing a cold successor reads, and it is written directly — not through `/threadmill-scr`
+— so the save audit never sees it: `close-the-books`' final handoff shipped with no
+`## Filesystem context`, and the next `/threadmill-resume` ran with its repo-anchor guard switched
+off. Run the anchor check alone on the exact file you are about to stage — it needs no agent id and
+no safe — and commit only on exit `0`:
+
+```sh
+node ~/.claude/skills/threadmill/bin/scr-audit.mjs --fs-context --handoff <abs path of the final handoff>
+```
+
+Exit `1` names what is missing (the section, its `- **Repo (ABS):**` bullet, or an absolute anchor);
+fix it and re-run. A run whose own branch changes `scr-audit.mjs` invokes the run-worktree real path
+instead, as the scr runbook's Step 1.5 does.
+
 **End-of-run: ONE combined ask.** When the run this handoff describes ends green, the handoff
 cleanup and the safe cleanup are the SAME question, asked once by the Threadmill: *"Run <run_id> is
 verifiably green. Clean the safe and remove the finished handoff?"* (`safe-protocol.md` →

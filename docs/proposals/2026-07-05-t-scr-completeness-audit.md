@@ -2,7 +2,7 @@
 
 **Status:** implemented — by run `comprehensive-repair` (ra3, milestone `scr-audit-bin`): the audit
 bin landed as `skills/threadmill/bin/scr-audit.mjs` (canonical invocation per decision 0901:
-`node ~/.claude/skills/traktor/bin/scr-audit.mjs`), with the confer-locked severity split
+`node ~/.claude/skills/threadmill/bin/scr-audit.mjs`), with the confer-locked severity split
 (consensus a600899): structural checks are non-forceable; heuristic checks accept
 `--force --reason`, every bypass appending one JSON line to the single log `.safe/scr-audit.jsonl`.
 The Step 1.5 runbook wiring in `skills/threadmill-save/SKILL.md` lands via milestone ra4. PR #22

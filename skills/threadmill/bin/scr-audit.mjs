@@ -11,7 +11,10 @@
 //     * the handoff exists, has a concrete `Next step:` line and a non-empty
 //       `## Filesystem context` section;
 //     * `agents/<id>.json` `resume.next_step` is non-empty and concrete;
-//     * the invoker's `checklist.md` section exists and is non-empty.
+//     * the invoker's `checklist.md` section exists and is non-empty;
+//     * the ORCHESTRATOR (`threadmill`, no agent file under that id) owns neither of the two above,
+//       so it is held to the run-level record instead: `run.json` carries run_id, base_branch,
+//       launch_mode and threadmill.session_label, and a non-empty wave roster.
 //   heuristic — probably-incomplete signals; bypassable ONLY with `--force --reason "<why>"`:
 //     * skeleton markers (`_Fill from` / `TODO` / `_(...)_` / `<placeholder>`) in the handoff or
 //       in safe *.md files touched this session (the empty-confer-record class, 2026-07-05);
@@ -25,6 +28,9 @@
 //   1  structural FAIL — the save is incomplete; /clear would lose the run; not bypassable
 //   2  heuristic findings present and not bypassed
 //   3  usage / environment error (e.g. --force without --reason, no safe dir resolvable)
+//
+// `--fs-context --handoff <path>` runs ONLY the `## Filesystem context` check, on any handoff, with
+// no agent id and no safe — for a handoff written outside /threadmill-scr (the run-complete one).
 //
 // Canonical invocation (decision 0901): node ~/.claude/skills/threadmill/bin/scr-audit.mjs
 // (During a Threadmill run, test via the run-worktree real path — the install farm resolves to
@@ -46,6 +52,10 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveRecordLocation, readDeclaration } from "./lib/record-location.mjs";
+// THE `.agent-session.md` identity parse (backlog 20260812-0100) — one regex, three askers. The
+// `--agent → AGENT_ID → session file` ladder is shared with `safe-write.mjs`; the `null` sentinel
+// for "no id here" is this bin's own, and the die below is what reads it.
+import { resolveAgentId } from "./lib/session-id.mjs";
 
 const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 const die = (msg, code = 3) => { console.error("scr-audit: " + msg); process.exit(code); };
@@ -58,6 +68,7 @@ const opt = { sinceHours: 24 };
     const k = a[i];
     if (k === "--agent") opt.agent = a[++i];
     else if (k === "--handoff") opt.handoff = a[++i];
+    else if (k === "--fs-context") opt.fsContext = true;
     else if (k === "--since") opt.sinceHours = Number(a[++i]);
     else if (k === "--force") opt.force = true;
     else if (k === "--reason") opt.reason = a[++i];
@@ -74,9 +85,13 @@ if (opt.help) {
 
 Usage: node ~/.claude/skills/threadmill/bin/scr-audit.mjs [options]
 
-  --agent <id>      agent id (default: AGENT_ID env, then ./.agent-session.md 'agent-id:' line)
+  --agent <id>      agent id (default: AGENT_ID env, then ./.agent-session.md 'agent-id:' line);
+                    'threadmill' with no agent file is the orchestrator, audited against run.json
   --handoff <path>  audit this handoff (default: newest docs/handoffs/*.md across the working
                     repo and the safe worktree)
+  --fs-context      run ONLY the \`## Filesystem context\` check on the --handoff file (required);
+                    needs no agent id and no safe — for any handoff, e.g. a run-complete one
+                    before it is committed. Exit 0 pass | 1 FAIL | 3 usage
   --since <hours>   the "touched this session" window for heuristic scans (default 24)
   --force           bypass HEURISTIC findings — requires --reason; structural findings are
                     never bypassable
@@ -361,6 +376,168 @@ if (opt.selftest) {
     nonEmpty("T12", r);
   }
 
+  // T13–T15 — BOTH ROLES (backlog 20260811-0200). The orchestrator owns no agent file and no
+  // checklist section (one section per milestone), so its run-level resume state is run.json.
+  // The fixture's safe carries run.json, t1's agent file and t1's checklist section — nothing
+  // under the orchestrator's id.
+  const RUN_OK = () => ({
+    run_id: "selftest-run", base_branch: "main", launch_mode: "auto",
+    waves: { current: 1, total: 1, members: { "1": ["t1"] } },
+    threadmill: { session_label: "selftest-orchestrator", last_monitor_pass: nowISO(), takeover_at: null, predecessor: null },
+  });
+  const writeRun = (fx, run) => fs.writeFileSync(path.join(fx.dir, ".safe", "run.json"), JSON.stringify(run, null, 2));
+  const ORCH_ENV = { AGENT_ID: "threadmill" };
+  const ORCH_ROLE = /agent 'threadmill' \(orchestrator/;   // the report's role marker
+
+  // T13 — the orchestrator passes on a complete handoff + run.json; the SAME safe still refuses a
+  //        Peasant with no agent file and no checklist section (run.json rescues nobody but the
+  //        orchestrator).
+  {
+    const fx = buildFixture();
+    writeRun(fx, RUN_OK());
+    const r = run(fx, [], ORCH_ENV);
+    check("T13 orchestrator save passes on handoff + run.json (exit 0)", r.code === 0, `exit=${r.code}\n${r.out}${r.err}`);
+    check("T13 the report names the orchestrator role", ORCH_ROLE.test(r.out), r.out.slice(0, 300));
+    nonEmpty("T13", r);
+    const rp = run(fx, [], { AGENT_ID: "t2" });
+    check("T13p a Peasant with no agent file still refuses (exit 1) on the same safe", rp.code === 1, `exit=${rp.code}\n${rp.out}${rp.err}`);
+    check("T13p the Peasant fails BOTH role checks, not the run-level ones",
+      /FAIL \[structural\] resume-next-step/.test(rp.out) && /FAIL \[structural\] checklist-section/.test(rp.out)
+        && !/run-resume-state|run-wave-state/.test(rp.out), rp.out.slice(0, 500));
+    nonEmpty("T13p", rp);
+  }
+
+  // T14 — the orchestrator's run-level record is held as strictly as a Peasant's: no run.json, a
+  //        run.json naming no run writer, or one with no wave roster → structural (exit 1),
+  //        not forceable.
+  {
+    const fx = buildFixture();
+    const r = run(fx, [], ORCH_ENV);
+    check("T14a orchestrator with no run.json refuses (exit 1) on run-resume-state",
+      r.code === 1 && /FAIL \[structural\] run-resume-state/.test(r.out), `exit=${r.code}\n${r.out}`);
+    nonEmpty("T14a", r);
+    const noLabel = RUN_OK(); delete noLabel.threadmill.session_label;
+    writeRun(fx, noLabel);
+    const rl = run(fx, ["--force", "--reason", "should not help"], ORCH_ENV);
+    check("T14b run.json naming no run writer refuses (exit 1 despite --force)",
+      rl.code === 1 && /run-resume-state — .*threadmill\.session_label/.test(rl.out), `exit=${rl.code}\n${rl.out}`);
+    nonEmpty("T14b", rl);
+    const noWaves = RUN_OK(); noWaves.waves = { current: 1, total: 1, members: {} };
+    writeRun(fx, noWaves);
+    const rw = run(fx, [], ORCH_ENV);
+    check("T14c run.json with an empty wave roster refuses (exit 1) on run-wave-state",
+      rw.code === 1 && /FAIL \[structural\] run-wave-state/.test(rw.out), `exit=${rw.code}\n${rw.out}`);
+    nonEmpty("T14c", rw);
+  }
+
+  // T15 — an agent file under the orchestrator's id is audited as the Peasant file it is: an empty
+  //        resume.next_step there still refuses, and a complete run.json does not rescue it.
+  {
+    const fx = buildFixture();
+    writeRun(fx, RUN_OK());
+    fs.writeFileSync(path.join(fx.dir, ".safe", "agents", "threadmill-solo.json"),
+      JSON.stringify({ id: "threadmill", resume: { next_step: "", updated: nowISO() } }, null, 2));
+    const r = run(fx, [], ORCH_ENV);
+    check("T15 an agent file under the orchestrator's id keeps the Peasant checks (exit 1, resume-next-step)",
+      r.code === 1 && /FAIL \[structural\] resume-next-step/.test(r.out) && !ORCH_ROLE.test(r.out), `exit=${r.code}\n${r.out}`);
+    nonEmpty("T15", r);
+  }
+
+  // T16–T18 — --fs-context on ANY handoff (backlog 20260911-1110). A run-complete handoff is written
+  // directly, never through /threadmill-scr, and it is the one a cold successor reads first. The
+  // fixture is shaped like close-the-books' final handoff (a `## Next step` HEADING, no
+  // `Next step:` line) in a bare repo: no safe, no agent id — the mode must need neither.
+  const RUN_COMPLETE = `# Handoff — run \`selftest\` (run complete)
+
+## STATUS
+
+**COMPLETE.** 3/3 collected onto the run branch, every agent record done.
+
+## Next step
+
+Merge the run PR.
+`;
+  const withFs = (dir, anchor) => RUN_COMPLETE.replace("## STATUS",
+    `## Filesystem context (READ FIRST — /clear may drop you in the wrong cwd)\n- **Repo (ABS):** \`${anchor ?? dir}\` — cd here before ANY command.\n\n## STATUS`);
+  function bareHandoff(text) {
+    const dir = path.join(tmp, `fx${++caseNo}`);
+    fs.mkdirSync(path.join(dir, "docs", "handoffs"), { recursive: true });
+    spawnSync("git", ["init", "-q", dir], { encoding: "utf8" });
+    const handoff = path.join(dir, "docs", "handoffs", "2026-09-11-selftest-run-complete.md");
+    fs.writeFileSync(handoff, typeof text === "function" ? text(dir) : text);
+    return { dir, handoff };
+  }
+  const BARE_ENV = { AGENT_ID: "", SAFE_WORKTREE: "" };
+
+  // T16 — a run-complete handoff WITHOUT the section → structural (exit 1), named
+  {
+    const fx = bareHandoff(RUN_COMPLETE);
+    const r = run(fx, ["--fs-context", "--handoff", fx.handoff], BARE_ENV);
+    check("T16 --fs-context refuses a run-complete handoff with no Filesystem context (exit 1)",
+      r.code === 1 && /FAIL \[structural\] handoff-fs-context/.test(r.out), `exit=${r.code}\n${r.out}${r.err}`);
+    nonEmpty("T16", r);
+  }
+
+  // T17 — the same handoff WITH the section passes (exit 0) — no safe, no agent id, and the
+  //        save-only checks (the `Next step:` line) are not applied; a tilde anchor still refuses,
+  //        so the mode runs the whole anchor check, not a presence grep.
+  {
+    const fx = bareHandoff((dir) => withFs(dir));
+    const r = run(fx, ["--fs-context", "--handoff", fx.handoff], BARE_ENV);
+    check("T17 --fs-context passes a run-complete handoff that carries the anchor (exit 0)",
+      r.code === 0 && /RESULT: PASS/.test(r.out), `exit=${r.code}\n${r.out}${r.err}`);
+    nonEmpty("T17", r);
+    fs.writeFileSync(fx.handoff, withFs(fx.dir, "~/projects/selftest"));
+    const rt = run(fx, ["--fs-context", "--handoff", fx.handoff], BARE_ENV);
+    check("T17t --fs-context refuses a tilde Repo (ABS) anchor (exit 1)",
+      rt.code === 1 && /handoff-fs-context — .*not absolute/.test(rt.out), `exit=${rt.code}\n${rt.out}${rt.err}`);
+    nonEmpty("T17t", rt);
+  }
+
+  // T18 — --fs-context audits ONE NAMED handoff: without --handoff it is a usage error that says so
+  {
+    const fx = bareHandoff(RUN_COMPLETE);
+    const r = run(fx, ["--fs-context"], BARE_ENV);
+    check("T18 --fs-context without --handoff is a usage error naming --handoff (exit 3)",
+      r.code === 3 && /--fs-context[^\n]*--handoff/.test(r.err), `exit=${r.code}\n${r.out}${r.err}`);
+    nonEmpty("T18", r);
+  }
+
+  // T19–T20 — the documents that tell an agent HOW to run this gate. A missing doc is a FAIL,
+  // never a skip. `~/.claude/skills/<name>/` is the install farm's link to this repo's
+  // `skills/<name>/`, so an invocation "resolves" iff that path, taken in this tree, is this bin.
+  {
+    const SKILL_ROOT = path.dirname(path.dirname(REAL_BIN));
+    const REPO_ROOT = path.dirname(path.dirname(SKILL_ROOT));
+    const docs = {
+      handoffs: path.join(SKILL_ROOT, "references", "handoffs.md"),
+      proposal: path.join(REPO_ROOT, "docs", "proposals", "2026-07-05-t-scr-completeness-audit.md"),
+    };
+    const text = Object.fromEntries(Object.entries(docs).map(([k, p]) => [k, readText(p)]));
+    for (const [k, p] of Object.entries(docs)) check(`T19 ${k} doc resolves from the bin`, text[k] !== null, p);
+
+    // T19 — the end-of-run step (from its first `**End-of-run` paragraph to the next `## `) names
+    //        the --fs-context invocation, so the orchestrator runs it before committing a final handoff
+    const h = text.handoffs ?? "";
+    const iEnd = h.indexOf("**End-of-run");
+    const endStep = iEnd < 0 ? "" : h.slice(iEnd).split(/^## /m)[0];
+    check("T19 handoffs.md's end-of-run step names the --fs-context invocation",
+      /node ~\/\.claude\/skills\/threadmill\/bin\/scr-audit\.mjs --fs-context --handoff /.test(endStep),
+      iEnd < 0 ? "no **End-of-run paragraph" : endStep.slice(0, 300));
+
+    // T20 — every canonical scr-audit invocation in both docs resolves to THIS bin (the proposals
+    //        doc once named the deleted skills/traktor path: ERR_MODULE_NOT_FOUND, which reads
+    //        like a structural FAIL of the gate that guards /clear)
+    for (const k of Object.keys(docs)) {
+      const names = [...(text[k] ?? "").matchAll(/~\/\.claude\/skills\/([\w.-]+)\/bin\/scr-audit\.mjs/g)].map((m) => m[1]);
+      const resolvesHere = (n) => { try { return fs.realpathSync(path.join(SKILL_ROOT, "..", n, "bin", "scr-audit.mjs")) === REAL_BIN; } catch { return false; } };
+      const dead = names.filter((n) => !resolvesHere(n));
+      check(`T20 ${k} doc: every canonical scr-audit invocation resolves to this bin`,
+        names.length > 0 && dead.length === 0,
+        names.length ? `unresolvable: ${dead.map((n) => `~/.claude/skills/${n}/bin/scr-audit.mjs`).join(", ")}` : "no canonical invocation found");
+    }
+  }
+
   console.log(`\nscr-audit selftest: ${nPass} PASS, ${nFail} FAIL (fixtures: ${tmp}${process.env.KEEP_TMP ? " — kept" : ""})`);
   if (!process.env.KEEP_TMP) fs.rmSync(tmp, { recursive: true, force: true });
   process.exit(nFail === 0 ? 0 : 1);
@@ -369,15 +546,59 @@ if (opt.selftest) {
 // ================================ the audit ================================
 if (opt.force && !opt.reason) die("--force requires --reason \"<why the bypass is safe>\" — every bypass is logged");
 
-// ---- who is being audited ----
-function resolveSelfId() {
-  if (opt.agent) return opt.agent;
-  if (process.env.AGENT_ID) return process.env.AGENT_ID;
-  const t = readText(path.join(process.cwd(), ".agent-session.md"));
-  const m = t && t.match(/^-?\s*agent-id:\s*(\S+)/m);
-  return m ? m[1] : null;
+// ---- collect findings ----
+const findings = [];   // { check, severity: "structural"|"heuristic", detail, file?, line? }
+const structural = (check, detail, file) => findings.push({ check, severity: "structural", detail, ...(file ? { file } : {}) });
+const heuristic = (check, detail, file, line) =>
+  findings.push({ check, severity: "heuristic", detail, ...(file ? { file } : {}), ...(line ? { line } : {}) });
+
+// The `## Filesystem context` anchor — ONE check, two callers: S1 inside the save audit, and
+// --fs-context, which runs it alone on any handoff.
+function checkFsContext(text, file) {
+  // The heading match is a PREFIX (\b, not $): ra1's canonical template carries a parenthetical
+  // suffix — "## Filesystem context (READ FIRST — /clear may drop you in the wrong cwd)" — and an
+  // anchored match rejected the very template this gate is supposed to enforce.
+  const fc = sectionBody(text, /^filesystem context\b/i);
+  if (fc === null) {
+    structural("handoff-fs-context", "handoff lacks a `## Filesystem context` section (verbatim absolute paths — repo root, safe dir, worktrees)", file);
+  } else if (!fc.replace(/<!--[\s\S]*?-->/g, "").trim()) {
+    structural("handoff-fs-context", "handoff `## Filesystem context` section is empty (template comments only)", file);
+  } else {
+    // Existence is not enough: a tilde anchor makes the resume repo-anchor guard go inert instead
+    // of catching a real mismatch, and it used to sail through this gate.
+    const anchor = fc.match(/^[\s>*-]*(?:\*\*)?Repo \(ABS\)(?:\*\*)?\s*:\s*(?:\*\*)?\s*`?([^`\s]+)/mi);
+    if (!anchor) {
+      structural("handoff-fs-context", "handoff `## Filesystem context` has no `- **Repo (ABS):**` bullet — the resume repo-anchor guard reads that exact bullet and goes inert without it", file);
+    } else if (!anchor[1].startsWith("/")) {
+      structural("handoff-fs-context", `handoff \`Repo (ABS)\` is not absolute: ${anchor[1]} — a tilde or relative anchor cannot be resolved, so the resume repo-anchor guard degrades instead of catching a real mismatch`, file);
+    }
+  }
 }
-const agentId = resolveSelfId();
+
+// ---- --fs-context: the anchor check ALONE, on one named handoff (backlog 20260911-1110) ----
+// The save audit runs only on the /threadmill-scr path, so a handoff written directly — the
+// run-complete one above all, the first thing a cold successor reads — was never audited:
+// close-the-books' final handoff shipped without `## Filesystem context` and the next resume ran
+// with its repo-anchor guard off. This mode needs no agent id and no safe, and applies none of the
+// save-only checks. references/handoffs.md's end-of-run step names the invocation.
+if (opt.fsContext) {
+  if (!opt.handoff) die("--fs-context audits one named handoff — pass --handoff <path>");
+  const file = path.resolve(process.cwd(), opt.handoff);
+  const text = isFile(file) ? readText(file) : null;
+  if (text === null) structural("handoff-exists", `handoff not found: ${opt.handoff}`);
+  else checkFsContext(text, file);
+  const out = opt.json ? console.error : console.log;
+  out(`scr-audit: --fs-context | handoff ${file}`);
+  for (const f of findings) out(`FAIL [structural] ${f.check} — ${f.detail}`);
+  out(findings.length
+    ? "RESULT: FAIL — this handoff cannot anchor a resume; fix it and re-run before committing it."
+    : "RESULT: PASS — the handoff's `## Filesystem context` anchors a resume.");
+  if (opt.json) console.log(JSON.stringify({ mode: "fs-context", handoff: file, findings, result: findings.length ? "fail" : "pass" }, null, 2));
+  process.exit(findings.length ? 1 : 0);
+}
+
+// ---- who is being audited ----
+const agentId = resolveAgentId({ explicit: opt.agent });
 if (!agentId) die("cannot determine the agent id (--agent, AGENT_ID, or ./.agent-session.md 'agent-id:' line)");
 
 // ---- where the safe lives (parity with safe-write.mjs, plus an in-tree fallback for
@@ -484,12 +705,6 @@ function agentJsonPath(id) {
   return hit ? path.join(dir, hit) : null;
 }
 
-// ---- collect findings ----
-const findings = [];   // { check, severity: "structural"|"heuristic", detail, file?, line? }
-const structural = (check, detail, file) => findings.push({ check, severity: "structural", detail, ...(file ? { file } : {}) });
-const heuristic = (check, detail, file, line) =>
-  findings.push({ check, severity: "heuristic", detail, ...(file ? { file } : {}), ...(line ? { line } : {}) });
-
 // S1 — the handoff story
 const handoffPath = newestHandoff();
 let handoffText = "";
@@ -506,51 +721,69 @@ if (!handoffPath) {
     const obj = concretenessObjection(nx[1]);
     if (obj) structural("handoff-next-step", `handoff \`Next step\` is not concrete — ${obj}`, handoffPath);
   }
-  // The heading match is a PREFIX (\b, not $): ra1's canonical template carries a parenthetical
-  // suffix — "## Filesystem context (READ FIRST — /clear may drop you in the wrong cwd)" — and an
-  // anchored match rejected the very template this gate is supposed to enforce.
-  const fc = sectionBody(handoffText, /^filesystem context\b/i);
-  if (fc === null) {
-    structural("handoff-fs-context", "handoff lacks a `## Filesystem context` section (verbatim absolute paths — repo root, safe dir, worktrees)", handoffPath);
-  } else if (!fc.replace(/<!--[\s\S]*?-->/g, "").trim()) {
-    structural("handoff-fs-context", "handoff `## Filesystem context` section is empty (template comments only)", handoffPath);
+  checkFsContext(handoffText, handoffPath);
+}
+
+// ---- whose record carries the resume state (backlog 20260811-0200) ----
+// run.json has ONE writer, the Threadmill, under the fixed id `threadmill` (safe-write.mjs's ORCH).
+// It owns no agent file, and the checklist has one section per MILESTONE and none for it — so S2/S3
+// can never pass an orchestrator's save: its resume state is run-level. The orchestrator role takes
+// BOTH its id AND no agent file under that id. Every other id — every Peasant — and an agent file
+// under the orchestrator's id get S2/S3 exactly as strict as before.
+const ORCH = "threadmill";
+const aj = agentJsonPath(agentId);
+const role = agentId === ORCH && !aj ? "orchestrator" : "peasant";
+
+if (role === "orchestrator") {
+  // S2o/S3o — the run-level equivalents. S2o: what a successor Threadmill's takeover reads from
+  // run.json (the base branch its anchor guard compares, the launch mode, and the session label its
+  // CAS names as --predecessor). S3o: the wave roster, which stands where a Peasant's checklist
+  // section would. The orchestrator's next-step pointer is the handoff's `Next step:` (S1).
+  const runPath = path.join(safeDir, "run.json");
+  const runText = readText(runPath);
+  let run = null;
+  try { run = JSON.parse(runText ?? ""); } catch { /* unparseable */ }
+  if (runText === null) {
+    structural("run-resume-state", `no run.json under ${safeDir} — the orchestrator's resume state is run-level; fold it (AGENT_ID=${ORCH} safe-write.mjs --run) before /clear`);
+  } else if (!run || typeof run !== "object") {
+    structural("run-resume-state", `unparseable JSON: ${runPath}`, runPath);
   } else {
-    // Existence is not enough: a tilde anchor makes the resume repo-anchor guard go inert instead
-    // of catching a real mismatch, and it used to sail through this gate.
-    const anchor = fc.match(/^[\s>*-]*(?:\*\*)?Repo \(ABS\)(?:\*\*)?\s*:\s*(?:\*\*)?\s*`?([^`\s]+)/mi);
-    if (!anchor) {
-      structural("handoff-fs-context", "handoff `## Filesystem context` has no `- **Repo (ABS):**` bullet — the resume repo-anchor guard reads that exact bullet and goes inert without it", handoffPath);
-    } else if (!anchor[1].startsWith("/")) {
-      structural("handoff-fs-context", `handoff \`Repo (ABS)\` is not absolute: ${anchor[1]} — a tilde or relative anchor cannot be resolved, so the resume repo-anchor guard degrades instead of catching a real mismatch`, handoffPath);
+    const blank = (v) => typeof v !== "string" || !v.trim();
+    const missing = ["run_id", "base_branch", "launch_mode"].filter((k) => blank(run[k]));
+    if (blank(run[ORCH]?.session_label)) missing.push(`${ORCH}.session_label`);
+    if (missing.length) structural("run-resume-state", `run.json lacks ${missing.join(", ")} — a successor's takeover reads these; fold your run mirror (AGENT_ID=${ORCH} safe-write.mjs --run) before /clear`, runPath);
+    // Ids are the strings that sit in arrays, whatever the shape: `{w1: [ids]}` (older runs) or the
+    // schema's `{current, total, members: {"1": [ids]}, launched: {id: ts}}`.
+    const roster = (w) => Array.isArray(w) ? w.filter((x) => typeof x === "string" && x.trim())
+      : (w && typeof w === "object") ? Object.values(w).flatMap(roster) : [];
+    if (!roster(run.waves).length) structural("run-wave-state", "run.json carries no wave roster (`waves`) — the orchestrator has no checklist section; the roster is its progress record", runPath);
+  }
+} else {
+  // S2 — agents/<id>.json resume.next_step
+  if (!aj) {
+    structural("resume-next-step", `no agents/${agentId}*.json under ${safeDir}/agents/`);
+  } else {
+    let parsed = null;
+    try { parsed = JSON.parse(readText(aj) ?? ""); } catch { /* unparseable */ }
+    if (!parsed) {
+      structural("resume-next-step", `unparseable JSON: ${aj}`, aj);
+    } else {
+      const obj = concretenessObjection(parsed?.resume?.next_step);
+      if (obj) structural("resume-next-step", `resume.next_step is not concrete — ${obj} (fold your resume block before /clear)`, aj);
     }
   }
-}
 
-// S2 — agents/<id>.json resume.next_step
-const aj = agentJsonPath(agentId);
-if (!aj) {
-  structural("resume-next-step", `no agents/${agentId}*.json under ${safeDir}/agents/`);
-} else {
-  let parsed = null;
-  try { parsed = JSON.parse(readText(aj) ?? ""); } catch { /* unparseable */ }
-  if (!parsed) {
-    structural("resume-next-step", `unparseable JSON: ${aj}`, aj);
+  // S3 — the invoker's checklist section
+  const checklistPath = path.join(safeDir, "checklist.md");
+  const checklistText = readText(checklistPath);
+  if (checklistText === null) {
+    structural("checklist-section", `no checklist.md under ${safeDir}`);
   } else {
-    const obj = concretenessObjection(parsed?.resume?.next_step);
-    if (obj) structural("resume-next-step", `resume.next_step is not concrete — ${obj} (fold your resume block before /clear)`, aj);
+    const idRe = new RegExp(`(^|[^\\w])${agentId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^\\w]|$)`);
+    const body = sectionBody(checklistText, idRe);
+    if (body === null) structural("checklist-section", `checklist.md has no section heading mentioning '${agentId}'`, checklistPath);
+    else if (!body.trim()) structural("checklist-section", `checklist section for '${agentId}' is empty — tick what's done, leave the next box unchecked`, checklistPath);
   }
-}
-
-// S3 — the invoker's checklist section
-const checklistPath = path.join(safeDir, "checklist.md");
-const checklistText = readText(checklistPath);
-if (checklistText === null) {
-  structural("checklist-section", `no checklist.md under ${safeDir}`);
-} else {
-  const idRe = new RegExp(`(^|[^\\w])${agentId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^\\w]|$)`);
-  const body = sectionBody(checklistText, idRe);
-  if (body === null) structural("checklist-section", `checklist.md has no section heading mentioning '${agentId}'`, checklistPath);
-  else if (!body.trim()) structural("checklist-section", `checklist section for '${agentId}' is empty — tick what's done, leave the next box unchecked`, checklistPath);
 }
 
 // H1 — skeleton markers in the handoff + safe *.md files touched this session
@@ -618,7 +851,7 @@ const sFind = findings.filter((f) => f.severity === "structural");
 const hFind = findings.filter((f) => f.severity === "heuristic");
 const out = opt.json ? console.error : console.log;   // --json keeps stdout machine-clean
 
-out(`scr-audit: agent '${agentId}' | safe ${safeDir} | handoff ${handoffPath ?? "(none)"} | window ${opt.sinceHours}h`);
+out(`scr-audit: agent '${agentId}'${role === "orchestrator" ? " (orchestrator — resume state is run-level: run.json)" : ""} | safe ${safeDir} | handoff ${handoffPath ?? "(none)"} | window ${opt.sinceHours}h`);
 for (const f of findings) out(`${f.severity === "structural" ? "FAIL" : "WARN"} [${f.severity}] ${f.check} — ${f.detail}`);
 
 let result, code, bypassed = 0;
@@ -646,7 +879,7 @@ if (sFind.length) {
 }
 
 if (opt.json) console.log(JSON.stringify({
-  agent: agentId, safe_dir: safeDir, handoff: handoffPath, since_hours: opt.sinceHours,
+  agent: agentId, role, safe_dir: safeDir, handoff: handoffPath, since_hours: opt.sinceHours,
   findings, forced: !!opt.force, bypassed, result,
 }, null, 2));
 process.exit(code);

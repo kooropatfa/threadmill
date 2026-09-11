@@ -1,0 +1,33 @@
+{
+  "id": "cs4",
+  "name": "cs4-the-audit-knows-the-orchestrator",
+  "milestone": "the-audit-knows-the-orchestrator",
+  "worktree": "/Users/m/projects/threadmill-worktrees/the-audit-knows-the-orchestrator",
+  "branch": "cs4/the-audit-knows-the-orchestrator",
+  "scope": "The completeness audit guards `/clear`, and it cannot pass an orchestrator — nor does anything audit",
+  "owns": [
+    "skills/threadmill/bin/scr-audit.mjs",
+    "skills/threadmill/references/handoffs.md",
+    "docs/proposals/2026-07-05-t-scr-completeness-audit.md"
+  ],
+  "depends_on": [],
+  "done_when": "scr-audit run as the orchestrator (no agent file, no checklist section) passes on a complete handoff plus run.json resume state, while a Peasant save still fails on a missing agent file or checklist section; the Filesystem-context check can be run on any handoff — including a run-complete one — and handoffs.md's end-of-run step names that invocation; the proposals doc's canonical scr-audit invocation resolves — each pinned by a scr-audit --selftest case that is red against main@34a850f.",
+  "epoch": 2,
+  "resume": {
+    "next_step": "none — milestone complete, ready for collection",
+    "updated": "2026-09-11T06:21:15Z"
+  },
+  "status": "done",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "done",
+    "step": "4 commits: orchestrator role-aware audit, --fs-context standalone mode, proposals-doc path fix, T19/T20 doc pinning. scr-audit 61/61; aggregate selftest exit 0",
+    "progress_counter": 8
+  }
+}

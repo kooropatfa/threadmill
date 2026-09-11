@@ -1,0 +1,42 @@
+{
+  "id": "cs13",
+  "name": "cs13-the-loose-ends-this-run-found",
+  "milestone": "the-loose-ends-this-run-found",
+  "worktree": "/Users/m/projects/threadmill-worktrees/the-loose-ends-this-run-found",
+  "branch": "cs13/the-loose-ends-this-run-found",
+  "scope": "Six small tickets, every one filed by a member of THIS run against something a sibling changed.",
+  "owns": [
+    "skills/threadmill/SKILL.md",
+    "skills/threadmill/bin/lib/**",
+    "skills/threadmill/bin/safe-write.mjs",
+    "skills/threadmill/bin/safe-beat.mjs",
+    "skills/threadmill/bin/threadmill-panel.mjs",
+    "skills/threadmill/bin/panel-metrics.mjs",
+    "skills/threadmill/bin/panel/**",
+    "skills/threadmill/bin/panel-selftest.mjs",
+    "skills/threadmill/bin/safe-selftest.mjs",
+    "skills/threadmill/references/safe-protocol.md"
+  ],
+  "depends_on": [
+    "cs12"
+  ],
+  "done_when": "Each of the six tickets this run filed against itself is closed with a test that is red against the pre-change code (or, for prose and comments, the repro that produced it) — the fast-lane append has one definition in bin/lib imported by all three bins that wrote it, safe-beat never writes its beacon mirror into an arbitrary cwd, the dashboard's legacy-orchestrator fallback is driven by a fixture again, threadmill/SKILL.md's status-clock summary names the fourth band, the three comments that promise an ungated fill report are corrected, and the open threads of runs archived before the opener stop reaching a booting member's triage without anyone editing a dead run's thread file — and the aggregate selftest exits 0.",
+  "epoch": 1,
+  "resume": {
+    "next_step": "none — milestone complete at 23e177d; awaiting orchestrator collection (git merge cs13/the-loose-ends-this-run-found). Doc lines outside owns for collection: docs/traktor-purge-allowlist.md entry 8 + table row + count 27->28; bin-architecture.md rows for lib/fast-lane.mjs + lib/beacon-mirror.mjs",
+    "updated": "2026-09-11T13:25:16Z"
+  },
+  "status": "done",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "done",
+    "step": "cs13 complete: six tickets closed at 23e177d (19 commits); aggregate gate exit 0 (safe 148/148, panel 93); two follow-ups filed (20260911-1320, -1321)",
+    "progress_counter": 9
+  }
+}

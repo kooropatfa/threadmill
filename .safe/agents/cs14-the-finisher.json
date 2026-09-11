@@ -1,0 +1,38 @@
+{
+  "id": "cs14",
+  "name": "cs14-the-finisher",
+  "milestone": "the-finisher",
+  "worktree": "/Users/m/projects/threadmill-worktrees/the-finisher",
+  "branch": "cs14/the-finisher",
+  "scope": "The last member: the field.yml pr_gate over the whole run, plus the docs cs13's last change made stale.",
+  "owns": [
+    "skills/**",
+    "docs/**",
+    "install.sh",
+    "install.ps1",
+    "README.md"
+  ],
+  "depends_on": [
+    "cs13"
+  ],
+  "done_when": "The field.yml pr_gate has run over the whole run — `/simplify` then standard `/code-review` over `git diff main...HEAD` excluding `.safe/**` and `docs/handoffs/**` — every Critical and Important finding is fixed with an atomic commit (or rebutted in the report with its reason) and the rest filed as backlog tickets; the documents cs13's last change made stale (traktor-purge-allowlist entry 8, its survivors row and its file count; bin-architecture's table for the two new libs) are true on the collected tree; backlog 20260911-1321 is fixed and 20260911-1320 fixed or left open with a written reason; and the aggregate selftest exits 0.",
+  "epoch": 2,
+  "resume": {
+    "next_step": "NOTHING — cs14 is done. Ready for collection: branch cs14/the-finisher @ HEAD, 16 commits off 4ea238b, aggregate exit 0. Tickets 1321/1320 closed; hazard 20260911-1720 filed. The PR description must state that af222cb was reverted (ead6cde) at cs14's own independent re-review.",
+    "updated": "2026-09-11T16:53:38Z"
+  },
+  "status": "done",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": "2026-09-11T16:53:38Z",
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "done",
+    "step": "16 commits; af222cb REVERTED at the independent re-review (it overturned cs1's recorded opener contract) and filed as ticket 20260911-1720; 4465e70 and a2a0eca kept with their Minors applied; aggregate exit 0 — five harnesses, safe-selftest 150/150",
+    "progress_counter": 10,
+    "last_exit_code": 0
+  }
+}

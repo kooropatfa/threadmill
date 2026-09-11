@@ -32,6 +32,10 @@ commit, never touch `run.json`, locks, threads, or agent files. Fetch, render, p
    Any row's dot RED → run again with `--dead` and include the death-candidate list. `--json`
    exists for machine consumption. No model work to render — print what the tool emits.
 3. **Print, in order:**
+   - **An `INHERITED (…)` verdict, if the table prints one above the run header** — the record it
+     resolved is not this checkout's run (a foreign run's record, e.g. a merged `.safe/` on the base
+     branch). Print the verdict and its reason first, and never present the rows below it as this
+     run's state.
    - **Run header** — `run <run_id> · wave <n>/<total> · mode <auto|manual> · pass <utc> ·
      safe @ <sha>` (from the safe's `run.json` (`.safe/run.json`); absent → say "no run.json — partial view" and
      continue from agent files).
@@ -50,6 +54,9 @@ commit, never touch `run.json`, locks, threads, or agent files. Fetch, render, p
 - GREEN — alive, progressing. GREEN + `[!]` — alive but blocked / asking for help.
 - YELLOW — suspect band (R3/R8, ETA overshoot, or stale beat tail).
 - RED — dead-class verdict (R0/R4/R9); row carries `dead → /threadmill-resume`.
+- IDLE (`I`) — never dispatched: the seed `status: idle` with no launch evidence (no `waves.launched`
+  timestamp, no clock, no beacon past `booting`). Never ran, so never dead — and not live either;
+  `--dead` never lists it. Its first launch evidence moves it onto the three bands above.
 
 ## Edge cases
 

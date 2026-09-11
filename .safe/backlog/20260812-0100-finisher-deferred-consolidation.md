@@ -1,3 +1,16 @@
+---
+id: 20260812-0100-finisher-deferred-consolidation
+title: "Consolidate the duplicated path/record helpers into one definition each"
+status: fixed
+type: task
+priority: medium
+created: 2026-08-12T01:00:00Z
+updated: 2026-09-11T08:33:32Z
+tracked_by: "cs8"
+fixed_by: "cs8"
+triaged: "2026-09-11 · run clear-the-shelf wave 0 · re-checked on main@34a850f"
+triage_evidence: "PARTLY done by later runs: panel-metrics/safe-run/confer delegate beatsDir to lib/beats-dir.mjs; COORD_WORKTREE_BASES has one definition (lib/ownership.mjs:76). Remainder: safe-write.mjs:478 keeps its own beatsDir; resolveSafeDir is defined twice (safe-write.mjs:931, safe-ownership.mjs:90); the .agent-session.md identity parse is written three times (scr-audit.mjs:377, safe-write.mjs:424, lib/ownership.mjs:183); panel-config keeps a parallel schema under a parity gate (cb3) — keep-or-remove is cs8's call to record."
+---
 id: bk-finisher-deferred-consolidation
 slug: finisher-deferred-consolidation
 scope: The finisher's four reviews agreed on one structural verdict: this run BUILT the shared
@@ -40,3 +53,11 @@ Resolution (finisher, 2026-08-12): fixed the four items with live user-visible c
   (beat-tier fragmentation in two bins, the identity-parse outlier, the per-beat child process
   writing constant zeros, the self-referential alias map and the collapsed one-element scans).
   Everything structural is recorded here rather than attempted at the door.
+
+## Resolution — cs8, run clear-the-shelf (2026-09-11T08:33:32Z)
+
+Fixed by `cs8` (`7b2dc30`, `f5413f6`), collected at `ab7ac82`. **One definition each:** `beatsDir` delegates to `lib/beats-dir.mjs` everywhere; the `.agent-session.md` identity parse has one definition in `lib/`; and the `resolveSafeDir` "duplicate" turned out to be ONE NAME FOR TWO INTENTS — `resolveRecordLocation` was already the single definition, and safe-write's local copy is renamed `resolveWriteRecordDirName`, leaving exactly one `resolveSafeDir` (the public export). Behaviour-neutral, pinned by `S105-cs8`/`S106-cs8` (the consolidation guards have no red-before by design — they pin that nothing changed).
+
+**The panel-config decision, recorded as the ticket's `done_when` demands: keep both config files; the parity gate IS the single-source mechanism.** Reasons (also written into `panel-config.mjs`'s header): panel-config is zero-dependency by contract and spawned per Config-UI request; it carries UI-only data (`basic`, tooltip help) and one deliberate CLI difference (`--get` on an absent path returns null, exit 0); the measured drift (12 knobs, both directions) can no longer land green because the gate is one of the aggregate's five harnesses — `S110-cs8` proves it on copies of the real files (a knob added to one file fails, to both passes); and removing the registry would change the panel server's behaviour and the path cs9 is told to follow.
+
+**Not fully single-source yet, and filed rather than hidden:** a FOURTH identity parse lives at `threadmill-panel.mjs:1381`, invisible to every grep because the file carries a raw NUL byte (byte 117000) — so `rg` skips it silently and `grep` reports no match. The wave-0 triage counted three copies for exactly that reason. Filed as `20260911-0720` and `20260911-0730`; both go to `cs12`. `S105-cs8` reads files with `fs` and carries a WRITTEN exemption for the panel that fails once the panel adopts the lib, so the exemption cannot outlive its reason.

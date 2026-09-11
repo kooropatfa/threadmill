@@ -73,6 +73,13 @@ import { fileURLToPath } from "node:url";
 // {ok:false} — so the ReferenceError was swallowed on every request and the seam silently fell
 // through to classifyOwnershipMirror forever. safe-write.mjs imports the same symbol.
 import { classify as ownershipClassify } from "./safe-ownership.mjs";
+// The `.agent-session.md` identity parse, from its ONE definition (backlog 20260911-0720). The
+// ownership mirror below hand-wrote a fourth copy of it — the one the wave-0 triage never counted,
+// because a raw NUL byte in this file hid it from every grep (20260911-0730). bin/lib is inert at
+// import (safe-selftest S99), so the panel's standalone start is unaffected.
+import { sessionAgentId } from "./lib/session-id.mjs";
+// The fast-lane wire — line shape + ack hash — from its ONE definition (backlog 20260911-0900).
+import { appendFastLane, fastLaneCommand } from "./lib/fast-lane.mjs";
 
 const SELF_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PANEL_DIR = path.join(SELF_DIR, "panel");
@@ -1376,11 +1383,9 @@ function classifyOwnershipMirror(run, degradedWhy = null) {
   }
   // Predicates 2 + 3 read the record's agents/*.json once.
   const wtCanon = canonPath(run.worktree);
-  let sessionId = null;
-  try {
-    const m = fs.readFileSync(path.join(run.worktree, ".agent-session.md"), "utf8").match(/^-?\s*agent-id:\s*(\S+)/m);
-    if (m) sessionId = m[1];
-  } catch { /* no session file */ }
+  // Rule 5's parse is the lib's: null for a missing file AND for a file without the line — the
+  // two cases the try/catch this replaced covered — so the mirror cannot drift from the other askers.
+  const sessionId = sessionAgentId(run.worktree);
   let sessionHasAgentFile = false;
   const agentsDir = path.join(run.safe_path, "agents");
   for (const f of safeReadDir(agentsDir)) {
@@ -1954,7 +1959,7 @@ function apiConferList(res) {
     for (const f of safeReadDir(cdir)) {
       if (!f.endsWith(".jsonl")) continue;
       const conferId = f.replace(/\.jsonl$/, "");
-      const fold = `${cdir} ${conferId}`;
+      const fold = `${cdir}\u0000${conferId}`;
       if (seenConfers.has(fold)) continue; // same transcript, already listed for another row of this repo
       seenConfers.add(fold);
       const turns = readTurns(path.join(cdir, f));
@@ -2149,24 +2154,15 @@ function safeWorktreeExists(run) {
   } catch { return false; }
 }
 
-// Panel-side fast-lane delivery — the EXACT line shape safe-write's fastLaneDeliver writes and the
-// Peasant already polls + acks (`- <text> (hash: <h>)`, appended to <beats>/inbox-<id>.md). Kept in
-// lockstep with safe-write.mjs (same FNV-1a hash recipe); best-effort — the git thread is the
-// durable record, so a beat-dir write failure degrades to fast_lane:"unavailable", never an error.
-function fnv1a(s) {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
-  return (h >>> 0).toString(16).padStart(8, "0");
-}
+// Panel-side fast-lane delivery — the one wire (bin/lib/fast-lane.mjs) the Peasant already polls +
+// acks (`- <text> (hash: <h>)`, appended to <beats>/inbox-<id>.md). Best-effort — the git thread is
+// the durable record, so a beat-dir write failure degrades to fast_lane:"unavailable", never an error.
 function panelFastLaneDeliver(run, to, text) {
   if (!to || to === "broadcast") return null; // fan-out is the broadcast wire's job, not one inbox file
-  try {
-    const dir = run.beats_dir || beatsDirFor(run.repo); // same slug recipe the writers use
-    fs.mkdirSync(dir, { recursive: true });
-    const h = fnv1a(`${to}:${text}:${nowISO()}`);
-    fs.appendFileSync(path.join(dir, `inbox-${to}.md`), `- ${text} (hash: ${h})\n`);
-    return h;
-  } catch { return null; }
+  let dir;
+  try { dir = run.beats_dir || beatsDirFor(run.repo); } catch { return null; } // same slug recipe the writers use
+  const r = appendFastLane(dir, to, text);
+  return r.ok ? r.hash : null;
 }
 
 function tsForThreadId() {
@@ -2218,7 +2214,19 @@ function chatFastLaneText(tid, message) {
   return `user message in thread ${tid}: "${head}" — reply: safe-write --reply ${tid}`;
 }
 
-async function sendThread(repo, to, topic, message) {
+// ONE INTENT, ONE INSTRUCTION (backlog 20260812-0200). The save baton is NOT a chat message, and
+// chatFastLaneText was wrong for it in two ways at once: it led with prose, and its 80-char bound
+// truncated the very command it was delivering ("… run /threadmill-sc"), then told the Peasant to
+// `safe-write --reply` — i.e. to ANSWER a message rather than to save. Meanwhile --broadcast-save's
+// own fast lane writes `/threadmill-scr — <body…>`. A Peasant that got both read two contradictory
+// instructions for one operator intent in one inbox file. So the baton writes the SAME line shape as
+// the wire: the command FIRST, where neither the eye nor the bound can lose it, then the reason.
+// Both sides now build it with lib/fast-lane.mjs's fastLaneCommand, so the shape cannot drift apart.
+const saveFastLaneText = (_tid, message) => fastLaneCommand("/threadmill-scr", message);
+
+// `fastLaneText(tid, message)` overrides the inbox line for callers whose intent is not "a human
+// wrote to you" — the save baton is the one such caller. Defaults to the chat wording.
+async function sendThread(repo, to, topic, message, fastLaneText = chatFastLaneText) {
   const run = pickRun(repo);
   // A WRITE. Decision 1701: an ambiguous repo basename is refused with the candidates named, not
   // resolved to whichever run sorted first — a message delivered to the wrong run is not recoverable.
@@ -2249,7 +2257,7 @@ async function sendThread(repo, to, topic, message) {
     const result = { ok: r.ok, mode: "safe-write", repo: run.repo, base: base || "main", tid,
                      code: r.code, stdout, stderr: (r.stderr || "").trim() };
     if (r.ok) {
-      const hash = panelFastLaneDeliver(run, to, chatFastLaneText(tid || `(topic ${topic})`, message));
+      const hash = panelFastLaneDeliver(run, to, fastLaneText(tid || `(topic ${topic})`, message));
       result.inbox_hash = hash;
       result.fast_lane = hash ? "delivered" : "unavailable";
     }
@@ -2261,7 +2269,7 @@ async function sendThread(repo, to, topic, message) {
   // commits the record.
   try {
     const out = directWriteThread(run, to, topic, message);
-    const hash = panelFastLaneDeliver(run, to, chatFastLaneText(out.tid, message));
+    const hash = panelFastLaneDeliver(run, to, fastLaneText(out.tid, message));
     const warning = `DEGRADED chat send: no coordination worktree (_safe/_ledger) found for '${run.repo}' — ` +
       `the thread was written locally to ${path.join(path.basename(run.safe_path), "threads", out.file)} but NOT ` +
       `committed to the safe branch; fast-lane inbox ${hash ? "delivered" : "UNAVAILABLE"}. ` +
@@ -2309,9 +2317,12 @@ async function apiMessagesSend(req, res) {
 // m-ctx-baton: this is no longer a soft "compact-when-ready" nudge — it delivers the exact command, the
 // one path, so each Peasant runs the save→/clear→resume contract at its next clean step boundary.
 // ================================================================================================
+// Kept deliberately parallel to safe-write.mjs's SAVE_COMMAND (the --broadcast-save body): same
+// command, same three steps, same order, differing only in the TRIGGER each one reports (this one is
+// the operator pressing the baton at a fill threshold; that one is the orchestrator going down).
 const COMPACT_MESSAGE =
-  "Your context is filling up. At your next clean step boundary, run /threadmill-scr — it saves a " +
-  "resume-ready handoff to the safe (exactly what /threadmill-resume reads), then /clear, then " +
+  "Your context is filling up — run /threadmill-scr now (at your next clean step boundary): it saves " +
+  "a resume-ready handoff to the safe (exactly what /threadmill-resume reads), then /clear, then " +
   "resumes from next_step. Do it the way Threadmill prescribes so the next start is cheap and lossless.";
 
 // Is this /api/compact body a FLEET request (fan to all live Peasants) rather than a single Peasant?
@@ -2391,7 +2402,7 @@ async function apiCompact(req, res) {
   // SECURITY: id is passed as the thread `to` (a filename component) — reject traversal. (topic is the
   // hardcoded "compact", already safe.)
   if (/[\\/]|\.\./.test(id)) return sendJSON(res, 400, { error: "invalid id" });
-  const r = await sendThread(repo, id, "compact", COMPACT_MESSAGE);
+  const r = await sendThread(repo, id, "compact", COMPACT_MESSAGE, saveFastLaneText);
   sendJSON(res, r.ok ? 200 : (r.error ? 400 : 500), r);
 }
 

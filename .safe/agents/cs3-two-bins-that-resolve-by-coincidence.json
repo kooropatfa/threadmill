@@ -1,0 +1,34 @@
+{
+  "id": "cs3",
+  "name": "cs3-two-bins-that-resolve-by-coincidence",
+  "milestone": "two-bins-that-resolve-by-coincidence",
+  "worktree": "/Users/m/projects/threadmill-worktrees/two-bins-that-resolve-by-coincidence",
+  "branch": "cs3/two-bins-that-resolve-by-coincidence",
+  "scope": "Two small bins that each resolve something by accident — and one that seeds the wave gate wrong.",
+  "owns": [
+    "skills/threadmill/bin/bootstrap-agents.mjs",
+    "skills/threadmill/bin/safe-ownership.mjs"
+  ],
+  "depends_on": [],
+  "done_when": "With SAFE_WORKTREE pointing at a record outside cwd, bootstrap-agents reports the real approval state (no spurious UNAPPROVED for approved milestones); a flow-style list (`depends_on: [a, b]`, `owns: [x/**]`) in milestone frontmatter is either seeded as that list or refused loudly naming the key and file — never seeded as `[]`; and safe-ownership's CLI entrypoint no longer depends on argv[1] matching the module path by coincidence (or the required call shape is documented at the module head where callers read it) — each pinned by a safe-selftest scenario that is red against main@34a850f.",
+  "epoch": 2,
+  "resume": {
+    "next_step": "none — milestone complete at e81ec06, ready for collection",
+    "updated": "2026-09-11T06:19:23Z"
+  },
+  "status": "done",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [
+    "2026-09-11-0619-cs3-asks-threadmill-cs3-stale-doc-quote"
+  ],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "done",
+    "step": "all 3 tickets closed in code + pinned by S1c-cs3/S1d-cs3/S68b-cs3; aggregate selftest exit 0 (4/4, safe-selftest 121/121); red-before: 118/121 with exactly those 3 FAIL",
+    "progress_counter": 8
+  }
+}

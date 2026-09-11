@@ -1,12 +1,14 @@
 ---
 id: 20260910-2210-branch-model-drift-in-the-unowned-reference-documents
 title: The branch model still says "the default branch" in six reference documents no milestone owns
-status: open
+status: fixed
+tracked_by: "cs6"
+fixed_by: "cs6"
 type: defect
 origin: "run:close-the-books · milestone:cb5-the-branch-model-in-every-remaining-document (its unowned remainder) · backlog:20260910-1617 (fixed by cb5) · backlog:20260807-2245 (fixed by fc6) · rfc:docs/rfcs/2026-07-11-safe-architecture-assessment.md §3.2 / §7 rec. 3"
 priority: medium
 created: 2026-09-10T22:10:00Z
-updated: 2026-09-10T22:10:00Z
+updated: 2026-09-11T06:25:36Z
 cites: ["decision:1304", "decision:1503", "decision:1601", "§3.2"]
 ---
 # The branch model still says "the default branch" in six reference documents no milestone owns
@@ -88,3 +90,7 @@ Scope the `owns` by DIRECTORY, not by `SKILL.md`. `cb5`'s `owns` listed
 `planning-safe.md` — a reference inside a skill `cb5` was otherwise fixing — reached a third
 generation of this ticket unnoticed. The same omission left `t-s` and `t-save` out of `owns` while
 `t-scr`, a mirror of the same canonical, was in it.
+
+## Resolution — cs6, run clear-the-shelf (2026-09-11T06:25:36Z)
+
+Fixed by `cs6` (10 commits, 7 files, +91/-54), collected at `f14a160`. Re-verified ON THE COLLECTED TREE: the ticket's own repro — `rg -n 'default branch'` over the six named files — returns **zero hits** (rg exit 1). Every replacement is a pointer-form deferral to `references/safe-protocol.md` → *Where the safe lives*, never a restatement; durability claims in `planning-safe.md` are qualified on the `safe.push` mirror. The directory sweep the ticket's closing note demanded was done: `skills/threadmill-parallel-planning/references/` holds exactly one file, `planning-safe.md`. cs6 also ran a widened drift sweep (`on main`, `committed to main`, `the record lives`, `single branch`) across all seven owned files: one hit, `field-yml-schema.md:162`, a comment naming the `safe:` block's KEYS — knobs, not a branch model, correct as written.

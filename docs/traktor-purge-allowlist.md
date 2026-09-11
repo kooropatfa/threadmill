@@ -65,14 +65,23 @@ This is the entry with the sharpest teeth. rr0's own first cut wrote only `trakt
 preferred `threadmill:` — the mismatch passed the CAS and let a second machine take over a live run.
 The alias dies at rr5, **after** this run itself (a legacy-key consumer) has ended.
 
-### 3. The orchestrator's beat file, read from both names
+### 3. The orchestrator's beat file, READ from both names — written under one
 
-`safe-beat.mjs` writes `threadmill.jsonl` under either spelling — `safe-beat.mjs traktor …` and
-`safe-beat.mjs threadmill …` are one identity, one file — and READS both, so a run already appending
-to `traktor.jsonl` when the rename landed keeps its history instead of reading as suddenly dead.
-`--check-traktor` is a **silent** alias of `--check-threadmill`: no deprecation line, because it
-fires on the peasant beat loop and would pollute output that agents parse. S87 and S89's neighbours
-pin this.
+**The write half closed** (cs7, backlog `20260812-0200`). This entry used to record that
+`safe-beat.mjs` wrote `threadmill.jsonl` under either spelling — that `safe-beat.mjs traktor …` and
+`safe-beat.mjs threadmill …` were one identity, one file. They are not any more: `safe-beat.mjs`
+now REFUSES the legacy spelling from both id sources (positional and `AGENT_ID`), in the same
+message shape `safe-write.mjs`'s `rejectLegacyOrch` uses. The tolerance was worse than either
+alternative — safe-write hard-errors on `AGENT_ID=traktor`, so a session left on the dead spelling
+kept a FRESH beat file, meaning the panel read a live orchestrator, while every git-tier write that
+same session attempted died.
+
+**The READ half is untouched and stays**, which is why this entry survives at all: `--check-threadmill`
+reads `threadmill.jsonl` AND a legacy `traktor.jsonl` and takes the newest signal across both, so a run
+already appending to `traktor.jsonl` when the rename landed keeps its history instead of reading as
+suddenly dead. (`--check-traktor` itself is gone — it falls into `die("unknown arg")`, exit 2; the
+silent-alias sentence that stood here was falsified by rr5 and corrected by cs6.) S87 pins both
+halves: the refusal and the read-both.
 
 ### 4. `T_traktor_dead` / top-level `traktor:` — legacy SPELLINGS, no longer the live keys
 
@@ -125,18 +134,20 @@ rename still raises the flag. Asserted at `safe-selftest.mjs` S53's detect-both 
 The largest surviving count by far (115), and nearly all of it is fixture code whose entire purpose
 is to construct a pre-rebrand input and assert the toolchain does the right thing with it:
 
-- **S81** — CAS takeover over a `traktor:`-only run.json AND a dual-key one, asserting the fold
-  writes both keys in one commit and that the alias is a copy, not a drifting second truth.
-- **S82** — `AGENT_ID` read-both: `--run` and `--claim` accept either spelling, a Peasant is still
-  refused.
+- **S81** — CAS takeover over a `traktor:`-only run.json AND a dual-key one. At rr2 it asserted the
+  fold wrote both keys; since rr5 it asserts the reverse — the dual-key record is de-aliased, and a
+  legacy-only one is refused, migrated, then taken over (S81b: a leftover `traktor:` block is inert).
+- **S82** — `AGENT_ID`. At rr2 `--run` and `--claim` accepted either spelling; since rr5
+  `threadmill` works, `traktor` is refused with a hint, and a Peasant is still refused.
 - **S87** — the orchestrator beat identity and the legacy-only `traktor.jsonl` freshness read.
 - **S54b** — a CLAUDE.md carrying a legacy `TRAKTOR-META v1` block is found and removable.
-- The migration fixtures (`--migrate-legacy` / `--migrate-ledger`) and the lock/run tests that spawn
-  with `agent: "traktor"`.
+- The migration fixtures (`--migrate-legacy` / `--migrate-ledger`).
 
-A purge that touched these would delete the proof that the compatibility works. **The orchestrator
-identity in those spawns is left at the legacy spelling deliberately** — rr5 owns removing the
-alias, and it needs the failures as its worklist. rr2 removes nothing mechanical.
+A purge that touched these would delete the proof that the compatibility works — and, since rr5,
+the proof that the retired spellings are refused. **The orchestrator identity in rr2's spawns was
+left at the legacy spelling deliberately** so that rr5, which owned removing the alias, had the
+failures as its worklist; rr5 moved them to `threadmill`, and the one `agent: "traktor"` spawn left
+(S82) exists to assert the refusal. rr2 removed nothing mechanical.
 
 ### 8. Internal identifiers in the Control Panel's chat tab
 
@@ -145,8 +156,15 @@ alias, and it needs the failures as its worklist. rr2 removes nothing mechanical
 surfaces: the tab renders the orchestrator as **"Threadmill"** through `STR.traktorTarget`, and its
 own comment says so. Internal ids are rr5's to retire.
 
-`panel-selftest.mjs` keeps `traktor.metrics.jsonl` and a `?id=traktor` request as its fixture — that
-assertion IS the proof the legacy beat id still resolves.
+`panel-selftest.mjs` used to keep `traktor.metrics.jsonl` and a `?id=traktor` request as its
+fixture — the proof that `dashboard.js`'s fallback to the legacy orchestrator id still resolved.
+cs7's production-shaped fixture (`12d38b9`) moved that series onto the canonical `threadmill`, which
+left the fallback (`dashboard.js`'s `ORCH_IDS`) driven by no fixture until cs13 gave it one again
+(`8b1ba4f`, backlog `20260911-0906`, closed as *keep the read-both, with a fixture*): the stopped
+fixture run now carries a legacy `traktor` series written by the real `panel-metrics`, and
+`ensureOrchFill` — sliced from the served file — must answer a run with a canonical series by
+`threadmill` and the stopped run, whose only orchestrator series is the legacy one, by `traktor`.
+Deleting the legacy id from `ORCH_IDS` turns the suite red.
 
 ### 9. `--traktor` / `--glow-traktor` — CSS token aliases with no remaining references
 
@@ -157,12 +175,13 @@ with no user anywhere in the repo) became `.brand-ic`.
 
 ### 10. `traktor-panel.mjs` — the deprecated entrypoint shim
 
-An 8-line shim that prints a deprecation line and imports `threadmill-panel.mjs`. rr1 made it a real
-shim rather than a symlink precisely so the deprecation is visible. rr5 deletes the file.
+An 8-line shim that printed a deprecation line and imported `threadmill-panel.mjs`. rr1 made it a
+real shim rather than a symlink precisely so the deprecation was visible. rr5 deleted the file.
 
-`threadmill-panel.mjs` still probes `~/.claude/skills/traktor/bin/` as a **second** candidate when
-resolving bins outside the repo — the canonical `threadmill` path now comes first, so rr5 deleting
-the farm's `traktor*` symlinks no longer takes the panel's bin resolution with it.
+`threadmill-panel.mjs` used to probe `~/.claude/skills/traktor/bin/` as a **second** candidate when
+resolving bins outside the repo. rr5 removed that probe (63d2677); the farm entry it looked through
+was meant to go at rr5 too, but outlived it by a month — see *The farm closes* below. The panel now
+resolves a bin from its own directory, then `~/.claude/skills/threadmill/bin/`, and nothing else.
 
 ### 11. Sentences whose SUBJECT is the old name
 
@@ -189,7 +208,8 @@ Three, and each was mangled by the first blanket pass before being restored by h
 
 ## rr5: the window is closed (2026-08-11)
 
-Entries 2–10 have **expired** — they described shims this milestone deleted. What replaced each:
+The mechanical shims in entries 2–10 have **expired** — rr5 deleted them. Everything in those
+entries that survived is in the table below; what replaced the rest:
 
 - **Dual-key run.json / AGENT_ID (entry 2):** one `threadmill:` block, one writer. `AGENT_ID=traktor`
   is refused with a hint; a `traktor:`-only record hard-errors and names `--run --migrate-orch-key`,
@@ -197,6 +217,10 @@ Entries 2–10 have **expired** — they described shims this milestone deleted.
   both keys reads canonical and the next fold erases the alias. Pinned by S81, S81b, S82.
 - **Run mirror name:** `.threadmill-run.local.json` only; the legacy name is neither read nor
   gitignored (S83).
+- **`--check-traktor` (entry 3):** removed; `--check-threadmill` is the only spelling, and the old
+  flag exits 2 as an unknown arg.
+- **`traktor-panel.mjs` and the panel's `traktor/bin` probe (entry 10):** both deleted; bin
+  resolution is the panel's own directory, then `~/.claude/skills/threadmill/bin/`.
 - **field.yml key aliases:** deleted from `field-config.mjs` and `panel-config.mjs`. A pre-rebrand
   line now silently runs the default — documented at `field-yml-schema.md`, pinned by S91.
 - **`T_traktor_dead` is no longer an allowlist survivor.** It was allowed as "the live field.yml
@@ -206,14 +230,53 @@ Entries 2–10 have **expired** — they described shims this milestone deleted.
 
 | Occurrence | Why it stays |
 |---|---|
-| `safe-beat.mjs` `ORCH_LEGACY` + `traktor.jsonl` read-both | the ephemeral beat tier, not the committed record; pinned by **S87** |
+| `safe-beat.mjs` `ORCH_LEGACY` + `traktor.jsonl` read-both | READ-ONLY since cs7: the constant now names the refusal message and the file `--check-threadmill` still reads — the ephemeral beat tier, not the committed record; pinned by **S87** |
 | `SAFE_TRAKTOR_DEAD_MIN` env fallback | part of the `SAFE_*`/`LEDGER_*`/`HUB_*` env-name family |
-| panel wire id `"traktor"` (`chat.js`, `panel-selftest`) | internal orchestrator id; a UI refactor, not a shim |
+| panel wire id `"traktor"` (`chat.js`; `dashboard.js`'s `ORCH_IDS` fallback) | internal orchestrator id; a UI refactor, not a shim. The `ORCH_IDS` fallback is the R5 read half and is pinned again since cs13's `8b1ba4f`: `panel-selftest` drives it with a legacy `traktor` series (backlog `20260911-0906`, closed with a fixture) |
 | `scr-audit.mjs` temp-dir regex | matches directories already on disk |
+| `--traktor` / `--glow-traktor` in `panel/styles.css` (entry 9) | zero-cost aliases so an out-of-tree `var(--traktor)` still resolves; nothing in the tree references them |
 | `safe-table.mjs` `legacyOnlyRun` | detects a pre-rebrand record in order to NAME the migration |
+| `farm-guard.mjs` `RENAMED` (+ `farm-guard-selftest.mjs`'s fixtures) | READ-only, added by cs11: recognizes a pre-rebrand farm entry so an install can REPORT it as *renamed* and remove it only on `--prune`; the installers create none. Its fixtures build the pre-rebrand farm on purpose, as entry 7's do |
 
-Final state: `git grep -l -i traktor -- skills/` = 26 files, every live-code hit in the table above,
-the allowlist, or `TRAKTOR-META`/`TRAKTOR-STALE` detection. safe-selftest 91/91, panel-selftest 41/41.
+Final state, re-measured on the `clear-the-shelf` run branch at cs14 (2026-09-11):
+`git grep -l -i -a traktor -- skills/` = 28 files (`-a` so that no file is skipped as binary), every
+live-code hit one of the survivors this section names (the rr5 list and the table), the allowlist,
+or `TRAKTOR-META`/`TRAKTOR-STALE` detection. At rr5 (`d3124a6`) the same grep counted 26, with
+safe-selftest at 91/91 and panel-selftest at 41/41; since then cs5's farm guard added two files
+(`skills/_aliases/farm-guard.mjs` and its selftest), cs7's fixture removed one
+(`panel-selftest.mjs`, 27 at cs11), and cs13's legacy-orchestrator fixture put that one back.
+Re-measure rather than trust the number: the next change that touches the old word moves it.
+
+## The farm closes (run `clear-the-shelf`, 2026-09-11)
+
+rr5 removed the repo's `skills/traktor*` symlinks, and `docs/farm-contract.md` §6 gave it the farm's
+`traktor*` entries too. The farm half never happened by itself, because an install only ever ADDED:
+four entries — `traktor`, `traktor-parallel-planning`, `traktor-report`, `traktor-resume` —
+outlived their targets on the operator's machine and dangled, silently, until cs5's new doctor named
+them (backlog `20260911-0640`).
+
+- **The four farm shims: removed on the operator's decision (2026-09-11)** — "remove all four and
+  close the rebrand". The orchestrator removed exactly those four from `~/.claude/skills/` under that
+  explicit authorization, each verified to be a dangling symlink first; nothing else was touched.
+- **The installers' own shim: removed by cs11.** `install.sh` and `install.ps1` still re-created
+  `traktor` → `skills/threadmill` on EVERY install — a mechanical shim the R5 split retires, and one
+  that would have silently undone the operator's decision at the next install. Neither installer
+  names the old word now (pinned by `farm-guard-selftest.mjs` C1 and C17).
+- **An install now reconciles instead of only adding** (cs11, the ticket's half b). After linking,
+  `farm-guard.mjs --reconcile` REPORTS every farm entry that points into the checkout under a name it
+  no longer ships — *renamed* (it ships that skill under a new name) or *dropped* (no successor) — and
+  removes one only on `--prune` / `-Prune`. A `traktor` shim an earlier install left in another
+  harness's farm is named that way, never silently deleted. The old names survive in exactly one live
+  place for this, `farm-guard.mjs`'s `RENAMED` map (the table above) — a READ path, because a name
+  has to be recognized to be reported.
+
+**What did NOT change is the R5 split's other half.** The `/traktor-*` TRIGGER PHRASES of entry 1
+are untouched in all seven canonical skills, and S90 still fails if any of them loses its phrase: with
+no farm entry answering to the old name any more, the phrases are what is left to recognize an old
+habit and route it to the right skill. `safe-beat.mjs`'s refusal message — "the trigger phrases (/traktor-*) still work" —
+is therefore still true. The ticket's first framing conflated the two, dead SYMLINKS (shims, which
+die) with trigger PHRASES in frontmatter (which stay); its *Correction* section sets that right.
+Reversing R5 itself would be a separate operator decision and a separate milestone.
 
 ## Keeping this honest
 

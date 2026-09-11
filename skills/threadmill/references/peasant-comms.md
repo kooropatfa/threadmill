@@ -75,7 +75,8 @@ The beat cadence (≤60s) is for **live legibility**; the death threshold stays 
 single long tool call doesn't false-alarm — don't tighten one because you tightened the other. The
 beat tier is **same-machine and ephemeral by design**: it dies with the machine, and a dead machine
 means everything on it is dead anyway — durability lives in the git tier, and cross-machine
-liveness is judged from branch commits + folds (clock 2). This clock catches D-class and the subset
+liveness — which exists only with the `safe.push` mirror ON (`safe-protocol.md` → *Where the safe
+lives*) — is judged from branch commits + folds (clock 2). This clock catches D-class and the subset
 of C-class where the loop itself froze (C3, C6, C7, C10, C11). It does NOT catch C1/C2/C5 where the
 loop still ticks — those are caught by the beat *content* (`last_exit_code`, `progress_counter`)
 and clock 2.
@@ -87,15 +88,18 @@ Two side duties ride every beat, in the same cheap shell step: glance at your lo
 **Report your context fill (drives the panel's per-Peasant fill chart + the 75%/95% save baton).**
 The contract has two tiers (decision 1404):
 
-1. **Automatic — every beat, zero cost, no flag.** Every `safe-beat.mjs` call already fires an
-   off-model context-fill report as a non-fatal side effect (it spawns `panel-metrics.mjs
-   --report`), so the series `<local_beats_dir>/<id>.metrics.jsonl` grows on your normal beat
-   cadence by itself. It is **cheap and ~free of model tokens**: it sources the fill OFF-model —
-   env `CONTEXT_TOKENS_USED`/`CONTEXT_WINDOW` (or `CONTEXT_FILL`) the harness may expose → else an
-   honest **unknown** (`context_fill: 0, estimated: true`, which the dashboard renders as "no
-   data", never as 0%). We do NOT guess from the transcript's file size: it grows with the whole
-   session, so it over-states the live window and fires false alarms. Do NOT burn model tokens
-   self-estimating.
+1. **Automatic — zero cost, no flag, whenever your harness exposes a figure.** A beat whose
+   environment carries an off-model fill signal (env `CONTEXT_TOKENS_USED`/`CONTEXT_WINDOW`, or
+   `CONTEXT_FILL`) fires a context-fill report as a non-fatal side effect (it spawns
+   `panel-metrics.mjs --report`), appending one point to `<local_beats_dir>/<id>.metrics.jsonl`. A
+   beat with NO such signal appends nothing: an unknown fill is the ABSENCE of a point, not a zero.
+   (A no-signal report writes `context_fill: 0, estimated: true`, which decision 1404 makes UNKNOWN
+   at every consumer — the dashboard renders it as "no data", `latestFill` skips it and the
+   sparkline will not plot it — so a series of them reads exactly like an empty one, for a Node
+   startup per beat per agent and a file that grows forever.) We do NOT guess from the transcript
+   size: it grows with the whole session, so it over-states the live window and fires false
+   alarms. Do NOT burn model tokens self-estimating — tier 2 below is how a real figure reaches the
+   panel.
 
 2. **Explicit — pass a REAL value whenever you hold one.** At fold boundaries — and **immediately
    whenever your fill crosses ~75% or ~95%** — report the best real signal you have (a harness
@@ -106,8 +110,9 @@ The contract has two tiers (decision 1404):
    node ~/.claude/skills/threadmill/bin/panel-metrics.mjs --report --id <id> --fill <0..1>
    ```
 
-   The 75%/95% thresholds are inert while only "unknown" flows; your first real value makes them
-   live — that is the whole alerting surface, so this step is not optional when a real signal exists.
+   The 75%/95% thresholds are inert until a real value arrives — with no harness figure, tier 1
+   supplies none — so your first real value is what makes them live: that is the whole alerting
+   surface, and this step is not optional when a real signal exists.
 
 When you cross ~75% (and especially ~95%), the disciplined move is **`/threadmill-scr`** (the
 `threadmill-save` skill): save a resume-ready handoff to the safe → `/clear` → resume — so the next
@@ -125,15 +130,18 @@ Updated **locally every step** — the gitignored `.agent-beacon.local.json` mir
   PR opened/merged, lock ops, a `resume`-block change (`resume.pr`, `resume.milestone_eta`,
   `next_step`), entering/leaving a build, a non-zero exit, opening/closing a thread.
 - **Safety fold — every ≥10 min** (`safety_fold: 10m` in `field.yml`) while working, so the
-  cross-machine view is never more than ~10 min stale through a long quiet stretch.
+  cross-machine view — which exists only with the `safe.push` mirror ON (`safe-protocol.md` →
+  *Where the safe lives*) — is never more than ~10 min stale through a long quiet stretch.
 
 **There is NO minute-cadence git fold.** Field-proven: publishing the beacon every ~60s is
-default-branch spam — fatal where the safe rides an API that commits every write — and it buys
+record-branch spam — fatal where the safe rides an API that commits every write — and it buys
 nothing on the same machine, where the beat tier already carries `step`/`last_exit_code`/
-`progress_counter`/`attention` live. Minute-grade legibility = beat tier; durable, transferable
-state = git tier. Never emulate the minute cadence with default-branch commits (git or API).
+`progress_counter`/`attention` live. Minute-grade legibility = beat tier; durable state = git tier
+(it reaches another machine only with the `safe.push` mirror ON). Never emulate the minute cadence
+with record-branch commits (git or API) — which branch that is: `safe-protocol.md` → *Where the
+safe lives*.
 
-Each fold still leaves `_safe` freshly reset — in the same pass, glance at threads `addressed_to`
+Each fold leaves `_safe` current — in the same pass, glance at threads `addressed_to`
 you and open broadcasts (fleet-fixes especially): **the fold cadence is your git-thread triage
 cadence** (plus the slow scan, at least every ~5 min). Your **every-beat (≤60s) triage is the local
 inbox** `inbox-<id>.md` — both lanes and the full read-cadence contract are in the messaging
@@ -191,6 +199,12 @@ never a bare foreground call. Before any op you expect to exceed ~3 min, set `qu
 Fold the local mirror into the safe (`node bin/safe-write.mjs --beacon`) immediately on any
 material transition and at least every `safety_fold` — never on a minute cadence (clock-2 rule
 above).
+
+**`$TMPDIR` is not one path.** A file written under `$TMPDIR` in a sandboxed Bash call is not
+necessarily the file a sandbox-disabled call reads, and the miss comes back as an empty file, not an
+error — so wherever the two modes must meet (a schema, a patch, a fixture handed from one call to the
+next), pin an ABSOLUTE path. One live model call has already been lost this way
+(`confer-protocol.md` → the `--check-schema` guard).
 
 ### 3. Attention ("I need the user") — instant, event-driven
 
@@ -287,15 +301,20 @@ Every wakeup, whatever woke it:
    node ~/.claude/skills/threadmill/bin/safe-beat.mjs threadmill "<step>"
    ```
 
-   One command feeds two series in `local_beats_dir`: the beat line in `threadmill.jsonl` (Peasants
-   judge Threadmill liveness from its age — staleness protocol below) AND the automatic
-   context-fill report appended to `threadmill.metrics.jsonl` — the orchestrator reports its own fill
-   exactly like a Peasant (§8.2), which is what feeds the dashboard's orchestrator fill meter. At
-   its own fold boundaries and threshold crossings the Threadmill passes real values the same way
-   Peasants do: `panel-metrics.mjs --report --id threadmill --fill <0..1>` (tier 2 of the fill
-   contract above).
-2. `git fetch <remote> <base>` + fast-forward `_safe` — at a **≥60s floor**, never tighter
-   (cross-machine state only moves at fold cadence anyway).
+   One command always feeds the beat line in `threadmill.jsonl` (Peasants judge Threadmill liveness
+   from its age — staleness protocol below), and feeds `threadmill.metrics.jsonl` too on any wakeup
+   whose environment carries an off-model fill figure — the same gate as a Peasant's beat (tier 1 of
+   the fill contract above): the orchestrator reports its own fill exactly like a Peasant (§8.2),
+   which is what feeds the dashboard's orchestrator fill meter. With no such figure nothing is
+   appended, so at its own fold boundaries and threshold crossings the Threadmill passes real values
+   the same way Peasants do — `panel-metrics.mjs --report --id threadmill --fill <0..1>` (tier 2 of
+   the fill contract above) — or the meter stays honestly empty (decision 1404).
+2. Refresh the record view per `safe-protocol.md` → Phase 0 step 4: `_safe` is already current on
+   one machine, so `git fetch <remote> <base>` + fast-forward `_safe` **only when the record can
+   arrive from somewhere else** (the `safe.push` mirror is ON, or another clone/machine) — at a
+   **≥60s floor**, never tighter (cross-machine state only moves at fold cadence anyway). Never
+   `reset --hard` `_safe`: with the mirror off its local commits ARE the record (*Where the safe
+   lives*, same file).
 3. Read every `agents/*.json` + every beat tail; run the decision tree below.
 4. **Render the status table — every wakeup, no exceptions.** It is produced by
    `bin/safe-table.mjs`, not model work, so there is no cost argument for skipping it; the old
@@ -361,6 +380,15 @@ dot never changes it:
   window is YELLOW at most (it lands on R5 or R8): suspicion and a nudge, never a death verdict.
 - 🟢 GREEN — everything else. **Blocked-but-alive = GREEN + `[!]`**, never yellow: a healthy block
   is the system working, and `[!]` already routes the attention.
+- ⚪ IDLE (`I`) — **never dispatched, so never dead.** Checked BEFORE the three bands above: a
+  member at the seed `status: idle` with no launch evidence — no timestamp for it in `run.json`'s
+  `waves.launched`, no clock at all (beat tail, heartbeat, branch commit), no beacon past the seed
+  `booting` phase — has none of the three clocks by construction, so "all three stale" is vacuously
+  true of it and would paint a death on a member that never ran. It is not live either: the panel's
+  run summary counts GREEN and RED only, so an undispatched member neither makes a run look alive
+  nor counts as dead, and `--dead` never lists it for takeover. Any one piece of launch evidence
+  moves the row onto the three bands above — a LAUNCHED member silent on every clock is still RED
+  (R4 unchanged).
 - A row that trips a rule still gets the verdict appended (e.g. `← R3 nudged: npm test exited 1`).
 
 The table is regenerated each time; it is NOT copied into the run handoff (`handoffs.md`).
