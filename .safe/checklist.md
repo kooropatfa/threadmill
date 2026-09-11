@@ -48,11 +48,11 @@ Base: `run/clear-the-shelf` (forked from `main@34a850f`) · anchored on `.safe/b
 - [x] backlog tickets it closes STAMPED at collection (20260910-2210, 20260910-2230, 20260812-0200 purge allowlist) — 20260910-2210 → fixed/cs6; 20260910-2230 → half (cs1 owns the brief-template line); 20260812-0200 purge-allowlist item → noted
 - [x] collected into the run branch (throwaway worktree + ff) — f14a160 (throwaway worktree + ff; provenance asserted)
 ### cs7 — an-estimated-zero-is-unknown
-- [ ] worktree + branch created by the orchestrator (`cs7/an-estimated-zero-is-unknown`)
-- [ ] milestone work complete (atomic commits, NO push)
-- [ ] `done_when` verified on the collected tree
-- [ ] backlog tickets it closes STAMPED at collection (20260812-0200 fill-chain items)
-- [ ] collected into the run branch (throwaway worktree + ff)
+- [x] worktree + branch created by the orchestrator (`cs7/an-estimated-zero-is-unknown`)
+- [x] milestone work complete (atomic commits, NO push)
+- [x] `done_when` verified on the collected tree — gate exit 0; panel-selftest 90/90, safe-selftest 119/119 on its branch; four fixture assertions + the baton + item-5 assertions each proven red against the pre-change code; the traktor refusal re-run on the collected tree
+- [x] backlog tickets it closes STAMPED at collection (20260812-0200 fill-chain items) — 20260812-0200 → five fill-chain items closed (ticket stays open for cs8's three); the purge-allowlist re-wording it was handed landed in d11c11e
+- [x] collected into the run branch (throwaway worktree + ff) — b9cbe27 — with ONE conflict, resolved by the collector: cs7 edited docs/traktor-purge-allowlist.md from a fork point that predated cs6's rewrite of the same block. cs7's text already incorporated and credited cs6's correction, so cs7's block was kept and cs6's other edits in that file (merged cleanly elsewhere) were preserved and verified present. My handover should have told cs7 to base the edit on the collected tree — recorded in the handoff.
 ### cs10 — subtree-scoped-safe-is-a-decision-first
 - [ ] worktree + branch created by the orchestrator (`cs10/subtree-scoped-safe-is-a-decision-first`)
 - [ ] RFC complete (atomic commits, NO push)

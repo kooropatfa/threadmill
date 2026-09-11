@@ -5,7 +5,7 @@ status: open
 type: defect
 priority: medium
 created: 2026-08-12T02:00:00Z
-updated: 2026-09-11T07:15:04Z
+updated: 2026-09-11T07:15:13Z
 tracked_by: "cs1, cs4, cs6, cs7, cs8"
 triaged: "2026-09-11 · run clear-the-shelf wave 0 · re-checked on main@34a850f"
 triage_evidence: "Split by owner: S91 --check-traktor assertion → cs1; safe-write's reconcile ownPaths replay, migrate write-lock orphan and legacy-MIRROR hint → cs8 (wave 2, after cs1 releases safe-write.mjs); the proposals-doc invocation → cs4; the purge allowlist → cs6; panel-metrics `estimated`, safe-beat hasFillSignal contract, safe-beat AGENT_ID=traktor, save-baton wording, run-level fill alert → cs7. Each owner re-verifies its items first; an item already fixed is closed with the commit that fixed it."
@@ -59,3 +59,7 @@ Provenance: /code-review at high effort, 2026-08-12, over repair/comprehensive v
 ## Partial — cs1, run clear-the-shelf (2026-09-11T07:15:04Z)
 
 **Item closed by `cs1`** (`be4c11e`, collected at `b9cbe27`): the alias assertion that compared `--check-threadmill` to itself now asserts what `--check-traktor` actually does. **Correction to this ticket's own text, from cs1:** the item is filed as "S91's alias assertion" but the assertion lives in **S87** — the ticket named the wrong id. Proof is discriminating rather than red→green (an assertion repair): against a scratch copy of `safe-beat.mjs` with the deleted alias re-added, `--check-traktor` answers exit 5; against the real bin it is exit 2 `unknown arg`. The old leg passed in both worlds, which is exactly why it was worthless. Remaining items: cs8's three safe-write correctness items.
+
+## Partial — cs7, run clear-the-shelf (2026-09-11T07:15:13Z)
+
+**All five fill-chain items closed by `cs7`**, collected at `b9cbe27`: (1) `estimated` survives writer→row→render (`6befb8f`, `7cdbeee`, and `12d38b9` — the fixture that let the bug survive is now written by production, not by hand, which is why the old panel-selftest was green on broken code); (2) the `hasFillSignal` contradiction (`0ea13ca` + `c503105`); (3) `safe-beat` refuses `AGENT_ID=traktor` exactly as safe-write does (`d11c11e` — verified on the collected tree: it prints the refusal and exits non-zero); (4) the save baton and `--broadcast-save` now deliver the SAME `/threadmill-scr` instruction (`0f05fa9` — the pre-fix failure printed the defect verbatim, two contradictory instructions in one inbox); (5) the run-level fill alert reaches the operator for an unfetched or stopped run (`1a8a218`). panel-selftest 82 → 90. **The decision cs7 took on (2), recorded because it changed a contract, not just code:** the GATE is the truth and the "every beat grows the series" promise is what changed — a no-signal report writes `{context_fill: 0, estimated: true}`, which decision 1404 makes UNKNOWN at every consumer, so a series of only no-signal points renders identically to an empty one while costing a Node start per beat per agent. Unknown is the ABSENCE of a point, not a zero. `safe-beat.mjs` and `SKILL.md` now agree; `references/peasant-comms.md` is the fourth statement and is threaded for the doc-reconciliation milestone. **Remaining in this ticket: cs8's three safe-write correctness items.**
