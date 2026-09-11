@@ -24,11 +24,11 @@ Base: `run/clear-the-shelf` (forked from `main@34a850f`) · anchored on `.safe/b
 - [ ] backlog tickets it closes STAMPED at collection (20260811-0230, 20260808-0400, 20260911-1100)
 - [ ] collected into the run branch (throwaway worktree + ff)
 ### cs3 — two-bins-that-resolve-by-coincidence
-- [ ] worktree + branch created by the orchestrator (`cs3/two-bins-that-resolve-by-coincidence`)
-- [ ] milestone work complete (atomic commits, NO push)
-- [ ] `done_when` verified on the collected tree
-- [ ] backlog tickets it closes STAMPED at collection (20260808-0300, 20260808-0500)
-- [ ] collected into the run branch (throwaway worktree + ff)
+- [x] worktree + branch created by the orchestrator (`cs3/two-bins-that-resolve-by-coincidence`)
+- [x] milestone work complete (atomic commits, NO push)
+- [x] `done_when` verified on the collected tree — gate exit 0; safe-selftest 121/121; red-before 118/121 with exactly 3 FAIL (S1c-cs3, S1d-cs3, S68b-cs3)
+- [x] backlog tickets it closes STAMPED at collection (20260808-0300, 20260808-0500) — 20260911-0140, 20260808-0300, 20260808-0500 → all fixed/cs3 (0140 added at collection on cs3's own flag — it was missing from this line)
+- [x] collected into the run branch (throwaway worktree + ff) — 802fb9e (with cs4, one gate; provenance asserted per branch)
 ### cs4 — the-audit-knows-the-orchestrator
 - [ ] worktree + branch created by the orchestrator (`cs4/the-audit-knows-the-orchestrator`)
 - [ ] milestone work complete (atomic commits, NO push)
