@@ -11,7 +11,10 @@
 //     * the handoff exists, has a concrete `Next step:` line and a non-empty
 //       `## Filesystem context` section;
 //     * `agents/<id>.json` `resume.next_step` is non-empty and concrete;
-//     * the invoker's `checklist.md` section exists and is non-empty.
+//     * the invoker's `checklist.md` section exists and is non-empty;
+//     * the ORCHESTRATOR (`threadmill`, no agent file under that id) owns neither of the two above,
+//       so it is held to the run-level record instead: `run.json` carries run_id, base_branch,
+//       launch_mode and threadmill.session_label, and a non-empty wave roster.
 //   heuristic — probably-incomplete signals; bypassable ONLY with `--force --reason "<why>"`:
 //     * skeleton markers (`_Fill from` / `TODO` / `_(...)_` / `<placeholder>`) in the handoff or
 //       in safe *.md files touched this session (the empty-confer-record class, 2026-07-05);
@@ -74,7 +77,8 @@ if (opt.help) {
 
 Usage: node ~/.claude/skills/threadmill/bin/scr-audit.mjs [options]
 
-  --agent <id>      agent id (default: AGENT_ID env, then ./.agent-session.md 'agent-id:' line)
+  --agent <id>      agent id (default: AGENT_ID env, then ./.agent-session.md 'agent-id:' line);
+                    'threadmill' with no agent file is the orchestrator, audited against run.json
   --handoff <path>  audit this handoff (default: newest docs/handoffs/*.md across the working
                     repo and the safe worktree)
   --since <hours>   the "touched this session" window for heuristic scans (default 24)
@@ -361,6 +365,73 @@ if (opt.selftest) {
     nonEmpty("T12", r);
   }
 
+  // T13–T15 — BOTH ROLES (backlog 20260811-0200). The orchestrator owns no agent file and no
+  // checklist section (one section per milestone), so its run-level resume state is run.json.
+  // The fixture's safe carries run.json, t1's agent file and t1's checklist section — nothing
+  // under the orchestrator's id.
+  const RUN_OK = () => ({
+    run_id: "selftest-run", base_branch: "main", launch_mode: "auto",
+    waves: { current: 1, total: 1, members: { "1": ["t1"] } },
+    threadmill: { session_label: "selftest-orchestrator", last_monitor_pass: nowISO(), takeover_at: null, predecessor: null },
+  });
+  const writeRun = (fx, run) => fs.writeFileSync(path.join(fx.dir, ".safe", "run.json"), JSON.stringify(run, null, 2));
+  const ORCH_ENV = { AGENT_ID: "threadmill" };
+  const ORCH_ROLE = /agent 'threadmill' \(orchestrator/;   // the report's role marker
+
+  // T13 — the orchestrator passes on a complete handoff + run.json; the SAME safe still refuses a
+  //        Peasant with no agent file and no checklist section (run.json rescues nobody but the
+  //        orchestrator).
+  {
+    const fx = buildFixture();
+    writeRun(fx, RUN_OK());
+    const r = run(fx, [], ORCH_ENV);
+    check("T13 orchestrator save passes on handoff + run.json (exit 0)", r.code === 0, `exit=${r.code}\n${r.out}${r.err}`);
+    check("T13 the report names the orchestrator role", ORCH_ROLE.test(r.out), r.out.slice(0, 300));
+    nonEmpty("T13", r);
+    const rp = run(fx, [], { AGENT_ID: "t2" });
+    check("T13p a Peasant with no agent file still refuses (exit 1) on the same safe", rp.code === 1, `exit=${rp.code}\n${rp.out}${rp.err}`);
+    check("T13p the Peasant fails BOTH role checks, not the run-level ones",
+      /FAIL \[structural\] resume-next-step/.test(rp.out) && /FAIL \[structural\] checklist-section/.test(rp.out)
+        && !/run-resume-state|run-wave-state/.test(rp.out), rp.out.slice(0, 500));
+    nonEmpty("T13p", rp);
+  }
+
+  // T14 — the orchestrator's run-level record is held as strictly as a Peasant's: no run.json, a
+  //        run.json naming no run writer, or one with no wave roster → structural (exit 1),
+  //        not forceable.
+  {
+    const fx = buildFixture();
+    const r = run(fx, [], ORCH_ENV);
+    check("T14a orchestrator with no run.json refuses (exit 1) on run-resume-state",
+      r.code === 1 && /FAIL \[structural\] run-resume-state/.test(r.out), `exit=${r.code}\n${r.out}`);
+    nonEmpty("T14a", r);
+    const noLabel = RUN_OK(); delete noLabel.threadmill.session_label;
+    writeRun(fx, noLabel);
+    const rl = run(fx, ["--force", "--reason", "should not help"], ORCH_ENV);
+    check("T14b run.json naming no run writer refuses (exit 1 despite --force)",
+      rl.code === 1 && /run-resume-state — .*threadmill\.session_label/.test(rl.out), `exit=${rl.code}\n${rl.out}`);
+    nonEmpty("T14b", rl);
+    const noWaves = RUN_OK(); noWaves.waves = { current: 1, total: 1, members: {} };
+    writeRun(fx, noWaves);
+    const rw = run(fx, [], ORCH_ENV);
+    check("T14c run.json with an empty wave roster refuses (exit 1) on run-wave-state",
+      rw.code === 1 && /FAIL \[structural\] run-wave-state/.test(rw.out), `exit=${rw.code}\n${rw.out}`);
+    nonEmpty("T14c", rw);
+  }
+
+  // T15 — an agent file under the orchestrator's id is audited as the Peasant file it is: an empty
+  //        resume.next_step there still refuses, and a complete run.json does not rescue it.
+  {
+    const fx = buildFixture();
+    writeRun(fx, RUN_OK());
+    fs.writeFileSync(path.join(fx.dir, ".safe", "agents", "threadmill-solo.json"),
+      JSON.stringify({ id: "threadmill", resume: { next_step: "", updated: nowISO() } }, null, 2));
+    const r = run(fx, [], ORCH_ENV);
+    check("T15 an agent file under the orchestrator's id keeps the Peasant checks (exit 1, resume-next-step)",
+      r.code === 1 && /FAIL \[structural\] resume-next-step/.test(r.out) && !ORCH_ROLE.test(r.out), `exit=${r.code}\n${r.out}`);
+    nonEmpty("T15", r);
+  }
+
   console.log(`\nscr-audit selftest: ${nPass} PASS, ${nFail} FAIL (fixtures: ${tmp}${process.env.KEEP_TMP ? " — kept" : ""})`);
   if (!process.env.KEEP_TMP) fs.rmSync(tmp, { recursive: true, force: true });
   process.exit(nFail === 0 ? 0 : 1);
@@ -526,31 +597,66 @@ if (!handoffPath) {
   }
 }
 
-// S2 — agents/<id>.json resume.next_step
+// ---- whose record carries the resume state (backlog 20260811-0200) ----
+// run.json has ONE writer, the Threadmill, under the fixed id `threadmill` (safe-write.mjs's ORCH).
+// It owns no agent file, and the checklist has one section per MILESTONE and none for it — so S2/S3
+// can never pass an orchestrator's save: its resume state is run-level. The orchestrator role takes
+// BOTH its id AND no agent file under that id. Every other id — every Peasant — and an agent file
+// under the orchestrator's id get S2/S3 exactly as strict as before.
+const ORCH = "threadmill";
 const aj = agentJsonPath(agentId);
-if (!aj) {
-  structural("resume-next-step", `no agents/${agentId}*.json under ${safeDir}/agents/`);
-} else {
-  let parsed = null;
-  try { parsed = JSON.parse(readText(aj) ?? ""); } catch { /* unparseable */ }
-  if (!parsed) {
-    structural("resume-next-step", `unparseable JSON: ${aj}`, aj);
-  } else {
-    const obj = concretenessObjection(parsed?.resume?.next_step);
-    if (obj) structural("resume-next-step", `resume.next_step is not concrete — ${obj} (fold your resume block before /clear)`, aj);
-  }
-}
+const role = agentId === ORCH && !aj ? "orchestrator" : "peasant";
 
-// S3 — the invoker's checklist section
-const checklistPath = path.join(safeDir, "checklist.md");
-const checklistText = readText(checklistPath);
-if (checklistText === null) {
-  structural("checklist-section", `no checklist.md under ${safeDir}`);
+if (role === "orchestrator") {
+  // S2o/S3o — the run-level equivalents. S2o: what a successor Threadmill's takeover reads from
+  // run.json (the base branch its anchor guard compares, the launch mode, and the session label its
+  // CAS names as --predecessor). S3o: the wave roster, which stands where a Peasant's checklist
+  // section would. The orchestrator's next-step pointer is the handoff's `Next step:` (S1).
+  const runPath = path.join(safeDir, "run.json");
+  const runText = readText(runPath);
+  let run = null;
+  try { run = JSON.parse(runText ?? ""); } catch { /* unparseable */ }
+  if (runText === null) {
+    structural("run-resume-state", `no run.json under ${safeDir} — the orchestrator's resume state is run-level; fold it (AGENT_ID=${ORCH} safe-write.mjs --run) before /clear`);
+  } else if (!run || typeof run !== "object") {
+    structural("run-resume-state", `unparseable JSON: ${runPath}`, runPath);
+  } else {
+    const blank = (v) => typeof v !== "string" || !v.trim();
+    const missing = ["run_id", "base_branch", "launch_mode"].filter((k) => blank(run[k]));
+    if (blank(run[ORCH]?.session_label)) missing.push(`${ORCH}.session_label`);
+    if (missing.length) structural("run-resume-state", `run.json lacks ${missing.join(", ")} — a successor's takeover reads these; fold your run mirror (AGENT_ID=${ORCH} safe-write.mjs --run) before /clear`, runPath);
+    // Ids are the strings that sit in arrays, whatever the shape: `{w1: [ids]}` (older runs) or the
+    // schema's `{current, total, members: {"1": [ids]}, launched: {id: ts}}`.
+    const roster = (w) => Array.isArray(w) ? w.filter((x) => typeof x === "string" && x.trim())
+      : (w && typeof w === "object") ? Object.values(w).flatMap(roster) : [];
+    if (!roster(run.waves).length) structural("run-wave-state", "run.json carries no wave roster (`waves`) — the orchestrator has no checklist section; the roster is its progress record", runPath);
+  }
 } else {
-  const idRe = new RegExp(`(^|[^\\w])${agentId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^\\w]|$)`);
-  const body = sectionBody(checklistText, idRe);
-  if (body === null) structural("checklist-section", `checklist.md has no section heading mentioning '${agentId}'`, checklistPath);
-  else if (!body.trim()) structural("checklist-section", `checklist section for '${agentId}' is empty — tick what's done, leave the next box unchecked`, checklistPath);
+  // S2 — agents/<id>.json resume.next_step
+  if (!aj) {
+    structural("resume-next-step", `no agents/${agentId}*.json under ${safeDir}/agents/`);
+  } else {
+    let parsed = null;
+    try { parsed = JSON.parse(readText(aj) ?? ""); } catch { /* unparseable */ }
+    if (!parsed) {
+      structural("resume-next-step", `unparseable JSON: ${aj}`, aj);
+    } else {
+      const obj = concretenessObjection(parsed?.resume?.next_step);
+      if (obj) structural("resume-next-step", `resume.next_step is not concrete — ${obj} (fold your resume block before /clear)`, aj);
+    }
+  }
+
+  // S3 — the invoker's checklist section
+  const checklistPath = path.join(safeDir, "checklist.md");
+  const checklistText = readText(checklistPath);
+  if (checklistText === null) {
+    structural("checklist-section", `no checklist.md under ${safeDir}`);
+  } else {
+    const idRe = new RegExp(`(^|[^\\w])${agentId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^\\w]|$)`);
+    const body = sectionBody(checklistText, idRe);
+    if (body === null) structural("checklist-section", `checklist.md has no section heading mentioning '${agentId}'`, checklistPath);
+    else if (!body.trim()) structural("checklist-section", `checklist section for '${agentId}' is empty — tick what's done, leave the next box unchecked`, checklistPath);
+  }
 }
 
 // H1 — skeleton markers in the handoff + safe *.md files touched this session
@@ -618,7 +724,7 @@ const sFind = findings.filter((f) => f.severity === "structural");
 const hFind = findings.filter((f) => f.severity === "heuristic");
 const out = opt.json ? console.error : console.log;   // --json keeps stdout machine-clean
 
-out(`scr-audit: agent '${agentId}' | safe ${safeDir} | handoff ${handoffPath ?? "(none)"} | window ${opt.sinceHours}h`);
+out(`scr-audit: agent '${agentId}'${role === "orchestrator" ? " (orchestrator — resume state is run-level: run.json)" : ""} | safe ${safeDir} | handoff ${handoffPath ?? "(none)"} | window ${opt.sinceHours}h`);
 for (const f of findings) out(`${f.severity === "structural" ? "FAIL" : "WARN"} [${f.severity}] ${f.check} — ${f.detail}`);
 
 let result, code, bypassed = 0;
@@ -646,7 +752,7 @@ if (sFind.length) {
 }
 
 if (opt.json) console.log(JSON.stringify({
-  agent: agentId, safe_dir: safeDir, handoff: handoffPath, since_hours: opt.sinceHours,
+  agent: agentId, role, safe_dir: safeDir, handoff: handoffPath, since_hours: opt.sinceHours,
   findings, forced: !!opt.force, bypassed, result,
 }, null, 2));
 process.exit(code);
