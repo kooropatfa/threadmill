@@ -98,13 +98,13 @@ Base: `run/clear-the-shelf` (forked from `main@34a850f`) · anchored on `.safe/b
 
 ### cs14 — the-finisher  (wave 5: the pr_gate over the whole run)
 - [x] worktree + branch created by the orchestrator BEFORE the brief (`cs14/the-finisher`)
-- [ ] /simplify + /code-review over main...HEAD; Critical/Important fixed or rebutted
-- [ ] cs13's stale docs true; 1321 fixed; 1320 fixed or reasoned
-- [ ] collected into the run branch (throwaway worktree + ff)
+- [x] /simplify + /code-review over main...HEAD; Critical/Important fixed or rebutted
+- [x] cs13's stale docs true; 1321 fixed; 1320 fixed or reasoned — /simplify + /code-review over main...HEAD; 3 behaviour-changing fixes, 2 kept after an INDEPENDENT re-review, 1 REVERTED (ead6cde) because it overturned cs1's recorded opener contract; every Minor filed as a ticket, one rebutted with its reason
+- [x] collected into the run branch (throwaway worktree + ff) — 1321 + 1320 fixed (cs14 stamped these itself — normally the collector's job; verified at collection); purge-allowlist entry 8 + count 28 and bin-architecture's two lib rows are true on the tree; 20260911-1720 filed with the reverted fix's fixture
 
 ## Run end
-- [ ] aggregate selftest exit 0 on the run branch (unsandboxed — panel-selftest binds a port)
-- [ ] `/simplify` → `/code-review` on the run branch; Critical/Important fixed
+- [x] aggregate selftest exit 0 on the run branch (unsandboxed — panel-selftest binds a port) — five harnesses at every one of the 14 collections
+- [x] `/simplify` → `/code-review` on the run branch; Critical/Important fixed — cs14, incl. one self-revert
 - [ ] run PR opened; definition of done (checks · comments · review) holds
 - [ ] PR merged to main (standing authorization); main checkout synced
 - [ ] final handoff passes the fs-context check (20260911-1110)

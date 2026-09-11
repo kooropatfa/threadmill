@@ -19,11 +19,16 @@
 
 ## STATUS
 
-**12/12 COLLECTED. WAVE 4 (`cs13`, the six loose ends this run found in itself) IN FLIGHT.**
-Then the pr_gate finisher (`/simplify` + `/code-review` over `main...run/clear-the-shelf`), the final
-handoff checked with `scr-audit --fs-context`, the run PR, and the merge (standing authorization).
-Twenty-two backlog tickets closed by this run with evidence re-verified on the collected tree; one
-closed by the operator's decision (`20260807-2245`, superseded).
+**COMPLETE — 14/14 milestones collected. The run PR is the only thing left.**
+
+| | |
+|---|---|
+| milestones | 14 collected (5 waves; cs11–cs14 added mid-run from what the run itself found) |
+| backlog | **50 fixed · 9 open · 2 rejected** of 62 — this run closed **33** tickets and filed **29**, every one of the 9 still open being `low` and carrying its own repro |
+| gate | `selftest` exit 0, **five** harnesses (cs5 added the fifth): safe-selftest 150/150, panel-selftest 93, panel-config, scr-audit 61, farm-guard 43 |
+| provenance | every milestone asserted an ancestor of the run branch — 14 merges, **zero reimplementations** |
+| collection | ran in a throwaway worktree with a fast-forward into `_safe` under the write-lock, for all 14 — the fix from the run's own `high` ticket, applied to the orchestrator before cs1 shipped it |
+| session limits | **three** deaths (wave 1's eight at once; cs8; cs14), every revival rebuilt from committed state alone |
 
 (History below: wave 2 was parked once on a second session limit; the operator renewed the limit and
 cs8 was revived at once.)
@@ -84,10 +89,10 @@ record commits (threads, beacons, this handoff) plus wave 0.
 merge without a per-PR ask (overrides `promote: ask-each-time` for this run only; recorded in
 `run.json.promote_note`).
 
-**Next step (current):** `cd /Users/m/projects/threadmill` — collect `cs13` when it reports done (throwaway
-worktree + ff); dispatch ONE finisher on the run tip for the pr_gate; collect it; run
-`scr-audit.mjs --fs-context --handoff <this file>` BEFORE committing the final handoff; open the PR
-`run/clear-the-shelf` → `main`; verify the definition of done; merge; sync the main checkout.
+**Next step:** `cd /Users/m/projects/threadmill` — open the run PR (`run/clear-the-shelf` → `main`),
+verify the definition of done and merge it (standing authorization), then `git pull --ff-only` the main
+checkout, because `~/.claude/skills/threadmill` is a symlink into it and **nothing in this run is the
+live skill until that pull**. Then the end-of-run ritual's combined cleanup ask.
 
 **Next step (history):** `cd /Users/m/projects/threadmill` — monitor batch A (cs6 cs1 cs3 cs4); collect each as
 it reports done (throwaway worktree + ff, see *Collection procedure*); launch batch B (cs2 cs5 cs7 cs10)
@@ -158,6 +163,19 @@ four and close the rebrand**. The orchestrator removed exactly those four (each 
 dangling symlink first; farm now reports zero dangling, every canonical entry resolves). The
 documentation half — no `/traktor*` promises, installers creating no `traktor` entry, and an install
 that reconciles rather than only adds — is milestone **`cs11`**, added to wave 3.
+
+## What the finisher did that is worth reading twice
+
+cs14 ran the `pr_gate` over the whole run (`/simplify`, then standard `/code-review`), fixed what it
+found — and then **reverted one of its own fixes**. `af222cb` had narrowed `--run --open` to refuse a
+predecessor holding an `idle` member; an independent re-review found it overturned a contract cs1 had
+published on a thread and cs10 had quoted into the RFC an operator escalation rests on (*"a second list
+of statuses is a second truth about who is alive"*), and that it installed a refusal with no sanctioned
+exit on a cross-machine-critical mode. So: `ead6cde` reverts it, the hazard it chased is filed as
+`20260911-1720` with the fixture as its repro, and the decision goes to the opener's owner rather than
+the finisher. `safe-selftest` reads 150 rather than 151 for that reason — a removed scenario, not a lost
+test. Two of its three behaviour-changing fixes survived the re-review with proven red-befores; the
+third is the only change on the branch with no red-before, stated as such in its own commit body.
 
 ## The operator's decisions this run (all recorded in the record, none inferred)
 
