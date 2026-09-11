@@ -30,9 +30,9 @@ off this page.
 | `threadmill-confer` | `/threadmill-confer` | cross-model | Run a turn-disciplined design discussion with a foreign AI CLI (codex first) to consensus; fold one outcome record to `.safe/confer/`. |
 | `threadmill-uninstall` | `/threadmill-uninstall` | uninstall | **(planned, this branch)** Remove the `THREADMILL-META` meta-instruction block (and the legacy `TRAKTOR-META` block) from global + project CLAUDE.md and print the symlink-teardown commands. |
 
-Each skill also still answers to its pre-rename `/traktor-*` invocation (and `traktor-*` alias
-directories on disk). That compat is permanent and deliberate, but it is not a feature to teach —
-see `docs/traktor-purge-allowlist.md`.
+The pre-rename invocations are gone. rr5 deleted the alias directories on disk, and on 2026-09-11
+the operator had the legacy trigger phrases taken out of the SKILL.md frontmatter as well — so the
+names in the table above are the whole of what reaches a skill.
 
 ---
 
@@ -128,7 +128,7 @@ The fix for a `2` is a bindable port, not the drill.
 `node safe-selftest.mjs` (`KEEP_TMP=1` keeps the fixture). Scenario ids are NAMES, not indices, and
 are grouped by subject rather than sorted: the safe + confer core, claude-md self-install,
 field-config, the `.ledger/` → `.safe/` migration and resolver, worktree roots, the ownership
-classifier matrix, the traktor→threadmill identity renames, the static `bin/**` helper-binding
+classifier matrix, the orchestrator identity renames, the static `bin/**` helper-binding
 audits and the record-location intent gate. Exit 0 iff zero FAIL. Usually reached through
 `selftest.mjs`.
 
@@ -172,7 +172,7 @@ audits and the record-location intent gate. Exit 0 iff zero FAIL. Usually reache
 
 Stack profile, push/promote policy, notifications (Slack/macOS/push), DB isolation, branch naming,
 `profile_committed`, `quirks`, and `multi_agent` (status_cadence, timeouts.{T_liveness,
-T_traktor_dead}, deadlock_policy, and the `confer` block: review_plans, default_cli, default_model,
+T_threadmill_dead}, deadlock_policy, and the `confer` block: review_plans, default_cli, default_model,
 default_reasoning, default_mode, loop_window/similarity/grace, wait_timeout, foreign_timeout, poll,
 adapters, record_dir_standalone).
 
