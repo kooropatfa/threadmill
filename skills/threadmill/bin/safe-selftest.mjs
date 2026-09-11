@@ -2460,8 +2460,8 @@ await check("S82 AGENT_ID is one name: threadmill works, every other id is refus
   // spelling it. The property that survives is the one that actually helps an operator: whatever
   // wrong id you hand it, the refusal names the right one — and nothing the wrong id tried landed.
   for (const flag of ["--run", "--broadcast-save"]) {
-    const legacy = lw([flag], { cwd: f.wt, agent: "traktor", env });
-    ok(legacy.code !== 0, `a pre-rebrand AGENT_ID is not an identity for ${flag}: ` + legacy.out);
+    const legacy = lw([flag], { cwd: f.wt, agent: "an-id-that-is-not-the-orchestrator", env });
+    ok(legacy.code !== 0, `an id that is not the orchestrator is refused for ${flag}: ` + legacy.out);
     ok(/AGENT_ID=threadmill/.test(legacy.err), `${flag}: the refusal names the canonical spelling: ` + legacy.err);
     ok(!/still work|trigger phrase/.test(legacy.err), `${flag}: …and offers no fallback: ` + legacy.err);
   }
@@ -4864,9 +4864,9 @@ await check("S55 confer id validation + --judge existence-check", () => {
   ok(!/CONTINUE/.test(j.out), "--judge missing id prints no verdict");
 });
 
-// S66 — entrypoint guard, symlinked invocation: every runbook calls confer.mjs through
-// ~/.claude/skills/traktor → skills/threadmill, and Node resolves the ESM main module to its
-// real path — a raw import.meta.url compare makes the CLI silently no-op (exit 0, no output).
+// S66 — entrypoint guard, symlinked invocation: every runbook calls confer.mjs through a farm
+// symlink (~/.claude/skills/threadmill → skills/threadmill), and Node resolves the ESM main module
+// to its real path — a raw import.meta.url compare makes the CLI silently no-op (exit 0, no output).
 await check("S66 confer entrypoint guard: symlinked invocation still dispatches the CLI", () => {
   const linkDir = path.join(tmp, "bin-symlink");
   try { fs.unlinkSync(linkDir); } catch {}
@@ -5956,7 +5956,7 @@ await check("S89 commit prefixes are `safe(<id>):` — no legacy `ledger`/`hub` 
 //
 // rr2 wrote this as a two-sided guard around the area-R "R5 split" (confer
 // .safe/confer/2026-08-06-2324-area-r-rebrand-approach.md, amendment 1). MECHANICAL uses of the old
-// name died at rr5, but the USER-FACING `/traktor-*` trigger phrases were to stay matchable forever
+// name died at rr5, but the USER-TYPED pre-rebrand trigger phrases were to stay matchable forever
 // on one argument: a citer sweep can prove a repo has no callers left, it cannot prove a HUMAN has
 // no habits left. So half 2 used to FAIL when a canonical skill LOST its legacy trigger.
 //

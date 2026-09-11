@@ -334,7 +334,7 @@ function buildFixture() {
   reportFill(stopBeats, "sx1", ago(10000));
   // This run deliberately has NO orchestrator metrics series at all: the meter must settle as honest
   // "no data" rather than borrowing a reading, which is what the run-detail assertion below checks.
-  // (It used to carry a pre-rename `traktor` series driving dashboard.js's read-both fallback,
+  // (It used to carry a pre-rename orchestrator series driving dashboard.js's read-both fallback,
   // backlog 20260911-0906. tz3 migrated the machine's last legacy series and deleted the fallback.)
 
   log("fixture built at", scratch);

@@ -42,11 +42,13 @@
 //                                max/help/group/reader). The Control Panel renders its UI from THIS,
 //                                so a knob added here shows up in the panel with no UI change.
 //
-//   Key spellings: ONE name per knob. The Traktor→Threadmill rename moved two dotted paths and rr0
-//   opened a read-both alias so the rename could not invalidate the field.yml files already on the
-//   machine; rr5 closed that window with the rest of the mechanical shims. A pre-rename spelling
-//   (`traktor.user_language`, `multi_agent.timeouts.T_traktor_dead`) no longer resolves — --get
-//   exits 3 on it rather than quietly answering for a key the file does not have.
+//   Key spellings: ONE name per knob. The orchestrator rename moved two dotted paths and rr0 opened
+//   a read-both alias so the rename could not invalidate the field.yml files already on the machine;
+//   rr5 closed that window with the rest of the mechanical shims. A pre-rename spelling no longer
+//   resolves — --get exits 3 on it rather than quietly answering for a key the file does not have.
+//   A dotted path is now nothing but a dotted path: it names the line it spells (see S91, and the
+//   warning in references/field-yml-schema.md that names the retired spelling for an operator who
+//   still has it in their profile).
 //
 //   ONE schema, two surfaces: this SCHEMA and panel-config.mjs's `--schema` describe the SAME
 //   field.yml. They are not two opinions — `panel-config.mjs --selftest` carries a parity gate that
