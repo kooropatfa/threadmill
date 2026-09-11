@@ -17,9 +17,9 @@
     "cs8"
   ],
   "done_when": "With the knob on, an agent crossing the configured context-fill threshold receives exactly one fast-lane inbox nudge per crossing (re-armed only after its fill drops below the threshold or it acks), visible in its next beat ack; with the knob off — the default — nothing is written; the knob is documented in field-yml-schema.md and registered on both config surfaces — each pinned by a selftest case.",
-  "epoch": 0,
+  "epoch": 1,
   "resume": null,
-  "status": "working",
+  "status": "booting",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
