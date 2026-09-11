@@ -19,7 +19,9 @@
 
 ## STATUS
 
-**WAVE 1 — PARKED ON A SESSION LIMIT.** All eight Peasants were launched 01:38:54Z and ALL EIGHT died
+**WAVE 1 — REVIVED IN BATCHES** (see *Revival log* below; the parked record is kept as history).
+
+**WAVE 1 — PARKED ON A SESSION LIMIT (history).** All eight Peasants were launched 01:38:54Z and ALL EIGHT died
 together between 01:57 and 02:00Z with the same external cause: `HTTP 429 — You've hit your session
 limit · resets 8:10am (Europe/Warsaw)`. Not a bug in the run, not a hang: one cause, every member,
 same minute — the machine-sleep signature. Worktrees, branches and 24 commits are intact.
@@ -52,12 +54,27 @@ record commits (threads, beacons, this handoff) plus wave 0.
 merge without a per-PR ask (overrides `promote: ask-each-time` for this run only; recorded in
 `run.json.promote_note`).
 
-**Next step:** `cd /Users/m/projects/threadmill` — then, AFTER 08:10 Europe/Warsaw (06:10Z), run
-`/threadmill-resume`: it classifies all eight as dead, generates each brief from the safe, and
-re-dispatches them into their EXISTING worktrees (never recreate one — the uncommitted work above
-lives there). Each revived member claims epoch 2 (committed epoch 1) and salvages its own dirty
-worktree as its first act. Then collect as members report done, launch cs8 after cs1+cs3+cs4, cs9
-after cs6+cs7+cs8.
+**Next step:** `cd /Users/m/projects/threadmill` — monitor batch A (cs6 cs1 cs3 cs4); collect each as
+it reports done (throwaway worktree + ff, see *Collection procedure*); launch batch B (cs2 cs5 cs7 cs10)
+as batch A drains; then cs8 once cs1+cs3+cs4 are collected, then cs9 once cs6+cs7+cs8 are.
+
+## Revival log
+
+**2026-09-11T06:11Z — batch A revived: cs6, cs1, cs3, cs4.** The 429 reset at 06:10Z. Briefs were
+generated from committed state only (branch tip + subject, the member's own commit list, its dirty
+files, its beat tail's last step) — no session memory anywhere in them. Each claims **epoch 2**
+(committed 1) and salvages its own dirty worktree as its first act.
+
+**Deliberate change: four at a time, not eight.** Eight parallel Opus members exhausted the account's
+session budget in ~20 minutes, which is what killed wave 1 — so the binding resource here is the
+budget, not the plan. Batch A is cs6 (was in its final gate), plus cs1+cs3+cs4 — exactly cs8's
+`depends_on`, so wave 2 unblocks as early as possible. Batch B (cs2, cs5, cs7, cs10) follows as
+batch A drains. `owns` stay disjoint within each batch, so nothing about the collision model changes.
+
+**Briefs now order the beacon fold at the FIRST material transition** (backlog `20260911-0220`, filed
+against my own wave-1 brief: it folded only at finish, so eight members sat at `status: booting` /
+`resume: null` while committing real work — the beat tier had the truth and the surviving tier had
+the seed). cs1 carries the `launch-modes.md` half of that fix.
 
 ## Why this run exists — the backlog was a third bigger than its count
 
