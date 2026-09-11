@@ -368,14 +368,72 @@ effect of happening to wake up.
 
 ### Collecting a milestone — assert PROVENANCE, and stamp the tickets it closed
 
-Flipping a milestone to `done` (step 2) is **collection**, and collection has two obligations that
-sixteen consecutive collections in run `open-pr-repair` did not discharge — filed by the orchestrator
-against itself as `<SAFE>/backlog/20260910-2200-the-orchestrator-verifies-outcomes-not-provenance.md`.
+Flipping a milestone to `done` (step 2) is **collection**, and collection has a **where** and two
+obligations. The obligations were not discharged by sixteen consecutive collections in run
+`open-pr-repair` — filed by the orchestrator against itself as
+`<SAFE>/backlog/20260910-2200-the-orchestrator-verifies-outcomes-not-provenance.md`. The *where* was
+wrong in every run before `clear-the-shelf`, and that one cost more than truth.
 
-Say plainly why they matter: **neither gap cost correctness.** Both cost **truth about state**, which
-is the one thing the record exists to hold. The entire argument for a git-backed safe is that a later
-reader trusts it without reconstructing the session — and a stale `open` and a mis-attributed close
-are exactly the two ways that trust is spent.
+Say plainly why the obligations matter: **neither gap cost correctness.** Both cost **truth about
+state**, which is the one thing the record exists to hold. The entire argument for a git-backed safe
+is that a later reader trusts it without reconstructing the session — and a stale `open` and a
+mis-attributed close are exactly the two ways that trust is spent.
+
+#### (0) Merge in a THROWAWAY worktree and fast-forward `_safe` — never `git merge` inside it
+
+`_safe` is the worktree **every live member's `safe-write` commits through**. Merging a member's
+branch there opens a window — between the conflict and its resolution — in which the record has a
+`MERGE_HEAD` and unmerged index entries while N Peasants are still writing beacons, threads and
+locks into it. The write-lock serialises *writers*; it knows nothing of a merge somebody started
+outside it (`backlog/20260911-0010-…`).
+
+And the window was worse than "a commit lands inside the merge": `safe-write`'s `stageAndCommit`
+opens with a bare `git reset`, which **deletes `MERGE_HEAD` and collapses every unmerged entry** — so
+a write in the window exited 0 while silently **aborting the orchestrator's merge**, leaving conflict
+markers in the tree as an ordinary modification and the member's branch no longer a parent of
+anything. On `close-the-books` four writers were live across such a window and nothing but luck kept
+them out of it.
+
+So collect **somewhere else**, and let the record only ever fast-forward:
+
+```sh
+# once per collection, from the main clone. ABSOLUTE paths under worktrees_root — deliberately not
+# $TMPDIR: two git worktrees that must see the same files is exactly the case where the sandboxed and
+# unsandboxed values of $TMPDIR differ and the miss reads as an empty tree (20260910-2230).
+C=<worktrees_root>/_collect-<member>
+git worktree add --detach "$C" run/<run_id>      # DETACHED: `_safe` keeps the branch checked out
+git -C "$C" merge --no-ff <member>/<slug>        # conflicts are resolved HERE, in a tree nobody writes to
+git -C "$C" <the aggregate gate>                 # …and the gate runs HERE, on the merged tree
+git -C <worktrees_root>/_safe merge --ff-only "$(git -C "$C" rev-parse HEAD)"   # a REF MOVE, nothing more
+git worktree remove "$C"
+```
+
+`--detach` is load-bearing: git will not check the run branch out in two worktrees, and `_safe` is
+the one that must keep it. And the final `--ff-only` doubles as the **concurrency check** — if a
+member's `safe-write` landed on the run branch while you were gating, `_safe` is no longer an
+ancestor of your merge, git refuses, and the correct response is to redo the collection from the new
+tip. A refused fast-forward is the procedure working.
+
+A fast-forward has **no window**: it moves a ref, it never creates `MERGE_HEAD`, and it cannot
+conflict. Gate on the throwaway tree, not on `_safe` — the whole point is that the record is never
+the place where a merge is *in progress*.
+
+Two things make this enforceable rather than advisory:
+
+- **`safe-write` now refuses every write into a mid-operation coordination worktree**, on one line
+  carrying the marker **`MID-MERGE`** — it names the state (`MERGE_HEAD <sha>`, `CHERRY_PICK_HEAD`,
+  `REVERT_HEAD`, a rebase, or bare unmerged paths), names the finish/abort commands, and writes
+  nothing. If an orchestrator sees `MID-MERGE` in a member's output, **the member is not broken —
+  the collection is in the wrong worktree.** Fix the procedure, never the member, and never resolve
+  or abort someone else's merge to get a write through.
+- **The same refusal fires on the run opener** (`--run --open`), so collecting and opening a run
+  cannot interleave.
+
+The ticket lists a second direction — the orchestrator takes the write-lock for the duration of the
+merge, so `safe-write` serialises against it like any other writer. That is a legitimate option where
+the lock's fencing covers a long hold; it is **not** a substitute for this procedure, because it
+still leaves the record as the place the merge happens. Use it only on top of a fast-forward
+procedure, never instead of one.
 
 #### (1) Verify that the author's COMMIT landed, not just that the behaviour did
 
