@@ -13,8 +13,11 @@
   "depends_on": [],
   "done_when": "scr-audit run as the orchestrator (no agent file, no checklist section) passes on a complete handoff plus run.json resume state, while a Peasant save still fails on a missing agent file or checklist section; the Filesystem-context check can be run on any handoff — including a run-complete one — and handoffs.md's end-of-run step names that invocation; the proposals doc's canonical scr-audit invocation resolves — each pinned by a scr-audit --selftest case that is red against main@34a850f.",
   "epoch": 2,
-  "resume": null,
-  "status": "booting",
+  "resume": {
+    "next_step": "Verify T19/T20 are red against main@34a850f, run aggregate selftest.mjs (exit 0), review diff for scope creep, then fold done",
+    "updated": "2026-09-11T06:14:39Z"
+  },
+  "status": "working",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -23,15 +26,8 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "booting",
-    "step": null,
-    "last_tool": null,
-    "last_cmd": null,
-    "last_exit_code": null,
-    "last_step_started": "2026-09-11T01:38:15Z",
-    "expected_done_by": null,
-    "quiet_until": null,
-    "progress_counter": 0,
-    "subagents": null
+    "phase": "working",
+    "step": "salvaged the session-limit death into d53c03d (T19/T20 + handoffs.md end-of-run step); 61/61. Next: red-before evidence vs main@34a850f, then aggregate selftest",
+    "progress_counter": 4
   }
 }
