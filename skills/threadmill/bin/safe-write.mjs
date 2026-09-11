@@ -87,7 +87,11 @@
 //   --reply <thread-id> --message "<text>"|- [--resolve | --redirect <id> | --reopen]
 //                     append to a thread you may write to (opener, addressee, redirected_to,
 //                     broadcast self-claim, or threadmill). Opener + --resolve also clears its own
-//                     open_threads/blocked_on/blocked_since in the same commit.
+//                     open_threads/blocked_on/blocked_since in the same commit. Prints ONE receipt
+//                     naming the effect and the thread — REPLIED / RESOLVED / REOPENED /
+//                     `REDIRECTED <tid> -> <id>`, plus `(unblocked)` when the block bundle cleared
+//                     (backlog 20260808-0600: this path used to land in the record and print
+//                     nothing at all).
 //   --inbox [<id>] [--json]   read-only via `git show` (no write-lock, no worktree): open threads
 //                     addressed to <id> (+ redirected), open broadcasts, own threads waiting >10m
 //   --broadcast-save [--targets "id1,id2,…"] [--liveness-min <m>] [--message "<text>"|-]
@@ -1850,6 +1854,7 @@ function mutReply() {
   if (opt.redirect) text = setFmField(text, "redirected_to", opt.redirect);
   fs.writeFileSync(tf, text);
   const paths = [tf];
+  let unblocked = false;
   // The opener resolving its own thread clears the whole block bundle in the same commit.
   if (opt.resolve && from === fm.opened_by) {
     const af = agentFile(from);
@@ -1860,12 +1865,27 @@ function mutReply() {
         agent.blocked_on = null;
         agent.blocked_since = null;
         agent.status = "working";
+        unblocked = true;
       }
       writeJSON(af, agent);
       paths.push(af);
     }
   }
-  return { paths, message: `safe(${from}): reply in ${tid}` };
+  // THE RECEIPT (backlog 20260808-0600). `--send` has printed `SENT <tid>` since it existed; this
+  // path returned no `success` handler at all, so a reply — and a resolve, a redirect, a reopen —
+  // landed in the record while the caller's terminal stayed EMPTY. Silence is the one output a
+  // coordination command must never produce: the caller cannot distinguish "committed" from
+  // "swallowed" without opening the thread file, and an agent that cannot tell writes it twice.
+  // One line, the shape `SENT` already established (MARKER + thread id), naming the EFFECT rather
+  // than the mode: --resolve/--redirect/--reopen each imply the reply that carries them, so a
+  // second REPLIED line would be noise, and the state change is the part the caller must see. The
+  // block-bundle clear is appended when it fired, because it changed the caller's OWN status.
+  const marker = opt.resolve ? "RESOLVED" : opt.reopen ? "REOPENED" : opt.redirect ? "REDIRECTED" : "REPLIED";
+  const detail = (opt.redirect ? ` -> ${opt.redirect}` : "") + (unblocked ? " (unblocked)" : "");
+  return {
+    paths, message: `safe(${from}): reply in ${tid}`,
+    success: () => console.log(`${marker} ${tid}${detail}`),
+  };
 }
 
 // I2: the incarnation fence. Claiming an identity is an in-lock CAS on the committed epoch — the
