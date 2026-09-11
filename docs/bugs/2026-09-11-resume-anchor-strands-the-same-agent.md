@@ -112,17 +112,22 @@ The tool bug stands without these, but they made it fire harder and they are the
 
 - **The handoff omitted `This session's cwd is NOT the repo`.** The template says "state it whenever
   true". It was true and it was not stated.
-- **The handoff listed the orchestrator's own session cwd under `Do NOT write these siblings`.** The
-  entry was inherited from a sibling run's handoff, where it was correct - two other sessions really
-  were working in that checkout. Copied into this handoff, it told any resumer that the cwd the author
-  would resume from is forbidden. The resume guard then cited that list as corroboration.
+- **The handoff listed the orchestrator's own session cwd under `Do NOT write these siblings` - and
+  the entry was TRUE, which is the interesting part.** Two other sessions really were working in that
+  checkout, and the orchestrator really never wrote a file there: every write went to `Repo (ABS)`.
+  So "resume from here" and "never write here" were both correct at once. What the handoff failed to
+  say is that the two coexist - the missing `This session's cwd is NOT the repo` bullet is what would
+  have reconciled them. Without it, the resume guard read the list as corroboration that the cwd was
+  wrong.
 - **No agent files were written**, following the precedent of the run's previous wave, which
   documented "no `run.json`, no `agents/` - orchestrated in-session". The skill's dispatch bookkeeping
   asks for them.
 
 None of these is caught today. `scr-audit.mjs` checks that `Repo (ABS)` exists and is absolute
-(`scr-audit.mjs:522-524`); it does not check that a handoff's own author cwd is absent from its own
-`Do NOT write` list - a self-contradiction that is detectable from the file alone.
+(`scr-audit.mjs:522-524`). It does not notice that the author's own cwd appears in the `Do NOT
+write` list with no bullet explaining how the author can both resume from it and not write to it -
+an under-specified handoff that is detectable from the file alone. Note that the listing itself is
+NOT the defect: forbidding writes to the author's cwd is legitimate whenever other sessions share it.
 
 ## What the guard protects, which any fix must keep
 
@@ -145,15 +150,18 @@ Offered as a direction, not applied, because step 4 is LOCKED:
 2. **Make the author write it.** `scr-audit.mjs` refuses a save whose `Repo (ABS)` differs from the
    author's toplevel unless `This session's cwd is NOT the repo` is present and equals that toplevel.
    Today the bullet is optional in practice; this makes it mandatory exactly when it is load-bearing.
-3. **Lint the self-contradiction.** `scr-audit.mjs` refuses a handoff that lists the author's own
-   toplevel under `Do NOT write these siblings`.
+3. **Lint the under-specification, not the listing.** When the author's own toplevel appears under
+   `Do NOT write these siblings`, `scr-audit.mjs` requires `This session's cwd is NOT the repo` to name
+   it. It must NOT refuse the listing itself: a shared checkout is a legitimate no-write zone for its
+   own author, and a lint that forbade it would push authors to drop a true warning to pass the gate.
 4. **Move step 4 into a bin**, next to `safe-ownership.mjs`, so the anchor decision is computed
    rather than executed by an agent reading prose. Step 5 already works this way (decision 1001) and
    is the reason step 5 has no comparable false positive in this report.
 
 Regression test for 1-3, from this incident: a handoff with `Repo (ABS) = A`, declared session cwd
 `= B`, resumer toplevel `= B` must **continue**; resumer toplevel `= C` must **abort**; a save by
-author `B` that lists `B` under `Do NOT write` must be **refused**.
+author `B` that lists `B` under `Do NOT write` **without** the session-cwd bullet must be
+**refused**, and the same save **with** the bullet naming `B` must **pass**.
 
 ## Evidence
 
