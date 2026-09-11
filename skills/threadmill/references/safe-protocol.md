@@ -339,7 +339,9 @@ Every step is cheap and idempotent. Before any feature work or any response to t
    and ack consumed lines (`ack: <line-hash>` in your beat file). Then the git pass: threads where
    `addressed_to: <your-id>` AND `status: open` → respond; `addressed_to: broadcast` AND open AND
    not yours → decide if in scope (your `owns`/`scope`); threads you opened with no reply >10 min →
-   escalation ladder. A takeover, deadlock break, or fleet-wide fix may have happened while you
+   escalation ladder. A member's git pass stays inside its run: a thread opened by no current member,
+   the orchestrator or `user` is counted on the INBOX line, never listed (*Forking off a run branch* →
+   the triage rule). A takeover, deadlock break, or fleet-wide fix may have happened while you
    were dead — the inbox knows before you do.
 8. **Start the beat loop, check the gate, go.** Beat **explicitly via `safe-beat.mjs` at every step
    boundary** — including the boundaries that run no command — targeting ≤60s; `safe-run.mjs`
@@ -425,7 +427,8 @@ each is one atomic commit:
   with `--resolve` clears its own `open_threads`/`blocked_on`/`blocked_since` in the same commit.
 - **`--inbox [<id>] [--json]`** — read-only, lock-free, worktree-free (reads via `git show`): open
   threads addressed to me (+ redirected to me), open broadcasts, and my own threads awaiting a
-  reply >10 min.
+  reply >10 min — for a member of the current run, only those opened inside it (*Forking off a run
+  branch* → the triage rule).
 
 **Lane 2 — local fast lane (same machine, minute-grade, off-git).**
 
@@ -905,6 +908,21 @@ guard, bootstrap and `/threadmill-resume` act on the same verdict. This is the c
 one-per-checkout and tracked, so forks keep carrying inherited copies, and those are harmless only
 while every reader asks. A reader that presents a record without asking re-opens the class — treat
 it in review as that defect, not as a style point.
+
+**A member's triage stays inside its run — the same question, asked of a thread.** A run's
+conversations are not archived with it (`threads/` stays where it is, verbatim), and
+`safe-write.mjs --run --open` closes every thread the run it archives still had open (S117-cs12).
+Runs archived before that opener existed were never walked, so their open threads would reach every
+booting member's Phase 0 step 7 triage forever. They are kept out of triage on the READ side, never
+closed by editing them: a dead run's thread file has no living opener, and the single-writer rule does
+not lapse with the run. When the reader is a MEMBER of the current run — it has `agents/<id>-*.json` in the record
+being read — `--inbox` and the INBOX summary every fold prints list only threads opened by a member,
+the orchestrator (`threadmill`) or `user`; any other opener's open thread is counted on the
+summary line, `(N open from outside this run — not shown)`, and never listed (S122-cs13). A reader
+that is not a member keeps the whole view: the orchestrator, because it holds the `--reply --resolve`
+allowance and is therefore the one reader that can still close such a thread, and a planner
+(`plan-<area>`), whose peers are planners and never members. A new triage lister applies the same
+rule, or it re-opens the class (backlog `20260911-0930`).
 
 ### The ritual
 

@@ -3184,12 +3184,14 @@ await check("S29 safe-beat: beat append + mtime, mirror refresh, ack roundtrip, 
   eq(freshCheck.code, 0, "fresh traktor → exit 0: " + freshCheck.err);
 });
 
-// S61 — safe-beat context-fill: the panel-metrics --report now fires on EVERY beat, so the panel's
+// S61 — safe-beat context-fill: every beat that carries an off-model fill signal (CONTEXT_FILL, or
+// CONTEXT_TOKENS_USED + CONTEXT_WINDOW) runs the panel-metrics --report by itself, so the panel's
 // per-agent context-fill series grows on the beat loop without anyone opting in (decision 1404 — the
-// old opt-in `--report-fill` was never passed by peasants, so the series stayed []). The flag itself
-// survives as a documented NO-OP ALIAS: a runbook or script still carrying it must not break.
-// Off-model (CONTEXT_FILL env) + non-fatal. (Retitled at rg3's request, thread `s61-retitle`.)
-await check("S61 safe-beat context-fill: report fires on EVERY beat; --report-fill accepted as a no-op alias", () => {
+// old opt-in `--report-fill` was never passed by peasants, so the series stayed []). A beat with NO
+// signal appends nothing: that is cs7's gate, pinned by S87f-cs7. The flag itself survives as a
+// documented NO-OP ALIAS: a runbook or script still carrying it must not break. Non-fatal.
+// (Retitled at rg3's request, thread `s61-retitle`; reworded to the gate by cs13, backlog 20260911-0912.)
+await check("S61 safe-beat context-fill: a beat carrying an off-model fill signal reports it, no flag needed; --report-fill accepted as a no-op alias", () => {
   const id = "ctxfill-test";
   const r = run("safe-beat.mjs", [id, "writing", "--report-fill"],
     { cwd: m1, agent: id, env: { CONTEXT_FILL: "0.42" } });
@@ -3199,14 +3201,14 @@ await check("S61 safe-beat context-fill: report fires on EVERY beat; --report-fi
   const lines = fs.readFileSync(seriesFile, "utf8").trim().split("\n").filter(Boolean);
   const tail = JSON.parse(lines[lines.length - 1]);
   eq(tail.context_fill, 0.42, "context_fill sourced off CONTEXT_FILL env");
-  // …and the flag is not what made it happen: a PLAIN beat grows the series too. That is the half
-  // decision 1404 actually changed, and the half the old title claimed but never tested.
+  // …and the flag is not what made it happen: a PLAIN beat carrying the signal grows the series too.
+  // That is the half decision 1404 actually changed, and the half the old title claimed but never tested.
   const before = lines.length;
   const r2 = run("safe-beat.mjs", [id, "writing again"], { cwd: m1, agent: id, env: { CONTEXT_FILL: "0.51" } });
   eq(r2.code, 0, "plain beat (no flag) exits 0: " + r2.err);
   const lines2 = fs.readFileSync(seriesFile, "utf8").trim().split("\n").filter(Boolean);
   ok(lines2.length > before, `plain beat appended a sample (${before} → ${lines2.length})`);
-  eq(JSON.parse(lines2[lines2.length - 1]).context_fill, 0.51, "the every-beat report carries the fresh figure");
+  eq(JSON.parse(lines2[lines2.length - 1]).context_fill, 0.51, "the signalled beat's report carries the fresh figure");
 });
 
 // S111-cs9 … S114-cs9 — THE CONTEXT-FILL AUTO-NUDGE: ONE PER CROSSING, DEFAULT OFF (cs9, run
@@ -3769,6 +3771,254 @@ await check("S118-cs12 safe-protocol.md states the reader norm — ask the class
     ["--dead", "a foreign run's members are never handed to an action"],
     ["20260807-2245", "it is the condition that ticket was closed on"],
   ]) ok(para.includes(needle), `the norm ${why} (${needle})`);
+});
+
+// ════════════════════════════════════════════════════════════════════════════════════════════
+// S119-cs13 … S122-cs13 — THE LOOSE ENDS THIS RUN FOUND (cs13, run clear-the-shelf; backlog
+// 20260911-0900, -0915, -0912, -0930). Tickets members of THIS run filed against something a sibling
+// changed, each small, each carrying its own repro. Anchored after cs12's block under decision 1802's
+// shared-file convention: one suffixed block in its own region, never the tail, no total asserted,
+// and every scenario builds its own fixture and reads nothing of the main one. (0907 is one clause of
+// SKILL.md prose, closed against its own repro; 0906 is a panel fixture and lives in panel-selftest.mjs.)
+// ════════════════════════════════════════════════════════════════════════════════════════════
+
+// S119-cs13 — THE FAST LANE HAS ONE DEFINITION (backlog 20260911-0900). `- <text> (hash: <h>)` and its
+// FNV-1a were hand-written in three bins — safe-write's --broadcast-save fan, the panel's chat send
+// and save baton, and (cs9) panel-metrics' context-fill nudge — each with a "kept in lockstep"
+// comment, which is the drift the consolidation exists to end. Two halves, as in S105-cs8: statically
+// ONE carrier of the hash, found by reading bin/** with `fs` (never a shelled-out grep — a raw NUL once
+// hid the panel from both, 20260911-0730); and the lib's recipe pinned BYTE-IDENTICAL to the one acks
+// already on disk reference — published FNV-1a vectors plus two non-ASCII lines, because the save
+// baton and the nudge both write an em dash and a UTF-8 re-implementation would re-hash every one.
+await check("S119-cs13 the fast-lane line + ack hash have ONE definition (bin/lib/fast-lane.mjs), byte-identical to the recipe acks on disk reference", () => {
+  const files = [];
+  (function walk(d) {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) { walk(p); continue; }
+      if (/\.(mjs|js)$/.test(e.name) && e.name !== "safe-selftest.mjs") files.push(p);
+    }
+  })(BIN);
+  ok(files.length >= 20, `the walk saw bin/** (${files.length} files)`);
+  // The tell is the recipe's offset basis, spelled in two halves so this file cannot match itself.
+  const TELL = "0x811c" + "9dc5";
+  const carriers = files.filter((f) => fs.readFileSync(f, "utf8").includes(TELL)).map((f) => path.relative(BIN, f)).sort();
+  eq(carriers.join(","), path.join("lib", "fast-lane.mjs"),
+     "the fast-lane hash must be defined ONCE, in bin/lib/fast-lane.mjs — a second FNV-1a is the lockstep drift this closed");
+  for (const bin of ["safe-write.mjs", "threadmill-panel.mjs", "panel-metrics.mjs"])
+    ok(/from "\.\/lib\/fast-lane\.mjs"/.test(fs.readFileSync(path.join(BIN, bin), "utf8")), `${bin} writes the fast lane through the lib`);
+
+  const probe = spawnSync(NODE, ["--input-type=module", "-e", `
+import fs from "node:fs";
+import path from "node:path";
+import { fastLaneHash, fastLaneLine, appendFastLane } from ${JSON.stringify(path.join(BIN, "lib", "fast-lane.mjs"))};
+const dir = ${JSON.stringify(path.join(tmp, "s119-beats", "nested"))};
+const blocked = ${JSON.stringify(path.join(tmp, "s119-a-file"))};
+fs.writeFileSync(blocked, "not a dir\\n");
+const ok1 = appendFastLane(dir, "cs13", "first", { now: () => "2026-09-11T12:00:00Z" });
+const ok2 = appendFastLane(dir, "cs13", "second", { now: () => "2026-09-11T12:00:01Z" });
+let threw = null, bad = null, nodir = null;
+try { bad = appendFastLane(blocked, "cs13", "x"); nodir = appendFastLane(undefined, "cs13", "x"); } catch (e) { threw = String(e); }
+console.log(JSON.stringify({
+  vec: ["", "a", "foobar", "cs13:/threadmill-scr — save now:2026-09-11T12:00:00Z", "pz1:ż€\\u{1F600}:2026-01-01T00:00:00Z"].map(fastLaneHash),
+  line: fastLaneLine("cs13", "/threadmill-scr — save now", "2026-09-11T12:00:00Z"),
+  ok1, ok2, bad, nodir, threw,
+  inbox: fs.readFileSync(path.join(dir, "inbox-cs13.md"), "utf8"),
+}));`], { cwd: tmp, encoding: "utf8", env: { ...process.env } });
+  eq(probe.status, 0, "the lib probe runs: " + (probe.stderr || "").trim());
+  const p = JSON.parse(probe.stdout);
+  // Published FNV-1a (32-bit) vectors, then the recipe's own UTF-16 semantics on the shapes real lines take
+  // (the astral char is written as an escape: S92b's lexer indexes code points against code units).
+  eq(p.vec.join(","), "811c9dc5,e40c292c,bf9cf968,486b8a6a,6d822b05",
+     "the hash is the frozen recipe — offset basis, prime, charCodeAt code units (acks on disk reference it)");
+  eq(JSON.stringify(p.line), JSON.stringify({ line: "- /threadmill-scr — save now (hash: 486b8a6a)\n", hash: "486b8a6a" }),
+     "the line is `- <text> (hash: <h>)` over `<id>:<text>:<now>` — the shape S29's ack and the member's poll parse");
+  ok(p.ok1.ok && p.ok2.ok && p.ok1.hash !== p.ok2.hash && p.ok1.target === path.join(tmp, "s119-beats", "nested", "inbox-cs13.md"),
+     "appendFastLane creates the dir, returns {ok, target, hash}: " + JSON.stringify([p.ok1, p.ok2]));
+  eq(p.inbox, `- first (hash: ${p.ok1.hash})\n- second (hash: ${p.ok2.hash})\n`, "…and APPENDS, one line per call");
+  eq(p.threw, null, "a failed append never throws past its caller: " + p.threw);
+  ok(p.bad && p.bad.ok === false && typeof p.bad.error === "string" && p.nodir && p.nodir.ok === false,
+     "…it returns {ok:false, target, error} — for an unwritable dir and for no dir at all: " + JSON.stringify([p.bad, p.nodir]));
+});
+
+// S120-cs13 — A BEAT WRITES ITS MIRROR INTO ITS OWN CHECKOUT (backlog 20260911-0915). An in-session
+// member's Bash cwd resets to the SESSION's directory — the main checkout — between calls, and
+// safe-beat resolved `.agent-beacon.local.json` against that bare cwd: cs12's beats rewrote a
+// pre-existing mirror in the main checkout three times, silently (the name is gitignored and the
+// checkout is on the sandbox's allowlist), while its OWN worktree's mirror went stale. The fixture is
+// the incident's shape: a main clone holding its own mirror, a coordination record whose agent file
+// records the member's worktree, the member beating from the main clone. Four legs, each against the
+// opposite case: the redirect (and the fill child told the same file), the own-worktree control, the
+// fold reading what the beat wrote (a reader left on the cwd would publish the main checkout's mirror
+// as the member's), and the refusal — a checkout that DECLARES another member is never written, and
+// says so on one line. The no-evidence path (a plain checkout, a fixture, a hook) stays the cwd:
+// S29 and S88d pin it, unchanged.
+await check("S120-cs13 safe-beat writes <id>'s mirror into <id>'s recorded worktree, never over the cwd's; the fold reads that file; a checkout declaring another member is refused loudly", () => {
+  let peasantWt;
+  const fx = cs1Repo("s120", { seed: (repo) => {
+    peasantWt = path.join(path.dirname(repo), "repo-worktrees", "M1-merge");
+    writeJSON(path.join(repo, ".safe", "agents", "M1-merge.json"), { ...agentSeed("M1", "merge"), worktree: peasantWt });
+  } });
+  mustGit(["worktree", "add", "-q", "-b", "M1/merge", peasantWt, "main"], fx.repo);
+  const MIRROR = ".agent-beacon.local.json";
+  const SENTINEL = JSON.stringify({ step: "the main checkout's OWN mirror", metrics: { context_fill: 0, reported_at: "2026-07-02T13:09:56Z", estimated: true } }, null, 2);
+  fs.writeFileSync(path.join(fx.repo, MIRROR), SENTINEL);
+  const beat = (cwd, args, env = {}) => {
+    const e = { ...process.env, AGENT_ID: "", SAFE_BEATS_DIR: fx.beats, CONTEXT_FILL: "", CONTEXT_TOKENS_USED: "", CONTEXT_WINDOW: "", ...env };
+    for (const k of ["LEDGER_BEATS_DIR", "BEACON_FILE", "RESUME_FILE", "SAFE_WORKTREE", "LEDGER_WORKTREE", "HUB_WORKTREE"]) if (!(k in env)) delete e[k];
+    const r = spawnSync(NODE, [path.join(BIN, "safe-beat.mjs"), ...args], { cwd, encoding: "utf8", env: e });
+    return { code: r.status ?? 1, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() };
+  };
+  const lastStep = (id) => { const l = fs.readFileSync(path.join(fx.beats, `${id}.jsonl`), "utf8").trim().split("\n"); return JSON.parse(l[l.length - 1]).step; };
+
+  // (A) THE INCIDENT. A fill signal is set so the panel-metrics child runs: it merges into a mirror
+  // of its own resolution, and must be handed the parent's answer rather than re-derive the cwd.
+  const a = beat(fx.repo, ["M1", "S120 from the main checkout"], { CONTEXT_FILL: "0.42" });
+  eq(a.code, 0, "the beat exits 0: " + a.err);
+  eq(a.err, "", "…silently: writing into the member's own checkout is the answer, not a diagnosis");
+  eq(lastStep("M1"), "S120 from the main checkout", "the beat LINE landed, as it always did");
+  eq(fs.readFileSync(path.join(fx.repo, MIRROR), "utf8"), SENTINEL,
+     "the main checkout's pre-existing mirror is byte-identical — neither the beat nor its fill child rewrote it");
+  const own = readJSON(path.join(peasantWt, MIRROR));
+  eq(own.step, "S120 from the main checkout", "M1's OWN mirror — in the worktree its agent file records — carries the step");
+  eq(own.metrics && own.metrics.context_fill, 0.42, "…and the fill child merged into that same file");
+
+  // (B) THE CONTROL: from its own worktree the member writes where it always wrote.
+  const b = beat(peasantWt, ["M1", "S120 from its own worktree"]);
+  eq(b.code, 0, "the own-worktree beat exits 0: " + b.err);
+  eq(b.err, "", "…and says nothing");
+  eq(readJSON(path.join(peasantWt, MIRROR)).step, "S120 from its own worktree", "…into the same mirror");
+
+  // (C) THE FOLD READS WHAT THE BEAT WROTE — beacon AND resume, from the same checkout.
+  writeJSON(path.join(peasantWt, ".agent-resume.local.json"), { next_step: "S120 M1's own resume", updated: nowISO() });
+  writeJSON(path.join(fx.repo, ".agent-resume.local.json"), { next_step: "S120 NOT M1's resume", updated: nowISO() });
+  const f = cs1Write(fx, ["--beacon"], { agent: "M1", cwd: fx.repo });
+  eq(f.code, 0, "the fold from the main checkout exits 0: " + f.err);
+  const ag = readJSON(path.join(fx.wt, ".safe", "agents", "M1-merge.json"));
+  eq(ag.beacon && ag.beacon.step, "S120 from its own worktree", "the fold published M1's mirror, not the main checkout's");
+  eq(ag.resume && ag.resume.next_step, "S120 M1's own resume", "…and M1's resume mirror, not the one beside the cwd");
+
+  // (D) THE REFUSAL: a checkout that declares ANOTHER member, and a beat no record can place (the
+  // orchestrator has no agent file). Nothing lands in that checkout's mirror, and one line says why.
+  const other = fs.mkdtempSync(path.join(tmp, "s120-other-"));
+  fs.writeFileSync(path.join(other, ".agent-session.md"), "# session\n\nagent-id: zz1\n");
+  fs.writeFileSync(path.join(other, MIRROR), SENTINEL);
+  const d = beat(other, ["threadmill", "S120 from zz1's checkout"], { CONTEXT_FILL: "0.5" });
+  eq(d.code, 0, "the beat still exits 0 — the line is the liveness signal: " + d.err);
+  eq(lastStep("threadmill"), "S120 from zz1's checkout", "…and it landed");
+  eq(fs.readFileSync(path.join(other, MIRROR), "utf8"), SENTINEL, "zz1's mirror is untouched — by the beat and by the fill child");
+  const loud = d.err.split("\n").filter((l) => l.includes("BEACON NOT WRITTEN"));
+  eq(loud.length, 1, "one loud line, never silence: " + JSON.stringify(d.err));
+  ok(/zz1/.test(loud[0]) && /BEACON_FILE/.test(loud[0]), "…naming whose checkout it is and the way out: " + loud[0]);
+  const named = path.join(other, "named-by-the-caller.json");
+  eq(beat(other, ["threadmill", "S120 explicit"], { BEACON_FILE: named }).code, 0, "an explicit BEACON_FILE still beats");
+  eq(readJSON(named).step, "S120 explicit", "…and is honoured over everything");
+});
+
+// S121-cs13 — NO COMMENT STILL PROMISES THE UNGATED FILL REPORT (backlog 20260911-0912). cs7 made the
+// fill-signal GATE the contract (safe-beat's `hasFillSignal`: a beat runs the report only with
+// CONTEXT_FILL, or CONTEXT_TOKENS_USED + CONTEXT_WINDOW) and S87f-cs7 pins safe-beat's contract
+// comment and SKILL.md. Its FALSE_PROMISE pattern did not know the "fires on …" phrasing, so three
+// comments kept saying the report runs on EVERY beat: safe-beat's `--report-fill` alias note, S61's
+// comment AND its check title, and S88's note on the child spawn — a reader of S61's title learned the
+// opposite of the contract. This walks bin/** (this file included, which is where two of the three
+// lived) with `fs`; the pattern is assembled from two halves so it cannot match its own source.
+await check("S121-cs13 no comment or title under bin/ still promises the fill report on every beat (the gate is the contract)", () => {
+  const files = [];
+  (function walk(d) {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) { walk(p); continue; }
+      if (/\.(mjs|js)$/.test(e.name)) files.push(p);
+    }
+  })(BIN);
+  ok(files.some((f) => path.basename(f) === "safe-selftest.mjs") && files.some((f) => path.basename(f) === "safe-beat.mjs"),
+     "the walk reads safe-beat.mjs AND this file — the two homes of the stale wording");
+  const UNGATED = new RegExp("fires (?:panel-metrics\\.mjs )?on " + "every beat", "i");
+  const hits = [];
+  for (const f of files) {
+    fs.readFileSync(f, "utf8").split("\n").forEach((line, i) => {
+      if (UNGATED.test(line)) hits.push(`${path.relative(BIN, f)}:${i + 1}: ${line.trim().slice(0, 100)}`);
+    });
+  }
+  eq(hits.join("\n"), "", "the fill report runs only on a beat that carries an off-model signal (cs7's gate, S87f-cs7) — reword");
+  const s61 = fs.readFileSync(path.join(BIN, "safe-selftest.mjs"), "utf8").match(/await check\("S61 [^"]*"/);
+  ok(s61 && /signal/.test(s61[0]), "S61's own title names the gate: " + (s61 && s61[0]));
+});
+
+// S122-cs13 — A MEMBER'S TRIAGE STAYS INSIDE ITS RUN (backlog 20260911-0930). cs12's opener closes
+// every thread the run it ARCHIVES left open, going forward (S117-cs12). Runs archived by hand before
+// it existed were never walked: 31 of their threads — 15 of them broadcasts — still read `open`, so
+// every booting member's Phase 0 step 7 triage re-read and dismissed them. The fix is on the READ side,
+// because nobody may edit a dead run's thread file: its opener is gone, and the single-writer rule does
+// not lapse with the run. A reader that IS a member of the current run (it has `agents/<id>-*.json`)
+// lists only threads opened by a member, the orchestrator or `user`, and counts the rest on its summary
+// line; a reader that is not a member — the orchestrator, which can still close them, and a planner,
+// whose peers are not members either — keeps the whole view. Both triage listers are asserted: the
+// `--inbox` read and the INBOX summary every fold prints.
+await check("S122-cs13 a member's --inbox and fold summary skip open threads opened outside its run (counted, never listed); the orchestrator and a planner keep the full view; no thread file is touched", () => {
+  const T = {
+    member:  "2026-01-01-0100-M2-asks-broadcast-s122-member",
+    orch:    "2026-01-01-0101-threadmill-asks-M1-s122-orchestrator",
+    user:    "2026-01-01-0102-user-asks-M1-s122-operator",
+    oldB:    "2026-01-01-0103-rg1-asks-broadcast-s122-archived-run",
+    oldM:    "2026-01-01-0104-rg6-asks-M1-s122-archived-run-reused-id",
+    planner: "2026-01-01-0105-plan-panel-asks-broadcast-s122-planner",
+    oldDone: "2026-01-01-0106-rg1-asks-broadcast-s122-resolved",
+    toOrch:  "2026-01-01-0107-fc2-asks-threadmill-s122-archived-run",
+  };
+  const seeded = {};
+  const fx = cs1Repo("s122", { seed: (repo) => {
+    const sd = path.join(repo, ".safe");
+    seeded.member = s117Thread(sd, T.member, { by: "M2", to: "broadcast", body: "a member's broadcast" });
+    seeded.orch = s117Thread(sd, T.orch, { by: "threadmill", to: "M1", body: "the orchestrator asks" });
+    seeded.user = s117Thread(sd, T.user, { by: "user", to: "M1", body: "the operator asks" });
+    seeded.oldB = s117Thread(sd, T.oldB, { by: "rg1", to: "broadcast", body: "an archived run's broadcast" });
+    seeded.oldM = s117Thread(sd, T.oldM, { by: "rg6", to: "M1", body: "an archived run's member, to an id this run reuses" });
+    seeded.planner = s117Thread(sd, T.planner, { by: "plan-panel", to: "broadcast", body: "a finished planning session" });
+    seeded.oldDone = s117Thread(sd, T.oldDone, { by: "rg1", to: "broadcast", status: "resolved", body: "answered long ago" });
+    seeded.toOrch = s117Thread(sd, T.toOrch, { by: "fc2", to: "threadmill", body: "an archived run's member, to the orchestrator" });
+  } });
+  const inbox = (who) => cs1Write(fx, ["--inbox", who], { agent: "" });
+  const rows = (r) => r.out.split("\n").filter((l) => /^(OPEN|BCAST|WAIT)\s/.test(l)).map((l) => l.split(/\s+/)[1]).sort();
+
+  const m = inbox("M1");
+  eq(m.code, 0, "a member's --inbox exits 0: " + m.err);
+  eq(rows(m).join(","), [T.member, T.orch, T.user].sort().join(","),
+     "a MEMBER is shown what its run opened — a member, the orchestrator, the operator — and nothing an archived run opened: " + m.out);
+  ok(m.out.includes("INBOX: 2 open addressed to you, 1 broadcast, 0 of yours awaiting reply >10m (3 open from outside this run — not shown)"),
+     "…and the summary COUNTS what it skipped, so the filter is never silent: " + m.out);
+
+  const o = inbox("threadmill");
+  eq(o.code, 0, "the orchestrator's --inbox exits 0: " + o.err);
+  eq(rows(o).join(","), [T.toOrch, T.member, T.oldB, T.planner, T.orch].sort().join(","),
+     "the ORCHESTRATOR is not a member: it keeps the full view (its own unanswered thread included) — it is the one reader that can still close them: " + o.out);
+  ok(!/outside this run/.test(o.out), "…with no skipped count, because nothing was skipped");
+  const p = inbox("plan-docs");
+  eq(rows(p).join(","), [T.member, T.oldB, T.planner].sort().join(","),
+     "a PLANNER is not a member either (its peers are planners): full view: " + p.out);
+
+  // The fold's INBOX summary is the other triage lister — the one a member reads at every fold.
+  writeJSON(path.join(fx.repo, ".agent-beacon.local.json"), { phase: "working", step: "S122 fold", progress_counter: 1 });
+  const f = cs1Write(fx, ["--beacon"], { agent: "M1", cwd: fx.repo });
+  eq(f.code, 0, "the fold exits 0: " + f.err);
+  ok(f.out.includes("INBOX: 2 open addressed to you, 1 broadcast, 0 of yours awaiting reply >10m (3 open from outside this run — not shown)"),
+     "the fold's summary applies the same rule: " + f.out);
+
+  for (const [k, text] of Object.entries(seeded))
+    eq(fs.readFileSync(path.join(fx.wt, ".safe", "threads", `${T[k]}.md`), "utf8"), text, `${k}: the thread file is byte-identical — the rule is read-side only`);
+
+  // The rule is WRITTEN beside cs12's reader norm, outside *Where the safe lives*, with a pointer from step 7.
+  const doc = fs.readFileSync(path.join(path.dirname(BIN), "references", "safe-protocol.md"), "utf8");
+  const at = doc.indexOf("**A member's triage stays inside its run");
+  const norm = doc.indexOf("**Every reader asks");
+  const wl = doc.indexOf("### Where the safe lives"), wlEnd = doc.indexOf("\n## ", wl);
+  ok(at > norm && norm >= 0 && doc.lastIndexOf("\n## ", at) === doc.lastIndexOf("\n## ", norm), "safe-protocol.md states the triage rule in the reader norm's section, after it");
+  ok(!(at > wl && at < wlEnd), "…and not inside *Where the safe lives*");
+  const para = doc.slice(at, doc.indexOf("\n\n", at));
+  for (const needle of ["agents/<id>-*.json", "not shown", "--reply --resolve", "single-writer", "20260911-0930"])
+    ok(para.includes(needle), `the rule carries ${needle}`);
+  ok(/7\. \*\*Triage incoming[\s\S]*?the triage rule\)/.test(doc), "Phase 0 step 7 points at it");
 });
 
 // ════════════════════════════════════════════════════════════════════════════════════════════
@@ -5230,9 +5480,10 @@ await check("S88 beat tier: every worktree of one run writes to ONE beats dir (r
     "the PEASANT WORKTREE wrote to the same dir — not <root>/safe/p1-slice, the fragmentation bug");
   ok(!fs.existsSync(path.join(sroot, "safe", "p1-slice")),
     "no per-worktree beats dir was minted (that is what made liveness columns read '—')");
-  // …including by the CHILD. safe-beat fires panel-metrics.mjs on every beat, and that bin derives
-  // its own dir from the cwd — the first cut of this case caught it minting <root>/safe/p1-slice for
-  // the metrics series alone, which would have left the panel's fill meter empty for a live agent.
+  // …including by the CHILD. safe-beat spawns panel-metrics.mjs on each beat that carries a fill
+  // signal (this case sets CONTEXT_FILL for exactly that), and that bin derives its own dir from the
+  // cwd — the first cut of this case caught it minting <root>/safe/p1-slice for the metrics series
+  // alone, which would have left the panel's fill meter empty for a live agent.
   ok(fs.existsSync(path.join(shared, "p1.metrics.jsonl")),
     "the per-beat metrics series landed in the SAME dir as the beat (the child is told the answer)");
 
@@ -6327,6 +6578,8 @@ await check("S94 audit: every bin that resolves a record dir is either in S93's 
     ["record-location.mjs", "the lib itself — the single implementation every tabled row exercises"],
     ["beats-dir.mjs", "the beat-tier lib; its record probe is gated behaviourally by rl6's three-checkout conformance"],
     ["ownership.mjs", "the 1001 classifier: it imports the worktree-NAME list from the lib and resolves no record dir of its own — its CLI, safe-ownership.mjs, is the tabled row"],
+    // cs13 (backlog 20260911-0915): the mirror lib looks in the live record for ONE field of ONE file.
+    ["beacon-mirror.mjs", "reads only `worktree` from agents/<id>-*.json to place a member's local mirror; resolves no record on behalf of a caller — gated behaviourally by S120-cs13"],
     ["safe-selftest.mjs", "this harness"],
     // Both config bins DECLARE the legal values of the `safe.dir` knob wc2 registered — the enum
     // `.safe|.ledger|.agents-hub` is why they trip the literal tell — and neither resolves a record

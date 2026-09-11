@@ -78,6 +78,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveBeatsDir } from "./lib/beats-dir.mjs";
+import { appendFastLane } from "./lib/fast-lane.mjs";
 import {
   resolveRecordLocation, readDeclaration, probeRecordDirs, COORDINATION_WORKTREE_NAMES, MIGRATE_HINT,
 } from "./lib/record-location.mjs";
@@ -312,9 +313,9 @@ function estimateFill(tokensUsed, tokensRemaining) {
 // would be free to drift from the meter the operator is looking at. A core that cannot be loaded
 // means NO nudge and one loud line: guessing a threshold is the one thing this must never do.
 //
-// NO NEW TRANSPORT, NO GIT WRITE. The append is the exact `- <text> (hash: <h>)` shape
-// safe-write's fastLaneDeliver and the panel's panelFastLaneDeliver write, with the same FNV-1a
-// recipe, kept in lockstep with both; the record is read (resume freshness), never written.
+// NO NEW TRANSPORT, NO GIT WRITE. The append is bin/lib/fast-lane.mjs — the one definition of the
+// `- <text> (hash: <h>)` line and its ack hash that safe-write's --broadcast-save and the panel write
+// through too; the record is read (resume freshness), never written.
 // ════════════════════════════════════════════════════════════════════════════════════════════════
 const NUDGE_KNOB = "multi_agent.context_fill_nudge";
 const NUDGE_REASON_BOUND = 80;                              // the baton's bound (saveFastLaneText)
@@ -407,24 +408,6 @@ function nudgeText(rec, fill, threshold) {
   return `${cmd} — ${why.slice(0, NUDGE_REASON_BOUND)}`;
 }
 
-// FNV-1a over the line — the recipe safe-write's lineHash and the panel's fnv1a use, so the hash a
-// Peasant acks is the same SHAPE whichever writer put the line there. Keep all three in lockstep.
-function fnv1a(s) {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
-  return (h >>> 0).toString(16).padStart(8, "0");
-}
-// Append ONE fast-lane line. Returns {ok, target, hash} or {ok:false, target, error}; never throws.
-function fastLaneDeliver(id, text) {
-  const target = path.join(beatsDir(), `inbox-${id}.md`);
-  try {
-    fs.mkdirSync(beatsDir(), { recursive: true });
-    const hash = fnv1a(`${id}:${text}:${nowISO()}`);
-    fs.appendFileSync(target, `- ${text} (hash: ${hash})\n`);
-    return { ok: true, target, hash };
-  } catch (e) { return { ok: false, target, error: e.code || e.message }; }
-}
-
 // Decide, and deliver at most one line. Returns the delivered hash (→ the series point's `nudge`) or
 // null. Called only for a REAL fill with an id. Cheapest check first: the core is a file read, the
 // knob is one spawn, and the record read spawns git and field-config again — so a report under the
@@ -454,7 +437,7 @@ function maybeNudge(id, fill) {
   const af = findAgentFile(resolveSafe(), id);
   const fresh = core.resumeIsFresh({ agent_json: af ? readJSON(af) : null, beats });
   const rec = core.recommendFor(fill, fresh);
-  const sent = fastLaneDeliver(id, nudgeText(rec, fill, threshold));
+  const sent = appendFastLane(beatsDir(), id, nudgeText(rec, fill, threshold));   // {ok, target, hash} | {ok:false, target, error}
   if (!sent.ok) {
     console.error(`panel-metrics: context-fill nudge NOT delivered — ${sent.target}: ${sent.error}. Nothing is latched, `
       + `so the next real report at/over ${pct(threshold)} retries.`);

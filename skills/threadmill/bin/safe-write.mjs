@@ -214,6 +214,10 @@ import {
 import { resolveBeatsDir } from "./lib/beats-dir.mjs";
 // THE `.agent-session.md` identity parse (backlog 20260812-0100) — one regex, three askers.
 import { resolveAgentId } from "./lib/session-id.mjs";
+// THE fast-lane wire — line shape + ack hash — shared with the panel and panel-metrics (backlog 20260911-0900).
+import { appendFastLane } from "./lib/fast-lane.mjs";
+// WHICH checkout a member's local mirrors live in — the resolution safe-beat writes by (backlog 20260911-0915).
+import { mirrorPath } from "./lib/beacon-mirror.mjs";
 
 const BIN_DIR = path.dirname(fileURLToPath(import.meta.url));
 const TRAILER = (process.env.THREADMILL_COMMIT_TRAILER || "").trim();
@@ -690,13 +694,23 @@ const relAge = (iso) => {
 // Scan the inbox of <id> from thread files provided by (listFiles, readFile) — works against the
 // local _safe checkout and against `git show` alike. WAIT = my own open thread where the last
 // word is still mine and nothing moved for >10 min (the escalation-ladder reminder).
-function scanInbox(id, listFiles, readFile) {
+//
+// A MEMBER'S TRIAGE STAYS INSIDE ITS RUN (backlog 20260911-0930; safe-protocol.md → *Forking off a
+// run branch*, the triage rule). `agentNames` is the CURRENT record's agents/ listing. When <id> is a
+// member of it, a row whose thread was opened by anyone but a member, the orchestrator or `user` —
+// the open threads of runs archived before the run opener closed them — is counted on the summary,
+// never listed: its run is over, its opener is gone, and no one may edit its file to close it. A
+// reader that is not a member (the orchestrator, which can still close them; a planner) sees it all.
+function scanInbox(id, listFiles, readFile, agentNames = []) {
   const rows = [];
   // Read-both: asking for either orchestrator spelling opens the SAME lane, so a thread opened
   // against the legacy name is never invisible to a canonically-named successor (and vice versa).
   const me = new Set([id]);
   const mine = (v) => v !== undefined && v !== null && me.has(v);
-  let nOpen = 0, nBcast = 0, nWait = 0;
+  const isMember = (v) => typeof v === "string" && v !== "" && agentNames.some((f) => f.startsWith(v + "-") && f.endsWith(".json"));
+  const scoped = isMember(id);
+  const fromThisRun = (by) => isMember(by) || isOrchestrator(by) || by === "user";
+  let nOpen = 0, nBcast = 0, nWait = 0, nOutside = 0;
   for (const f of listFiles()) {
     if (!f.endsWith(".md")) continue;
     let text;
@@ -704,20 +718,23 @@ function scanInbox(id, listFiles, readFile) {
     const { fm, lastAuthor } = parseThread(text);
     if (fm.status !== "open") continue;
     const tid = fm.id || f.replace(/\.md$/, "");
+    let row = null;
     if (mine(fm.addressed_to) || mine(fm.redirected_to)) {
-      nOpen++;
-      rows.push({ kind: "OPEN", id: tid, from: fm.opened_by, updated: fm.updated });
+      row = { kind: "OPEN", id: tid, from: fm.opened_by, updated: fm.updated };
     } else if (fm.addressed_to === "broadcast" && !mine(fm.opened_by)) {
-      nBcast++;
-      rows.push({ kind: "BCAST", id: tid, from: fm.opened_by, updated: fm.updated });
+      row = { kind: "BCAST", id: tid, from: fm.opened_by, updated: fm.updated };
     } else if (mine(fm.opened_by) && mine(lastAuthor) && Date.now() - Date.parse(fm.updated || "") > 600000) {
-      nWait++;
-      rows.push({ kind: "WAIT", id: tid, to: fm.addressed_to, updated: fm.updated });
+      row = { kind: "WAIT", id: tid, to: fm.addressed_to, updated: fm.updated };
     }
+    if (!row) continue;
+    if (scoped && !fromThisRun(fm.opened_by)) { nOutside++; continue; }
+    if (row.kind === "OPEN") nOpen++; else if (row.kind === "BCAST") nBcast++; else nWait++;
+    rows.push(row);
   }
   rows.sort((x, y) => Date.parse(y.updated || 0) - Date.parse(x.updated || 0));
-  const summary = (nOpen + nBcast + nWait) === 0 ? "INBOX EMPTY"
-    : `INBOX: ${nOpen} open addressed to you, ${nBcast} broadcast, ${nWait} of yours awaiting reply >10m`;
+  const outside = nOutside ? ` (${nOutside} open from outside this run — not shown)` : "";
+  const summary = (nOpen + nBcast + nWait) === 0 ? `INBOX EMPTY${outside}`
+    : `INBOX: ${nOpen} open addressed to you, ${nBcast} broadcast, ${nWait} of yours awaiting reply >10m${outside}`;
   return { rows, summary };
 }
 
@@ -888,11 +905,12 @@ if (opt.mode === "inbox") {
   announceRead(read, dirName);
   const ls = git(["ls-tree", "--name-only", `${ref}:${dirName}/threads`], callerCwd);
   const files = ls.code === 0 ? ls.out.split("\n").filter(Boolean) : [];
+  const la = git(["ls-tree", "--name-only", `${ref}:${dirName}/agents`], callerCwd);
   const { rows, summary } = scanInbox(id, () => files, (f) => {
     const r = git(["show", `${ref}:${dirName}/threads/${f}`], callerCwd);
     if (r.code !== 0) throw new Error("unreadable");
     return r.out;
-  });
+  }, la.code === 0 ? la.out.split("\n").filter(Boolean) : []);
   if (opt.json) {
     console.log(JSON.stringify(rows, null, 2));
   } else {
@@ -1535,12 +1553,24 @@ async function mirrorPhase(kind, rerun, m0) {
 // A mutation returns null (validated no-op, nothing to commit) or
 // { paths: [...], message: "...", success?: () => void }  — success runs only after the push landed.
 
+// <agentId>'s local mirrors (.agent-beacon.local.json / .agent-resume.local.json) live in ITS checkout,
+// resolved exactly as safe-beat writes them (bin/lib/beacon-mirror.mjs): an explicit BEACON_FILE /
+// RESUME_FILE; else, when this runs from outside the worktree <agentId>'s agent file records, that
+// worktree; else the cwd. A reader left on the bare cwd would fold the session's main-checkout mirror
+// as <agentId>'s the moment the beat stopped writing there. Pass `worktree` when the agent file is in hand.
+function localMirror(kind, worktree) {
+  if (worktree === undefined) {
+    const af = agentId ? agentFile(agentId) : null;
+    try { worktree = af ? (readJSON(af).worktree ?? null) : null; } catch { worktree = null; }
+  }
+  return mirrorPath(kind, { id: agentId, cwd: callerCwd, worktree });
+}
+
 // Snapshot of the caller's local beacon mirror — embedded in lock files so a claimant can tell
 // "a migration legitimately taking a while" from "hung" without opening the holder's agent file.
 function localBeaconSnapshot() {
-  const name = process.env.BEACON_FILE || ".agent-beacon.local.json";
-  const src = path.isAbsolute(name) ? name : path.join(callerCwd, name);
-  if (!fs.existsSync(src)) return null;
+  const src = localMirror("beacon").file;
+  if (!src || !fs.existsSync(src)) return null;
   try {
     const b = readJSON(src);
     return { phase: b.phase ?? null, step: b.step ?? null, expected_done_by: b.expected_done_by ?? null };
@@ -1554,24 +1584,22 @@ function listLocks() {
   return fs.readdirSync(dir).filter((f) => f.endsWith(".lock.json")).map((f) => path.join(dir, f));
 }
 
-const resumeMirrorPath = () => {
-  const name = process.env.RESUME_FILE || ".agent-resume.local.json";
-  return path.isAbsolute(name) ? name : path.join(callerCwd, name);
-};
-
 function mutBeacon() {
   if (!agentId) die("--beacon needs AGENT_ID");
   const af = agentFile(agentId);
   if (!af) die(`agent file for ${agentId} not found in ${safeDir}/agents/`);
-  const localBeaconName = process.env.BEACON_FILE || ".agent-beacon.local.json";
-  const src = path.isAbsolute(localBeaconName) ? localBeaconName : path.join(callerCwd, localBeaconName);
-  if (!fs.existsSync(src)) die(`local beacon ${localBeaconName} not found at ${src}`);
-  const beacon = readJSON(src);
   const agent = readJSON(af);
+  const beaconAt = localMirror("beacon", agent.worktree ?? null);
+  if (!beaconAt.file) die(`--beacon: ${beaconAt.checkout} is ${beaconAt.owner}'s checkout (its .agent-session.md) and the record names `
+    + `no worktree for ${agentId} — refusing to fold ${beaconAt.owner}'s mirror as ${agentId}'s. Run from ${agentId}'s own worktree, or set BEACON_FILE.`);
+  const src = beaconAt.file;
+  if (!fs.existsSync(src)) die(`local beacon ${path.basename(src)} not found at ${src}`);
+  const beacon = readJSON(src);
   // D2: fold the resume mirror in the same commit (the successor's compact state).
+  const resumeAt = localMirror("resume", agent.worktree ?? null).file;
   let resume = null;
-  if (fs.existsSync(resumeMirrorPath())) {
-    try { resume = readJSON(resumeMirrorPath()); } catch { die(`resume mirror ${resumeMirrorPath()} is not valid JSON`); }
+  if (resumeAt && fs.existsSync(resumeAt)) {
+    try { resume = readJSON(resumeAt); } catch { die(`resume mirror ${resumeAt} is not valid JSON`); }
   }
   // I2 epoch guard: a fold whose local epoch lags the committed one is a zombie session writing
   // over its replacement — stop WITHOUT committing. Local epoch: --epoch, else the beacon/resume
@@ -1622,9 +1650,11 @@ function mutBeacon() {
 
 function localInboxSummary(id) {
   const tdir = path.join(safeDir, "threads");
+  const adir = path.join(safeDir, "agents");
   const { summary } = scanInbox(id,
     () => (fs.existsSync(tdir) ? fs.readdirSync(tdir) : []),
-    (f) => fs.readFileSync(path.join(tdir, f), "utf8"));
+    (f) => fs.readFileSync(path.join(tdir, f), "utf8"),
+    fs.existsSync(adir) ? fs.readdirSync(adir) : []);
   return summary;
 }
 
@@ -1644,27 +1674,13 @@ function beatAge(dir, id) {
   return { hasBeat: true, ageMs: Date.now() - Math.max(lastTs, mtime) };
 }
 
-// A short stable hash for the fast-lane ack token — the Peasant acks by this hex (safe-beat --ack).
-// No crypto dependency (stays pure-Node + portable): a tiny FNV-1a over the line text is plenty for
-// a per-broadcast id space.
-function lineHash(s) {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
-  return (h >>> 0).toString(16).padStart(8, "0");
-}
-
-// Append ONE fast-lane line to local_beats_dir/inbox-<id>.md in the exact shape the Peasant already
-// parses + acks (`- <text> (hash: <h>)`; selftest S29). Off-git, best-effort: the git-thread mirror
-// is the durable record, so a beat-dir write failure must NOT fail the broadcast. Returns the hash
-// (or null if it couldn't write).
+// Append ONE fast-lane line to local_beats_dir/inbox-<id>.md — the one wire, bin/lib/fast-lane.mjs
+// (`- <text> (hash: <h>)`, acked by that hash; selftest S29). Off-git, best-effort: the git-thread
+// mirror is the durable record, so a beat-dir write failure must NOT fail the broadcast. Returns the
+// hash (or null if it couldn't write).
 function fastLaneDeliver(dir, id, text) {
-  try {
-    fs.mkdirSync(dir, { recursive: true });
-    const inbox = path.join(dir, `inbox-${id}.md`);
-    const h = lineHash(`${id}:${text}:${nowISO()}`);
-    fs.appendFileSync(inbox, `- ${text} (hash: ${h})\n`);
-    return h;
-  } catch { return null; }
+  const r = appendFastLane(dir, id, text);
+  return r.ok ? r.hash : null;
 }
 
 function mutAcquire() {
