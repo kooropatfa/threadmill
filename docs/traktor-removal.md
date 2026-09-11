@@ -353,3 +353,75 @@ work"*. As of this milestone they do not. Both bins are `tz3`'s, and the promise
 assertions in `safe-selftest.mjs` — S82 and S87 — which must be flipped in the same commit as the
 message: flipping either alone leaves the tree either lying or unpinned. Raised to `tz3` on a thread
 and named here so it cannot be lost between waves.
+
+## The code forgets how to read it (run `traktor-zero`, milestone `tz3`, 2026-09-12)
+
+Wave 2's second half: the one where removing the word can *lose data*. So the order was migration
+first, deletion second — never the reverse.
+
+### The inventory, taken BEFORE any code changed
+
+Everything on this machine that still spoke the old name, and what became of it:
+
+| Artifact | What it was | Disposition |
+|---|---|---|
+| `/tmp/claude/safe/cs7-fixture-check/traktor.jsonl` | one beat line (`2026-09-11T06:37:53Z`, id `traktor`) in `cs7`'s manual fixture-check dir, beside a canonical `threadmill.jsonl` — the ephemeral beat tier, the only place a legacy series could still exist since `cs7` made `safe-beat` refuse the id | **MIGRATED** — merged into `threadmill.jsonl` in `ts` order, legacy file removed |
+| any `traktor.metrics.jsonl` | **none existed**, anywhere under `/tmp/claude/safe/**` | nothing to migrate |
+| `.safe/planning/archive/v8-comprehensive-repair/record/run.json` | the archived record of run `comprehensive-repair`, carrying a `traktor:`-ONLY orchestrator block — the last legacy orchestrator key in the live record | **MIGRATED** — key renamed in place, values, session label and takeover audit untouched |
+| `.safe/planning/archive/v9…v12` + the live `run.json` | canonical `threadmill:` already | nothing to migrate |
+| `<worktrees>/comprehensive-repair/.traktor-run.local.json` | the machine-local, **untracked** run mirror of that same finished run | **MIGRATED** — re-keyed and renamed to `.threadmill-run.local.json` |
+| `<worktrees>/comprehensive-repair/.safe/run.json` | the same v8 record as COMMITTED on the stale `repair/comprehensive` branch — superseded by the archive above | **LEFT** — rewriting a stale branch's committed record is rewriting history, not migrating an artifact |
+| `<worktrees>/comprehensive-repair/.ledger.bak/**` | the pre-rename record backup | **LEFT** — decision 1203 keeps `.ledger.bak/**` verbatim on purpose |
+| `$TMPDIR/traktor-*` scratchpads | **none existed** | `scr-audit.mjs`'s temp-dir prefix could go |
+| `SAFE_TRAKTOR_DEAD_MIN` / `LEDGER_TRAKTOR_DEAD_MIN` / `HUB_TRAKTOR_DEAD_MIN` in the environment | **none exported**, and `field.yml` carries no legacy key either | the env fallbacks could go |
+| `/Users/m/projects/ejajowanie/.traktor-run.local.json` + `.ledger/run.json` | **another project's** paused run (`labirynt-v2-ozobot`), in a `.ledger/` record dir, whose `run.json` carries a `traktor:`-only orchestrator block | **NOT MIGRATED — deliberately.** See below. |
+
+### The one artifact this milestone did not migrate, and what it cost
+
+`ejajowanie` is a different repository, its run is PAUSED by the operator rather than finished, and
+its record is a `.ledger/` one — so converting it needs the *record-dir* migration as well as the
+key migration, on a repo no milestone of this run owns. Writing into it was out of scope.
+
+The milestone's own rule says that when an artifact cannot be migrated safely, **the read path stays**
+— an unreadable record is a worse outcome than a surviving word. What that rule protects turned out
+not to be a read at all. The pre-rebrand key was never *read*: `orchBlock` refused it and named a
+fix. Deleting that branch outright would not have made `ejajowanie`'s record unreadable — it would
+have made it **silently misread**: no canonical block ⇒ "no orchestrator block" ⇒ the next `--run`
+adopts a run it does not own, with no CAS, which is precisely the failure `rr0`'s first cut caused.
+
+So the refusal survives — **by shape, not by name**. `safe-write.mjs` now refuses any `run.json` (or
+run mirror) that carries no `threadmill:` block but does carry an orchestrator-SHAPED block under
+some other key, and names that key and the one-line fix. `safe-table.mjs` reports the same thing in
+its header, still without interpreting it. A pre-rebrand record therefore stays as loud as it was,
+and the toolchain no longer needs to know the old word to say so.
+
+### The migration itself
+
+`tools/migrate-legacy-orch-artifacts.mjs` — a one-shot operator tool, **deliberately outside
+`skills/`**, because a migration cannot do its job without naming what it converts and the toolchain
+is now the thing that must not. It handles all three artifact classes (series, mirror, record), is
+dry by default, is idempotent, and carries its own fixture (`--self-test`, 10 assertions) that starts
+from a legacy tree and ends canonical — including the two properties easiest to lose: the two halves
+of a split clock are **merged** in time order rather than one overwriting the other, and the record's
+key is renamed **in place**, with `updated` deliberately not bumped.
+
+Its recorded output over this machine, 2026-09-12:
+
+```
+$ node tools/migrate-legacy-orch-artifacts.mjs --apply /tmp/claude/safe
+  MIGRATED /tmp/claude/safe/cs7-fixture-check/traktor.jsonl
+            merged into threadmill.jsonl
+
+$ node tools/migrate-legacy-orch-artifacts.mjs --apply <worktrees>/comprehensive-repair/.traktor-run.local.json
+  MIGRATED <worktrees>/comprehensive-repair/.traktor-run.local.json
+            renamed 'traktor:' -> 'threadmill:'; renamed to .threadmill-run.local.json
+
+$ node tools/migrate-legacy-orch-artifacts.mjs --apply .safe/planning/archive
+  MIGRATED .safe/planning/archive/v8-comprehensive-repair/record/run.json
+            renamed 'traktor:' -> 'threadmill:'
+```
+
+A re-scan of all three roots afterwards reports only the two entries named *LEFT* in the table above.
+The merged beat line keeps its own `"id":"traktor"` field: that is a dated line in a clock, and a
+dated record that gets retroactively edited is no longer a record. Nothing reads it — `--check-threadmill`
+reads `ts` and mtime, the panel's meter reads `context_fill`.
