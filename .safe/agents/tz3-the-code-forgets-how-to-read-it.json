@@ -24,8 +24,8 @@
   "done_when": "A one-time migration exists, is pinned by a test, and HAS BEEN RUN over this machine's artifacts — legacy `traktor.jsonl` beat files, any `traktor:` orchestrator key in an archived `run.json`, any legacy metrics series — with its output recorded; after it, every legacy READ path is deleted (`ORCH_LEGACY`, the dual-key run.json read, `--migrate-orch-key`, the `TRAKTOR-STALE` token, `ORCH_IDS`' second entry) together with the assertions that pinned them; `git grep -i -a traktor -- skills/` returns nothing but survivors named in the report; and the aggregate selftest exits 0 with the panel booting for real.",
   "epoch": 1,
   "resume": {
-    "next_step": "read inbox/threads + ticket 20260911-2250, then inventory on-disk legacy artifacts",
-    "updated": "2026-09-11T23:02:46Z"
+    "next_step": "finish safe-selftest updates (S87, S53, S91, S92 header), then TRAKTOR-STALE, env fallbacks, scr-audit, farm-guard decision, ticket 20260911-2250",
+    "updated": "2026-09-11T23:32:44Z"
   },
   "status": "working",
   "current_task": null,
@@ -37,7 +37,7 @@
   "notes_for_other_agents": null,
   "beacon": {
     "phase": "working",
-    "step": "boot: claimed epoch 1, reading inbox and threads",
-    "progress_counter": 1
+    "step": "deleting legacy read paths in safe-write/safe-table + their assertions",
+    "progress_counter": 6
   }
 }
