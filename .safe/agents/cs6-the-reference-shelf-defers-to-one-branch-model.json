@@ -18,10 +18,10 @@
   "done_when": "The ticket's repro — `rg -n 'default branch'` over the six files it names — returns only sentences that are true about the repository's default branch (none describing where the record lives), every changed sentence DEFERS to safe-protocol.md → *Where the safe lives* instead of restating it, peasant-comms.md tells a member to pin an absolute path wherever sandboxed and unsandboxed calls must share a `$TMPDIR` file, and docs/traktor-purge-allowlist.md asserts nothing rr5 falsified.",
   "epoch": 2,
   "resume": {
-    "next_step": "run node skills/threadmill/bin/selftest.mjs unsandboxed and confirm exit 0, then re-run the 'default branch' repro across the six owned reference files",
-    "updated": "2026-09-11T06:12:46Z"
+    "next_step": "nothing — milestone done; awaiting collection",
+    "updated": "2026-09-11T06:19:01Z"
   },
-  "status": "working",
+  "status": "done",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -33,8 +33,8 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "working",
-    "step": "resumed at epoch 2; re-running the aggregate selftest gate",
-    "progress_counter": 11
+    "phase": "done",
+    "step": "milestone complete: repro clean, directory sweep clean, gate exit 0, diff reviewed, cs7 seam filed in thread",
+    "progress_counter": 14
   }
 }
