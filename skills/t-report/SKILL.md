@@ -50,6 +50,9 @@ commit, never touch `run.json`, locks, threads, or agent files. Fetch, render, p
 - GREEN — alive, progressing. GREEN + `[!]` — alive but blocked / asking for help.
 - YELLOW — suspect band (R3/R8, ETA overshoot, or stale beat tail).
 - RED — dead-class verdict (R0/R4/R9); row carries `dead → /threadmill-resume`.
+- IDLE (`I`) — never dispatched: the seed `status: idle` with no launch evidence (no `waves.launched`
+  timestamp, no clock, no beacon past `booting`). Never ran, so never dead — and not live either;
+  `--dead` never lists it. Its first launch evidence moves it onto the three bands above.
 
 ## Edge cases
 
