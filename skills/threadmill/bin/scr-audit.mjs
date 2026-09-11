@@ -499,6 +499,41 @@ Merge the run PR.
     nonEmpty("T18", r);
   }
 
+  // T19–T20 — the documents that tell an agent HOW to run this gate. A missing doc is a FAIL,
+  // never a skip. `~/.claude/skills/<name>/` is the install farm's link to this repo's
+  // `skills/<name>/`, so an invocation "resolves" iff that path, taken in this tree, is this bin.
+  {
+    const SKILL_ROOT = path.dirname(path.dirname(REAL_BIN));
+    const REPO_ROOT = path.dirname(path.dirname(SKILL_ROOT));
+    const docs = {
+      handoffs: path.join(SKILL_ROOT, "references", "handoffs.md"),
+      proposal: path.join(REPO_ROOT, "docs", "proposals", "2026-07-05-t-scr-completeness-audit.md"),
+    };
+    const text = Object.fromEntries(Object.entries(docs).map(([k, p]) => [k, readText(p)]));
+    for (const [k, p] of Object.entries(docs)) check(`T19 ${k} doc resolves from the bin`, text[k] !== null, p);
+
+    // T19 — the end-of-run step (from its first `**End-of-run` paragraph to the next `## `) names
+    //        the --fs-context invocation, so the orchestrator runs it before committing a final handoff
+    const h = text.handoffs ?? "";
+    const iEnd = h.indexOf("**End-of-run");
+    const endStep = iEnd < 0 ? "" : h.slice(iEnd).split(/^## /m)[0];
+    check("T19 handoffs.md's end-of-run step names the --fs-context invocation",
+      /node ~\/\.claude\/skills\/threadmill\/bin\/scr-audit\.mjs --fs-context --handoff /.test(endStep),
+      iEnd < 0 ? "no **End-of-run paragraph" : endStep.slice(0, 300));
+
+    // T20 — every canonical scr-audit invocation in both docs resolves to THIS bin (the proposals
+    //        doc once named the deleted skills/traktor path: ERR_MODULE_NOT_FOUND, which reads
+    //        like a structural FAIL of the gate that guards /clear)
+    for (const k of Object.keys(docs)) {
+      const names = [...(text[k] ?? "").matchAll(/~\/\.claude\/skills\/([\w.-]+)\/bin\/scr-audit\.mjs/g)].map((m) => m[1]);
+      const resolvesHere = (n) => { try { return fs.realpathSync(path.join(SKILL_ROOT, "..", n, "bin", "scr-audit.mjs")) === REAL_BIN; } catch { return false; } };
+      const dead = names.filter((n) => !resolvesHere(n));
+      check(`T20 ${k} doc: every canonical scr-audit invocation resolves to this bin`,
+        names.length > 0 && dead.length === 0,
+        names.length ? `unresolvable: ${dead.map((n) => `~/.claude/skills/${n}/bin/scr-audit.mjs`).join(", ")}` : "no canonical invocation found");
+    }
+  }
+
   console.log(`\nscr-audit selftest: ${nPass} PASS, ${nFail} FAIL (fixtures: ${tmp}${process.env.KEEP_TMP ? " — kept" : ""})`);
   if (!process.env.KEEP_TMP) fs.rmSync(tmp, { recursive: true, force: true });
   process.exit(nFail === 0 ? 0 : 1);
