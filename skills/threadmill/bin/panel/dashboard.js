@@ -196,6 +196,19 @@
     return null;
   }
 
+  // A raw metrics series → the ascending {ts, fill} points a sparkline plots. The SAME 1404 rule as
+  // latestFill, applied per point: an UNKNOWN point (an estimated zero, or no finite fill) is dropped,
+  // never drawn as 0% — plotted, a trailing estimated zero would put the glowing "now" dot at 0%,
+  // colour the curve "ok" and tick a fake compact where the agent was really at 96%.
+  function normalizeSeries(raw) {
+    var pts = [];
+    (Array.isArray(raw) ? raw : []).forEach(function (p) {
+      var f = contextFillOf({ metrics: p });
+      if (f != null) pts.push({ ts: p.ts != null ? String(p.ts) : null, fill: f });
+    });
+    return pts;
+  }
+
   // DECISION 1402-A — the ghost split. Inherited records are NEVER hidden; they are separated so the
   // live counts stop counting them and the render layer can badge + demote them into a dimmed group.
   function splitInherited(list) {
@@ -909,22 +922,7 @@
     });
   }
 
-  // Normalise a raw series into ascending {ts, fill} points, clamped to 0..1 (tolerating a 0..100
-  // percentage just like contextFillOf). Points without a usable fill are dropped.
-  function normalizeSeries(raw) {
-    if (!Array.isArray(raw)) return [];
-    var pts = [];
-    for (var i = 0; i < raw.length; i++) {
-      var p = raw[i];
-      if (!p || typeof p !== "object") continue;
-      var v = p.context_fill;
-      if (typeof v !== "number" || !isFinite(v)) continue;
-      if (v > 1) v = v / 100;
-      v = Math.max(0, Math.min(1, v));
-      pts.push({ ts: p.ts != null ? String(p.ts) : null, fill: v });
-    }
-    return pts;
-  }
+  // normalizeSeries (raw series → plottable {ts, fill} points) lives in PURE-CORE: it applies 1404.
 
   // Severity of a fill value → the data-sev the .sparkline CSS keys its stroke/area colour on.
   function sevOf(fill) { return ctxSev(fill) || "ok"; }
