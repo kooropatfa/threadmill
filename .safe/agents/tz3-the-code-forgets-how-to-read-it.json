@@ -23,8 +23,11 @@
   ],
   "done_when": "A one-time migration exists, is pinned by a test, and HAS BEEN RUN over this machine's artifacts — legacy `traktor.jsonl` beat files, any `traktor:` orchestrator key in an archived `run.json`, any legacy metrics series — with its output recorded; after it, every legacy READ path is deleted (`ORCH_LEGACY`, the dual-key run.json read, `--migrate-orch-key`, the `TRAKTOR-STALE` token, `ORCH_IDS`' second entry) together with the assertions that pinned them; `git grep -i -a traktor -- skills/` returns nothing but survivors named in the report; and the aggregate selftest exits 0 with the panel booting for real.",
   "epoch": 1,
-  "resume": null,
-  "status": "booting",
+  "resume": {
+    "next_step": "read inbox/threads + ticket 20260911-2250, then inventory on-disk legacy artifacts",
+    "updated": "2026-09-11T23:02:46Z"
+  },
+  "status": "working",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -33,15 +36,8 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "booting",
-    "step": null,
-    "last_tool": null,
-    "last_cmd": null,
-    "last_exit_code": null,
-    "last_step_started": "2026-09-11T22:25:58Z",
-    "expected_done_by": null,
-    "quiet_until": null,
-    "progress_counter": 0,
-    "subagents": null
+    "phase": "working",
+    "step": "boot: claimed epoch 1, reading inbox and threads",
+    "progress_counter": 1
   }
 }
