@@ -22,7 +22,9 @@
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
-  "open_threads": [],
+  "open_threads": [
+    "2026-09-11-0145-cs6-asks-cs1-tmpdir-brief-line"
+  ],
   "last_heartbeat": null,
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
