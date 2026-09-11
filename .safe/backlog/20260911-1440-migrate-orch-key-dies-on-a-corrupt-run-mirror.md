@@ -1,0 +1,41 @@
+---
+id: 20260911-1440-migrate-orch-key-dies-on-a-corrupt-run-mirror
+title: "`--run --migrate-orch-key` throws on an unparseable run mirror, though its own comment promises an unreadable mirror is never a reason the escape hatch fails"
+status: open
+tracked_by: "unassigned"
+type: defect
+priority: low
+created: 2026-09-11T14:40:00Z
+updated: 2026-09-11T14:40:00Z
+origin: "run:clear-the-shelf · cs14 pr_gate /code-review (Low)"
+cites: ["backlog:20260911-1120-a-reused-safe-worktree-cannot-open-a-new-run"]
+---
+id: bk-migrate-orch-key-dies-on-a-corrupt-run-mirror
+slug: migrate-orch-key-dies-on-a-corrupt-run-mirror
+scope: mutMigrateOrchKey (skills/threadmill/bin/safe-write.mjs) reads the orchestrator's run mirror
+  with `readJSON(loc.path)` whenever the file exists — a bare `JSON.parse` that throws. The comment
+  above it says a mirror that is "absent, unreadable or not an object is nothing to re-key — never a
+  reason this escape hatch fails". A truncated or invalid `.threadmill-run.local.json` (or a
+  RUN_FILE pointing at a non-JSON file) therefore throws inside withLock: a stack trace, and the
+  committed record's legacy `traktor:` key is never migrated — on the one command whose job is to
+  get an operator unstuck.
+owns:
+  - skills/threadmill/bin/safe-write.mjs (mutMigrateOrchKey's mirror read only)
+  - skills/threadmill/bin/safe-selftest.mjs (one suffixed case beside S81/S82)
+done_when: an unparseable run mirror is treated as nothing to re-key (one stderr line naming it),
+  the record's key still migrates, and a scenario with a corrupt mirror is red against today's code.
+out_of_scope:
+  - The migration itself (rekeyOrchBlock) and the legacy-record hard error.
+  - Any other reader of the run mirror.
+  - R5's trigger phrases.
+
+## Repro
+
+A pre-rebrand run.json (`traktor:` block), `.threadmill-run.local.json` containing `{"trunc` , then
+`AGENT_ID=threadmill node bin/safe-write.mjs --run --migrate-orch-key` → SyntaxError stack trace, exit 1,
+run.json unchanged.
+
+## Proposed fix
+
+`let mirror = null; if (loc.exists) try { mirror = readJSON(loc.path); } catch { console.error(`safe-write:
+${loc.named} is not valid JSON — nothing to re-key there`); }` — the comment's own contract.
