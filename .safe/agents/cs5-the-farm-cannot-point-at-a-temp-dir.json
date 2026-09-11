@@ -15,8 +15,8 @@
   "done_when": "The installer refuses to link the alias farm from an ephemeral source (a `$TMPDIR`/`/tmp`/`/private/var/folders` path, or a directory that is not a real git checkout), OR a doctor check reports every dangling farm entry and prints the restore command — pinned by a test that builds a FIXTURE farm pointing at a deleted dir and asserts the refusal or report; the real `~/.claude/skills` is never touched by any test.",
   "epoch": 2,
   "resume": {
-    "next_step": "mirror the guard gate in install.ps1, then register farm-guard-selftest in skills/threadmill/bin/selftest.mjs",
-    "updated": "2026-09-11T06:31:54Z"
+    "next_step": "merge run/clear-the-shelf into the branch, re-run the aggregate, fold done",
+    "updated": "2026-09-11T06:37:20Z"
   },
   "status": "working",
   "current_task": null,
@@ -31,7 +31,7 @@
   "notes_for_other_agents": null,
   "beacon": {
     "phase": "working",
-    "step": "install.sh wired; harness 25/25 green and committed (659af8c). Next: install.ps1 mirror",
-    "progress_counter": 2
+    "step": "3 commits in; aggregate exit 0; two threads sent. Reviewing the diff, then merging base",
+    "progress_counter": 3
   }
 }
