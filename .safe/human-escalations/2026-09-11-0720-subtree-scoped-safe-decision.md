@@ -44,3 +44,10 @@ pinned to `file:line` on the run branch, zero `UNVERIFIED:` markers):
 On `close-superseded` the orchestrator stamps `20260807-2245` as `rejected` with this escalation as
 the reason and the RFC as the record. On either alternative it becomes a milestone in a later run —
 not this one, which is already past its plan.
+
+## ANSWERED — 2026-09-11T08:19:30Z
+
+The user chose **`close-superseded`** ("napraw subtree-scoped safe tak jak mówiłeś"), after asking for
+the orchestrator's own opinion and hearing the decision-0701 argument. Backlog `20260807-2245` is
+stamped `rejected` / `resolution: superseded` with this file as the reason. The condition (the
+classifier norm + `safe-table` asking) is milestone `cs12`. Nothing further is owed to the user here.

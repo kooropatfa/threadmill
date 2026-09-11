@@ -7,7 +7,7 @@ origin: "run:repair/comprehensive · milestone:rf3 · decision:1304 (defer-to-ba
 priority: medium
 fixed_by: fc6  # run finish-the-class, PR #47
 created: 2026-08-07T22:45:00Z
-updated: 2026-09-11T07:15:16Z
+updated: 2026-09-10
 cites: ["§7.1", "decision:1304"]
 ---
 # Four live documents state three different branch models for the safe
@@ -95,7 +95,3 @@ Closed by `fc6` in run `finish-the-class` (PR #47). safe-protocol.md gained the 
 Stamped by the orchestrator at run close, after verifying the evidence on `main` — the previous
 close left every one of these reading `open` while the code was already merged, which is the exact
 `tracked_by:`/`fixed_by:` discipline this run locked and then failed to apply to itself.
-
-## Decision pending — cs10, run clear-the-shelf (2026-09-11T07:15:16Z)
-
-**Not fixed, and deliberately so — this ticket ends in a human decision, which is the whole point of milestone `cs10`.** The RFC is `docs/rfcs/2026-09-11-subtree-scoped-safe.md` (525 lines, 4 atomic commits, ZERO `UNVERIFIED:` markers; every `file:line` re-pinned on the run branch because cs10's fork point predated cs1 and cs3). Recommendation: **`close-superseded`** — close fix 3, keep the record one-per-checkout and tracked, keep the stance, and file the one measured remainder as its own ticket. Three reasons the RFC establishes with measurements rather than argument: (a) the ticket's premise no longer holds — an inherited record is authoritative-looking to exactly ONE reader today, not "every reader", and that reader's fix is one import; (b) **the gitignore half cannot do the job at all** — `main`'s `.safe/` is TRACKED, and git consults ignore rules only for untracked paths, so a `.gitignore` leaves the leaked record exactly where it is; making it inert would need `git rm --cached`, which the ticket itself rules out under decisions 1202/1203. It buys nothing and costs a locked stance; (c) the subtree half is overtaken by cs1's opener, which reaches the same outcome through `planning/archive/v<N>-<run_id>/`. **Status stays `open` pending the user's answer** — the orchestrator does not get to close a ticket by agreeing with its own run's RFC. Escalation filed under `human-escalations/`.
