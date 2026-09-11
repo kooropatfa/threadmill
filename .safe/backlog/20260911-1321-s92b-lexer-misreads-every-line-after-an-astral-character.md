@@ -1,14 +1,16 @@
 ---
 id: 20260911-1321-s92b-lexer-misreads-every-line-after-an-astral-character
 title: "S92b's comment/string stripper indexes code points with code-unit offsets — one emoji anywhere in a bin makes the audit report phantom helper calls far below it"
-status: open
-tracked_by: "unassigned"
+status: fixed
+tracked_by: "cs14"
+fixed_by: "cs14"
 type: defect
 priority: low
 created: 2026-09-11T13:21:00Z
-updated: 2026-09-11T13:21:00Z
+updated: 2026-09-11T16:38:48Z
 origin: "run:clear-the-shelf · cs13, hit while writing S119-cs13"
 cites: ["backlog:20260911-0900-three-copies-of-the-fast-lane-append"]
+fix_note: "fd98a1f — S92b's stripper indexes ONE sequence, so an astral char no longer shifts every line below it; S119's escape note corrected in 4318e6f"
 ---
 id: bk-s92b-lexer-misreads-every-line-after-an-astral-character
 slug: s92b-lexer-misreads-every-line-after-an-astral-character

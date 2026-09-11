@@ -1,14 +1,16 @@
 ---
 id: 20260911-1320-safe-run-and-a-direct-panel-metrics-report-still-key-the-mirror-on-cwd
 title: "safe-run.mjs and a direct `panel-metrics.mjs --report` still resolve the beacon mirror against the bare cwd — the 0915 class, in the two writers cs13 did not move"
-status: open
-tracked_by: "unassigned"
+status: fixed
+tracked_by: "cs14"
+fixed_by: "cs14"
 type: defect
 priority: low
 created: 2026-09-11T13:20:00Z
-updated: 2026-09-11T13:20:00Z
+updated: 2026-09-11T16:38:48Z
 origin: "run:clear-the-shelf · cs13, the remainder of 20260911-0915"
 cites: ["backlog:20260911-0915-safe-beat-writes-its-beacon-mirror-into-any-cwd"]
+fix_note: "a2a0eca — safe-run and a direct panel-metrics --report/--get resolve <id>'s mirror through lib/beacon-mirror.mjs; S120b-cs14 pins the three legs (redirect + --get, the one-line refusal from each bin, the unnamed caller keeping the cwd)"
 ---
 id: bk-safe-run-and-a-direct-panel-metrics-report-still-key-the-mirror-on-cwd
 slug: safe-run-and-a-direct-panel-metrics-report-still-key-the-mirror-on-cwd
