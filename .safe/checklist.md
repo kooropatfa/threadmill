@@ -30,11 +30,11 @@ Base: `run/clear-the-shelf` (forked from `main@34a850f`) · anchored on `.safe/b
 - [x] backlog tickets it closes STAMPED at collection (20260808-0300, 20260808-0500) — 20260911-0140, 20260808-0300, 20260808-0500 → all fixed/cs3 (0140 added at collection on cs3's own flag — it was missing from this line)
 - [x] collected into the run branch (throwaway worktree + ff) — 802fb9e (with cs4, one gate; provenance asserted per branch)
 ### cs4 — the-audit-knows-the-orchestrator
-- [ ] worktree + branch created by the orchestrator (`cs4/the-audit-knows-the-orchestrator`)
-- [ ] milestone work complete (atomic commits, NO push)
-- [ ] `done_when` verified on the collected tree
-- [ ] backlog tickets it closes STAMPED at collection (20260811-0200, 20260911-1110, 20260812-0200 proposals doc)
-- [ ] collected into the run branch (throwaway worktree + ff)
+- [x] worktree + branch created by the orchestrator (`cs4/the-audit-knows-the-orchestrator`)
+- [x] milestone work complete (atomic commits, NO push)
+- [x] `done_when` verified on the collected tree — gate exit 0; scr-audit --selftest 61 PASS; both live handoffs behave (FAIL / PASS) on the collected tree
+- [x] backlog tickets it closes STAMPED at collection (20260811-0200, 20260911-1110, 20260812-0200 proposals doc) — 20260811-0200, 20260911-1110 → fixed/cs4; 20260812-0200 proposals-doc item → noted
+- [x] collected into the run branch (throwaway worktree + ff) — 802fb9e (with cs3, one gate; provenance asserted per branch)
 ### cs5 — the-farm-cannot-point-at-a-temp-dir
 - [ ] worktree + branch created by the orchestrator (`cs5/the-farm-cannot-point-at-a-temp-dir`)
 - [ ] milestone work complete (atomic commits, NO push)

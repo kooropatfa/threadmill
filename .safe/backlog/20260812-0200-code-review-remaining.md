@@ -5,7 +5,7 @@ status: open
 type: defect
 priority: medium
 created: 2026-08-12T02:00:00Z
-updated: 2026-09-11T06:25:36Z
+updated: 2026-09-11T06:25:58Z
 tracked_by: "cs1, cs4, cs6, cs7, cs8"
 triaged: "2026-09-11 · run clear-the-shelf wave 0 · re-checked on main@34a850f"
 triage_evidence: "Split by owner: S91 --check-traktor assertion → cs1; safe-write's reconcile ownPaths replay, migrate write-lock orphan and legacy-MIRROR hint → cs8 (wave 2, after cs1 releases safe-write.mjs); the proposals-doc invocation → cs4; the purge allowlist → cs6; panel-metrics `estimated`, safe-beat hasFillSignal contract, safe-beat AGENT_ID=traktor, save-baton wording, run-level fill alert → cs7. Each owner re-verifies its items first; an item already fixed is closed with the commit that fixed it."
@@ -51,3 +51,7 @@ Provenance: /code-review at high effort, 2026-08-12, over repair/comprehensive v
 ## Partial — cs6, run clear-the-shelf (2026-09-11T06:25:36Z)
 
 **Item closed by `cs6`** (commit `eeb8076`, collected at `f14a160`): the `docs/traktor-purge-allowlist.md` item. Both rr5-falsified assertions corrected, and cs6 re-verified each load-bearing claim empirically rather than trusting the prose — `--check-traktor` really exits 2 with `unknown arg`; the panel's `~/.claude/skills/traktor/bin` probe is gone (only the rr5 comment at `threadmill-panel.mjs:102` remains); both cited commits exist with matching subjects; the two CSS aliases are present as unreferenced zero-cost aliases; `git grep -l -i traktor -- skills/` = 26 files as the file claims. Other items remain with cs1 (S91), cs7 (the five fill-chain findings) and cs8 (three safe-write correctness items).
+
+## Partial — cs4, run clear-the-shelf (2026-09-11T06:25:58Z)
+
+**Item closed by `cs4`** (commit `a0b2c51`, collected at `802fb9e`): `docs/proposals/2026-07-05-t-scr-completeness-audit.md` no longer gives the canonical invocation under the deleted `skills/traktor` path (that path is ENOENT; following it yielded ERR_MODULE_NOT_FOUND, which read like a structural FAIL of the gate that guards `/clear`). Pinned by `T20`. Remaining items: cs1 (S91), cs7 (five fill-chain findings), cs8 (three safe-write correctness items).
