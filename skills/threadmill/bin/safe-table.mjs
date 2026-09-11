@@ -9,7 +9,8 @@
 //
 //   --dead   only RED candidates, with the three-clock evidence (beat age, last-commit age,
 //            heartbeat age) — the input to the takeover protocol, never a verdict by itself.
-//   --json   machine-readable rows (same data the table renders).
+//   --json   machine-readable rows (same data the table renders, plus each agent's newest real
+//            context-fill point as `metrics` — null when unknown; see newestMetrics).
 //   --root   the directory the record sits IN — tier 1 of decision 1601's ladder, for a caller that
 //            positioned this process DELIBERATELY (the panel spawns one table per run with
 //            cwd = that run's worktree) and must not be redirected by an unrelated SAFE_WORKTREE in
@@ -19,7 +20,8 @@
 // exit | attn | blocked_on — plus a step line per agent from its beat tail.
 // Alive-dot is a DISPLAY band only (the R0–R10 decision tree in references/peasant-comms.md is the
 // verdict source): RED = all three clocks stale past T_liveness; YELLOW = beat age past
-// 2×status_cadence or ETA overshoot; GREEN = else; blocked-but-alive renders GREEN + [!].
+// 2×status_cadence or ETA overshoot; GREEN = else; blocked-but-alive renders GREEN + [!]. IDLE (I) is
+// the band before any of that applies: a member that was never dispatched — see `everRan` below.
 //
 // Thresholds come from field.yml multi_agent (status_cadence, timeouts.T_liveness,
 // timeouts.T_threadmill_dead) when present;
@@ -71,15 +73,18 @@ const opt = { dead: a.includes("--dead"), json: a.includes("--json"), root: null
 //   2. `repoName` was basename(top), i.e. the WORKTREE name, which poisoned both the
 //      <repo>-worktrees/ fallback path (nonexistent, so it could never fire) and the beats dir
 //      (/tmp/claude/safe/<worktree-name> — every beat and heartbeat column read "—", i.e. dead).
-const topRes = git(["rev-parse", "--show-toplevel"], process.cwd());
-const top = topRes.code === 0 ? topRes.out : process.cwd();
-// The SHARED repo, stable from the main clone and from every linked worktree (same derivation
-// safe-write.mjs uses — see its S63 regression). --path-format=absolute normalizes the main-clone
-// case, which can otherwise return a relative `.git`; an old git rejecting the flag falls back.
-const commonRes = git(["rev-parse", "--path-format=absolute", "--git-common-dir"], process.cwd());
-const mainCloneDir = (commonRes.code === 0 && commonRes.out)
-  ? path.dirname(path.resolve(process.cwd(), commonRes.out))
-  : top;
+// The checkout `dir` sits in: its toplevel, and the SHARED repo — stable from the main clone and from
+// every linked worktree (same derivation safe-write.mjs uses — see its S63 regression).
+// --path-format=absolute normalizes the main-clone case, which can otherwise return a relative
+// `.git`; an old git rejecting the flag falls back. Outside any checkout both fall back to `dir`.
+function repoAt(dir) {
+  const topRes = git(["rev-parse", "--show-toplevel"], dir);
+  const t = topRes.code === 0 ? topRes.out : dir;
+  const commonRes = git(["rev-parse", "--path-format=absolute", "--git-common-dir"], dir);
+  const mainClone = (commonRes.code === 0 && commonRes.out) ? path.dirname(path.resolve(dir, commonRes.out)) : t;
+  return { inRepo: topRes.code === 0, top: t, mainCloneDir: mainClone };
+}
+const { top, mainCloneDir } = repoAt(process.cwd());
 const repoName = path.basename(mainCloneDir);
 const realpath = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
 
@@ -222,6 +227,22 @@ function resolveSafe() {
 const led = resolveSafe();
 const run = led ? readJSON(path.join(led.dir, "run.json")) : null;
 
+// ---- the RECORD's repo: where every per-run fact below is read from ----
+// Everything ABOVE had to start from the caller's cwd — that is how a record gets found at all.
+// Everything BELOW is a fact about the run the record describes, and the cwd has no say in it. Two of
+// those facts used to keep asking the cwd anyway (cs2, run clear-the-shelf): the COMMIT clock ran
+// `git for-each-ref` in the caller's checkout, and the derived beats dir was keyed on the caller's
+// repo name. So a record NAMED from outside the repo (`SAFE_WORKTREE=<_safe>`, a /threadmill-report
+// from any session) rendered every commit column "—", derived a beats dir named after the cwd, and
+// painted working agents RED — the same false-dead verdict the Peasant-worktree fix above closed, one
+// level further out; from an unrelated repo it read THAT repo's same-named branches. A record outside
+// any checkout falls back to the caller's repo, which is all it ever had.
+const recordRepo = (() => {
+  if (!led || realpath(led.root) === realpath(top)) return { top, mainCloneDir };
+  const r = repoAt(led.root);
+  return r.inRepo ? r : { top, mainCloneDir };
+})();
+
 // ---- the beat tier's directory: bin/lib/beats-dir.mjs, THE one derivation (decision 1603) ----
 // MIGRATED, NOT COPIED (references/bin-architecture.md §4.3). The table is the READER of a tier five
 // other bins write, so its two narrowings are passed EXPLICITLY rather than inherited by omission —
@@ -240,12 +261,13 @@ const run = led ? readJSON(path.join(led.dir, "run.json")) : null;
 //     tightening it here would be an unannounced behaviour change in a bin whose disposition is a
 //     straight migration.
 //
-// `top`/`mainCloneDir` are passed in because this file resolved them already — the lib would
-// otherwise re-spawn git for an answer we hold. The derived tail is byte-identical: <root>/safe/<repo>
-// keyed on the SHARED repo, read-both with <root>/ledger/<repo>.
+// The RECORD's repo paths are passed in because this file resolved them already — the lib would
+// otherwise re-spawn git (in the caller's cwd, which is the wrong repo whenever the record was named
+// from elsewhere). The derived tail is byte-identical: <root>/safe/<repo> keyed on the SHARED repo,
+// read-both with <root>/ledger/<repo>.
 const beats = resolveBeatsDir({
-  top,
-  mainCloneDir,
+  top: recordRepo.top,
+  mainCloneDir: recordRepo.mainCloneDir,
   roots: led ? [led.root] : [],
   dirNames: led ? [led.name] : [],
   requireExists: true,
@@ -315,9 +337,33 @@ function beatTail(id) {
     return tail;
   } catch { return { ts: null, _mtimeMs: fs.statSync(f).mtimeMs }; }
 }
+// The agent's newest REAL context-fill point (ticket 20260808-0400). The panel's 75%/95% baton and
+// banner read fill off the ROW first (dashboard.js metricsOf → contextFillOf), and these rows carried
+// no `metrics` at all — so that read was null for every agent and the feature drew nothing from the
+// day it shipped. The source is the series panel-metrics appends on every report,
+// <beats_dir>/<id>.metrics.jsonl, walked NEWEST-first; when it holds no real point (or is absent — the
+// beat tier does not travel between machines) the committed beacon.metrics answers. A point is UNKNOWN
+// under decision 1404 when its context_fill is absent or non-finite, or when it is an ESTIMATED zero —
+// the auto-report's "no signal" placeholder, never a confident 0%. That is exactly the dashboard's
+// fillIsUnknown, so the row agrees with what its series fallback would compute; an estimated NON-zero
+// is a harness figure and is carried with its flag. The `estimated` flag is honoured only when present
+// (series lines from before it was carried end to end have none, and read as not estimated).
+const fillIsUnknown = (m) => !m || typeof m !== "object" || typeof m.context_fill !== "number"
+  || !Number.isFinite(m.context_fill) || (m.context_fill === 0 && m.estimated === true);
+function newestMetrics(id, beacon) {
+  let lines = [];
+  try { lines = fs.readFileSync(path.join(beats, `${id}.metrics.jsonl`), "utf8").split("\n"); } catch { /* no series */ }
+  for (let i = lines.length - 1; i >= 0; i--) {
+    let p;
+    try { p = JSON.parse(lines[i]); } catch { continue; }           // blank, torn or corrupt: skipped, never fatal
+    if (!fillIsUnknown(p)) return { ...p, source: "series" };
+  }
+  const b = beacon && beacon.metrics;
+  return fillIsUnknown(b) ? null : { ...b, source: "beacon" };
+}
 function commitAgeMs(branch) {
   if (!branch) return null;
-  const r = git(["for-each-ref", "--format=%(committerdate:unix)", `refs/heads/${branch}`, `refs/remotes/*/${branch}`], top);
+  const r = git(["for-each-ref", "--format=%(committerdate:unix)", `refs/heads/${branch}`, `refs/remotes/*/${branch}`], recordRepo.top);
   if (r.code !== 0 || !r.out) return null;
   const newest = Math.max(...r.out.split("\n").map(Number).filter(Number.isFinite));
   return Number.isFinite(newest) ? Date.now() - newest * 1000 : null;
@@ -386,9 +432,27 @@ for (const f of agentFiles) {
   const cAge = commitAgeMs(ag.branch);
   const done = ag.status === "done";
   const stale = (ms) => ms == null || ms > thresholds.T_liveness;
+  // A member that was never DISPATCHED cannot be dead (thread 2026-09-11-0148; observed live on run
+  // clear-the-shelf, where wave-2 cs8 sat at the seed `status: idle` and this band painted it R). RED
+  // is the presumed-dead band and peasant-comms.md R4 reaches it only for a LAUNCHED member whose beat
+  // AND commit are both stale — but a never-dispatched member has none of the three clocks BY
+  // CONSTRUCTION, so "all three stale" was vacuously true of it and the table reported a death on a
+  // member that never ran. It needs launch EVIDENCE, in falling order of authority: a timestamp in
+  // run.json's `waves.launched` (the dispatch record itself — read only from the canonical object
+  // shape, since this reporter vouches for no other), any clock at all, or a beacon that moved past
+  // the seed `booting` phase. With none of those and the seed status, the row gets its own band: not
+  // dead, and not live either — threadmill-panel's runStaleSummary counts GREEN and RED only, so an
+  // undispatched member never makes a run look alive, and dashboard.js renders an unknown band as its
+  // idle class. No consumer needed a change for the table to stop lying.
+  const launchedMap = run && run.waves && typeof run.waves.launched === "object"
+    && !Array.isArray(run.waves.launched) ? run.waves.launched : null;
+  const everRan = (launchedMap && launchedMap[ag.id] != null)
+    || beatAge != null || hbAge != null || cAge != null
+    || !!(ag.beacon && ag.beacon.phase && ag.beacon.phase !== "booting");
   // Alive-dot (display band; the R-tree owns verdicts)
   let dot = "GREEN";
-  if (!done && stale(beatAge) && stale(hbAge) && stale(cAge)) dot = "RED";
+  if (!done && !everRan && ag.status === "idle") dot = "IDLE";
+  else if (!done && stale(beatAge) && stale(hbAge) && stale(cAge)) dot = "RED";
   else if (!done) {
     const eta = (ag.resume && ag.resume.milestone_eta) || (ag.beacon && ag.beacon.expected_done_by);
     const overshoot = eta && Date.parse(eta) < Date.now();
@@ -412,11 +476,33 @@ for (const f of agentFiles) {
     step_since: tail ? tail.ts : (ag.beacon ? ag.beacon.last_step_started : null),
     subagents: ag.beacon ? ag.beacon.subagents : null,
     branch: ag.branch || null, worktree: ag.worktree || null,
+    metrics: newestMetrics(ag.id, ag.beacon),
   });
 }
 
 // ---- header ----
-const ledSha = led ? (git(["log", "-1", "--format=%h", "--", led.name], led.root).out || git(["log", "-1", "--format=%h"], led.root).out || "?") : "?";
+// `safe @ <sha>` is the last commit that touched the record, which is NOT the checkout's tip whenever
+// something else landed on top (a handoff-only commit) — and unlabelled, a reader took it for the tip
+// (ticket 20260911-1100). So the cell says which sha it is, and names the tip when the two differ.
+const shaCell = (() => {
+  if (!led) return "?";
+  const rec = git(["log", "-1", "--format=%h", "--", led.name], led.root).out;
+  const tip = git(["log", "-1", "--format=%h"], led.root).out;
+  if (rec) return rec === tip ? `${rec} (last record commit = tip)` : `${rec} (last record commit; tip ${tip})`;
+  return tip ? `${tip} (tip; no commit touches ${led.name})` : "?";
+})();
+// run.json.waves — canonical shape `{ current, total, members, launched }` (safe-protocol.md → run.json).
+// Three other shapes have shipped in real records (`{ w1: [...] }`, an array of arrays beside a 0-based
+// `current_wave`, and none at all), and interpolating the fields raw printed `wave undefined/undefined`,
+// which no reader can tell from a broken renderer (ticket 20260911-1100). Every state gets a word, and
+// nothing is guessed: a `w<n>` key or a 0-based index is not a wave number this reporter can vouch for.
+function waveCell(w) {
+  if (w == null) return "— (none recorded)";
+  const n = (v) => Number.isInteger(v) && v >= 0;
+  if (typeof w !== "object" || Array.isArray(w) || (!n(w.current) && !n(w.total)))
+    return "? (non-canonical run.json waves — want {current, total})";
+  return `${n(w.current) ? w.current : "?"}/${n(w.total) ? w.total : "?"}`;
+}
 // ONE orchestrator key (rr5 closed the transition alias). A pre-rebrand record is NOT read through
 // its legacy key — but this is the read-only reporter, so it says so in the header instead of
 // printing a bare "?" that reads like a missing pass. Diagnose, never silently interpret.
@@ -431,8 +517,8 @@ const passCell = orch && orch.last_monitor_pass ? orch.last_monitor_pass
 // says which record answered.
 const recordCell = led ? `${led.dir} (${led.tier})` : "none";
 const header = run
-  ? `run ${run.run_id} · wave ${run.waves ? `${run.waves.current}/${run.waves.total}` : "?"} · mode ${run.launch_mode || "?"} · pass ${passCell} · safe @ ${ledSha} · record ${recordCell}`
-  : `run ? · no run.json${led ? " (reconstruct: /threadmill-resume)" : " (no .safe/ found)"} · safe @ ${ledSha} · record ${recordCell}`;
+  ? `run ${run.run_id || "?"} · wave ${waveCell(run.waves)} · mode ${run.launch_mode || "?"} · pass ${passCell} · safe @ ${shaCell} · record ${recordCell}`
+  : `run ? · no run.json${led ? " (reconstruct: /threadmill-resume)" : " (no .safe/ found)"} · safe @ ${shaCell} · record ${recordCell}`;
 
 // ---- output ----
 if (opt.json) {
@@ -467,7 +553,7 @@ if (!rows.length) {
 }
 
 const cols = [
-  ["dot", (r) => ({ GREEN: "G", YELLOW: "Y", RED: "R" }[r.dot])],
+  ["dot", (r) => ({ GREEN: "G", YELLOW: "Y", RED: "R", IDLE: "I" }[r.dot] ?? "?")],
   ["id", (r) => r.id],
   ["task", (r) => trunc(r.task, 32)],
   ["pr/ms", (r) => `${r.pr != null ? "#" + r.pr : "—"}/${trunc(r.milestone ?? "—", 12)}`],
@@ -496,4 +582,4 @@ rows.forEach((r, i) => {
     console.log(`     subagents: ${subs.map((s) => (typeof s === "string" ? s : `${s.id ?? "?"}:${s.status ?? s.step ?? "?"}`)).join(" · ")}`);
   }
 });
-console.log(`legend: G live · Y slow (beat > 2×status_cadence ${fmtAge(2 * thresholds.status_cadence)} or ETA overshoot) · R dead-candidate (beat+commit+heartbeat all > T_liveness ${fmtAge(thresholds.T_liveness)}) — display band only, verdicts via the decision tree (references/peasant-comms.md); blocked-but-alive = G + [!] · reach: mode ${run && run.launch_mode ? run.launch_mode : "?"} (run.json) · beats: ${beats}`);
+console.log(`legend: G live · Y slow (beat > 2×status_cadence ${fmtAge(2 * thresholds.status_cadence)} or ETA overshoot) · R dead-candidate (beat+commit+heartbeat all > T_liveness ${fmtAge(thresholds.T_liveness)}) · I not launched yet (no dispatch record, no clock, no beacon past booting — never ran, so never dead) — display band only, verdicts via the decision tree (references/peasant-comms.md); blocked-but-alive = G + [!] · reach: mode ${run && run.launch_mode ? run.launch_mode : "?"} (run.json) · beats: ${beats}`);

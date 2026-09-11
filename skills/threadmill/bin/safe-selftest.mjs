@@ -2639,6 +2639,283 @@ await check("S85 safe-table from a Peasant worktree renders the LIVE record, ide
     "and the header (bar the per-checkout record sha)");
 });
 
+// ════ cs2 (run clear-the-shelf) — THE TABLE READS THE SAME FROM ANYWHERE ════════════════════════
+// One block, three scenarios, ids suffixed -cs2: this file is shared by a whole wave, so the block
+// sits beside S85 (its subject) rather than at the tail, and nothing here asserts a total (decision
+// 1802). Each scenario is red against main@34a850f's safe-table.mjs.
+const cs2Ages = ["beat_age_ms", "heartbeat_age_ms", "commit_age_ms"];
+const cs2Stable = (rows) => JSON.stringify(rows.map((r) => { const c = { ...r }; for (const k of cs2Ages) delete c[k]; return c; }));
+const cs2Env = { SAFE_BEATS_DIR: "", LEDGER_BEATS_DIR: "", LEDGER_WORKTREE: "", SAFE_WORKTREE: "", HUB_WORKTREE: "" };
+
+// S85b-cs2 — S85's promise, one level further out. S85 pinned the Peasant worktree; the same class of
+// defect survived beyond it: once the record was resolved, the COMMIT clock was still read from the
+// CALLER's checkout (`git for-each-ref` at the cwd's toplevel) and the derived beats dir was still keyed
+// on the CALLER's repo name. So `SAFE_WORKTREE=<_safe> safe-table` run from outside the repo — a
+// /threadmill-report from any session — read every commit column "—", derived a beats dir named after
+// the cwd, and painted a working agent RED; run from a DIFFERENT repo it read that repo's same-named
+// branch. The fixture makes each wrong answer observable: run.json names no local_beats_dir (so the
+// derived tier decides), the heartbeat is stale (so the dot rests on beat + commit), and an unrelated
+// repo carries a thirty-day-old `m1/feature`.
+await check("S85b-cs2 safe-table reads the commit clock and the beats dir from the RECORD's repo, not the caller's cwd", () => {
+  const parent = path.join(tmp, "s85b-cs2");
+  fs.mkdirSync(parent, { recursive: true });
+  const repoName = "s85b-repo";
+  const mainClone = path.join(parent, repoName);
+  mustGit(["init", "-q", mainClone], tmp);
+  mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], mainClone);
+  configRepo(mainClone);
+  fs.writeFileSync(path.join(mainClone, "README.md"), "s85b\n");
+  mustGit(["add", "README.md"], mainClone);
+  mustGit(["commit", "-q", "-m", "seed"], mainClone);
+  mustGit(["branch", "m1/feature"], mainClone);                  // the agent's branch, committed just now
+  const coordWt = path.join(parent, `${repoName}-worktrees`, "_safe");
+  mustGit(["worktree", "add", "-q", "-B", "safe", coordWt, "main"], mainClone);
+  configRepo(coordWt);
+  fs.mkdirSync(path.join(coordWt, ".safe", "agents"), { recursive: true });
+  writeJSON(path.join(coordWt, ".safe", "run.json"), {
+    run_id: "s85b-run", base_branch: "main", launch_mode: "auto",     // NO local_beats_dir: derived tier
+    waves: { current: 1, total: 1, members: { 1: ["m1"] }, launched: { m1: nowISO() } },
+    threadmill: { session_label: "orch", last_monitor_pass: nowISO() },
+  });
+  writeJSON(path.join(coordWt, ".safe", "agents", "m1-feature.json"), {
+    id: "m1", name: "m1-feature", milestone: "feature", status: "working", branch: "m1/feature", worktree: null,
+    last_heartbeat: isoAgo(3 * 3600), beacon: { phase: "implement", step: "S85b live step", last_exit_code: 0 },
+  });
+  mustGit(["add", ".safe"], coordWt);
+  mustGit(["commit", "-q", "-m", "record: m1 working"], coordWt);
+
+  const tmpRoot = path.join(parent, "claude-tmp");               // CLAUDE_TMP_ROOT — never the real /tmp/claude
+  const runBeats = path.join(tmpRoot, "safe", repoName);
+  fs.mkdirSync(runBeats, { recursive: true });
+  fs.writeFileSync(path.join(runBeats, "m1.jsonl"),
+    JSON.stringify({ ts: nowISO(), id: "m1", phase: "implement", step: "S85b live step", last_exit_code: 0 }) + "\n");
+
+  const elsewhere = path.join(parent, "elsewhere");              // inside NO repository…
+  fs.mkdirSync(elsewhere, { recursive: true });
+  const other = path.join(parent, "other-repo");                 // …and inside an UNRELATED one
+  mustGit(["init", "-q", other], tmp);
+  mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], other);
+  configRepo(other);
+  fs.writeFileSync(path.join(other, "README.md"), "unrelated\n");
+  mustGit(["add", "README.md"], other);
+  const old = isoAgo(30 * 86400);
+  const oc = spawnSync("git", ["commit", "-q", "-m", "old"],
+    { cwd: other, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_DATE: old, GIT_COMMITTER_DATE: old } });
+  eq(oc.status, 0, "fixture: the unrelated repo's old commit: " + oc.stderr);
+  mustGit(["branch", "m1/feature"], other);
+
+  // The ceiling keeps git from discovering some repository ABOVE the fixture — `elsewhere` must be in none.
+  const env = { ...cs2Env, CLAUDE_TMP_ROOT: tmpRoot, GIT_CEILING_DIRECTORIES: parent };
+  const probe = spawnSync("git", ["rev-parse", "--show-toplevel"],
+    { cwd: elsewhere, encoding: "utf8", env: { ...process.env, GIT_CEILING_DIRECTORIES: parent } });
+  ok((probe.status ?? 1) !== 0, "precondition: 'elsewhere' is inside no git repository");
+  const render = (cwd, extra = {}) => {
+    const r = run("safe-table.mjs", ["--json"], { cwd, agent: "", env: { ...env, ...extra } });
+    eq(r.code, 0, `safe-table --json from ${path.basename(cwd)} exits 0: ` + r.err);
+    return JSON.parse(r.out);
+  };
+  const fromCoord = render(coordWt);
+  eq(fromCoord.rows.length, 1, "precondition: the coordination render has the run's agent");
+  eq(fromCoord.beats_dir, runBeats, "precondition: from the coordination worktree the derived tier is keyed on the repo");
+  eq(fromCoord.rows[0].dot, "GREEN", "precondition: from the coordination worktree m1 is live");
+  const headOf = (t) => t.header.replace(/ · record .*$/, "");   // the record cell names the TIER that chose it
+  for (const [label, cwd] of [["outside any repo", elsewhere], ["inside an unrelated repo", other]]) {
+    const t = render(cwd, { SAFE_WORKTREE: coordWt });
+    eq(t.record && t.record.path, path.join(coordWt, ".safe"), `${label}: SAFE_WORKTREE named the run's record`);
+    eq(t.beats_dir, runBeats, `${label}: the beats dir is keyed on the RECORD's repo, not on the cwd`);
+    ok(t.rows[0].beat_age_ms != null, `${label}: so the beat column is populated`);
+    ok(t.rows[0].commit_age_ms != null && Math.abs(t.rows[0].commit_age_ms - fromCoord.rows[0].commit_age_ms) < 60000,
+      `${label}: the commit clock is the record repo's m1/feature (got ${t.rows[0].commit_age_ms}ms, `
+      + `coordination ${fromCoord.rows[0].commit_age_ms}ms)`);
+    eq(t.rows[0].dot, "GREEN", `${label}: a working agent is NOT painted dead`);
+    eq(cs2Stable(t.rows), cs2Stable(fromCoord.rows), `${label}: rows are identical to the coordination render (bar call-time ages)`);
+    eq(headOf(t), headOf(fromCoord), `${label}: and so is the header, up to the record cell`);
+  }
+});
+
+// S85c-cs2 — ROWS CARRY THE AGENT'S NEWEST REAL METRICS POINT (ticket 20260808-0400). The panel's
+// 75%/95% baton and banner read context fill off the ROW first (dashboard.js metricsOf →
+// contextFillOf), and safe-table rows carried no `metrics` at all, so that read was null for every
+// agent and the feature drew nothing from the day it shipped. A point is UNKNOWN under decision 1404
+// when its context_fill is absent or non-finite, or when it is an ESTIMATED zero (the auto-report's
+// placeholder). The row carries the newest point that is not unknown, walking the series newest-first,
+// and falls back to the committed beacon.metrics — the copy that travels with the git tier — only when
+// the series holds no real point. An estimated NON-zero is a harness figure, not a placeholder: it is
+// carried, flag and all, exactly as the dashboard's own series fallback (latestFill) reads it.
+await check("S85c-cs2 safe-table rows carry the newest real metrics point (an estimated zero is unknown)", () => {
+  const repo = path.join(tmp, "s85c-cs2");
+  fs.mkdirSync(path.join(repo, ".safe", "agents"), { recursive: true });
+  mustGit(["init", "-q", repo], tmp);
+  configRepo(repo);
+  const runBeats = path.join(tmp, "s85c-cs2-beats");
+  fs.mkdirSync(runBeats, { recursive: true });
+  writeJSON(path.join(repo, ".safe", "run.json"),
+    { run_id: "s85c-run", base_branch: "main", launch_mode: "auto", local_beats_dir: runBeats });
+  const agent = (id, beacon = {}) => writeJSON(path.join(repo, ".safe", "agents", `${id}-x.json`),
+    { id, name: `${id}-x`, status: "working", branch: `${id}/x`, beacon });
+  const series = (id, lines) => fs.writeFileSync(path.join(runBeats, `${id}.metrics.jsonl`),
+    lines.map((l) => (typeof l === "string" ? l : JSON.stringify(l))).join("\n") + "\n");
+  // m1: a real reading, then the placeholder — the placeholder must not mask it
+  agent("m1"); series("m1", [{ ts: isoAgo(300), context_fill: 0.42, tokens_used: 84000 }, { ts: isoAgo(120), context_fill: 0, estimated: true }]);
+  // m2: nothing but placeholders
+  agent("m2"); series("m2", [{ ts: isoAgo(300), context_fill: 0, estimated: true }, { ts: isoAgo(60), context_fill: 0, estimated: true }]);
+  // m3: an estimated NON-zero, newer than an explicit reading
+  agent("m3"); series("m3", [{ ts: isoAgo(600), context_fill: 0.3 }, { ts: isoAgo(60), context_fill: 0.81, estimated: true }]);
+  // m4: a real 0 — no estimated flag — is a reading, not a placeholder
+  agent("m4"); series("m4", [{ ts: isoAgo(600), context_fill: 0.5 }, { ts: isoAgo(60), context_fill: 0 }]);
+  // m5: a non-finite value and a torn tail line are skipped, never fatal
+  agent("m5"); series("m5", [{ ts: isoAgo(600), context_fill: 0.66 }, { ts: isoAgo(300), context_fill: "NaN" }, '{"ts":"torn']);
+  // m6: no series file here (another machine's beat tier) — the committed beacon.metrics answers
+  agent("m6", { metrics: { context_fill: 0.9, reported_at: isoAgo(900) } });
+  // m7: no series, and the beacon holds only the placeholder
+  agent("m7", { metrics: { context_fill: 0, estimated: true, reported_at: isoAgo(900) } });
+
+  const r = run("safe-table.mjs", ["--json"], { cwd: repo, agent: "", env: cs2Env });
+  eq(r.code, 0, "safe-table --json exits 0: " + r.err);
+  const tbl = JSON.parse(r.out);
+  eq(tbl.beats_dir, runBeats, "precondition: the table reads the run's recorded beats dir");
+  const byId = Object.fromEntries(tbl.rows.map((row) => [row.id, row]));
+  for (const row of tbl.rows) ok("metrics" in row, `${row.id}: every row carries a metrics key (null when unknown)`);
+  const fill = (id) => (byId[id].metrics ? byId[id].metrics.context_fill : null);
+  eq(fill("m1"), 0.42, "m1: the real reading survives a newer estimated zero");
+  eq(byId.m1.metrics.tokens_used, 84000, "m1: the point is carried whole, not just its fill");
+  eq(byId.m1.metrics.source, "series", "m1: and says where it came from");
+  eq(byId.m2.metrics, null, "m2: nothing but estimated zeros is UNKNOWN (decision 1404) — never a confident 0%");
+  eq(fill("m3"), 0.81, "m3: an estimated non-zero is a harness figure and is carried");
+  eq(byId.m3.metrics.estimated, true, "m3: with its estimated flag intact");
+  eq(fill("m4"), 0, "m4: a real 0 is honoured");
+  eq(fill("m5"), 0.66, "m5: a non-finite value and a torn line are skipped");
+  eq(fill("m6"), 0.9, "m6: with no series, the committed beacon.metrics answers");
+  eq(byId.m6.metrics.source, "beacon", "m6: and says so");
+  eq(byId.m7.metrics, null, "m7: a beacon holding only the placeholder is unknown too");
+});
+
+// S85d-cs2 — THE HEADER NEVER PRINTS `undefined`, AND ITS SHA SAYS WHAT IT IS (ticket
+// 20260911-1100). close-the-books' run.json carried `waves: { w1: [...] }` — not the canonical
+// `{ current, total, members, launched }` (safe-protocol.md → run.json) — and the header interpolated
+// `waves.current` / `waves.total` raw: `wave undefined/undefined`, which no reader can tell from a broken
+// renderer. Every waves shape that has shipped in a real run.json is rendered here: the canonical
+// object, the `w<n>`-keyed object, the array with a top-level `current_wave`, none at all — plus a
+// partial canonical object in a record with no run_id. And `safe @ <sha>` was the last commit touching
+// the record while the checkout's tip had moved on (a handoff-only commit), unlabelled: it now names
+// which sha it is, and names the tip when the two differ.
+await check("S85d-cs2 safe-table header: explicit wave state for every shipped run.json shape, and a labelled safe sha", () => {
+  const repo = path.join(tmp, "s85d-cs2");
+  fs.mkdirSync(path.join(repo, ".safe", "agents"), { recursive: true });
+  fs.mkdirSync(path.join(repo, "docs"), { recursive: true });
+  mustGit(["init", "-q", repo], tmp);
+  mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], repo);
+  configRepo(repo);
+  fs.writeFileSync(path.join(repo, "README.md"), "s85d\n");
+  mustGit(["add", "README.md"], repo);
+  mustGit(["commit", "-q", "-m", "seed"], repo);
+  const header = (runJson) => {
+    if (runJson) writeJSON(path.join(repo, ".safe", "run.json"), runJson);
+    const r = run("safe-table.mjs", ["--json"], { cwd: repo, agent: "", env: cs2Env });
+    eq(r.code, 0, "safe-table --json exits 0: " + r.err);
+    return JSON.parse(r.out).header;
+  };
+  const shapes = [
+    ["canonical", { run_id: "s85d", waves: { current: 2, total: 3, members: { 1: ["m1"] }, launched: {} } }, "· wave 2/3 ·"],
+    ["w<n>-keyed (close-the-books)", { run_id: "s85d", waves: { w1: ["cb1", "cb2"] } }, "· wave ? (non-canonical run.json waves"],
+    ["array + current_wave", { run_id: "s85d", waves: [["f1"], ["f2"]], current_wave: 0 }, "· wave ? (non-canonical run.json waves"],
+    ["absent", { run_id: "s85d" }, "· wave — (none recorded) ·"],
+    ["partial canonical, no run_id", { waves: { current: 1 } }, "· wave 1/? ·"],
+  ];
+  for (const [label, rj, want] of shapes) {
+    const h = header(rj);
+    ok(!/undefined/.test(h), `${label}: the header never prints 'undefined': ${h}`);
+    ok(h.includes(want), `${label}: the wave state reads '${want}': ${h}`);
+  }
+  ok(header({ waves: { current: 1 } }).startsWith("run ? ·"), "a record with no run_id says '?', not 'undefined'");
+  ok(/safe @ [0-9a-f]+ \(tip; no commit touches \.safe\)/.test(header()),
+    "an uncommitted record: the sha is the tip, and the label says the record is not in it: " + header());
+
+  writeJSON(path.join(repo, ".safe", "run.json"), shapes[0][1]);
+  mustGit(["add", ".safe"], repo);
+  mustGit(["commit", "-q", "-m", "record"], repo);
+  const recSha = mustGit(["log", "-1", "--format=%h"], repo);
+  const h1 = header();
+  ok(h1.includes(`safe @ ${recSha} (last record commit = tip)`), "record commit IS the tip, and the label says so: " + h1);
+  fs.writeFileSync(path.join(repo, "docs", "handoff.md"), "handoff only\n");
+  mustGit(["add", "docs/handoff.md"], repo);
+  mustGit(["commit", "-q", "-m", "handoff only"], repo);
+  const tipSha = mustGit(["log", "-1", "--format=%h"], repo);
+  ok(tipSha !== recSha, "precondition: the handoff commit moved the tip past the record");
+  const h2 = header();
+  ok(h2.includes(`safe @ ${recSha} (last record commit; tip ${tipSha})`),
+    "a handoff-only commit on top: the sha is still the record's, labelled, and the tip is named: " + h2);
+});
+
+// S85e-cs2 — A MEMBER THAT WAS NEVER DISPATCHED IS NOT A DEAD CANDIDATE (thread
+// 2026-09-11-0148-threadmill-asks-cs2-idle-member-painted-red; observed live on run clear-the-shelf,
+// where wave-2 cs8 sat at the seed `status: idle` and the table painted it R). RED is the
+// presumed-dead band, and peasant-comms.md R4 reaches it only for a LAUNCHED member whose beat AND
+// commit are both stale. A never-dispatched member has no beat, no commit and no heartbeat BY
+// CONSTRUCTION, so "all three clocks stale" was vacuously true of it and the first thing the
+// orchestrator's decision tree reads said a member that never ran was dead. The band now needs LAUNCH
+// EVIDENCE, and every arm of it is pinned here: a timestamp in run.json's `waves.launched` (the
+// canonical record of the dispatch), any clock at all, or a beacon that moved past the seed `booting`
+// phase. The seed status with none of those is its own band — the panel counts it neither live nor
+// dead (threadmill-panel runStaleSummary counts GREEN and RED only) and the dashboard renders an
+// unknown band as its idle class, so no consumer needed a change to stop lying.
+await check("S85e-cs2 safe-table: an idle, never-launched member is not painted RED", () => {
+  const repo = path.join(tmp, "s85e-cs2");
+  fs.mkdirSync(path.join(repo, ".safe", "agents"), { recursive: true });
+  mustGit(["init", "-q", repo], tmp);
+  mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], repo);
+  configRepo(repo);
+  fs.writeFileSync(path.join(repo, "README.md"), "s85e\n");
+  mustGit(["add", "README.md"], repo);
+  mustGit(["commit", "-q", "-m", "seed"], repo);
+  mustGit(["branch", "m1/x"], repo);                       // the only member with a commit clock
+  const runBeats = path.join(tmp, "s85e-cs2-beats");
+  fs.mkdirSync(runBeats, { recursive: true });
+  const beat = (id, ts) => fs.writeFileSync(path.join(runBeats, `${id}.jsonl`),
+    JSON.stringify({ ts, id, phase: "implement", step: "s85e" }) + "\n");
+  beat("m1", nowISO());
+  beat("m5", isoAgo(3600));                                // ran once, long ago: evidence, and stale
+  writeJSON(path.join(repo, ".safe", "run.json"), {
+    run_id: "s85e", base_branch: "main", launch_mode: "auto", local_beats_dir: runBeats,
+    waves: {
+      current: 1, total: 2, members: { 1: ["m1", "m2", "m4", "m5"], 2: ["m3", "m6"] },
+      launched: { m1: isoAgo(600), m2: isoAgo(7200), m4: isoAgo(7200) },
+    },
+  });
+  const agent = (id, extra) => writeJSON(path.join(repo, ".safe", "agents", `${id}-x.json`),
+    { id, name: `${id}-x`, milestone: "x", branch: `${id}/x`, worktree: null, ...extra });
+  agent("m1", { status: "working", last_heartbeat: nowISO(), beacon: { phase: "implement", step: "live" } });
+  agent("m2", { status: "working", last_heartbeat: isoAgo(7200), beacon: { phase: "implement", step: "silent" } });
+  agent("m3", { status: "idle", last_heartbeat: null, beacon: { phase: "booting", step: null } });
+  agent("m4", { status: "idle", last_heartbeat: null, beacon: null });
+  agent("m5", { status: "idle", last_heartbeat: null, beacon: null });
+  agent("m6", { status: "idle", last_heartbeat: null, beacon: { phase: "implement", step: "was working" } });
+
+  const r = run("safe-table.mjs", ["--json"], { cwd: repo, agent: "", env: cs2Env });
+  eq(r.code, 0, "safe-table --json exits 0: " + r.err);
+  const tbl = JSON.parse(r.out);
+  eq(tbl.beats_dir, runBeats, "precondition: the table reads the run's recorded beats dir");
+  const dots = Object.fromEntries(tbl.rows.map((row) => [row.id, row.dot]));
+  eq(dots.m1, "GREEN", "m1: launched and beating — live");
+  eq(dots.m2, "RED", "m2: LAUNCHED and silent on all three clocks — still the dead candidate R4 means");
+  eq(dots.m3, "IDLE", "m3: a wave-2 member never dispatched cannot be dead");
+  eq(dots.m4, "RED", "m4: the seed status but a launch timestamp — dispatched, then silent: dead candidate");
+  eq(dots.m5, "RED", "m5: no launch record, but a beat proves it ran — evidence outranks the missing entry");
+  eq(dots.m6, "RED", "m6: a beacon past `booting` proves it ran too");
+
+  const d = run("safe-table.mjs", ["--dead"], { cwd: repo, agent: "", env: cs2Env });
+  eq(d.code, 0, "safe-table --dead exits 0: " + d.err);
+  for (const id of ["m2", "m4", "m5", "m6"]) ok(new RegExp(`^${id} \\(x\\):`, "m").test(d.out), `--dead names ${id}`);
+  ok(!/^m3 \(/m.test(d.out), "--dead does NOT hand the takeover protocol a member that was never dispatched: " + d.out);
+
+  const t = run("safe-table.mjs", [], { cwd: repo, agent: "", env: cs2Env });
+  eq(t.code, 0, "safe-table (human table) exits 0: " + t.err);
+  ok(!/undefined/.test(t.out), "the rendered table never prints 'undefined' for the new band: " + t.out);
+  const m3Line = t.out.split("\n").find((l) => /\|\s*m3\s*\|/.test(l));
+  ok(!!m3Line && /^\|\s*I\s+\|/.test(m3Line), "m3's dot cell renders the not-launched letter: " + m3Line);
+  ok(/·\s*I not launched/.test(t.out), "and the legend names the band: " + t.out.split("\n").pop());
+});
+
 // S73 — the PR #28 fresh-repo simulation (decision 1205). The legacy-only resolver path (S60, S76)
 // is now a hard error, and the beats tier still reads both (S59b) — but the price of "we still
 // understand the old name" is that the old name keeps leaking into places that have no business
