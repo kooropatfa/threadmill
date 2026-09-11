@@ -12,10 +12,10 @@
   "done_when": "safe-table rendered from inside a Peasant worktree of a run produces the same rows as the render from the coordination worktree (status, beat and heartbeat columns identical, the legend naming the run's real beats dir in both); every row carries the agent's newest non-estimated metrics point; the header never prints `undefined` and labels its sha by what it is — each pinned by a safe-selftest scenario that is red against main@34a850f's safe-table.mjs.",
   "epoch": 2,
   "resume": {
-    "next_step": "aggregate node skills/threadmill/bin/selftest.mjs must exit 0, then review git diff run/clear-the-shelf...HEAD for dead code and scope creep, then fold done",
-    "updated": "2026-09-11T06:43:33Z"
+    "next_step": "nothing — milestone complete; awaiting collection of cs2/the-table-reads-the-same-from-anywhere",
+    "updated": "2026-09-11T06:46:08Z"
   },
-  "status": "working",
+  "status": "done",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -24,8 +24,8 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "working",
-    "step": "4/4 commits landed (record-repo, metrics, header, idle band); both threads resolved; running the aggregate selftest",
-    "progress_counter": 5
+    "phase": "done",
+    "step": "4 commits, safe-selftest 122/122, aggregate selftest exit 0, both threads resolved, diff reviewed",
+    "progress_counter": 6
   }
 }
