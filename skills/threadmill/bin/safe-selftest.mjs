@@ -3502,12 +3502,15 @@ await check("S30 safe-table: columns + attn + --dead exactly the dead peasant", 
   ok(r1.dot !== "RED", "m1 not RED (fresh beat)");
   eq(r2.dot, "RED", "m2 RED (all three clocks stale)");
   eq(r1.attn, "THREADMILL-STALE", "attn carried in json");
-  // detect-both back-compat: the attn column is an opaque pass-through, so a LEGACY `TRAKTOR-STALE`
-  // value (emitted by a pre-rebrand peasant) must still be DETECTED and surfaced verbatim.
+  // The attn column is an OPAQUE PASS-THROUGH, and that is the property worth pinning: a value this
+  // reader has never heard of is surfaced verbatim, not dropped and not normalised. It used to be
+  // pinned with the pre-rebrand stale token specifically; tz3 retired that token, and an arbitrary
+  // value proves the same rule without teaching a spelling nothing emits any more.
   fs.appendFileSync(path.join(beats, "m1.jsonl"),
-    JSON.stringify({ ts: nowISO(), id: "m1", step: "legacy stale", attention: "TRAKTOR-STALE" }) + "\n");
-  const legacy = JSON.parse(run("safe-table.mjs", ["--json"], { cwd: m1, agent: "", env: tblEnv }).out);
-  eq(legacy.rows.find((x) => x.id === "m1").attn, "TRAKTOR-STALE", "legacy TRAKTOR-STALE still detected/surfaced");
+    JSON.stringify({ ts: nowISO(), id: "m1", step: "unknown flag", attention: "SOMETHING-THIS-READER-HAS-NEVER-SEEN" }) + "\n");
+  const opaque = JSON.parse(run("safe-table.mjs", ["--json"], { cwd: m1, agent: "", env: tblEnv }).out);
+  eq(opaque.rows.find((x) => x.id === "m1").attn, "SOMETHING-THIS-READER-HAS-NEVER-SEEN",
+    "an attention value the reader does not know is still surfaced verbatim");
   ok(r1.wt_bytes > 0, "wt size from fs walk");
   ok(r1.diff_lines > 0, "uncommitted diff lines counted");
   eq(r1.pr, 7, "pr from resume.pr.number");
@@ -5984,7 +5987,6 @@ await check("S90 prose + typed surface: SKILL.md bodies and references teach Thr
     // is no longer detected by claude-md.mjs (no CLAUDE.md on the machine carried one), and
     // OPEN_MARKER no longer offers the retired trigger phrases — so a doc naming either teaches a
     // shape nothing writes or reads. Their absence here is load-bearing: half 1 FAILS if one returns.
-    "TRAKTOR-STALE",                        // pre-rebrand attention token — still detected
     "`~/.claude/skills/traktor` is pre-rebrand syntax",   // the one line whose SUBJECT is the old path
     // …and the one line whose subject is the old KNOB (rr5). field-yml-schema.md has to name the
     // dead spelling to warn that it now silently runs the default — a warning that cannot be
