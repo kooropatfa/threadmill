@@ -79,7 +79,7 @@ project:
 notifications:
   channels: [agent-session-file]         # slack | macos | push | agent-session-file | none
 
-# ── multi_agent: safe behavior. auto-on when .safe/ exists on the default branch ──
+# ── multi_agent: safe behavior. auto-on when the record (safe.dir, default .safe/) exists ──
 multi_agent:
   enabled: auto                          # auto (true when .safe/ exists) | true | false
   deadlock_policy: auto-break            # auto-break | escalate   (see safe-protocol.md → Deadlock)
@@ -390,7 +390,8 @@ Field meanings (the ones that matter for coordination):
 - **`blocked_on`** — `null` or `{ "type": "agent"|"lock"|"human", "ref": "<thread-id>|<lock-name>|<escalation-id>" }`. A ready-to-build-gate block uses `{ "type": "human", "ref": "approval:<id>" }` — resolved by the approvals record flipping `ready`, no `human-escalations/` entry needed.
 - **`blocked_since`** — UTC ISO of the moment `blocked_on` was set. Written in the **same** `safe-write.mjs` commit as `blocked_on`, cleared to `null` together with it. This is the deterministic key for deadlock victim selection (`safe-protocol.md` → Deadlock) — never an observation-time clock.
 - **`last_heartbeat`** — stamped into the JSON on every git fold (material transitions + the
-  `safety_fold` cadence), so on the default branch it is at most ~`safety_fold` stale. The
+  `safety_fold` cadence), so on the run's coordination branch (`safe-protocol.md` → *Where the safe
+  lives*) it is at most ~`safety_fold` stale. The
   minute-grade liveness clock is the agent's beat file in `local_beats_dir` (tail/mtime — see Beat
   tier below); the old `.agent-heartbeat` file is superseded by it. Other agents still trust
   `last_commit_on_branch` (via `git log -1 <branch>`) more than this for cross-machine liveness.
@@ -568,7 +569,8 @@ design — never committed, dies with the machine; durability lives in the git t
   the tier, ephemeral — only the discussion's distilled outcome is folded to git, once.
 
 The old `.agent-heartbeat` file is **superseded by the beat file's mtime** — one artifact fewer.
-Same-machine liveness = beat tail/mtime; cross-machine liveness = branch commits + git folds.
+Same-machine liveness = beat tail/mtime; cross-machine liveness = branch commits + git folds — and
+only with the `safe.push` mirror ON (`safe-protocol.md` → *Where the safe lives*).
 
 ---
 
