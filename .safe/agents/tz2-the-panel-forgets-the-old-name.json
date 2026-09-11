@@ -14,10 +14,10 @@
   "done_when": "The panel carries no case-insensitive `traktor` except the single `ORCH_IDS` legacy-series read that tz3 owns in wave 2 (named in the report); the chat wire id and its CSS classes are the canonical name; the `--traktor` CSS alias is gone; the `localStorage` key is renamed WITH a one-time migration so an operator's already-viewed state is not reset; panel-selftest passes; and the panel BOOTS for real — `GET /` returns 200 and serves `/styles.css` and `/app.js`, verified against a live server on a free port, not asserted.",
   "epoch": 1,
   "resume": {
-    "next_step": "run the aggregate (selftest.mjs, five harnesses) then the live boot on a free port (/, /styles.css, /app.js, /api/runs), then fold done",
-    "updated": "2026-09-11T22:35:17Z"
+    "next_step": "nothing — tz2 is done. Collect branch tz2/the-panel-forgets-the-old-name (HEAD f34563c, forked at e6051a9). ORCH_IDS in panel/dashboard.js is deliberately untouched for tz3.",
+    "updated": "2026-09-11T22:46:38Z"
   },
-  "status": "working",
+  "status": "done",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -26,8 +26,9 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "working",
-    "step": "verification: aggregate harness + live panel boot",
-    "progress_counter": 5
+    "phase": "done",
+    "step": "milestone complete — 5 commits; panel-selftest 102/102; aggregate exit 0 (5/5); live boot / 200, /styles.css 200, /app.js 200, /api/runs 200",
+    "progress_counter": 9,
+    "last_exit_code": 0
   }
 }
