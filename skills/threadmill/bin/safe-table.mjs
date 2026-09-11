@@ -71,15 +71,18 @@ const opt = { dead: a.includes("--dead"), json: a.includes("--json"), root: null
 //   2. `repoName` was basename(top), i.e. the WORKTREE name, which poisoned both the
 //      <repo>-worktrees/ fallback path (nonexistent, so it could never fire) and the beats dir
 //      (/tmp/claude/safe/<worktree-name> — every beat and heartbeat column read "—", i.e. dead).
-const topRes = git(["rev-parse", "--show-toplevel"], process.cwd());
-const top = topRes.code === 0 ? topRes.out : process.cwd();
-// The SHARED repo, stable from the main clone and from every linked worktree (same derivation
-// safe-write.mjs uses — see its S63 regression). --path-format=absolute normalizes the main-clone
-// case, which can otherwise return a relative `.git`; an old git rejecting the flag falls back.
-const commonRes = git(["rev-parse", "--path-format=absolute", "--git-common-dir"], process.cwd());
-const mainCloneDir = (commonRes.code === 0 && commonRes.out)
-  ? path.dirname(path.resolve(process.cwd(), commonRes.out))
-  : top;
+// The checkout `dir` sits in: its toplevel, and the SHARED repo — stable from the main clone and from
+// every linked worktree (same derivation safe-write.mjs uses — see its S63 regression).
+// --path-format=absolute normalizes the main-clone case, which can otherwise return a relative
+// `.git`; an old git rejecting the flag falls back. Outside any checkout both fall back to `dir`.
+function repoAt(dir) {
+  const topRes = git(["rev-parse", "--show-toplevel"], dir);
+  const t = topRes.code === 0 ? topRes.out : dir;
+  const commonRes = git(["rev-parse", "--path-format=absolute", "--git-common-dir"], dir);
+  const mainClone = (commonRes.code === 0 && commonRes.out) ? path.dirname(path.resolve(dir, commonRes.out)) : t;
+  return { inRepo: topRes.code === 0, top: t, mainCloneDir: mainClone };
+}
+const { top, mainCloneDir } = repoAt(process.cwd());
 const repoName = path.basename(mainCloneDir);
 const realpath = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
 
@@ -222,6 +225,22 @@ function resolveSafe() {
 const led = resolveSafe();
 const run = led ? readJSON(path.join(led.dir, "run.json")) : null;
 
+// ---- the RECORD's repo: where every per-run fact below is read from ----
+// Everything ABOVE had to start from the caller's cwd — that is how a record gets found at all.
+// Everything BELOW is a fact about the run the record describes, and the cwd has no say in it. Two of
+// those facts used to keep asking the cwd anyway (cs2, run clear-the-shelf): the COMMIT clock ran
+// `git for-each-ref` in the caller's checkout, and the derived beats dir was keyed on the caller's
+// repo name. So a record NAMED from outside the repo (`SAFE_WORKTREE=<_safe>`, a /threadmill-report
+// from any session) rendered every commit column "—", derived a beats dir named after the cwd, and
+// painted working agents RED — the same false-dead verdict the Peasant-worktree fix above closed, one
+// level further out; from an unrelated repo it read THAT repo's same-named branches. A record outside
+// any checkout falls back to the caller's repo, which is all it ever had.
+const recordRepo = (() => {
+  if (!led || realpath(led.root) === realpath(top)) return { top, mainCloneDir };
+  const r = repoAt(led.root);
+  return r.inRepo ? r : { top, mainCloneDir };
+})();
+
 // ---- the beat tier's directory: bin/lib/beats-dir.mjs, THE one derivation (decision 1603) ----
 // MIGRATED, NOT COPIED (references/bin-architecture.md §4.3). The table is the READER of a tier five
 // other bins write, so its two narrowings are passed EXPLICITLY rather than inherited by omission —
@@ -240,12 +259,13 @@ const run = led ? readJSON(path.join(led.dir, "run.json")) : null;
 //     tightening it here would be an unannounced behaviour change in a bin whose disposition is a
 //     straight migration.
 //
-// `top`/`mainCloneDir` are passed in because this file resolved them already — the lib would
-// otherwise re-spawn git for an answer we hold. The derived tail is byte-identical: <root>/safe/<repo>
-// keyed on the SHARED repo, read-both with <root>/ledger/<repo>.
+// The RECORD's repo paths are passed in because this file resolved them already — the lib would
+// otherwise re-spawn git (in the caller's cwd, which is the wrong repo whenever the record was named
+// from elsewhere). The derived tail is byte-identical: <root>/safe/<repo> keyed on the SHARED repo,
+// read-both with <root>/ledger/<repo>.
 const beats = resolveBeatsDir({
-  top,
-  mainCloneDir,
+  top: recordRepo.top,
+  mainCloneDir: recordRepo.mainCloneDir,
   roots: led ? [led.root] : [],
   dirNames: led ? [led.name] : [],
   requireExists: true,
@@ -317,7 +337,7 @@ function beatTail(id) {
 }
 function commitAgeMs(branch) {
   if (!branch) return null;
-  const r = git(["for-each-ref", "--format=%(committerdate:unix)", `refs/heads/${branch}`, `refs/remotes/*/${branch}`], top);
+  const r = git(["for-each-ref", "--format=%(committerdate:unix)", `refs/heads/${branch}`, `refs/remotes/*/${branch}`], recordRepo.top);
   if (r.code !== 0 || !r.out) return null;
   const newest = Math.max(...r.out.split("\n").map(Number).filter(Number.isFinite));
   return Number.isFinite(newest) ? Date.now() - newest * 1000 : null;
