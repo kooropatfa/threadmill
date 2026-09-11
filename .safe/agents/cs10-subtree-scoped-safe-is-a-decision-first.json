@@ -12,8 +12,8 @@
   "done_when": "docs/rfcs/2026-09-11-subtree-scoped-safe.md evaluates PR #27's fix 3 against the mechanisms that have landed since the ticket was filed (classifier 1001, write guard 1004, the fork-time ritual, bootstrap's archival, cs1's run opener) and against the locked stances it touches (0102-C — the own record stays tracked; \"the remedy is the fork-time ritual, not a gitignore\"), measures the residual leak on this repository today, and ends in ONE decision-queue entry with a recommended option and its cost — and no code is changed.",
   "epoch": 2,
   "resume": {
-    "next_step": "commit RFC sections 1-4, then write sections 5-6 (options + decision-queue entry)",
-    "updated": "2026-09-11T06:34:27Z"
+    "next_step": "append sections 5-6 to the RFC and commit; then fold done",
+    "updated": "2026-09-11T06:36:59Z"
   },
   "status": "working",
   "current_task": null,
@@ -27,7 +27,7 @@
   "notes_for_other_agents": null,
   "beacon": {
     "phase": "working",
-    "step": "evidence re-verified on run/clear-the-shelf; writing RFC sections 1-4",
-    "progress_counter": 3
+    "step": "sections 1-4 committed (39d1fa4); writing options + the decision-queue entry",
+    "progress_counter": 4
   }
 }
