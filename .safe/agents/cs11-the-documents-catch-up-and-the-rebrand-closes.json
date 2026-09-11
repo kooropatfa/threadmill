@@ -1,0 +1,45 @@
+{
+  "id": "cs11",
+  "name": "cs11-the-documents-catch-up-and-the-rebrand-closes",
+  "milestone": "the-documents-catch-up-and-the-rebrand-closes",
+  "worktree": null,
+  "branch": "cs11/the-documents-catch-up-and-the-rebrand-closes",
+  "scope": "Seven milestones changed behaviour this run and each left one or two sentences somewhere that is now",
+  "owns": [
+    "skills/threadmill/references/peasant-comms.md",
+    "skills/threadmill/references/bin-architecture.md",
+    "skills/threadmill-report/SKILL.md",
+    "skills/threadmill/SKILL.md",
+    "docs/traktor-purge-allowlist.md",
+    "skills/threadmill/bin/safe-beat.mjs",
+    "install.sh",
+    "install.ps1",
+    "skills/_aliases/**"
+  ],
+  "depends_on": [
+    "cs8"
+  ],
+  "done_when": "Every statement this run's code falsified is corrected in the document that carries it — the fill-signal contract in peasant-comms.md matches safe-beat's gate, peasant-comms.md and threadmill-report/SKILL.md document the fourth display band, bin-architecture.md no longer quotes the replaced entrypoint guard, and traktor-purge-allowlist.md's panel-wire row and its final-state file count are re-measured on the collected tree; and the rebrand closes as the operator decided — no document or SKILL.md advertises a `/traktor*` trigger, the installers create no `traktor` entry, and an install REPORTS every farm entry whose target the repo no longer ships (removing one only on explicit request) — each pinned by a selftest assertion or, for prose, by the repro that produced it.",
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-09-11T07:18:09Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}
