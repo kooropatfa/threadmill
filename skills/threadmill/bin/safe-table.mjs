@@ -9,7 +9,8 @@
 //
 //   --dead   only RED candidates, with the three-clock evidence (beat age, last-commit age,
 //            heartbeat age) — the input to the takeover protocol, never a verdict by itself.
-//   --json   machine-readable rows (same data the table renders).
+//   --json   machine-readable rows (same data the table renders, plus each agent's newest real
+//            context-fill point as `metrics` — null when unknown; see newestMetrics).
 //   --root   the directory the record sits IN — tier 1 of decision 1601's ladder, for a caller that
 //            positioned this process DELIBERATELY (the panel spawns one table per run with
 //            cwd = that run's worktree) and must not be redirected by an unrelated SAFE_WORKTREE in
@@ -335,6 +336,30 @@ function beatTail(id) {
     return tail;
   } catch { return { ts: null, _mtimeMs: fs.statSync(f).mtimeMs }; }
 }
+// The agent's newest REAL context-fill point (ticket 20260808-0400). The panel's 75%/95% baton and
+// banner read fill off the ROW first (dashboard.js metricsOf → contextFillOf), and these rows carried
+// no `metrics` at all — so that read was null for every agent and the feature drew nothing from the
+// day it shipped. The source is the series panel-metrics appends on every report,
+// <beats_dir>/<id>.metrics.jsonl, walked NEWEST-first; when it holds no real point (or is absent — the
+// beat tier does not travel between machines) the committed beacon.metrics answers. A point is UNKNOWN
+// under decision 1404 when its context_fill is absent or non-finite, or when it is an ESTIMATED zero —
+// the auto-report's "no signal" placeholder, never a confident 0%. That is exactly the dashboard's
+// fillIsUnknown, so the row agrees with what its series fallback would compute; an estimated NON-zero
+// is a harness figure and is carried with its flag. The `estimated` flag is honoured only when present
+// (series lines from before it was carried end to end have none, and read as not estimated).
+const fillIsUnknown = (m) => !m || typeof m !== "object" || typeof m.context_fill !== "number"
+  || !Number.isFinite(m.context_fill) || (m.context_fill === 0 && m.estimated === true);
+function newestMetrics(id, beacon) {
+  let lines = [];
+  try { lines = fs.readFileSync(path.join(beats, `${id}.metrics.jsonl`), "utf8").split("\n"); } catch { /* no series */ }
+  for (let i = lines.length - 1; i >= 0; i--) {
+    let p;
+    try { p = JSON.parse(lines[i]); } catch { continue; }           // blank, torn or corrupt: skipped, never fatal
+    if (!fillIsUnknown(p)) return { ...p, source: "series" };
+  }
+  const b = beacon && beacon.metrics;
+  return fillIsUnknown(b) ? null : { ...b, source: "beacon" };
+}
 function commitAgeMs(branch) {
   if (!branch) return null;
   const r = git(["for-each-ref", "--format=%(committerdate:unix)", `refs/heads/${branch}`, `refs/remotes/*/${branch}`], recordRepo.top);
@@ -432,6 +457,7 @@ for (const f of agentFiles) {
     step_since: tail ? tail.ts : (ag.beacon ? ag.beacon.last_step_started : null),
     subagents: ag.beacon ? ag.beacon.subagents : null,
     branch: ag.branch || null, worktree: ag.worktree || null,
+    metrics: newestMetrics(ag.id, ag.beacon),
   });
 }
 
