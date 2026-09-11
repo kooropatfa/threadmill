@@ -1583,6 +1583,33 @@ await check("S102-cs1 --run --open archives a COMPLETE predecessor and opens a n
   ok(!fs.existsSync(path.join(fresh.wt, ".safe", "planning", "archive")), "…no empty archive directory created");
 });
 
+// S102b-cs14 — THE HALF-TRACKED RECORD REACHES THE OPENER (the run's pr_gate code review). `git mv`
+// refuses an untracked source, so the opener moves a record file git has never seen (ticket
+// 20260811-0300's population) by hand and reports it — and then STAGED IT BY ITS OLD NAME as well.
+// `git add` of a path that neither exists nor was ever tracked is a fatal pathspec error, so the open
+// died on "git add failed" with the untracked files already sitting in the archive, and a retry
+// numbered a fresh archive around them. One untracked milestone doc and one untracked agent file
+// beside the tracked ones: the open lands in its one commit, both are archived AND committed there,
+// the hand move is reported, and nothing is left behind.
+await check("S102b-cs14 --run --open archives a half-tracked record: an untracked milestone doc and agent file are moved, reported and committed in the one open commit", () => {
+  const fx = cs1Repo("open-untracked", { seed: (repo) => cs1PrevRun(repo) });
+  fs.writeFileSync(path.join(fx.wt, ".safe", "planning", "milestones", "M3-gamma.md"), "# M3-gamma, never committed\n");
+  writeJSON(path.join(fx.wt, ".safe", "agents", "M3-gamma.json"), { ...agentSeed("M3", "gamma"), status: "done" });
+  const before = mustGit(["rev-parse", "HEAD"], fx.wt);
+  const r = cs1Write(fx, ["--run", "--open", "cs1"], { agent: "threadmill" });
+  eq(r.code, 0, "the opener exits 0 over a half-tracked record: " + r.err);
+  ok(/moved on disk, untracked/.test(r.err) && /M3-gamma\.md/.test(r.err) && /M3-gamma\.json/.test(r.err),
+     "…and reports the two files it moved by hand: " + r.err);
+  eq(Number(mustGit(["rev-list", "--count", `${before}..HEAD`], fx.wt)), 1, "exactly ONE commit");
+  const tracked = mustGit(["ls-files", "--", ".safe/planning/archive/v8-prev"], fx.wt).split("\n");
+  for (const p of [".safe/planning/archive/v8-prev/milestones/M3-gamma.md",
+                   ".safe/planning/archive/v8-prev/record/agents/M3-gamma.json",
+                   ".safe/planning/archive/v8-prev/milestones/M1-alpha.md"])
+    ok(tracked.includes(p), "archived AND committed: " + p);
+  eq(readJSON(path.join(fx.wt, ".safe", "run.json")).run_id, "cs1", "run.json names the new run");
+  eq(mustGit(["status", "--porcelain", "--untracked-files=all"], fx.wt), "", "nothing was left behind uncommitted or untracked");
+});
+
 // S103-cs1 — THE THREAD RECEIPTS (backlog 20260808-0600). `--send` has printed `SENT <tid>` since it
 // existed; the reply path returned no success handler at all, so a reply, a resolve, a redirect and a
 // reopen each landed in the record and printed NOTHING. Silence is the one output a coordination

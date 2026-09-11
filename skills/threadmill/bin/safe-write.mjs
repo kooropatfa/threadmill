@@ -2283,12 +2283,15 @@ function mutRunOpen() {
         // population a half-tracked record produces (ticket 20260811-0300). Such a file is moved
         // plainly and REPORTED — never skipped: leaving half of a run's milestones behind while the
         // run.json says they were archived is the one outcome worse than a noisy move.
+        // Staged BY NAME, never -A: both ends of a `git mv` (the delete and the add), but only the NEW
+        // end of a hand move — its old name was never tracked and no longer exists, and `git add` of
+        // such a path is a fatal pathspec error that would kill the open with the file already moved.
         if (git(["mv", path.relative(safeWt, from), path.relative(safeWt, to)], safeWt).code !== 0) {
           try { fs.renameSync(from, to); }
           catch (e) { die(`could not archive ${path.relative(safeWt, from)}: ${e.message} — NOTHING was committed`); }
           byHand.push(path.relative(safeWt, from));
-        }
-        paths.push(from, to);       // both ends staged BY NAME: the delete and the add, never -A
+          paths.push(to);
+        } else paths.push(from, to);
       }
     }
     if (byHand.length)
