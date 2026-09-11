@@ -19,7 +19,12 @@
 
 ## STATUS
 
-**WAVE 1 — REVIVED IN BATCHES** (see *Revival log* below; the parked record is kept as history).
+**WAVE 1 COMPLETE AND COLLECTED — 8/8. WAVE 2 (`cs8`) IN FLIGHT. WAVE 3 is `cs9` + a new `cs11`.**
+Thirteen backlog tickets now read `fixed` with a `fixed_by` and evidence re-verified on the collected
+tree. One decision is with the user (`human-escalations/2026-09-11-0720-subtree-scoped-safe-decision.md`).
+
+(Wave 1 was revived in batches after a session limit killed it — see *Revival log*; the parked record
+is kept as history.)
 
 **WAVE 1 — PARKED ON A SESSION LIMIT (history).** All eight Peasants were launched 01:38:54Z and ALL EIGHT died
 together between 01:57 and 02:00Z with the same external cause: `HTTP 429 — You've hit your session
@@ -65,6 +70,11 @@ as batch A drains; then cs8 once cs1+cs3+cs4 are collected, then cs9 once cs6+cs
 | `cs6` | `f14a160` | repro `rg 'default branch'` → zero hits; `$TMPDIR` line at `peasant-comms.md:199`; gate exit 0, safe-selftest 118/118 |
 | `cs3` | `802fb9e` | safe-selftest 121/121; red-before 118/121 with exactly 3 FAIL (its own scenarios); `import.meta.main` guard at `safe-ownership.mjs:132`; `safeRootAbs` at `bootstrap-agents.mjs:106` |
 | `cs4` | `802fb9e` | `--fs-context` on the two live handoffs → FAIL (close-the-books) / PASS (this run); `handoffs.md:259` names the invocation; scr-audit selftest 61 PASS |
+| `cs1` | `b9cbe27` | opener/receipts/MID-MERGE re-read on the tree; safe-selftest 122/122; the collection procedure it documents is the one the orchestrator had already been running |
+| `cs2` | `b9cbe27` | three-location live render identical (Peasant worktree, `_safe`, `/tmp`); four scenarios each proven red by committing one concern at a time |
+| `cs5` | `b9cbe27` | aggregate now FIVE harnesses, exit 0; farm-guard 25/25 (red-before 13/25); `--doctor` present on the tree |
+| `cs7` | `b9cbe27` | `safe-beat` refuses the legacy id on the tree; panel-selftest 82 → 90; the fixture is now written by production, which is what let the bug survive |
+| `cs10` | `b9cbe27` | the RFC exists with all six sections and a paste-ready decision; `git diff --name-only` = exactly one file; zero UNVERIFIED markers |
 
 Provenance asserted for each (`git merge-base --is-ancestor <branch> run/clear-the-shelf`): all three
 are merges, no reimplementation. Collection ran in the throwaway `_collect` worktree with the
@@ -73,7 +83,24 @@ procedure before cs1 lands it. It earned its keep on the first use: the run bran
 gate (a Peasant's beacon fold), the ff was refused, and the retry re-merged onto the new tip without
 re-gating, because the only change was record-side.
 
-### Two `owns` handovers decided at collection (deviations from the milestone docs, recorded here)
+### The one merge conflict, and what it taught
+
+`docs/traktor-purge-allowlist.md` conflicted between `cs6` (collected) and `cs7` (which I had handed
+that file). cs7 forked before cs6's rewrite, so it edited the old text. Resolved in the throwaway
+worktree by keeping cs7's block — cs7's version already incorporates and CREDITS cs6's correction, so
+nothing of cs6's was dropped, and cs6's other edits in the file (merged cleanly) were verified still
+present. **The lesson is mine:** a mid-run `owns` handover must tell the receiving member to base the
+edit on the collected tree, not on its fork point. It is stated here rather than filed, because the
+contract is not wrong — I was.
+
+### My own slip, recorded because the record should not flatter the orchestrator
+
+I dispatched `cs8` BEFORE creating its worktree and writing its dispatch stamp, though
+`launch-modes.md` → Dispatch bookkeeping says both writes happen in the same dispatch step, *before*
+the session exists. I created them ~30s later and cs8 booted fine, so it cost nothing — this time. No
+ticket: the contract already says the right thing.
+
+### Three `owns` handovers decided at collection (deviations from the milestone docs, recorded here)
 
 - **`docs/traktor-purge-allowlist.md` → `cs7`.** cs6 owned it, is collected, and flagged that its
   entry 3 and the rr5 survivors row describe `safe-beat` ACCEPTING `AGENT_ID=traktor` — true today,
@@ -83,7 +110,20 @@ re-gating, because the only change was record-side.
   `:89` quoting the `isMain` line `e81ec06` replaced and correctly did NOT touch a file outside its
   `owns` — it flagged it instead. Filed as backlog `20260911-0625`.
 
-Neither is concurrent with another writer, so the collision model is unchanged.
+- **`README.md` + `docs/feature-catalog.md` → `cs5`.** Its fifth harness made two enumerations of
+  four stale; README was in nobody's `owns` all run and the catalog was cs6's (collected).
+
+None is concurrent with another writer, so the collision model is unchanged.
+
+### The operator's farm decision, executed 2026-09-11T07:18Z
+
+cs5's doctor, pointed read-only at the real `~/.claude/skills/`, found four DANGLING entries older
+than this run: `traktor`, `traktor-parallel-planning`, `traktor-report`, `traktor-resume` — four
+slash-commands silently dead while `SKILL.md` still advertised them. The operator chose **remove all
+four and close the rebrand**. The orchestrator removed exactly those four (each verified to be a
+dangling symlink first; farm now reports zero dangling, every canonical entry resolves). The
+documentation half — no `/traktor*` promises, installers creating no `traktor` entry, and an install
+that reconciles rather than only adds — is milestone **`cs11`**, added to wave 3.
 
 ## Revival log
 
