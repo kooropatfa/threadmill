@@ -275,6 +275,53 @@ Two notes for the orchestrator:
   to read before it may classify a member dead (`peasant-comms.md` → R4). Both halves are the
   contract; the brief is your half.
 
+### (d) Every dispatch REQUIRES the beacon fold at the FIRST material transition — not only at finish
+
+(c) fixes the beat tier. It says nothing about the git tier, and a brief that copies (c) verbatim —
+as this run's own wave-1 dispatch did — still produces the other half of the same split. `clear-the-shelf`
+wave 1 dispatched eight members, all eight worked ~20 minutes, all eight were killed by an external
+`HTTP 429`, and the committed record at that moment read, for every one of them:
+
+```
+cs1 epoch=1 status=booting phase=booting resume=null      (4 commits already on its branch)
+cs6 epoch=1 status=booting phase=booting resume=null      (10 commits)
+…all eight identical
+```
+
+The beat tier had the truth. The tier that survives the machine, feeds the wave gate and is **all a
+cold successor gets** had nothing but the seed
+(`backlog/20260911-0220-dispatch-brief-never-asks-for-a-beacon-fold.md`). `20260910-0030` fixed the
+false-**dead** direction of this split; this is the false-**un-started** direction, and it is worse in
+one specific way: `resume: null` means a revival cannot read `next_step` at all and must re-derive
+intent from the beat tail (machine-local, wiped on reboot) plus `git log`.
+
+Paste this verbatim into every dispatch brief (both modes), substituting the member's id and the
+epoch it claimed:
+
+> **Fold your beacon IMMEDIATELY, and keep folding.** The beat tier is local and dies with the
+> machine; the safe is the only tier a successor can read. Write both mirrors in your worktree —
+> `.agent-beacon.local.json` = `{"phase":"working","step":"<what you are doing>","progress_counter":<n>,"epoch":<n>}`
+> and `.agent-resume.local.json` = `{"next_step":"<the next concrete step>","updated":"<date -u>"}` —
+> then fold them:
+>
+> ```
+> node ~/.claude/skills/threadmill/bin/safe-write.mjs --beacon --epoch <n>
+> ```
+>
+> Do it at your **first material transition** (the moment you have read your contract and know your
+> first step — *not* at finish), again at every material transition, and at least every 10 minutes.
+> The fold is what advances your top-level `status` to `working` and publishes your `resume` — until
+> it runs, every reader sees you as un-started and a revival has no `next_step` to resume from.
+
+Two notes for the orchestrator:
+
+- **The fold is the member's, exactly like the beat.** Never write another member's beacon or resume
+  mirror — an orchestrator-stamped beacon is a detached toucher with extra steps, and it hides the
+  one failure the field is there to reveal.
+- **A member that has beaten and committed but never folded is a CONTRACT failure you can detect** —
+  fresh beat + commits on its branch + `status: booting` is that signature exactly. Read it as a
+  brief that shipped without this paragraph, and fix the brief; do not fold on the member's behalf.
+
 ---
 
 ## The wave runbook (Threadmill)
@@ -348,9 +395,11 @@ How "launch" happens:
   automatically, and surfaces each transition via `PushNotification` so the user is never surprised.
 
 Either way, each launch carries the bookkeeping above it — the `status: working` + `worktree` +
-`branch` stamp, the `SAFE_BEATS_DIR` pass-through, and the pasted **beat mandate** ("Dispatch
-bookkeeping" (a)/(b)/(c)). All three are part of the dispatch step, not follow-up chores; a brief
-that ships without (c) produces a member the monitor cannot read.
+`branch` stamp, the `SAFE_BEATS_DIR` pass-through, the pasted **beat mandate**, and the pasted
+**beacon-fold mandate** ("Dispatch bookkeeping" (a)/(b)/(c)/(d)). All four are part of the dispatch
+step, not follow-up chores; a brief that ships without (c) produces a member the monitor cannot read,
+and one that ships without (d) produces a member the *record* cannot read — working, committing, and
+still `status: booting` with `resume: null` to every successor.
 
 Between wave events, monitoring is **watcher-first**: arm a file watcher (the harness Monitor
 facility where available) over `local_beats_dir` — beat staleness and `attention` flags wake the
