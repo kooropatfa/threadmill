@@ -103,7 +103,6 @@ if (!record.ok) {
     ? "run from a repo with .safe/ (or set SAFE_WORKTREE)"
     : record.error.message);
 }
-const safeDirName = record.dir;
 const safeRootAbs = record.path;
 
 // ------------------------------------------------------------------------------------------------
@@ -225,8 +224,12 @@ const gateTiers = [...new Set([...readReadyGate(), ...tierList(cliTiers, "--read
 // Status is DERIVED, never stored: ready iff EVERY effective-required tier (stamped required ∪ the
 // record's escalated list) has an entry whose spec_sha matches the current spec's sha256; stale
 // iff any entry mismatches; else pending. Returns null when ready, else a one-line reason.
+// <SAFE> is the RESOLVED record (safeRootAbs) — the same one the agents are seeded into — never
+// cwd + the relative record dir name: that read the approvals of whatever `.safe/` sat under cwd,
+// so with SAFE_WORKTREE pointing elsewhere an approved milestone printed UNAPPROVED and a stale one
+// printed "no approvals record" (backlog 20260808-0300).
 function approvalGap(required, id, slug, specSha) {
-  const recPath = path.join(safeDirName, "approvals", `${id}-${slug}.json`);
+  const recPath = path.join(safeRootAbs, "approvals", `${id}-${slug}.json`);
   if (!fs.existsSync(recPath)) return `no approvals record at ${recPath} (required: ${required.join(", ")})`;
   let rec;
   try { rec = JSON.parse(fs.readFileSync(recPath, "utf8")); } catch { return `unreadable approvals record at ${recPath}`; }
