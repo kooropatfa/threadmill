@@ -19,13 +19,45 @@
 
 ## STATUS
 
-**WAVE 1 — IN FLIGHT** (launched 2026-09-11T01:38:54Z, Auto mode, eight background Peasants: cs1 cs2 cs3 cs4 cs5 cs6 cs7 cs10). Fourth run of the chain: `open-pr-repair` (PR #44) → `finish-the-class` (PR #47)
+**WAVE 1 — PARKED ON A SESSION LIMIT.** All eight Peasants were launched 01:38:54Z and ALL EIGHT died
+together between 01:57 and 02:00Z with the same external cause: `HTTP 429 — You've hit your session
+limit · resets 8:10am (Europe/Warsaw)`. Not a bug in the run, not a hang: one cause, every member,
+same minute — the machine-sleep signature. Worktrees, branches and 24 commits are intact.
+
+**DO NOT re-dispatch before the reset** (08:10 local / 06:10Z). A relaunch now takes the same 429 on
+arrival, which the restart-once rule counts as a second death on the milestone. After the reset, one
+`/threadmill-resume` in `/Users/m/projects/threadmill` revives exactly what fell — the briefs are
+generated from the safe, not from any session's memory.
+
+**Uncommitted work exists in five worktrees and MUST NOT be discarded or committed by anyone but the
+revived member** (Phase 0 step 5 — salvage, never discard):
+
+| id | commits on branch | uncommitted | last step before death |
+|---|---|---|---|
+| cs1 | 4 | clean | committed mirror first-push fix + S101-cs1 (red->green) |
+| cs2 | 1 | `bin/safe-table.mjs` +86/-19 | green-after 121/121; cs7 confirmed row shape; splitting the fix |
+| cs3 | 3 | `bin/safe-ownership.mjs` +19/-2 | committed approvals-path fix; on the entrypoint guard |
+| cs4 | 3 | `bin/scr-audit.mjs`, `references/handoffs.md` +50 | committed proposals-doc fix; editing handoffs.md end-of-run |
+| cs5 | 1 | `skills/_aliases/farm-guard.mjs` (untracked) | farm-guard written; harness running, install.sh not wired yet |
+| cs6 | 10 | clean | running the aggregate selftest |
+| cs7 | 2 | `bin/panel-selftest.mjs` +82/-14 | committed 7cdbeee normalizeSeries; writing a production-shaped fixture |
+| cs10 | 0 | clean | evidence gathered; collecting line refs before drafting the RFC |
+
+Nothing has been collected yet: no member reached `status: done`, so the run branch carries only
+record commits (threads, beacons, this handoff) plus wave 0.
+
+(Launched 2026-09-11T01:38:54Z, Auto mode, eight background Peasants: cs1 cs2 cs3 cs4 cs5 cs6 cs7 cs10.) Fourth run of the chain: `open-pr-repair` (PR #44) → `finish-the-class` (PR #47)
 → `close-the-books` (PR #48, merged, 7/7) → this. Anchored on `.safe/backlog/`. User directive
 2026-09-11, verbatim: *"i merguj i samonaprawiaj sie do konca autonomicznie"* — drain the backlog and
 merge without a per-PR ask (overrides `promote: ask-each-time` for this run only; recorded in
 `run.json.promote_note`).
 
-**Next step:** `cd /Users/m/projects/threadmill` — then monitor wave 1 (`safe-table.mjs`; watcher over `/tmp/claude/safe/threadmill`); collect each member as it reports done with the procedure below; when cs1+cs3+cs4 are collected launch cs8 (wave 2); when cs6+cs7+cs8 are collected launch cs9 (wave 3).
+**Next step:** `cd /Users/m/projects/threadmill` — then, AFTER 08:10 Europe/Warsaw (06:10Z), run
+`/threadmill-resume`: it classifies all eight as dead, generates each brief from the safe, and
+re-dispatches them into their EXISTING worktrees (never recreate one — the uncommitted work above
+lives there). Each revived member claims epoch 2 (committed epoch 1) and salvages its own dirty
+worktree as its first act. Then collect as members report done, launch cs8 after cs1+cs3+cs4, cs9
+after cs6+cs7+cs8.
 
 ## Why this run exists — the backlog was a third bigger than its count
 
