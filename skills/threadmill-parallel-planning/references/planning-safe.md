@@ -3,9 +3,12 @@
 This is the one new mechanic `/threadmill-parallel-planning` owns. Everything else (the `--stage`
 write path, git threads, the boot ritual, the milestone contract, the sanity gate, end-of-run
 cleanup) is cited from the `threadmill` skill's `references/` and `SKILL.md`. The planning tier is
-durable git-tier state: it lives on the default branch, is committed from the first moment via
-`bin/safe-write.mjs --stage`, and survives restart/sleep/crash/branch-switch. It is **not** the
-beat tier — nothing about planning lives in `/tmp` or in a session's memory.
+durable git-tier state: it lives in the record dir on the run's coordination branch (the
+`threadmill` skill's `references/safe-protocol.md` → *Where the safe lives*), is committed from the
+first moment via `bin/safe-write.mjs --stage`, and survives restart/sleep/crash/branch-switch —
+durable across sessions through local git, reaching another machine only with the `safe.push`
+mirror ON. It is **not** the beat tier — nothing about planning lives in `/tmp` or in a session's
+memory.
 
 ## Layout
 
@@ -54,9 +57,10 @@ parallel planners safe without any new locking:
 - **`index.md`** and the final **`milestones/`** — sole writer is the orchestrator (exactly the
   `run.json` single-writer rule, but for planning).
 
-All writes go through `safe-write.mjs --stage`, so each is one atomic commit on the default
-branch with the cross-OS `mkdir` write-lock + fetch/reset-to-base + rebase-retry — identical to
-how Peasants write today. Per-file ownership means writes rarely even contend; when they do, the
+All writes go through `safe-write.mjs --stage`, so each is one atomic commit on the run's
+coordination branch under the cross-OS `mkdir` write-lock — identical to how Peasants write today
+(which branch that is, and when a commit is also mirrored to the remote: `safe-protocol.md` →
+*Where the safe lives*). Per-file ownership means writes rarely even contend; when they do, the
 lock resolves it.
 
 ## `decisions/<NNNN>-<area>-<slug>.md` — schema
@@ -368,10 +372,12 @@ re-discovery questions:
 - New `to-confirm` decisions → batch review.
 - All areas drafted + decisions resolved → synthesis (P6).
 
-Because every artifact is a committed git blob on the default branch, the boot ritual's
-`git fetch <remote> <base>` first guarantees the latest state, and branch-switch/sleep/crash lose
-nothing. This is the *planning* resume; `/threadmill-resume` is the *execution* resume — they key off
-different files (`index.md` vs `agents/*.json` + `run.json`) and never collide.
+Because every artifact is a committed git blob on the run's coordination branch, reading the
+resolved record — through `_safe`, plus the boot ritual's conditional fetch when the `safe.push`
+mirror puts it on a remote too (`safe-protocol.md` → *Where the safe lives*) — guarantees the latest
+state, and branch-switch/sleep/crash lose nothing. This is the *planning* resume;
+`/threadmill-resume` is the *execution* resume — they key off different files (`index.md` vs
+`agents/*.json` + `run.json`) and never collide.
 
 ## Lifecycle
 
