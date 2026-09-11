@@ -1180,6 +1180,62 @@ await check("S100-cs1 a coordination worktree mid-merge / cherry-pick / rebase /
   eq(threads().length, 1, "clean: …and its thread exists");
 });
 
+// S101-cs1 — THE MIRROR'S FIRST PUSH (backlog 20260911-1130). Every new run branch starts life
+// local-only, and the mirror opened each write with `git fetch <remote> <base>` — which exits 128
+// for a ref the remote lacks exactly as it does for a remote that is down. So the mirror never
+// created the branch, retried that fetch forever, and wrote MIRROR-PENDING "unreachable" while
+// `git push` would have printed `[new branch]`. Four legs: the first write CREATES the branch at the
+// local commit and says so; the next write is an ordinary mirror; a branch deleted upstream behind
+// a STALE local tracking ref is recreated (absence is asked of the remote, not of our cached ref);
+// and — the opposite case, so none of this is "treat every failure as absent" — a remote that
+// genuinely cannot be reached is still reported unreachable.
+await check("S101-cs1 the mirror's first write CREATES a run branch the remote lacks; an unreachable remote is still unreachable", () => {
+  const fx = cs1Repo("mirror");
+  const status = () => readJSON(path.join(fx.beats, "safe-push.status.json"));
+  const remoteSha = () => git(["rev-parse", "-q", "--verify", `refs/heads/${fx.run}`], fx.rem);
+  const headSha = () => mustGit(["rev-parse", "HEAD"], fx.wt);
+  const stage = (name) => cs1Write(fx, ["--stage", `.safe/backlog/${name}.md`, "--edit-cmd",
+    nodeEval(`require('fs').writeFileSync('.safe/backlog/${name}.md','${name}\\n')`), "--message", `safe(M1): ${name}`],
+    { env: { SAFE_PUSH: "1" } });
+  ok(remoteSha().code !== 0, "fixture: the remote does NOT carry the run branch");
+  eq(git(["ls-remote", "--exit-code", "origin", `refs/heads/${fx.run}`], fx.wt).code, 2,
+    "fixture: …and the remote IS reachable (ls-remote --exit-code 2 = reachable, no such ref)");
+
+  // (1) the first write creates it.
+  const w1 = stage("first");
+  eq(w1.code, 0, "first write exits 0: " + w1.err);
+  ok(!/MIRROR-PENDING|unreachable/.test(w1.err), "first write: no MIRROR-PENDING, nobody blames the network: " + w1.err);
+  eq(remoteSha().out, headSha(), "first write: the remote now carries the run branch at EXACTLY the local commit");
+  eq(status().state, "in-sync", "first write: mirror status in-sync");
+  ok(/created/.test(status().detail) && /first push/.test(status().detail), "…and the status says it was created: " + status().detail);
+
+  // (2) the next write is an ordinary fast-forward mirror.
+  const w2 = stage("second");
+  eq(w2.code, 0, "second write exits 0: " + w2.err);
+  eq(remoteSha().out, headSha(), "second write: mirrored 1:1");
+  ok(/^mirrored to /.test(status().detail), "second write: an ordinary mirror, not another create: " + status().detail);
+
+  // (3) deleted upstream from ANOTHER clone, so our tracking ref goes stale rather than away.
+  const other = path.join(fx.root, "other");
+  mustGit(["clone", "-q", fx.rem, other], fx.root);
+  mustGit(["push", "-q", "origin", "--delete", fx.run], other);
+  ok(remoteSha().code !== 0, "fixture: the remote branch is gone");
+  ok(git(["rev-parse", "-q", "--verify", `refs/remotes/origin/${fx.run}`], fx.wt).code === 0, "fixture: our tracking ref is STALE, not gone");
+  const w3 = stage("third");
+  eq(w3.code, 0, "recreate: exits 0: " + w3.err);
+  ok(!/MIRROR-PENDING|unreachable/.test(w3.err), "recreate: absence is asked of the REMOTE, not the stale tracking ref: " + w3.err);
+  eq(remoteSha().out, headSha(), "recreate: the branch is back, at the local commit");
+
+  // (4) THE OPPOSITE CASE: genuinely unreachable stays unreachable — soft, exit 0, the commit is truth.
+  mustGit(["remote", "set-url", "origin", path.join(fx.root, "no-such-remote.git")], fx.repo);
+  const before = headSha();
+  const w4 = stage("fourth");
+  eq(w4.code, 0, "unreachable: still exits 0 (local-first): " + w4.err);
+  ok(/MIRROR-PENDING/.test(w4.err) && /unreachable/.test(w4.err), "unreachable: says MIRROR-PENDING … unreachable: " + w4.err);
+  ok(headSha() !== before, "unreachable: the local commit landed anyway");
+  eq(status().state, "pending", "unreachable: mirror status pending");
+});
+
 // S69 — safe.push, the whole knob (decision 1302; design docs/rfcs/2026-07-11-safe-push-design.md).
 // The safe is LOCAL-FIRST: the commit is truth and lands first, and the mirror is one opt-in step
 // after it that can never un-commit or block anything. ABSENT MEANS OFF — so the dangerous failure
