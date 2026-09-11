@@ -184,7 +184,7 @@
   }
 
   // The ORCHESTRATOR's own fill: the newest usable point of its metrics series (the same
-  // <id>.metrics.jsonl the per-agent sparkline reads, for id `threadmill`/`traktor`). Walks the
+  // <id>.metrics.jsonl the per-agent sparkline reads, for id `threadmill`). Walks the
   // series NEWEST-first and takes the first point that is not UNKNOWN under 1404 — so a tail of
   // estimated zeros never masks the last real reading. Null when the series carries no real value.
   function latestFill(series) {
@@ -360,10 +360,10 @@
                                 // most this often, so loaded agents stay put between beats (no flicker)
 
   // rg2 §8.2 — the ORCHESTRATOR's own fill meter on the run row. Its series is the SAME
-  // <id>.metrics.jsonl the per-agent sparkline reads, for the orchestrator's beat id. The id is being
-  // renamed traktor→threadmill run-wide, so we READ BOTH: `threadmill` first, `traktor` as the
-  // back-compat fallback, and we remember which one answered per run so we only probe once.
-  var ORCH_IDS = ["threadmill", "traktor"];
+  // <id>.metrics.jsonl the per-agent sparkline reads, for the orchestrator's beat id. ONE id: the
+  // read-both fallback to the pre-rebrand spelling went with tz3, after the one legacy series left
+  // on the machine was migrated onto the canonical file (tools/migrate-legacy-orch-artifacts.mjs).
+  var ORCH_ID = "threadmill";
   var ORCH_TTL_MS = 15000;      // the orchestrator's meter refreshes at most this often, per run
   // rg2 decision 1401 — the resume-freshness probe behind the "/clear now" vs "/t-scr now" wording.
   // It runs ONLY for agents already at/over 75% (a handful at most), is cached per agent, and backs
@@ -1068,10 +1068,11 @@
   // GET /api/agent/beats?repo=<runKey>&id=<orchestrator-id>. No server change is needed (and none is
   // mine to make): only the id differs.
   //
-  // READ-BOTH: the orchestrator's beat id is being renamed traktor→threadmill run-wide, so we probe
-  // `threadmill` first and fall back to `traktor`, remembering per run WHICH id answered so the probe
-  // costs one request per run per TTL from then on. One entry per RUN (not per agent), fetched only
-  // for runs actually on screen, TTL-throttled, and hard-guarded — it can never throw into render.
+  // ONE id. This used to probe the canonical spelling and fall back to the pre-rebrand one,
+  // remembering per run which answered; tz3 removed the fallback once the machine's last legacy
+  // series was migrated. `ent.id` stays — it records WHICH id produced the reading, which is what
+  // tells a real answer from "no data". One entry per RUN (not per agent), fetched only for runs
+  // actually on screen, TTL-throttled, and hard-guarded — it can never throw into render.
   // ==============================================================================================
   var orchCache = Object.create(null); // runKey -> { fill:0..1|null, id:<which id answered>|null, at:ms, loading, ok }
 
@@ -1106,9 +1107,9 @@
     return ent ? ent.fill : null;
   }
 
-  // Fetch (at most once per ORCH_TTL_MS per run) the orchestrator's series, trying the ids in order
-  // until one yields a real (non-unknown) value. On land, patch just this run's meter in place — no
-  // render, so this can never cause a render storm.
+  // Fetch (at most once per ORCH_TTL_MS per run) the orchestrator's series. On land, patch just this
+  // run's meter in place — no render, so this can never cause a render storm. A series with no real
+  // (non-unknown-under-1404) point settles as honest "no data", exactly as a failed fetch does.
   function ensureOrchFill(runKey) {
     if (runKey == null) return;
     var key = String(runKey);
@@ -1119,29 +1120,19 @@
     if (!ent) ent = orchCache[key] = { fill: null, id: null, at: 0, loading: false, ok: false };
     ent.loading = true;
 
-    // Probe the remembered id first (it answered last time), then the rest in ORCH_IDS order.
-    var ids = ent.id ? [ent.id].concat(ORCH_IDS.filter(function (x) { return x !== ent.id; })) : ORCH_IDS.slice();
-
-    function attempt(i) {
-      if (i >= ids.length) {                    // no id carried a real value → honest "no data"
-        ent.loading = false; ent.at = Date.now(); ent.ok = true; ent.fill = null; ent.id = null;
-        patchOrchMeter(runKey);
-        return;
-      }
-      var id = ids[i];
-      var qs = "/api/agent/beats?repo=" + encodeURIComponent(key) +
-               "&id=" + encodeURIComponent(id) + "&limit=" + SERIES_LIMIT;
-      panel.fetchJSON(qs).then(function (out) {
-        var fill = latestFill(out && out.series);
-        if (fill == null) return attempt(i + 1);  // this id has no real reading → try the next
-        ent.loading = false; ent.at = Date.now(); ent.ok = true; ent.fill = fill; ent.id = id;
-        patchOrchMeter(runKey);
-      }, function (err) {
-        if (window.console) console.warn("[dashboard] /api/agent/beats failed for orchestrator " + id + ":", err && err.message || err);
-        attempt(i + 1);
-      });
+    function settle(fill) {
+      ent.loading = false; ent.at = Date.now(); ent.ok = true;
+      ent.fill = fill; ent.id = fill == null ? null : ORCH_ID;
+      patchOrchMeter(runKey);
     }
-    attempt(0);
+    var qs = "/api/agent/beats?repo=" + encodeURIComponent(key) +
+             "&id=" + encodeURIComponent(ORCH_ID) + "&limit=" + SERIES_LIMIT;
+    panel.fetchJSON(qs).then(function (out) {
+      settle(latestFill(out && out.series));
+    }, function (err) {
+      if (window.console) console.warn("[dashboard] /api/agent/beats failed for orchestrator " + ORCH_ID + ":", err && err.message || err);
+      settle(null);
+    });
   }
 
   // ==============================================================================================
