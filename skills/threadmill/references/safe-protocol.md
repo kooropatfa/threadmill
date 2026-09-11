@@ -964,9 +964,9 @@ for a non-ASCII branch name take the string from the implementation itself, whic
 OWN="$OWN" BASE="$BASE" node -e 'import(process.env.OWN).then(m=>console.log(m.sanitizeBaseBranch(process.env.BASE)))'
 ```
 
-(Pass the module path in the **environment**, not in `argv` — `safe-ownership.mjs` treats an
-`argv[1]` equal to its own path as "invoked as a CLI" and will try to parse the branch name as a
-flag.)
+(The environment form is a habit now, not a workaround: importing `safe-ownership.mjs` runs no
+CLI in any call shape — its entrypoint guard asks the runtime (`import.meta.main`), never `argv[1]`,
+so a module path passed in `argv` is inert too. S68b-cs3 drives both.)
 
 ### What not to do
 
