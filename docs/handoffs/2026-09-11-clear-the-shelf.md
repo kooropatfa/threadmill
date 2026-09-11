@@ -58,6 +58,33 @@ merge without a per-PR ask (overrides `promote: ask-each-time` for this run only
 it reports done (throwaway worktree + ff, see *Collection procedure*); launch batch B (cs2 cs5 cs7 cs10)
 as batch A drains; then cs8 once cs1+cs3+cs4 are collected, then cs9 once cs6+cs7+cs8 are.
 
+## Collected so far
+
+| collected | at | evidence re-verified ON THE COLLECTED TREE |
+|---|---|---|
+| `cs6` | `f14a160` | repro `rg 'default branch'` → zero hits; `$TMPDIR` line at `peasant-comms.md:199`; gate exit 0, safe-selftest 118/118 |
+| `cs3` | `802fb9e` | safe-selftest 121/121; red-before 118/121 with exactly 3 FAIL (its own scenarios); `import.meta.main` guard at `safe-ownership.mjs:132`; `safeRootAbs` at `bootstrap-agents.mjs:106` |
+| `cs4` | `802fb9e` | `--fs-context` on the two live handoffs → FAIL (close-the-books) / PASS (this run); `handoffs.md:259` names the invocation; scr-audit selftest 61 PASS |
+
+Provenance asserted for each (`git merge-base --is-ancestor <branch> run/clear-the-shelf`): all three
+are merges, no reimplementation. Collection ran in the throwaway `_collect` worktree with the
+fast-forward into `_safe` under the write-lock — 0010's fix, applied to the orchestrator's own
+procedure before cs1 lands it. It earned its keep on the first use: the run branch moved during cs6's
+gate (a Peasant's beacon fold), the ff was refused, and the retry re-merged onto the new tip without
+re-gating, because the only change was record-side.
+
+### Two `owns` handovers decided at collection (deviations from the milestone docs, recorded here)
+
+- **`docs/traktor-purge-allowlist.md` → `cs7`.** cs6 owned it, is collected, and flagged that its
+  entry 3 and the rr5 survivors row describe `safe-beat` ACCEPTING `AGENT_ID=traktor` — true today,
+  and stale the moment cs7's refusal merges. cs7's brief grants it that file for exactly that
+  re-wording, nothing else.
+- **`skills/threadmill/references/bin-architecture.md` → `cs8`** (wave 2, at dispatch). cs3 found
+  `:89` quoting the `isMain` line `e81ec06` replaced and correctly did NOT touch a file outside its
+  `owns` — it flagged it instead. Filed as backlog `20260911-0625`.
+
+Neither is concurrent with another writer, so the collision model is unchanged.
+
 ## Revival log
 
 **2026-09-11T06:11Z — batch A revived: cs6, cs1, cs3, cs4.** The 429 reset at 06:10Z. Briefs were
