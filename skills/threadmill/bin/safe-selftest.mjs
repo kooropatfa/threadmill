@@ -3778,8 +3778,8 @@ await check("S118-cs12 safe-protocol.md states the reader norm — ask the class
 // 20260911-0900, -0915, -0912, -0930). Tickets members of THIS run filed against something a sibling
 // changed, each small, each carrying its own repro. Anchored after cs12's block under decision 1802's
 // shared-file convention: one suffixed block in its own region, never the tail, no total asserted,
-// and every scenario builds its own fixture and reads nothing of the main one. (0907 is prose that
-// S90's frontmatter half already guards; 0906 is a panel fixture and lives in panel-selftest.mjs.)
+// and every scenario builds its own fixture and reads nothing of the main one. (0907 is one clause of
+// SKILL.md prose, closed against its own repro; 0906 is a panel fixture and lives in panel-selftest.mjs.)
 // ════════════════════════════════════════════════════════════════════════════════════════════
 
 // S119-cs13 — THE FAST LANE HAS ONE DEFINITION (backlog 20260911-0900). `- <text> (hash: <h>)` and its
