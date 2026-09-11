@@ -19,15 +19,13 @@
 
 ## STATUS
 
-**WAVE 0 — opening.** Fourth run of the chain: `open-pr-repair` (PR #44) → `finish-the-class` (PR #47)
+**WAVE 1 — IN FLIGHT** (launched 2026-09-11T01:38:54Z, Auto mode, eight background Peasants: cs1 cs2 cs3 cs4 cs5 cs6 cs7 cs10). Fourth run of the chain: `open-pr-repair` (PR #44) → `finish-the-class` (PR #47)
 → `close-the-books` (PR #48, merged, 7/7) → this. Anchored on `.safe/backlog/`. User directive
 2026-09-11, verbatim: *"i merguj i samonaprawiaj sie do konca autonomicznie"* — drain the backlog and
 merge without a per-PR ask (overrides `promote: ask-each-time` for this run only; recorded in
 `run.json.promote_note`).
 
-**Next step:** `cd /Users/m/projects/threadmill` — then seed agent files from
-`.safe/planning/milestones/`, create the eight wave-1 worktrees off `run/clear-the-shelf`, stamp
-dispatch, launch.
+**Next step:** `cd /Users/m/projects/threadmill` — then monitor wave 1 (`safe-table.mjs`; watcher over `/tmp/claude/safe/threadmill`); collect each member as it reports done with the procedure below; when cs1+cs3+cs4 are collected launch cs8 (wave 2); when cs6+cs7+cs8 are collected launch cs9 (wave 3).
 
 ## Why this run exists — the backlog was a third bigger than its count
 
@@ -37,7 +35,7 @@ Wave 0 gave each a contract frontmatter and a triage verdict re-checked on `main
 open, one written off** (`20260811-0400`: 142 local-only commits are now 6, all merges of `gh/*`
 branches — no authored content exists only on this disk).
 
-## Three gaps wave 0 found in the orchestrator's own path (all filed, all in scope)
+## Five gaps wave 0 found in the orchestrator's own path (all filed, all in scope)
 
 1. **`20260911-1120` (high)** — `safe-write` cannot open a new run in a reused `_safe`: the
    `coordination-record` exemption keeps a FINISHED run's `base_branch` authoritative, so an explicit
@@ -46,7 +44,15 @@ branches — no authored content exists only on this disk).
    one commit, no live writer to race). `cs1` builds the sanctioned opener.
 2. **`20260911-1110` (medium)** — `close-the-books`' final handoff had no `## Filesystem context`, so
    the resume ran with its repo-anchor guard off. `cs4` makes the check runnable on any handoff.
-3. **`20260911-1100` (low)** — `safe-table` printed `wave undefined/undefined`: the previous `run.json`
+3. **`20260911-1130` (high)** — the `safe.push` mirror fetches `<base>` before pushing and reads
+   "couldn't find remote ref" as unreachable, so a NEW run branch is never created on the remote and
+   every write soft-fails blaming the network. Wave 0 created `gh/run/clear-the-shelf` once by hand;
+   `cs1` fixes it.
+4. **`20260911-0140` (high)** — `bootstrap-agents` seeded `cs8`'s flow-style `depends_on: [cs1, cs3, cs4]`
+   as `[]`: cs8 would have passed the wave gate in wave 1 and edited `safe-write.mjs` concurrently
+   with cs1. Caught by reading the seeded file before committing; cs8/cs9 rewritten block-style; `cs3`
+   fixes the parser.
+5. **`20260911-1100` (low)** — `safe-table` printed `wave undefined/undefined`: the previous `run.json`
    used a non-canonical `waves` shape and the renderer interpolates raw. This `run.json` uses the
    canonical `{current,total,members,launched}`; `cs2` fixes the renderer.
 
@@ -69,6 +75,21 @@ Within a wave `owns` are disjoint; across waves a file passes only along a `depe
 (`run.json.handover_note`). **Collection never merges inside `_safe`** — throwaway worktree, gate,
 fast-forward (`run.json.collection_note`) — the orchestrator applies `0010`'s fix to itself before
 `cs1` lands it.
+
+## Collection procedure (applies 0010's fix before cs1 lands it)
+
+`scratchpad`-free copy committed beside this handoff would be record noise; the procedure is:
+merge the Peasant branch in the throwaway worktree `/Users/m/projects/threadmill-worktrees/_collect`
+(detached at the run tip), run the aggregate selftest THERE (unsandboxed), then take
+`_safe/.safe/.write-lock` (the same atomic mkdir safe-write uses), confirm `_safe` HEAD is still the tip
+and clean, `git merge --ff-only` it, release. Tip moved during the gate → re-merge; re-gate only if
+code (not `.safe/`, not `docs/handoffs/`) moved. Then assert provenance
+(`git merge-base --is-ancestor <peasant-branch> run/clear-the-shelf`) and stamp the member's tickets +
+tick the checklist in ONE safe-write commit.
+
+Also: wave 0 stamped a GUESSED `12:00Z` before reading the clock (real: ~01:35Z); corrected in
+`b12a888`. The four `20260911-11x0` ticket ids keep their names (filenames are immutable) with an
+`id_note`.
 
 ## Review & backlog
 
