@@ -462,7 +462,28 @@ for (const f of agentFiles) {
 }
 
 // ---- header ----
-const ledSha = led ? (git(["log", "-1", "--format=%h", "--", led.name], led.root).out || git(["log", "-1", "--format=%h"], led.root).out || "?") : "?";
+// `safe @ <sha>` is the last commit that touched the record, which is NOT the checkout's tip whenever
+// something else landed on top (a handoff-only commit) — and unlabelled, a reader took it for the tip
+// (ticket 20260911-1100). So the cell says which sha it is, and names the tip when the two differ.
+const shaCell = (() => {
+  if (!led) return "?";
+  const rec = git(["log", "-1", "--format=%h", "--", led.name], led.root).out;
+  const tip = git(["log", "-1", "--format=%h"], led.root).out;
+  if (rec) return rec === tip ? `${rec} (last record commit = tip)` : `${rec} (last record commit; tip ${tip})`;
+  return tip ? `${tip} (tip; no commit touches ${led.name})` : "?";
+})();
+// run.json.waves — canonical shape `{ current, total, members, launched }` (safe-protocol.md → run.json).
+// Three other shapes have shipped in real records (`{ w1: [...] }`, an array of arrays beside a 0-based
+// `current_wave`, and none at all), and interpolating the fields raw printed `wave undefined/undefined`,
+// which no reader can tell from a broken renderer (ticket 20260911-1100). Every state gets a word, and
+// nothing is guessed: a `w<n>` key or a 0-based index is not a wave number this reporter can vouch for.
+function waveCell(w) {
+  if (w == null) return "— (none recorded)";
+  const n = (v) => Number.isInteger(v) && v >= 0;
+  if (typeof w !== "object" || Array.isArray(w) || (!n(w.current) && !n(w.total)))
+    return "? (non-canonical run.json waves — want {current, total})";
+  return `${n(w.current) ? w.current : "?"}/${n(w.total) ? w.total : "?"}`;
+}
 // ONE orchestrator key (rr5 closed the transition alias). A pre-rebrand record is NOT read through
 // its legacy key — but this is the read-only reporter, so it says so in the header instead of
 // printing a bare "?" that reads like a missing pass. Diagnose, never silently interpret.
@@ -477,8 +498,8 @@ const passCell = orch && orch.last_monitor_pass ? orch.last_monitor_pass
 // says which record answered.
 const recordCell = led ? `${led.dir} (${led.tier})` : "none";
 const header = run
-  ? `run ${run.run_id} · wave ${run.waves ? `${run.waves.current}/${run.waves.total}` : "?"} · mode ${run.launch_mode || "?"} · pass ${passCell} · safe @ ${ledSha} · record ${recordCell}`
-  : `run ? · no run.json${led ? " (reconstruct: /threadmill-resume)" : " (no .safe/ found)"} · safe @ ${ledSha} · record ${recordCell}`;
+  ? `run ${run.run_id || "?"} · wave ${waveCell(run.waves)} · mode ${run.launch_mode || "?"} · pass ${passCell} · safe @ ${shaCell} · record ${recordCell}`
+  : `run ? · no run.json${led ? " (reconstruct: /threadmill-resume)" : " (no .safe/ found)"} · safe @ ${shaCell} · record ${recordCell}`;
 
 // ---- output ----
 if (opt.json) {
