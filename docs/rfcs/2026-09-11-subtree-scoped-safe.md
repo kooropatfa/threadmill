@@ -431,7 +431,7 @@ B, plus `.gitignore` entries for foreign safe subtrees on non-run branches.
 Paste the block below verbatim as `<SAFE>/planning/decisions/2001-record-model-subtree-scoped-safe.md`
 (or into a `human-escalations/` note). One question, three options, a recommendation.
 
-```yaml
+```
 ---
 id: 2001-record-model-subtree-scoped-safe
 area: record-model
