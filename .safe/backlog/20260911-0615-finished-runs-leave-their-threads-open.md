@@ -1,12 +1,13 @@
 ---
 id: 20260911-0615-finished-runs-leave-their-threads-open
 title: "Threads from finished runs stay `status: open`, so every new member's inbox triage inherits them"
-status: open
+status: fixed
 tracked_by: "unassigned — no milestone in clear-the-shelf owns threads/"
+fixed_by: "cs12"
 type: defect
 priority: low
 created: 2026-09-11T06:15:00Z
-updated: 2026-09-11T06:15:00Z
+updated: 2026-09-11T09:23:06Z
 origin: "run:clear-the-shelf · orchestrator triage while writing the revival briefs"
 ---
 # Fifteen open threads, none of them from this run
@@ -48,3 +49,7 @@ was never answered. Pick one, pin it with a selftest case over a record holding 
 - Deleting or rewriting any thread body (history stays verbatim).
 - Moving `threads/` into the archive.
 - The fast-lane inbox (`inbox-<id>.md`) — ephemeral, not affected.
+
+## Resolution — cs12, run clear-the-shelf (2026-09-11T09:23:06Z)
+
+Fixed by `cs12` (`96c6af4`, pinned by `S117-cs12`), collected at `db86954` — option (a): `--run --open` now resolves every still-open thread whose `opened_by` belongs to the run it archives, stamping a one-line reason, and its receipt names every thread it closed. cs8's ownPaths contract is honoured and proven: two deliberately broken versions (thread paths left out of `paths`; reconcile ignoring ownPaths) each turn S117 red, and a push race keeps the other machine's reply. **Scope, stated honestly:** this closes the class for every FUTURE opening. The 31 threads left open by runs v8–v11 (archived by hand, before the opener existed) are not reached by it — filed as `20260911-0930` with a one-time sweep recommended.

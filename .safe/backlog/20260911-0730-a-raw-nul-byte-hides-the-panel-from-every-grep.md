@@ -1,12 +1,13 @@
 ---
 id: 20260911-0730-a-raw-nul-byte-hides-the-panel-from-every-grep
 title: "threadmill-panel.mjs carries ONE raw NUL byte, so rg and grep treat the largest bin as binary and every text audit of bin/** silently skips it"
-status: open
+status: fixed
 tracked_by: "cs12 (assigned at wave-3 dispatch — no wave-3 member owned the panel; cs9 does not)"
+fixed_by: "cs12"
 type: defect
 priority: medium
 created: 2026-09-11T07:40:00Z
-updated: 2026-09-11T08:34:14Z
+updated: 2026-09-11T09:23:06Z
 origin: "run:clear-the-shelf · found by cs8 at 07:39Z — S105-cs8's one-definition audit found a copy of the identity parse that rg, grep and the wave-0 triage had all missed"
 cites: ["backlog:20260812-0100-finisher-deferred-consolidation", "backlog:20260911-0720-the-panel-keeps-a-fourth-agent-id-parse"]
 ---
@@ -55,3 +56,7 @@ which yields the IDENTICAL runtime string, so the de-dup keys and every Map look
 and the file becomes text again. Then add the guard (panel-selftest, or a sibling of safe-selftest
 S99): walk `skills/threadmill/bin/**` with `fs` and assert no file contains byte 0x00 — so the next
 raw control byte is caught at the commit that introduces it, not by the next audit that misses it.
+
+## Resolution — cs12, run clear-the-shelf (2026-09-11T09:23:06Z)
+
+Fixed by `cs12` (`75ed338`, guarded by `S115-cs12` — "no text file in the skill carries a raw NUL byte"), collected at `db86954`. The raw NUL at byte 117000 (line 1957, inside the confer de-dup key) is written as its escape. **Behaviour-identity proven, not asserted:** the new file equals the old one with exactly that byte swapped for the 6-byte escape; the key expression compiled from each version yields byte-identical strings on four inputs and still equals `cdir + NUL + conferId`; a key made by the old code is found in a Map by the new code; panel-selftest 90/90. Re-verified on the collected tree: 0 NUL bytes, and `rg` reads the panel as text again — the blindness that let the wave-0 triage count three identity parses when there were four is gone.

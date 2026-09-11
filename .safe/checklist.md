@@ -84,10 +84,10 @@ Base: `run/clear-the-shelf` (forked from `main@34a850f`) · anchored on `.safe/b
 - [x] collected into the run branch — c23937b (throwaway worktree + ff, one retry; provenance asserted)
 ### cs12 — the-readers-ask-who-owns-the-record  (added at wave-2 collection; extended with the panel before dispatch)
 - [x] worktree + branch created by the orchestrator BEFORE the brief (`cs12/the-readers-ask-who-owns-the-record`)
-- [ ] milestone work complete (atomic commits, NO push)
-- [ ] `done_when` verified on the collected tree
-- [ ] backlog tickets it closes STAMPED at collection (20260911-0715, 20260911-0615, 20260911-0730, 20260911-0720)
-- [ ] collected into the run branch (throwaway worktree + ff)
+- [x] milestone work complete (atomic commits, NO push) — 13 atomic commits; renumbered its scenarios to S115–S118-cs12 because cs9 was collected first holding S111–S114
+- [x] `done_when` verified on the collected tree — gate exit 0 (five harnesses, safe-selftest 140/140); red-before 135/140 with exactly its five failing; cs10's repro re-run on the collected tree: INHERITED first, rows visible, --dead exit 10; 0 NUL bytes; the norm present and Where-the-safe-lives untouched
+- [x] backlog tickets it closes STAMPED at collection (20260911-0715, 20260911-0615, 20260911-0730, 20260911-0720) — 0715, 0615, 0730, 0720 → fixed/cs12; filed 0915 and 0930
+- [x] collected into the run branch (throwaway worktree + ff) — db86954 (throwaway worktree + ff; provenance asserted)
 
 ## Run end
 - [ ] aggregate selftest exit 0 on the run branch (unsandboxed — panel-selftest binds a port)
