@@ -182,7 +182,6 @@
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 // Decision 1001 makes safe-ownership.mjs the SINGLE source of the OWNED/INHERITED predicate; this
@@ -203,6 +202,13 @@ import {
   resolveRecordLocation, resolveCoordinationBranch, readDeclaration,
   probeRecordDirs, probeRecordDirName, LEGACY_RECORD_DIRS, MIGRATE_HINT,
 } from "./lib/record-location.mjs";
+// THE beat tier's directory, from the same lib `safe-beat`/`safe-run`/`safe-table`/`confer` use
+// (decision 1603): this bin carried the fifth copy of the ladder, and the one thing that must never
+// differ between a writer and the readers is where the fast lane is. See `beatsDir()` below for the
+// options this bin's narrower contract pins explicitly.
+import { resolveBeatsDir } from "./lib/beats-dir.mjs";
+// THE `.agent-session.md` identity parse (backlog 20260812-0100) — one regex, three askers.
+import { resolveAgentId } from "./lib/session-id.mjs";
 
 const BIN_DIR = path.dirname(fileURLToPath(import.meta.url));
 const TRAILER = (process.env.THREADMILL_COMMIT_TRAILER || "").trim();
@@ -470,14 +476,13 @@ if (opening && !explicitBase)
     + `Falling back to run.json's base_branch would open the run on the very branch it replaces`
     + (runBase ? ` ('${runBase}')` : "") + `.`);
 
-// Sender identity: AGENT_ID, falling back to the `agent-id:` line of ./.agent-session.md.
+// Sender identity: AGENT_ID, falling back to the `agent-id:` line of ./.agent-session.md — the
+// ladder now lives in `bin/lib/session-id.mjs`, the ONE parse of that file (backlog 20260812-0100).
+// The `""` sentinel stays HERE and is not the lib's: `agentId` is interpolated into commit messages
+// (`safe(${agentId || ORCH})`), so "nobody" has to be a string, while `scr-audit` needs `null` to
+// die on. A lib that forced one spelling on both would be a behaviour change wearing consolidation.
 function resolveSelfId() {
-  if (process.env.AGENT_ID) return process.env.AGENT_ID;
-  try {
-    const m = fs.readFileSync(path.join(callerCwd, ".agent-session.md"), "utf8").match(/^-?\s*agent-id:\s*(\S+)/m);
-    if (m) return m[1];
-  } catch { /* no session file */ }
-  return "";
+  return resolveAgentId({ cwd: callerCwd }) ?? "";
 }
 const agentId = resolveSelfId();
 
@@ -519,34 +524,43 @@ const RUN_MIRROR = ".threadmill-run.local.json";
 // same read-both /safe ⇄ /ledger fallback, so a broadcast lands in the dir the Peasants actually poll.
 // It is also where the mirror's machine-local override + status files live (rf1's toggle contract):
 // beat-tier = ephemeral by design, and the durable setting is field.yml.
-// The run record's own answer, when it recorded one — read from the record already resolved above,
-// so this bin, safe-beat and safe-table cannot disagree about where the fleet's beat tier lives.
-function recordedBeatsDir() {
-  if (!runInfo.root) return null;
-  try {
-    const v = JSON.parse(fs.readFileSync(path.join(runInfo.root, "run.json"), "utf8")).local_beats_dir;
-    return (typeof v === "string" && v && path.isAbsolute(v)) ? v : null;
-  } catch { return null; }
-}
+// ONE derivation, `bin/lib/beats-dir.mjs` (decision 1603). This bin used to carry the fifth
+// hand-written copy of the ladder — `env → the run's recorded dir → derived` — and the copies had
+// already diverged in the candidate ROOTS they search. The lib ships the union behind an options
+// object precisely so an adopting bin keeps its narrower contract EXPLICITLY rather than by
+// omission, and the three options below are this bin's contract, unchanged and now visible:
+//
+//   roots      [dirname(runInfo.root)]         only the record THIS bin already resolved may answer
+//   dirNames   [basename(runInfo.root)]        …and only under the dir name it resolved it as
+//   requireAbsolute  (the lib default, true)   a relative recorded dir is not an answer
+//
+// Narrow on purpose: `safe-beat`'s wider scan of `<repo>-worktrees/{_safe,_ledger,_hub}` would hand
+// this writer a record it did not resolve, and `resolveWriteRecordDirName`/`runJsonInfo` have already
+// decided which record this write belongs to. With no record at all (`runInfo.root === null`) the
+// roots list is EMPTY — the lib then skips the record tier and derives, byte-for-byte the old
+// `recordedBeatsDir() → null` path.
+//
+// THE RUN'S ANSWER OUTRANKS ANYTHING DERIVED (rr1). Getting this dir wrong is not cosmetic here: it
+// is where `--broadcast-save` reads beat ages to decide who is LIVE (wrong dir ⇒ every Peasant looks
+// like "no-beat-file" and the save signal fans at nobody) and where the fast-lane `inbox-<id>.md`
+// lines land (wrong dir ⇒ messages no Peasant ever polls). Both have to resolve to the SAME
+// directory the Peasants' own beats use — which is the whole argument for importing the lib rather
+// than maintaining a sixth copy of its ladder.
+//
+// `mainCloneDir` is passed in so the derived tier keys on the SHARED repo (the main clone's name,
+// via --git-common-dir) exactly as before, and so the lib never re-spawns git to re-derive what this
+// bin resolved at startup.
+// NOT cached, because the copy it replaces was not: the derived tier's read-both probes the disk on
+// every call, and a run whose `/safe` dir appears mid-process must be seen. There is no git spawn to
+// amortise here — `top` and `mainCloneDir` are handed in.
 function beatsDir() {
-  if (process.env.SAFE_BEATS_DIR) return process.env.SAFE_BEATS_DIR;
-  if (process.env.LEDGER_BEATS_DIR) return process.env.LEDGER_BEATS_DIR;
-  // THE RUN'S ANSWER OUTRANKS ANYTHING DERIVED (rr1). Getting this dir wrong is not cosmetic here:
-  // it is where `--broadcast-save` reads beat ages to decide who is LIVE (wrong dir ⇒ every Peasant
-  // looks like "no-beat-file" and the save signal fans at nobody) and where the fast-lane
-  // `inbox-<id>.md` lines land (wrong dir ⇒ messages no Peasant ever polls). Both have to resolve
-  // to the SAME directory the Peasants' own beats use.
-  const recorded = recordedBeatsDir();
-  if (recorded) return recorded;
-  const root = process.platform === "win32" ? path.join(os.tmpdir(), "claude") : "/tmp/claude";
-  const baseRoot = process.env.CLAUDE_TMP_ROOT || root;
-  // Keyed on the SHARED repo (the main clone's name, via --git-common-dir), never on
-  // basename(--show-toplevel): the latter is the WORKTREE name, and keying on it is precisely what
-  // fragmented the beat tier into one directory per worktree. safe-beat.mjs derives it the same way.
-  const safeBeats = path.join(baseRoot, "safe", mainRepoName);
-  const ledgerBeats = path.join(baseRoot, "ledger", mainRepoName);
-  if (!fs.existsSync(safeBeats) && fs.existsSync(ledgerBeats)) return ledgerBeats;
-  return safeBeats;
+  return resolveBeatsDir({
+    cwd: callerCwd,
+    top: topRes.out,
+    mainCloneDir,
+    roots: runInfo.root ? [path.dirname(runInfo.root)] : [],
+    dirNames: runInfo.root ? [path.basename(runInfo.root)] : [],
+  }).dir;
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════
@@ -981,7 +995,25 @@ ensureSafeWorktree();
 // place; the intent decides what a state MEANS, and this bin still owns every word it prints.
 // `--migrate-*` is the one mode allowed to resolve a legacy or half-migrated record — it is the
 // escape hatch and must be able to read the dir it is about to rename.
-function resolveSafeDir(rootAbs) {
+//
+// WHY IT IS NO LONGER CALLED `resolveSafeDir` (backlog 20260812-0100, "one definition each").
+// The name was carried by TWO functions — this one and `safe-ownership.mjs`'s export — and the
+// ticket filed them as a duplicated definition. They are not: rl1's `resolveRecordLocation`
+// (decision 1601) IS the one definition, and both of these are ~20-line INTENT-SCOPED LOUDNESS
+// WRAPPERS over it. They cannot be collapsed into one another, and the differences are the reason:
+//
+//   this one              intent write|migrate · cwd = callerCwd    · `safe-write: ` · + the
+//                         existsSync post-condition below · dies on every non-`absent` error
+//   safe-ownership.mjs    intent read          · cwd = the checkout · `safe-ownership: ` · no
+//                         post-condition · its own half-migrated sentences, which an operator reads
+//
+// Nor may the printing move INTO the lib: `bin-architecture.md` §2 rule 2 — a lib may not terminate
+// its host — is exactly why `record-location.mjs` returns warnings and errors as DATA. So what the
+// ticket really found is a NAME shared by two intents, which is how a future reader (or agent) comes
+// to believe one of them is redundant and deletes it. The fix is therefore the name: this one is
+// LOCAL, has a single call site, is exported nowhere and imported by nobody, so it takes the
+// intent-bearing name and leaves exactly one `resolveSafeDir` in the tree — the public export.
+function resolveWriteRecordDirName(rootAbs) {
   const r = resolveRecordLocation({
     intent: opt.mode === "migrate" ? "migrate" : "write",
     root: rootAbs,              // this bin keeps its OWN root derivation (safeWt), byte for byte
@@ -1011,7 +1043,7 @@ function resolveSafeDir(rootAbs) {
       + `  correct field.yml safe.dir, or move the record to ${r.dir}.`);
   return r.dir;
 }
-const safeDirName = resolveSafeDir(safeWt);
+const safeDirName = resolveWriteRecordDirName(safeWt);
 if (!safeDirName) die(`coordination worktree not found at ${safeWt} (no .safe/ inside)`);
 
 // ════════════════════════════════════════════════════════════════════════════════════════════

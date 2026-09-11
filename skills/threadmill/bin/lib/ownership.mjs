@@ -68,6 +68,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { COORDINATION_WORKTREE_NAMES } from "./record-location.mjs";
+// Rule 5's `.agent-session.md` predicate, from the ONE parse (backlog 20260812-0100). A lib
+// importing a sibling lib is the cheapest possible adoption — both are inert, so S99's licence
+// covers the pair — and it is what keeps this classifier's regex from drifting away from the two
+// bins that ask the same file the same question.
+import { sessionAgentId } from "./session-id.mjs";
 
 // Coordination worktree basenames — the canonical record homes (rule 2). DERIVED from
 // record-location.mjs's list rather than re-declared: decision 1702 records this same set being
@@ -178,11 +183,9 @@ export function classify({ safeRoot, cwd } = {}) {
 
   // Rules 4 + 5 — one pass over agents/*.json.
   const agentsDir = path.join(safeRootAbs, "agents");
-  let sessionId = null;
-  try {
-    const m = fs.readFileSync(path.join(W, ".agent-session.md"), "utf8").match(/^-?\s*agent-id:\s*(\S+)/m);
-    if (m) sessionId = m[1];
-  } catch { /* no session file */ }
+  // The CHECKOUT's own declaration, never `AGENT_ID`: this function classifies a directory, and an
+  // orchestrator's environment must not make every directory look like its own.
+  const sessionId = sessionAgentId(W);
   let sessionHasAgentFile = false;
 
   for (const f of readDir(agentsDir)) {

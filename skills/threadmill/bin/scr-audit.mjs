@@ -52,6 +52,10 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveRecordLocation, readDeclaration } from "./lib/record-location.mjs";
+// THE `.agent-session.md` identity parse (backlog 20260812-0100) — one regex, three askers. The
+// `--agent → AGENT_ID → session file` ladder is shared with `safe-write.mjs`; the `null` sentinel
+// for "no id here" is this bin's own, and the die below is what reads it.
+import { resolveAgentId } from "./lib/session-id.mjs";
 
 const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 const die = (msg, code = 3) => { console.error("scr-audit: " + msg); process.exit(code); };
@@ -594,14 +598,7 @@ if (opt.fsContext) {
 }
 
 // ---- who is being audited ----
-function resolveSelfId() {
-  if (opt.agent) return opt.agent;
-  if (process.env.AGENT_ID) return process.env.AGENT_ID;
-  const t = readText(path.join(process.cwd(), ".agent-session.md"));
-  const m = t && t.match(/^-?\s*agent-id:\s*(\S+)/m);
-  return m ? m[1] : null;
-}
-const agentId = resolveSelfId();
+const agentId = resolveAgentId({ explicit: opt.agent });
 if (!agentId) die("cannot determine the agent id (--agent, AGENT_ID, or ./.agent-session.md 'agent-id:' line)");
 
 // ---- where the safe lives (parity with safe-write.mjs, plus an in-tree fallback for
