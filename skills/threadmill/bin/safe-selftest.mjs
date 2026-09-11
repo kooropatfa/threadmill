@@ -3583,6 +3583,33 @@ process.exit(0);
      "ONE archive generation — no reconcile archived the run twice");
 });
 
+// S114-cs12 — THE READER NORM IS WRITTEN, SO THE CLASS CANNOT QUIETLY RE-OPEN. The user closed backlog
+// 20260807-2245 (subtree-scoped safe + gitignore) as superseded on ONE condition: every reader asks
+// the classifier before it presents a record as the run. A condition that lives only in review habit
+// is not a condition, so the rule is in safe-protocol.md — beside detect-on-read, in the section that
+// owns the inherited class, and NOT in *Where the safe lives* (fc6 settled that; four documents defer
+// to it). This pins that the paragraph exists, where it sits, and that it carries its load-bearing
+// parts.
+await check("S114-cs12 safe-protocol.md states the reader norm — ask the classifier before presenting a record as the run — outside *Where the safe lives*", () => {
+  const doc = fs.readFileSync(path.join(path.dirname(BIN), "references", "safe-protocol.md"), "utf8");
+  const at = doc.indexOf("**Every reader asks");
+  ok(at >= 0, "the norm paragraph exists");
+  const para = doc.slice(at, doc.indexOf("\n\n", at));
+  const wl = doc.indexOf("### Where the safe lives");
+  const wlEnd = doc.indexOf("\n## ", wl);
+  ok(wl >= 0 && wlEnd > wl && !(at > wl && at < wlEnd), "…and it is NOT inside *Where the safe lives*");
+  const sec = doc.lastIndexOf("\n## ", at);
+  ok(doc.slice(sec, sec + 40).includes("## Forking off a run branch"), "…it sits in the section that owns detect-on-read: " + doc.slice(sec, sec + 60));
+  for (const [needle, why] of [
+    ["lib/ownership.mjs", "names the ONE classifier to ask"],
+    ["1001", "no reader re-derives its rules"],
+    ["1402", "an inherited record is marked, never hidden"],
+    ["cd_hint", "the operator's way out is printed verbatim"],
+    ["--dead", "a foreign run's members are never handed to an action"],
+    ["20260807-2245", "it is the condition that ticket was closed on"],
+  ]) ok(para.includes(needle), `the norm ${why} (${needle})`);
+});
+
 // ════════════════════════════════════════════════════════════════════════════════════════════
 // CONFER scenarios (bin/confer.mjs) — the beat-tier cross-model discussion helper. All off-git;
 // the ONLY git write is the final --stage outcome (S35). The confer dir lives under the fixture
