@@ -22,8 +22,9 @@
 //
 //   TIME SERIES (additive): --report ALSO appends one line to an append-only series file
 //   <beats_dir>/<id>.metrics.jsonl — each line a single JSON object
-//     { ts, context_fill, tokens_used?, tokens_remaining?, estimated? }
-//   (ts = ISO now, or --ts <iso> for testing). `estimated: true` rides the ROW under exactly the
+//     { ts, context_fill, tokens_used?, tokens_remaining?, estimated?, nudge? }
+//   (ts = ISO now, or --ts <iso> for testing; `nudge` = the fast-lane hash of the context-fill
+//   auto-nudge this point fired, present only on that point — see THE CONTEXT-FILL AUTO-NUDGE). `estimated: true` rides the ROW under exactly the
 //   rule the metrics object uses — present iff the value did not come from an explicit --fill,
 //   omitted otherwise — because the series is what the dashboard actually derives an agent's fill
 //   from. A row without it is a REAL value, so an estimated zero that lost its flag here renders as
@@ -53,22 +54,37 @@
 // and mark the metrics object AND the series row `estimated: true` — an MVP heuristic to be replaced when an exact token
 // counter exists. The metrics object is intentionally small and forward-compatible (extra keys allowed).
 //
+// THE CONTEXT-FILL AUTO-NUDGE (spec §8.4; backlog 20260711-0200) — DEFAULT OFF. With field.yml
+//   `multi_agent.context_fill_nudge: true`, a --report whose fill is REAL (an explicit --fill) and
+//   at/over the §8.2 alert threshold appends ONE line to <beats_dir>/inbox-<id>.md — the fast lane
+//   every Peasant already polls and acks — then latches until the fill really drops below the
+//   threshold or that line is acked (`safe-beat.mjs <id> "<step>" --ack <hash>`). An ESTIMATED fill
+//   never fires and never re-arms it. Knob off or absent: nothing is written. Mechanics and the
+//   reasons behind them: the block above maybeNudge() below.
+//
 // Env: BEACON_FILE (default .agent-beacon.local.json), AGENT_ID, SAFE_BEATS_DIR (preferred) /
 //   LEDGER_BEATS_DIR (fallback) — then the run record's own `local_beats_dir`, then
 //   /tmp/claude/safe/<repo>/ (read-both with /tmp/claude/ledger/<repo>/; CLAUDE_TMP_ROOT overrides
 //   /tmp/claude) — where the <id>.metrics.jsonl series file is written/read; full parity with
-//   safe-beat.mjs/safe-table.mjs, though this tool does NOT write the beat tier).
+//   safe-beat.mjs/safe-table.mjs, though this tool does NOT write the beat tier — its one write
+//   there is the opt-in auto-nudge's fast-lane line). FIELD_YML reaches the nudge knob through
+//   field-config.mjs (the canonical reader), exactly as it reaches every other bin-read knob.
 //
 // Exit codes: 0 ok; 2 usage error; 1 other error (always with a stderr message).
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { resolveBeatsDir } from "./lib/beats-dir.mjs";
 import {
   resolveRecordLocation, readDeclaration, probeRecordDirs, COORDINATION_WORKTREE_NAMES, MIGRATE_HINT,
 } from "./lib/record-location.mjs";
 
+// realpath, because the siblings this bin reads (field-config.mjs, panel/dashboard.js) are resolved
+// from its OWN directory, and an invocation through the skill farm's symlink must land beside the
+// real file rather than inside the farm.
+const BIN_DIR = path.dirname(fs.realpathSync(fileURLToPath(import.meta.url)));
 const die = (m, code = 1) => { console.error("panel-metrics: " + m); process.exit(code); };
 const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 function git(args, cwd) {
@@ -259,6 +275,194 @@ function estimateFill(tokensUsed, tokensRemaining) {
   return { fill: 0, estimated: true };
 }
 
+// ════════════════════════════════════════════════════════════════════════════════════════════════
+// THE CONTEXT-FILL AUTO-NUDGE — one fast-lane line per crossing, DEFAULT OFF (cs9; backlog
+// 20260711-0200, spec §8.4). Deferred twice as "optional, easy to make noisy, adds no durability",
+// so every rule below is a rule about NOISE.
+//
+// WHAT. With field.yml `multi_agent.context_fill_nudge: true`, a --report whose fill is REAL and
+// at/over the §8.2 alert threshold appends ONE line to <beats_dir>/inbox-<id>.md, in the form cs7
+// unified for the save baton and --broadcast-save — the command FIRST, then the reason, bounded at
+// 80 characters so the bound can never eat the command, then the ack hash:
+//     - /threadmill-scr — auto-nudge: context fill 82% ≥ 75%; save a resume-ready handoff, … (hash: 1a2b3c4d)
+// The command is decision 1401-A's recommendation: /threadmill-scr, upgraded to /clear only when
+// the agent's COMMITTED resume record is at least as new as its last material beat and the fill is
+// under the 95% cliff. The id is all it keys on, so Peasants and the orchestrator (id `threadmill`,
+// fast lane inbox-threadmill.md) are equally eligible.
+//
+// ONE CROSSING = ONE NUDGE, and the latch is not a new file. It is the `nudge: <hash>` field on the
+// series point that fired it — the state lives beside the data it is derived from, in a file this
+// path already owns outright. Walking the series newest-first over REAL points only:
+//   · a point below the threshold   → the fill dropped since the last nudge → ARMED;
+//   · the newest point with a nudge → ARMED iff that hash was acked in <id>.jsonl, else LATCHED;
+//   · neither, to the first point    → ARMED (the first crossing this series has seen).
+// So re-arming costs no write at all: a real drop or an ack is simply what the next walk finds.
+//
+// AN ESTIMATE NEVER COUNTS — not to fire, not to re-arm. Decision 1404 makes an estimated zero
+// UNKNOWN, and cs7's fill chain marks every figure that did not come from an explicit --fill as an
+// estimate (the env CONTEXT_FILL / CONTEXT_TOKENS_USED+CONTEXT_WINDOW source and the token pair
+// included); a nudge built on an estimate is a false alarm with a command attached. It is also what
+// keeps the per-beat path free: safe-beat only ever spawns this bin with an env-sourced figure, so
+// that spawn returns before it reads a config, a record or a beat file.
+//
+// ONE DEFINITION OF §8.2. The threshold, the unknown rule, resume freshness and the recommendation
+// are the dashboard's PURE-CORE (bin/panel/dashboard.js) — a region built to be evaluated from bare
+// Node, sliced and evaluated here exactly as panel-selftest does. A second copy of 0.75 in this bin
+// would be free to drift from the meter the operator is looking at. A core that cannot be loaded
+// means NO nudge and one loud line: guessing a threshold is the one thing this must never do.
+//
+// NO NEW TRANSPORT, NO GIT WRITE. The append is the exact `- <text> (hash: <h>)` shape
+// safe-write's fastLaneDeliver and the panel's panelFastLaneDeliver write, with the same FNV-1a
+// recipe, kept in lockstep with both; the record is read (resume freshness), never written.
+// ════════════════════════════════════════════════════════════════════════════════════════════════
+const NUDGE_KNOB = "multi_agent.context_fill_nudge";
+const NUDGE_REASON_BOUND = 80;                              // the baton's bound (saveFastLaneText)
+const pct = (f) => `${Math.round(f * 100)}%`;
+
+// The dashboard's PURE-CORE, evaluated in bare Node. Returns {core} or {error}; never throws.
+let _fillCore;
+function loadFillCore() {
+  if (_fillCore !== undefined) return _fillCore;
+  const f = path.join(BIN_DIR, "panel", "dashboard.js");
+  let src;
+  try { src = fs.readFileSync(f, "utf8"); }
+  catch (e) { return (_fillCore = { error: `cannot read ${f} (${e.code || e.message})` }); }
+  const m = src.match(/\/\/ >>> PURE-CORE BEGIN[\s\S]*?\n([\s\S]*?)\n\s*\/\/ <<< PURE-CORE END/);
+  if (!m) return (_fillCore = { error: `${f} carries no PURE-CORE region` });
+  try {
+    const core = new Function(m[1] + "; return { BATON_AT: BATON_AT, contextFillOf: contextFillOf," +
+      " resumeIsFresh: resumeIsFresh, recommendFor: recommendFor };")();
+    if (typeof core.BATON_AT !== "number" || typeof core.contextFillOf !== "function"
+        || typeof core.resumeIsFresh !== "function" || typeof core.recommendFor !== "function")
+      return (_fillCore = { error: `${f}'s PURE-CORE no longer exports BATON_AT/contextFillOf/resumeIsFresh/recommendFor` });
+    return (_fillCore = { core });
+  } catch (e) { return (_fillCore = { error: `${f}'s PURE-CORE does not evaluate in bare Node (${e.message})` }); }
+}
+
+// The knob, through the canonical field.yml reader (FIELD_YML, repo-root resolution, comments) — the
+// seam safe-write's pushEnabled() uses for safe.push. Exit 3 = no field.yml or no such line = OFF.
+// Anything unreadable or malformed also reads OFF: failing closed here means writing nothing.
+let _nudgeOn;
+function nudgeKnobOn() {
+  if (_nudgeOn !== undefined) return _nudgeOn;
+  const r = spawnSync(process.execPath, [path.join(BIN_DIR, "field-config.mjs"), "--get", NUDGE_KNOB], { encoding: "utf8" });
+  if (r.error || (r.status !== 0 && r.status !== 3)) {
+    console.error(`panel-metrics: field-config --get ${NUDGE_KNOB} failed (${r.error ? r.error.message : ((r.stderr || "").trim() || `exit ${r.status}`)}) — treating the nudge as off`);
+    return (_nudgeOn = false);
+  }
+  if (r.status === 3) return (_nudgeOn = false);
+  const v = (r.stdout || "").trim();
+  const s = v.toLowerCase();
+  if (s === "true" || s === "1" || s === "yes" || s === "on") return (_nudgeOn = true);
+  if (s === "false" || s === "0" || s === "no" || s === "off" || s === "" || s === "null") return (_nudgeOn = false);
+  console.error(`panel-metrics: malformed ${NUDGE_KNOB} value '${v}' in field.yml — treating it as false (nothing is written)`);
+  return (_nudgeOn = false);
+}
+
+// A REAL fill for the latch: estimated → null (it never counts), else the core's own reading, which
+// already applies 1404 and tolerates a 0..100 percentage.
+function realFillOf(core, p) {
+  if (!p || typeof p !== "object" || p.estimated === true) return null;
+  return core.contextFillOf({ metrics: p });
+}
+
+// The agent's beat lines + the set of hashes it has acked (safe-beat.mjs --ack <h> → "ack": "<h>").
+function readBeatLines(id) {
+  const beats = [], acks = new Set();
+  let text;
+  try { text = fs.readFileSync(path.join(beatsDir(), `${id}.jsonl`), "utf8"); } catch { return { beats, acks }; }
+  for (const line of text.split("\n")) {
+    const s = line.trim();
+    if (!s) continue;
+    let b;
+    try { b = JSON.parse(s); } catch { continue; }          // a partial tail line is not a beat
+    if (!b || typeof b !== "object") continue;
+    beats.push(b);
+    if (typeof b.ack === "string" && b.ack) acks.add(b.ack);
+  }
+  return { beats, acks };
+}
+
+// The latch, derived — see ONE CROSSING = ONE NUDGE above. `rows` is the series BEFORE this report.
+function nudgeLatch(core, rows, threshold, acks) {
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const f = realFillOf(core, rows[i]);
+    if (f == null) continue;
+    if (f < threshold) return { armed: true, why: `crossed: the last real fill was below ${pct(threshold)}` };
+    const h = rows[i].nudge;
+    if (typeof h === "string" && h) {
+      return acks.has(h) ? { armed: true, why: `re-armed: nudge ${h} was acked` } : { armed: false, prior: h };
+    }
+  }
+  return { armed: true, why: "the first real crossing in this series" };
+}
+
+// The line's text, in the unified form: command first, then the bounded reason.
+function nudgeText(rec, fill, threshold) {
+  const cmd = rec === "clear" ? "/clear" : "/threadmill-scr";
+  const why = rec === "clear"
+    ? `auto-nudge: context fill ${pct(fill)} ≥ ${pct(threshold)}; resume record fresh, a bare /clear is safe`
+    : `auto-nudge: context fill ${pct(fill)} ≥ ${pct(threshold)}; save a resume-ready handoff, /clear, resume`;
+  return `${cmd} — ${why.slice(0, NUDGE_REASON_BOUND)}`;
+}
+
+// FNV-1a over the line — the recipe safe-write's lineHash and the panel's fnv1a use, so the hash a
+// Peasant acks is the same SHAPE whichever writer put the line there. Keep all three in lockstep.
+function fnv1a(s) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return (h >>> 0).toString(16).padStart(8, "0");
+}
+// Append ONE fast-lane line. Returns {ok, target, hash} or {ok:false, target, error}; never throws.
+function fastLaneDeliver(id, text) {
+  const target = path.join(beatsDir(), `inbox-${id}.md`);
+  try {
+    fs.mkdirSync(beatsDir(), { recursive: true });
+    const hash = fnv1a(`${id}:${text}:${nowISO()}`);
+    fs.appendFileSync(target, `- ${text} (hash: ${hash})\n`);
+    return { ok: true, target, hash };
+  } catch (e) { return { ok: false, target, error: e.code || e.message }; }
+}
+
+// Decide, and deliver at most one line. Returns the delivered hash (→ the series point's `nudge`) or
+// null. Called only for a REAL fill with an id. Cheapest check first: the core is a file read, the
+// knob is a spawn, and the record is two more — so a report under the threshold spawns nothing.
+function maybeNudge(id, fill) {
+  if (/[\\/]|\.\./.test(id)) return null;                     // an inbox name is ONE path segment
+  const loaded = loadFillCore();
+  if (loaded.error) {
+    if (nudgeKnobOn()) console.error(`panel-metrics: context-fill nudge SKIPPED — ${loaded.error}. No threshold is guessed; `
+      + "restore bin/panel/dashboard.js (its PURE-CORE region is the one definition of §8.2) and the nudge resumes.");
+    return null;
+  }
+  const { core } = loaded;
+  const threshold = core.BATON_AT;
+  if (!(fill >= threshold)) return null;
+  if (!nudgeKnobOn()) return null;                            // the default: silent, and nothing written
+  const { beats, acks } = readBeatLines(id);
+  const latch = nudgeLatch(core, readSeries(id), threshold, acks);
+  if (!latch.armed) {
+    console.error(`panel-metrics: context fill ${pct(fill)} ≥ ${pct(threshold)} — nudge ${latch.prior} in inbox-${id}.md is still `
+      + `unacked, so none is re-sent (one nudge per crossing; ack it, or a real fill below ${pct(threshold)}, re-arms it)`);
+    return null;
+  }
+  // Decision 1401-A's evidence is the COMMITTED record, as the panel reads it: a resume the agent has
+  // not folded yet is not in the safe, and a bare /clear would lose it. No agent file (the
+  // orchestrator's case) → nothing proves freshness → /threadmill-scr, the always-safe command.
+  const af = findAgentFile(resolveSafe(), id);
+  const fresh = core.resumeIsFresh({ agent_json: af ? readJSON(af) : null, beats });
+  const rec = core.recommendFor(fill, fresh);
+  const sent = fastLaneDeliver(id, nudgeText(rec, fill, threshold));
+  if (!sent.ok) {
+    console.error(`panel-metrics: context-fill nudge NOT delivered — ${sent.target}: ${sent.error}. Nothing is latched, `
+      + `so the next real report at/over ${pct(threshold)} retries.`);
+    return null;
+  }
+  console.error(`panel-metrics: context-fill nudge → ${sent.target} (${rec === "clear" ? "/clear" : "/threadmill-scr"}; ${latch.why}) — `
+    + `ack it on your next beat: safe-beat.mjs ${id} "<step>" --ack ${sent.hash}`);
+  return sent.hash;
+}
+
 // ---- --get ----
 if (opt.mode === "get") {
   // local mirror first (freshest, pre-fold), then the committed agent file's beacon.metrics
@@ -329,6 +533,13 @@ if (opt.mode === "series") {
     if (tokensUsed !== undefined) row.tokens_used = tokensUsed;
     if (tokensRemaining !== undefined) row.tokens_remaining = tokensRemaining;
     if (estimated) row.estimated = true;
+    // THE AUTO-NUDGE (default off; see maybeNudge). Only a REAL fill is ever considered, and the
+    // inbox line goes out BEFORE this point is appended: a point that carries a hash for a line that
+    // never landed would latch a nudge nobody received, with nothing left to ack.
+    if (!estimated) {
+      const nudge = maybeNudge(agentId, contextFill);
+      if (nudge) row.nudge = nudge;
+    }
     if (appendSeries(agentId, row))
       console.error(`panel-metrics: appended series line to ${seriesFile(agentId)} (ts=${ts} context_fill=${contextFill}${estimated ? " est" : ""})`);
   } else {
