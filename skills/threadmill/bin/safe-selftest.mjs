@@ -3828,7 +3828,8 @@ console.log(JSON.stringify({
   eq(probe.status, 0, "the lib probe runs: " + (probe.stderr || "").trim());
   const p = JSON.parse(probe.stdout);
   // Published FNV-1a (32-bit) vectors, then the recipe's own UTF-16 semantics on the shapes real lines take
-  // (the astral char is written as an escape: S92b's lexer indexes code points against code units).
+  // (the astral char is written as an escape, so this file's own source stays BMP-only — S92b's lexer
+  // misread every line after an astral character until backlog 20260911-1321; the escape is right either way).
   eq(p.vec.join(","), "811c9dc5,e40c292c,bf9cf968,486b8a6a,6d822b05",
      "the hash is the frozen recipe — offset basis, prime, charCodeAt code units (acks on disk reference it)");
   eq(JSON.stringify(p.line), JSON.stringify({ line: "- /threadmill-scr — save now (hash: 486b8a6a)\n", hash: "486b8a6a" }),
