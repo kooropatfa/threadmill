@@ -3310,15 +3310,17 @@ await check("S30 safe-table: columns + attn + --dead exactly the dead peasant", 
 });
 
 // ════════════════════════════════════════════════════════════════════════════════════════════
-// S111-cs12 … S114-cs12 — THE READERS ASK WHO OWNS THE RECORD (cs12, run clear-the-shelf; backlog
+// S115-cs12 … S118-cs12 — THE READERS ASK WHO OWNS THE RECORD (cs12, run clear-the-shelf; backlog
 // 20260911-0715, -0615, -0730, -0720). Two leftovers of one shape: a reader that presents state it
 // never checked, and a run that leaves its conversations open for everyone after it. Anchored HERE,
 // beside S30 — the table's own scenario — because three of the four are about what a READER may
 // present; decision 1802's shared-file convention: one suffixed block, its own region, never the
 // tail, no total asserted. Every scenario builds its own fixture and reads nothing of the main one.
+// Numbered S115-S118 because cs9 (same wave, collected first) holds S111-S114 — the NUMBERING rule
+// at the top of this file: the earlier holder keeps the number.
 // ════════════════════════════════════════════════════════════════════════════════════════════
 
-// S111-cs12 — NO TEXT FILE IN THE SKILL CARRIES A RAW NUL (backlog 20260911-0730). One literal 0x00
+// S115-cs12 — NO TEXT FILE IN THE SKILL CARRIES A RAW NUL (backlog 20260911-0730). One literal 0x00
 // inside a template literal made `rg` and `grep` classify threadmill-panel.mjs — the largest bin in
 // the tree — as BINARY, and both then skip it SILENTLY: `rg -l` over bin/ leaves it out at exit 0,
 // `grep -n` answers "no match". That is how the wave-0 triage counted three copies of the identity
@@ -3326,7 +3328,7 @@ await check("S30 safe-table: columns + attn + --dead exactly the dead peasant", 
 // blind tool — and walks the whole skill, so the NEXT raw control byte fails at the commit that
 // introduces it rather than at the audit it quietly defeats. Every file must be NUL-free unless its
 // extension is binary BY NATURE, and each such extension carries its reason (S94's rule).
-await check("S111-cs12 no text file under skills/threadmill carries a raw NUL byte (rg/grep would read it as binary and skip it silently)", () => {
+await check("S115-cs12 no text file under skills/threadmill carries a raw NUL byte (rg/grep would read it as binary and skip it silently)", () => {
   const SKILL = path.dirname(BIN);
   const BINARY_BY_NATURE = new Map([
     [".woff2", "the panel's bundled fonts — compressed binary by format"],
@@ -3351,7 +3353,7 @@ await check("S111-cs12 no text file under skills/threadmill carries a raw NUL by
      "a raw 0x00 turns the whole file BINARY for rg and grep, which then skip it without a word — write it as an escape (\\u0000)");
 });
 
-// S112-cs12 — SAFE-TABLE ASKS WHO OWNS THE RECORD BEFORE IT PRESENTS IT (backlog 20260911-0715). The
+// S116-cs12 — SAFE-TABLE ASKS WHO OWNS THE RECORD BEFORE IT PRESENTS IT (backlog 20260911-0715). The
 // table is the reader the orchestrator's decision tree and every resume consult FIRST, and it was the
 // ONE reader with no classifier import: from a checkout that carried a finished run's record it
 // printed that run's rows green at exit 0 with no marker — a confident wrong answer — while
@@ -3361,8 +3363,8 @@ await check("S111-cs12 no text file under skills/threadmill carries a raw NUL by
 // The fixture is the ticket's shape: a record whose `base_branch` does not match the checkout that
 // renders it. The control leg renders the SAME record from its own run's checkout, so the verdict is
 // provably the classifier's, not "any record on a branch called main".
-await check("S112-cs12 safe-table classifies the record it resolved: an INHERITED one renders under its verdict, reason and cd_hint, --dead refuses it (exit 10), --json carries it", () => {
-  const fx = fs.mkdtempSync(path.join(tmp, "s112-"));
+await check("S116-cs12 safe-table classifies the record it resolved: an INHERITED one renders under its verdict, reason and cd_hint, --dead refuses it (exit 10), --json carries it", () => {
+  const fx = fs.mkdtempSync(path.join(tmp, "s116-"));
   const repo = path.join(fx, "repo");
   mustGit(["init", "-q", "-b", "main", repo], fx);
   configRepo(repo);
@@ -3376,7 +3378,7 @@ await check("S112-cs12 safe-table classifies the record it resolved: an INHERITE
   // f2 is a textbook dead candidate by the clocks — launched, `working`, every clock days old — so a
   // table that did not ask would hand it to the takeover protocol.
   writeJSON(path.join(sd, "agents", "f2-stale.json"), { ...agentSeed("f2", "stale"), status: "working", last_heartbeat: isoAgo(3 * 86400) });
-  fs.writeFileSync(path.join(repo, "README.md"), "s112\n");
+  fs.writeFileSync(path.join(repo, "README.md"), "s116\n");
   mustGit(["add", "-A"], repo);
   mustGit(["commit", "-q", "-m", "a fork of main that carried a finished run's record"], repo);
   const bt = path.join(fx, "beats");
@@ -3450,7 +3452,7 @@ await check("S112-cs12 safe-table classifies the record it resolved: an INHERITE
   eq(tbl(["--dead"]).code, 10, "…and --dead refuses it too");
 });
 
-// S113-cs12 — THE RUN OPENER CLOSES ITS PREDECESSOR'S CONVERSATIONS (backlog 20260911-0615, option
+// S117-cs12 — THE RUN OPENER CLOSES ITS PREDECESSOR'S CONVERSATIONS (backlog 20260911-0615, option
 // (a)). Fifteen threads from finished, archived runs read `status: open` — eleven of them broadcast —
 // so every booting member's Phase 0 step 7 triage re-read and dismissed them on every boot. The opener
 // already walks the record it archives, so it resolves every still-open thread whose `opened_by` is
@@ -3461,44 +3463,44 @@ await check("S112-cs12 safe-table classifies the record it resolved: an INHERITE
 // carries its own output across the reset as if it were foreign single-writer state. S107-cs8's
 // two-shot race is the fixture: another machine REPLIES to one of those threads mid-push, and the
 // reply must survive both reconciles while the closing line lands exactly once.
-const s113Thread = (sd, id, { by, to, status = "open", body }) => {
+const s117Thread = (sd, id, { by, to, status = "open", body }) => {
   const text = `---\nid: ${id}\nopened_by: ${by}\naddressed_to: ${to}\nstatus: ${status}\ncreated: 2026-01-01T00:00:00Z\n`
-    + `updated: 2026-01-01T00:00:00Z\ntags: [s113]\n---\n\n## ${by} @ 2026-01-01T00:00:00Z\n\n${body}\n`;
+    + `updated: 2026-01-01T00:00:00Z\ntags: [s117]\n---\n\n## ${by} @ 2026-01-01T00:00:00Z\n\n${body}\n`;
   fs.writeFileSync(path.join(sd, "threads", `${id}.md`), text);
   return text;
 };
-const S113 = {
-  t1: "2026-01-01-0000-M1-asks-broadcast-s113-open",
-  t2: "2026-01-01-0001-M2-asks-threadmill-s113-open",
-  answered: "2026-01-01-0002-M1-asks-M2-s113-answered",
-  older: "2026-01-01-0003-rg1-asks-broadcast-s113-older-run",
-  orch: "2026-01-01-0004-threadmill-asks-M1-s113-orchestrator",
+const S117 = {
+  t1: "2026-01-01-0000-M1-asks-broadcast-s117-open",
+  t2: "2026-01-01-0001-M2-asks-threadmill-s117-open",
+  answered: "2026-01-01-0002-M1-asks-M2-s117-answered",
+  older: "2026-01-01-0003-rg1-asks-broadcast-s117-older-run",
+  orch: "2026-01-01-0004-threadmill-asks-M1-s117-orchestrator",
 };
-const s113Seed = (seeded) => (repo) => {
+const s117Seed = (seeded) => (repo) => {
   cs1PrevRun(repo);
   const sd = path.join(repo, ".safe");
-  seeded.t1 = s113Thread(sd, S113.t1, { by: "M1", to: "broadcast", body: "a broadcast nobody answered" });
-  seeded.t2 = s113Thread(sd, S113.t2, { by: "M2", to: "threadmill", body: "a question the run ended on" });
-  seeded.answered = s113Thread(sd, S113.answered, { by: "M1", to: "M2", status: "resolved", body: "already settled" });
-  seeded.older = s113Thread(sd, S113.older, { by: "rg1", to: "broadcast", body: "an OLDER run's member — not the archived run's" });
-  seeded.orch = s113Thread(sd, S113.orch, { by: "threadmill", to: "M1", body: "the orchestrator is not a member of any one run" });
+  seeded.t1 = s117Thread(sd, S117.t1, { by: "M1", to: "broadcast", body: "a broadcast nobody answered" });
+  seeded.t2 = s117Thread(sd, S117.t2, { by: "M2", to: "threadmill", body: "a question the run ended on" });
+  seeded.answered = s117Thread(sd, S117.answered, { by: "M1", to: "M2", status: "resolved", body: "already settled" });
+  seeded.older = s117Thread(sd, S117.older, { by: "rg1", to: "broadcast", body: "an OLDER run's member — not the archived run's" });
+  seeded.orch = s117Thread(sd, S117.orch, { by: "threadmill", to: "M1", body: "the orchestrator is not a member of any one run" });
 };
-await check("S113-cs12 --run --open resolves every still-open thread the archived run's members opened — one line, text verbatim, file in place — and a push race keeps both the other machine's reply and exactly one closing line", () => {
+await check("S117-cs12 --run --open resolves every still-open thread the archived run's members opened — one line, text verbatim, file in place — and a push race keeps both the other machine's reply and exactly one closing line", () => {
   const seeded = {};
-  const fx = cs1Repo("s113", { seed: s113Seed(seeded) });
+  const fx = cs1Repo("s117", { seed: s117Seed(seeded) });
   const tpath = (id) => path.join(fx.wt, ".safe", "threads", `${id}.md`);
   const before = mustGit(["rev-parse", "HEAD"], fx.wt);
   const r = cs1Write(fx, ["--run", "--open", "cs1"], { agent: "threadmill" });
   eq(r.code, 0, "the opener exits 0: " + r.err);
-  eq(r.out, `RUN-OPENED cs1 on run/cs1 (archived prev -> .safe/planning/archive/v8-prev; closed 2 open threads its members opened: ${S113.t1}, ${S113.t2})`,
+  eq(r.out, `RUN-OPENED cs1 on run/cs1 (archived prev -> .safe/planning/archive/v8-prev; closed 2 open threads its members opened: ${S117.t1}, ${S117.t2})`,
      "the receipt names every thread it closed: " + JSON.stringify(r.out));
   eq(Number(mustGit(["rev-list", "--count", `${before}..HEAD`], fx.wt)), 1, "still exactly ONE commit");
 
   for (const k of ["t1", "t2"]) {
-    const now = fs.readFileSync(tpath(S113[k]), "utf8");
+    const now = fs.readFileSync(tpath(S117[k]), "utf8");
     ok(/^status: resolved$/m.test(now), `${k}: resolved`);
     ok(!/^updated: 2026-01-01T00:00:00Z$/m.test(now), `${k}: its updated stamp moved`);
-    for (const f of [`id: ${S113[k]}`, "created: 2026-01-01T00:00:00Z", "tags: [s113]"]) ok(now.includes(f), `${k}: frontmatter kept ${f}`);
+    for (const f of [`id: ${S117[k]}`, "created: 2026-01-01T00:00:00Z", "tags: [s117]"]) ok(now.includes(f), `${k}: frontmatter kept ${f}`);
     const bodyOf = (t) => t.slice(t.indexOf("\n---\n") + 5);
     ok(bodyOf(now).startsWith(bodyOf(seeded[k])), `${k}: every existing line is verbatim — the closure is APPENDED, never a rewrite`);
     const tail = bodyOf(now).slice(bodyOf(seeded[k]).length);
@@ -3506,24 +3508,24 @@ await check("S113-cs12 --run --open resolves every still-open thread the archive
     ok(/^\n## threadmill @ \S+\n\nclosed with run prev\b[^\n]*\n$/.test(tail), `${k}: the addition is ONE section of ONE line, signed by the opener: ` + JSON.stringify(tail));
   }
   for (const k of ["answered", "older", "orch"])
-    eq(fs.readFileSync(tpath(S113[k]), "utf8"), seeded[k], `${k}: byte-identical — not an open thread of the archived run's members`);
+    eq(fs.readFileSync(tpath(S117[k]), "utf8"), seeded[k], `${k}: byte-identical — not an open thread of the archived run's members`);
   const names = mustGit(["show", "--name-only", "--format=", "HEAD"], fx.wt).split("\n");
-  for (const k of ["t1", "t2"]) ok(names.includes(`.safe/threads/${S113[k]}.md`), `${k} is IN the opener's commit, staged by name`);
-  for (const k of ["answered", "older", "orch"]) ok(!names.includes(`.safe/threads/${S113[k]}.md`), `${k} is not in the commit`);
+  for (const k of ["t1", "t2"]) ok(names.includes(`.safe/threads/${S117[k]}.md`), `${k} is IN the opener's commit, staged by name`);
+  for (const k of ["answered", "older", "orch"]) ok(!names.includes(`.safe/threads/${S117[k]}.md`), `${k} is not in the commit`);
   eq(mustGit(["status", "--porcelain", "--untracked-files=all"], fx.wt), "", "nothing left behind");
 
   const settled = mustGit(["rev-parse", "HEAD"], fx.wt);
   const again = cs1Write(fx, ["--run", "--open", "cs1"], { agent: "threadmill" });
   eq(again.out, "RUN-ALREADY-OPEN cs1 on run/cs1", "re-opening is still the validated no-op: " + again.err);
   eq(mustGit(["rev-parse", "HEAD"], fx.wt), settled, "…committing nothing");
-  eq((fs.readFileSync(tpath(S113.t1), "utf8").match(/^closed with run prev\b/gm) || []).length, 1, "…and closing nothing twice");
+  eq((fs.readFileSync(tpath(S117.t1), "utf8").match(/^closed with run prev\b/gm) || []).length, 1, "…and closing nothing twice");
 
   // THE ownPaths CONTRACT, under a real two-shot push race (mirror ON). Advance #1 is another machine
   // REPLYING to t1 on the remote; advance #2 is benign and forces the second reconcile.
-  const LATE = "S113 late answer from another machine";
-  const t1Rel = `.safe/threads/${S113.t1}.md`;
-  const rx = cs1Repo("s113-race", { seed: s113Seed({}), push: true });
-  const race = fs.mkdtempSync(path.join(tmp, "s113-hooks-"));
+  const LATE = "S117 late answer from another machine";
+  const t1Rel = `.safe/threads/${S117.t1}.md`;
+  const rx = cs1Repo("s117-race", { seed: s117Seed({}), push: true });
+  const race = fs.mkdtempSync(path.join(tmp, "s117-hooks-"));
   const other = path.join(race, "other");
   mustGit(["clone", "-q", "-b", CS1_RUN, rx.rem, other], tmp);
   configRepo(other);
@@ -3556,7 +3558,7 @@ if (n === 1) {
   fs.appendFileSync(path.join(OTHER, ${JSON.stringify(t1Rel)}), "\\n## M2 @ 2026-01-02T00:00:00Z\\n\\n${LATE}\\n");
   add = [${JSON.stringify(t1Rel)}];
 } else {
-  fs.appendFileSync(path.join(OTHER, ".safe", "checklist.md"), "S113 benign advance\\n");
+  fs.appendFileSync(path.join(OTHER, ".safe", "checklist.md"), "S117 benign advance\\n");
   add = [".safe/checklist.md"];
 }
 git(["add", ...add]);
@@ -3583,14 +3585,14 @@ process.exit(0);
      "ONE archive generation — no reconcile archived the run twice");
 });
 
-// S114-cs12 — THE READER NORM IS WRITTEN, SO THE CLASS CANNOT QUIETLY RE-OPEN. The user closed backlog
+// S118-cs12 — THE READER NORM IS WRITTEN, SO THE CLASS CANNOT QUIETLY RE-OPEN. The user closed backlog
 // 20260807-2245 (subtree-scoped safe + gitignore) as superseded on ONE condition: every reader asks
 // the classifier before it presents a record as the run. A condition that lives only in review habit
 // is not a condition, so the rule is in safe-protocol.md — beside detect-on-read, in the section that
 // owns the inherited class, and NOT in *Where the safe lives* (fc6 settled that; four documents defer
 // to it). This pins that the paragraph exists, where it sits, and that it carries its load-bearing
 // parts.
-await check("S114-cs12 safe-protocol.md states the reader norm — ask the classifier before presenting a record as the run — outside *Where the safe lives*", () => {
+await check("S118-cs12 safe-protocol.md states the reader norm — ask the classifier before presenting a record as the run — outside *Where the safe lives*", () => {
   const doc = fs.readFileSync(path.join(path.dirname(BIN), "references", "safe-protocol.md"), "utf8");
   const at = doc.indexOf("**Every reader asks");
   ok(at >= 0, "the norm paragraph exists");
@@ -6244,7 +6246,7 @@ await check("S105-cs8 the agent-id parse has ONE definition, all three askers re
   // The tell is the PARSE, not the words: `agent-id:` also appears in help text and die messages in
   // two bins, so the search is for the regex source itself. Read with `fs`, never shelled out to
   // rg/grep — `threadmill-panel.mjs` carried a raw NUL byte until cs12 escaped it (backlog
-  // 20260911-0730; S111-cs12 now guards the whole skill), and both of those classify such a file as
+  // 20260911-0730; S115-cs12 now guards the whole skill), and both of those classify such a file as
   // binary and skip it SILENTLY at exit 0. An audit that grepped `bin/**` could not see the largest
   // bin in the tree, which is exactly how its copy of this parse stayed unfound.
   const TELL = "agent-id:\\s*(\\S+)";

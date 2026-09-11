@@ -2293,7 +2293,7 @@ function mutRunOpen() {
   // goes into its returned `paths`. The mirror reconcile carries any changed path it was NOT told
   // about across its reset as this machine's single-writer state — and a thread is not single-writer:
   // a reply another machine pushed mid-race would be overwritten by our restored copy. Listed, the
-  // re-run re-derives the thread from the remote's version instead (S113-cs12 drives that race).
+  // re-run re-derives the thread from the remote's version instead (S117-cs12 drives that race).
   const closed = [];
   if (prevRunId && fs.existsSync(threadsDir())) {
     const memberIds = new Set(members.map((x) => x.id));
