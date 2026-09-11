@@ -19,9 +19,7 @@
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
-  "open_threads": [
-    "2026-09-11-0146-cs2-asks-cs7-metrics-row-shape"
-  ],
+  "open_threads": [],
   "last_heartbeat": null,
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
