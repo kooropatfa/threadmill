@@ -27,8 +27,8 @@
   "done_when": "No case-insensitive `traktor` remains under `docs/` (outside the two purge-allowlist files tz1 owns) EXCEPT occurrences where the word is DATA rather than prose — a git branch, tag, commit subject, run id, worktree path or filename that actually existed — and every such survivor is listed in the report with the command that proves it is real (e.g. `git rev-parse`, `git log --format=%s`). Every HTML doc still renders and its links resolve.",
   "epoch": 1,
   "resume": {
-    "next_step": "rewrite dated records: handoffs, rfcs, audits, bugs, demo, branding, proposals, superpowers specs; keep branch/commit/run-id/path data and prove each",
-    "updated": "2026-09-11T22:36:59Z"
+    "next_step": "remaining handoffs (07-12, 08-06, 08-08, 08-11, 09-11), then rfcs, audits, branding, demo, proposals, superpowers specs",
+    "updated": "2026-09-11T22:43:45Z"
   },
   "status": "working",
   "current_task": null,
@@ -40,7 +40,7 @@
   "notes_for_other_agents": null,
   "beacon": {
     "phase": "working",
-    "step": "living docs + 3 HTML done (8 files, 8 commits); starting dated records",
-    "progress_counter": 8
+    "step": "15 files committed; 6 handoffs + rfcs/audits/branding/demo/proposals/superpowers remain",
+    "progress_counter": 15
   }
 }
