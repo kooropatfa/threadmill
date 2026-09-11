@@ -59,8 +59,10 @@
 //                     run mirror; after it, the normal --run fold proceeds.
 //   --run --open <run_id>            (SAFE_BASE REQUIRED — the new run branch)
 //                     open a new run in a REUSED record (backlog 20260911-1120). Needs
-//                     AGENT_ID=threadmill. Refuses while any agents/*.json is non-terminal, over
-//                     uncommitted record edits, and (like every write) in a mid-merge worktree.
+//                     AGENT_ID=threadmill. Refuses while any agents/*.json is non-terminal — and,
+//                     when there is a predecessor to archive, while any is still idle (it has not
+//                     run yet) — over uncommitted record edits, and (like every write) in a
+//                     mid-merge worktree.
 //                     Archives the predecessor blob-preserving into
 //                     planning/archive/v<N>-<prev_run_id>/{milestones,record/agents}/, writes a fresh
 //                     run.json (run_id + base_branch + the record/machine fields; counts and waves
@@ -2228,15 +2230,20 @@ function mutRunOpen() {
 
   // (1) A LIVE RUN IS NEVER DISPLACED. "Terminal" is the protocol's one definition of an agent that
   // holds nothing live (TERMINAL_STATUS, decision 0403) — reused here rather than restated, because a
-  // second list of statuses is a second truth about who is alive.
+  // second list of statuses is a second truth about who is alive. ONE narrowing, and only for a run
+  // this open would ARCHIVE: `idle` is in that set because an unlaunched member has nothing to SAVE
+  // (0403's question), not because its work is done — it is the status bootstrap seeds, so between
+  // waves every later member reads idle. A predecessor with an idle member is not over. On a fresh
+  // record (no run.json) nothing is moved, and its seeded members are the run being opened (S102c-cs14).
   // Read once, BEFORE step (3) moves these files: step (3b) needs the same list to know whose threads
   // belong to the run being archived.
   const members = listAgents();
-  const nonTerminal = members.filter((x) => !TERMINAL_STATUS.has(x.status));
+  const over = (st) => TERMINAL_STATUS.has(st) && !(prevRunId && st === "idle");
+  const nonTerminal = members.filter((x) => !over(x.status));
   if (nonTerminal.length) {
     const plural = nonTerminal.length > 1;
     die(`refusing to open run '${runId}': ${nonTerminal.length} agent file${plural ? "s" : ""} in `
-      + `${safeDirName}/agents/ ${plural ? "are" : "is"} NOT terminal — `
+      + `${safeDirName}/agents/ ${plural ? "are" : "is"} NOT finished (done/merged/abandoned) — `
       + `${nonTerminal.map((x) => `${x.id}(${x.status ?? "no status"})`).join(", ")}. `
       + `A run with a live member is never displaced: finish, abandon or resume `
       + `${prevRunId ? `run '${prevRunId}'` : "the current run"} first (/threadmill-resume classifies them).`);
