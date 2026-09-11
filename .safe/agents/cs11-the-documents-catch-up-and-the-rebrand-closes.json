@@ -20,10 +20,10 @@
   "done_when": "Every statement this run's code falsified is corrected in the document that carries it — the fill-signal contract in peasant-comms.md matches safe-beat's gate, peasant-comms.md and threadmill-report/SKILL.md document the fourth display band, bin-architecture.md no longer quotes the replaced entrypoint guard, and traktor-purge-allowlist.md's panel-wire row and its final-state file count are re-measured on the collected tree; and the operator's farm decision holds under the R5 split — the installers create no `traktor` shim (so no install re-creates what the operator removed), while every SKILL.md `/traktor-*` TRIGGER PHRASE stays exactly as the R5 consensus and S90 require; and an install REPORTS every farm entry whose target the repo no longer ships (removing one only on explicit request) — each pinned by a selftest assertion or, for prose, by the repro that produced it.",
   "epoch": 1,
   "resume": {
-    "next_step": "update docs/traktor-purge-allowlist.md (panel row, entry 8, farm shim record, installer shim, farm-guard RENAMED survivor row, re-measured count); then aggregate selftest; threads replies; tickets",
-    "updated": "2026-09-11T09:03:45Z"
+    "next_step": "none — milestone complete at 915b500; awaiting orchestrator collection (git merge cs11/the-documents-catch-up-and-the-rebrand-closes). Operator item: ~/.codex/skills/traktor alive shim (thread 2026-09-11-0914).",
+    "updated": "2026-09-11T09:15:45Z"
   },
-  "status": "working",
+  "status": "done",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -34,8 +34,8 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "working",
-    "step": "reconcile + shim removal committed (e3c3c94,67f3bc1,726e216); farm-guard-selftest 43/43; next: purge-allowlist doc + count",
-    "progress_counter": 4
+    "phase": "done",
+    "step": "milestone complete: 12 commits 8cdc08f..915b500; aggregate selftest exit 0 (5/5); farm-guard-selftest 43/43 (red-before 30/43)",
+    "progress_counter": 6
   }
 }
