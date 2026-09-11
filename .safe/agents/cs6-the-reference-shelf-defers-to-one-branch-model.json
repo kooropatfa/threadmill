@@ -16,7 +16,7 @@
   ],
   "depends_on": [],
   "done_when": "The ticket's repro — `rg -n 'default branch'` over the six files it names — returns only sentences that are true about the repository's default branch (none describing where the record lives), every changed sentence DEFERS to safe-protocol.md → *Where the safe lives* instead of restating it, peasant-comms.md tells a member to pin an absolute path wherever sandboxed and unsandboxed calls must share a `$TMPDIR` file, and docs/traktor-purge-allowlist.md asserts nothing rr5 falsified.",
-  "epoch": 1,
+  "epoch": 2,
   "resume": null,
   "status": "booting",
   "current_task": null,
