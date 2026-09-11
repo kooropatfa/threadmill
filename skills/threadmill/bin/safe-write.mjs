@@ -1208,6 +1208,18 @@ function stageAndCommit(paths, message) {
 const remoteRef = () => `${remote}/${base}`;
 const headSha = () => git(["rev-parse", "HEAD"], safeWt).out;
 const remoteRefExists = () => git(["rev-parse", "--verify", "--quiet", remoteRef()], safeWt).code === 0;
+// A fetch of `<remote> <base>` fails the SAME way (exit 128) whether the remote is down or merely
+// lacks that branch — and the second is the state of EVERY new run branch until its first push
+// (backlog 20260911-1130). Reading both as "unreachable" meant the mirror never created the branch,
+// retried the identical fetch on every write, and blamed the network while `git push` would have
+// said `[new branch]`. ls-remote answers the question the fetch cannot: exit 2 is git's documented
+// "reachable, no such ref" (--exit-code), 0 is "it is there", anything else is the network.
+// Deliberately NOT the local tracking ref: `<remote>/<base>` can outlive a branch deleted upstream.
+function remoteBranchState() {
+  const r = git(["ls-remote", "--exit-code", remote, `refs/heads/${base}`], safeWt, { timeout: FETCH_TIMEOUT_MS });
+  if (r.timedOut) return "unreachable";
+  return r.code === 0 ? "present" : r.code === 2 ? "absent" : "unreachable";
+}
 // "Behind" is a POSITIVE determination available only from a SUCCESSFUL fetch: the remote carries
 // commits our local record lacks. A failed/timed-out fetch is UNKNOWN, never "behind" (rf1).
 const remoteIsAhead = () => remoteRefExists() && git(["merge-base", "--is-ancestor", remoteRef(), "HEAD"], safeWt).code !== 0;
@@ -1362,9 +1374,13 @@ async function mirrorPhase(kind, rerun, m0) {
     if (Date.now() - t0 > MIRROR_BUDGET_MS)
       return soft("MIRROR-PENDING", "pending", `mirror budget (${MIRROR_BUDGET_MS / 1000}s) exhausted — committed locally; retrying on next write`);
     const f = git(["fetch", remote, base], safeWt, { timeout: FETCH_TIMEOUT_MS });
-    if (f.code !== 0)
+    // ABSENT is not UNREACHABLE: a run branch the remote has never seen is created by this push
+    // (plain push, never --force — a ref that does not exist cannot be overwritten). Nothing to
+    // reconcile against, so the reconcile is skipped along with the stale tracking ref it would read.
+    const absent = f.code !== 0 && !f.timedOut && remoteBranchState() === "absent";
+    if (f.code !== 0 && !absent)
       return soft("MIRROR-PENDING", "pending", `mirror unreachable — committed locally; retrying on next write${f.timedOut ? ` (fetch timed out after ${FETCH_TIMEOUT_MS / 1000}s)` : ""}`);
-    if (remoteIsAhead()) {
+    if (!absent && remoteIsAhead()) {
       if (recordDirty())
         return soft("MIRROR-DIVERGED", "diverged",
           `uncommitted changes under ${safeDirName} in ${safeWt} — refusing to reset over them; local record intact`);
@@ -1373,8 +1389,11 @@ async function mirrorPhase(kind, rerun, m0) {
       if (r.m) m = r.m;
       localTip = headSha();
     }
-    if (git(["push", remote, `HEAD:${base}`], safeWt).code === 0) {
-      writeMirrorStatus("in-sync", `mirrored to ${remoteRef()}`, { success: true });
+    // The create push names the FULL ref: `HEAD:<base>` cannot tell git whether a destination that
+    // does not exist yet is a branch or a tag when HEAD is detached, which a coordination worktree
+    // legitimately may be.
+    if (git(["push", remote, absent ? `HEAD:refs/heads/${base}` : `HEAD:${base}`], safeWt).code === 0) {
+      writeMirrorStatus("in-sync", absent ? `created ${remoteRef()} — the remote did not carry this branch yet (first push)` : `mirrored to ${remoteRef()}`, { success: true });
       return m;
     }
     console.error(`safe-write: push rejected (attempt ${attempt}/${MAX_PUSH_ATTEMPTS}) — remote advanced; re-fetching and reconciling`);
