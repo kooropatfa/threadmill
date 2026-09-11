@@ -8,8 +8,11 @@
 // installers now RECONCILE — every farm entry pointing into this checkout under a name it no longer
 // ships is REPORTED, classed renamed (the checkout ships it under a new name) or dropped (it ships
 // no successor), and removed only on the explicit --prune. And the installers no longer create
-// the pre-rebrand `traktor` compat entry at all (operator decision 2026-09-11; the R5 split: shims
-// die, while the /traktor-* TRIGGER PHRASES in SKILL.md frontmatter stay — S90 pins those).
+// the pre-rebrand `traktor` compat entry at all (operator decision 2026-09-11). The R5 split that
+// kept the /traktor-* TRIGGER PHRASES matchable in SKILL.md frontmatter was reversed by the same
+// operator and tz1 removed them; S90 is inverted and now FAILS if one returns. What the fixtures
+// below still build is a pre-rebrand farm, on purpose — recognizing a name is how a stale entry gets
+// REPORTED instead of silently deleted, and that is the only thing left that reads the old word here.
 //
 // FIXTURES ONLY — the rule this harness is built around. Every farm, every source checkout and
 // HOME itself live under one scratch dir from os.tmpdir(). The installer is only ever driven with
