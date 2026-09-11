@@ -17,8 +17,8 @@
   "done_when": "safe-table classifies the record it resolved and says so — an `inherited` verdict prints the verdict, the reason and the classifier's `cd_hint` instead of presenting the foreign run as live, and exits non-zero under `--dead`; the panel carries no raw NUL byte (so `rg` reads it as text) and its `.agent-session.md` identity parse imports `bin/lib/session-id.mjs` instead of keeping a fourth copy; the run opener resolves every still-open thread whose `opened_by` belongs to the run it archives, stamping a one-line reason; and `references/safe-protocol.md` states the norm that any reader of a record asks the classifier before presenting it as the run — each pinned by a selftest scenario, the first over a record whose `base_branch` does not match the rendering checkout.",
   "epoch": 1,
   "resume": {
-    "next_step": "read spec cs12, thread 0829, tickets 0715/0615/0730/0720, backlog 20260807-2245 decision",
-    "updated": "2026-09-11T08:39:01Z"
+    "next_step": "S111-cs12 NUL guard (red) -> panel NUL escape (green) -> 0720 session-id adoption + S105 exemption removal -> safe-table verdict + S112 -> opener closes threads + S113 race -> norm + S114",
+    "updated": "2026-09-11T08:48:38Z"
   },
   "status": "working",
   "current_task": null,
@@ -30,7 +30,7 @@
   "notes_for_other_agents": null,
   "beacon": {
     "phase": "working",
-    "step": "booting: claimed epoch 1, reading spec",
-    "progress_counter": 1
+    "step": "baseline aggregate green (136/136, exit 0); implementing 0730 NUL guard + fix first",
+    "progress_counter": 2
   }
 }
