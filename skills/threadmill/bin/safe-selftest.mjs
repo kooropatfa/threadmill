@@ -1046,6 +1046,140 @@ await check("S27c naming the write-lock is refused in every path form, before th
      "…and it lands, both in the pathspec exclusion and in the refusal");
 });
 
+// ════════════════════════════════════════════════════════════════════════════════════════════
+// S100-cs1 … S104-cs1 — THE RECORD REFUSES TO WRITE INTO A MERGE, AND A RUN CAN OPEN ITSELF (cs1,
+// run clear-the-shelf; backlog 20260911-0010, 20260911-1120, 20260911-1130, 20260808-0600).
+// Appended HERE, between the write-lock pair (S27b/S27c) and S69's mirror cases — the file's other
+// write-path scenarios — under decision 1802's shared-file convention: ONE suffixed block, its own
+// region, never the file tail, no total asserted.
+//
+// Every scenario builds its OWN fixture, and the fixture is the production SHAPE rather than a
+// clone standing in for it: a main clone plus a real LINKED `_safe` worktree, found the way the bin
+// finds it (from the main clone's --git-common-dir, no SAFE_WORKTREE). That matters for the first
+// scenario in particular — a merge's state lives in the linked worktree's own git dir
+// (`.git/worktrees/_safe/MERGE_HEAD`), so a check that read `<wt>/.git/MERGE_HEAD` would pass on a
+// clone and miss every real merge. Nothing here reads or moves the main fixture.
+const CS1_RUN = "run/cs1";
+const cs1Repo = (tag, { seed, runBranch = CS1_RUN, push = false } = {}) => {
+  const root = fs.mkdtempSync(path.join(tmp, `cs1-${tag}-`));
+  const rem = path.join(root, "remote.git");
+  mustGit(["init", "-q", "--bare", rem], root);
+  mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], rem);
+  const repo = path.join(root, "repo");
+  mustGit(["init", "-q", "-b", "main", repo], root);
+  configRepo(repo);
+  mustGit(["remote", "add", "origin", rem], repo);
+  for (const d of ["agents", "threads", "backlog"]) fs.mkdirSync(path.join(repo, ".safe", d), { recursive: true });
+  for (const d of ["threads", "backlog"]) fs.writeFileSync(path.join(repo, ".safe", d, ".gitkeep"), "");
+  writeJSON(path.join(repo, ".safe", "agents", "M1-merge.json"), agentSeed("M1", "merge"));
+  writeJSON(path.join(repo, ".safe", "agents", "M2-merge.json"), agentSeed("M2", "merge"));
+  fs.writeFileSync(path.join(repo, ".safe", "checklist.md"), "# Roadmap\n\n- [ ] M1\n- [ ] M2\n");
+  fs.writeFileSync(path.join(repo, "code.txt"), "line one\n");
+  if (seed) seed(repo);
+  mustGit(["add", "-A"], repo);
+  mustGit(["commit", "-q", "-m", "seed the cs1 fixture"], repo);
+  mustGit(["push", "-q", "origin", "main"], repo);
+  const wt = path.join(root, "repo-worktrees", "_safe");
+  mustGit(["worktree", "add", "-q", "-b", runBranch, wt, "main"], repo);
+  if (push) mustGit(["push", "-q", "origin", runBranch], repo);
+  return { root, rem, repo, wt, beats: path.join(root, "beats"), run: runBranch };
+};
+// Its own spawn and environment: every variable that could point the bin at another repo is
+// DELETED rather than inherited from run()'s defaults (the coordination worktree must be derived),
+// the mirror is off unless a case asks for it, and the beat tier stays inside the fixture.
+const cs1Write = (fx, args, { agent = "M1", env = {}, cwd } = {}) => {
+  const e = { ...process.env, AGENT_ID: agent, SAFE_BASE: fx.run, SAFE_REMOTE: "origin", SAFE_PUSH: "0",
+              LOCK_TIMEOUT: "20", SAFE_BEATS_DIR: fx.beats, ...env };
+  for (const k of ["SAFE_WORKTREE", "LEDGER_WORKTREE", "HUB_WORKTREE", "LEDGER_BASE", "HUB_BASE",
+                   "LEDGER_REMOTE", "HUB_REMOTE", "LEDGER_BEATS_DIR", "SAFE_BRANCH", "RUN_FILE"])
+    if (!(k in env)) delete e[k];
+  const r = spawnSync(NODE, [path.join(BIN, "safe-write.mjs"), ...args], { cwd: cwd || fx.wt, encoding: "utf8", env: e });
+  return { code: r.status ?? 1, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() };
+};
+
+// S100-cs1 — THE MERGE WINDOW (backlog 20260911-0010). The orchestrator collected by `git merge`
+// INSIDE `_safe`, the worktree every live writer commits through. Before this fix a write in that
+// window exited 0 and was worse than "a commit inside the merge": stageAndCommit's bare `git reset`
+// deletes MERGE_HEAD and collapses the unmerged entries, so the write silently ABORTED the merge and
+// left conflict markers behind as an ordinary edit. Four operations leave a worktree in that state
+// and each is provoked for real, by a genuine conflict; each is asserted from three sides — the
+// write is refused on ONE line that names the state and the fix, nothing is committed or run, and
+// the operation itself is exactly as the orchestrator left it. The last leg is the opposite case: the
+// same write, on the same worktree once it is clean, lands — the refusal is about the state.
+await check("S100-cs1 a coordination worktree mid-merge / cherry-pick / rebase / with unmerged paths refuses every write, touches nothing", () => {
+  const fx = cs1Repo("merge");
+  // The collision the ticket saw: the member branch and the run branch edit the same line.
+  mustGit(["switch", "-q", "-c", "member"], fx.repo);
+  fs.writeFileSync(path.join(fx.repo, "code.txt"), "the member's line\n");
+  mustGit(["commit", "-q", "-am", "member: edit"], fx.repo);
+  fs.writeFileSync(path.join(fx.wt, "code.txt"), "the run's line\n");
+  mustGit(["commit", "-q", "-am", "run: edit"], fx.wt);
+  const notes = path.join(fx.wt, ".safe", "backlog", "notes.md");
+  const threads = () => fs.readdirSync(path.join(fx.wt, ".safe", "threads")).filter((f) => f.endsWith(".md"));
+  const writes = [
+    ["--stage", ".safe/backlog/notes.md", "--edit-cmd",
+      nodeEval("require('fs').writeFileSync('.safe/backlog/notes.md','written mid-merge\\n')"), "--message", "safe(M1): a note"],
+    ["--send", "M2", "--topic", "mid-merge", "--message", "hello across a merge"],
+    ["--claim", "M1", "--epoch", "0"],
+  ];
+  const conflict = (args) => ok(git(args, fx.wt).code !== 0, `fixture: 'git ${args.join(" ")}' must stop on its conflict`);
+  const refusedEverywhere = (state, needles) => {
+    const head = mustGit(["rev-parse", "HEAD"], fx.wt);
+    for (const args of writes) {
+      const r = cs1Write(fx, args);
+      ok(r.code !== 0, `${state}: ${args[0]} must be REFUSED, got exit ${r.code}: ${r.err}`);
+      const lines = r.err.split("\n").filter((l) => l.includes("MID-MERGE"));
+      eq(lines.length, 1, `${state}: ${args[0]}'s refusal is ONE line carrying the MID-MERGE marker: ${r.err}`);
+      for (const n of needles) ok(lines[0].includes(n), `${state}: that line names '${n}': ${lines[0]}`);
+      ok(/Nothing was written/.test(lines[0]), `${state}: and says nothing was written: ${lines[0]}`);
+    }
+    eq(mustGit(["rev-parse", "HEAD"], fx.wt), head, `${state}: HEAD did not move — nothing was committed into the operation`);
+    ok(!fs.existsSync(notes), `${state}: the edit-cmd never ran (the refusal comes first, inside the lock)`);
+    eq(threads().length, 0, `${state}: no thread file was written`);
+    ok(/code\.txt/.test(mustGit(["ls-files", "-u"], fx.wt)), `${state}: the unmerged path is still unmerged — the writer resolved nothing`);
+  };
+
+  // (1) a merge stopped on its conflict: MERGE_HEAD + UU code.txt, in the LINKED worktree's git dir.
+  conflict(["merge", "-q", "member"]);
+  const mh = mustGit(["rev-parse", "MERGE_HEAD"], fx.wt);
+  ok(!fs.existsSync(path.join(fx.wt, ".git", "MERGE_HEAD")), "fixture: MERGE_HEAD is NOT at <wt>/.git — the check must ask git");
+  refusedEverywhere("merge", ["MERGE_HEAD", mh.slice(0, 7), "code.txt", "merge --abort", "merge --continue", fx.wt]);
+  eq(mustGit(["rev-parse", "MERGE_HEAD"], fx.wt), mh, "merge: MERGE_HEAD SURVIVES the refused writes — the orchestrator's merge is untouched");
+  mustGit(["merge", "--abort"], fx.wt);
+
+  // (2) a cherry-pick stopped on its conflict.
+  conflict(["cherry-pick", "member"]);
+  refusedEverywhere("cherry-pick", ["CHERRY_PICK_HEAD", "code.txt", "cherry-pick --abort"]);
+  mustGit(["rev-parse", "CHERRY_PICK_HEAD"], fx.wt);
+  mustGit(["cherry-pick", "--abort"], fx.wt);
+
+  // (3) a rebase stopped on its conflict.
+  conflict(["rebase", "-q", "member"]);
+  refusedEverywhere("rebase", ["a rebase", "code.txt", "rebase --abort"]);
+  mustGit(["rebase", "--abort"], fx.wt);
+
+  // (4) unmerged entries and NO *_HEAD at all — a conflicted stash pop leaves exactly this.
+  fs.writeFileSync(path.join(fx.wt, "code.txt"), "a stashed line\n");
+  mustGit(["stash", "-q"], fx.wt);
+  fs.writeFileSync(path.join(fx.wt, "code.txt"), "a committed line\n");
+  mustGit(["commit", "-q", "-am", "run: another edit"], fx.wt);
+  conflict(["stash", "pop"]);
+  ok(git(["rev-parse", "-q", "--verify", "MERGE_HEAD"], fx.wt).code !== 0, "fixture: no MERGE_HEAD — only the index knows");
+  refusedEverywhere("unmerged", ["unmerged path", "code.txt", "checkout HEAD --"]);
+  mustGit(["checkout", "HEAD", "--", "code.txt"], fx.wt);
+  mustGit(["stash", "drop", "-q"], fx.wt);
+
+  // (5) THE OPPOSITE CASE: clean again, the very same writes land.
+  eq(mustGit(["status", "--porcelain", "--untracked-files=no"], fx.wt), "", "fixture: the worktree is clean again");
+  const head = mustGit(["rev-parse", "HEAD"], fx.wt);
+  const st = cs1Write(fx, writes[0]);
+  eq(st.code, 0, "clean: the same --stage lands: " + st.err);
+  ok(!/MID-MERGE/.test(st.err), "clean: and says nothing about a merge: " + st.err);
+  ok(fs.existsSync(notes) && mustGit(["rev-parse", "HEAD"], fx.wt) !== head, "clean: the note was written AND committed");
+  eq(cs1Write(fx, writes[1]).code, 0, "clean: the same --send lands");
+  eq(threads().length, 1, "clean: …and its thread exists");
+});
+
 // S69 — safe.push, the whole knob (decision 1302; design docs/rfcs/2026-07-11-safe-push-design.md).
 // The safe is LOCAL-FIRST: the commit is truth and lands first, and the mirror is one opt-in step
 // after it that can never un-commit or block anything. ABSENT MEANS OFF — so the dangerous failure
