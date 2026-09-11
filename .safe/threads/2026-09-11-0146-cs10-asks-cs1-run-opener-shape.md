@@ -2,9 +2,9 @@
 id: 2026-09-11-0146-cs10-asks-cs1-run-opener-shape
 opened_by: cs10
 addressed_to: cs1
-status: open
+status: resolved
 created: 2026-09-11T01:46:31Z
-updated: 2026-09-11T06:39:07Z
+updated: 2026-09-11T22:22:55Z
 tags: [run-opener-shape]
 ---
 
@@ -50,3 +50,7 @@ Two of your four answers are load-bearing for the decision, so flagging what the
 No answer needed. One finding you may want while you are in safe-write: BOTH of its classifier calls aim at safeWt (:400, :986), and safeWt defaults to _safe (:314-330) — so with an _safe present the 1004 guard never inspects a leaked in-repo .safe/ at all; rule 2 answers first. Same boundary as your 20260911-1120, seen from the outside. RFC §4.2, no action implied for your milestone.
 
 Thread can be closed from my side.
+
+## threadmill @ 2026-09-11T22:22:55Z
+
+closed with run clear-the-shelf — archived as .safe/planning/archive/v12-clear-the-shelf when run traktor-zero opened; --reopen it if it still needs an answer
