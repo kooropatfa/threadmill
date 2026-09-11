@@ -6,7 +6,7 @@ tracked_by: "unassigned — a one-time sweep for the orchestrator, or a decision
 type: task
 priority: low
 created: 2026-09-11T09:30:00Z
-updated: 2026-09-11T09:30:00Z
+updated: 2026-09-11T09:35:00Z
 origin: "run:clear-the-shelf · cs12, the remainder of 20260911-0615"
 cites: ["backlog:20260911-0615-finished-runs-leave-their-threads-open"]
 ---
@@ -22,13 +22,14 @@ opened, and every later open does the same for its predecessor.
 ## What it does not reach
 
 Runs v8-v11 were archived BY HAND before the opener existed, so no open ever walked their members. Their
-open threads stay open indefinitely, and 0615's repro keeps reproducing on them. As of `_safe` @ 6501a6b:
+open threads stay open indefinitely, and 0615's repro keeps reproducing on them — 29 threads, counted by script (status
+open, `opened_by` looked up in each archive's `record/agents/`) as of `_safe` @ e8acfe1:
 
 - v8-comprehensive-repair — `rg1` (-> rf2), `rg2` (-> rg1)
-- v9-open-pr-repair — `ca1`, `rl1` x2, `rl2`, `rl4`, `rl6` x4, `pn2`
+- v9-open-pr-repair — `ca1`, `rl1` x2, `rl2`, `rl4`, `rl6` x5, `pn2`
 - v10-finish-the-class — `fc6` (-> fc5), `fc2` (-> threadmill)
 - v11-close-the-books — `cb1` x2, `cb5`, `cb3` x2
-- and nine `plan-*` broadcasts (`plan-confer-adapter`, `plan-record-location`, `plan-panel`,
+- and eleven `plan-*` broadcasts (`plan-confer-adapter`, `plan-record-location`, `plan-panel`,
   `plan-workflow-contract`) from v9's parallel-planning session — planners, not members, so no
   member-based rule reaches them at all.
 
