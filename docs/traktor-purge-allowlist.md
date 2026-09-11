@@ -158,9 +158,13 @@ own comment says so. Internal ids are rr5's to retire.
 
 `panel-selftest.mjs` used to keep `traktor.metrics.jsonl` and a `?id=traktor` request as its
 fixture — the proof that `dashboard.js`'s fallback to the legacy orchestrator id still resolved.
-cs7's production-shaped fixture (`12d38b9`) moved that series onto the canonical `threadmill`, so the
-file no longer names the old id at all, and the fallback (`dashboard.js`'s `ORCH_IDS`) is now driven
-by no fixture: keep it with a fixture again, or retire it as a shim — backlog `20260911-0906`.
+cs7's production-shaped fixture (`12d38b9`) moved that series onto the canonical `threadmill`, which
+left the fallback (`dashboard.js`'s `ORCH_IDS`) driven by no fixture until cs13 gave it one again
+(`8b1ba4f`, backlog `20260911-0906`, closed as *keep the read-both, with a fixture*): the stopped
+fixture run now carries a legacy `traktor` series written by the real `panel-metrics`, and
+`ensureOrchFill` — sliced from the served file — must answer a run with a canonical series by
+`threadmill` and the stopped run, whose only orchestrator series is the legacy one, by `traktor`.
+Deleting the legacy id from `ORCH_IDS` turns the suite red.
 
 ### 9. `--traktor` / `--glow-traktor` — CSS token aliases with no remaining references
 
@@ -228,20 +232,20 @@ entries that survived is in the table below; what replaced the rest:
 |---|---|
 | `safe-beat.mjs` `ORCH_LEGACY` + `traktor.jsonl` read-both | READ-ONLY since cs7: the constant now names the refusal message and the file `--check-threadmill` still reads — the ephemeral beat tier, not the committed record; pinned by **S87** |
 | `SAFE_TRAKTOR_DEAD_MIN` env fallback | part of the `SAFE_*`/`LEDGER_*`/`HUB_*` env-name family |
-| panel wire id `"traktor"` (`chat.js`; `dashboard.js`'s `ORCH_IDS` fallback) | internal orchestrator id; a UI refactor, not a shim. Re-measured at cs11: `panel-selftest` has named it zero times since cs7's `12d38b9`, which leaves `dashboard.js`'s fallback to a legacy orchestrator series with no fixture — backlog `20260911-0906` |
+| panel wire id `"traktor"` (`chat.js`; `dashboard.js`'s `ORCH_IDS` fallback) | internal orchestrator id; a UI refactor, not a shim. The `ORCH_IDS` fallback is the R5 read half and is pinned again since cs13's `8b1ba4f`: `panel-selftest` drives it with a legacy `traktor` series (backlog `20260911-0906`, closed with a fixture) |
 | `scr-audit.mjs` temp-dir regex | matches directories already on disk |
 | `--traktor` / `--glow-traktor` in `panel/styles.css` (entry 9) | zero-cost aliases so an out-of-tree `var(--traktor)` still resolves; nothing in the tree references them |
 | `safe-table.mjs` `legacyOnlyRun` | detects a pre-rebrand record in order to NAME the migration |
 | `farm-guard.mjs` `RENAMED` (+ `farm-guard-selftest.mjs`'s fixtures) | READ-only, added by cs11: recognizes a pre-rebrand farm entry so an install can REPORT it as *renamed* and remove it only on `--prune`; the installers create none. Its fixtures build the pre-rebrand farm on purpose, as entry 7's do |
 
-Final state, re-measured on the `clear-the-shelf` run branch at cs11 (2026-09-11):
-`git grep -l -i -a traktor -- skills/` = 27 files (`-a` so that no file is skipped as binary), every
+Final state, re-measured on the `clear-the-shelf` run branch at cs14 (2026-09-11):
+`git grep -l -i -a traktor -- skills/` = 28 files (`-a` so that no file is skipped as binary), every
 live-code hit one of the survivors this section names (the rr5 list and the table), the allowlist,
 or `TRAKTOR-META`/`TRAKTOR-STALE` detection. At rr5 (`d3124a6`) the same grep counted 26, with
 safe-selftest at 91/91 and panel-selftest at 41/41; since then cs5's farm guard added two files
-(`skills/_aliases/farm-guard.mjs` and its selftest) and cs7's fixture removed one
-(`panel-selftest.mjs`). Re-measure rather than trust the number: the next change that touches the
-old word moves it.
+(`skills/_aliases/farm-guard.mjs` and its selftest), cs7's fixture removed one
+(`panel-selftest.mjs`, 27 at cs11), and cs13's legacy-orchestrator fixture put that one back.
+Re-measure rather than trust the number: the next change that touches the old word moves it.
 
 ## The farm closes (run `clear-the-shelf`, 2026-09-11)
 

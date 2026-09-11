@@ -1508,15 +1508,11 @@
   // the run you must see without expanding anything. So this alert rides the run HEADER: one line
   // per run, naming every Peasant at/over 75%, each with its fill and decision 1401's recommendation.
   //
-  // DISPLAY-ONLY, by decision 1405: it does not deliver anything (§8.4's auto-nudge is deferred —
-  // backlog 20260711-0200-defer-auto-nudge.md). The existing baton stays the one delivery path; this
-  // only tells the operator WHAT to run and WHERE.
-  //
-  // It DOES fetch a run's rows when it has none — once per run, see runAlertModel. That is a change
-  // from the original lazy rule ("read the cache, never fetch"), and backlog 20260812-0200 is why:
-  // under that rule the alert could only fire for a run somebody had already expanded, which is the
-  // one situation where it adds nothing. An alarm that requires you to open the thing first is not
-  // an alarm. What it costs is one request per discovered run for the life of the session.
+  // DISPLAY-ONLY, by decision 1405: the alert delivers nothing itself. The baton is the operator's
+  // delivery path, and §8.4's auto-nudge (panel-metrics.mjs, `multi_agent.context_fill_nudge`,
+  // default OFF — backlog 20260711-0200) the opt-in agent-side one; this only tells the operator WHAT
+  // to run and WHERE. It DOES fetch a run's rows when it has none — runAlertModel says why and what
+  // that costs.
   // ==============================================================================================
 
   // The model for one run's alert, or null.
@@ -1550,6 +1546,12 @@
     );
     if (model) model.agents.forEach(function (a) { ensureResumeFreshness(runKey, a.id); });
     return model;
+  }
+
+  // A section's fill rollup over its LIVE runs' alert models (ghosts never raise a live alarm, 1402).
+  // One helper for the closed section's head and for the structure signature that must mirror it.
+  function sectionRollupOf(split) {
+    return sectionFillRollup(split.live.map(function (g) { return runAlertModel(g.key || g.repo); }));
   }
 
   // A compact signature of the alert so structureSig can decide rebuild-vs-patch: the severity plus
@@ -2209,7 +2211,7 @@
     // the run-level alert (1402: a ghost's stale rows never raise a live alarm). Calling
     // runAlertModel here is also what makes a closed section's runs fetch their rows at all — it is
     // the only caller a closed section has, and it is first-sight guarded inside.
-    var rollup = sectionFillRollup(split.live.map(function (g) { return runAlertModel(g.key || g.repo); }));
+    var rollup = sectionRollupOf(split);
 
     var caret = el("span", { class: "sec-caret", "aria-hidden": "true", text: open ? "▾" : "▸" });
     var toggle = el("button", {
@@ -3457,7 +3459,7 @@
         // has to be in the signature or the chip could never appear. Severity + counts + the worst
         // agent's id only: its PERCENTAGE is deliberately absent, like the run-level alert's, so a
         // fill ticking 0.81→0.83 inside a closed section never rebuilds the scene.
-        var ru = sectionFillRollup(secSplit.live.map(function (g) { return runAlertModel(g.key || g.repo); }));
+        var ru = sectionRollupOf(secSplit);
         parts.push("SF:" + secKey + ":" + (ru ? ru.sev + ":" + ru.runs + ":" + ru.agents + ":" + (ru.top ? ru.top.id : "-") : "-"));
         return;
       }

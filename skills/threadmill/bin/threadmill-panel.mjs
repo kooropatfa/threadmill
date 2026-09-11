@@ -79,7 +79,7 @@ import { classify as ownershipClassify } from "./safe-ownership.mjs";
 // import (safe-selftest S99), so the panel's standalone start is unaffected.
 import { sessionAgentId } from "./lib/session-id.mjs";
 // The fast-lane wire — line shape + ack hash — from its ONE definition (backlog 20260911-0900).
-import { appendFastLane } from "./lib/fast-lane.mjs";
+import { appendFastLane, fastLaneCommand } from "./lib/fast-lane.mjs";
 
 const SELF_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PANEL_DIR = path.join(SELF_DIR, "panel");
@@ -2221,11 +2221,8 @@ function chatFastLaneText(tid, message) {
 // own fast lane writes `/threadmill-scr — <body…>`. A Peasant that got both read two contradictory
 // instructions for one operator intent in one inbox file. So the baton writes the SAME line shape as
 // the wire: the command FIRST, where neither the eye nor the bound can lose it, then the reason.
-// safe-write is the reference (it is the going-down orchestrator's path, and cs1's file this wave) —
-// this side moves to match it, never the reverse.
-function saveFastLaneText(message) {
-  return `/threadmill-scr — ${String(message).slice(0, 80)}`;
-}
+// Both sides now build it with lib/fast-lane.mjs's fastLaneCommand, so the shape cannot drift apart.
+const saveFastLaneText = (_tid, message) => fastLaneCommand("/threadmill-scr", message);
 
 // `fastLaneText(tid, message)` overrides the inbox line for callers whose intent is not "a human
 // wrote to you" — the save baton is the one such caller. Defaults to the chat wording.
@@ -2405,7 +2402,7 @@ async function apiCompact(req, res) {
   // SECURITY: id is passed as the thread `to` (a filename component) — reject traversal. (topic is the
   // hardcoded "compact", already safe.)
   if (/[\\/]|\.\./.test(id)) return sendJSON(res, 400, { error: "invalid id" });
-  const r = await sendThread(repo, id, "compact", COMPACT_MESSAGE, (_tid, msg) => saveFastLaneText(msg));
+  const r = await sendThread(repo, id, "compact", COMPACT_MESSAGE, saveFastLaneText);
   sendJSON(res, r.ok ? 200 : (r.error ? 400 : 500), r);
 }
 

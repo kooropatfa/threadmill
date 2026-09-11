@@ -519,7 +519,7 @@ for (const f of agentFiles) {
     step_since: tail ? tail.ts : (ag.beacon ? ag.beacon.last_step_started : null),
     subagents: ag.beacon ? ag.beacon.subagents : null,
     branch: ag.branch || null, worktree: ag.worktree || null,
-    metrics: newestMetrics(ag.id, ag.beacon),
+    metrics: opt.json ? newestMetrics(ag.id, ag.beacon) : null,   // only --json carries it; the table never prints it
   });
 }
 

@@ -19,7 +19,8 @@
 //     The Threadmill's watcher reads beats; nothing here touches the default branch.
 //
 // Env:
-//   BEACON_FILE        local beacon mirror   (default .agent-beacon.local.json)
+//   BEACON_FILE        local beacon mirror   (default: AGENT_ID's own .agent-beacon.local.json, placed by
+//                      bin/lib/beacon-mirror.mjs as safe-beat places it; the cwd's when AGENT_ID is unset)
 //   HEARTBEAT_FILE     liveness file         (default .agent-heartbeat)
 //   BEACON_CMD_TIMEOUT per-command cap in seconds (default 900)
 //   SAFE_BEATS_DIR     local beats dir (preferred; LEDGER_BEATS_DIR fallback) — then the run
@@ -38,9 +39,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { resolveBeatsDir, repoPathsForBeats, beatsRecordRoots } from "./lib/beats-dir.mjs";
 import { resolveRecordLocation } from "./lib/record-location.mjs";
+import { mirrorPath } from "./lib/beacon-mirror.mjs";
 
 const HB = process.env.HEARTBEAT_FILE || ".agent-heartbeat";
-const BEACON = process.env.BEACON_FILE || ".agent-beacon.local.json";
 const TIMEOUT_S = Number(process.env.BEACON_CMD_TIMEOUT || 900);
 const AGENT_ID = process.env.AGENT_ID || "agent";
 
@@ -145,10 +146,12 @@ const errWhy = (e) => (e && (e.code || e.message)) || "unknown error";
 // When the mirror cannot be written, THIS is the authoritative copy for the rest of the process.
 // Without it the close beat re-reads the unchanged file and reports the PREVIOUS command's step and
 // progress counter — the beat tier would stay alive and start lying, which is worse than a warning.
-// Only ever set while our own write failed, so it can never discard another writer's update.
+// Only ever set while our own write failed (or the mirror is refused), so it can never discard
+// another writer's update.
 let memBeacon = null;
 function readBeacon() {
   if (memBeacon) return { ...memBeacon };
+  if (!BEACON) return {};                   // refused: another member's step/progress is not ours to carry
   try { return JSON.parse(fs.readFileSync(BEACON, "utf8")); } catch { return {}; }
 }
 /**
@@ -160,6 +163,7 @@ function readBeacon() {
  */
 let beaconWarned = false;
 function writeBeacon(obj) {
+  if (!BEACON) { memBeacon = { ...obj }; return false; }   // refused — said once, where it was resolved
   const data = JSON.stringify(obj, null, 2);
   let last = null;
   for (const inTier of [false, true]) {
@@ -215,6 +219,28 @@ const cmdStr = [cmd, ...cmdArgs].join(" ");
 // After the usage gate, before the first write: a usage error must not pay for a record probe, and
 // a legacy record must be named before the child's own output starts arriving on this stderr.
 announceLegacyRecord();
+
+// ---- WHOSE mirror (backlog 20260911-1320, the remainder of 0915) --------------------------------
+// The step and exit code this wrapper stamps are AGENT_ID's, so they go into AGENT_ID's mirror, placed
+// by bin/lib/beacon-mirror.mjs — the rule safe-beat writes by and the fold reads by: an explicit
+// BEACON_FILE; else the worktree the record names for the id, when the cwd is outside it; else the
+// cwd — REFUSED when the cwd's checkout declares another member. An in-session member's Bash cwd
+// resets to the session's checkout between calls, and a mirror keyed on that bare cwd stamped the
+// member's commands into the main checkout's file while its own went stale. With no AGENT_ID there is
+// no id to key a redirect on, so the mirror stays the cwd's, as it always was (S2-S4). Resolved after
+// the usage gate, like the probe above, over the repo paths the beat tier already derived.
+const mirrorAt = process.env.AGENT_ID
+  ? mirrorPath("beacon", { id: AGENT_ID, ...beatPaths() })
+  : { file: path.resolve(process.env.BEACON_FILE || ".agent-beacon.local.json") };
+// ORDERING IS LOAD-BEARING: readBeacon/writeBeacon (above) CLOSE OVER this const, and it cannot be
+// resolved any earlier — mirrorPath needs beatPaths(), which needs the usage gate to have passed. So
+// every beacon read or write must stay BELOW this line; the first one is the step-start block right
+// after it. An exit/signal handler or a pre-parse probe registered above would throw a TDZ
+// ReferenceError instead of writing — put any such writer after this point.
+const BEACON = mirrorAt.file;               // null = refused: the command runs and its beats land; no mirror is written
+if (!BEACON) console.error(`safe-run: BEACON NOT WRITTEN — ${mirrorAt.checkout} is ${mirrorAt.owner}'s checkout (its .agent-session.md) `
+  + `and no record names a worktree for ${AGENT_ID}. The command still runs and its beats still land; nothing is written into `
+  + `${mirrorAt.owner}'s mirror. Run from ${AGENT_ID}'s own worktree, or point BEACON_FILE at ${AGENT_ID}'s mirror.`);
 
 // ---- step start: record step, clear exit code, capture the command, open the beat ----
 {
