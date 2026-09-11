@@ -15,8 +15,11 @@
   "depends_on": [],
   "done_when": "A metrics series row keeps its `estimated` flag end to end, so an agent whose newest point is an estimated zero renders as unknown (never a confident 0% that clears a CRIT alert); safe-beat's fill-signal behaviour and every contract statement about it agree; safe-beat refuses AGENT_ID=traktor exactly as safe-write does; the per-Peasant save baton and --broadcast-save deliver the same /threadmill-scr instruction; the run-level fill alert renders for a run whose detail was never fetched and for a stopped run — each pinned by a panel-selftest or safe-selftest assertion that is red against main@34a850f.",
   "epoch": 2,
-  "resume": null,
-  "status": "booting",
+  "resume": {
+    "next_step": "verify the salvaged panel-selftest fixture runs green, then item 1 hasFillSignal",
+    "updated": "2026-09-11T06:28:33Z"
+  },
+  "status": "working",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -25,15 +28,8 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "booting",
-    "step": null,
-    "last_tool": null,
-    "last_cmd": null,
-    "last_exit_code": null,
-    "last_step_started": "2026-09-11T01:38:15Z",
-    "expected_done_by": null,
-    "quiet_until": null,
-    "progress_counter": 0,
-    "subagents": null
+    "phase": "working",
+    "step": "salvaged the dirty fixture as ea0b4c2 (wip); claimed epoch 2; re-verifying the 5 fill-chain items",
+    "progress_counter": 3
   }
 }
