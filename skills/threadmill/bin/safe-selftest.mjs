@@ -6059,8 +6059,14 @@ await check("S106-cs8 safe-write resolves the beat tier through the lib: env, th
   writeJSON(path.join(repo, ".safe", "agents", "w1-widget.json"), agentSeed("w1", "widget"));
   mustGit(["add", ".safe", "README.md"], repo);
   mustGit(["commit", "-q", "-m", "seed s106"], repo);
+  // Every probe folds a DIFFERENT beacon. The tier is only observable through the status file the
+  // mirror phase drops, and an unchanged beacon is a validated no-op ("nothing to commit") that
+  // never reaches the mirror phase — so a repeated probe would assert the tier of a write that
+  // never happened, and fail for a reason that has nothing to do with the ladder.
+  let probe = 0;
   const foldIn = (extraEnv) => {
-    writeJSON(path.join(repo, ".agent-beacon.local.json"), { phase: "implement", step: "S106 tier probe", progress_counter: 2 });
+    probe++;
+    writeJSON(path.join(repo, ".agent-beacon.local.json"), { phase: "implement", step: `S106 tier probe ${probe}`, progress_counter: probe + 1 });
     const env = { ...process.env, AGENT_ID: "w1", SAFE_WORKTREE: repo, SAFE_BASE: "main", SAFE_REMOTE: "origin",
                   SAFE_PUSH: "0", LOCK_TIMEOUT: "20", CLAUDE_TMP_ROOT: sroot, ...extraEnv };
     delete env.SAFE_BEATS_DIR; delete env.LEDGER_BEATS_DIR;
@@ -6087,10 +6093,9 @@ await check("S106-cs8 safe-write resolves the beat tier through the lib: env, th
   mustGit(["commit", "-q", "-m", "a relative recorded dir"], repo);
   const der = foldIn({});
   eq(der.code, 0, "fold with a relative recorded dir: " + der.err);
+  ok(!/nothing to commit/.test(der.out), "the probe really wrote (a no-op fold never reaches the tier): " + der.out);
   ok(fs.existsSync(statusOf(path.join(sroot, "safe", "s106repo"))),
-     "a relative recorded dir is refused and the write derives <root>/safe/<repo>. sroot tree: "
-     + JSON.stringify(fs.existsSync(path.join(sroot, "safe")) ? fs.readdirSync(path.join(sroot, "safe")) : "no safe/")
-     + " err=" + der.err + " out=" + der.out);
+     "a relative recorded dir is refused and the write derives <root>/safe/<repo>");
 
   // (D) THE AGREEMENT, which is the whole point of the shared lib: with no beats env at all and no
   // recorded dir, the writer and safe-beat land in the SAME directory.
