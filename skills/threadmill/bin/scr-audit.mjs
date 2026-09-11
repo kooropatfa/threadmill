@@ -29,6 +29,9 @@
 //   2  heuristic findings present and not bypassed
 //   3  usage / environment error (e.g. --force without --reason, no safe dir resolvable)
 //
+// `--fs-context --handoff <path>` runs ONLY the `## Filesystem context` check, on any handoff, with
+// no agent id and no safe — for a handoff written outside /threadmill-scr (the run-complete one).
+//
 // Canonical invocation (decision 0901): node ~/.claude/skills/threadmill/bin/scr-audit.mjs
 // (During a Threadmill run, test via the run-worktree real path — the install farm resolves to
 // the main checkout until promote, §11.4.)
@@ -61,6 +64,7 @@ const opt = { sinceHours: 24 };
     const k = a[i];
     if (k === "--agent") opt.agent = a[++i];
     else if (k === "--handoff") opt.handoff = a[++i];
+    else if (k === "--fs-context") opt.fsContext = true;
     else if (k === "--since") opt.sinceHours = Number(a[++i]);
     else if (k === "--force") opt.force = true;
     else if (k === "--reason") opt.reason = a[++i];
@@ -81,6 +85,9 @@ Usage: node ~/.claude/skills/threadmill/bin/scr-audit.mjs [options]
                     'threadmill' with no agent file is the orchestrator, audited against run.json
   --handoff <path>  audit this handoff (default: newest docs/handoffs/*.md across the working
                     repo and the safe worktree)
+  --fs-context      run ONLY the \`## Filesystem context\` check on the --handoff file (required);
+                    needs no agent id and no safe — for any handoff, e.g. a run-complete one
+                    before it is committed. Exit 0 pass | 1 FAIL | 3 usage
   --since <hours>   the "touched this session" window for heuristic scans (default 24)
   --force           bypass HEURISTIC findings — requires --reason; structural findings are
                     never bypassable
@@ -432,6 +439,66 @@ if (opt.selftest) {
     nonEmpty("T15", r);
   }
 
+  // T16–T18 — --fs-context on ANY handoff (backlog 20260911-1110). A run-complete handoff is written
+  // directly, never through /threadmill-scr, and it is the one a cold successor reads first. The
+  // fixture is shaped like close-the-books' final handoff (a `## Next step` HEADING, no
+  // `Next step:` line) in a bare repo: no safe, no agent id — the mode must need neither.
+  const RUN_COMPLETE = `# Handoff — run \`selftest\` (run complete)
+
+## STATUS
+
+**COMPLETE.** 3/3 collected onto the run branch, every agent record done.
+
+## Next step
+
+Merge the run PR.
+`;
+  const withFs = (dir, anchor) => RUN_COMPLETE.replace("## STATUS",
+    `## Filesystem context (READ FIRST — /clear may drop you in the wrong cwd)\n- **Repo (ABS):** \`${anchor ?? dir}\` — cd here before ANY command.\n\n## STATUS`);
+  function bareHandoff(text) {
+    const dir = path.join(tmp, `fx${++caseNo}`);
+    fs.mkdirSync(path.join(dir, "docs", "handoffs"), { recursive: true });
+    spawnSync("git", ["init", "-q", dir], { encoding: "utf8" });
+    const handoff = path.join(dir, "docs", "handoffs", "2026-09-11-selftest-run-complete.md");
+    fs.writeFileSync(handoff, typeof text === "function" ? text(dir) : text);
+    return { dir, handoff };
+  }
+  const BARE_ENV = { AGENT_ID: "", SAFE_WORKTREE: "" };
+
+  // T16 — a run-complete handoff WITHOUT the section → structural (exit 1), named
+  {
+    const fx = bareHandoff(RUN_COMPLETE);
+    const r = run(fx, ["--fs-context", "--handoff", fx.handoff], BARE_ENV);
+    check("T16 --fs-context refuses a run-complete handoff with no Filesystem context (exit 1)",
+      r.code === 1 && /FAIL \[structural\] handoff-fs-context/.test(r.out), `exit=${r.code}\n${r.out}${r.err}`);
+    nonEmpty("T16", r);
+  }
+
+  // T17 — the same handoff WITH the section passes (exit 0) — no safe, no agent id, and the
+  //        save-only checks (the `Next step:` line) are not applied; a tilde anchor still refuses,
+  //        so the mode runs the whole anchor check, not a presence grep.
+  {
+    const fx = bareHandoff((dir) => withFs(dir));
+    const r = run(fx, ["--fs-context", "--handoff", fx.handoff], BARE_ENV);
+    check("T17 --fs-context passes a run-complete handoff that carries the anchor (exit 0)",
+      r.code === 0 && /RESULT: PASS/.test(r.out), `exit=${r.code}\n${r.out}${r.err}`);
+    nonEmpty("T17", r);
+    fs.writeFileSync(fx.handoff, withFs(fx.dir, "~/projects/selftest"));
+    const rt = run(fx, ["--fs-context", "--handoff", fx.handoff], BARE_ENV);
+    check("T17t --fs-context refuses a tilde Repo (ABS) anchor (exit 1)",
+      rt.code === 1 && /handoff-fs-context — .*not absolute/.test(rt.out), `exit=${rt.code}\n${rt.out}${rt.err}`);
+    nonEmpty("T17t", rt);
+  }
+
+  // T18 — --fs-context audits ONE NAMED handoff: without --handoff it is a usage error that says so
+  {
+    const fx = bareHandoff(RUN_COMPLETE);
+    const r = run(fx, ["--fs-context"], BARE_ENV);
+    check("T18 --fs-context without --handoff is a usage error naming --handoff (exit 3)",
+      r.code === 3 && /--fs-context[^\n]*--handoff/.test(r.err), `exit=${r.code}\n${r.out}${r.err}`);
+    nonEmpty("T18", r);
+  }
+
   console.log(`\nscr-audit selftest: ${nPass} PASS, ${nFail} FAIL (fixtures: ${tmp}${process.env.KEEP_TMP ? " — kept" : ""})`);
   if (!process.env.KEEP_TMP) fs.rmSync(tmp, { recursive: true, force: true });
   process.exit(nFail === 0 ? 0 : 1);
@@ -439,6 +506,57 @@ if (opt.selftest) {
 
 // ================================ the audit ================================
 if (opt.force && !opt.reason) die("--force requires --reason \"<why the bypass is safe>\" — every bypass is logged");
+
+// ---- collect findings ----
+const findings = [];   // { check, severity: "structural"|"heuristic", detail, file?, line? }
+const structural = (check, detail, file) => findings.push({ check, severity: "structural", detail, ...(file ? { file } : {}) });
+const heuristic = (check, detail, file, line) =>
+  findings.push({ check, severity: "heuristic", detail, ...(file ? { file } : {}), ...(line ? { line } : {}) });
+
+// The `## Filesystem context` anchor — ONE check, two callers: S1 inside the save audit, and
+// --fs-context, which runs it alone on any handoff.
+function checkFsContext(text, file) {
+  // The heading match is a PREFIX (\b, not $): ra1's canonical template carries a parenthetical
+  // suffix — "## Filesystem context (READ FIRST — /clear may drop you in the wrong cwd)" — and an
+  // anchored match rejected the very template this gate is supposed to enforce.
+  const fc = sectionBody(text, /^filesystem context\b/i);
+  if (fc === null) {
+    structural("handoff-fs-context", "handoff lacks a `## Filesystem context` section (verbatim absolute paths — repo root, safe dir, worktrees)", file);
+  } else if (!fc.replace(/<!--[\s\S]*?-->/g, "").trim()) {
+    structural("handoff-fs-context", "handoff `## Filesystem context` section is empty (template comments only)", file);
+  } else {
+    // Existence is not enough: a tilde anchor makes the resume repo-anchor guard go inert instead
+    // of catching a real mismatch, and it used to sail through this gate.
+    const anchor = fc.match(/^[\s>*-]*(?:\*\*)?Repo \(ABS\)(?:\*\*)?\s*:\s*(?:\*\*)?\s*`?([^`\s]+)/mi);
+    if (!anchor) {
+      structural("handoff-fs-context", "handoff `## Filesystem context` has no `- **Repo (ABS):**` bullet — the resume repo-anchor guard reads that exact bullet and goes inert without it", file);
+    } else if (!anchor[1].startsWith("/")) {
+      structural("handoff-fs-context", `handoff \`Repo (ABS)\` is not absolute: ${anchor[1]} — a tilde or relative anchor cannot be resolved, so the resume repo-anchor guard degrades instead of catching a real mismatch`, file);
+    }
+  }
+}
+
+// ---- --fs-context: the anchor check ALONE, on one named handoff (backlog 20260911-1110) ----
+// The save audit runs only on the /threadmill-scr path, so a handoff written directly — the
+// run-complete one above all, the first thing a cold successor reads — was never audited:
+// close-the-books' final handoff shipped without `## Filesystem context` and the next resume ran
+// with its repo-anchor guard off. This mode needs no agent id and no safe, and applies none of the
+// save-only checks. references/handoffs.md's end-of-run step names the invocation.
+if (opt.fsContext) {
+  if (!opt.handoff) die("--fs-context audits one named handoff — pass --handoff <path>");
+  const file = path.resolve(process.cwd(), opt.handoff);
+  const text = isFile(file) ? readText(file) : null;
+  if (text === null) structural("handoff-exists", `handoff not found: ${opt.handoff}`);
+  else checkFsContext(text, file);
+  const out = opt.json ? console.error : console.log;
+  out(`scr-audit: --fs-context | handoff ${file}`);
+  for (const f of findings) out(`FAIL [structural] ${f.check} — ${f.detail}`);
+  out(findings.length
+    ? "RESULT: FAIL — this handoff cannot anchor a resume; fix it and re-run before committing it."
+    : "RESULT: PASS — the handoff's `## Filesystem context` anchors a resume.");
+  if (opt.json) console.log(JSON.stringify({ mode: "fs-context", handoff: file, findings, result: findings.length ? "fail" : "pass" }, null, 2));
+  process.exit(findings.length ? 1 : 0);
+}
 
 // ---- who is being audited ----
 function resolveSelfId() {
@@ -555,12 +673,6 @@ function agentJsonPath(id) {
   return hit ? path.join(dir, hit) : null;
 }
 
-// ---- collect findings ----
-const findings = [];   // { check, severity: "structural"|"heuristic", detail, file?, line? }
-const structural = (check, detail, file) => findings.push({ check, severity: "structural", detail, ...(file ? { file } : {}) });
-const heuristic = (check, detail, file, line) =>
-  findings.push({ check, severity: "heuristic", detail, ...(file ? { file } : {}), ...(line ? { line } : {}) });
-
 // S1 — the handoff story
 const handoffPath = newestHandoff();
 let handoffText = "";
@@ -577,24 +689,7 @@ if (!handoffPath) {
     const obj = concretenessObjection(nx[1]);
     if (obj) structural("handoff-next-step", `handoff \`Next step\` is not concrete — ${obj}`, handoffPath);
   }
-  // The heading match is a PREFIX (\b, not $): ra1's canonical template carries a parenthetical
-  // suffix — "## Filesystem context (READ FIRST — /clear may drop you in the wrong cwd)" — and an
-  // anchored match rejected the very template this gate is supposed to enforce.
-  const fc = sectionBody(handoffText, /^filesystem context\b/i);
-  if (fc === null) {
-    structural("handoff-fs-context", "handoff lacks a `## Filesystem context` section (verbatim absolute paths — repo root, safe dir, worktrees)", handoffPath);
-  } else if (!fc.replace(/<!--[\s\S]*?-->/g, "").trim()) {
-    structural("handoff-fs-context", "handoff `## Filesystem context` section is empty (template comments only)", handoffPath);
-  } else {
-    // Existence is not enough: a tilde anchor makes the resume repo-anchor guard go inert instead
-    // of catching a real mismatch, and it used to sail through this gate.
-    const anchor = fc.match(/^[\s>*-]*(?:\*\*)?Repo \(ABS\)(?:\*\*)?\s*:\s*(?:\*\*)?\s*`?([^`\s]+)/mi);
-    if (!anchor) {
-      structural("handoff-fs-context", "handoff `## Filesystem context` has no `- **Repo (ABS):**` bullet — the resume repo-anchor guard reads that exact bullet and goes inert without it", handoffPath);
-    } else if (!anchor[1].startsWith("/")) {
-      structural("handoff-fs-context", `handoff \`Repo (ABS)\` is not absolute: ${anchor[1]} — a tilde or relative anchor cannot be resolved, so the resume repo-anchor guard degrades instead of catching a real mismatch`, handoffPath);
-    }
-  }
+  checkFsContext(handoffText, handoffPath);
 }
 
 // ---- whose record carries the resume state (backlog 20260811-0200) ----
