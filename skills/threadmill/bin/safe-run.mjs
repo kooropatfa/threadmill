@@ -232,6 +232,11 @@ announceLegacyRecord();
 const mirrorAt = process.env.AGENT_ID
   ? mirrorPath("beacon", { id: AGENT_ID, ...beatPaths() })
   : { file: path.resolve(process.env.BEACON_FILE || ".agent-beacon.local.json") };
+// ORDERING IS LOAD-BEARING: readBeacon/writeBeacon (above) CLOSE OVER this const, and it cannot be
+// resolved any earlier — mirrorPath needs beatPaths(), which needs the usage gate to have passed. So
+// every beacon read or write must stay BELOW this line; the first one is the step-start block right
+// after it. An exit/signal handler or a pre-parse probe registered above would throw a TDZ
+// ReferenceError instead of writing — put any such writer after this point.
 const BEACON = mirrorAt.file;               // null = refused: the command runs and its beats land; no mirror is written
 if (!BEACON) console.error(`safe-run: BEACON NOT WRITTEN — ${mirrorAt.checkout} is ${mirrorAt.owner}'s checkout (its .agent-session.md) `
   + `and no record names a worktree for ${AGENT_ID}. The command still runs and its beats still land; nothing is written into `

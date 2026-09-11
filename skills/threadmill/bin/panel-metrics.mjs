@@ -455,6 +455,12 @@ function maybeNudge(id, fill) {
 // ---- --get ----
 if (opt.mode === "get") {
   // local mirror first (freshest, pre-fold), then the committed agent file's beacon.metrics
+  // A REFUSED mirror (readBeaconMirror() -> null) falls through to the agent file SILENTLY, and that
+  // is the choice: --get is a READ. The refusal --report and safe-run print announces a WRITE that did
+  // not happen — the one thing the caller would otherwise believe. Here the caller gets an answer
+  // about <id> either way, from the record instead of a mirror, which is the correct source when the
+  // cwd is not <id>'s checkout. A line per read would be noise on the tier-2 path SKILL.md has
+  // members run at every fold boundary.
   const mirror = readBeaconMirror();
   if (mirror && mirror.metrics != null) { console.log(JSON.stringify(mirror.metrics, null, 2)); process.exit(0); }
   const led = resolveSafe();

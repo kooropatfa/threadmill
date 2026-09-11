@@ -2271,7 +2271,7 @@ function mutRunOpen() {
       [msAbs, path.join(destAbs, "milestones"), (f) => f.endsWith(".md")],
       [path.join(safeDir, "agents"), path.join(destAbs, "record", "agents"), (f) => f.endsWith(".json")],
     ];
-    const byHand = [];
+    const byHand = [], mvFailed = [];
     for (const [srcDir, dstDir, keep] of groups) {
       if (!fs.existsSync(srcDir)) continue;
       for (const f of fs.readdirSync(srcDir).sort()) {
@@ -2284,18 +2284,32 @@ function mutRunOpen() {
         // plainly and REPORTED — never skipped: leaving half of a run's milestones behind while the
         // run.json says they were archived is the one outcome worse than a noisy move.
         // Staged BY NAME, never -A: both ends of a `git mv` (the delete and the add), but only the NEW
-        // end of a hand move — its old name was never tracked and no longer exists, and `git add` of
-        // such a path is a fatal pathspec error that would kill the open with the file already moved.
-        if (git(["mv", path.relative(safeWt, from), path.relative(safeWt, to)], safeWt).code !== 0) {
+        // end when the old name was never tracked — it no longer exists, and `git add` of such a path
+        // is a fatal pathspec error that would kill the open with the file already moved.
+        // The old end is dropped on the EVIDENCE, not on the assumption: this branch fires on ANY
+        // `git mv` failure, and a tracked source can fail it too (an index.lock race, EPERM on the
+        // destination). Committing that add WITHOUT its paired delete would leave the old path in
+        // HEAD and gone from disk — after which `recordDirty()` refuses every write to the record.
+        // `git ls-files` reads the INDEX, so it still answers after the rename either way.
+        const relFrom = path.relative(safeWt, from);
+        if (git(["mv", relFrom, path.relative(safeWt, to)], safeWt).code !== 0) {
+          const wasTracked = git(["ls-files", "--error-unmatch", "--", relFrom], safeWt).code === 0;
           try { fs.renameSync(from, to); }
-          catch (e) { die(`could not archive ${path.relative(safeWt, from)}: ${e.message} — NOTHING was committed`); }
-          byHand.push(path.relative(safeWt, from));
+          catch (e) { die(`could not archive ${relFrom}: ${e.message} — NOTHING was committed`); }
+          (wasTracked ? mvFailed : byHand).push(relFrom);
+          if (wasTracked) paths.push(from);      // the delete is real and MUST ride along
           paths.push(to);
         } else paths.push(from, to);
       }
     }
     if (byHand.length)
       console.error(`safe-write: moved on disk, untracked so no blob to preserve: ${byHand.join(", ")}`);
+    // A TRACKED source that `git mv` refused is abnormal, not a half-tracked record — say so on its
+    // own line. Both ends are staged, so the commit is still whole; the rename detection is what was
+    // lost, and that is a readability cost, not a correctness one.
+    if (mvFailed.length)
+      console.error(`safe-write: 'git mv' failed on TRACKED ${mvFailed.join(", ")} — moved on disk and BOTH ends staged, `
+        + `so the archive commit is whole, but git may read it as a delete + an add rather than a rename`);
   }
 
   // (3b) …AND ITS CONVERSATIONS ARE CLOSED WITH IT (backlog 20260911-0615, option a). `threads/` stays
