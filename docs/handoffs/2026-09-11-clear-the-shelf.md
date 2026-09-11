@@ -94,6 +94,22 @@ record commits (threads, beacons, this handoff) plus wave 0.
 merge without a per-PR ask (overrides `promote: ask-each-time` for this run only; recorded in
 `run.json.promote_note`).
 
+## Epilogue — what the operator's two closing answers produced
+
+- **Brain:** the run distillate was shipped to the bound Brain `muzg-knowledge` as a capture in
+  `_inbox/` — PR **kooropatfa/muzg-knowledge#65**, opened and NOT merged (a human lands it). It is
+  honest about itself: composed at run end from this record, because this handoff never carried a
+  `## Run distillate` section to accumulate. `hint: technical`, not the contract's
+  `automation_learnings` — that Brain's taxonomy has no such dimension.
+- **Cleanup, scoped to this run's own worktrees on the operator's question ("only yours?"):** the 14
+  `cs*` member worktrees and `_collect` were removed after each was verified clean AND its branch
+  verified an ancestor of `main`; all 14 branches still exist, so nothing is lost. `_safe` stays (the
+  record's home). **Eighteen worktrees from earlier runs and other tools were NOT touched** — they are
+  not this run's to remove, and they are the bulk of the 21 that remain. Worth knowing for whoever
+  prunes next: a machine carrying ~100 registered worktrees stops being able to spawn sandboxed Bash.
+- The record itself was **not** deleted. `.safe/backlog/` is the next run's triage source, and cs1's
+  new `--run --open` archives `run.json` + `agents/` on its own when the next run opens.
+
 **Next step:** nothing is owed by this run. What is left is the end-of-run ritual's combined cleanup
 ask — this handoff, the `.safe/` record and the 16 sibling worktrees — which is the operator's call;
 git history keeps all of it either way. The nine open tickets are all `low`, all filed by this run,
