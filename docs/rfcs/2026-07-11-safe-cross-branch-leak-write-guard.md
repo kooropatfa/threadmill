@@ -87,7 +87,7 @@ Two independent, additive guards; ideally both:
 ## Why it matters
 
 `main` of a production repo now carries three unrelated finished runs' Safe records, and any new
-`t-pp`/`traktor` run started from that history is dead on arrival at the write path until the
+`t-pp`/`threadmill` run started from that history is dead on arrival at the write path until the
 operator hand-patches around the tool. The read guard is doing its job; the **write guard is
 missing**, and its absence turns a cosmetic leak into a hard block on new work.
 
