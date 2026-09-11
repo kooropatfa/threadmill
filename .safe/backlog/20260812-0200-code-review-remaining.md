@@ -1,12 +1,13 @@
 ---
 id: 20260812-0200-code-review-remaining
 title: "Eleven remaining findings from the 2026-08-12 high-effort code review"
-status: open
+status: fixed
 type: defect
 priority: medium
 created: 2026-08-12T02:00:00Z
-updated: 2026-09-11T07:15:13Z
+updated: 2026-09-11T08:33:32Z
 tracked_by: "cs1, cs4, cs6, cs7, cs8"
+fixed_by: "cs1, cs4, cs6, cs7, cs8"
 triaged: "2026-09-11 · run clear-the-shelf wave 0 · re-checked on main@34a850f"
 triage_evidence: "Split by owner: S91 --check-traktor assertion → cs1; safe-write's reconcile ownPaths replay, migrate write-lock orphan and legacy-MIRROR hint → cs8 (wave 2, after cs1 releases safe-write.mjs); the proposals-doc invocation → cs4; the purge allowlist → cs6; panel-metrics `estimated`, safe-beat hasFillSignal contract, safe-beat AGENT_ID=traktor, save-baton wording, run-level fill alert → cs7. Each owner re-verifies its items first; an item already fixed is closed with the commit that fixed it."
 ---
@@ -63,3 +64,9 @@ Provenance: /code-review at high effort, 2026-08-12, over repair/comprehensive v
 ## Partial — cs7, run clear-the-shelf (2026-09-11T07:15:13Z)
 
 **All five fill-chain items closed by `cs7`**, collected at `b9cbe27`: (1) `estimated` survives writer→row→render (`6befb8f`, `7cdbeee`, and `12d38b9` — the fixture that let the bug survive is now written by production, not by hand, which is why the old panel-selftest was green on broken code); (2) the `hasFillSignal` contradiction (`0ea13ca` + `c503105`); (3) `safe-beat` refuses `AGENT_ID=traktor` exactly as safe-write does (`d11c11e` — verified on the collected tree: it prints the refusal and exits non-zero); (4) the save baton and `--broadcast-save` now deliver the SAME `/threadmill-scr` instruction (`0f05fa9` — the pre-fix failure printed the defect verbatim, two contradictory instructions in one inbox); (5) the run-level fill alert reaches the operator for an unfetched or stopped run (`1a8a218`). panel-selftest 82 → 90. **The decision cs7 took on (2), recorded because it changed a contract, not just code:** the GATE is the truth and the "every beat grows the series" promise is what changed — a no-signal report writes `{context_fill: 0, estimated: true}`, which decision 1404 makes UNKNOWN at every consumer, so a series of only no-signal points renders identically to an empty one while costing a Node start per beat per agent. Unknown is the ABSENCE of a point, not a zero. `safe-beat.mjs` and `SKILL.md` now agree; `references/peasant-comms.md` is the fourth statement and is threaded for the doc-reconciliation milestone. **Remaining in this ticket: cs8's three safe-write correctness items.**
+
+## Resolution — cs1, cs4, cs6, cs7, cs8, run clear-the-shelf (2026-09-11T08:33:32Z)
+
+**All eleven findings closed** — the last three by `cs8` (`f57b8d9` + `66dc9e4`), collected at `ab7ac82`: (1) `ownPaths` is now the union of the original paths and every re-run's, so a second reconcile cannot replay a thread message into a durable thread — pinned by `S107-cs8`, red-before "got 2, want 1"; (2) the migrate path re-points `writeLockDir` from what is actually on disk before every `die()` after the move — `S108-cs8`, red-before: the lock left behind at `.safe/.write-lock`; (3) the legacy-record error names the file it found the old key in, and `--run --migrate-orch-key` re-keys the run MIRROR too, printing ALREADY-MIGRATED only when both are clean — `S109-cs8`. Red-before measured per item by reverting only that item in scratch clones: exactly one scenario fails each time. `S102-cs1` leg 4 (the opener's idempotency, which depends on `reconcileJson`) stays green.
+
+Ownership of the eleven, for the record: `cs1` the S87 alias assertion (filed as "S91"); `cs4` the proposals-doc invocation; `cs6` the purge allowlist; `cs7` the five fill-chain findings; `cs8` the three safe-write items. Each partial is documented above in its own section.

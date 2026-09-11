@@ -62,11 +62,11 @@ Base: `run/clear-the-shelf` (forked from `main@34a850f`) · anchored on `.safe/b
 
 ## Wave 2 — after cs1 + cs3 + cs4
 ### cs8 — one-definition-each
-- [ ] worktree + branch created by the orchestrator (`cs8/one-definition-each`)
-- [ ] milestone work complete (atomic commits, NO push)
-- [ ] `done_when` verified on the collected tree
-- [ ] backlog tickets it closes STAMPED at collection (20260812-0100, 20260812-0200 safe-write items)
-- [ ] collected into the run branch (throwaway worktree + ff)
+- [x] worktree + branch created by the orchestrator (`cs8/one-definition-each`)
+- [x] milestone work complete (atomic commits, NO push)
+- [x] `done_when` verified on the collected tree — gate exit 0 with five harnesses; safe-selftest 136/136; per-item red-before by reverting one fix at a time in scratch clones (exactly one scenario fails each)
+- [x] backlog tickets it closes STAMPED at collection (20260812-0100, 20260812-0200 safe-write items) — 20260812-0100 → fixed/cs8 (panel-config: parity gate is the single source — reason recorded); 20260812-0200 → fixed (all eleven items: cs1, cs4, cs6, cs7, cs8); found 20260911-0720/0730 (the raw NUL byte that hid a fourth parse from every grep) → cs12
+- [x] collected into the run branch (throwaway worktree + ff) — ab7ac82 (throwaway worktree + ff; provenance asserted) — after two session-limit deaths, one of them its own
 
 ## Wave 3 — after cs6 + cs7 + cs8
 ### cs9 — one-nudge-per-crossing
