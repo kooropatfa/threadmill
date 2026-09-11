@@ -2,7 +2,7 @@
 // chat.js — the Threadmill Control Panel CHAT command-center tab (milestone m-b1 … m-b5).
 //
 // ONE place to talk to every Threadmill/peasant across ALL discovered runs, instead of juggling 50
-// terminal tabs. Two panes: a left SIDEBAR (runs → their agents + the synthetic "traktor" /
+// terminal tabs. Two panes: a left SIDEBAR (runs → their agents + the synthetic "threadmill" /
 // "broadcast" targets) and a right CONVERSATION area (a thread rendered as chat bubbles, newest at
 // bottom, with a composer). The durable transport is the .safe/threads/ git record (written by
 // safe-write --send/--reply); this tab is the human surface over it.
@@ -61,7 +61,7 @@
     convEmpty: "Choose a run's agent, its Threadmill, or broadcast on the left — your conversation streams here.",
     composerPlaceholder: "Message… (Enter to send)",
     send: "Send",
-    traktorTarget: "Threadmill",
+    threadmillTarget: "Threadmill",
     peasantKind: "Peasant",
     broadcastTarget: "broadcast",
     threadEmpty: "No messages yet — say something to start the conversation.",
@@ -80,7 +80,7 @@
     ctxNote: "This is what the Peasant was doing and why it pinged you — reply below.",
   };
 
-  // The selected conversation target: { runKey, project, to } where `to` is an agent id / "traktor" /
+  // The selected conversation target: { runKey, project, to } where `to` is an agent id / "threadmill" /
   // "broadcast". A conversation maps to a thread (topic-keyed); a fresh target starts topic "chat".
   var selected = null;
   var lastRuns = [];
@@ -130,8 +130,33 @@
     if (g.worktree) { var s = String(g.worktree).replace(/[\\/]+$/, ""); var i = Math.max(s.lastIndexOf("/"), s.lastIndexOf("\\")); return i >= 0 ? s.slice(i + 1) : s; }
     return g.key || g.repo || "run";
   }
-  var LS_KEY = "traktor-chat-viewed";
+  // >>> CHAT-VIEWED-LS BEGIN  (sliced by panel-selftest — keep these markers)
+  // Per-target "already viewed" timestamps, persisted in localStorage. The key was renamed
+  // `traktor-chat-viewed` -> `threadmill-chat-viewed` with the run-wide rebrand, and a BARE rename
+  // would silently reset every operator's read state (every conversation lights up unread again).
+  // So migrateViewed() adopts the legacy key's value ONCE, on the first read, and drops it.
+  //
+  // Two invariants it holds, and both matter:
+  //   - the canonical key WINS. We adopt only when it is absent, so a value already written under
+  //     the new key is never clobbered by staler legacy state.
+  //   - the legacy key does not survive a call. Dropping it in BOTH branches is what makes this a
+  //     one-time migration rather than a read that consults two keys forever; it also makes the
+  //     function idempotent — a second call finds nothing to move and changes nothing.
+  var LS_KEY = "threadmill-chat-viewed";
+  var LS_KEY_LEGACY = "traktor-chat-viewed";
+  function migrateViewed() {
+    try {
+      var ls = window.localStorage;
+      if (ls.getItem(LS_KEY) !== null) { ls.removeItem(LS_KEY_LEGACY); return false; } // canonical wins
+      var legacy = ls.getItem(LS_KEY_LEGACY);
+      if (legacy === null) return false;                                               // nothing to adopt
+      ls.setItem(LS_KEY, legacy);
+      ls.removeItem(LS_KEY_LEGACY);
+      return true;
+    } catch { return false; } // private mode / quota — unread just won't persist, harmless
+  }
   function loadViewed() {
+    migrateViewed(); // the ONE read path, so the adoption happens before any caller sees {}
     try { return JSON.parse(window.localStorage.getItem(LS_KEY) || "{}") || {}; } catch { return {}; }
   }
   function markViewed(runKey, to) {
@@ -140,6 +165,7 @@
       window.localStorage.setItem(LS_KEY, JSON.stringify(v));
     } catch { /* private mode / quota — unread just won't persist, harmless */ }
   }
+  // <<< CHAT-VIEWED-LS END
 
   // The most-relevant open thread for a (run, to): newest open thread addressed to that target, else
   // the newest of any status (/api/threads is already newest-first). Drives which thread we render +
@@ -237,7 +263,7 @@
       ".chat .chat-target:hover{background:rgba(255,255,255,.04);color:var(--ink)}",
       ".chat .chat-target.on{background:var(--peasant);color:#06121d;font-weight:600}",
       ".chat .chat-target .chat-target-ic{opacity:.7;font-size:11px}",
-      ".chat .chat-target.is-broadcast,.chat .chat-target.is-traktor{font-style:italic}",
+      ".chat .chat-target.is-broadcast,.chat .chat-target.is-threadmill{font-style:italic}",
       // m-tree-2: sub-peasants indented one level under their parent peasant (the agent tree)
       ".chat .chat-target.is-sub{padding-left:34px;font-size:11.5px;color:var(--faint)}",
       ".chat .chat-target.is-sub .chat-target-ic{opacity:.5}",
@@ -246,7 +272,7 @@
       ".chat .chat-bubble .chat-bubble-h{font-size:10.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);margin-bottom:3px;font-family:var(--font-mono)}",
       ".chat .chat-bubble.from-user{align-self:flex-end;background:var(--peasant);color:#06121d;border-color:transparent}",
       ".chat .chat-bubble.from-user .chat-bubble-h{color:rgba(6,18,29,.6)}",
-      ".chat .chat-bubble.from-traktor{align-self:flex-start;border-color:var(--brand);box-shadow:0 0 10px rgba(244,162,89,.12)}",
+      ".chat .chat-bubble.from-threadmill{align-self:flex-start;border-color:var(--brand);box-shadow:0 0 10px rgba(244,162,89,.12)}",
       ".chat .chat-bubble.from-agent{align-self:flex-start;border-color:var(--sub)}",
       ".chat .chat-conv-head{font-size:13px;color:var(--ink);font-weight:600;padding:2px 2px 10px;border-bottom:1px solid var(--line);margin-bottom:4px}",
       ".chat .chat-conv-head .chat-conv-sub{font-weight:400;color:var(--dim);font-size:11px;margin-left:8px;font-family:var(--font-mono)}",
@@ -281,7 +307,7 @@
 
   // m-tree-2: a run's chat targets as the full agent TREE — the parent Threadmill, each peasant, and (one
   // level deeper) each peasant's light-trace sub-peasants from beacon.subagents (m-tree-1). Each target
-  // is {to, kind:'traktor'|'peasant'|'sub'|'broadcast', parent}. A sub-peasant is addressed by routing to
+  // is {to, kind:'threadmill'|'peasant'|'sub'|'broadcast', parent}. A sub-peasant is addressed by routing to
   // its PARENT's inbox tagged with the sub id (sub-peasants are light/beat-tier, not their own git file),
   // so messaging reuses the existing transport unchanged. Cached per run key.
   var runTargetsCache = Object.create(null); // key -> [{to,kind,parent},...]
@@ -295,7 +321,7 @@
     if (runTargetsCache[runKey]) return Promise.resolve(runTargetsCache[runKey]);
     return panel.fetchJSON("/api/safe/run?key=" + encodeURIComponent(runKey)).then(function (detail) {
       var rows = (detail && Array.isArray(detail.rows)) ? detail.rows : [];
-      var targets = [{ to: "traktor", kind: "traktor" }];
+      var targets = [{ to: "threadmill", kind: "threadmill" }];
       rows.forEach(function (r) {
         if (!r || !r.id) return;
         targets.push({ to: r.id, kind: "peasant" });
@@ -304,26 +330,26 @@
       targets.push({ to: "broadcast", kind: "broadcast" });
       runTargetsCache[runKey] = targets;
       return targets;
-    }, function () { return (runTargetsCache[runKey] = [{ to: "traktor", kind: "traktor" }, { to: "broadcast", kind: "broadcast" }]); });
+    }, function () { return (runTargetsCache[runKey] = [{ to: "threadmill", kind: "threadmill" }, { to: "broadcast", kind: "broadcast" }]); });
   }
 
   function targetLabel(to, kind) {
-    if (kind === "traktor") return STR.traktorTarget;
+    if (kind === "threadmill") return STR.threadmillTarget;
     if (kind === "broadcast") return STR.broadcastTarget;
     // A worker entry reads as a "Peasant", keeping its addressable id so it's still identifiable.
     // (sub-peasant rows are indented by CSS; the parent prefix lives in the conversation head.)
     return STR.peasantKind + " · " + to;
   }
-  // Bubble-header label: the orchestrator reads "Threadmill" (never the internal "traktor" id);
-  // a worker line reads as a Peasant; the human is "you". Keeps user-visible copy free of "Traktor".
+  // Bubble-header label: the orchestrator reads "Threadmill" — the STR label, never the raw wire id;
+  // a worker line reads as a Peasant; the human is "you". User-visible copy carries no internal id.
   function fromLabel(from) {
     if (from === "user") return STR.you;
-    if (from === "traktor") return STR.traktorTarget;
+    if (from === "threadmill") return STR.threadmillTarget;
     if (from === "broadcast") return STR.broadcastTarget;
     return STR.peasantKind + " · " + from;
   }
   function targetIcon(kind) {
-    if (kind === "traktor") return "🧵⚙️";  // Threadmill = thread (🧵) + mill (⚙️), no longer the 🚜 tractor
+    if (kind === "threadmill") return "🧵⚙️";  // Threadmill = thread (🧵) + mill (⚙️), no longer the 🚜 tractor
     if (kind === "broadcast") return "📢";
     if (kind === "sub") return "↳";  // a sub-peasant under its parent
     return "•";
@@ -433,7 +459,7 @@
         var on = selected && selected.runKey === runKey && selected.to === to;
         var unseen = !!hasNew[tgKey(runKey, to)];
         var cls = "chat-target chat-kind-" + kind + (on ? " on" : "") +
-          (kind === "broadcast" ? " is-broadcast" : kind === "traktor" ? " is-traktor" : "") +
+          (kind === "broadcast" ? " is-broadcast" : kind === "threadmill" ? " is-threadmill" : "") +
           (kind === "sub" ? " is-sub" : "");
         var t = el("div", {
           class: cls,
@@ -486,11 +512,11 @@
   // Fetch /api/agent/detail for the selected Peasant and render a context header above the thread, so
   // a "needs you" run isn't an empty conversation — you see WHAT it was doing and WHY it pinged you.
   // (The needs-you signal lives in the last beat, not in a thread.) Only for real peasants/subs, not
-  // the synthetic traktor/broadcast targets. Cleared/hidden when there's nothing to show.
+  // the synthetic threadmill/broadcast targets. Cleared/hidden when there's nothing to show.
   function loadContext() {
     if (!ctxEl) return;
     ctxEl.style.display = "none"; clear(ctxEl);
-    if (!selected || selected.kind === "broadcast" || selected.kind === "traktor") return;
+    if (!selected || selected.kind === "broadcast" || selected.kind === "threadmill") return;
     var id = selected.sendTo || selected.to;
     panel.fetchJSON("/api/agent/detail?run=" + encodeURIComponent(selected.runKey) + "&id=" + encodeURIComponent(id))
       .then(function (d) {
@@ -524,7 +550,7 @@
     clear(streamEl);
     streamEl.appendChild(el("div", { class: "chat-conv-empty", text: "…" }));
     panel.fetchJSON("/api/threads?run=" + encodeURIComponent(selected.runKey)).then(function (threads) {
-      // a sub-peasant's conversation lives in its PARENT's thread (selected.sendTo); peasants/traktor use their own.
+      // a sub-peasant's conversation lives in its PARENT's thread (selected.sendTo); peasants/threadmill use their own.
       var th = pickThreadFor(threads, selected.sendTo || selected.to);
       if (!th) { selected.threadId = null; selected.topic = "chat"; renderMessages([]); return; }
       selected.threadId = th.thread_id;
@@ -538,7 +564,7 @@
 
   function bubbleClass(from) {
     if (from === "user") return "from-user";
-    if (from === "traktor") return "from-traktor";
+    if (from === "threadmill") return "from-threadmill";
     return "from-agent";
   }
   function renderMessages(messages) {
@@ -669,7 +695,7 @@
     var project = run.project || run.repo || runKey;
     if (collapsedProjects && project in collapsedProjects) delete collapsedProjects[project]; // expand its group
     buildSidebar();
-    selectTarget(runKey, project, id || "traktor", id ? "peasant" : "traktor", null);
+    selectTarget(runKey, project, id || "threadmill", id ? "peasant" : "threadmill", null);
   }
 
   // ---------------------------------------------------------------------------------------------

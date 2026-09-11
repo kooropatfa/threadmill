@@ -106,7 +106,6 @@ function binPath(name) {
   const candidates = [
     path.join(SELF_DIR, file),
     path.join(os.homedir(), ".claude", "skills", "threadmill", "bin", file),
-    // (rr5: the legacy `~/.claude/skills/traktor/bin` farm entry is gone with the symlinks it probed)
   ];
   for (const c of candidates) {
     if (fs.existsSync(c)) return c;

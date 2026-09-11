@@ -874,6 +874,96 @@ async function main() {
   assert(!!legacyOrch && legacyOrch.id === "traktor" && legacyOrch.fill === 0.7,
     "a run whose ONLY orchestrator series is the legacy `traktor` one still gets a meter: 70%, answered by the legacy id", legacyOrch);
 
+  // ---- THE CHAT TAB'S VIEWED-STATE KEY, AND ITS ONE-TIME MIGRATION (tz2) -------------------------
+  // chat.js remembers, per (run, target), when the operator last VIEWED that conversation — in
+  // localStorage, so the unread dots survive a reload. The rebrand renamed that key
+  // `traktor-chat-viewed` -> `threadmill-chat-viewed`, and a BARE rename is silently destructive:
+  // every operator's read state resets and every conversation lights up unread, with nothing in any
+  // log to say why. So the rename ships with migrateViewed(), and this block is what keeps it
+  // honest — a rename that quietly drops the migration would otherwise pass every other assertion
+  // here. Sliced out of the SERVED file (markers CHAT-VIEWED-LS) with the one helper it calls, and
+  // run in bare Node against a fake Storage, because the migration is pure logic over localStorage.
+  const chatSrc = await GET("/chat.js");
+  assert(chatSrc.status === 200 && chatSrc.text.includes(">>> CHAT-VIEWED-LS BEGIN"),
+    "GET /chat.js serves the chat tab, carrying the CHAT-VIEWED-LS region the migration lives in",
+    { status: chatSrc.status });
+  const lsSrc = (chatSrc.text.match(/\/\/ >>> CHAT-VIEWED-LS BEGIN[\s\S]*?\n([\s\S]*?)\n\s*\/\/ <<< CHAT-VIEWED-LS END/) || [])[1];
+  const tgKeySrc = (chatSrc.text.match(/function tgKey\(runKey, to\) \{[^}]*\}/) || [])[0];
+  if (!lsSrc || !tgKeySrc) fail("could not slice chat.js's CHAT-VIEWED-LS region (or its tgKey helper) — the markers moved",
+    { region: !!lsSrc, tgKey: !!tgKeySrc });
+  // A Storage double: same surface chat.js uses, plus a `throws` switch for the private-mode path.
+  // The three members are ARROW PROPERTIES, deliberately, not object-literal shorthand methods:
+  // safe-selftest's S92b audit reads `getItem(k) {` as a CALL to an unbound helper (its binder has
+  // no rule for shorthand methods), so the shorthand form turns this double into a false offender.
+  const fakeStorage = () => {
+    const map = new Map();
+    const box = { map, throws: false };
+    box.getItem = (k) => { if (box.throws) throw new Error("SecurityError"); return map.has(k) ? map.get(k) : null; };
+    box.setItem = (k, v) => { if (box.throws) throw new Error("QuotaExceededError"); map.set(k, String(v)); };
+    box.removeItem = (k) => { if (box.throws) throw new Error("SecurityError"); map.delete(k); };
+    return box;
+  };
+  const viewedMod = (storage) => {
+    try {
+      return new Function("window", tgKeySrc + "\n" + lsSrc
+        + "; return { LS_KEY, LS_KEY_LEGACY, migrateViewed, loadViewed, markViewed };")({ localStorage: storage });
+    } catch (e) { return fail("chat.js's CHAT-VIEWED-LS region does not evaluate in bare Node", (e && e.message) || String(e)); }
+  };
+  const LEGACY_VALUE = JSON.stringify({ "runA\u001fthreadmill": "2026-09-01T10:00:00.000Z" });
+
+  // 1. THE CASE THAT MATTERS: only the legacy key exists. Its value is ADOPTED, not discarded, and
+  //    the operator's already-read state comes back intact under the canonical key.
+  let lsStore = fakeStorage();
+  lsStore.map.set("traktor-chat-viewed", LEGACY_VALUE);
+  let viewed = viewedMod(lsStore);
+  assert(viewed.LS_KEY === "threadmill-chat-viewed" && viewed.LS_KEY_LEGACY === "traktor-chat-viewed",
+    "chat.js reads the canonical `threadmill-chat-viewed` key and knows the legacy one by name",
+    { key: viewed.LS_KEY, legacy: viewed.LS_KEY_LEGACY });
+  const adopted = viewed.loadViewed();
+  assert(JSON.stringify(adopted) === LEGACY_VALUE,
+    "a first read with ONLY the legacy key returns the operator's existing viewed-state — the rename does not reset it",
+    adopted);
+  assert(lsStore.map.get("threadmill-chat-viewed") === LEGACY_VALUE && !lsStore.map.has("traktor-chat-viewed"),
+    "…and the value has MOVED: it now lives under the canonical key, and the legacy key is gone",
+    { canonical: lsStore.map.get("threadmill-chat-viewed"), legacy_present: lsStore.map.has("traktor-chat-viewed") });
+
+  // 2. It is a migration, not a permanent two-key read: run twice, the second call moves nothing.
+  assert(viewed.migrateViewed() === false && lsStore.map.get("threadmill-chat-viewed") === LEGACY_VALUE,
+    "the migration is idempotent — a second call adopts nothing and leaves the migrated value alone",
+    { second_call_adopted: viewed.migrateViewed(), value: lsStore.map.get("threadmill-chat-viewed") });
+
+  // 3. The canonical key WINS. Staler legacy state must never clobber a value already written under
+  //    the new key (the operator has used the renamed panel since; that read state is the fresh one).
+  lsStore = fakeStorage();
+  const FRESH = JSON.stringify({ "runA\u001fthreadmill": "2026-09-12T09:00:00.000Z" });
+  lsStore.map.set("threadmill-chat-viewed", FRESH);
+  lsStore.map.set("traktor-chat-viewed", LEGACY_VALUE);
+  viewed = viewedMod(lsStore);
+  assert(JSON.stringify(viewed.loadViewed()) === FRESH && !lsStore.map.has("traktor-chat-viewed"),
+    "with BOTH keys present the canonical value wins untouched, and the legacy key is still dropped",
+    { value: lsStore.map.get("threadmill-chat-viewed"), legacy_present: lsStore.map.has("traktor-chat-viewed") });
+
+  // 4. A fresh operator (neither key) gets {} and no key is invented; and markViewed writes ONLY the
+  //    canonical key, so nothing re-creates the old name after the migration has run.
+  lsStore = fakeStorage();
+  viewed = viewedMod(lsStore);
+  assert(JSON.stringify(viewed.loadViewed()) === "{}" && lsStore.map.size === 0,
+    "a fresh operator with neither key reads {} and no key is written by the read itself", [...lsStore.map.keys()]);
+  viewed.markViewed("runB", "threadmill");
+  assert(lsStore.map.size === 1 && !!lsStore.map.get("threadmill-chat-viewed")
+    && JSON.parse(lsStore.map.get("threadmill-chat-viewed"))["runB\u001fthreadmill"],
+    "markViewed persists under the canonical key ONLY — the legacy name is never written again",
+    [...lsStore.map.keys()]);
+
+  // 5. Private mode / blocked storage: every path swallows the throw. An unread dot that won't
+  //    persist is harmless; a chat tab that throws on render is not.
+  lsStore = fakeStorage(); lsStore.throws = true;
+  viewed = viewedMod(lsStore);
+  let lsThrew = false;
+  try { viewed.migrateViewed(); viewed.loadViewed(); viewed.markViewed("runC", "threadmill"); } catch { lsThrew = true; }
+  assert(!lsThrew && JSON.stringify(viewed.loadViewed()) === "{}",
+    "a localStorage that throws (private mode / blocked) degrades to empty viewed-state instead of breaking the tab");
+
   // THE REVIEW'S CASE: an agent at 96% that gets ONE `--report` without `--fill`. Its newest point is
   // an estimated zero, and it must still read 96% — one confident 0% and its CRIT alert disappears.
   assert(!!stop && stop.inherited === false && stop.state === "dead" && stop.counts.dead === 1,
