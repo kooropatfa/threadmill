@@ -3310,6 +3310,48 @@ await check("S30 safe-table: columns + attn + --dead exactly the dead peasant", 
 });
 
 // ════════════════════════════════════════════════════════════════════════════════════════════
+// S111-cs12 … S114-cs12 — THE READERS ASK WHO OWNS THE RECORD (cs12, run clear-the-shelf; backlog
+// 20260911-0715, -0615, -0730, -0720). Two leftovers of one shape: a reader that presents state it
+// never checked, and a run that leaves its conversations open for everyone after it. Anchored HERE,
+// beside S30 — the table's own scenario — because three of the four are about what a READER may
+// present; decision 1802's shared-file convention: one suffixed block, its own region, never the
+// tail, no total asserted. Every scenario builds its own fixture and reads nothing of the main one.
+// ════════════════════════════════════════════════════════════════════════════════════════════
+
+// S111-cs12 — NO TEXT FILE IN THE SKILL CARRIES A RAW NUL (backlog 20260911-0730). One literal 0x00
+// inside a template literal made `rg` and `grep` classify threadmill-panel.mjs — the largest bin in
+// the tree — as BINARY, and both then skip it SILENTLY: `rg -l` over bin/ leaves it out at exit 0,
+// `grep -n` answers "no match". That is how the wave-0 triage counted three copies of the identity
+// parse when there were four. This guard reads with `fs` — never a shelled-out grep, which is the
+// blind tool — and walks the whole skill, so the NEXT raw control byte fails at the commit that
+// introduces it rather than at the audit it quietly defeats. Every file must be NUL-free unless its
+// extension is binary BY NATURE, and each such extension carries its reason (S94's rule).
+await check("S111-cs12 no text file under skills/threadmill carries a raw NUL byte (rg/grep would read it as binary and skip it silently)", () => {
+  const SKILL = path.dirname(BIN);
+  const BINARY_BY_NATURE = new Map([
+    [".woff2", "the panel's bundled fonts — compressed binary by format"],
+  ]);
+  const seen = [], carriers = [];
+  (function walk(d) {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      if (e.name.startsWith(".")) continue;           // OS litter (.DS_Store) is not skill content
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) { walk(p); continue; }
+      if (BINARY_BY_NATURE.has(path.extname(e.name).toLowerCase())) continue;
+      const rel = path.relative(SKILL, p);
+      seen.push(rel);
+      const b = fs.readFileSync(p);
+      const at = b.indexOf(0);
+      if (at >= 0) carriers.push(`${rel} @ byte ${at} (line ${b.subarray(0, at).toString("utf8").split("\n").length})`);
+    }
+  })(SKILL);
+  ok(seen.includes(path.join("bin", "threadmill-panel.mjs")), "the walk read the panel — the file this guard exists for");
+  ok(seen.includes(path.join("references", "safe-protocol.md")) && seen.includes("SKILL.md"), "…and the prose, not only bin/");
+  eq(carriers.join("; "), "",
+     "a raw 0x00 turns the whole file BINARY for rg and grep, which then skip it without a word — write it as an escape (\\u0000)");
+});
+
+// ════════════════════════════════════════════════════════════════════════════════════════════
 // CONFER scenarios (bin/confer.mjs) — the beat-tier cross-model discussion helper. All off-git;
 // the ONLY git write is the final --stage outcome (S35). The confer dir lives under the fixture
 // beats dir (= `beats`, pinned by run() under BOTH spellings), so confer files never collide with
