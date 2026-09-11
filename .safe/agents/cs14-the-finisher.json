@@ -26,13 +26,13 @@
   "blocked_on": null,
   "blocked_since": null,
   "open_threads": [],
-  "last_heartbeat": "2026-09-11T16:46:35Z",
+  "last_heartbeat": "2026-09-11T16:50:57Z",
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
     "phase": "working",
-    "step": "awaiting the independent re-review verdict on 4465e70/af222cb/a2a0eca; everything else is done",
-    "progress_counter": 8,
+    "step": "af222cb reverted (ead6cde) + hazard ticket filed; three Minors applied; final aggregate running",
+    "progress_counter": 9,
     "last_exit_code": 0
   }
 }
