@@ -1,6 +1,6 @@
 ---
 name: threadmill-report
-description: Read-only status report for a Threadmill multi-agent run — renders the full Peasant status table from the safe, from any session with repo access, no live Threadmill needed. Triggers on "/threadmill-report", "/traktor-report", "/t-report", "show the peasants", "status table", "state of the orchestra", "how are the agents doing". Never writes to the safe; reviving fallen agents is the resume skill's job.
+description: Read-only status report for a Threadmill multi-agent run — renders the full Peasant status table from the safe, from any session with repo access, no live Threadmill needed. Triggers on "/threadmill-report", "/t-report", "show the peasants", "status table", "state of the orchestra", "how are the agents doing". Never writes to the safe; reviving fallen agents is the resume skill's job.
 ---
 
 # /threadmill-report — read-only state of the orchestra
