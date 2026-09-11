@@ -19,8 +19,8 @@
   "done_when": "With the knob on, an agent crossing the configured context-fill threshold receives exactly one fast-lane inbox nudge per crossing (re-armed only after its fill drops below the threshold or it acks), visible in its next beat ack; with the knob off — the default — nothing is written; the knob is documented in field-yml-schema.md and registered on both config surfaces — each pinned by a selftest case.",
   "epoch": 1,
   "resume": {
-    "next_step": "read spec cs9-one-nudge-per-crossing.md + ticket 20260711-0200 + panel-metrics/panel-config/field-config, then design the auto-nudge knob",
-    "updated": "2026-09-11T08:38:06Z"
+    "next_step": "write S111-cs9..S114-cs9 in safe-selftest.mjs between S61 and S62, run safe-selftest to capture RED, then implement the nudge in panel-metrics.mjs",
+    "updated": "2026-09-11T08:48:00Z"
   },
   "status": "working",
   "current_task": null,
@@ -32,7 +32,7 @@
   "notes_for_other_agents": null,
   "beacon": {
     "phase": "working",
-    "step": "booted: claimed epoch 1; reading spec",
-    "progress_counter": 1
+    "step": "design settled: knob multi_agent.context_fill_nudge (default false), latch = nudge:<hash> on the series point, §8.2 via dashboard PURE-CORE; writing S111-S114-cs9 tests first",
+    "progress_counter": 2
   }
 }
