@@ -5,7 +5,7 @@
 - **Worktree:** /Users/m/projects/traktor-worktrees/improve-traktor-confer
 - **Branch:** improve/traktor-confer (base gh/main @ 63effb2)
 - **Phase:** 5 — all review fixes + all 4 features DONE; opening the PR.
-- **Smoke-test:** `node skills/traktor/bin/ledger-selftest.mjs` → **47/47 PASS** (was 39; +S40-S47).
+- **Smoke-test:** `node skills/threadmill/bin/ledger-selftest.mjs` → **47/47 PASS** (was 39; +S40-S47).
 - **Done so far (commits on this branch):**
   - `0570eb3` self-host field.yml + run handoff (+ gitignore runtime)
   - `0781388` Control Panel build contract (Track B) — docs/handoffs/2026-06-25-traktor-control-panel.md
@@ -24,13 +24,13 @@
 
 ## Goal
 The user asked (in order):
-1. Review the traktor-confer implementation and apply all fixes. ← **in progress**
+1. Review the threadmill-confer implementation and apply all fixes. ← **in progress**
 2. Report "what to improve and why."
 3. Add discussion support for **agy** (Antigravity = the working Gemini surface; native gemini
    broken, grok dropped for now).
-4. Make `/traktor discuss/review/plan X with codex, gemini and grok` work — single-thread
+4. Make `/threadmill discuss/review/plan X with codex, gemini and grok` work — single-thread
    round-robin, per-participant CLI dispatch.
-5. When `/traktor` is asked to implement a feature, the agent should **ask which other models to
+5. When `/threadmill` is asked to implement a feature, the agent should **ask which other models to
    invite** for the review discussion.
 6. The discussion process must be **visible to the user live** (in-session per-turn summary + path).
 
@@ -80,11 +80,11 @@ confirmed ones and are folded in.)
    parse (no `--output-schema`). Built-in adapter in the runbook + protocol; agy NOT manual_only.
 2. **Per-participant multi-CLI dispatch** — confer Auto loop calls the right CLI per foreign role so
    `--participants claude,codex,agy` round-robins across both CLIs in one thread.
-3. **Ask-which-models on implement** — when /traktor implements a feature, proactively ask whether
+3. **Ask-which-models on implement** — when /threadmill implements a feature, proactively ask whether
    to invite a cross-model review and with whom (AskUserQuestion).
 4. **Live visibility** — after each turn, print a concise in-session summary (who / convergence /
    key point) + the transcript path.
 
 ## Resume ritual
 Re-read `.agent-session.md`, this handoff, then `git log` on this branch. Continue from the first
-unchecked box. Smoke-test is `node skills/traktor/bin/ledger-selftest.mjs`.
+unchecked box. Smoke-test is `node skills/threadmill/bin/ledger-selftest.mjs`.
