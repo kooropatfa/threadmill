@@ -95,9 +95,7 @@ if [[ ! -f "$GUARD" ]]; then
 fi
 
 if ((CHECK)); then
-  status=0
-  node "$GUARD" --doctor "${TARGETS[@]}" --source "$ROOT" || status=$?
-  exit "$status"
+  exec node "$GUARD" --doctor "${TARGETS[@]}" --source "$ROOT"
 fi
 
 node "$GUARD" --source "$ROOT" || exit $?
