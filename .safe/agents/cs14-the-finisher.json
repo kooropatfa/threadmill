@@ -18,21 +18,21 @@
   "done_when": "The field.yml pr_gate has run over the whole run — `/simplify` then standard `/code-review` over `git diff main...HEAD` excluding `.safe/**` and `docs/handoffs/**` — every Critical and Important finding is fixed with an atomic commit (or rebutted in the report with its reason) and the rest filed as backlog tickets; the documents cs13's last change made stale (traktor-purge-allowlist entry 8, its survivors row and its file count; bin-architecture's table for the two new libs) are true on the collected tree; backlog 20260911-1321 is fixed and 20260911-1320 fixed or left open with a written reason; and the aggregate selftest exits 0.",
   "epoch": 2,
   "resume": {
-    "next_step": "collect the independent review of 4465e70/af222cb/a2a0eca; fix anything Critical/Important; final aggregate; fold phase done; report",
-    "updated": "2026-09-11T14:17:26Z"
+    "next_step": "NOTHING — cs14 is done. Ready for collection: branch cs14/the-finisher @ HEAD, 16 commits off 4ea238b, aggregate exit 0. Tickets 1321/1320 closed; hazard 20260911-1720 filed. The PR description must state that af222cb was reverted (ead6cde) at cs14's own independent re-review.",
+    "updated": "2026-09-11T16:53:38Z"
   },
-  "status": "working",
+  "status": "done",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
   "open_threads": [],
-  "last_heartbeat": "2026-09-11T16:50:57Z",
+  "last_heartbeat": "2026-09-11T16:53:38Z",
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "working",
-    "step": "af222cb reverted (ead6cde) + hazard ticket filed; three Minors applied; final aggregate running",
-    "progress_counter": 9,
+    "phase": "done",
+    "step": "16 commits; af222cb REVERTED at the independent re-review (it overturned cs1's recorded opener contract) and filed as ticket 20260911-1720; 4465e70 and a2a0eca kept with their Minors applied; aggregate exit 0 — five harnesses, safe-selftest 150/150",
+    "progress_counter": 10,
     "last_exit_code": 0
   }
 }
