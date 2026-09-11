@@ -8,13 +8,11 @@ owns:
   - skills/threadmill/references/peasant-comms.md
   - skills/threadmill/references/bin-architecture.md
   - skills/threadmill-report/SKILL.md
-  - skills/threadmill/SKILL.md
   - docs/traktor-purge-allowlist.md
-  - skills/threadmill/bin/safe-beat.mjs
   - install.sh
   - install.ps1
   - skills/_aliases/**
-done_when: Every statement this run's code falsified is corrected in the document that carries it — the fill-signal contract in peasant-comms.md matches safe-beat's gate, peasant-comms.md and threadmill-report/SKILL.md document the fourth display band, bin-architecture.md no longer quotes the replaced entrypoint guard, and traktor-purge-allowlist.md's panel-wire row and its final-state file count are re-measured on the collected tree; and the rebrand closes as the operator decided — no document or SKILL.md advertises a `/traktor*` trigger, the installers create no `traktor` entry, and an install REPORTS every farm entry whose target the repo no longer ships (removing one only on explicit request) — each pinned by a selftest assertion or, for prose, by the repro that produced it.
+done_when: Every statement this run's code falsified is corrected in the document that carries it — the fill-signal contract in peasant-comms.md matches safe-beat's gate, peasant-comms.md and threadmill-report/SKILL.md document the fourth display band, bin-architecture.md no longer quotes the replaced entrypoint guard, and traktor-purge-allowlist.md's panel-wire row and its final-state file count are re-measured on the collected tree; and the operator's farm decision holds under the R5 split — the installers create no `traktor` shim (so no install re-creates what the operator removed), while every SKILL.md `/traktor-*` TRIGGER PHRASE stays exactly as the R5 consensus and S90 require; and an install REPORTS every farm entry whose target the repo no longer ships (removing one only on explicit request) — each pinned by a selftest assertion or, for prose, by the repro that produced it.
 cites:
   - "backlog:20260911-0625-bin-architecture-quotes-a-guard-that-changed"
   - "backlog:20260911-0640-an-install-removes-nothing-so-a-rename-dangles-forever (half b; half a is done)"
@@ -40,12 +38,17 @@ false. Collect the debt in one pass, plus the rebrand closure the operator autho
 - **The purge allowlist, twice.** `traktor` is now 0 hits in `panel-selftest.mjs`, so the survivors row
   `panel wire id "traktor" (chat.js, panel-selftest)` must drop `panel-selftest`; and the final-state
   line says `= 26 files` — **re-measure it on the collected tree**, do not copy 25 from cs7's branch.
-- **The rebrand closes** (operator decision, 2026-09-11). No document advertises `/traktor`,
-  `/traktor-resume`, `/traktor-report` or `/traktor-parallel-planning` as a trigger — they were dead
-  symlinks on the operator's machine and have been removed. The installers must stop creating a
-  `traktor` entry. `safe-beat.mjs`'s refusal message currently promises "the trigger phrases
-  (/traktor-*) still work" — true when cs7 wrote it, false now; that one line is why the bin is in
-  your `owns`, nothing else in it.
+- **The farm decision, under the R5 split** (operator decision 2026-09-11 + the area-R consensus,
+  `.safe/confer/2026-08-06-2324-area-r-rebrand-approach.md` amendment 1). R5 draws the line this run's
+  orchestrator first blurred: **mechanical shims die; user-typed trigger phrases stay matchable
+  indefinitely** — "a citer sweep can prove a repo has no callers left and cannot prove a human has no
+  habits left. Recognized, never advertised." The four dead `~/.claude/skills/traktor*` symlinks were
+  shims and the orchestrator has removed them. **But `install.sh:115` and `install.ps1:102` re-create a
+  `traktor` → `skills/threadmill` link on every install** — a surviving shim that would silently undo
+  the operator's decision on the next install. Remove it from both installers. **Do NOT touch any
+  SKILL.md `/traktor-*` trigger phrase** (S90 pins them in all seven canonical skills), and leave
+  `safe-beat.mjs`'s refusal message alone: "the trigger phrases (/traktor-*) still work" is TRUE under
+  R5. If the operator later reverses R5, that is a separate milestone, not this one.
 - **Half (b) of `20260911-0640`:** an install ADDS only, so a rename leaves a dangling entry forever.
   cs5's doctor reports; make the installer reconcile — report always, remove only on explicit request,
   distinguishing renamed from dropped. Pin it with a fixture farm holding a dangling entry whose

@@ -6,7 +6,7 @@ tracked_by: "half (a) DONE (operator decision); half (b) -> cs11"
 type: defect
 priority: medium
 created: 2026-09-11T06:40:00Z
-updated: 2026-09-11T07:20:00Z
+updated: 2026-09-11T08:36:51Z
 origin: "run:clear-the-shelf · found by cs5's new doctor pointed READ-ONLY at the operator's real farm; predates this run"
 cites: ["backlog:20260808-0700-alias-farm-repointed-to-temp-dir"]
 ---
@@ -71,3 +71,15 @@ the `traktor` link. Note for cs11: `safe-beat.mjs`'s new refusal message says "t
 (/traktor-*) still work" — true when cs7 wrote it, false after this decision.
 
 **Half (b) remains open** and is cs11's: an install must reconcile, not only add.
+
+## Correction — the orchestrator, 2026-09-11T08:36:51Z
+
+This ticket (and the question put to the operator) said "`skills/threadmill/SKILL.md` still advertises
+`/traktor`, `/traktor-resume`, … as live triggers. The documentation promises four commands that silently
+do nothing." **That conflated two different things, and the conflation was mine.** The dead entries were
+SYMLINKS — mechanical shims, which the area-R consensus's R5 split says die. The `/traktor-*` strings in
+SKILL.md frontmatter are TRIGGER PHRASES, which R5 keeps matchable indefinitely on purpose ("recognized,
+never advertised"; S90 pins them). They were never broken: with the symlinks gone they are precisely what
+still routes an old habit to the right skill. So the symlink removal stands; the trigger phrases stay;
+`cs11` removes the installer line that re-creates a `traktor` shim on every install. Whether to reverse
+R5 itself is a separate question put back to the operator with the correct facts.
