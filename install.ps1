@@ -5,7 +5,8 @@ param(
   [switch]$OpenCode,
   [switch]$All,
   [string]$Target,
-  [switch]$Check
+  [switch]$Check,
+  [switch]$Prune
 )
 
 $ErrorActionPreference = "Stop"
@@ -34,6 +35,10 @@ if ($OpenCode -or $All) { Add-Target $OpenCodeRoot }
 if ($Target) { Add-Target $Target }
 if ($Targets.Count -eq 0) {
   throw "Choose -Claude, -Codex, -OpenCode, -All or -Target <dir>."
+}
+if ($Check -and $Prune) {
+  [Console]::Error.WriteLine("install.ps1: -Check never writes and -Prune removes entries - choose one.")
+  exit 2
 }
 
 # ── the farm guard, before a single link is made ───────────────────────────────────────────────
@@ -94,11 +99,28 @@ function Install-Link([string]$Source, [string]$Destination) {
 $Skills = Get-ChildItem (Join-Path $Root "skills") -Directory |
   Where-Object { Test-Path (Join-Path $_.FullName "SKILL.md") }
 
+# The twin of install.sh's reconcile, over the SAME farm-guard.mjs --reconcile. An install used to
+# ADD only, so an entry whose skill this checkout renamed or dropped dangled forever (ticket
+# 20260911-0640). After linking, every entry that points into this checkout under a name it no
+# longer ships is REPORTED - renamed or dropped - and removed only with -Prune. The guard's exit:
+# 0 = nothing stale remains, 1 = stale entries reported and kept (informational, unless -Prune was
+# asked for: then a removal failed), 2 = usage. The installer links skills/* and nothing on top:
+# the pre-rebrand compat entry it used to add is retired, and the reconcile names one a previous
+# install left behind.
+$Failed = $false
 foreach ($SkillsRoot in $Targets) {
   New-Item -ItemType Directory -Force -Path $SkillsRoot | Out-Null
   foreach ($Skill in $Skills) {
     Install-Link $Skill.FullName (Join-Path $SkillsRoot $Skill.Name)
   }
-  Install-Link (Join-Path $Root "skills/threadmill") (Join-Path $SkillsRoot "traktor")
-  Write-Host "Installed Threadmill skills in $SkillsRoot"
+  $ReconcileArgs = @("--reconcile", $SkillsRoot, "--source", $Root)
+  if ($Prune) { $ReconcileArgs += "--prune" }
+  Invoke-Guard $ReconcileArgs
+  if ($GuardExit -gt 1 -or ($Prune -and $GuardExit -ne 0)) {
+    $Failed = $true
+    [Console]::Error.WriteLine("Threadmill installation incomplete in $SkillsRoot")
+  } else {
+    Write-Host "Installed Threadmill skills in $SkillsRoot"
+  }
 }
+if ($Failed) { exit 1 }
