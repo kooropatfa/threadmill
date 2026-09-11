@@ -96,6 +96,12 @@ multi_agent:
                                          #   cross-machine staleness of agents/<id>.json + run.json
                                          #   (cross-machine only when the safe.push mirror is ON —
                                          #   see the safe: block below)
+  context_fill_nudge: false              # false (default) | true — the §8.4 AUTO-NUDGE, read by
+                                         #   bin/panel-metrics.mjs. On: an agent whose REAL context
+                                         #   fill crosses the §8.2 alert (75%) gets ONE line in its
+                                         #   fast lane inbox-<id>.md; re-armed only by a real drop
+                                         #   below it or an ack. Estimates never count. Off: nothing
+                                         #   is written. See "Context-fill auto-nudge" below
   confer:                                # cross-model design discussion (threadmill-confer skill; confer-protocol.md)
     # ── read by bin/confer.mjs directly (env CONFER_* overrides field.yml overrides the default) ──
     loop_window: 6                       # participant turns the unresolved set must stay flat to suspect looping (CONFER_LOOP_WINDOW)
@@ -269,6 +275,33 @@ that is not a race and never settles on retry, and the fix is to point the knob 
 through to the probe rather than failing the repo. Note that `--set` on either bin does **not** enforce
 a knob's enum today — registering the enum documents it and drives the panel control; it is not a
 validator.
+
+### Context-fill auto-nudge
+
+`multi_agent.context_fill_nudge` (default **`false`**) is the spec §8.4 auto-nudge. The §8.2 panel
+alert already tells the *operator* when an agent's context fills; this knob also tells the *agent*,
+through the fast lane it already polls. It ships off because it was deferred twice as easy to make
+noisy, so every rule below is a noise rule.
+
+- **What fires it.** A `bin/panel-metrics.mjs --report` whose fill is **real** — an explicit
+  `--fill` — at or over the §8.2 alert threshold (75%, read from the dashboard's own PURE-CORE,
+  never a second copy). An estimated fill never counts, to fire *or* to re-arm: that is every figure
+  that did not come from `--fill` (the env `CONTEXT_FILL` / `CONTEXT_TOKENS_USED`+`CONTEXT_WINDOW`
+  source and the token pair included), and decision 1404 makes an estimated zero unknown. The
+  per-beat report `safe-beat.mjs` spawns is always an estimate, so the beat loop never nudges.
+- **What it writes.** ONE line appended to `<local_beats_dir>/inbox-<id>.md`, in the shape the save
+  baton and `--broadcast-save` use — the command first, then a reason bounded at 80 characters, then
+  the ack hash: `- /threadmill-scr — auto-nudge: context fill 82% ≥ 75%; … (hash: <h>)`. The command
+  is decision 1401-A's recommendation: `/threadmill-scr`, upgraded to `/clear` only when the agent's
+  committed resume record is at least as new as its last material beat and the fill is under 95%.
+  No new transport, no new file, no git-tier write.
+- **One crossing = one nudge.** Once sent, the nudge latches. It re-arms only when a real fill
+  drops below the threshold, or when the agent acks the line on its next beat
+  (`safe-beat.mjs <id> "<step>" --ack <h>`, the ack every fast-lane line takes). The latch is the
+  `nudge: <h>` field on the metrics-series point that fired it, so re-arming writes nothing.
+- **Who.** Any id that reports a real fill: Peasants and the orchestrator alike (its fast lane is
+  `inbox-threadmill.md`).
+- **Off** — the default, and what an absent key means: nothing is written, anywhere.
 
 ### Example profiles
 
@@ -544,7 +577,7 @@ human runs the printed one-liner, or the Threadmill relays an approval the human
 
 Live in `multi_agent.local_beats_dir` (default `/tmp/claude/safe/<repo-slug>/`). Ephemeral by
 design — never committed, dies with the machine; durability lives in the git tier
-(`safe-protocol.md` → Two tiers). Three files:
+(`safe-protocol.md` → Two tiers). Its files:
 
 - **`<id>.jsonl`** — append-only, one JSON line per beat, written by the agent's OWN loop at step
   boundaries targeting ≤60s (via `bin/safe-run.mjs` / `bin/safe-beat.mjs`; detached
@@ -563,7 +596,12 @@ design — never committed, dies with the machine; durability lives in the git t
 - **`threadmill.jsonl`** — the Threadmill's own beats, appended on every wakeup/pass; its tail age is the
   same-machine Threadmill-liveness clock (`timeouts.T_threadmill_dead`).
 - **`inbox-<id>.md`** — the Threadmill→Peasant fast lane; polled by the Peasant at every beat, each
-  consumed line acked with `ack: <line-hash>` in its `<id>.jsonl`.
+  consumed line acked with `ack: <line-hash>` in its `<id>.jsonl`. With
+  `multi_agent.context_fill_nudge` on it also carries the context-fill auto-nudge (see above).
+- **`<id>.metrics.jsonl`** — the context-fill series, appended only by `bin/panel-metrics.mjs
+  --report`: one `{ts, context_fill, tokens_used?, tokens_remaining?, estimated?, nudge?}` object
+  per line. `estimated: true` marks a figure that did not come from `--fill`; `nudge: <h>` marks
+  the point that fired the auto-nudge, and is its latch.
 - **`confer/<confer-id>.{md,jsonl,lock}`** — a cross-model discussion's off-git transcript, signal
   lane, and turn-token guard (the `threadmill-confer` skill; `confer-protocol.md`). Like the rest of
   the tier, ephemeral — only the discussion's distilled outcome is folded to git, once.
