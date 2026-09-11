@@ -892,15 +892,16 @@ async function main() {
   if (!lsSrc || !tgKeySrc) fail("could not slice chat.js's CHAT-VIEWED-LS region (or its tgKey helper) — the markers moved",
     { region: !!lsSrc, tgKey: !!tgKeySrc });
   // A Storage double: same surface chat.js uses, plus a `throws` switch for the private-mode path.
+  // The three members are ARROW PROPERTIES, deliberately, not object-literal shorthand methods:
+  // safe-selftest's S92b audit reads `getItem(k) {` as a CALL to an unbound helper (its binder has
+  // no rule for shorthand methods), so the shorthand form turns this double into a false offender.
   const fakeStorage = () => {
     const map = new Map();
-    return {
-      throws: false,
-      map,
-      getItem(k) { if (this.throws) throw new Error("SecurityError"); return map.has(k) ? map.get(k) : null; },
-      setItem(k, v) { if (this.throws) throw new Error("QuotaExceededError"); map.set(k, String(v)); },
-      removeItem(k) { if (this.throws) throw new Error("SecurityError"); map.delete(k); },
-    };
+    const box = { map, throws: false };
+    box.getItem = (k) => { if (box.throws) throw new Error("SecurityError"); return map.has(k) ? map.get(k) : null; };
+    box.setItem = (k, v) => { if (box.throws) throw new Error("QuotaExceededError"); map.set(k, String(v)); };
+    box.removeItem = (k) => { if (box.throws) throw new Error("SecurityError"); map.delete(k); };
+    return box;
   };
   const viewedMod = (storage) => {
     try {
