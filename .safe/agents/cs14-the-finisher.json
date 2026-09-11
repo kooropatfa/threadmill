@@ -16,9 +16,9 @@
     "cs13"
   ],
   "done_when": "The field.yml pr_gate has run over the whole run — `/simplify` then standard `/code-review` over `git diff main...HEAD` excluding `.safe/**` and `docs/handoffs/**` — every Critical and Important finding is fixed with an atomic commit (or rebutted in the report with its reason) and the rest filed as backlog tickets; the documents cs13's last change made stale (traktor-purge-allowlist entry 8, its survivors row and its file count; bin-architecture's table for the two new libs) are true on the collected tree; backlog 20260911-1321 is fixed and 20260911-1320 fixed or left open with a written reason; and the aggregate selftest exits 0.",
-  "epoch": 0,
+  "epoch": 1,
   "resume": null,
-  "status": "working",
+  "status": "booting",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
