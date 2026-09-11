@@ -4158,12 +4158,28 @@ await check("S87 orchestrator beats: written as threadmill.jsonl under either sp
   eq(JSON.parse(fs.readFileSync(path.join(bdir, "m1.jsonl"), "utf8").trim().split("\n").pop()).attention,
     "THREADMILL-STALE", "the prober's own attention beat was appended");
 
-  // --check-threadmill is a SILENT alias: identical verdict, and NOT one word of deprecation noise —
-  // it fires on the peasant beat loop, where a per-beat warning would be pure spam.
+  // THE ALIAS IS GONE (rr5) — and until now this was the assertion that pretended otherwise. It
+  // compared `--check-threadmill` to ITSELF (`alias.code` vs `stale.code`, both the canonical flag),
+  // so it passed no matter what the legacy spelling did: backlog 20260812-0200 found it, and what
+  // the legacy spelling actually does is fall through the flag table into die("unknown arg").
+  // That matters because of WHERE it lands: the Peasant beat loop probes the orchestrator on every
+  // beat, so a loop (or a pasted brief) still spelling it the old way gets exit 2 and NO verdict —
+  // and anything that only watches for exit 5 reads that as a healthy orchestrator. So the real
+  // behaviour is pinned in both directions: the dead spelling refuses and says why, the canonical
+  // one still answers, on the same files, in the same breath.
   fs.utimesSync(canonical, old, old);
-  const alias = lb(["m1", "--check-threadmill"]);
-  eq(alias.code, stale.code, "--check-threadmill returns the same verdict as --check-threadmill");
-  ok(!/deprecat/i.test(alias.err), "…silently: no deprecation noise on the beat loop: " + alias.err);
+  const gone = lb(["m1", "--check-traktor"]);
+  eq(gone.code, 2, "the legacy spelling is not a flag any more — exit 2, not a verdict: " + gone.err);
+  ok(/unknown arg: --check-traktor/.test(gone.err), "…and it says exactly why: " + gone.err);
+  ok(!/STALE/.test(gone.err),
+    "…reporting NO verdict: a probe loop still on the old spelling learns nothing about the orchestrator, " +
+    "and must not be mistaken for a fresh one: " + gone.err);
+  // The canonical flag, on the same stale files: still the verdict, and still SILENT about the
+  // rename — it fires every beat, where a per-beat deprecation warning would be pure spam.
+  const canonicalProbe = lb(["m1", "--check-threadmill"]);
+  eq(canonicalProbe.code, stale.code, "…while --check-threadmill still returns the stale verdict: " + canonicalProbe.err);
+  ok(canonicalProbe.err.includes("THREADMILL-STALE"), "…naming THREADMILL-STALE: " + canonicalProbe.err);
+  ok(!/deprecat/i.test(canonicalProbe.err), "…silently: no deprecation noise on the beat loop: " + canonicalProbe.err);
 });
 
 // S88 — THE BEAT TIER IS ONE DIRECTORY PER RUN, not one per worktree.
