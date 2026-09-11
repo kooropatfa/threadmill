@@ -89,6 +89,13 @@ Base: `run/clear-the-shelf` (forked from `main@34a850f`) · anchored on `.safe/b
 - [x] backlog tickets it closes STAMPED at collection (20260911-0715, 20260911-0615, 20260911-0730, 20260911-0720) — 0715, 0615, 0730, 0720 → fixed/cs12; filed 0915 and 0930
 - [x] collected into the run branch (throwaway worktree + ff) — db86954 (throwaway worktree + ff; provenance asserted)
 
+### cs13 — the-loose-ends-this-run-found  (wave 4, added after 12/12)
+- [x] worktree + branch created by the orchestrator BEFORE the brief (`cs13/the-loose-ends-this-run-found`, fork e1d405b)
+- [x] milestone work complete (19 atomic commits, NO push)
+- [x] `done_when` verified on the collected tree — gate exit 0 (five harnesses); safe-selftest 148, panel-selftest 93; S119–S122-cs13 + the 0906 assertions each red before their fix
+- [x] backlog tickets it closes STAMPED at collection — 0900, 0915, 0906, 0907, 0912, 0930 → fixed/cs13; filed 1320, 1321
+- [x] collected into the run branch — f788597 (throwaway worktree + ff; provenance asserted)
+
 ## Run end
 - [ ] aggregate selftest exit 0 on the run branch (unsandboxed — panel-selftest binds a port)
 - [ ] `/simplify` → `/code-review` on the run branch; Critical/Important fixed

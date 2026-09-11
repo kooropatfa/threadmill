@@ -1,11 +1,12 @@
 ---
 id: 20260911-0900-three-copies-of-the-fast-lane-append
 title: "The fast-lane append (`- <text> (hash: <h>)` + its FNV-1a) now lives in three bins — extract bin/lib/fast-lane.mjs"
-status: open
+status: fixed
+fixed_by: "cs13"
 type: task
 priority: low
 created: 2026-09-11T09:00:00Z
-updated: 2026-09-11T09:00:00Z
+updated: 2026-09-11T13:28:18Z
 origin: "run:clear-the-shelf · cs9 (one-nudge-per-crossing) added the third copy on purpose rather than reach into two files it does not own"
 cites: ["backlog:20260711-0200-defer-auto-nudge", "backlog:20260812-0100-finisher-deferred-consolidation"]
 ---
@@ -43,3 +44,7 @@ out_of_scope:
 the three). Each site keeps its own caller-specific behaviour (safe-write returns the bare hash or
 null; the panel refuses `broadcast`). Pin it with a case that reads the three bins with `fs` and
 asserts none of them contains `0x811c9dc5` any more.
+
+## Resolution — cs13, run clear-the-shelf (2026-09-11T13:28:18Z)
+
+Fixed by `cs13` (`cfda7bd` lib, `30f130f` safe-write, `994cb4c` panel, `d6b5b76` panel-metrics), collected at `f788597`, pinned by `S119-cs13` (red with the hash constant in four files). `bin/lib/fast-lane.mjs` is the one definition of the line shape and its FNV-1a; the hash stays byte-identical to the recipe acks on disk already reference — pinned by published test vectors plus two non-ASCII lines.

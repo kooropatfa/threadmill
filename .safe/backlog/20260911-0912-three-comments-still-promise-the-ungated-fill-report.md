@@ -1,11 +1,12 @@
 ---
 id: 20260911-0912-three-comments-still-promise-the-ungated-fill-report
 title: "Three code comments still say the fill report fires on EVERY beat; since cs7 it fires only with an off-model signal"
-status: open
+status: fixed
+fixed_by: "cs13"
 type: defect
 priority: low
 created: 2026-09-11T09:12:00Z
-updated: 2026-09-11T09:12:00Z
+updated: 2026-09-11T13:28:18Z
 origin: "run:clear-the-shelf · found by cs11 sweeping for the promise after applying cs7's peasant-comms wording (thread 2026-09-11-0642); none of the files is cs11's"
 cites: ["thread:2026-09-11-0642-cs7-asks-threadmill-peasant-comms-fill-wording", "backlog:20260812-0200"]
 ---
@@ -38,3 +39,7 @@ safe-selftest.mjs's comments — or accept that the test file is out of the scan
 - The gate itself and decision 1404 (cs7's, settled).
 - peasant-comms.md and threadmill/SKILL.md (already state the gate).
 - safe-beat.mjs's refusal message for the legacy orchestrator id (true under R5).
+
+## Resolution — cs13, run clear-the-shelf (2026-09-11T13:28:18Z)
+
+Fixed by `cs13` (`d29542a`, `c23817f`, and `c5c7000` for a half-comment rr5 stranded), collected at `f788597`. The three sites (`safe-beat.mjs:~106`, S61's comment and title, S88's comment) now state cs7's fill-signal gate; `S121-cs13` keeps the ungated promise out of `bin/` (red on exactly the ticket's sites).
