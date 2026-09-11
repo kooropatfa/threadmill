@@ -36,11 +36,11 @@ Base: `run/clear-the-shelf` (forked from `main@34a850f`) · anchored on `.safe/b
 - [x] backlog tickets it closes STAMPED at collection (20260811-0200, 20260911-1110, 20260812-0200 proposals doc) — 20260811-0200, 20260911-1110 → fixed/cs4; 20260812-0200 proposals-doc item → noted
 - [x] collected into the run branch (throwaway worktree + ff) — 802fb9e (with cs3, one gate; provenance asserted per branch)
 ### cs5 — the-farm-cannot-point-at-a-temp-dir
-- [ ] worktree + branch created by the orchestrator (`cs5/the-farm-cannot-point-at-a-temp-dir`)
-- [ ] milestone work complete (atomic commits, NO push)
-- [ ] `done_when` verified on the collected tree
-- [ ] backlog tickets it closes STAMPED at collection (20260808-0700)
-- [ ] collected into the run branch (throwaway worktree + ff)
+- [x] worktree + branch created by the orchestrator (`cs5/the-farm-cannot-point-at-a-temp-dir`)
+- [x] milestone work complete (atomic commits, NO push)
+- [x] `done_when` verified on the collected tree — aggregate exit 0 with five harnesses (83.8s); farm-guard 25/25, red-before 13/25 with 12 FAIL; install.ps1 is a line-for-line mirror and is UNTESTED here — no PowerShell host exists in this environment (recorded, not hidden)
+- [x] backlog tickets it closes STAMPED at collection (20260808-0700) — 20260808-0700 → fixed/cs5; it also FOUND 20260911-0640 (four dangling entries live on this machine) and 20260911-0637's doc gap, both filed
+- [x] collected into the run branch (throwaway worktree + ff) — b9cbe27 (throwaway worktree + ff; provenance asserted)
 ### cs6 — the-reference-shelf-defers-to-one-branch-model
 - [x] worktree + branch created by the orchestrator (`cs6/the-reference-shelf-defers-to-one-branch-model`)
 - [x] milestone work complete (atomic commits, NO push)
