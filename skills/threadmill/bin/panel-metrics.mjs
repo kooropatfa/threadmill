@@ -172,17 +172,22 @@ function appendSeries(id, row) {
     return false;
   }
 }
-// Read the series as an array of objects (oldest→newest). Missing/unreadable file → []. Skips blank or
-// unparseable lines defensively (never throws), filters to ts >= since, then trims to the last <limit>.
-function readSeries(id, { since, limit } = {}) {
+// A JSONL file as an array of parsed lines (oldest→newest). Missing/unreadable file → []. Blank or
+// unparseable lines — a partial tail line, a corrupt one — are skipped, never fatal.
+function readJsonl(file) {
   let text;
-  try { text = fs.readFileSync(seriesFile(id), "utf8"); } catch { return []; }
-  let rows = [];
+  try { text = fs.readFileSync(file, "utf8"); } catch { return []; }
+  const rows = [];
   for (const line of text.split("\n")) {
     const s = line.trim();
     if (!s) continue;
     try { rows.push(JSON.parse(s)); } catch { /* skip a partial/corrupt line */ }
   }
+  return rows;
+}
+// Read the series (readJsonl), filtered to ts >= since, then trimmed to the last <limit>.
+function readSeries(id, { since, limit } = {}) {
+  let rows = readJsonl(seriesFile(id));
   if (since) rows = rows.filter((r) => r && typeof r.ts === "string" && r.ts >= since);
   if (limit != null && Number.isFinite(limit)) {
     if (limit === 0) rows = [];
@@ -320,44 +325,42 @@ function estimateFill(tokensUsed, tokensRemaining) {
 const NUDGE_KNOB = "multi_agent.context_fill_nudge";
 const pct = (f) => `${Math.round(f * 100)}%`;
 
-// The dashboard's PURE-CORE, evaluated in bare Node. Returns {core} or {error}; never throws.
-let _fillCore;
+// The dashboard's PURE-CORE, evaluated in bare Node. Returns {core} or {error}; never throws. Called at
+// most once per process (maybeNudge runs once per report), so nothing here is cached.
 function loadFillCore() {
-  if (_fillCore !== undefined) return _fillCore;
   const f = path.join(BIN_DIR, "panel", "dashboard.js");
   let src;
   try { src = fs.readFileSync(f, "utf8"); }
-  catch (e) { return (_fillCore = { error: `cannot read ${f} (${e.code || e.message})` }); }
+  catch (e) { return { error: `cannot read ${f} (${e.code || e.message})` }; }
   const m = src.match(/\/\/ >>> PURE-CORE BEGIN[\s\S]*?\n([\s\S]*?)\n\s*\/\/ <<< PURE-CORE END/);
-  if (!m) return (_fillCore = { error: `${f} carries no PURE-CORE region` });
+  if (!m) return { error: `${f} carries no PURE-CORE region` };
   try {
     const core = new Function(m[1] + "; return { BATON_AT: BATON_AT, contextFillOf: contextFillOf," +
       " resumeIsFresh: resumeIsFresh, recommendFor: recommendFor };")();
     if (typeof core.BATON_AT !== "number" || typeof core.contextFillOf !== "function"
         || typeof core.resumeIsFresh !== "function" || typeof core.recommendFor !== "function")
-      return (_fillCore = { error: `${f}'s PURE-CORE no longer exports BATON_AT/contextFillOf/resumeIsFresh/recommendFor` });
-    return (_fillCore = { core });
-  } catch (e) { return (_fillCore = { error: `${f}'s PURE-CORE does not evaluate in bare Node (${e.message})` }); }
+      return { error: `${f}'s PURE-CORE no longer exports BATON_AT/contextFillOf/resumeIsFresh/recommendFor` };
+    return { core };
+  } catch (e) { return { error: `${f}'s PURE-CORE does not evaluate in bare Node (${e.message})` }; }
 }
 
 // The knob, through the canonical field.yml reader (FIELD_YML, repo-root resolution, comments) — the
 // seam safe-write's pushEnabled() uses for safe.push. Exit 3 = no field.yml or no such line = OFF.
-// Anything unreadable or malformed also reads OFF: failing closed here means writing nothing.
-let _nudgeOn;
+// Anything unreadable or malformed also reads OFF: failing closed here means writing nothing. Asked at
+// most once per process, on one of maybeNudge's two exclusive branches.
 function nudgeKnobOn() {
-  if (_nudgeOn !== undefined) return _nudgeOn;
   const r = spawnSync(process.execPath, [path.join(BIN_DIR, "field-config.mjs"), "--get", NUDGE_KNOB], { encoding: "utf8" });
   if (r.error || (r.status !== 0 && r.status !== 3)) {
     console.error(`panel-metrics: field-config --get ${NUDGE_KNOB} failed (${r.error ? r.error.message : ((r.stderr || "").trim() || `exit ${r.status}`)}) — treating the nudge as off`);
-    return (_nudgeOn = false);
+    return false;
   }
-  if (r.status === 3) return (_nudgeOn = false);
+  if (r.status === 3) return false;
   const v = (r.stdout || "").trim();
   const s = v.toLowerCase();
-  if (s === "true" || s === "1" || s === "yes" || s === "on") return (_nudgeOn = true);
-  if (s === "false" || s === "0" || s === "no" || s === "off" || s === "" || s === "null") return (_nudgeOn = false);
+  if (s === "true" || s === "1" || s === "yes" || s === "on") return true;
+  if (s === "false" || s === "0" || s === "no" || s === "off" || s === "" || s === "null") return false;
   console.error(`panel-metrics: malformed ${NUDGE_KNOB} value '${v}' in field.yml — treating it as false (nothing is written)`);
-  return (_nudgeOn = false);
+  return false;
 }
 
 // A REAL fill for the latch: estimated → null (it never counts), else the core's own reading, which
@@ -369,18 +372,8 @@ function realFillOf(core, p) {
 
 // The agent's beat lines + the set of hashes it has acked (safe-beat.mjs --ack <h> → "ack": "<h>").
 function readBeatLines(id) {
-  const beats = [], acks = new Set();
-  let text;
-  try { text = fs.readFileSync(path.join(beatsDir(), `${id}.jsonl`), "utf8"); } catch { return { beats, acks }; }
-  for (const line of text.split("\n")) {
-    const s = line.trim();
-    if (!s) continue;
-    let b;
-    try { b = JSON.parse(s); } catch { continue; }          // a partial tail line is not a beat
-    if (!b || typeof b !== "object") continue;
-    beats.push(b);
-    if (typeof b.ack === "string" && b.ack) acks.add(b.ack);
-  }
+  const beats = readJsonl(path.join(beatsDir(), `${id}.jsonl`)).filter((b) => b && typeof b === "object");
+  const acks = new Set(beats.map((b) => b.ack).filter((h) => typeof h === "string" && h));
   return { beats, acks };
 }
 
