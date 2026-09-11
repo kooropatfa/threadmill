@@ -380,6 +380,15 @@ dot never changes it:
   window is YELLOW at most (it lands on R5 or R8): suspicion and a nudge, never a death verdict.
 - 🟢 GREEN — everything else. **Blocked-but-alive = GREEN + `[!]`**, never yellow: a healthy block
   is the system working, and `[!]` already routes the attention.
+- ⚪ IDLE (`I`) — **never dispatched, so never dead.** Checked BEFORE the three bands above: a
+  member at the seed `status: idle` with no launch evidence — no timestamp for it in `run.json`'s
+  `waves.launched`, no clock at all (beat tail, heartbeat, branch commit), no beacon past the seed
+  `booting` phase — has none of the three clocks by construction, so "all three stale" is vacuously
+  true of it and would paint a death on a member that never ran. It is not live either: the panel's
+  run summary counts GREEN and RED only, so an undispatched member neither makes a run look alive
+  nor counts as dead, and `--dead` never lists it for takeover. Any one piece of launch evidence
+  moves the row onto the three bands above — a LAUNCHED member silent on every clock is still RED
+  (R4 unchanged).
 - A row that trips a rule still gets the verdict appended (e.g. `← R3 nudged: npm test exited 1`).
 
 The table is regenerated each time; it is NOT copied into the run handoff (`handoffs.md`).
