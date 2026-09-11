@@ -1,0 +1,42 @@
+{
+  "id": "cs9",
+  "name": "cs9-one-nudge-per-crossing",
+  "milestone": "one-nudge-per-crossing",
+  "worktree": null,
+  "branch": "cs9/one-nudge-per-crossing",
+  "scope": "Wave 3. Takes `panel-metrics.mjs` from cs7, `field-yml-schema.md` from cs6 and `panel-config.mjs` from",
+  "owns": [
+    "skills/threadmill/bin/panel-metrics.mjs",
+    "skills/threadmill/bin/panel-config.mjs",
+    "skills/threadmill/bin/field-config.mjs",
+    "skills/threadmill/references/field-yml-schema.md"
+  ],
+  "depends_on": [
+    "cs6",
+    "cs7",
+    "cs8"
+  ],
+  "done_when": "With the knob on, an agent crossing the configured context-fill threshold receives exactly one fast-lane inbox nudge per crossing (re-armed only after its fill drops below the threshold or it acks), visible in its next beat ack; with the knob off — the default — nothing is written; the knob is documented in field-yml-schema.md and registered on both config surfaces — each pinned by a selftest case.",
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-09-11T01:38:15Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}

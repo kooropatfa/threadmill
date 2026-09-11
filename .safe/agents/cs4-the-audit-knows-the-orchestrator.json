@@ -1,0 +1,37 @@
+{
+  "id": "cs4",
+  "name": "cs4-the-audit-knows-the-orchestrator",
+  "milestone": "the-audit-knows-the-orchestrator",
+  "worktree": null,
+  "branch": "cs4/the-audit-knows-the-orchestrator",
+  "scope": "The completeness audit guards `/clear`, and it cannot pass an orchestrator — nor does anything audit",
+  "owns": [
+    "skills/threadmill/bin/scr-audit.mjs",
+    "skills/threadmill/references/handoffs.md",
+    "docs/proposals/2026-07-05-t-scr-completeness-audit.md"
+  ],
+  "depends_on": [],
+  "done_when": "scr-audit run as the orchestrator (no agent file, no checklist section) passes on a complete handoff plus run.json resume state, while a Peasant save still fails on a missing agent file or checklist section; the Filesystem-context check can be run on any handoff — including a run-complete one — and handoffs.md's end-of-run step names that invocation; the proposals doc's canonical scr-audit invocation resolves — each pinned by a scr-audit --selftest case that is red against main@34a850f.",
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-09-11T01:38:15Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}

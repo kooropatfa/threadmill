@@ -1,0 +1,45 @@
+{
+  "id": "cs8",
+  "name": "cs8-one-definition-each",
+  "milestone": "one-definition-each",
+  "worktree": null,
+  "branch": "cs8/one-definition-each",
+  "scope": "Wave 2. Takes `safe-write.mjs` from cs1, `safe-ownership.mjs` from cs3 and `scr-audit.mjs` from cs4",
+  "owns": [
+    "skills/threadmill/bin/safe-write.mjs",
+    "skills/threadmill/bin/safe-ownership.mjs",
+    "skills/threadmill/bin/scr-audit.mjs",
+    "skills/threadmill/bin/lib/**",
+    "skills/threadmill/bin/panel-config.mjs",
+    "skills/threadmill/bin/safe-run.mjs",
+    "skills/threadmill/bin/confer.mjs"
+  ],
+  "depends_on": [
+    "cs1",
+    "cs3",
+    "cs4"
+  ],
+  "done_when": "beatsDir, resolveSafeDir and the `.agent-session.md` identity parse each have ONE definition (in `bin/lib/` or `safe-ownership.mjs`) imported by every bin that needs it; panel-config's parallel schema is either gone or its parity gate is recorded in the ticket as the chosen single-source mechanism; and safe-write's reconcile ownPaths replay, migrate write-lock orphan and legacy-MIRROR hint are fixed — each pinned by a safe-selftest scenario, and the aggregate selftest exits 0.",
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-09-11T01:38:15Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}
