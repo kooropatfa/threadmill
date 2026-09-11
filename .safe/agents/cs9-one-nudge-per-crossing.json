@@ -18,8 +18,11 @@
   ],
   "done_when": "With the knob on, an agent crossing the configured context-fill threshold receives exactly one fast-lane inbox nudge per crossing (re-armed only after its fill drops below the threshold or it acks), visible in its next beat ack; with the knob off — the default — nothing is written; the knob is documented in field-yml-schema.md and registered on both config surfaces — each pinned by a selftest case.",
   "epoch": 1,
-  "resume": null,
-  "status": "booting",
+  "resume": {
+    "next_step": "read spec cs9-one-nudge-per-crossing.md + ticket 20260711-0200 + panel-metrics/panel-config/field-config, then design the auto-nudge knob",
+    "updated": "2026-09-11T08:38:06Z"
+  },
+  "status": "working",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -28,15 +31,8 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "booting",
-    "step": null,
-    "last_tool": null,
-    "last_cmd": null,
-    "last_exit_code": null,
-    "last_step_started": "2026-09-11T01:38:15Z",
-    "expected_done_by": null,
-    "quiet_until": null,
-    "progress_counter": 0,
-    "subagents": null
+    "phase": "working",
+    "step": "booted: claimed epoch 1; reading spec",
+    "progress_counter": 1
   }
 }
