@@ -286,6 +286,190 @@ await check("S1b bootstrap half-migrated: SAFE_WORKTREE override rescues; guard 
     "no lever: guard still bites on half-migrated cwd: " + rNoLever.err);
 });
 
+// ════════════════════════════════════════════════════════════════════════════════════════════
+// S1c-cs3 / S1d-cs3 / S68b-cs3 — TWO BINS THAT RESOLVED BY COINCIDENCE (cs3, run clear-the-shelf;
+// backlog 20260911-0140, 20260808-0300, 20260808-0500). Appended HERE, between the bootstrap cases
+// and the ownership matrix, under decision 1802's shared-file waiver: this file is in nobody's
+// `owns`, so a milestone that must assert in it takes SUFFIXED ids in its own region and asserts NO
+// total. The three share one region because they share one bin pair — bootstrap-agents.mjs spawns
+// safe-ownership.mjs — and no other member of the wave touches either.
+//
+// EVERY SPAWN PINS ITS OWN RECORD. run() injects LEDGER_WORKTREE=hub, and bootstrap resolves
+// SAFE_WORKTREE || LEDGER_WORKTREE || HUB_WORKTREE || cwd — so without the blanks below it would
+// seed into `hub` (S68's trap 1). FIELD_YML names a file that does not exist, so neither this repo's
+// field.yml nor an operator's can switch the ready gate on or off behind a scenario's back.
+const cs3NoFieldYml = path.join(tmp, "cs3-no-field.yml");
+function cs3Boot(msDir, { cwd, worktree, args = [] }) {
+  return run("bootstrap-agents.mjs", [msDir, ...args], {
+    cwd, env: { SAFE_WORKTREE: worktree, LEDGER_WORKTREE: "", HUB_WORKTREE: "", FIELD_YML: cs3NoFieldYml },
+  });
+}
+// A scratch record: `<root>/.safe/` plus a milestones dir holding `docs` ({ file: frontmatter lines }).
+function cs3Record(tag, docs) {
+  const root = fs.mkdtempSync(path.join(tmp, `cs3-${tag}-`));
+  const ms = path.join(root, "milestones");
+  fs.mkdirSync(ms, { recursive: true });
+  fs.mkdirSync(path.join(root, ".safe"), { recursive: true });
+  for (const [file, fm] of Object.entries(docs))
+    fs.writeFileSync(path.join(ms, file), `---\n${fm.join("\n")}\n---\n\n## Scope\n\n${file}.\n`);
+  return { root, ms };
+}
+const cs3Same = (got, want, msg) => eq(JSON.stringify(got), JSON.stringify(want), msg);
+
+// S1c-cs3 — THE WAVE GATE, READ AS WRITTEN (backlog 20260911-0140, high). `depends_on: [cs1, cs3,
+// cs4]` is valid YAML and the shape `depends_on: []` already uses, but it is not JSON: bootstrap
+// JSON.parse'd it, kept the raw STRING on failure, and the seed's `Array.isArray` read that string as
+// NO list — so this very run's cs8 was seeded `depends_on: []`, launchable in wave 1 beside the cs1 it
+// was gated on, and it was caught only by an orchestrator reading the file by eye. Same for `owns`
+// (a milestone that owns nothing). The contract pinned here: a list is seeded as the list it spells,
+// or the seed is REFUSED naming the key and the file — before anything is written, so a refusal never
+// leaves a half-seeded agents/ behind. It is never seeded as `[]`.
+await check("S1c-cs3 bootstrap seeds a flow-style list as the list it spells — or refuses naming key + file, never []", () => {
+  const { root, ms } = cs3Record("flow", {
+    // the wave-0 shape, verbatim: bare ids, and globs carrying `/`, `*` and `.`
+    "m20.md": ["id: m20", "slug: bare", "depends_on: [cs1, cs3, cs4]", "owns: [x/**, y/*.md]"],
+    // quoted items (a comma inside quotes is ONE item; '' is one quote), a trailing comma, a comment
+    "m21.md": ["id: m21", "slug: quoted", `depends_on: ["m20", 'it''s', m22,]  # after these`,
+               `owns: ["src/a, b.js", 'lib/**']`],
+    // the shapes that already worked keep working: [], a JSON-shaped list, a block list
+    "m22.md": ["id: m22", "slug: legacy", "depends_on: []", `owns: ["a/**", "b/**"]`],
+    "m23.md": ["id: m23", "slug: block", "depends_on:", "  - m20", "  - m21", "owns:", "  - c/**"],
+  });
+  const r = cs3Boot(ms, { cwd: root, worktree: root });
+  eq(r.code, 0, "bootstrap exits 0 over well-formed lists: " + r.err);
+  const seeded = (f) => readJSON(path.join(root, ".safe", "agents", f));
+  cs3Same(seeded("m20-bare.json").depends_on, ["cs1", "cs3", "cs4"],
+    "`depends_on: [cs1, cs3, cs4]` must seed the three ids — [] makes a gated member launchable in wave 1");
+  cs3Same(seeded("m20-bare.json").owns, ["x/**", "y/*.md"], "`owns: [x/**, y/*.md]` must seed the globs, not a milestone that owns nothing");
+  cs3Same(seeded("m21-quoted.json").depends_on, ["m20", "it's", "m22"],
+    "quoted items unquote, '' is one quote, and neither a trailing comma nor a trailing comment is an item");
+  cs3Same(seeded("m21-quoted.json").owns, ["src/a, b.js", "lib/**"], "a comma inside quotes stays inside ONE item");
+  cs3Same(seeded("m22-legacy.json").depends_on, [], "`[]` still seeds no dependencies");
+  cs3Same(seeded("m22-legacy.json").owns, ["a/**", "b/**"], "a JSON-shaped list still seeds exactly what JSON.parse gave");
+  cs3Same(seeded("m23-block.json").depends_on, ["m20", "m21"], "a block list is read as before");
+  cs3Same(seeded("m23-block.json").owns, ["c/**"], "a block list is read as before (owns)");
+
+  // REFUSALS — each beside a well-formed sibling, which must NOT be seeded either: one member missing
+  // from agents/ is its own silent hole in the DAG.
+  const refused = [
+    ["nested", "depends_on: [m20, [m21]]", "depends_on"],
+    ["unclosed", "owns: [a/**, b/**", "owns"],
+    ["empty-item", "depends_on: [m20, , m21]", "depends_on"],
+    ["trailing-text", "owns: [a/**] and more", "owns"],
+    ["mapping", "depends_on: [m20: first]", "depends_on"],
+    ["scalar", "depends_on: m20", "depends_on"],   // a bare scalar where a list belongs — also never []
+  ];
+  for (const [tag, line, key] of refused) {
+    const file = `m31-${tag}.md`;
+    const b = cs3Record(`refuse-${tag}`, {
+      "m30-good.md": ["id: m30", "slug: good", "depends_on: []"],
+      [file]: ["id: m31", `slug: ${tag}`, line],
+    });
+    const rb = cs3Boot(b.ms, { cwd: b.root, worktree: b.root });
+    ok(rb.code !== 0, `${tag}: \`${line}\` must REFUSE the seed, got exit 0: ${rb.out}`);
+    ok(rb.err.includes(file), `${tag}: the refusal must name the FILE (${file}): ${rb.err}`);
+    ok(rb.err.includes(`${key}:`), `${tag}: the refusal must name the KEY (${key}:): ${rb.err}`);
+    const agents = path.join(b.root, ".safe", "agents");
+    ok(!fs.existsSync(agents) || fs.readdirSync(agents).length === 0,
+      `${tag}: a refused seed wrote agent files anyway: ${fs.existsSync(agents) ? fs.readdirSync(agents).join(", ") : ""}`);
+  }
+});
+
+// S1d-cs3 — APPROVALS FROM THE RESOLVED RECORD (backlog 20260808-0300). bootstrap resolves its record
+// through SAFE_WORKTREE and seeds into it, but read `<SAFE>/approvals/` by joining the RELATIVE record
+// dir name onto cwd — so run from anywhere but the record's own root, an approved milestone printed
+// UNAPPROVED and a stale one was reported as having no record at all. Three milestones, one per
+// state, with cwd deliberately a directory that carries no record: the approved one must be silent,
+// and the other two must each report THEIR state — which is what proves the record was actually read.
+await check("S1d-cs3 bootstrap reads approvals from the RESOLVED record root under SAFE_WORKTREE, not from cwd", async () => {
+  const { createHash } = await import("node:crypto");
+  const { root: rec, ms } = cs3Record("approvals", {
+    "m40-approved.md": ["id: m40", "slug: approved", "depends_on: []"],
+    "m41-stale.md": ["id: m41", "slug: stale", "depends_on: []"],
+    "m42-unsigned.md": ["id: m42", "slug: unsigned", "depends_on: []"],
+  });
+  const elsewhere = fs.mkdtempSync(path.join(tmp, "cs3-elsewhere-"));   // cwd: no .safe/ here at all
+  fs.mkdirSync(path.join(rec, ".safe", "approvals"), { recursive: true });
+  const approve = (id, slug, specSha) => writeJSON(path.join(rec, ".safe", "approvals", `${id}-${slug}.json`), {
+    schema_version: 1, id, slug, spec_path: `milestones/${id}-${slug}.md`, escalated: [],
+    approvals: { engineer: { by: "selftest", at: nowISO(), via: "one-liner", spec_sha: specSha, note: null } },
+  });
+  approve("m40", "approved", createHash("sha256").update(fs.readFileSync(path.join(ms, "m40-approved.md"))).digest("hex"));
+  approve("m41", "stale", "0".repeat(64));   // signed off on bytes the spec no longer has
+  const r = cs3Boot(ms, { cwd: elsewhere, worktree: rec, args: ["--ready-gate", "engineer"] });
+  eq(r.code, 0, "bootstrap exits 0 — UNAPPROVED is a warning, never a refusal: " + r.err);
+  const unapproved = r.out.split("\n").filter((l) => l.startsWith("UNAPPROVED "));
+  const says = (id, re) => unapproved.some((l) => l.startsWith(`UNAPPROVED ${id} `) && re.test(l));
+  ok(!says("m40", /./), "an APPROVED milestone printed UNAPPROVED — approvals were read from cwd, not the resolved record: " + unapproved.join(" | "));
+  ok(says("m41", /stale/), "a sha-stale approval must report STALE (its real state): " + unapproved.join(" | "));
+  ok(says("m42", /no approvals record/), "an unsigned milestone must still report its missing record — the check is live: " + unapproved.join(" | "));
+  eq(unapproved.length, 2, "exactly the two unready milestones are flagged: " + unapproved.join(" | "));
+  ok(readJSON(path.join(rec, ".safe", "agents", "m40-approved.json")).approval, "the gate stamped the approval contract into the record it resolved");
+});
+
+// S68b-cs3 — THE ENTRYPOINT GUARD, WITHOUT THE COINCIDENCE (backlog 20260808-0500, and its
+// Correction: the realpath half was already right). The guard decided "am I the entrypoint?" by
+// comparing argv[1] to this module's path. Under `node -e '<code>' "$OWN" <arg>` argv[1] IS this
+// module's path — legitimately, as the eval's first argument — so importing the module ran the CLI:
+// the importer's next argument was parsed as a flag (a usage die, exit 1), or `--json` printed a
+// verdict and exited the importer's process. The guard now asks the runtime (`import.meta.main`)
+// and, on a Node too old to say, refuses to read argv[1] at all in an eval process. BOTH paths are
+// driven here: the fallback by a load hook that hides `import.meta.main` from this one module.
+await check("S68b-cs3 safe-ownership: an importer passing the module's own path as argv[1] runs NO CLI; the entrypoint still does", () => {
+  const OWN = path.join(BIN, "safe-ownership.mjs");
+  const linkDir = path.join(tmp, "cs3-link-bin");
+  try { fs.unlinkSync(linkDir); } catch { /* first run */ }
+  fs.symlinkSync(BIN, linkDir, "dir");
+  // The fallback's switch: a Node without import.meta.main, for safe-ownership.mjs only. On a Node
+  // that has no registerHooks this is a no-op — and such a Node has no import.meta.main either, so the
+  // fallback is what runs there anyway.
+  const hideMain = path.join(tmp, "cs3-hide-import-meta-main.mjs");
+  fs.writeFileSync(hideMain, [
+    'import module from "node:module";',
+    'if (typeof module.registerHooks === "function") module.registerHooks({',
+    '  load(url, context, nextLoad) {',
+    '    const r = nextLoad(url, context);',
+    '    if (!url.endsWith("/safe-ownership.mjs") || r.source == null) return r;',
+    '    return { ...r, source: String(r.source).replaceAll("import.meta.main", "undefined") };',
+    '  },',
+    '});',
+  ].join("\n") + "\n");
+  const node = (args) => {
+    const env = { ...process.env };
+    for (const k of ["SAFE_WORKTREE", "LEDGER_WORKTREE", "HUB_WORKTREE", "SAFE_BEATS_DIR", "LEDGER_BEATS_DIR"]) delete env[k];
+    const r = spawnSync(NODE, args, { cwd: tmp, encoding: "utf8", env });
+    return { code: r.status ?? 1, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() };
+  };
+  // `.then`, not top-level await: `-p` cannot print an ESM eval, and an older Node reads `-e` as a script.
+  const importer = `import(${JSON.stringify("file://" + OWN)}).then(() => console.log("IMPORTER-CONTINUES " + process.argv.slice(2).join(" ")))`;
+
+  for (const [mode, pre] of [["import.meta.main", []], ["fallback", ["--import", "file://" + hideMain]]]) {
+    // (1) the filed shape, with a data argument (was: a usage die) and with a flag (was: a verdict
+    //     printed and the importer's process exited under it), under every eval spelling
+    for (const evalFlag of ["-e", "--eval", "-p", "--print"]) {
+      for (const next of ["some-data-arg", "--json"]) {
+        const r = node([...pre, evalFlag, importer, OWN, next]);
+        const shape = `${mode}: node ${evalFlag} '<import>' "$OWN" ${next}`;
+        eq(r.code, 0, `${shape} — importing the module must not run its CLI: ${r.err}`);
+        ok(r.out.split("\n").includes(`IMPORTER-CONTINUES ${next}`), `${shape} — the importer must keep control: ${r.out}`);
+        ok(!/verdict|unexpected arg|usage:/.test(r.out + r.err), `${shape} — the module must print nothing: ${r.out} ${r.err}`);
+      }
+    }
+    // (2) run AS the entrypoint — directly and through a symlinked bin dir (the ~/.claude/skills
+    //     farm) — the CLI still dispatches: loud on a bad flag, a real verdict on a real record
+    for (const own of [OWN, path.join(linkDir, "safe-ownership.mjs")]) {
+      const via = own === OWN ? "direct" : "symlinked";
+      const bad = node([...pre, own, "--cs3-bad-flag"]);
+      eq(bad.code, 1, `${mode}, ${via}: a bad flag to the entrypoint must fail loud: ${bad.err}`);
+      ok(/unexpected arg: --cs3-bad-flag/.test(bad.err), `${mode}, ${via}: …naming the flag: ${bad.err}`);
+      const { root } = cs3Record(`own-${mode.replace(/\W/g, "")}-${via}`, {});
+      const good = node([...pre, own, "--safe-root", path.join(root, ".safe"), "--cwd", root, "--json"]);
+      eq(good.code, 0, `${mode}, ${via}: a real classification exits 0: ${good.err}`);
+      eq(JSON.parse(good.out).verdict, "unclassified", `${mode}, ${via}: …and prints the decision-1001 verdict`);
+    }
+  }
+});
+
 // S68 — decision 1001 ownership classifier: the full OWNED/INHERITED matrix, bootstrap archival,
 // and the seam contract the panel depends on. The predicate decides whether a fork-carried record
 // gets ARCHIVED, so every branch is pinned here: five OWNED predicates (one of them the
