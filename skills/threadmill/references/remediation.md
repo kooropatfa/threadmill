@@ -33,12 +33,13 @@ If yes:
    - durable knowledge / "why" → the Brain (section 4 below).
 4. **Log** the self-fix (section 4).
 
-**The orchestration loop itself is not exempt.** A flaw detected in the loop that runs the run — e.g.
-minute-cadence commits landing on the default branch, a monitor that wakes only on events (and so
-never notices silence), bin tooling silently assumed to exist in the consumer repo — is a category-1
-workflow flaw like any other. Fix forward via the safe protocol: move minute-grade telemetry to the
-beat tier, run the tooling preflight before relying on bin scripts (`safe-protocol.md`), and file
-the skill-gap escalation as usual ("proposing a workflow fix", step 3 above).
+**The orchestration loop itself is not exempt.** A flaw detected in the loop that runs the run —
+e.g. minute-cadence commits landing on the record branch (`safe-protocol.md` → *Where the safe
+lives*), a monitor that wakes only on events (and so never notices silence), bin tooling silently
+assumed to exist in the consumer repo — is a category-1 workflow flaw like any other. Fix forward
+via the safe protocol: move minute-grade telemetry to the beat tier, run the tooling preflight
+before relying on bin scripts (`safe-protocol.md`), and file the skill-gap escalation as usual
+("proposing a workflow fix", step 3 above).
 
 ---
 
