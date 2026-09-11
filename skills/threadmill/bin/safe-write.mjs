@@ -170,7 +170,7 @@
 // Env: SAFE_REMOTE, SAFE_BASE, SAFE_WORKTREE, SAFE_PUSH (1|0|true|false — outranks the override
 // file and field.yml `safe.push`), AGENT_ID, BEACON_FILE, RESUME_FILE, RUN_FILE, LOCK_TIMEOUT
 // (s, default 30), SAFE_LOCK_TTL_MIN (default 30), SAFE_TAKEOVER_GRACE (s, default 300),
-// SAFE_TRAKTOR_DEAD_MIN (default 15), THREADMILL_COMMIT_TRAILER (optional).
+// SAFE_THREADMILL_DEAD_MIN (default 15), THREADMILL_COMMIT_TRAILER (optional).
 // (Each SAFE_* name also has an older spelling that is still read as a silent fallback for
 // environments that still export it; the SAFE_* name always wins. Use the SAFE_* names.)
 // The Threadmill MUST re-probe holder liveness before --reclaim-lock; this tool adds the structural
@@ -2029,7 +2029,11 @@ function mutRun() {
     // must still name the predecessor we observed, and the predecessor must still look dead.
     if (committedLabel !== opt.predecessor)
       die(`takeover CAS failed — committed session_label is ${owner}, not your --predecessor '${opt.predecessor}' (another successor won the race?)`);
-    const deadMin = Number(process.env.SAFE_THREADMILL_DEAD_MIN || process.env.SAFE_TRAKTOR_DEAD_MIN || process.env.LEDGER_TRAKTOR_DEAD_MIN || process.env.HUB_TRAKTOR_DEAD_MIN || 15);
+    // ONE env name. The three pre-rebrand spellings that used to fall through here went with tz3:
+    // none was exported anywhere on the machine, and a fallback naming a retired orchestrator is a
+    // read path like any other. An old export now silently runs the default 15 — the same trade rr5
+    // made for the field.yml key aliases, documented at references/field-yml-schema.md.
+    const deadMin = Number(process.env.SAFE_THREADMILL_DEAD_MIN || 15);
     const freshest = Math.max(
       Date.parse(committedBlock.last_monitor_pass || "") || 0,
       Date.parse(committedBlock.takeover_at || "") || 0,

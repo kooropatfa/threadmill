@@ -1027,7 +1027,7 @@ await check("S25 --run fold + label guard + I1 CAS takeover", () => {
   ok(fresh.code !== 0, "fresh predecessor refused");
   ok(fresh.err.includes("T_threadmill_dead"), "deadness gate named: " + fresh.err);
   // dead predecessor (threshold 0 for determinism) → takeover lands, stamped
-  const take = lw(["--run", "--takeover", "--predecessor", "alpha"], { cwd: trk, agent: "threadmill", env: { LEDGER_TRAKTOR_DEAD_MIN: "0" } });
+  const take = lw(["--run", "--takeover", "--predecessor", "alpha"], { cwd: trk, agent: "threadmill", env: { SAFE_THREADMILL_DEAD_MIN: "0" } });
   eq(take.code, 0, "takeover: " + take.err);
   const rj = remoteJSON(".safe/run.json");
   eq(rj.threadmill.session_label, "beta", "new session label");
@@ -1065,7 +1065,7 @@ r.threadmill.session_label = "delta";
 r.threadmill.last_monitor_pass = new Date().toISOString();
 fs.writeFileSync(p, JSON.stringify(r, null, 2));`,
     [".safe/run.json"]);
-  const t = lw(["--run", "--takeover", "--predecessor", "beta"], { cwd: trk, agent: "threadmill", env: { LEDGER_TRAKTOR_DEAD_MIN: "0" } });
+  const t = lw(["--run", "--takeover", "--predecessor", "beta"], { cwd: trk, agent: "threadmill", env: { SAFE_THREADMILL_DEAD_MIN: "0" } });
   disarmPushRace();
   ok(t.code !== 0, "stale takeover refused on re-run");
   ok(t.err.includes("CAS failed"), "CAS failure named: " + t.err);

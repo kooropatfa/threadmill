@@ -36,7 +36,7 @@
 // `local_beats_dir`, then /tmp/claude/safe/<repo>/ read-both with /tmp/claude/ledger/<repo>/;
 // BEACON_FILE (default: .agent-beacon.local.json in <id>'s OWN checkout — see the mirror block below),
 // AGENT_ID (fallback when <id> omitted),
-// SAFE_THREADMILL_DEAD_MIN (preferred) / SAFE_TRAKTOR_DEAD_MIN (default 15). CLAUDE_TMP_ROOT
+// SAFE_THREADMILL_DEAD_MIN (default 15). CLAUDE_TMP_ROOT
 // overrides /tmp/claude.
 //
 // Exit codes: 0 ok; 2 usage; 5 THREADMILL-STALE; 6 THE BEAT COULD NOT BE WRITTEN (see the block
@@ -258,7 +258,8 @@ if (opt.checkOrch) {
     newest = Math.max(newest, lastTs, fs.statSync(tf).mtimeMs);
   }
   const ageMs = Date.now() - newest;
-  const deadMin = Number(process.env.SAFE_THREADMILL_DEAD_MIN || process.env.SAFE_TRAKTOR_DEAD_MIN || process.env.LEDGER_TRAKTOR_DEAD_MIN || 15);
+  // ONE env name (tz3) — see the note beside safe-write.mjs's copy of this read.
+  const deadMin = Number(process.env.SAFE_THREADMILL_DEAD_MIN || 15);
   if (ageMs <= deadMin * 60000) {
     console.log(`orchestrator beats fresh (${Math.round(ageMs / 1000)}s old, T_threadmill_dead ${deadMin}m)`);
     process.exit(0);
