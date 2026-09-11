@@ -6079,7 +6079,7 @@ await check("S92b audit: no bin/**/*.mjs calls a helper it neither defines nor i
   const ID = "[A-Za-z_$][A-Za-z0-9_$]*";
 
   function codeOnly(src) {
-    const out = Array.from(src);
+    const out = src.split("");            // code units — the index every src[i] / blank(i) below uses
     const blank = (i) => { if (out[i] !== "\n") out[i] = " "; };
     const PRE_REGEX = new Set(["(", ",", "=", ":", "[", "!", "&", "|", "?", "{", "}", ";", "+", "-", "*", "%", "~", "^", "<", ">", "\n"]);
     const KW_REGEX = /\b(return|typeof|case|in|of|new|delete|void|instanceof|do|else|yield|await)$/;
@@ -6176,6 +6176,23 @@ await check("S92b audit: no bin/**/*.mjs calls a helper it neither defines nor i
 
   const GLOBALS = new Set([...Object.getOwnPropertyNames(globalThis),
     "require", "module", "exports", "__dirname", "__filename", "arguments"]);
+
+  // ONE LEXER, ONE INDEX (cs14, backlog 20260911-1321). codeOnly reads `src[i]` and writes `blank(i)`
+  // by CODE UNIT, so `out` must be indexed the same way: an astral character (an emoji) is two code
+  // units and ONE code point, and an `out` built per code point slid one position against `src` from
+  // there on — the regex-start test then read the regex's own `/` as its predecessor, the literal
+  // leaked back into the "code", and a capitalised token inside it (`/^SENT (\S+)/m`, ~2,900 lines
+  // below the emoji that met it) was audited as a call. The emoji is built from an escape so this
+  // file's own source stays BMP-only and the case holds whichever way the stripper is written.
+  {
+    const fixture = 'const s = "\u{1F600}";\nconst re = /^SENT (\\S+)/m;\n';
+    ok(fixture.length !== Array.from(fixture).length, "the fixture really carries an astral character");
+    const code = codeOnly(fixture);
+    const bound = boundNames(code);
+    const leaked = [...calledNames(code).keys()].filter((id) => !bound.has(id) && !GLOBALS.has(id));
+    eq(leaked.join(", "), "",
+      "an astral character before a regex literal must not leak the literal's tokens into the audited code");
+  }
 
   // RECURSIVE over bin/**, not the top level (rl5, decision 1602 §1 / the rl5 milestone's done_when).
   // As shipped this enumerated `fs.readdirSync(BIN)` only, so the moment the area extracted
