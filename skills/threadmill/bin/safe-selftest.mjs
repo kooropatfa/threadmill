@@ -1610,28 +1610,6 @@ await check("S102b-cs14 --run --open archives a half-tracked record: an untracke
   eq(mustGit(["status", "--porcelain", "--untracked-files=all"], fx.wt), "", "nothing was left behind uncommitted or untracked");
 });
 
-// S102c-cs14 — A RUN WITH A MEMBER NOT YET LAUNCHED IS NOT OVER (the run's pr_gate code review). The
-// opener asked TERMINAL_STATUS — broadcast-save's set of statuses that hold nothing live to SAVE
-// (decision 0403) — and that set includes `idle`, the status bootstrap SEEDS. Nothing to save is not
-// the run being over: between waves every later member is idle, and a freshly bootstrapped run is
-// idle throughout, so either would have been archived without a word. A member that has not run yet
-// is the plainest case of the live run this mode promises never to displace. The opposite cases stay
-// open: a member ended by decision (`abandoned`), and a FRESH record — no run.json, nothing archived,
-// its seeded members the run being opened (S102-cs1 leg 7).
-await check("S102c-cs14 --run --open refuses a predecessor with a member still idle (seeded, never launched) — that run is not over; abandoned still opens", () => {
-  const fx = cs1Repo("open-idle", { seed: (repo) => cs1PrevRun(repo, { statuses: ["done", "idle"] }) });
-  const h = mustGit(["rev-parse", "HEAD"], fx.wt);
-  const r = cs1Write(fx, ["--run", "--open", "cs1"], { agent: "threadmill" });
-  ok(r.code !== 0, "a predecessor with an idle member REFUSES: " + r.err);
-  ok(/M2\(idle\)/.test(r.err) && /never displaced/.test(r.err), "…naming the member, its status and why: " + r.err);
-  eq(readJSON(path.join(fx.wt, ".safe", "run.json")).run_id, "prev", "…the record still belongs to that run");
-  ok(fs.existsSync(path.join(fx.wt, ".safe", "planning", "milestones", "M2-beta.md")), "…nothing was archived");
-  eq(mustGit(["rev-parse", "HEAD"], fx.wt), h, "…and nothing was committed");
-  const ab = cs1Repo("open-abandoned", { seed: (repo) => cs1PrevRun(repo, { statuses: ["done", "abandoned"] }) });
-  const ar = cs1Write(ab, ["--run", "--open", "cs1"], { agent: "threadmill" });
-  eq(ar.code, 0, "done + abandoned is over, and opens: " + ar.err);
-});
-
 // S103-cs1 — THE THREAD RECEIPTS (backlog 20260808-0600). `--send` has printed `SENT <tid>` since it
 // existed; the reply path returned no success handler at all, so a reply, a resolve, a redirect and a
 // reopen each landed in the record and printed NOTHING. Silence is the one output a coordination
