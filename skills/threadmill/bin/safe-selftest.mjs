@@ -3217,9 +3217,9 @@ await check("S29 safe-beat: beat append + mtime, mirror refresh, ack roundtrip, 
   eq(ack.code, 0, "ack beat: " + ack.err);
   lines = fs.readFileSync(beatFile, "utf8").trim().split("\n").map((l) => JSON.parse(l));
   eq(lines[lines.length - 1].ack, "4f2a91", "ack recorded in jsonl");
-  // THREADMILL-STALE: old traktor.jsonl → attention beat + exit 5; fresh → exit 0
-  const tf = path.join(beats, "traktor.jsonl");
-  fs.writeFileSync(tf, JSON.stringify({ ts: isoAgo(30 * 60), id: "traktor", step: "monitor pass", attention: null }) + "\n");
+  // THREADMILL-STALE: an old threadmill.jsonl → attention beat + exit 5; fresh → exit 0
+  const tf = path.join(beats, "threadmill.jsonl");
+  fs.writeFileSync(tf, JSON.stringify({ ts: isoAgo(30 * 60), id: "threadmill", step: "monitor pass", attention: null }) + "\n");
   const old = new Date(Date.now() - 30 * 60000);
   fs.utimesSync(tf, old, old);
   const stale = lb(["m1", "--check-threadmill"]);
@@ -3227,9 +3227,9 @@ await check("S29 safe-beat: beat append + mtime, mirror refresh, ack roundtrip, 
   ok(stale.err.includes("THREADMILL-STALE"), "names it: " + stale.err);
   lines = fs.readFileSync(beatFile, "utf8").trim().split("\n").map((l) => JSON.parse(l));
   eq(lines[lines.length - 1].attention, "THREADMILL-STALE", "attention beat appended");
-  fs.appendFileSync(tf, JSON.stringify({ ts: nowISO(), id: "traktor", step: "monitor pass", attention: null }) + "\n");
+  fs.appendFileSync(tf, JSON.stringify({ ts: nowISO(), id: "threadmill", step: "monitor pass", attention: null }) + "\n");
   const freshCheck = lb(["m1", "--check-threadmill"]);
-  eq(freshCheck.code, 0, "fresh traktor → exit 0: " + freshCheck.err);
+  eq(freshCheck.code, 0, "a fresh orchestrator clock → exit 0: " + freshCheck.err);
 });
 
 // S61 — safe-beat context-fill: every beat that carries an off-model fill signal (CONTEXT_FILL, or
@@ -5391,100 +5391,62 @@ await check("S86 every fatal path in safe-write exits NON-ZERO, names itself, an
     "die() normalizes its status — an unusable code (0/undefined/NaN) must floor to 1, not pass through");
 });
 
-// S87 — ORCHESTRATOR BEAT IDENTITY: ONE spelling writes, BOTH spellings are read.
-// The orchestrator's heartbeat file is `threadmill.jsonl`. Two properties, and they are not the same
-// property: WRITING is an identity question and READING is a history question.
+// S87 — ORCHESTRATOR BEAT IDENTITY: ONE id writes, ONE file is read.
+// The orchestrator's heartbeat file is `threadmill.jsonl`, written under the id `threadmill`.
 //
-// WRITE (cs7; backlog 20260812-0200). This case used to assert that the legacy spelling WROTE —
-// collapsed onto the canonical file, one clock, exit 0. rr5 closed that window everywhere else and
-// safe-write hard-errors on `AGENT_ID=traktor`, so what the tolerance actually bought was the worst
-// of the two states: a session left on the dead spelling kept a FRESH beat file, so the panel read a
-// live orchestrator, while every git-tier write that same session attempted died. An identity that
-// only half the tiers accept is not an identity — so the beat tier now REFUSES it by name, in the
-// same message shape safe-write uses, from BOTH id sources (positional and AGENT_ID).
-//
-// READ is untouched, and must stay that way: a run whose history STARTS in traktor.jsonl must not
-// read as suddenly dead because the newest beat moved to the other file. So `--check-threadmill`
-// still reads both files and takes the newest signal across them.
-await check("S87 orchestrator beats: the legacy spelling is REFUSED for a write, and both files are still read", () => {
+// This case has been through both halves of the rename. cs7 (backlog 20260812-0200) fixed the WRITE
+// side: the beat tier used to accept the pre-rebrand id and collapse it onto the canonical file, so
+// a session left on the old spelling kept a FRESH beat file — the panel read a live orchestrator —
+// while every git-tier write that same session attempted died. An identity only half the tiers
+// accept is not an identity, so the beat tier refused the old id by name. tz3 closed the READ side:
+// `--check-threadmill` also read a pre-rebrand file and took the newest signal across both, so a run
+// whose history began before the rename did not read as a staleness cliff. The machine's last such
+// file was merged into the canonical one and the second read deleted — and the by-name refusal went
+// with the constant that spelled it, since a bin that must not recognise the old name cannot keep
+// one. What is pinned here is therefore the post-rename contract itself: one id writes, that id is
+// what lands in the line, one file is the clock, and a stale clock is still loud.
+await check("S87 orchestrator beats: one id writes, the line carries it, and one file is the clock", () => {
   const bdir = fs.mkdtempSync(path.join(tmp, "s87-beats-"));
   const wt = fs.mkdtempSync(path.join(tmp, "s87-wt-"));
   const lb = (args, env = {}) => run("safe-beat.mjs", args, { cwd: wt, agent: "", env: { LEDGER_BEATS_DIR: bdir, ...env } });
   const canonical = path.join(bdir, "threadmill.jsonl");
-  const legacy = path.join(bdir, "traktor.jsonl");
 
-  // THE LEGACY SPELLING IS REFUSED — positionally, and via the AGENT_ID fallback, which is the
-  // shape a resumed session actually arrives in (`AGENT_ID=traktor` exported into its shell).
-  for (const [what, res] of [
-    ["positional", lb(["traktor", "S87 monitor pass"])],
-    ["AGENT_ID", lb(["--check-threadmill"], { AGENT_ID: "traktor" })],
-  ]) {
-    eq(res.code, 2, `a beat on the legacy spelling (${what}) is refused, not written: ` + res.err);
-    ok(/AGENT_ID=traktor is no longer accepted/.test(res.err),
-      `…and says so in safe-write's message shape (${what}): ` + res.err);
-    ok(/use AGENT_ID=threadmill/.test(res.err), `…naming the canonical spelling (${what}): ` + res.err);
-    // Same rule as S82's, and the same two-sided shape: this bin's refusal must name the canonical
-    // spelling AND offer nothing else. The clause that used to promise the trigger phrases went
-    // when tz1 removed them; message and assertion moved in one commit.
-    ok(!/traktor-\*/.test(res.err) && /nothing answers to the old name/.test(res.err),
-      `…and offers NO fallback (${what}): ` + res.err);
-  }
-  ok(!fs.existsSync(canonical), "a refused beat wrote NOTHING — no canonical file");
-  ok(!fs.existsSync(legacy), "…and did not mint a second traktor.jsonl clock either");
+  // With no orchestrator beat file at all, the probe is HONEST rather than reassuring: it says the
+  // clock is not on this machine and hands the liveness question to run.json — it does not report a
+  // fresh orchestrator, and it does not report a stale one either.
+  const none = lb(["m1", "--check-threadmill"]);
+  eq(none.code, 0, "no orchestrator beat file → exit 0: " + none.err);
+  ok(/judge orchestrator liveness from/.test(none.out + none.err),
+    "…and says WHERE the answer is instead: " + (none.out || none.err));
 
-  // The canonical spelling writes, and the line carries the canonical id.
-  eq(lb(["threadmill", "S87 canonical pass"]).code, 0, "the canonical spelling exits 0");
+  // The canonical id writes, and the line carries it.
+  eq(lb(["threadmill", "S87 canonical pass"]).code, 0, "the canonical id exits 0");
   ok(fs.existsSync(canonical), "…and landed in threadmill.jsonl");
   eq(JSON.parse(fs.readFileSync(canonical, "utf8").trim().split("\n").pop()).id, "threadmill",
-    "the beat LINE also carries the canonical id — no spelling drift inside the file either");
+    "the beat LINE also carries the canonical id — no id drift inside the file either");
 
-  // READ-BOTH (a): a run whose only history is the LEGACY file is still seen.
-  fs.rmSync(canonical);
-  fs.writeFileSync(legacy, JSON.stringify({ ts: nowISO(), id: "traktor", step: "legacy history" }) + "\n");
-  const legacyOnly = lb(["m1", "--check-threadmill"]);
-  eq(legacyOnly.code, 0, "a fresh legacy-only traktor.jsonl reads FRESH, not missing: " + legacyOnly.err);
+  // ANOTHER id does not become a second orchestrator clock: it writes its own file, exactly like a
+  // Peasant, and the orchestrator's own file is not touched by it.
+  const before = fs.readFileSync(canonical, "utf8");
+  eq(lb(["m2", "not the orchestrator"]).code, 0, "any other id beats under its own name");
+  eq(fs.readFileSync(canonical, "utf8"), before, "…and cannot append to the orchestrator's clock");
 
-  // READ-BOTH (b): the split history — legacy file stale, canonical fresh. The NEWEST of the two is
-  // the clock, so the moment of the rename is not a staleness cliff.
+  // A fresh canonical file reads fresh.
+  fs.writeFileSync(canonical, JSON.stringify({ ts: nowISO(), id: "threadmill", step: "monitor pass" }) + "\n");
+  eq(lb(["m1", "--check-threadmill"]).code, 0, "a fresh threadmill.jsonl reads FRESH");
+
+  // …and a stale one is a real THREADMILL-STALE, with the prober's own attention beat.
   const old = new Date(Date.now() - 30 * 60000);
-  fs.utimesSync(legacy, old, old);
-  fs.writeFileSync(legacy, JSON.stringify({ ts: isoAgo(30 * 60), id: "traktor", step: "before the rename" }) + "\n");
-  fs.utimesSync(legacy, old, old);
-  fs.writeFileSync(canonical, JSON.stringify({ ts: nowISO(), id: "threadmill", step: "after the rename" }) + "\n");
-  const split = lb(["m1", "--check-threadmill"]);
-  eq(split.code, 0, "split history (stale legacy + fresh canonical) reads FRESH: " + split.err);
-
-  // …and both stale is still a real THREADMILL-STALE, with the attention beat.
   fs.writeFileSync(canonical, JSON.stringify({ ts: isoAgo(30 * 60), id: "threadmill", step: "gone" }) + "\n");
   fs.utimesSync(canonical, old, old);
   const stale = lb(["m1", "--check-threadmill"]);
-  eq(stale.code, 5, "both files stale → exit 5: " + stale.err);
+  eq(stale.code, 5, "a stale clock → exit 5: " + stale.err);
   ok(stale.err.includes("THREADMILL-STALE"), "names THREADMILL-STALE: " + stale.err);
   eq(JSON.parse(fs.readFileSync(path.join(bdir, "m1.jsonl"), "utf8").trim().split("\n").pop()).attention,
     "THREADMILL-STALE", "the prober's own attention beat was appended");
-
-  // THE ALIAS IS GONE (rr5) — and until now this was the assertion that pretended otherwise. It
-  // compared `--check-threadmill` to ITSELF (`alias.code` vs `stale.code`, both the canonical flag),
-  // so it passed no matter what the legacy spelling did: backlog 20260812-0200 found it, and what
-  // the legacy spelling actually does is fall through the flag table into die("unknown arg").
-  // That matters because of WHERE it lands: the Peasant beat loop probes the orchestrator on every
-  // beat, so a loop (or a pasted brief) still spelling it the old way gets exit 2 and NO verdict —
-  // and anything that only watches for exit 5 reads that as a healthy orchestrator. So the real
-  // behaviour is pinned in both directions: the dead spelling refuses and says why, the canonical
-  // one still answers, on the same files, in the same breath.
-  fs.utimesSync(canonical, old, old);
-  const gone = lb(["m1", "--check-traktor"]);
-  eq(gone.code, 2, "the legacy spelling is not a flag any more — exit 2, not a verdict: " + gone.err);
-  ok(/unknown arg: --check-traktor/.test(gone.err), "…and it says exactly why: " + gone.err);
-  ok(!/STALE/.test(gone.err),
-    "…reporting NO verdict: a probe loop still on the old spelling learns nothing about the orchestrator, " +
-    "and must not be mistaken for a fresh one: " + gone.err);
-  // The canonical flag, on the same stale files: still the verdict, and still SILENT about the
-  // rename — it fires every beat, where a per-beat deprecation warning would be pure spam.
-  const canonicalProbe = lb(["m1", "--check-threadmill"]);
-  eq(canonicalProbe.code, stale.code, "…while --check-threadmill still returns the stale verdict: " + canonicalProbe.err);
-  ok(canonicalProbe.err.includes("THREADMILL-STALE"), "…naming THREADMILL-STALE: " + canonicalProbe.err);
-  ok(!/deprecat/i.test(canonicalProbe.err), "…silently: no deprecation noise on the beat loop: " + canonicalProbe.err);
+  // …and it stays SILENT about the rename: this fires every beat, where a deprecation line would be
+  // pure spam.
+  ok(!/deprecat/i.test(stale.err), "no deprecation noise on the beat loop: " + stale.err);
 });
 
 // S87f-cs7 — THE FILL-SIGNAL GATE IS THE CONTRACT (cs7; backlog 20260812-0200, the fill chain).

@@ -12,24 +12,25 @@
 //   {ts, id, phase, step, last_cmd, last_exit_code, progress_counter, attention}
 //   plus "ack": "<line-hash>" when --ack — the durable record that an inbox line was read.
 //
-// ORCHESTRATOR BEAT IDENTITY (rr1, the traktor→threadmill rename; rr5 closed the write-side alias).
-// The orchestrator's own beat file is `threadmill.jsonl`, and `threadmill` is the ONLY spelling that
-// may write one: `traktor` as a beat id — positionally or via AGENT_ID — is REFUSED by name, exactly
-// as safe-write.mjs refuses it (see rejectLegacyOrch). It has to be. safe-write hard-errors on the
-// legacy id while this bin used to accept it and collapse it onto the canonical file, so a session
-// left on the old spelling kept a FRESH beat file — the panel read a live orchestrator — while every
-// git-tier write that same session attempted died. One identity in one tier is not an identity.
-// READING is the other half, and it survives untouched: `--check-threadmill` reads threadmill.jsonl
-// AND a legacy traktor.jsonl and takes the newest signal across both, so a run whose history starts
-// in the old file keeps it counted for staleness instead of looking suddenly dead.
+// ORCHESTRATOR BEAT IDENTITY (rr1 renamed it; rr5 closed the write-side alias; tz3 closed the read
+// side). The orchestrator's own beat file is `threadmill.jsonl`, under one id, `threadmill`.
 //
-// --check-threadmill: reads threadmill.jsonl AND the legacy traktor.jsonl in the beats dir and takes
-// the NEWEST signal across both; when that is older than T_threadmill_dead
-// (SAFE_THREADMILL_DEAD_MIN, falling back to SAFE_TRAKTOR_DEAD_MIN / LEDGER_TRAKTOR_DEAD_MIN,
-// default 15m) it appends an `attention: "THREADMILL-STALE"` beat and exits 5 — the caller escalates
-// (PushNotification + human-escalations/, see references/peasant-comms.md). Neither file present
-// means no local orchestrator beats on THIS machine — cross-machine orchestrator liveness is judged
-// from .safe/run.json instead (exit 0).
+// Reading used to be the other half: `--check-threadmill` read the canonical file AND a pre-rebrand
+// one, taking the newest signal across both, so a run whose history began before the rename did not
+// read as suddenly dead. tz3 removed that after merging the machine's last such file into the
+// canonical one (tools/migrate-legacy-orch-artifacts.mjs) — a read-both with nothing left to read is
+// a shape, not a safety net. THE COST, NAMED: a session still exporting the pre-rebrand id writes
+// its beats under that id like any other agent, and this bin no longer refuses it by name. It is
+// not silently counted as the orchestrator either — the canonical file stays absent, which
+// `--check-threadmill` reports honestly — and the git tier still refuses that id outright, so such
+// a session can write no record at all.
+//
+// --check-threadmill: reads threadmill.jsonl in the beats dir; when its newest signal is older than
+// T_threadmill_dead (SAFE_THREADMILL_DEAD_MIN, default 15m) it appends an
+// `attention: "THREADMILL-STALE"` beat and exits 5 — the caller escalates (PushNotification +
+// human-escalations/, see references/peasant-comms.md). The file absent means no local orchestrator
+// beats on THIS machine — cross-machine orchestrator liveness is judged from .safe/run.json
+// instead (exit 0).
 //
 // Env: SAFE_BEATS_DIR (preferred) / LEDGER_BEATS_DIR (fallback) — then the run record's own
 // `local_beats_dir`, then /tmp/claude/safe/<repo>/ read-both with /tmp/claude/ledger/<repo>/;
@@ -56,19 +57,8 @@ const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 
 // ---- orchestrator identity (see the ORCHESTRATOR BEAT IDENTITY note in the header) ----
 const ORCH = "threadmill";
-// WRITE side: recognised ONLY to produce the hard error below — never to name a file or a beat line.
-// READ side: still a filename `--check-threadmill` looks for (the read-both half).
-const ORCH_LEGACY = "traktor";
-// A legacy spelling is no longer an identity — it is a diagnosable mistake. Same message shape as
-// safe-write.mjs's rejectLegacyOrch, because a member that hits one will hit the other.
-const rejectLegacyOrch = (x, what) => {
-  if (x === ORCH_LEGACY) {
-    die(`AGENT_ID=${ORCH_LEGACY} is no longer accepted for ${what} — use AGENT_ID=${ORCH}.\n` +
-        `  The transition alias closed with the rebrand, and nothing answers to the old name any more.`);
-  }
-};
-// The beat FILE an id writes to. One spelling, one file — so two sessions can never split the
-// orchestrator's liveness clock in two (the legacy spelling never gets this far: it is refused).
+// The beat FILE an id writes to. One id, one file — so two sessions can never split the
+// orchestrator's liveness clock in two.
 const beatFile = (dir, beatId) => path.join(dir, beatId + ".jsonl");
 
 // ---- the beat tier's directory: bin/lib/beats-dir.mjs, THE one derivation (decision 1603) ----
@@ -113,7 +103,6 @@ if (!id) die('usage: safe-beat.mjs <id> "<step>" [--phase p] [--cmd c --exit N] 
 // BOTH sources, before anything is written: the positional id and the AGENT_ID fallback. A beat is
 // the cheapest call in the fleet and runs at every step boundary, so this is where a member on the
 // dead spelling finds out — in one second, not after its first git-tier write dies.
-rejectLegacyOrch(id, "a beat");
 const step = pos[1] ?? null;
 if (!opt.checkOrch && step === null) die("a beat needs a step label (what are you doing right now?)");
 
@@ -230,7 +219,7 @@ function appendBeat(beatId, fields, prior = null) {
   const b = prior || readBeacon();
   const line = {
     // One identity per line as well as per file. There is nothing to collapse any more: the legacy
-    // spelling never reaches here (rejectLegacyOrch), so the id on the line is the id that was asked for.
+    // id on the line is the id that was asked for — one id, one file, no collapsing.
     ts: nowISO(), id: beatId,
     phase: fields.phase ?? b.phase ?? null,
     step: fields.step ?? b.step ?? null,
@@ -248,14 +237,14 @@ function appendBeat(beatId, fields, prior = null) {
 
 // ---- --check-threadmill: the peasant-side half of mutual staleness detection ----
 if (opt.checkOrch) {
-  // READ-BOTH across the rename: the newest signal in EITHER file is the orchestrator's clock. A run
-  // whose history starts in traktor.jsonl and continues in threadmill.jsonl must never read as
-  // stale just because the rename landed between two of its beats.
-  const files = [ORCH, ORCH_LEGACY]
-    .map((n) => path.join(dir, n + ".jsonl"))
-    .filter((f) => fs.existsSync(f));
+  // ONE file is the orchestrator's clock. This used to read a pre-rebrand file too and take the
+  // newest signal across both, so a run whose history began before the rename did not read as
+  // suddenly stale; tz3 merged the machine's last such file into the canonical one and removed the
+  // second read. The loop below still walks a LIST, because the newest-of(last ts, mtime) rule it
+  // applies is the part worth keeping intact.
+  const files = [ORCH].map((n) => path.join(dir, n + ".jsonl")).filter((f) => fs.existsSync(f));
   if (!files.length) {
-    console.log(`no ${ORCH}.jsonl (nor legacy ${ORCH_LEGACY}.jsonl) on this machine — judge orchestrator liveness from .safe/run.json`);
+    console.log(`no ${ORCH}.jsonl on this machine — judge orchestrator liveness from .safe/run.json`);
     process.exit(0);
   }
   // newest of: last beat line's ts, file mtime (a truncated/garbled tail must not fake staleness)
