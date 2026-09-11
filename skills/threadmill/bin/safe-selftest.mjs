@@ -1230,6 +1230,404 @@ await check("S27c naming the write-lock is refused in every path form, before th
      "…and it lands, both in the pathspec exclusion and in the refusal");
 });
 
+// ════════════════════════════════════════════════════════════════════════════════════════════
+// S100-cs1 … S104-cs1 — THE RECORD REFUSES TO WRITE INTO A MERGE, AND A RUN CAN OPEN ITSELF (cs1,
+// run clear-the-shelf; backlog 20260911-0010, 20260911-1120, 20260911-1130, 20260808-0600).
+// Appended HERE, between the write-lock pair (S27b/S27c) and S69's mirror cases — the file's other
+// write-path scenarios — under decision 1802's shared-file convention: ONE suffixed block, its own
+// region, never the file tail, no total asserted.
+//
+// Every scenario builds its OWN fixture, and the fixture is the production SHAPE rather than a
+// clone standing in for it: a main clone plus a real LINKED `_safe` worktree, found the way the bin
+// finds it (from the main clone's --git-common-dir, no SAFE_WORKTREE). That matters for the first
+// scenario in particular — a merge's state lives in the linked worktree's own git dir
+// (`.git/worktrees/_safe/MERGE_HEAD`), so a check that read `<wt>/.git/MERGE_HEAD` would pass on a
+// clone and miss every real merge. Nothing here reads or moves the main fixture.
+const CS1_RUN = "run/cs1";
+const cs1Repo = (tag, { seed, runBranch = CS1_RUN, push = false } = {}) => {
+  const root = fs.mkdtempSync(path.join(tmp, `cs1-${tag}-`));
+  const rem = path.join(root, "remote.git");
+  mustGit(["init", "-q", "--bare", rem], root);
+  mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], rem);
+  const repo = path.join(root, "repo");
+  mustGit(["init", "-q", "-b", "main", repo], root);
+  configRepo(repo);
+  mustGit(["remote", "add", "origin", rem], repo);
+  for (const d of ["agents", "threads", "backlog"]) fs.mkdirSync(path.join(repo, ".safe", d), { recursive: true });
+  for (const d of ["threads", "backlog"]) fs.writeFileSync(path.join(repo, ".safe", d, ".gitkeep"), "");
+  writeJSON(path.join(repo, ".safe", "agents", "M1-merge.json"), agentSeed("M1", "merge"));
+  writeJSON(path.join(repo, ".safe", "agents", "M2-merge.json"), agentSeed("M2", "merge"));
+  fs.writeFileSync(path.join(repo, ".safe", "checklist.md"), "# Roadmap\n\n- [ ] M1\n- [ ] M2\n");
+  fs.writeFileSync(path.join(repo, "code.txt"), "line one\n");
+  if (seed) seed(repo);
+  mustGit(["add", "-A"], repo);
+  mustGit(["commit", "-q", "-m", "seed the cs1 fixture"], repo);
+  mustGit(["push", "-q", "origin", "main"], repo);
+  const wt = path.join(root, "repo-worktrees", "_safe");
+  mustGit(["worktree", "add", "-q", "-b", runBranch, wt, "main"], repo);
+  if (push) mustGit(["push", "-q", "origin", runBranch], repo);
+  return { root, rem, repo, wt, beats: path.join(root, "beats"), run: runBranch };
+};
+// Its own spawn and environment: every variable that could point the bin at another repo is
+// DELETED rather than inherited from run()'s defaults (the coordination worktree must be derived),
+// the mirror is off unless a case asks for it, and the beat tier stays inside the fixture.
+const cs1Write = (fx, args, { agent = "M1", env = {}, cwd } = {}) => {
+  const e = { ...process.env, AGENT_ID: agent, SAFE_BASE: fx.run, SAFE_REMOTE: "origin", SAFE_PUSH: "0",
+              LOCK_TIMEOUT: "20", SAFE_BEATS_DIR: fx.beats, ...env };
+  for (const k of ["SAFE_WORKTREE", "LEDGER_WORKTREE", "HUB_WORKTREE", "LEDGER_BASE", "HUB_BASE",
+                   "LEDGER_REMOTE", "HUB_REMOTE", "LEDGER_BEATS_DIR", "SAFE_BRANCH", "RUN_FILE"])
+    if (!(k in env)) delete e[k];
+  const r = spawnSync(NODE, [path.join(BIN, "safe-write.mjs"), ...args], { cwd: cwd || fx.wt, encoding: "utf8", env: e });
+  return { code: r.status ?? 1, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() };
+};
+
+// S100-cs1 — THE MERGE WINDOW (backlog 20260911-0010). The orchestrator collected by `git merge`
+// INSIDE `_safe`, the worktree every live writer commits through. Before this fix a write in that
+// window exited 0 and was worse than "a commit inside the merge": stageAndCommit's bare `git reset`
+// deletes MERGE_HEAD and collapses the unmerged entries, so the write silently ABORTED the merge and
+// left conflict markers behind as an ordinary edit. Four operations leave a worktree in that state
+// and each is provoked for real, by a genuine conflict; each is asserted from three sides — the
+// write is refused on ONE line that names the state and the fix, nothing is committed or run, and
+// the operation itself is exactly as the orchestrator left it. The last leg is the opposite case: the
+// same write, on the same worktree once it is clean, lands — the refusal is about the state.
+await check("S100-cs1 a coordination worktree mid-merge / cherry-pick / rebase / with unmerged paths refuses every write, touches nothing", () => {
+  const fx = cs1Repo("merge");
+  // The collision the ticket saw: the member branch and the run branch edit the same line.
+  mustGit(["switch", "-q", "-c", "member"], fx.repo);
+  fs.writeFileSync(path.join(fx.repo, "code.txt"), "the member's line\n");
+  mustGit(["commit", "-q", "-am", "member: edit"], fx.repo);
+  fs.writeFileSync(path.join(fx.wt, "code.txt"), "the run's line\n");
+  mustGit(["commit", "-q", "-am", "run: edit"], fx.wt);
+  const notes = path.join(fx.wt, ".safe", "backlog", "notes.md");
+  const threads = () => fs.readdirSync(path.join(fx.wt, ".safe", "threads")).filter((f) => f.endsWith(".md"));
+  const writes = [
+    ["--stage", ".safe/backlog/notes.md", "--edit-cmd",
+      nodeEval("require('fs').writeFileSync('.safe/backlog/notes.md','written mid-merge\\n')"), "--message", "safe(M1): a note"],
+    ["--send", "M2", "--topic", "mid-merge", "--message", "hello across a merge"],
+    ["--claim", "M1", "--epoch", "0"],
+  ];
+  const conflict = (args) => ok(git(args, fx.wt).code !== 0, `fixture: 'git ${args.join(" ")}' must stop on its conflict`);
+  const refusedEverywhere = (state, needles) => {
+    const head = mustGit(["rev-parse", "HEAD"], fx.wt);
+    for (const args of writes) {
+      const r = cs1Write(fx, args);
+      ok(r.code !== 0, `${state}: ${args[0]} must be REFUSED, got exit ${r.code}: ${r.err}`);
+      const lines = r.err.split("\n").filter((l) => l.includes("MID-MERGE"));
+      eq(lines.length, 1, `${state}: ${args[0]}'s refusal is ONE line carrying the MID-MERGE marker: ${r.err}`);
+      for (const n of needles) ok(lines[0].includes(n), `${state}: that line names '${n}': ${lines[0]}`);
+      ok(/Nothing was written/.test(lines[0]), `${state}: and says nothing was written: ${lines[0]}`);
+    }
+    eq(mustGit(["rev-parse", "HEAD"], fx.wt), head, `${state}: HEAD did not move — nothing was committed into the operation`);
+    ok(!fs.existsSync(notes), `${state}: the edit-cmd never ran (the refusal comes first, inside the lock)`);
+    eq(threads().length, 0, `${state}: no thread file was written`);
+    ok(/code\.txt/.test(mustGit(["ls-files", "-u"], fx.wt)), `${state}: the unmerged path is still unmerged — the writer resolved nothing`);
+  };
+
+  // (1) a merge stopped on its conflict: MERGE_HEAD + UU code.txt, in the LINKED worktree's git dir.
+  conflict(["merge", "-q", "member"]);
+  const mh = mustGit(["rev-parse", "MERGE_HEAD"], fx.wt);
+  ok(!fs.existsSync(path.join(fx.wt, ".git", "MERGE_HEAD")), "fixture: MERGE_HEAD is NOT at <wt>/.git — the check must ask git");
+  refusedEverywhere("merge", ["MERGE_HEAD", mh.slice(0, 7), "code.txt", "merge --abort", "merge --continue", fx.wt]);
+  eq(mustGit(["rev-parse", "MERGE_HEAD"], fx.wt), mh, "merge: MERGE_HEAD SURVIVES the refused writes — the orchestrator's merge is untouched");
+  mustGit(["merge", "--abort"], fx.wt);
+
+  // (2) a cherry-pick stopped on its conflict.
+  conflict(["cherry-pick", "member"]);
+  refusedEverywhere("cherry-pick", ["CHERRY_PICK_HEAD", "code.txt", "cherry-pick --abort"]);
+  mustGit(["rev-parse", "CHERRY_PICK_HEAD"], fx.wt);
+  mustGit(["cherry-pick", "--abort"], fx.wt);
+
+  // (3) a rebase stopped on its conflict.
+  conflict(["rebase", "-q", "member"]);
+  refusedEverywhere("rebase", ["a rebase", "code.txt", "rebase --abort"]);
+  mustGit(["rebase", "--abort"], fx.wt);
+
+  // (4) unmerged entries and NO *_HEAD at all — a conflicted stash pop leaves exactly this.
+  fs.writeFileSync(path.join(fx.wt, "code.txt"), "a stashed line\n");
+  mustGit(["stash", "-q"], fx.wt);
+  fs.writeFileSync(path.join(fx.wt, "code.txt"), "a committed line\n");
+  mustGit(["commit", "-q", "-am", "run: another edit"], fx.wt);
+  conflict(["stash", "pop"]);
+  ok(git(["rev-parse", "-q", "--verify", "MERGE_HEAD"], fx.wt).code !== 0, "fixture: no MERGE_HEAD — only the index knows");
+  refusedEverywhere("unmerged", ["unmerged path", "code.txt", "checkout HEAD --"]);
+  mustGit(["checkout", "HEAD", "--", "code.txt"], fx.wt);
+  mustGit(["stash", "drop", "-q"], fx.wt);
+
+  // (5) THE OPPOSITE CASE: clean again, the very same writes land.
+  eq(mustGit(["status", "--porcelain", "--untracked-files=no"], fx.wt), "", "fixture: the worktree is clean again");
+  const head = mustGit(["rev-parse", "HEAD"], fx.wt);
+  const st = cs1Write(fx, writes[0]);
+  eq(st.code, 0, "clean: the same --stage lands: " + st.err);
+  ok(!/MID-MERGE/.test(st.err), "clean: and says nothing about a merge: " + st.err);
+  ok(fs.existsSync(notes) && mustGit(["rev-parse", "HEAD"], fx.wt) !== head, "clean: the note was written AND committed");
+  eq(cs1Write(fx, writes[1]).code, 0, "clean: the same --send lands");
+  eq(threads().length, 1, "clean: …and its thread exists");
+});
+
+// S101-cs1 — THE MIRROR'S FIRST PUSH (backlog 20260911-1130). Every new run branch starts life
+// local-only, and the mirror opened each write with `git fetch <remote> <base>` — which exits 128
+// for a ref the remote lacks exactly as it does for a remote that is down. So the mirror never
+// created the branch, retried that fetch forever, and wrote MIRROR-PENDING "unreachable" while
+// `git push` would have printed `[new branch]`. Four legs: the first write CREATES the branch at the
+// local commit and says so; the next write is an ordinary mirror; a branch deleted upstream behind
+// a STALE local tracking ref is recreated (absence is asked of the remote, not of our cached ref);
+// and — the opposite case, so none of this is "treat every failure as absent" — a remote that
+// genuinely cannot be reached is still reported unreachable.
+await check("S101-cs1 the mirror's first write CREATES a run branch the remote lacks; an unreachable remote is still unreachable", () => {
+  const fx = cs1Repo("mirror");
+  const status = () => readJSON(path.join(fx.beats, "safe-push.status.json"));
+  const remoteSha = () => git(["rev-parse", "-q", "--verify", `refs/heads/${fx.run}`], fx.rem);
+  const headSha = () => mustGit(["rev-parse", "HEAD"], fx.wt);
+  const stage = (name) => cs1Write(fx, ["--stage", `.safe/backlog/${name}.md`, "--edit-cmd",
+    nodeEval(`require('fs').writeFileSync('.safe/backlog/${name}.md','${name}\\n')`), "--message", `safe(M1): ${name}`],
+    { env: { SAFE_PUSH: "1" } });
+  ok(remoteSha().code !== 0, "fixture: the remote does NOT carry the run branch");
+  eq(git(["ls-remote", "--exit-code", "origin", `refs/heads/${fx.run}`], fx.wt).code, 2,
+    "fixture: …and the remote IS reachable (ls-remote --exit-code 2 = reachable, no such ref)");
+
+  // (1) the first write creates it.
+  const w1 = stage("first");
+  eq(w1.code, 0, "first write exits 0: " + w1.err);
+  ok(!/MIRROR-PENDING|unreachable/.test(w1.err), "first write: no MIRROR-PENDING, nobody blames the network: " + w1.err);
+  eq(remoteSha().out, headSha(), "first write: the remote now carries the run branch at EXACTLY the local commit");
+  eq(status().state, "in-sync", "first write: mirror status in-sync");
+  ok(/created/.test(status().detail) && /first push/.test(status().detail), "…and the status says it was created: " + status().detail);
+
+  // (2) the next write is an ordinary fast-forward mirror.
+  const w2 = stage("second");
+  eq(w2.code, 0, "second write exits 0: " + w2.err);
+  eq(remoteSha().out, headSha(), "second write: mirrored 1:1");
+  ok(/^mirrored to /.test(status().detail), "second write: an ordinary mirror, not another create: " + status().detail);
+
+  // (3) deleted upstream from ANOTHER clone, so our tracking ref goes stale rather than away.
+  const other = path.join(fx.root, "other");
+  mustGit(["clone", "-q", fx.rem, other], fx.root);
+  mustGit(["push", "-q", "origin", "--delete", fx.run], other);
+  ok(remoteSha().code !== 0, "fixture: the remote branch is gone");
+  ok(git(["rev-parse", "-q", "--verify", `refs/remotes/origin/${fx.run}`], fx.wt).code === 0, "fixture: our tracking ref is STALE, not gone");
+  const w3 = stage("third");
+  eq(w3.code, 0, "recreate: exits 0: " + w3.err);
+  ok(!/MIRROR-PENDING|unreachable/.test(w3.err), "recreate: absence is asked of the REMOTE, not the stale tracking ref: " + w3.err);
+  eq(remoteSha().out, headSha(), "recreate: the branch is back, at the local commit");
+
+  // (4) THE OPPOSITE CASE: genuinely unreachable stays unreachable — soft, exit 0, the commit is truth.
+  mustGit(["remote", "set-url", "origin", path.join(fx.root, "no-such-remote.git")], fx.repo);
+  const before = headSha();
+  const w4 = stage("fourth");
+  eq(w4.code, 0, "unreachable: still exits 0 (local-first): " + w4.err);
+  ok(/MIRROR-PENDING/.test(w4.err) && /unreachable/.test(w4.err), "unreachable: says MIRROR-PENDING … unreachable: " + w4.err);
+  ok(headSha() !== before, "unreachable: the local commit landed anyway");
+  eq(status().state, "pending", "unreachable: mirror status pending");
+});
+
+// S102-cs1 — OPENING A RUN IN A REUSED RECORD (backlog 20260911-1120). `_safe` is reused across
+// runs by design, and the write that says so had no sanctioned path: decision 1004's exemption lets
+// an explicit base beat only an INHERITED record, and a record inside `_safe` is OWNED by
+// construction whatever its run's state — so a FINISHED run's `base_branch` held the write path
+// hostage, `--run` could not fix run.json (the gate runs at module load, before any mode), and
+// unsetting SAFE_BASE would have mirrored the new run's commits onto the finished run's branch.
+// Four of this repo's runs opened by hand because of it. The scenario walks the whole arc: the dead
+// end as it actually reads, the open, the ordinary write that now lands, the re-run that must not
+// archive twice — then every refusal, because a mode that can displace a run's record is only safe
+// if it refuses more often than it acts. A LIVE member, an unsanctioned identity, a missing base, an
+// operator's uncommitted edit and a mid-merge worktree each stop it dead, and each leaves the record
+// byte-for-byte as it was.
+const cs1PrevRun = (repo, { statuses = ["done", "done"] } = {}) => {
+  const sd = path.join(repo, ".safe");
+  writeJSON(path.join(sd, "run.json"), {
+    run_id: "prev", base_branch: "run/prev", launch_mode: "auto", milestone_count: 2,
+    milestones_dir: ".safe/planning/milestones", source_of_truth: ".safe/backlog/",
+    predecessor_runs: "older (PR #1) -> this; records archived under .safe/planning/archive/",
+    waves: { current: 1, total: 1, members: { 1: ["M1", "M2"] }, launched: { M1: nowISO() } },
+    wave_note: "the predecessor's own note", remote: "origin",
+    worktrees_root: "/somewhere/repo-worktrees", local_beats_dir: "/somewhere/beats",
+    parked: { since: nowISO(), cause: "a predecessor's parked stanza must never travel into the next run" },
+    threadmill: { session_label: "prev-orchestrator", last_monitor_pass: nowISO() },
+  });
+  fs.mkdirSync(path.join(sd, "planning", "milestones"), { recursive: true });
+  for (const m of ["M1-alpha", "M2-beta"]) fs.writeFileSync(path.join(sd, "planning", "milestones", `${m}.md`), `# ${m}\n`);
+  // An archive already at v7: the generation counter is read off the RECORD, never stored, so the
+  // next open must continue the sequence it finds rather than start over at v1.
+  fs.mkdirSync(path.join(sd, "planning", "archive", "v7-older"), { recursive: true });
+  fs.writeFileSync(path.join(sd, "planning", "archive", "v7-older", ".gitkeep"), "");
+  for (const [i, id] of ["M1", "M2"].entries()) {
+    const f = path.join(sd, "agents", `${id}-merge.json`);
+    const a = readJSON(f); a.status = statuses[i]; writeJSON(f, a);
+  }
+};
+await check("S102-cs1 --run --open archives a COMPLETE predecessor and opens a new run in the same record; a live member, a wrong identity, a missing base, a dirty record and a merge each refuse it", () => {
+  const fx = cs1Repo("open", { seed: (repo) => cs1PrevRun(repo) });
+  const rj = () => readJSON(path.join(fx.wt, ".safe", "run.json"));
+  const head = () => mustGit(["rev-parse", "HEAD"], fx.wt);
+  const has = (p) => fs.existsSync(path.join(fx.wt, p));
+  const note = (n) => ["--stage", `.safe/backlog/${n}.md`, "--edit-cmd",
+    nodeEval(`require('fs').writeFileSync('.safe/backlog/${n}.md','${n}\\n')`), "--message", `safe(M1): ${n}`];
+  const open = (extra = {}) => cs1Write(fx, ["--run", "--open", "cs1"], { agent: "threadmill", ...extra });
+
+  // (1) THE DEAD END, as the ticket found it — and the refusal now names the way out.
+  eq(rj().base_branch, "run/prev", "fixture: the record still records the FINISHED run's branch");
+  const dead = cs1Write(fx, note("before"));
+  ok(dead.code !== 0, "an ordinary write is refused while the finished run's base_branch stands: " + dead.err);
+  ok(/base_branch='run\/prev'/.test(dead.err), "…naming that branch: " + dead.err);
+  ok(/--run --open/.test(dead.err), "…and naming the mode that resolves it, so the dead end has an exit: " + dead.err);
+
+  // (2) THE OPEN. One commit, blob-preserving renames, a run.json that describes THIS run only.
+  const before = head();
+  const r = open();
+  eq(r.code, 0, "the opener exits 0: " + r.err);
+  eq(r.out, "RUN-OPENED cs1 on run/cs1 (archived prev -> .safe/planning/archive/v8-prev)",
+    "…with one receipt naming the run, the branch and where the predecessor went: " + JSON.stringify(r.out));
+  eq(rj().run_id, "cs1", "run.json names the new run");
+  eq(rj().base_branch, "run/cs1", "…on the branch SAFE_BASE named");
+  eq(Number(mustGit(["rev-list", "--count", `${before}..HEAD`], fx.wt)), 1, "exactly ONE commit");
+  for (const [k, v] of [["milestones_dir", ".safe/planning/milestones"], ["source_of_truth", ".safe/backlog/"],
+                        ["remote", "origin"], ["worktrees_root", "/somewhere/repo-worktrees"],
+                        ["local_beats_dir", "/somewhere/beats"]])
+    eq(rj()[k], v, `the record/machine field ${k} is carried verbatim`);
+  for (const k of ["waves", "wave_note", "parked", "threadmill", "milestone_count", "launch_mode"])
+    eq(rj()[k], undefined, `${k} describes the run that ENDED and is NOT carried into one it does not describe`);
+  ok(/older \(PR #1\) -> prev \(archived as \.safe\/planning\/archive\/v8-prev\)$/.test(rj().predecessor_runs),
+    "the chain grew by one link and kept the ones before it: " + rj().predecessor_runs);
+  ok(!/-> this|records archived under/.test(rj().predecessor_runs),
+    "…without dragging the previous clause along, so it cannot grow a tail per run: " + rj().predecessor_runs);
+  ok(rj().opened && rj().updated, "the open is timestamped");
+
+  // …the predecessor is ARCHIVED, not deleted, and git sees renames rather than a delete + an add.
+  for (const p of [".safe/planning/archive/v8-prev/milestones/M1-alpha.md",
+                   ".safe/planning/archive/v8-prev/milestones/M2-beta.md",
+                   ".safe/planning/archive/v8-prev/record/agents/M1-merge.json",
+                   ".safe/planning/archive/v8-prev/record/agents/M2-merge.json"])
+    ok(has(p), "archived: " + p);
+  for (const p of [".safe/planning/milestones/M1-alpha.md", ".safe/agents/M1-merge.json"])
+    ok(!has(p), "moved out of the live record: " + p);
+  ok(has(".safe/planning/archive/v7-older/.gitkeep"), "the older archive is untouched — v8 continued the sequence, it did not renumber");
+  const names = mustGit(["show", "--name-status", "-M", "--format=", "HEAD"], fx.wt);
+  for (const p of [".safe/agents/M1-merge.json", ".safe/planning/milestones/M1-alpha.md"])
+    ok(new RegExp(`^R\\d*\\t${p.replace(/[.]/g, "[.]")}\\t`, "m").test(names),
+      `${p} is a RENAME in the commit (the blob is preserved, the history readable): ` + names);
+  for (const p of [".safe/threads", ".safe/backlog", ".safe/checklist.md"])
+    ok(has(p), `the CONTINUOUS part of the record stayed put: ${p}`);
+  eq(mustGit(["status", "--porcelain", "--untracked-files=all"], fx.wt), "",
+    "nothing was left behind uncommitted or untracked");
+
+  // (3) …and the write that could not happen now just happens.
+  const after = cs1Write(fx, note("after"));
+  eq(after.code, 0, "the same ordinary write now lands: " + after.err);
+  ok(!/base_branch/.test(after.err), "…with nothing to say about base_branch: " + after.err);
+
+  // (4) IDEMPOTENT. This mode is CROSS_MACHINE_CRITICAL, so a soft mirror failure re-runs it — a
+  // second archive pass over the run it just opened would be catastrophic and silent.
+  const settled = head();
+  const again = open();
+  eq(again.code, 0, "re-opening the run that is already open exits 0: " + again.err);
+  eq(again.out, "RUN-ALREADY-OPEN cs1 on run/cs1", "…as a validated no-op: " + JSON.stringify(again.out));
+  eq(head(), settled, "…committing nothing");
+  ok(!has(".safe/planning/archive/v9-cs1"), "…and archiving the live run a second time is exactly what it did not do");
+
+  // (5) A LIVE RUN IS NEVER DISPLACED — one non-terminal agent file is enough.
+  const live = cs1Repo("open-live", { seed: (repo) => cs1PrevRun(repo, { statuses: ["working", "done"] }) });
+  const lh = mustGit(["rev-parse", "HEAD"], live.wt);
+  const lr = cs1Write(live, ["--run", "--open", "cs1"], { agent: "threadmill" });
+  ok(lr.code !== 0, "a predecessor with a working member REFUSES: " + lr.err);
+  ok(/M1\(working\)/.test(lr.err), "…naming the member and its status: " + lr.err);
+  ok(/never displaced/.test(lr.err), "…and why: " + lr.err);
+  eq(readJSON(path.join(live.wt, ".safe", "run.json")).run_id, "prev", "…the record still belongs to the live run");
+  ok(fs.existsSync(path.join(live.wt, ".safe", "planning", "milestones", "M1-alpha.md")), "…nothing was archived");
+  eq(mustGit(["rev-parse", "HEAD"], live.wt), lh, "…and nothing was committed");
+
+  // (6) the remaining refusals, each on its own fixture, each asserted from the record's side too.
+  const idn = cs1Repo("open-id", { seed: (repo) => cs1PrevRun(repo) });
+  const idr = cs1Write(idn, ["--run", "--open", "cs1"], { agent: "M1" });
+  ok(idr.code !== 0 && /AGENT_ID=threadmill/.test(idr.err), "a Peasant cannot open a run — run.json has one writer: " + idr.err);
+
+  const nb = cs1Repo("open-nobase", { seed: (repo) => cs1PrevRun(repo) });
+  const nbh = mustGit(["rev-parse", "HEAD"], nb.wt);
+  const nbr = cs1Write(nb, ["--run", "--open", "cs1"], { agent: "threadmill", env: { SAFE_BASE: "" } });
+  ok(nbr.code !== 0, "no explicit SAFE_BASE refuses: " + nbr.err);
+  ok(/explicit SAFE_BASE/.test(nbr.err) && /run\/prev/.test(nbr.err),
+    "…because the fallback would open the new run on the very branch it replaces: " + nbr.err);
+  eq(mustGit(["rev-parse", "HEAD"], nb.wt), nbh, "…and committed nothing");
+
+  const dirty = cs1Repo("open-dirty", { seed: (repo) => cs1PrevRun(repo) });
+  fs.writeFileSync(path.join(dirty.wt, ".safe", "checklist.md"), "# Roadmap\n\n- [x] an operator's uncommitted edit\n");
+  const dr = cs1Write(dirty, ["--run", "--open", "cs1"], { agent: "threadmill" });
+  ok(dr.code !== 0, "an uncommitted record edit refuses — the opener MOVES these files: " + dr.err);
+  ok(/uncommitted changes/.test(dr.err) && /checklist\.md/.test(dr.err), "…naming them: " + dr.err);
+  ok(/an operator's uncommitted edit/.test(fs.readFileSync(path.join(dirty.wt, ".safe", "checklist.md"), "utf8")),
+    "…and the operator's edit is still there, untouched");
+
+  // …and the merge window, from the other side: the opener is a write like any other (S100-cs1).
+  const mid = cs1Repo("open-midmerge", { seed: (repo) => cs1PrevRun(repo) });
+  mustGit(["switch", "-q", "-c", "member"], mid.repo);
+  fs.writeFileSync(path.join(mid.repo, "code.txt"), "the member's line\n");
+  mustGit(["commit", "-q", "-am", "member: edit"], mid.repo);
+  fs.writeFileSync(path.join(mid.wt, "code.txt"), "the run's line\n");
+  mustGit(["commit", "-q", "-am", "run: edit"], mid.wt);
+  ok(git(["merge", "-q", "member"], mid.wt).code !== 0, "fixture: the merge stops on its conflict");
+  const mr = cs1Write(mid, ["--run", "--open", "cs1"], { agent: "threadmill" });
+  ok(mr.code !== 0 && /MID-MERGE/.test(mr.err), "opening a run inside a merge is refused as MID-MERGE: " + mr.err);
+  eq(readJSON(path.join(mid.wt, ".safe", "run.json")).run_id, "prev", "…and the record is untouched");
+  mustGit(["rev-parse", "MERGE_HEAD"], mid.wt);          // throws if the refused open aborted it
+
+  // (7) THE OPPOSITE CASE: a record with no run.json at all — the first run of a fresh safe. There is
+  // nothing to archive, and the opener must still be the thing that writes run.json.
+  const fresh = cs1Repo("open-fresh");
+  ok(!fs.existsSync(path.join(fresh.wt, ".safe", "run.json")), "fixture: no run.json");
+  const fr = cs1Write(fresh, ["--run", "--open", "first"], { agent: "threadmill" });
+  eq(fr.code, 0, "a fresh record opens: " + fr.err);
+  eq(fr.out, "RUN-OPENED first on run/cs1 (fresh record — nothing to archive)", "…saying so: " + JSON.stringify(fr.out));
+  const frj = readJSON(path.join(fresh.wt, ".safe", "run.json"));
+  eq(frj.run_id, "first", "run_id written");
+  eq(frj.base_branch, "run/cs1", "base_branch written");
+  eq(frj.predecessor_runs, undefined, "…and no predecessor invented");
+  ok(!fs.existsSync(path.join(fresh.wt, ".safe", "planning", "archive")), "…no empty archive directory created");
+});
+
+// S103-cs1 — THE THREAD RECEIPTS (backlog 20260808-0600). `--send` has printed `SENT <tid>` since it
+// existed; the reply path returned no success handler at all, so a reply, a resolve, a redirect and a
+// reopen each landed in the record and printed NOTHING. Silence is the one output a coordination
+// command must never produce: the caller cannot tell "committed" from "swallowed" without opening the
+// thread file, and an agent that cannot tell sends it twice (this very milestone's replies to cs6 and
+// cs10 were written blind). Each mutation now prints exactly one line, on stdout, naming the effect
+// and the thread — and every line is checked against what the RECORD actually says, so a receipt can
+// never be the only thing that happened.
+await check("S103-cs1 --reply / --resolve / --redirect / --reopen each print one receipt naming the thread, and it matches the record", () => {
+  const fx = cs1Repo("receipts");
+  const tf = (tid) => path.join(fx.wt, ".safe", "threads", `${tid}.md`);
+  const fm = (tid, key) => (new RegExp(`^${key}:\\s*(.+)$`, "m").exec(fs.readFileSync(tf(tid), "utf8")) || [])[1];
+  const sections = (tid) => (fs.readFileSync(tf(tid), "utf8").match(/^## /gm) || []).length;
+  const one = (r, want, what) => {
+    eq(r.code, 0, `${what} exits 0: ${r.err}`);
+    const lines = r.out.split("\n").filter(Boolean);
+    eq(lines.length, 1, `${what} prints EXACTLY one line, never nothing: ${JSON.stringify(r.out)}`);
+    eq(lines[0], want, `${what}'s receipt`);
+  };
+
+  // The sender blocks on the thread, so the resolve below has a block bundle to clear.
+  const sent = cs1Write(fx, ["--send", "M2", "--topic", "receipts", "--message", "does anything print?", "--block"]);
+  eq(sent.code, 0, "--send exits 0: " + sent.err);
+  const tid = /^SENT (\S+)$/.exec(sent.out)[1];
+  eq(readJSON(path.join(fx.wt, ".safe", "agents", "M1-merge.json")).blocked_on.ref, tid, "fixture: M1 is blocked on the thread");
+
+  one(cs1Write(fx, ["--reply", tid, "--message", "it prints now"], { agent: "M2" }), `REPLIED ${tid}`, "--reply");
+  eq(sections(tid), 2, "…and the reply is IN the thread — the receipt is not the only thing that happened");
+
+  one(cs1Write(fx, ["--reply", tid, "--message", "over to you", "--redirect", "M2"]), `REDIRECTED ${tid} -> M2`, "--redirect");
+  eq(fm(tid, "redirected_to"), "M2", "…and the record carries the redirect the receipt named");
+
+  one(cs1Write(fx, ["--reply", tid, "--message", "settled", "--resolve"]), `RESOLVED ${tid} (unblocked)`, "--resolve");
+  eq(fm(tid, "status"), "resolved", "…the thread is resolved");
+  const m1 = readJSON(path.join(fx.wt, ".safe", "agents", "M1-merge.json"));
+  eq(m1.blocked_on, null, "…and `(unblocked)` was true: the block bundle cleared in the same commit");
+  eq(m1.status, "working", "…status back to working");
+
+  one(cs1Write(fx, ["--reply", tid, "--message", "not settled after all", "--reopen"]), `REOPENED ${tid}`, "--reopen");
+  eq(fm(tid, "status"), "open", "…and the thread is open again");
+  eq(sections(tid), 5, "five sections: the open plus four replies, each one committed");
+  // A plain reply once the bundle is gone says nothing about unblocking — the suffix is a fact, not decoration.
+  one(cs1Write(fx, ["--reply", tid, "--message", "one more"]), `REPLIED ${tid}`, "a later plain --reply");
+});
+
 // S69 — safe.push, the whole knob (decision 1302; design docs/rfcs/2026-07-11-safe-push-design.md).
 // The safe is LOCAL-FIRST: the commit is truth and lands first, and the mirror is one opt-in step
 // after it that can never un-commit or block anything. ABSENT MEANS OFF — so the dangerous failure
@@ -3944,12 +4342,28 @@ await check("S87 orchestrator beats: written as threadmill.jsonl under either sp
   eq(JSON.parse(fs.readFileSync(path.join(bdir, "m1.jsonl"), "utf8").trim().split("\n").pop()).attention,
     "THREADMILL-STALE", "the prober's own attention beat was appended");
 
-  // --check-threadmill is a SILENT alias: identical verdict, and NOT one word of deprecation noise —
-  // it fires on the peasant beat loop, where a per-beat warning would be pure spam.
+  // THE ALIAS IS GONE (rr5) — and until now this was the assertion that pretended otherwise. It
+  // compared `--check-threadmill` to ITSELF (`alias.code` vs `stale.code`, both the canonical flag),
+  // so it passed no matter what the legacy spelling did: backlog 20260812-0200 found it, and what
+  // the legacy spelling actually does is fall through the flag table into die("unknown arg").
+  // That matters because of WHERE it lands: the Peasant beat loop probes the orchestrator on every
+  // beat, so a loop (or a pasted brief) still spelling it the old way gets exit 2 and NO verdict —
+  // and anything that only watches for exit 5 reads that as a healthy orchestrator. So the real
+  // behaviour is pinned in both directions: the dead spelling refuses and says why, the canonical
+  // one still answers, on the same files, in the same breath.
   fs.utimesSync(canonical, old, old);
-  const alias = lb(["m1", "--check-threadmill"]);
-  eq(alias.code, stale.code, "--check-threadmill returns the same verdict as --check-threadmill");
-  ok(!/deprecat/i.test(alias.err), "…silently: no deprecation noise on the beat loop: " + alias.err);
+  const gone = lb(["m1", "--check-traktor"]);
+  eq(gone.code, 2, "the legacy spelling is not a flag any more — exit 2, not a verdict: " + gone.err);
+  ok(/unknown arg: --check-traktor/.test(gone.err), "…and it says exactly why: " + gone.err);
+  ok(!/STALE/.test(gone.err),
+    "…reporting NO verdict: a probe loop still on the old spelling learns nothing about the orchestrator, " +
+    "and must not be mistaken for a fresh one: " + gone.err);
+  // The canonical flag, on the same stale files: still the verdict, and still SILENT about the
+  // rename — it fires every beat, where a per-beat deprecation warning would be pure spam.
+  const canonicalProbe = lb(["m1", "--check-threadmill"]);
+  eq(canonicalProbe.code, stale.code, "…while --check-threadmill still returns the stale verdict: " + canonicalProbe.err);
+  ok(canonicalProbe.err.includes("THREADMILL-STALE"), "…naming THREADMILL-STALE: " + canonicalProbe.err);
+  ok(!/deprecat/i.test(canonicalProbe.err), "…silently: no deprecation noise on the beat loop: " + canonicalProbe.err);
 });
 
 // S88 — THE BEAT TIER IS ONE DIRECTORY PER RUN, not one per worktree.

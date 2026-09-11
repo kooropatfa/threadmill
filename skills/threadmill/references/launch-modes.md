@@ -233,6 +233,17 @@ below is what makes there be beats at all — any one of the three missing and t
 chain reads dead, the SSE hub never watches that run's threads, and the Threadmill's own
 silent-peasant decision tree starts judging a healthy Peasant off beats it cannot see.
 
+**And one sentence about the OTHER directory a brief hands over.** Wherever a brief tells a member to
+put a temporary file, or to re-run a call with the sandbox disabled (a Peasant worktree is outside the
+Bash sandbox's write allowlist, so its commits and file writes need exactly that), paste this line
+with it — it costs one sentence and it fails silently without it
+(`backlog/20260910-2230-tmpdir-differs-inside-and-outside-sandboxed-bash.md`; the reference half is in
+`peasant-comms.md`):
+
+> `$TMPDIR` is not one path — a file written in a sandboxed Bash call is not necessarily the file a
+> sandbox-disabled call reads, and the miss comes back as an empty file, not an error; wherever the
+> two modes must meet (a schema, a patch, a fixture), pin an ABSOLUTE path.
+
 ### (c) Every dispatch MANDATES the beat — an in-session Peasant has no implicit pulse
 
 `SAFE_BEATS_DIR` says *where* the beats land. It does not make any. A Peasant dispatched as an
@@ -274,6 +285,53 @@ Two notes for the orchestrator:
   monitoring harder: the counter-signal is `commit`, which the silent-peasant tree is now required
   to read before it may classify a member dead (`peasant-comms.md` → R4). Both halves are the
   contract; the brief is your half.
+
+### (d) Every dispatch REQUIRES the beacon fold at the FIRST material transition — not only at finish
+
+(c) fixes the beat tier. It says nothing about the git tier, and a brief that copies (c) verbatim —
+as this run's own wave-1 dispatch did — still produces the other half of the same split. `clear-the-shelf`
+wave 1 dispatched eight members, all eight worked ~20 minutes, all eight were killed by an external
+`HTTP 429`, and the committed record at that moment read, for every one of them:
+
+```
+cs1 epoch=1 status=booting phase=booting resume=null      (4 commits already on its branch)
+cs6 epoch=1 status=booting phase=booting resume=null      (10 commits)
+…all eight identical
+```
+
+The beat tier had the truth. The tier that survives the machine, feeds the wave gate and is **all a
+cold successor gets** had nothing but the seed
+(`backlog/20260911-0220-dispatch-brief-never-asks-for-a-beacon-fold.md`). `20260910-0030` fixed the
+false-**dead** direction of this split; this is the false-**un-started** direction, and it is worse in
+one specific way: `resume: null` means a revival cannot read `next_step` at all and must re-derive
+intent from the beat tail (machine-local, wiped on reboot) plus `git log`.
+
+Paste this verbatim into every dispatch brief (both modes), substituting the member's id and the
+epoch it claimed:
+
+> **Fold your beacon IMMEDIATELY, and keep folding.** The beat tier is local and dies with the
+> machine; the safe is the only tier a successor can read. Write both mirrors in your worktree —
+> `.agent-beacon.local.json` = `{"phase":"working","step":"<what you are doing>","progress_counter":<n>,"epoch":<n>}`
+> and `.agent-resume.local.json` = `{"next_step":"<the next concrete step>","updated":"<date -u>"}` —
+> then fold them:
+>
+> ```
+> node ~/.claude/skills/threadmill/bin/safe-write.mjs --beacon --epoch <n>
+> ```
+>
+> Do it at your **first material transition** (the moment you have read your contract and know your
+> first step — *not* at finish), again at every material transition, and at least every 10 minutes.
+> The fold is what advances your top-level `status` to `working` and publishes your `resume` — until
+> it runs, every reader sees you as un-started and a revival has no `next_step` to resume from.
+
+Two notes for the orchestrator:
+
+- **The fold is the member's, exactly like the beat.** Never write another member's beacon or resume
+  mirror — an orchestrator-stamped beacon is a detached toucher with extra steps, and it hides the
+  one failure the field is there to reveal.
+- **A member that has beaten and committed but never folded is a CONTRACT failure you can detect** —
+  fresh beat + commits on its branch + `status: booting` is that signature exactly. Read it as a
+  brief that shipped without this paragraph, and fix the brief; do not fold on the member's behalf.
 
 ---
 
@@ -348,9 +406,11 @@ How "launch" happens:
   automatically, and surfaces each transition via `PushNotification` so the user is never surprised.
 
 Either way, each launch carries the bookkeeping above it — the `status: working` + `worktree` +
-`branch` stamp, the `SAFE_BEATS_DIR` pass-through, and the pasted **beat mandate** ("Dispatch
-bookkeeping" (a)/(b)/(c)). All three are part of the dispatch step, not follow-up chores; a brief
-that ships without (c) produces a member the monitor cannot read.
+`branch` stamp, the `SAFE_BEATS_DIR` pass-through, the pasted **beat mandate**, and the pasted
+**beacon-fold mandate** ("Dispatch bookkeeping" (a)/(b)/(c)/(d)). All four are part of the dispatch
+step, not follow-up chores; a brief that ships without (c) produces a member the monitor cannot read,
+and one that ships without (d) produces a member the *record* cannot read — working, committing, and
+still `status: booting` with `resume: null` to every successor.
 
 Between wave events, monitoring is **watcher-first**: arm a file watcher (the harness Monitor
 facility where available) over `local_beats_dir` — beat staleness and `attention` flags wake the
@@ -368,14 +428,72 @@ effect of happening to wake up.
 
 ### Collecting a milestone — assert PROVENANCE, and stamp the tickets it closed
 
-Flipping a milestone to `done` (step 2) is **collection**, and collection has two obligations that
-sixteen consecutive collections in run `open-pr-repair` did not discharge — filed by the orchestrator
-against itself as `<SAFE>/backlog/20260910-2200-the-orchestrator-verifies-outcomes-not-provenance.md`.
+Flipping a milestone to `done` (step 2) is **collection**, and collection has a **where** and two
+obligations. The obligations were not discharged by sixteen consecutive collections in run
+`open-pr-repair` — filed by the orchestrator against itself as
+`<SAFE>/backlog/20260910-2200-the-orchestrator-verifies-outcomes-not-provenance.md`. The *where* was
+wrong in every run before `clear-the-shelf`, and that one cost more than truth.
 
-Say plainly why they matter: **neither gap cost correctness.** Both cost **truth about state**, which
-is the one thing the record exists to hold. The entire argument for a git-backed safe is that a later
-reader trusts it without reconstructing the session — and a stale `open` and a mis-attributed close
-are exactly the two ways that trust is spent.
+Say plainly why the obligations matter: **neither gap cost correctness.** Both cost **truth about
+state**, which is the one thing the record exists to hold. The entire argument for a git-backed safe
+is that a later reader trusts it without reconstructing the session — and a stale `open` and a
+mis-attributed close are exactly the two ways that trust is spent.
+
+#### (0) Merge in a THROWAWAY worktree and fast-forward `_safe` — never `git merge` inside it
+
+`_safe` is the worktree **every live member's `safe-write` commits through**. Merging a member's
+branch there opens a window — between the conflict and its resolution — in which the record has a
+`MERGE_HEAD` and unmerged index entries while N Peasants are still writing beacons, threads and
+locks into it. The write-lock serialises *writers*; it knows nothing of a merge somebody started
+outside it (`backlog/20260911-0010-…`).
+
+And the window was worse than "a commit lands inside the merge": `safe-write`'s `stageAndCommit`
+opens with a bare `git reset`, which **deletes `MERGE_HEAD` and collapses every unmerged entry** — so
+a write in the window exited 0 while silently **aborting the orchestrator's merge**, leaving conflict
+markers in the tree as an ordinary modification and the member's branch no longer a parent of
+anything. On `close-the-books` four writers were live across such a window and nothing but luck kept
+them out of it.
+
+So collect **somewhere else**, and let the record only ever fast-forward:
+
+```sh
+# once per collection, from the main clone. ABSOLUTE paths under worktrees_root — deliberately not
+# $TMPDIR: two git worktrees that must see the same files is exactly the case where the sandboxed and
+# unsandboxed values of $TMPDIR differ and the miss reads as an empty tree (20260910-2230).
+C=<worktrees_root>/_collect-<member>
+git worktree add --detach "$C" run/<run_id>      # DETACHED: `_safe` keeps the branch checked out
+git -C "$C" merge --no-ff <member>/<slug>        # conflicts are resolved HERE, in a tree nobody writes to
+git -C "$C" <the aggregate gate>                 # …and the gate runs HERE, on the merged tree
+git -C <worktrees_root>/_safe merge --ff-only "$(git -C "$C" rev-parse HEAD)"   # a REF MOVE, nothing more
+git worktree remove "$C"
+```
+
+`--detach` is load-bearing: git will not check the run branch out in two worktrees, and `_safe` is
+the one that must keep it. And the final `--ff-only` doubles as the **concurrency check** — if a
+member's `safe-write` landed on the run branch while you were gating, `_safe` is no longer an
+ancestor of your merge, git refuses, and the correct response is to redo the collection from the new
+tip. A refused fast-forward is the procedure working.
+
+A fast-forward has **no window**: it moves a ref, it never creates `MERGE_HEAD`, and it cannot
+conflict. Gate on the throwaway tree, not on `_safe` — the whole point is that the record is never
+the place where a merge is *in progress*.
+
+Two things make this enforceable rather than advisory:
+
+- **`safe-write` now refuses every write into a mid-operation coordination worktree**, on one line
+  carrying the marker **`MID-MERGE`** — it names the state (`MERGE_HEAD <sha>`, `CHERRY_PICK_HEAD`,
+  `REVERT_HEAD`, a rebase, or bare unmerged paths), names the finish/abort commands, and writes
+  nothing. If an orchestrator sees `MID-MERGE` in a member's output, **the member is not broken —
+  the collection is in the wrong worktree.** Fix the procedure, never the member, and never resolve
+  or abort someone else's merge to get a write through.
+- **The same refusal fires on the run opener** (`--run --open`), so collecting and opening a run
+  cannot interleave.
+
+The ticket lists a second direction — the orchestrator takes the write-lock for the duration of the
+merge, so `safe-write` serialises against it like any other writer. That is a legitimate option where
+the lock's fencing covers a long hold; it is **not** a substitute for this procedure, because it
+still leaves the record as the place the merge happens. Use it only on top of a fast-forward
+procedure, never instead of one.
 
 #### (1) Verify that the author's COMMIT landed, not just that the behaviour did
 

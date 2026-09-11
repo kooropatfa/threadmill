@@ -57,6 +57,15 @@
 //                     label and takeover audit untouched), or drops the dead alias when both keys
 //                     are present. This is the command the legacy-record hard error names. Needs no
 //                     run mirror; after it, the normal --run fold proceeds.
+//   --run --open <run_id>            (SAFE_BASE REQUIRED — the new run branch)
+//                     open a new run in a REUSED record (backlog 20260911-1120). Needs
+//                     AGENT_ID=threadmill. Refuses while any agents/*.json is non-terminal, over
+//                     uncommitted record edits, and (like every write) in a mid-merge worktree.
+//                     Archives the predecessor blob-preserving into
+//                     planning/archive/v<N>-<prev_run_id>/{milestones,record/agents}/, writes a fresh
+//                     run.json (run_id + base_branch + the record/machine fields; counts and waves
+//                     stay the later --run fold's), one commit. Prints `RUN-OPENED <id> on <base>`,
+//                     or `RUN-ALREADY-OPEN` when re-run on the run it already opened.
 //   --acquire-lock <name> --reason "<text>" [--ttl <min>]
 //                     create locks/<name>.lock.json (refused while held/suspect; expires = acquired+TTL)
 //   --release-lock <name>                     released tombstone, fence preserved (only the holder)
@@ -78,7 +87,11 @@
 //   --reply <thread-id> --message "<text>"|- [--resolve | --redirect <id> | --reopen]
 //                     append to a thread you may write to (opener, addressee, redirected_to,
 //                     broadcast self-claim, or threadmill). Opener + --resolve also clears its own
-//                     open_threads/blocked_on/blocked_since in the same commit.
+//                     open_threads/blocked_on/blocked_since in the same commit. Prints ONE receipt
+//                     naming the effect and the thread — REPLIED / RESOLVED / REOPENED /
+//                     `REDIRECTED <tid> -> <id>`, plus `(unblocked)` when the block bundle cleared
+//                     (backlog 20260808-0600: this path used to land in the record and print
+//                     nothing at all).
 //   --inbox [<id>] [--json]   read-only via `git show` (no write-lock, no worktree): open threads
 //                     addressed to <id> (+ redirected), open broadcasts, own threads waiting >10m
 //   --broadcast-save [--targets "id1,id2,…"] [--liveness-min <m>] [--message "<text>"|-]
@@ -263,6 +276,11 @@ for (let i = 0; i < a.length; i++) {
   else if (k === "--reopen") opt.reopen = true;
   else if (k === "--json") opt.json = true;
   else if (k === "--run") opt.mode = "run";
+  // The run OPENER (backlog 20260911-1120) — a sub-mode of --run, because run.json has one writer.
+  // It takes the new run's id; the new BASE comes from SAFE_BASE, this bin's single base tier (see
+  // the module header: argv carries modes, not location overrides), and --open is the one write
+  // where that env var is the only possible source of the answer.
+  else if (k === "--open") opt.open = a[++i];
   else if (k === "--claim") { opt.mode = "claim"; opt.claim = a[++i]; }
   else if (k === "--epoch") opt.epoch = a[++i];
   else if (k === "--takeover") opt.takeover = true;
@@ -383,6 +401,10 @@ function runJsonInfo() {
 }
 const runInfo = runJsonInfo();
 const runBase = runInfo.base;
+// The run opener, asked here because the base gate below is the first thing that has to know about
+// it (backlog 20260911-1120). `opt.mode` is already parsed; nothing else about --open is validated
+// yet — that happens in the mutation, under the lock.
+const opening = opt.mode === "run" && !!opt.open;
 if (base) {
   // Explicit SAFE_BASE, but a run.json exists and DISAGREES. Decision 1004 (PR #27
   // fix 2, RFC docs/rfcs/2026-07-11-safe-cross-branch-leak-write-guard.md): that disagreement has
@@ -396,15 +418,38 @@ if (base) {
   // it to this checkout"; note the coordination-record exemption keeps a LIVE `_safe` record OWNED,
   // so the die below still protects every real run.
   if (runBase && runBase !== base) {
-    let v = null;
-    try { v = classify({ safeRoot: runInfo.root, cwd: safeWt }); } catch { /* classifier unavailable → keep the die */ }
-    if (v && v.verdict === "inherited") {
-      console.error(`safe-write: run.json at ${runInfo.root} records base_branch='${runBase}' but classifies `
-        + `INHERITED (${v.matched_predicate}) — an explicit base wins over a carried record. `
-        + `Writing to '${base}'. (${v.reason})`);
+    // THE ONE WRITE THAT OPENS A RUN (backlog 20260911-1120). The exemption above is gated on the
+    // classifier's INHERITED verdict — and a record living in `_safe` is OWNED by construction
+    // (`coordination-record`, 0103-A) whatever its run's STATE. So the rule that protects a live run
+    // also pinned a FINISHED one: an explicit SAFE_BASE could never win, `--run` could not fix
+    // run.json (this gate runs at module load, before any mode), and unsetting SAFE_BASE would mirror
+    // the new run's commits onto the finished run's remote branch. Every new run in a reused `_safe`
+    // therefore opened BY HAND — this run's own ac311d9 carries that as its justification.
+    //
+    // `--run --open` IS that hand-written commit, sanctioned. Here the explicit base is not a
+    // disagreement to adjudicate: displacing the recorded base is the entire operation. Nothing is
+    // waved through — the refusals that protect a live run (a non-terminal agent, a mid-operation
+    // worktree, uncommitted record edits) live inside the write-lock, where they read the FRESH
+    // state; a module-load gate cannot, and must not pretend to.
+    if (opening) {
+      console.error(`safe-write: --open '${opt.open}' — the record at ${runInfo.root} still records `
+        + `base_branch='${runBase}'; the opener DISPLACES it (archives the predecessor, re-points run.json `
+        + `to '${base}'). The refusals that protect a live run run under the write-lock.`);
     } else {
-      die(`SAFE_BASE='${base}' but run.json records base_branch='${runBase}' — refusing to write to a `
-        + `branch the run does not own. Unset SAFE_BASE to use the run's branch, or fix run.json.`);
+      let v = null;
+      try { v = classify({ safeRoot: runInfo.root, cwd: safeWt }); } catch { /* classifier unavailable → keep the die */ }
+      if (v && v.verdict === "inherited") {
+        console.error(`safe-write: run.json at ${runInfo.root} records base_branch='${runBase}' but classifies `
+          + `INHERITED (${v.matched_predicate}) — an explicit base wins over a carried record. `
+          + `Writing to '${base}'. (${v.reason})`);
+      } else {
+        die(`SAFE_BASE='${base}' but run.json records base_branch='${runBase}' — refusing to write to a `
+          + `branch the run does not own. Unset SAFE_BASE to use the run's branch, or fix run.json.`
+          // The hint cannot name ORCH: this gate runs at module load, before that const is
+          // evaluated (reading it here would be a TDZ ReferenceError instead of a diagnosis).
+          + `\n  (Opening a NEW run in this reused record? SAFE_BASE='${base}' … --run --open <run_id> `
+          + `archives the finished run and re-points run.json — the orchestrator's call, refused while any agent is live.)`);
+      }
     }
   }
 } else if (runBase) {
@@ -416,6 +461,14 @@ if (base) {
     + "Refusing to guess the repo default branch (that silently clobbers the wrong branch). "
     + "Set SAFE_BASE to the run branch explicitly.");
 }
+// The opener is the ONE write whose base cannot come from the record it is displacing. Falling back
+// to run.json's `base_branch` there would open the new run on the FINISHED run's branch and — with
+// the mirror on — push its commits onto that branch as a clean fast-forward, which is precisely the
+// silent dead end ticket 20260911-1120 documents. So --open demands the base be typed.
+if (opening && !explicitBase)
+  die(`--open '${opt.open}' needs an explicit SAFE_BASE naming the NEW run branch. `
+    + `Falling back to run.json's base_branch would open the run on the very branch it replaces`
+    + (runBase ? ` ('${runBase}')` : "") + `.`);
 
 // Sender identity: AGENT_ID, falling back to the `agent-id:` line of ./.agent-session.md.
 function resolveSelfId() {
@@ -1041,6 +1094,67 @@ async function withLock(fn) {
   finally { releaseLock(); }
 }
 
+// ---- THE MERGE WINDOW: a worktree mid-operation is not a record anyone may write into ----------
+// Backlog 20260911-0010. The orchestrator used to collect a member by running `git merge` INSIDE the
+// coordination worktree — the one worktree every live agent's write commits through. The write-lock
+// serialises WRITERS; it knows nothing of a merge somebody started outside it. And a write in that
+// window is not merely "a commit that lands inside the merge": `stageAndCommit` opens with a bare
+// `git reset`, and git's reset DELETES MERGE_HEAD and collapses every unmerged entry — so the write
+// exits 0 while silently aborting the merge it walked into, leaving conflict markers in the tree as an
+// ordinary modification and the member's branch no longer a parent of anything. Verified on git 2.45.
+// Nothing about the old design prevented it; on close-the-books four writers were live across such
+// a window and it was luck that none of them wrote.
+//
+// So every write mode asks this FIRST, inside the lock, before any git state is touched (the mirror
+// catch-up, an edit-cmd, a mutation, the reset): is this worktree in the middle of something? The
+// answer comes from git itself — per-worktree refs through `rev-parse` and `--git-path`, never a
+// hard-coded `.git/MERGE_HEAD`, because in a linked worktree (which `_safe` is) that file lives in the
+// main clone's `.git/worktrees/<name>/`. Unmerged index entries count on their own: a conflicted
+// `stash pop` leaves exactly those and no *_HEAD at all. The refusal is ONE line with a grep-able
+// marker (MID-MERGE, whatever the operation), and it hands the fix to whoever owns the operation —
+// never to the writer, who must not abort someone else's merge to get its own write through.
+const MID_OPERATIONS = [
+  // [the ref git leaves, what it means, the command family that finishes or aborts it]
+  ["MERGE_HEAD", "a merge", "merge"],
+  ["CHERRY_PICK_HEAD", "a cherry-pick", "cherry-pick"],
+  ["REVERT_HEAD", "a revert", "revert"],
+  ["REBASE_HEAD", "a rebase", "rebase"],
+];
+function midOperation() {
+  const unmerged = [...new Set(git(["ls-files", "--unmerged"], safeWt).out.split("\n")
+    .filter(Boolean).map((l) => l.slice(l.indexOf("\t") + 1)))];
+  let op = null;
+  for (const [ref, what, cmd] of MID_OPERATIONS) {
+    const r = git(["rev-parse", "-q", "--verify", ref], safeWt);
+    if (r.code === 0 && r.out) { op = { what, cmd, marker: `${ref} ${r.out.slice(0, 7)}` }; break; }
+  }
+  // A rebase between stops (or an `am`) carries its state dir without always carrying REBASE_HEAD.
+  if (!op) for (const d of ["rebase-merge", "rebase-apply"]) {
+    const p = git(["rev-parse", "--git-path", d], safeWt).out;
+    if (p && fs.existsSync(path.resolve(safeWt, p))) { op = { what: "a rebase", cmd: "rebase", marker: d }; break; }
+  }
+  if (!op && !unmerged.length) return null;
+  const shown = unmerged.slice(0, 3).join(", ") + (unmerged.length > 3 ? `, +${unmerged.length - 3} more` : "");
+  const paths = unmerged.length ? `${unmerged.length} unmerged path${unmerged.length > 1 ? "s" : ""}: ${shown}` : "";
+  const wt = JSON.stringify(safeWt);
+  if (op) return {
+    state: `is in the middle of ${op.what} (${op.marker}${paths ? `; ${paths}` : ""})`,
+    fix: `finish it (git -C ${wt} ${op.cmd} --continue) or abort it (git -C ${wt} ${op.cmd} --abort)`,
+  };
+  return {
+    state: `has ${paths} and no merge, cherry-pick, revert or rebase in progress (a conflicted stash pop or checkout -m leaves exactly this)`,
+    fix: `resolve them (git -C ${wt} add <path>) or restore them (git -C ${wt} checkout HEAD -- <path>)`,
+  };
+}
+function refuseMidOperation() {
+  const m = midOperation();
+  if (!m) return;
+  die(`MID-MERGE — refusing to write: the coordination worktree ${safeWt} ${m.state}. `
+    + `A commit now would land inside that operation, and this writer's own reset would silently abort it. `
+    + `Nothing was written. It is not this writer's to resolve: whoever started it must ${m.fix}, then retry — `
+    + `and collect in a throwaway worktree, never inside this one (references/launch-modes.md → Collecting a milestone; backlog 20260911-0010).`);
+}
+
 // ---- THE HELD LOCK IS NOT RECORD CONTENT, WHATEVER THE CALLER NAMED --------------------------
 // Backlog 20260909-2200-write-lock-committed-by-broad-stage. We hold `<SAFE>/.write-lock/` for the
 // whole write, so a directory-wide stage — `--stage ".safe"`, the coarse path an orchestrator
@@ -1147,6 +1261,18 @@ function stageAndCommit(paths, message) {
 const remoteRef = () => `${remote}/${base}`;
 const headSha = () => git(["rev-parse", "HEAD"], safeWt).out;
 const remoteRefExists = () => git(["rev-parse", "--verify", "--quiet", remoteRef()], safeWt).code === 0;
+// A fetch of `<remote> <base>` fails the SAME way (exit 128) whether the remote is down or merely
+// lacks that branch — and the second is the state of EVERY new run branch until its first push
+// (backlog 20260911-1130). Reading both as "unreachable" meant the mirror never created the branch,
+// retried the identical fetch on every write, and blamed the network while `git push` would have
+// said `[new branch]`. ls-remote answers the question the fetch cannot: exit 2 is git's documented
+// "reachable, no such ref" (--exit-code), 0 is "it is there", anything else is the network.
+// Deliberately NOT the local tracking ref: `<remote>/<base>` can outlive a branch deleted upstream.
+function remoteBranchState() {
+  const r = git(["ls-remote", "--exit-code", remote, `refs/heads/${base}`], safeWt, { timeout: FETCH_TIMEOUT_MS });
+  if (r.timedOut) return "unreachable";
+  return r.code === 0 ? "present" : r.code === 2 ? "absent" : "unreachable";
+}
 // "Behind" is a POSITIVE determination available only from a SUCCESSFUL fetch: the remote carries
 // commits our local record lacks. A failed/timed-out fetch is UNKNOWN, never "behind" (rf1).
 const remoteIsAhead = () => remoteRefExists() && git(["merge-base", "--is-ancestor", remoteRef(), "HEAD"], safeWt).code !== 0;
@@ -1301,9 +1427,13 @@ async function mirrorPhase(kind, rerun, m0) {
     if (Date.now() - t0 > MIRROR_BUDGET_MS)
       return soft("MIRROR-PENDING", "pending", `mirror budget (${MIRROR_BUDGET_MS / 1000}s) exhausted — committed locally; retrying on next write`);
     const f = git(["fetch", remote, base], safeWt, { timeout: FETCH_TIMEOUT_MS });
-    if (f.code !== 0)
+    // ABSENT is not UNREACHABLE: a run branch the remote has never seen is created by this push
+    // (plain push, never --force — a ref that does not exist cannot be overwritten). Nothing to
+    // reconcile against, so the reconcile is skipped along with the stale tracking ref it would read.
+    const absent = f.code !== 0 && !f.timedOut && remoteBranchState() === "absent";
+    if (f.code !== 0 && !absent)
       return soft("MIRROR-PENDING", "pending", `mirror unreachable — committed locally; retrying on next write${f.timedOut ? ` (fetch timed out after ${FETCH_TIMEOUT_MS / 1000}s)` : ""}`);
-    if (remoteIsAhead()) {
+    if (!absent && remoteIsAhead()) {
       if (recordDirty())
         return soft("MIRROR-DIVERGED", "diverged",
           `uncommitted changes under ${safeDirName} in ${safeWt} — refusing to reset over them; local record intact`);
@@ -1312,8 +1442,11 @@ async function mirrorPhase(kind, rerun, m0) {
       if (r.m) m = r.m;
       localTip = headSha();
     }
-    if (git(["push", remote, `HEAD:${base}`], safeWt).code === 0) {
-      writeMirrorStatus("in-sync", `mirrored to ${remoteRef()}`, { success: true });
+    // The create push names the FULL ref: `HEAD:<base>` cannot tell git whether a destination that
+    // does not exist yet is a branch or a tag when HEAD is detached, which a coordination worktree
+    // legitimately may be.
+    if (git(["push", remote, absent ? `HEAD:refs/heads/${base}` : `HEAD:${base}`], safeWt).code === 0) {
+      writeMirrorStatus("in-sync", absent ? `created ${remoteRef()} — the remote did not carry this branch yet (first push)` : `mirrored to ${remoteRef()}`, { success: true });
       return m;
     }
     console.error(`safe-write: push rejected (attempt ${attempt}/${MAX_PUSH_ATTEMPTS}) — remote advanced; re-fetching and reconciling`);
@@ -1721,6 +1854,7 @@ function mutReply() {
   if (opt.redirect) text = setFmField(text, "redirected_to", opt.redirect);
   fs.writeFileSync(tf, text);
   const paths = [tf];
+  let unblocked = false;
   // The opener resolving its own thread clears the whole block bundle in the same commit.
   if (opt.resolve && from === fm.opened_by) {
     const af = agentFile(from);
@@ -1731,12 +1865,27 @@ function mutReply() {
         agent.blocked_on = null;
         agent.blocked_since = null;
         agent.status = "working";
+        unblocked = true;
       }
       writeJSON(af, agent);
       paths.push(af);
     }
   }
-  return { paths, message: `safe(${from}): reply in ${tid}` };
+  // THE RECEIPT (backlog 20260808-0600). `--send` has printed `SENT <tid>` since it existed; this
+  // path returned no `success` handler at all, so a reply — and a resolve, a redirect, a reopen —
+  // landed in the record while the caller's terminal stayed EMPTY. Silence is the one output a
+  // coordination command must never produce: the caller cannot distinguish "committed" from
+  // "swallowed" without opening the thread file, and an agent that cannot tell writes it twice.
+  // One line, the shape `SENT` already established (MARKER + thread id), naming the EFFECT rather
+  // than the mode: --resolve/--redirect/--reopen each imply the reply that carries them, so a
+  // second REPLIED line would be noise, and the state change is the part the caller must see. The
+  // block-bundle clear is appended when it fired, because it changed the caller's OWN status.
+  const marker = opt.resolve ? "RESOLVED" : opt.reopen ? "REOPENED" : opt.redirect ? "REDIRECTED" : "REPLIED";
+  const detail = (opt.redirect ? ` -> ${opt.redirect}` : "") + (unblocked ? " (unblocked)" : "");
+  return {
+    paths, message: `safe(${from}): reply in ${tid}`,
+    success: () => console.log(`${marker} ${tid}${detail}`),
+  };
 }
 
 // I2: the incarnation fence. Claiming an identity is an in-lock CAS on the committed epoch — the
@@ -1809,6 +1958,7 @@ function mutRun() {
     die(`--run requires AGENT_ID=${ORCH} — run.json has one writer`);
   }
   if (opt.migrateOrchKey) return mutMigrateOrchKey();
+  if (opt.open) return mutRunOpen();            // the opener writes run.json from scratch — no mirror to fold
   // Read-both on the mirror filename: RUN_FILE outranks everything, then the canonical name, then
   // the legacy one. An orchestrator mid-rebrand may still be writing the old file.
   const abs = (n) => (path.isAbsolute(n) ? n : path.join(callerCwd, n));
@@ -1876,6 +2026,156 @@ function mutRun() {
   writeJSON(rj, out);
   const tookOver = opt.takeover && committedLabels.length > 0 && !isMine;
   return { paths: [rj], message, success: () => console.log(tookOver ? `TOOK-OVER from ${opt.predecessor}` : `RUN-FOLDED ${myLabel}`) };
+}
+
+// ---- --run --open: THE ONE WRITE THAT STARTS A RUN (backlog 20260911-1120) --------------------
+// `_safe` is REUSED across runs — that is its design, not an accident — and until this mode there was
+// no sanctioned way to say so. The base gate up top (see the long note there) kept a FINISHED run's
+// `base_branch` authoritative, so every new run in a reused record had to be opened by a hand-made
+// commit; four of this repo's runs opened that way, the last one (ac311d9) filing the ticket this
+// mode closes. What the hand did, in order, is what this does — and the order is the safety:
+//
+//   refuse if a member might still be live  →  refuse over uncommitted record edits  →  archive the
+//   predecessor blob-preserving  →  write the new run.json  →  ONE commit.
+//
+// Two properties make it safe to hand to a machine. It runs inside the write-lock like every other
+// write, so `refuseMidOperation()` has already refused a `_safe` in the middle of a merge before this
+// function is entered (MID-MERGE, 20260911-0010) — collection and opening cannot interleave. And it
+// asks the record, not the operator, whether the previous run is over: a single non-terminal
+// `agents/*.json` refuses the whole thing. A run is never displaced while anybody may still be
+// writing through this worktree.
+//
+// Deliberately NOT here: milestone counts, waves, launch mode, the orchestrator session block. Those
+// describe a run that has not been planned yet, and the orchestrator's own `--run` fold owns them —
+// the opener's job is the two fields the base gate reads (`run_id`, `base_branch`), so that from its
+// commit onward that gate is satisfied by construction for every other write.
+const ARCHIVE_SUBDIR = ["planning", "archive"];
+// The archive generation. The names are `v<N>-<run_id>` and N is the RECORD's own counter, read off
+// the directory rather than stored anywhere — so the opener cannot disagree with what is on disk
+// (this repo stands at v8..v11 from four hand-made archives; the next opener writes v12).
+function nextArchiveVersion(rootAbs) {
+  let max = 0;
+  if (fs.existsSync(rootAbs))
+    for (const e of fs.readdirSync(rootAbs)) {
+      const m = /^v(\d+)-/.exec(e);
+      if (m) max = Math.max(max, Number(m[1]));
+    }
+  return max + 1;
+}
+// Record- and machine-level facts the next run inherits verbatim. Everything else in run.json
+// describes the run that just ENDED (counts, waves, the notes, the orchestrator session block, a
+// `parked` stanza) and is archived with it: carrying a predecessor's `parked` block or wave map into
+// a run it does not describe is worse than carrying nothing.
+const RUN_CARRY_FIELDS = ["milestones_dir", "source_of_truth", "remote", "worktrees_root", "local_beats_dir"];
+
+function mutRunOpen() {
+  const runId = String(opt.open).trim();
+  if (!runId) die("--open needs a run id");
+  // The id becomes a DIRECTORY NAME under planning/archive/ on the next open, so it is screened the
+  // same way --broadcast-save screens the target ids it puts into filenames.
+  if (!/^[A-Za-z0-9._-]+$/.test(runId) || runId === "." || runId === "..")
+    die(`--open: invalid run id '${runId}' (must match [A-Za-z0-9._-], no path separators — it becomes an archive directory name)`);
+  const rj = path.join(safeDir, "run.json");
+  const committed = fs.existsSync(rj) ? readJSON(rj) : null;
+  const prevRunId = committed && committed.run_id ? String(committed.run_id) : null;
+
+  // Idempotent, and that matters more here than anywhere: this mode is CROSS_MACHINE_CRITICAL, so a
+  // soft mirror failure re-runs it against the fetched remote. Re-opening the run that is already
+  // open must be a validated no-op, never a second archive pass over the run it has just opened.
+  if (prevRunId && prevRunId === runId) {
+    if (committed.base_branch !== base)
+      die(`run.json already records run_id '${runId}' on base_branch '${committed.base_branch}', not '${base}' — `
+        + `refusing to re-point a run that is already open. Fix run.json by hand, or open a different run id.`);
+    console.log(`RUN-ALREADY-OPEN ${runId} on ${base}`);
+    return null;
+  }
+
+  // (1) A LIVE RUN IS NEVER DISPLACED. "Terminal" is the protocol's one definition of an agent that
+  // holds nothing live (TERMINAL_STATUS, decision 0403) — reused here rather than restated, because a
+  // second list of statuses is a second truth about who is alive.
+  const nonTerminal = listAgents().filter((x) => !TERMINAL_STATUS.has(x.status));
+  if (nonTerminal.length) {
+    const plural = nonTerminal.length > 1;
+    die(`refusing to open run '${runId}': ${nonTerminal.length} agent file${plural ? "s" : ""} in `
+      + `${safeDirName}/agents/ ${plural ? "are" : "is"} NOT terminal — `
+      + `${nonTerminal.map((x) => `${x.id}(${x.status ?? "no status"})`).join(", ")}. `
+      + `A run with a live member is never displaced: finish, abandon or resume `
+      + `${prevRunId ? `run '${prevRunId}'` : "the current run"} first (/threadmill-resume classifies them).`);
+  }
+
+  // (2) …and never over uncommitted record edits. The archive is a `git mv` of the operator's own
+  // files, and a modification that rides along inside a rename is invisible in the diff that reviews
+  // it. Same refusal the mirror already makes for the same reason (decision 1004's `recordDirty`).
+  if (recordDirty()) {
+    const shown = [...preWriteDirty].slice(0, 5).join(", ");
+    die(`refusing to open run '${runId}': uncommitted changes under ${safeDirName} in ${safeWt} `
+      + `(${shown}${preWriteDirty.size > 5 ? `, +${preWriteDirty.size - 5} more` : ""}) — commit or discard them first; `
+      + `the opener MOVES these files.`);
+  }
+
+  // (3) Archive the predecessor. `git mv` preserves the blob, which is the fork-time ritual's own
+  // mechanic and exactly what ac311d9 did by hand: planning/milestones/*.md and agents/*.json into
+  // planning/archive/v<N>-<prev_run_id>/{milestones,record/agents}/. NOTHING is deleted and the
+  // renames stay visible in history. Everything else under the record — threads, backlog, locks,
+  // human-escalations, docs, the checklist — is CONTINUOUS across runs and deliberately stays put.
+  const paths = [];
+  let archiveRel = null;
+  if (prevRunId) {
+    const archiveRootAbs = path.join(safeDir, ...ARCHIVE_SUBDIR);
+    const destAbs = path.join(archiveRootAbs, `v${nextArchiveVersion(archiveRootAbs)}-${prevRunId}`);
+    archiveRel = path.relative(safeWt, destAbs);
+    if (fs.existsSync(destAbs))
+      die(`archive ${archiveRel} already exists — a previous open landed half-way, or two runs share an id. Resolve by hand.`);
+    // `milestones_dir` is a DECLARED location (the record states it), so it is read, not assumed.
+    const msAbs = path.resolve(safeWt, committed.milestones_dir || `${safeDirName}/planning/milestones`);
+    const groups = [
+      [msAbs, path.join(destAbs, "milestones"), (f) => f.endsWith(".md")],
+      [path.join(safeDir, "agents"), path.join(destAbs, "record", "agents"), (f) => f.endsWith(".json")],
+    ];
+    const byHand = [];
+    for (const [srcDir, dstDir, keep] of groups) {
+      if (!fs.existsSync(srcDir)) continue;
+      for (const f of fs.readdirSync(srcDir).sort()) {
+        if (!keep(f)) continue;
+        const from = path.join(srcDir, f), to = path.join(dstDir, f);
+        if (!fs.statSync(from).isFile()) continue;
+        fs.mkdirSync(dstDir, { recursive: true });
+        // `git mv` REFUSES an untracked source, and a record file git has never seen is exactly the
+        // population a half-tracked record produces (ticket 20260811-0300). Such a file is moved
+        // plainly and REPORTED — never skipped: leaving half of a run's milestones behind while the
+        // run.json says they were archived is the one outcome worse than a noisy move.
+        if (git(["mv", path.relative(safeWt, from), path.relative(safeWt, to)], safeWt).code !== 0) {
+          try { fs.renameSync(from, to); }
+          catch (e) { die(`could not archive ${path.relative(safeWt, from)}: ${e.message} — NOTHING was committed`); }
+          byHand.push(path.relative(safeWt, from));
+        }
+        paths.push(from, to);       // both ends staged BY NAME: the delete and the add, never -A
+      }
+    }
+    if (byHand.length)
+      console.error(`safe-write: moved on disk, untracked so no blob to preserve: ${byHand.join(", ")}`);
+  }
+
+  // (4) The new run.json. `run_id` + `base_branch` are what the base gate reads on every subsequent
+  // write, so this file is what makes the rest of the run ordinary.
+  const out = { run_id: runId, base_branch: base };
+  for (const k of RUN_CARRY_FIELDS) if (committed && committed[k] !== undefined) out[k] = committed[k];
+  if (prevRunId) {
+    // Keep the chain a human can read, and do not let it grow a second "; records archived under …"
+    // clause on every open: the prior chain is everything before that clause, minus a trailing "this".
+    const prior = String(committed.predecessor_runs || "").split(";")[0].replace(/\s*->\s*this\s*$/, "").trim();
+    out.predecessor_runs = `${prior ? `${prior} -> ` : ""}${prevRunId} (archived as ${archiveRel})`;
+  }
+  out.opened = nowISO();
+  out.updated = nowISO();
+  writeJSON(rj, out);
+  paths.push(rj);
+  const note = prevRunId ? ` — archive ${prevRunId} to ${archiveRel}` : "";
+  return {
+    paths, message: `safe(${agentId}): open run ${runId} on ${base}${note}`,
+    success: () => console.log(`RUN-OPENED ${runId} on ${base}`
+      + (prevRunId ? ` (archived ${prevRunId} -> ${archiveRel})` : " (fresh record — nothing to archive)")),
+  };
 }
 
 // ---- broadcast-save (m-bs2) — the one-shot fan + durable record the going-down orchestrator runs.
@@ -2068,6 +2368,7 @@ function runMutation() {
 }
 
 await withLock(async () => {
+  refuseMidOperation();                   // FIRST: nothing below may touch a worktree mid-merge (20260911-0010)
   preWriteDirty = trackedModified();      // whatever is dirty NOW is the operator's, not ours
   catchUpBeforeWrite();
   if (opt.mode === "stage") {
