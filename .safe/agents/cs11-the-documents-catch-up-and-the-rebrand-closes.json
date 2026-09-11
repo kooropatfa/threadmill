@@ -18,9 +18,9 @@
     "cs8"
   ],
   "done_when": "Every statement this run's code falsified is corrected in the document that carries it — the fill-signal contract in peasant-comms.md matches safe-beat's gate, peasant-comms.md and threadmill-report/SKILL.md document the fourth display band, bin-architecture.md no longer quotes the replaced entrypoint guard, and traktor-purge-allowlist.md's panel-wire row and its final-state file count are re-measured on the collected tree; and the operator's farm decision holds under the R5 split — the installers create no `traktor` shim (so no install re-creates what the operator removed), while every SKILL.md `/traktor-*` TRIGGER PHRASE stays exactly as the R5 consensus and S90 require; and an install REPORTS every farm entry whose target the repo no longer ships (removing one only on explicit request) — each pinned by a selftest assertion or, for prose, by the repro that produced it.",
-  "epoch": 0,
+  "epoch": 1,
   "resume": null,
-  "status": "working",
+  "status": "booting",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
