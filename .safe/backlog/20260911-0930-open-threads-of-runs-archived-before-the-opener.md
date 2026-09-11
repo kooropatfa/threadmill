@@ -22,7 +22,7 @@ opened, and every later open does the same for its predecessor.
 ## What it does not reach
 
 Runs v8-v11 were archived BY HAND before the opener existed, so no open ever walked their members. Their
-open threads stay open indefinitely, and 0615's repro keeps reproducing on them — 29 threads, counted by script (status
+open threads stay open indefinitely, and 0615's repro keeps reproducing on them — 31 threads, counted by script (status
 open, `opened_by` looked up in each archive's `record/agents/`) as of `_safe` @ e8acfe1:
 
 - v8-comprehensive-repair — `rg1` (-> rf2), `rg2` (-> rg1)
