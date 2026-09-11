@@ -1,12 +1,13 @@
 ---
 id: 20260909-2300-claude-model-alias-silently-resolves-to-sonnet
 title: `--model haiku` is accepted and silently runs claude-sonnet-5 — the confer record names a model that never ran
-status: open
+status: fixed
 type: bug
 origin: "run:open-pr-repair · found by ca4 during the live-proof round (confer 2026-09-09-2130-claude-adapter-live-proof)"
 priority: high
+fixed_by: fc1  # run finish-the-class, PR #47
 created: 2026-09-09T23:00:00Z
-updated: 2026-09-09T23:00:00Z
+updated: 2026-09-10
 cites: ["§3.4", "§7.9", "decision:1800"]
 ---
 # The `haiku` alias resolves to Sonnet, and the confer record does not notice
@@ -53,3 +54,11 @@ Out of doc — the anchor covers #37's *unproven happy path* (§7.9, closed by `
 not the alias table underneath it. Recorded here rather than folded into a milestone. Natural owner:
 whoever next holds `bin/confer.mjs` — `ca3` is in the same area and is already writing the label this
 adapter earned, so it is the obvious place to thread it.
+
+## Fixed
+
+Closed by `fc1` in run `finish-the-class` (PR #47). models_ran now records the model whose token counts ARE the envelope's top-level usage, with the requested alias beside it; gated by S47h and mutation-tested (the mutant prints 'claude ran claude-haiku-4-5-...'). Verified on main: rg -c models_ran skills/threadmill/bin/confer.mjs -> 8.
+
+Stamped by the orchestrator at run close, after verifying the evidence on `main` — the previous
+close left every one of these reading `open` while the code was already merged, which is the exact
+`tracked_by:`/`fixed_by:` discipline this run locked and then failed to apply to itself.

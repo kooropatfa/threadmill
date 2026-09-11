@@ -1,0 +1,52 @@
+{
+  "id": "cb3",
+  "name": "cb3-one-schema-two-surfaces",
+  "milestone": "one-schema-two-surfaces",
+  "worktree": "/Users/m/projects/threadmill-worktrees/one-schema-two-surfaces",
+  "branch": "cb3/one-schema-two-surfaces",
+  "scope": "Two bins each describe themselves as the source of truth the Control Panel renders from, and they disagree: **60 knobs versus 54**, nine paths only in the first and three only in the second, five group names spelled dotted in one and flat in the other, `project.stack.test` defaulting to `\"\"` versus `null`. Nothing gates any of it. Reconcile them and add the gate that keeps them reconciled.",
+  "owns": [
+    "skills/threadmill/bin/field-config.mjs",
+    "skills/threadmill/bin/panel-config.mjs"
+  ],
+  "depends_on": [],
+  "done_when": "A parity assertion compares both bins' `--schema` output and fails when a knob exists in one and not the other, when a shared knob's type, default or enum disagree, or when a group name is spelled differently — and it passes on the reconciled pair, with every intentional asymmetry carried as a NAMED exception in the assertion's own data rather than by loosening the comparison.",
+  "epoch": 0,
+  "resume": {
+    "updated": "2026-09-10T22:09:25Z",
+    "pr": null,
+    "milestone_eta": null,
+    "next_step": "Done. Nothing owed. If reopened: the parity gate lives in panel-config.mjs (schemaParityFailures + PARITY_KNOB_EXCEPTIONS, empty on purpose); add a knob to BOTH bins in one commit or the gate turns selftest.mjs red.",
+    "locks_held": [],
+    "assumptions": [
+      "dotted group names won because safe-selftest S58 pins multi_agent.timeouts/multi_agent.confer on field-config's side; panel/config-ui.js's flat GROUP_ORDER/TITLES/ICON keys now fall back cosmetically — threaded (config-ui-group-keys), not mine to edit",
+      "--set still refuses to place a line field.yml lacks (exit 3 on BOTH bins now, was 3 vs 2): safe-selftest S91 pins that refusal, so auto-create was deliberately NOT implemented; what was fixed is the exit-code divergence and the enum enforcement (exit 4)",
+      "project.stack.package_manager admits 'none' on both bins because this repo's own field.yml carries it and enforcement would otherwise refuse a legitimate value; field-yml-schema.md and field.yml.example still omit it — threaded (schema-doc-gaps)",
+      "panel-config --selftest's knobs.length window widened 55..58 -> 65..69 deliberately (67 real); basic === 18 untouched, every added knob is advanced"
+    ]
+  },
+  "status": "done",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [
+    "2026-09-10-2208-cb3-asks-threadmill-config-ui-group-keys",
+    "2026-09-10-2209-cb3-asks-threadmill-schema-doc-gaps"
+  ],
+  "last_heartbeat": "2026-09-10T22:09:25Z",
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "done",
+    "step": "milestone complete — both --schema surfaces at 67 knobs with zero drift, parity gate live in panel-config --selftest (41 assertions), enums enforced on --set, ticket stamped",
+    "last_tool": "Bash",
+    "last_cmd": "node skills/threadmill/bin/selftest.mjs",
+    "last_exit_code": 0,
+    "last_step_started": "2026-09-10T22:09:25Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 6,
+    "subagents": null,
+    "updated": "2026-09-10T22:09:25Z"
+  }
+}

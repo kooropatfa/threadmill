@@ -1,12 +1,13 @@
 ---
 id: 20260910-0110-safe-write-guard-comment-describes-a-fixed-defect
 title: safe-write.mjs's write post-condition still documents the resolver defect rl5 fixed — a comment claiming a live bug
-status: open
+status: fixed
 type: chore
 origin: "run:open-pr-repair · rl5, immediately after landing decision 1505's lib fix"
 priority: low
+fixed_by: fc3  # run finish-the-class, PR #47
 created: 2026-09-10T01:10:00Z
-updated: 2026-09-10T01:10:00Z
+updated: 2026-09-10
 tracked_by: null
 cites: ["decision:1505", "decision:1602"]
 ---
@@ -33,3 +34,11 @@ state as of decision 1505; this is the belt to that pair of braces".
 `safe-write.mjs` is `rl2`'s file and `rl2` is collected; `rl5` is scoped to assert, not to edit other
 milestones' bins, so the correction is recorded here rather than smuggled in. It is a comment-only
 edit for whoever next has that file open.
+
+## Fixed
+
+Closed by `fc3` in run `finish-the-class` (PR #47). rl2's guard KEPT, only its words changed; rg 'post-condition' now yields one hit describing the write-lock index post-condition, no resolver defect.
+
+Stamped by the orchestrator at run close, after verifying the evidence on `main` — the previous
+close left every one of these reading `open` while the code was already merged, which is the exact
+`tracked_by:`/`fixed_by:` discipline this run locked and then failed to apply to itself.

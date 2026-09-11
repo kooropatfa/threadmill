@@ -1,13 +1,13 @@
 ---
 id: 20260909-0300-confer-recorded-beats-dir-lib-port
 title: confer.mjs still carries its own recordedBeatsDirFor copy; the bin/lib port is owed
-status: open
+status: fixed
 type: debt
 origin: "run:planning/open-pr-audit · milestone:ca1-land-37-on-integration · anchor §4.6, §8.1-6, §8.4"
 tracked_by: ca1
 priority: medium
 created: 2026-09-09T21:30:00Z
-updated: 2026-09-09T21:30:00Z
+updated: 2026-09-10
 cites: ["§4.6", "§8.1-6", "§8.4", "decision:1503"]
 ---
 # `confer.mjs`'s local `recordedBeatsDirFor` is owed a port onto `rl1`'s `bin/lib`
@@ -52,3 +52,11 @@ as a **follow-on**, on the same run branch, once `rl1` is in.
 - The gate that proves the port kept behaviour is already written and green:
   `S92a` plus `env -u SAFE_BEATS_DIR -u LEDGER_BEATS_DIR node skills/threadmill/bin/confer.mjs
   --status any-id` → exit 3, no `ReferenceError`.
+
+## Fixed
+
+Closed by `fc1` in run `finish-the-class` (PR #47). confer.mjs imports resolveBeatsDir from bin/lib/beats-dir.mjs; the local copy is gone (rg 'function recordedBeatsDirFor' -> 0). bin-architecture.md §3.4's last expiring exception is discharged.
+
+Stamped by the orchestrator at run close, after verifying the evidence on `main` — the previous
+close left every one of these reading `open` while the code was already merged, which is the exact
+`tracked_by:`/`fixed_by:` discipline this run locked and then failed to apply to itself.

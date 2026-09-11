@@ -1,12 +1,13 @@
 ---
 id: 20260910-0030-beat-clock-reads-healthy-subagent-peasants-as-dead
 title: The liveness clock reads a healthy in-session Peasant as dead — beats only exist if it happens to call safe-run
-status: open
+status: fixed
 type: bug
 origin: "run:open-pr-repair · observed by the orchestrator across three waves of dispatch"
 priority: medium
+fixed_by: fc5  # run finish-the-class, PR #47
 created: 2026-09-10T00:30:00Z
-updated: 2026-09-10T00:30:00Z
+updated: 2026-09-10
 cites: ["§8.3"]
 ---
 # A Peasant that never calls `safe-run.mjs` has no pulse, however healthy it is
@@ -53,3 +54,11 @@ The commit column *was* honest throughout, which is the hint at the fix.
 Out of doc — the anchor covers the eight open PRs, not the liveness model. Recorded here rather than
 folded into a milestone. It is a live correctness gap in the monitoring half of the skill, and it will
 mislead the next orchestrator that dispatches Peasants as in-session agents.
+
+## Fixed
+
+Closed by `fc5` in run `finish-the-class` (PR #47). commit recency is the tree's SECOND liveness input: R4 needs beat_age > T_liveness AND last_commit_age > T_liveness; the beat mandate lands in launch-modes.md's dispatch brief. fc2 later gated the dot itself with S93d (three clocks, mutation-checked).
+
+Stamped by the orchestrator at run close, after verifying the evidence on `main` — the previous
+close left every one of these reading `open` while the code was already merged, which is the exact
+`tracked_by:`/`fixed_by:` discipline this run locked and then failed to apply to itself.

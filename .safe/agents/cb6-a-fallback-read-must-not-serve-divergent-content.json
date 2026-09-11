@@ -1,0 +1,43 @@
+{
+  "id": "cb6",
+  "name": "cb6-a-fallback-read-must-not-serve-divergent-content",
+  "milestone": "a-fallback-read-must-not-serve-divergent-content",
+  "worktree": "/Users/m/projects/threadmill-worktrees/a-fallback-read-must-not-serve-divergent-content",
+  "branch": "cb6/a-fallback-read-must-not-serve-divergent-content",
+  "scope": "`rl5` measured this and left the ruling open: a fallback read does not serve a *stale* copy of the same record, it serves a **divergent** one. `resolveReadRef()` walks candidates and takes the first that resolves; when the coordination branch is absent or behind, the base branch's record answers \u2014 and the two can legitimately disagree, because the coordination branch is where writes land and the base is where they are mirrored only if `safe.push` is on.",
+  "owns": [
+    "skills/threadmill/bin/safe-write.mjs"
+  ],
+  "depends_on": [],
+  "done_when": "A read that falls back past the coordination branch to the base either refuses, or serves the fallback while naming it and the divergence \u2014 never silently returns content that differs from what the coordination branch holds \u2014 asserted in a fixture where the two refs carry DIFFERENT records for the same agent id and the read is required to make that visible in its output or its exit status.",
+  "epoch": 0,
+  "resume": {
+    "next_step": "Nothing pending for cb6. Four commits sit on cb6/a-fallback-read-must-not-serve-divergent-content (3673926, b32c75c, c4b5c6e, 8d9ca62); NOT pushed. The gate is green and 20260910-0120 is stamped fixed/fixed_by: cb6 in the same safe commit as cb6's checklist tick (8a769e2). If resumed: (1) re-run the gate UNSANDBOXED from the worktree \u2014 node skills/threadmill/bin/selftest.mjs must be exit 0 / four PASS with safe-selftest 113/113 (sandboxed, panel-selftest cannot bind a loopback port and the aggregate reports COULD-NOT-RUN / exit 2, which is NOT a regression). (2) Verify done_when by reading S97b in skills/threadmill/bin/safe-selftest.mjs (three legs) and S97 leg B, plus resolveReadRef()/announceRead() in skills/threadmill/bin/safe-write.mjs. (3) Nothing is blocked and no thread of mine is open. Do NOT push.",
+    "pr": null,
+    "milestone_eta": null,
+    "summary": "Ruled decision 1604's open half, the option 1604 never listed: a read PREFERS the coordination branch the session NAMED over a base-derived ref that has FORKED from it \u2014 not a refusal, and not stderr alone. resolveReadRef() in safe-write.mjs demotes <remote>/<base> and <base> below the coordination branch when three things hold: the branch was named (env or field.yml declaration tier \u2014 under the default nobody asserted anything and a record on the base is a supported layout), it actually carries a record, and it is NOT an ancestor of the candidate. A base-derived ref that CONTAINS the branch is strictly fresher rather than divergent, so it still wins \u2014 that is what rf1's cross-machine takeover detection reads \u2014 and the coordination WORKTREE's own HEAD is never demoted, being the record's local truth rather than a base-derived ref (re-ranking it would be the write path's ladder, which is settled). Refusing was rejected because --inbox on a fresh clone legitimately has only the base and a read that cannot answer is worse than one that answers with a caveat, which is 1604's own reason for rejecting assume-worst-case; stderr alone was rejected because --check-lock --fence is the revived-holder drill run before a release or a DDL, and on a fixture whose two refs carry the same lock with different holders and fences the verdict INVERTS with the ref \u2014 before the change a holder that held `schema` at fence 7 on the branch it named was told LOST (holder=a-rival, fence 7->3) with exit 3, and the only thing saying otherwise was a line on stderr. announceRead() also stopped calling a strictly-ahead mirror a fallback: rl2's message compared SHAs for equality, so under safe.push a mirror one commit ahead was announced as a fallback on every read; widened to the same ancestry test, so absent-or-record-less still warns and strictly-ahead is silent, and the new DIVERGED line is the one that fires when a fork is actually declined.",
+    "verified": "node skills/threadmill/bin/selftest.mjs -> exit 0, four PASS (safe-selftest 113/113, panel-selftest 78, panel-config, scr-audit 34/34), 97.4s; the pre-change baseline measured on the same tree was exit 0 / four PASS / safe-selftest 112/112, so the delta is exactly S97b. Fixture: S97b's three legs \u2014 the lock drill (exit 0 HELD-BY-YOU fence=7 off the named branch vs exit 3 LOST holder=a-rival off the base, same repo, same lock, same fence), rf1's strictly-ahead mirror still winning and silently, and a named-but-absent branch still answering from the base loudly \u2014 plus S97 leg B re-pinned so the two refs still carry DIFFERENT records for the same agent id and the fork is announced. Legs A and C of S97 are untouched: the default tier is still silent by design.",
+    "updated": "2026-09-11T00:20:00Z"
+  },
+  "status": "done",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": "8d9ca62",
+  "notes_for_other_agents": "Read-path ref resolution changed in skills/threadmill/bin/safe-write.mjs: when SAFE_BRANCH or field.yml safe.branch NAMES a coordination branch that carries a record, --inbox/--check-lock now answer from THAT branch rather than from <remote>/<base> or <base> whenever the base-derived ref has forked from it; the fork is announced on stderr as 'have DIVERGED from the coordination branch'. Nothing on stdout, in the rows, in the summary or in --json changed, so no consumer's parse moves. Two consequences worth knowing: a base-derived ref that CONTAINS the branch is still preferred (rf1's freshness), and it no longer prints 'fell back to' when it does \u2014 that message is now reserved for a branch that is absent or carries no record. For cb5, propagating the branch model: the sentence this settles is that the coordination branch is where writes land and the base carries them only with the safe.push mirror ON, so a read that answers from the base under a named branch is answering a different question, not an older one.",
+  "beacon": {
+    "phase": "done",
+    "step": "milestone complete \u2014 safe-write.mjs ruled and gated, S97b added, ticket stamped with the checklist tick",
+    "last_tool": null,
+    "last_cmd": "node skills/threadmill/bin/selftest.mjs",
+    "last_exit_code": 0,
+    "last_step_started": "2026-09-10T21:46:35Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null,
+    "updated": "2026-09-11T00:20:00Z"
+  }
+}

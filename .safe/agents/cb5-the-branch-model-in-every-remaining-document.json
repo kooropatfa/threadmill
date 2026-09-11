@@ -1,0 +1,56 @@
+{
+  "id": "cb5",
+  "name": "cb5-the-branch-model-in-every-remaining-document",
+  "milestone": "the-branch-model-in-every-remaining-document",
+  "worktree": "/Users/m/projects/threadmill-worktrees/the-branch-model-in-every-remaining-document",
+  "branch": "cb5/the-branch-model-in-every-remaining-document",
+  "scope": "`fc6` settled the branch model in the two documents it owned and recorded, with per-line repro, that the drift survives in every other skill that mentions it. Finish the sweep: point each at `safe-protocol.md`'s canonical section rather than restating it, and regenerate the mirrors.",
+  "owns": [
+    "skills/threadmill-report/SKILL.md",
+    "skills/threadmill-resume/SKILL.md",
+    "skills/threadmill-save/SKILL.md",
+    "skills/threadmill-parallel-planning/SKILL.md",
+    "skills/t-r/**",
+    "skills/t-report/**",
+    "skills/t-resume/**",
+    "skills/t-scr/**",
+    "skills/t-pp/**",
+    "skills/threadmill-r/**"
+  ],
+  "depends_on": [],
+  "done_when": "A grep for the old model across every file this milestone owns returns only prose that agrees with `safe-protocol.md`'s canonical section — no document says the git tier lives on the repository's default branch, none hardcodes `-B safe`, and none asserts the record travels without qualifying it on the `safe.push` mirror — and every alias mirror is byte-identical to a fresh `node skills/_aliases/generate-aliases.mjs` run with `git status` clean afterwards.",
+  "epoch": 0,
+  "resume": {
+    "updated": "2026-09-10T22:12:00Z",
+    "pr": null,
+    "milestone_eta": null,
+    "next_step": "DONE — 9 commits on cb5/..., HEAD 3561cd4, never pushed; ready for collection",
+    "locks_held": [],
+    "assumptions": [
+      "backlog 20260910-1617 stamped fixed_by: cb5 with tracked_by -> new ticket 20260910-2210 for the six reference docs cb5 does not own",
+      "t-s and t-save were regenerated though absent from `owns` — they mirror threadmill-save exactly as t-scr does (noted in commit 6715d67)",
+      "cb7 threaded the pointer wording at 2026-09-10-2155-cb5-asks-cb7-branch-model-pointer-wording; no reply needed, not blocked"
+    ]
+  },
+  "status": "done",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": "2026-09-10T22:12:00Z",
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "done",
+    "step": "done — four sibling SKILLs + 8 generated mirrors defer to *Where the safe lives*; gate exit 0",
+    "last_tool": "Bash",
+    "last_cmd": "node skills/threadmill/bin/selftest.mjs",
+    "last_exit_code": 0,
+    "last_step_started": "2026-09-10T22:05:00Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 9,
+    "subagents": null,
+    "updated": "2026-09-10T22:12:00Z"
+  }
+}

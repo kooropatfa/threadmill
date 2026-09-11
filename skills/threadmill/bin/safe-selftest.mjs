@@ -3237,6 +3237,121 @@ await check("S71 confer through a symlinked bin dir: real command works, bad fla
   eq(evaled.err.trim(), "", "…silent on stderr");
 });
 
+// ════════════════════════════════════════════════════════════════════════════════════════════
+// S71h / S71i — CONFER NAMES THE LEGACY RECORD IT RESOLVED (cb4; backlog 20260910-0100, and fc2's
+// follow-up 1 in thread 2026-09-10-2051). Appended HERE, beside the confer block, under the
+// shared-file waiver S27b/S27c states: this file is in nobody's `owns`, so a milestone that must
+// assert in it takes SUFFIXED ids in its own region, asserts NO total, and stays deliberately far
+// from the anchors its peers use — `cb1` lands the same sentence in `safe-run.mjs` and takes
+// S88b/S88c beside the beat-tier region, so the two never touch the same lines.
+//
+// THE CLASS. `safe-protocol.md` permits a handful of read-intent diagnostics to resolve a legacy
+// `.ledger/` record — the confer superseded audit §7.3's blanket refusal precisely so a repair can
+// still be driven from a legacy repo — and the price of the permission is LOUDNESS: such a bin may
+// read a legacy record, it may not do so in silence. S93's table carried `confer.mjs` as the last
+// `loud: false` row, and the row above is now `loud: true`.
+//
+// WHY THESE ASSERTIONS AND NOT S93b's. S93b owns the FLEET-WIDE predicate and asserts a total
+// (`bins.length === 5`); a region under the waiver may not touch a total it does not own. What is
+// asserted here is this ONE bin's half of the contract, and the half S93's `/\.ledger/` column
+// cannot see — the dir AND the root AND decision 1204's byte-identical hint — plus the two silences
+// that keep the sentence a diagnosis rather than a decoration.
+//
+// THE TWO BEAT TIERS ARE BOTH ASSERTED because the announcement is deliberately unconditional on
+// which tier answered. `SAFE_BEATS_DIR` short-circuits the DERIVATION without consulting a record
+// at all, and the repo is legacy either way — a bin that fell silent whenever the env tier won
+// would be silent in exactly the fleet configuration every Peasant runs under.
+//
+// THE LITERALS ARE QUOTED, NOT IMPORTED, and they are the same two `record-location.mjs` exports
+// S93b quotes: an assertion that imported them would still pass on the day the module changed the
+// text, and decision 1204's whole point is that the hint is byte-identical wherever it is printed.
+// The sentence is agreed with `cb1` (thread 2026-09-10-2151) — both bins print the lib's own
+// `legacy-record` warning behind their own name, so these are the literals `safe-run.mjs` must
+// satisfy too, differing only in the prefix.
+const CB4_HINT = "node ~/.claude/skills/threadmill/bin/safe-write.mjs --migrate-legacy";
+const CB4_LEGACY_LINE = /^confer: reading the legacy \.ledger\/ record at /;
+
+// A plain repo carrying `dirs`. No clone and no coordination worktree on purpose: confer asks git
+// only for `--show-toplevel` and `--git-common-dir`, and its candidate order is its OWN narrow
+// `[top, mainCloneDir]` — which in a checkout that is not a linked worktree is one root named twice.
+function cb4Repo(tag, dirs) {
+  const wt = path.join(tmp, `cb4-${tag}`);
+  fs.mkdirSync(wt, { recursive: true });
+  mustGit(["init", "-q", wt], tmp);
+  configRepo(wt);
+  for (const dir of dirs) {
+    fs.mkdirSync(path.join(wt, dir, "threads"), { recursive: true });
+    fs.writeFileSync(path.join(wt, dir, "run.json"),
+      JSON.stringify({ run_id: `cb4-${tag}`, base_branch: "main", record_dir: dir }, null, 2) + "\n");
+    mustGit(["add", dir], wt);
+  }
+  fs.writeFileSync(path.join(wt, "README.md"), `cb4 ${tag}\n`);   // so `dirs: []` is still a commit
+  mustGit(["add", "README.md"], wt);
+  mustGit(["commit", "-q", "-m", `cb4 ${tag}: ${dirs.join("+") || "no record"}`], wt);
+  return wt;
+}
+// EVERY SPAWN BUILDS ITS OWN ENVIRONMENT WITH THE MASKS DELETED. `run()` at the top of this file
+// injects `LEDGER_BEATS_DIR` into every child, and that variable's presence is exactly what hid
+// #43's undefined call through ninety-one green scenarios (audit §4.5). Here it would also decide
+// the tier before the scenario did, so `beats` — not the ambient shell — chooses which tier answers.
+function cb4Confer(wt, args, { beats = null, tmpRoot } = {}) {
+  const env = { ...process.env };
+  for (const k of ["SAFE_BEATS_DIR", "LEDGER_BEATS_DIR", "SAFE_WORKTREE", "SAFE_BRANCH", "AGENT_ID"]) delete env[k];
+  env.CLAUDE_TMP_ROOT = tmpRoot;
+  if (beats) env.SAFE_BEATS_DIR = beats;
+  const r = spawnSync(NODE, [path.join(BIN, "confer.mjs"), ...args], { cwd: wt, encoding: "utf8", env });
+  return { code: r.status ?? 1, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() };
+}
+
+await check("S71h confer names the legacy record it resolved — dir, root and verbatim hint, in BOTH beat tiers", () => {
+  const legacy = cb4Repo("loud-legacy", [".ledger"]);
+  const tmpRoot = fs.mkdtempSync(path.join(tmp, "cb4-root-"));
+  // The root is matched by BASENAME: `git rev-parse --show-toplevel` hands back the realpath
+  // (/private/var/… on macOS) where the fixture holds the path as given, and which of the two the
+  // bin is carrying is not what this scenario is about.
+  const rootTell = path.basename(legacy);
+
+  for (const tier of ["derived", "env"]) {
+    const beats = tier === "env" ? path.join(tmpRoot, "env-beats") : null;
+    const r = cb4Confer(legacy, ["--status", "cb4-definitely-absent"], { tmpRoot, beats });
+    eq(r.code, 3, `${tier} tier: --status on an absent id still exits 3, the DOCUMENTED not-found: ${r.err.slice(0, 200)}`);
+    const line = r.err.split("\n").find((l) => CB4_LEGACY_LINE.test(l));
+    ok(line, `${tier} tier: confer resolved a legacy record and never said so: ${r.err.slice(0, 300)}`);
+    ok(line.includes(rootTell), `${tier} tier: the line names the dir but not WHICH root: ${line}`);
+    ok(r.err.includes(CB4_HINT), `${tier} tier: no verbatim migrate hint beside it: ${r.err.slice(0, 300)}`);
+  }
+});
+
+await check("S71i confer stays SILENT where silence is owed: a healthy .safe/, no record at all, and a path that resolves no conference dir", () => {
+  const tmpRoot = fs.mkdtempSync(path.join(tmp, "cb4-quiet-root-"));
+  const healthy = cb4Repo("quiet-healthy", [".safe"]);
+  const norecord = cb4Repo("quiet-norecord", []);
+  const legacy = cb4Repo("quiet-legacy", [".ledger"]);
+
+  // NOT VACUOUS, and this is the half that keeps the sentence a DIAGNOSIS: the same invocation
+  // against a repo whose only difference is a healthy `.safe/` must say nothing about a legacy
+  // record, and neither must one with no record at all. A line that always prints diagnoses nothing.
+  const onSafe = cb4Confer(healthy, ["--status", "cb4-definitely-absent"], { tmpRoot });
+  ok(!/legacy/.test(onSafe.err), "confer cries legacy on a healthy .safe/ repo: " + onSafe.err.slice(0, 200));
+  const onNothing = cb4Confer(norecord, ["--status", "cb4-definitely-absent"], { tmpRoot });
+  ok(!/legacy/.test(onNothing.err), "confer cries legacy in a repo with NO record at all: " + onNothing.err.slice(0, 200));
+
+  // The announcement sits at the CONFERENCE-DIR SEAM, not at startup. A subcommand that never asks
+  // where this fleet confers resolved no record and has none to name — inventing one there is the
+  // same class of untruth as the silence this closes, and it would also break S71's neighbouring
+  // property that this bin's cheap paths are quiet.
+  const schema = cb4Confer(legacy, ["--emit-schema"], { tmpRoot });
+  eq(schema.code, 0, "--emit-schema exits 0 inside a legacy repo: " + schema.err.slice(0, 200));
+  ok(schema.out.length > 0, "--emit-schema still printed the reply schema (exit 0 + silence IS the bug)");
+  eq(schema.err, "", "--emit-schema resolves no conference dir, so it names no record: " + schema.err.slice(0, 200));
+
+  // …and the loud path is REACHABLE from this very fixture, or the three silences above would prove
+  // only that nothing in this scenario ever resolved anything.
+  const loud = cb4Confer(legacy, ["--status", "cb4-definitely-absent"], { tmpRoot });
+  ok(loud.err.split("\n").some((l) => CB4_LEGACY_LINE.test(l)),
+     "the legacy fixture is live — the SAME repo is loud on a path that does resolve the conference dir: " + loud.err.slice(0, 300));
+});
+
 // S72 — the PERMANENT audit (§11.3). S66/S71 catch the regression in confer.mjs; this catches it in
 // the bin that does not exist yet. The old guard sold itself in a comment as "the standard Node
 // idiom", which is exactly why it will be copied into the next bin that wants import-without-
@@ -3749,6 +3864,313 @@ await check("S88 beat tier: every worktree of one run writes to ONE beats dir (r
     "…and minted no parallel per-checkout beats dir");
 });
 
+// S88b — ONE DIRECTORY PER RUN IS ONLY TRUE IF A RUN CAN SAY WHICH ONE IS ITS OWN (cb2; backlog
+// 20260909-0100, decision 1704's deferral taken).
+//
+// S88 above fixed the WORKTREE half: every checkout of ONE run agrees. The other half stayed broken
+// for a year — the derived tier is keyed on the shared REPO (`<root>/safe/<repo>`) and the record
+// tier took the FIRST `run.json` in a candidate order that is a property of the CHECKOUT, so N
+// concurrent runs of one repository wrote their agent JSONL, their `inbox-<id>.md` and their
+// `threadmill.jsonl` into one shared directory. It is the beat-tier twin of the git-tier collapse
+// #39 fixed, and it is why `/api/runs/archive` had to learn that a shared tier is not one run's to
+// delete.
+//
+// The key is `runId`, and it is OPT-IN: absent, the resolution is byte-for-byte the old one (proved
+// by diffing 315 full-output resolutions against the pre-change module — cb2's parity artifact under
+// .safe/planning/areas/liveness/artifacts/). This case states the BEHAVIOUR instead, so it keeps
+// holding when that artifact's git base is long gone.
+//
+// The lib is exercised through a CHILD IMPORT rather than through a bin, on purpose: no bin passes
+// the key yet (cb1 owns two of them in the same wave and needs none of this), so a bin-level
+// assertion could only restate S88. What must not regress is the LIB's answer.
+await check("S88b beat tier: two runs of one repo resolve DIFFERENT dirs when each record declares its own, the SAME when neither does", () => {
+  const sroot = fs.mkdtempSync(path.join(tmp, "s88b-root-"));
+  const main = path.join(tmp, "s88b-main");
+  fs.mkdirSync(main, { recursive: true });
+  mustGit(["init", "-q", "-b", "main", main], tmp);
+  configRepo(main);
+  fs.writeFileSync(path.join(main, "f"), "x\n");
+  mustGit(["add", "f"], main);
+  mustGit(["commit", "-q", "-m", "seed"], main);
+  const peasantWt = path.join(tmp, "s88b-main-worktrees", "p1-slice");
+  const coordWt = path.join(tmp, "s88b-main-worktrees", "_safe");
+  fs.mkdirSync(path.dirname(peasantWt), { recursive: true });
+  mustGit(["worktree", "add", "-q", "-B", "p1/slice", peasantWt, "HEAD"], main);
+  mustGit(["worktree", "add", "-q", "-B", "safe", coordWt, "HEAD"], main);
+
+  const LIBURL = "file://" + path.join(BIN, "lib", "beats-dir.mjs");
+  const resolve = (cwd, opts = {}) => {
+    const env = { ...process.env, CLAUDE_TMP_ROOT: sroot };
+    for (const k of ["SAFE_BEATS_DIR", "LEDGER_BEATS_DIR"]) delete env[k];
+    const src = `import { resolveBeatsDir } from ${JSON.stringify(LIBURL)};`
+      + `console.log(JSON.stringify(resolveBeatsDir({ cwd: process.cwd(), ...${JSON.stringify(opts)} })));`;
+    const r = spawnSync(NODE, ["--input-type=module", "-e", src], { cwd, encoding: "utf8", env });
+    eq(r.status ?? 1, 0, `resolveBeatsDir from ${path.basename(cwd)}: ${(r.stderr || "").trim()}`);
+    return JSON.parse(r.stdout);
+  };
+
+  // TWO CONCURRENT RUNS OF ONE REPOSITORY, in the shape they actually take: run A coordinates from
+  // the `_safe` worktree, run B is the in-tree record on the main clone. Both sit in the candidate
+  // order from every checkout — which is exactly what the un-keyed reader cannot tell apart.
+  const dirA = path.join(sroot, "run-a-beats");
+  const dirB = path.join(sroot, "run-b-beats");
+  const seed = (declare) => {
+    for (const [root, id, d] of [[coordWt, "s88b-A", dirA], [main, "s88b-B", dirB]]) {
+      fs.mkdirSync(path.join(root, ".safe"), { recursive: true });
+      writeJSON(path.join(root, ".safe", "run.json"),
+        declare ? { run_id: id, base_branch: "main", local_beats_dir: d } : { run_id: id, base_branch: "main" });
+    }
+  };
+  const checkouts = [["main clone", main], ["Peasant worktree", peasantWt], ["coordination worktree", coordWt]];
+
+  // (A) Each record declares its own dir: the key decides, and it decides the SAME way from every
+  // checkout — which is the property that makes a beat dir a run's, not a checkout's.
+  seed(true);
+  const keyless = new Set();
+  for (const [label, cwd] of checkouts) {
+    const a = resolve(cwd, { runId: "s88b-A" });
+    const b = resolve(cwd, { runId: "s88b-B" });
+    eq(a.dir, dirA, `run A's own dir, from the ${label}`);
+    eq(b.dir, dirB, `run B's own dir, from the ${label}`);
+    eq(a.tier, "record", `run A answered from the record tier, from the ${label}`);
+    eq(b.tier, "record", `run B answered from the record tier, from the ${label}`);
+    keyless.add(resolve(cwd, {}).dir);
+  }
+  // NOT VACUOUS: the collapse is still reproducible with no key. Un-keyed, the answer is a property
+  // of the CHECKOUT — the main clone reads its own in-tree record first, a linked worktree reads the
+  // coordination record first — so one repository's two runs get an answer that depends on where the
+  // caller is standing rather than on which run it belongs to.
+  ok(keyless.size > 1, `precondition: with no key the checkouts must still disagree (all said ${[...keyless][0]})`);
+  ok([...keyless].every((d) => d === dirA || d === dirB),
+    `precondition: with no key SOME record still answers everywhere (got ${[...keyless].join(", ")})`);
+
+  // (B) Neither record declares one: both runs share the derived, repo-keyed dir. The fix is a KEY
+  // on the record tier, NOT a re-keying of the derivation — a run that declares nothing is expected
+  // to share, and changing that would break every caller that never declared anything.
+  seed(false);
+  const derived = path.join(sroot, "safe", "s88b-main");
+  for (const [label, cwd] of checkouts) {
+    const a = resolve(cwd, { runId: "s88b-A" });
+    const b = resolve(cwd, { runId: "s88b-B" });
+    eq(a.dir, derived, `an undeclared run A shares the repo-keyed dir, from the ${label}`);
+    eq(b.dir, derived, `…and so does an undeclared run B, from the ${label}`);
+    eq(a.tier, "derived", `…from the derived tier, from the ${label}`);
+  }
+
+  // (C) A run whose record is not reachable falls through to DERIVED. Serving it ANOTHER run's
+  // declared dir would be the collapse wearing the fix's clothes.
+  seed(true);
+  const stranger = resolve(peasantWt, { runId: "s88b-nobody" });
+  ok(stranger.dir !== dirA && stranger.dir !== dirB,
+    `an unknown run was handed a declared dir that is not its own: ${stranger.dir}`);
+  eq(stranger.tier, "derived", "an unknown run lands on the derived tier");
+
+  // (D) BACK-COMPAT, stated as behaviour: absent, null and blank are the same option — the absent
+  // one. Five bins call this lib with no key at all and must keep resolving what they resolve today.
+  const bare = resolve(main, {});
+  for (const blank of [null, "", "   "]) {
+    const r = resolve(main, { runId: blank });
+    eq(r.dir, bare.dir, `runId=${JSON.stringify(blank)} must be the absent option, not a key`);
+    eq(r.tier, bare.tier, `runId=${JSON.stringify(blank)} must not change which tier answered`);
+    eq(r.source, bare.source, `runId=${JSON.stringify(blank)} must not change which record answered`);
+  }
+  // …and a key that MATCHES the record the un-keyed call would have taken changes nothing either.
+  const matched = resolve(main, { runId: "s88b-B" });
+  eq(matched.dir, bare.dir, "keying on the run the un-keyed call already resolved is a no-op");
+  eq(matched.source, bare.source, "…including which run.json it credits as the source");
+});
+
+// ════════════════════════════════════════════════════════════════════════════════════════════
+// S88d / S88e — A BEAT THAT CANNOT BE WRITTEN IS NEVER SILENT (cb1; backlog
+// 20260910-1700-beat-dies-silently-on-the-sandbox-and-never-retries). Appended HERE, beside S87/S88
+// — the file's other beat-tier scenarios — under the shared-file waiver: suffixed ids in their own
+// region, no total asserted, and deliberately far from the S93-S99 tail where this wave's peers
+// append.
+//
+// THE INCIDENT. Under the default Bash sandbox a Peasant's worktree is outside the write allowlist,
+// so `safe-beat.mjs`'s `.agent-beacon.local.json.tmp` EPERM'd — UNCAUGHT, and raised BEFORE the beat
+// line was appended. The member got a `node:fs` stack trace, no beat, and no statement of what to
+// do; one hit and no retry left it silent for the rest of its run. It is worse than the missing beat
+// it replaces: fc5 had just made commit recency the tree's SECOND liveness input so that ONE stale
+// clock cannot condemn a working member (S93d), and this defect removed the first clock — the very
+// redundancy that fix depends on.
+//
+// THE THREE PROPERTIES, and each is asserted with the OPPOSITE case beside it so none is vacuous:
+//   1. an unwritable TEMP path RECOVERS (the fix: the temp file moves to the beat tier) — exit 0,
+//      the mirror actually updated, and NOT one word of warning, because nothing went wrong;
+//   2. an unwritable BEACON is a warning and the BEAT STILL LANDS — exit 0, exactly one line;
+//   3. an unwritable BEAT TIER is fatal, loud and non-zero — never a stack trace.
+// Every failure is provoked with a PORTABLE shape (a `.tmp` path that is a directory, a beacon under
+// a directory that does not exist, a beats dir whose parent is a file) plus, where the platform
+// allows it, the production shape itself: a real chmod'd directory answering EACCES.
+const S88D_HINT = "node ~/.claude/skills/threadmill/bin/safe-write.mjs --migrate-legacy";
+const s88dChmod = process.platform !== "win32" && typeof process.getuid === "function" && process.getuid() !== 0;
+// One line, not a paragraph: the reader is an agent mid-run deciding what to do next.
+const s88dLoud = (err, needle) => err.split("\n").filter((l) => l.includes(needle));
+
+await check("S88d a beat that cannot write: the temp path recovers, a dead beacon warns, a dead beat tier exits 6", () => {
+  const root = fs.mkdtempSync(path.join(tmp, "s88d-"));
+  const beats = path.join(root, "beats");
+  const beat = (cwd, args, env = {}) => {
+    const e = { ...process.env, AGENT_ID: "", CLAUDE_TMP_ROOT: root, SAFE_BEATS_DIR: beats, ...env };
+    for (const k of ["LEDGER_BEATS_DIR", "BEACON_FILE"]) if (!(k in env)) delete e[k];
+    const r = spawnSync(NODE, [path.join(BIN, "safe-beat.mjs"), ...args], { cwd, encoding: "utf8", env: e });
+    return { code: r.status ?? 1, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() };
+  };
+  const beatLines = (id) => {
+    const f = path.join(beats, id + ".jsonl");
+    return fs.existsSync(f) ? fs.readFileSync(f, "utf8").trim().split("\n").filter(Boolean) : [];
+  };
+
+  // ---- 0. THE CONTROL. Everything writable: exit 0, the mirror on disk, and total silence. ------
+  const okDir = path.join(root, "healthy");
+  fs.mkdirSync(okDir);
+  const control = beat(okDir, ["b0", "S88d control"]);
+  eq(control.code, 0, "a beat with everything writable exits 0: " + control.err);
+  eq(control.err, "", "…and says nothing — the loud paths below are diagnoses, not noise");
+  eq(readJSON(path.join(okDir, ".agent-beacon.local.json")).step, "S88d control", "the mirror was written");
+  eq(beatLines("b0").length, 1, "and the beat line landed");
+
+  // ---- 1. THE TEMP PATH ALONE IS UNWRITABLE → the beat tier's copy recovers it -------------------
+  // This is the cheapest correct fix for the EPERM class made observable: the beacon's own directory
+  // is fine, only the `<beacon>.tmp` sibling cannot be created. Provoked portably by making that
+  // exact path a DIRECTORY, which is what `writeFileSync` refuses with EISDIR.
+  const tmpDir = path.join(root, "tmp-blocked");
+  fs.mkdirSync(tmpDir);
+  fs.mkdirSync(path.join(tmpDir, ".agent-beacon.local.json.tmp"));
+  const recovered = beat(tmpDir, ["b1", "S88d temp blocked"]);
+  eq(recovered.code, 0, "an unwritable temp path is RECOVERED, not reported: " + recovered.err);
+  eq(recovered.err, "", "…silently, because nothing was lost: " + recovered.err);
+  eq(readJSON(path.join(tmpDir, ".agent-beacon.local.json")).step, "S88d temp blocked",
+    "the mirror really was written through the fallback, not just declared written");
+  eq(beatLines("b1").length, 1, "and the beat line landed");
+  eq(fs.readdirSync(beats).filter((n) => n.includes(".tmp")).length, 0,
+    "the fallback left no temp file behind in the beat tier");
+
+  // ---- 2. THE BEACON IS UNWRITABLE → one line, and THE BEAT STILL LANDS --------------------------
+  // The production shape (a sandbox EPERM on the whole worktree) reproduced two ways: a beacon under
+  // a directory that does not exist, and — where the platform allows it — a real chmod'd directory.
+  const shapes = [{ tag: "absent dir", beacon: path.join(root, "no-such-dir", "b.json") }];
+  if (s88dChmod) {
+    const ro = path.join(root, "readonly");
+    fs.mkdirSync(ro);
+    fs.chmodSync(ro, 0o555);
+    shapes.push({ tag: "chmod 0555", beacon: path.join(ro, ".agent-beacon.local.json"), restore: ro });
+  }
+  let n = 2;
+  for (const s of shapes) {
+    const id = "b" + n++;
+    const r = beat(okDir, [id, `S88d beacon dead (${s.tag})`], { BEACON_FILE: s.beacon });
+    eq(r.code, 0, `[${s.tag}] a dead beacon is NOT a dead beat — exit 0: ` + r.err);
+    const loud = s88dLoud(r.err, "BEACON NOT WRITTEN");
+    eq(loud.length, 1, `[${s.tag}] exactly ONE line about it, not a paragraph and not silence: ` + JSON.stringify(r.err));
+    ok(loud[0].includes(s.beacon), `[${s.tag}] the line names the path that failed: ` + loud[0]);
+    ok(/BEACON_FILE/.test(loud[0]) && /sandbox/.test(loud[0]),
+      `[${s.tag}] …and what to do about it: ` + loud[0]);
+    ok(!/node:fs|at Object\.|Error:/.test(r.err), `[${s.tag}] and it is a sentence, never a stack trace: ` + r.err.slice(0, 200));
+    // THE WHOLE POINT: the liveness signal survived the mirror.
+    const lines = beatLines(id);
+    eq(lines.length, 1, `[${s.tag}] the BEAT LINE landed anyway — this is the clock fc5's R4 conjunction needs`);
+    eq(JSON.parse(lines[0]).step, `S88d beacon dead (${s.tag})`, `[${s.tag}] carrying this step, not a stale one`);
+    if (s.restore) fs.chmodSync(s.restore, 0o755);
+  }
+
+  // ---- 3. THE BEAT TIER IS UNWRITABLE → fatal, loud, exit 6 --------------------------------------
+  // Provoked portably: a beats dir whose parent is a FILE, so `mkdirSync` answers ENOTDIR.
+  const notADir = path.join(root, "a-file");
+  fs.writeFileSync(notADir, "x\n");
+  const dead = beat(okDir, ["b9", "S88d tier dead"], { SAFE_BEATS_DIR: path.join(notADir, "beats") });
+  eq(dead.code, 6, "a beat that cannot be written exits 6, never 0 and never a bare 1: " + dead.err);
+  const deadLoud = s88dLoud(dead.err, "BEAT NOT WRITTEN");
+  eq(deadLoud.length, 1, "exactly ONE line: " + JSON.stringify(dead.err));
+  ok(/SAFE_BEATS_DIR/.test(deadLoud[0]) && /sandbox/.test(deadLoud[0]),
+    "…naming what to do about it: " + deadLoud[0]);
+  ok(/SILENT/.test(deadLoud[0]), "…and why it matters — a silent clock is the defect: " + deadLoud[0]);
+  ok(!/node:fs|at Object\.|Error:/.test(dead.err), "and never a stack trace: " + dead.err.slice(0, 200));
+});
+
+// S88e — THE SAME DEFECT IN safe-run.mjs, WHERE IT COST MORE, plus the loudness fc2 threaded here.
+// `safe-run.mjs`'s first `writeBeacon` runs at module top level, BEFORE the child is spawned: under
+// the sandbox the wrapped command never ran at all and the caller saw exit 1 as though it had run
+// and failed — catalogue C1, produced by the wrapper built to prevent it. Telemetry may fail; it may
+// neither break the command nor fail in silence. The second half is fc2's follow-up (thread
+// 2026-09-10-2051 §1): this is the SIXTH read-intent bin, and it now prints the same legacy-record
+// sentence as the five before it — same text, different prefix.
+await check("S88e safe-run: telemetry never breaks the command and never fails silently, and a legacy record is named", () => {
+  const root = fs.mkdtempSync(path.join(tmp, "s88c-"));
+  const beats = path.join(root, "beats");
+  const wd = path.join(root, "wd");
+  fs.mkdirSync(wd);
+  const srun = (cwd, args, env = {}) => {
+    const e = { ...process.env, AGENT_ID: "s88c", CLAUDE_TMP_ROOT: root, SAFE_BEATS_DIR: beats, ...env };
+    for (const k of ["LEDGER_BEATS_DIR", "BEACON_FILE"]) if (!(k in env)) delete e[k];
+    const r = spawnSync(NODE, [path.join(BIN, "safe-run.mjs"), ...args], { cwd, encoding: "utf8", env: e });
+    return { code: r.status ?? 1, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() };
+  };
+
+  // ---- the CONTROL, so every assertion below is about a failure and not about the bin ------------
+  const control = srun(wd, ["S88e control", "--", "true"]);
+  eq(control.code, 0, "the wrapper runs a passing command: " + control.err);
+  eq(control.err, "", "…silently");
+  const controlFail = srun(wd, ["S88e control fail", "--", process.execPath, "-e", "process.exit(3)"]);
+  eq(controlFail.code, 3, "…and stamps a real non-zero exit code through");
+
+  // ---- 1. A DEAD BEACON: the command still RUNS and still returns its OWN code -------------------
+  const deadBeacon = { BEACON_FILE: path.join(root, "no-such-dir", "b.json") };
+  const ran = srun(wd, ["S88e beacon dead", "--", process.execPath, "-e", "console.log('ran')"], deadBeacon);
+  eq(ran.code, 0, "the command RAN despite the dead beacon — the old code threw before the spawn: " + ran.err);
+  eq(ran.out, "ran", "…and its stdout reached the caller");
+  const three = srun(wd, ["S88e beacon dead exit", "--", process.execPath, "-e", "process.exit(3)"], deadBeacon);
+  eq(three.code, 3, "…and the wrapper still returns the command's REAL code, never the telemetry's");
+  const bLoud = s88dLoud(three.err, "BEACON NOT WRITTEN");
+  eq(bLoud.length, 1, "exactly ONE line about it, though the wrapper writes the beacon three times: " + JSON.stringify(three.err));
+  ok(/BEACON_FILE/.test(bLoud[0]) && /sandbox/.test(bLoud[0]), "…naming what to do: " + bLoud[0]);
+  ok(!/node:fs|at Object\.|Error:/.test(three.err), "and never a stack trace: " + three.err.slice(0, 200));
+  // The beat tier stays HONEST rather than replaying the previous command: with no writable mirror
+  // to read back, the close beat must still carry THIS step and THIS exit code.
+  const lines = fs.readFileSync(path.join(beats, "s88c.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  const close = lines[lines.length - 1];
+  eq(close.step, "S88e beacon dead exit", "the close beat carries the CURRENT step, not the mirror's stale one");
+  eq(close.last_exit_code, 3, "…and the real exit code");
+
+  // ---- 2. A DEAD BEAT TIER: still not fatal, still not silent ------------------------------------
+  const notADir = path.join(root, "a-file");
+  fs.writeFileSync(notADir, "x\n");
+  const noTier = srun(wd, ["S88e tier dead", "--", process.execPath, "-e", "process.exit(5)"],
+    { SAFE_BEATS_DIR: path.join(notADir, "beats") });
+  eq(noTier.code, 5, "a dead beat tier NEVER changes the wrapped command's exit code: " + noTier.err);
+  const tLoud = s88dLoud(noTier.err, "BEAT NOT WRITTEN");
+  eq(tLoud.length, 1, "one line, once — not one per beat: " + JSON.stringify(noTier.err));
+  ok(/SAFE_BEATS_DIR/.test(tLoud[0]) && /sandbox/.test(tLoud[0]), "…naming what to do: " + tLoud[0]);
+
+  // ---- 3. THE SIXTH READ-INTENT BIN names the legacy record it resolved --------------------------
+  // Asserted the way S93b asserts the other five: the dir, the root it sits in, and decision 1204's
+  // byte-identical hint — and NOT vacuously, because the same invocation against a repo whose only
+  // difference is a healthy `.safe/` must say nothing at all.
+  const mkrepo = (tag, dir) => {
+    const r = path.join(root, tag);
+    fs.mkdirSync(path.join(r, dir), { recursive: true });
+    mustGit(["init", "-q", "-b", "main", r], root);
+    configRepo(r);
+    writeJSON(path.join(r, dir, "run.json"), { run_id: tag, base_branch: "main" });
+    fs.writeFileSync(path.join(r, "f"), "x\n");
+    mustGit(["add", "f"], r);
+    mustGit(["commit", "-q", "-m", "seed"], r);
+    return r;
+  };
+  const legacy = mkrepo("s88c-legacy", ".ledger");
+  const healthy = mkrepo("s88c-healthy", ".safe");
+  const lr = srun(legacy, ["S88e legacy", "--", "true"]);
+  eq(lr.code, 0, "a read-intent resolution of a legacy record still SUCCEEDS — loudness, not refusal: " + lr.err);
+  const named = lr.err.split("\n").find((l) => /reading the legacy \.ledger\/ record at /.test(l));
+  ok(named, "safe-run resolved a legacy record without saying so: " + lr.err.slice(0, 200));
+  ok(named && named.startsWith("safe-run: "), "…under its own prefix, which is the only part that may differ: " + named);
+  ok(named && named.includes(path.basename(legacy)), "…naming WHICH root: " + named);
+  ok(lr.err.includes(S88D_HINT), "…with the verbatim migrate hint beside it: " + lr.err.slice(0, 300));
+  const hr = srun(healthy, ["S88e healthy", "--", "true"]);
+  eq(hr.err, "", "and NOTHING on a healthy .safe/ repo — the line is a diagnosis, not an unconditional banner");
+});
+
 // S89 — COMMIT PREFIX IDENTITY: every safe commit is `safe(<id>): …`.
 // The record's git log is read by humans and by the resume path; a run whose commits are half
 // `ledger`-prefixed and half `safe(m1):` is a record you cannot grep. Static audit over the bins plus
@@ -4243,17 +4665,16 @@ await check("S93 intent conformance: every record-dir-resolving bin, asserted ag
       args: (f) => ["--cwd", f.wt, "--json"], expect: "read", exit: 0, loud: true },
     { bin: "safe-beat.mjs", note: "record probe → beats dir", intent: "read",
       args: () => ["rl5", "step"], expect: "read", exit: 0, loud: true },
+    // cb1 closed this one: `safe-run.mjs` is the SIXTH read-intent bin and now prints the same
+    // legacy-record sentence as the five before it. The literal assertion — dir, root and the
+    // verbatim hint, which this column's `/\.ledger/` test can satisfy by accident — is S88c,
+    // beside the other beat-tier scenarios. S93b's own list is untouched: it asserts a total.
     { bin: "safe-run.mjs", note: "record probe → beats dir", intent: "read",
-      args: () => ["rl5 step", "--", "true"], expect: "read", exit: 0, loud: false,
-      gap: "the same beat-tier probe safe-beat now announces, and the announcement is owed here too — "
-         + "but this bin is in nobody's owns this wave, so it stays a recorded follow-up rather than "
-         + "an unowned edit" },
+      args: () => ["rl5 step", "--", "true"], expect: "read", exit: 0, loud: true },
     { bin: "panel-metrics.mjs", note: "record probe → beats dir", intent: "read",
       args: () => ["--get", "--id", "rl5"], expect: "read", exit: 0, loud: true },
     { bin: "confer.mjs", note: "record probe → conference dir", intent: "read",
-      args: () => ["--status", "rl5-definitely-absent"], expect: "read", exit: 3, loud: false,
-      gap: "resolves the record to find the CONFERENCE dir; same follow-up as safe-run.mjs above, "
-         + "and neither bin is this milestone's file" },
+      args: () => ["--status", "rl5-definitely-absent"], expect: "read", exit: 3, loud: true },
   ];
 
   const bad = [];
@@ -4661,13 +5082,14 @@ await check("S96 the coordination branch collides with a safe/<slug>-planning re
 // rather than merely an older copy of the same tree — and named rl5 as the milestone that builds the
 // two-branch fixture and settles it. IT CAN. Three legs on the same repo shape:
 //   A  the coordination branch is the only record → the read answers from it and names it
-//   B  the base branch also carries a record, and a DIFFERENT one → the read answers from the BASE
-//      while the writers commit to the coordination branch, and the two contents disagree
-//   C  with nothing naming a branch, that same fallback is silent — by design, because a record
-//      committed on the base with no coordination branch is a supported layout
-// So the blast radius is real, and the mitigation is loudness at the tiers where somebody asserted
-// something. Recorded as a backlog finding, not escalated to a hard error here: a hard error on a
-// read path contradicts the intent-scoped rule (decision 1604 rejected `assume-worst-case`).
+//   B  the base branch also carries a record, and a DIFFERENT one → the two contents disagree, so
+//      a fallback here serves a DIVERGENT record rather than an older copy of the same tree
+//   C  with nothing naming a branch, the fallback to the base is silent — by design, because a
+//      record committed on the base with no coordination branch is a supported layout
+// So the blast radius is real. cb6 later RULED on leg B (backlog 20260910-0120): the branch that was
+// NAMED wins over a base-derived ref that has forked from it, because that is where writes land —
+// still not a hard error, which would contradict the intent-scoped rule (1604 rejected
+// `assume-worst-case`), and still loud. Leg B below now pins the ruling; S97b pins its edges.
 await check("S97 a coordination-branch fallback can serve DIVERGENT content — 1604's unverified half, settled", () => {
   const E = { SAFE_BASE: "main", AGENT_ID: "rl5" };
   const ID_COORD = "2026-01-01-0001-x-asks-rl5-on-the-coordination-branch";
@@ -4707,13 +5129,15 @@ await check("S97 a coordination-branch fallback can serve DIVERGENT content — 
   put(b.wt, "safe-record", ID_COORD);
   put(b.wt, "main", ID_BASE);
   const rb = rl5("safe-write.mjs", ["--inbox", "rl5"], { cwd: b.wt, env: { ...E, ...NOWT, SAFE_BRANCH: "safe-record" } });
-  eq(rb.code, 0, "leg B: the read still succeeds — a read MAY fall back: " + rb.err);
-  ok(rb.all.includes(ID_BASE), "leg B: it answered from the BASE branch: " + rb.out.slice(0, 200));
-  ok(!rb.all.includes(ID_COORD),
-     "leg B: THE FINDING — the read never saw the coordination branch's thread, so a fallback serves "
-     + "DIVERGENT content, not merely an older copy (decision 1604's UNVERIFIED half, now verified)");
-  ok(/coordination branch 'safe-record' \(SAFE_BRANCH\)/.test(rb.err) && /fell back to/.test(rb.err),
-     "leg B: and it SAYS it fell back past the branch that was named: " + JSON.stringify(rb.err.slice(0, 300)));
+  eq(rb.code, 0, "leg B: the read still succeeds — a divergence is answered, never refused: " + rb.err);
+  ok(rb.all.includes(ID_COORD),
+     "leg B: cb6's RULING — it answers from the branch that was NAMED, where the writers commit: "
+     + rb.out.slice(0, 200));
+  ok(!rb.all.includes(ID_BASE),
+     "leg B: THE FINDING it rests on — the base's record is a DIFFERENT thread, not an older copy of "
+     + "the same one, so whichever ref loses here loses CONTENT (1604's UNVERIFIED half, verified)");
+  ok(/DIVERGED from the coordination branch 'safe-record' \(SAFE_BRANCH\)/.test(rb.err),
+     "leg B: and the fork is announced, not silently resolved: " + JSON.stringify(rb.err.slice(0, 300)));
 
   // ── leg C: nothing named a branch. The same fallback, deliberately silent — a record on the base
   // with no coordination branch is a supported layout and warning on it would fire on every fold.
@@ -4722,6 +5146,100 @@ await check("S97 a coordination-branch fallback can serve DIVERGENT content — 
   ok(rc.all.includes(ID_BASE), "leg C: serving the same base-branch record");
   ok(!/fell back to/.test(rc.err), "leg C: and saying nothing about a fallback, because nobody asserted anything");
   ok(/reading \.safe\/ from /.test(rc.err), "leg C: it still names the ref it read — silent about the TIER, never about the SOURCE");
+});
+
+// ---- S97b: the ruling S97 measured but deliberately did not make (cb6, backlog 20260910-0120) --
+// rl5 proved a fallback past a NAMED coordination branch serves DIVERGENT content, and left the
+// escalation to a later run. cb6 ruled, and the three legs here are the reasons rather than the
+// conclusion: NOT a refusal (leg 3 — `--inbox` on a fresh clone legitimately has only the base, and
+// a read that cannot answer is worse than one that answers with a caveat), NOT stderr alone (leg 1
+// — `--check-lock --fence` is the revived-holder drill run BEFORE a release or a DDL, and a wrong
+// verdict there is not repaired by a warning nobody reads in time), and NOT a blanket promotion
+// (leg 2 — a base-derived ref that CONTAINS the branch is strictly fresher, which is exactly what
+// rf1's cross-machine takeover detection asks a read to prefer).
+await check("S97b the NAMED coordination branch outranks a FORKED base ref — lock drill included", () => {
+  const E = { SAFE_BASE: "main", AGENT_ID: "cb6" };
+  // The coordination WORKTREE must not exist, or its HEAD outranks every ref (S97's shape).
+  const NOWT = { SAFE_WORKTREE: path.join(tmp, "cb6-no-such-worktree") };
+  const T_BRANCH = "2026-01-01-0001-x-asks-cb6-on-the-coordination-branch";
+  const T_BASE = "2026-01-01-0002-x-asks-cb6-on-the-base-branch";
+  const thread = (id) => ["---", `id: ${id}`, "opened_by: x", "addressed_to: cb6", "status: open",
+    "created: 2026-01-01T00:00:00Z", "updated: 2026-01-01T00:00:00Z", "---", "",
+    "## x @ 2026-01-01T00:00:00Z", "", `body of ${id}`, ""].join("\n");
+  // Write one thread and one LOCK into the record in `wt`, and commit them on `branch`. The lock is
+  // what makes leg 1 a safety argument rather than an aesthetic one: the same lock name carries a
+  // different holder and a different fence on the two refs.
+  const write = (wt, id, holder, fence) => {
+    fs.mkdirSync(path.join(wt, ".safe", "threads"), { recursive: true });
+    fs.mkdirSync(path.join(wt, ".safe", "locks"), { recursive: true });
+    fs.writeFileSync(path.join(wt, ".safe", "threads", `${id}.md`), thread(id));
+    fs.writeFileSync(path.join(wt, ".safe", "locks", "schema.lock.json"),
+      JSON.stringify({ state: "held", holder, fence, expires: null }, null, 2) + "\n");
+    fs.writeFileSync(path.join(wt, ".safe", "run.json"),
+      JSON.stringify({ run_id: "cb6-fallback", base_branch: "main" }, null, 2) + "\n");
+    fs.writeFileSync(path.join(wt, ".safe", "checklist.md"), "# Roadmap\n");
+    mustGit(["add", ".safe"], wt);
+  };
+  const put = (wt, branch, id, holder, fence) => {
+    if (branch !== "main") mustGit(["checkout", "-q", "-B", branch, "main"], wt);
+    write(wt, id, holder, fence);
+    mustGit(["commit", "-q", "-m", `${branch}: ${id}`], wt);
+    mustGit(["push", "-q", "origin", `HEAD:${branch}`], wt);
+    mustGit(["checkout", "-q", "main"], wt);
+    mustGit(["fetch", "-q", "origin"], wt);
+  };
+
+  // ── leg 1: the revived-holder drill, asked on a repo whose two refs disagree about the fence.
+  // cb6 holds `schema` at fence 7 on the branch the run named; the base says the lock went to a
+  // rival at fence 3. Before the ruling this answered LOST/exit 3 — the losing verdict of the two —
+  // with the divergence relegated to stderr. The exit STATUS is the assertion here, not the prose.
+  const a = rl5Repo("cb6-lock", []);
+  put(a.wt, "safe-record", T_BRANCH, "cb6", 7);
+  put(a.wt, "main", T_BASE, "a-rival", 3);
+  const held = rl5("safe-write.mjs", ["--check-lock", "schema", "--fence", "7"],
+    { cwd: a.wt, env: { ...E, ...NOWT, SAFE_BRANCH: "safe-record" } });
+  eq(held.code, 0, "leg 1: the drill answers from the branch the run NAMED: " + held.err);
+  ok(/HELD-BY-YOU fence=7/.test(held.out), "leg 1: and confirms the fence the holder actually holds: " + held.out);
+  ok(/DIVERGED from the coordination branch 'safe-record'/.test(held.err),
+     "leg 1: while still naming the refs it declined: " + JSON.stringify(held.err.slice(0, 300)));
+  // The same repo, the same lock, the same fence — read off the base, the answer INVERTS. That is
+  // the divergence stated as an exit status, and the reason stderr alone could not be the ruling.
+  const lost = rl5("safe-write.mjs", ["--check-lock", "schema", "--fence", "7"],
+    { cwd: a.wt, env: { ...E, ...NOWT } });
+  eq(lost.code, 3, "leg 1: the base's copy of the SAME lock reports the holder LOST: " + lost.all.slice(0, 200));
+  ok(/holder=a-rival/.test(lost.out), "leg 1: naming a different holder entirely: " + lost.out);
+
+  // ── leg 2: rf1 survives. The base-derived ref CONTAINS the coordination branch — the mirror
+  // running ahead, not a fork — so it still wins, serves the branch's record PLUS what it added,
+  // and says nothing, because there is nothing to warn about.
+  const b = rl5Repo("cb6-ahead", []);
+  put(b.wt, "safe-record", T_BRANCH, "cb6", 7);
+  mustGit(["merge", "-q", "--ff-only", "safe-record"], b.wt);      // main now contains the branch
+  write(b.wt, T_BASE, "cb6", 8);                                   // …and one commit more
+  mustGit(["commit", "-q", "-m", "main: mirrored, and then some"], b.wt);
+  mustGit(["push", "-q", "origin", "HEAD:main"], b.wt);
+  mustGit(["fetch", "-q", "origin"], b.wt);
+  const ahead = rl5("safe-write.mjs", ["--inbox", "cb6"],
+    { cwd: b.wt, env: { ...E, ...NOWT, SAFE_BRANCH: "safe-record" } });
+  eq(ahead.code, 0, "leg 2: the read succeeds: " + ahead.err);
+  ok(ahead.all.includes(T_BRANCH) && ahead.all.includes(T_BASE),
+     "leg 2: a ref that CONTAINS the branch still wins, serving a SUPERSET: " + ahead.out.slice(0, 200));
+  ok(/reading \.safe\/ from the remote base/.test(ahead.err),
+     "leg 2: and it is the base-derived ref that answered, so rf1's freshness is intact: " + ahead.err.slice(0, 200));
+  ok(!/DIVERGED/.test(ahead.err) && !/fell back to/.test(ahead.err),
+     "leg 2: silently — a mirror running ahead is neither a fork nor a fallback, and a warning that "
+     + "fires on every mirrored read is not read on the day it matters: " + JSON.stringify(ahead.err.slice(0, 300)));
+
+  // ── leg 3: the reason this is not a refusal. A fresh clone names a branch that does not exist
+  // here at all; the base is the only record there is, and an unanswerable read would be worse.
+  const c = rl5Repo("cb6-fresh", []);
+  put(c.wt, "main", T_BASE, "cb6", 3);
+  const fresh = rl5("safe-write.mjs", ["--inbox", "cb6"],
+    { cwd: c.wt, env: { ...E, ...NOWT, SAFE_BRANCH: "safe-record" } });
+  eq(fresh.code, 0, "leg 3: a named branch that does not exist does not make the read refuse: " + fresh.err);
+  ok(fresh.all.includes(T_BASE), "leg 3: the base answers, as it must on a fresh clone");
+  ok(/does not exist in this repo/.test(fresh.err) && /fell back to/.test(fresh.err),
+     "leg 3: loudly — the fallback that remains is still named: " + JSON.stringify(fresh.err.slice(0, 300)));
 });
 
 // ---- S98: the tier-promotion regression, in the shapes rl2 measured ---------------------------

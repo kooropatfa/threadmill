@@ -1,0 +1,54 @@
+{
+  "id": "cb1",
+  "name": "cb1-a-beat-that-cannot-fail-silently",
+  "milestone": "a-beat-that-cannot-fail-silently",
+  "worktree": "/Users/m/projects/threadmill-worktrees/a-beat-that-cannot-fail-silently",
+  "branch": "cb1/a-beat-that-cannot-fail-silently",
+  "scope": "Make the beat's failure impossible to miss, and finish the loudness `fc2` left owed in this file. `safe-beat.mjs` writes `.agent-beacon.local.json.tmp` inside the Peasant's worktree, which is outside the sandbox write allowlist, so the call `EPERM`s. A member that hits it once and does not retry **goes silent for the rest of its run** — and then looks exactly like the false-dead case `fc5` just fixed.",
+  "owns": [
+    "skills/threadmill/bin/safe-beat.mjs",
+    "skills/threadmill/bin/safe-run.mjs"
+  ],
+  "depends_on": [],
+  "done_when": "A beat invoked from a Peasant worktree under the default Bash sandbox either succeeds or prints one line naming the failure and what to do about it — never exits silently — proved by a fixture that makes the beacon temp path unwritable and asserts both the exit status and the message, and `safe-run.mjs` on a legacy-only record names the record it resolved with the verbatim migrate hint the other five read-intent bins already print.",
+  "epoch": 0,
+  "resume": {
+    "updated": "2026-09-10T22:25:00Z",
+    "pr": null,
+    "milestone_eta": null,
+    "next_step": "Done — nothing owed on cb1's own two bins. FOR THE COLLECTOR: this branch carries ONE file outside cb1's owns, `.gitignore` (commit a374758), and it is load-bearing — without it EVERY safe-write dies (see thread 2026-09-10-2156). Keep it, or land the safe-write.mjs alternative and drop it. If reopened: the two branch-local fixture blocks are S88b/S88c in safe-selftest.mjs, beside S87/S88; they go red against the pre-fix bins.",
+    "locks_held": [],
+    "assumptions": [
+      "the beat line lands BEFORE the beacon now — an unwritable mirror costs a stale phase/step, never the member's clock (fc5's R4 conjunction keeps both inputs)",
+      "safe-beat exit 6 is NEW and documented in its header; 0/2/5 are unchanged and S87 still sees exit 5 for THREADMILL-STALE",
+      "safe-run telemetry NEVER changes an exit code — a dead beacon or a dead beat tier is one stderr line and the command's own status",
+      "the shared loudness sentence is record-location.mjs's `legacy-record` warning printed verbatim under the bin's own prefix; agreed with cb4 in thread 2026-09-10-2151, unanswered but the code prints the lib's text so a disagreement can only be about the prefix",
+      "cb2 answered on the fast lane (hash cb2-runid-01): runId is opt-in and default-inert, both cb1 call sites need no edit — verified against the shipped signatures",
+      "S93's safe-run row was flipped to loud:true (cb1's own bin, disjoint from cb4's row); S93b's five-bin list was deliberately NOT touched because it asserts a total"
+    ]
+  },
+  "status": "done",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [
+    "2026-09-10-2156-cb1-asks-threadmill-safe-write-dead",
+    "2026-09-10-2157-cb1-asks-cb2-beats-dir-option-shape"
+  ],
+  "last_heartbeat": "2026-09-10T22:11:55Z",
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "done",
+    "step": "milestone complete — beat loud on every failure path (exit 6 fatal / one-line warning), safe-run is the sixth loud read-intent bin, S88b+S88c green, 20260910-1700 stamped fixed",
+    "last_tool": "Bash",
+    "last_cmd": "node skills/threadmill/bin/selftest.mjs",
+    "last_exit_code": 0,
+    "last_step_started": "2026-09-10T22:25:00Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 10,
+    "subagents": null,
+    "updated": "2026-09-10T22:11:55Z"
+  }
+}

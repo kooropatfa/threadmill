@@ -1,12 +1,13 @@
 ---
 id: 20260909-2200-write-lock-committed-by-broad-stage
 title: A transient .write-lock got committed because `--stage ".safe"` is too coarse
-status: open
+status: fixed
 type: bug
 origin: "run:open-pr-repair · self-inflicted by the orchestrator in commit 4b0ddff, caught during wave-2 collection"
 priority: medium
+fixed_by: fc3  # run finish-the-class, PR #47
 created: 2026-09-09T22:00:00Z
-updated: 2026-09-09T22:00:00Z
+updated: 2026-09-10
 cites: ["§8.3"]
 ---
 # `safe-write.mjs --stage ".safe"` captures the write-lock it is holding
@@ -63,3 +64,11 @@ orchestrator reached for the coarse path because it was moving many files at onc
 one-line exclusion in the stage step, next to where the lock is acquired. That is a code fix in
 `rl2`'s file, so it is recorded here rather than smuggled into a bookkeeping commit. Natural owner:
 whoever next holds `bin/safe-write.mjs`.
+
+## Fixed
+
+Closed by `fc3` in run `finish-the-class` (PR #47). underWriteLock() compares path IDENTITY; refuseWriteLockPaths() dies before --edit-cmd spawns AND inside stageAndCommit; writeLockExclude() narrows every positive pathspec of the same git add; unstageWriteLock() resets the index. Negative control reproduces the literal 4b0ddff symptom.
+
+Stamped by the orchestrator at run close, after verifying the evidence on `main` — the previous
+close left every one of these reading `open` while the code was already merged, which is the exact
+`tracked_by:`/`fixed_by:` discipline this run locked and then failed to apply to itself.

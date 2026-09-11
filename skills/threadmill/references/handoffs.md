@@ -45,7 +45,7 @@ Copy this block verbatim into the handoff and fill it — absolute paths only, n
 - **Repo (ABS):** `<git rev-parse --show-toplevel>` — `cd` here before ANY command. HEAD `<sha>` on `<branch>`.
 - **This session's cwd is NOT the repo:** `<abs path of what it actually is>`  <!-- state it whenever true -->
 - **Do NOT write these siblings:** `<abs>` · `<abs>` · …  <!-- one per line when the list is long -->
-- safe dir: `<abs path to .safe/ on the default branch>`
+- safe dir: `<abs path to the record dir — safe.dir, default .safe/>` · coordination branch: `<safe-resolve.mjs --print branch>`
 - peasant worktrees root: `<abs, e.g. /Users/<u>/projects/<project>-worktrees/>`
 - main clone: `<abs path to the main checkout, when it differs from the run worktree>`
 - base_branch: `<e.g. main>` · code_base_branch: `<omit if same as base_branch>`
@@ -65,19 +65,24 @@ Read it before writing your own.
 ## Where it lives (hard rule)
 
 ```
-<working repo>/docs/handoffs/<YYYY-MM-DD>-<slug>.md     # committed; travels with the project
+<working repo>/docs/handoffs/<YYYY-MM-DD>-<slug>.md     # committed with the record; travels with the project
+                                                        # (off-machine only with the `safe.push` mirror ON)
 ```
 
 - **Always in the repo the run works on** — the handoff must travel with the project, so any future
   agent opening that repo finds it. Never in a user-home folder, never in a scratch dir, never only
   in the chat. Threadmill deliberately keeps **no local state outside the repo**: the profile is
-  `field.yml` (repo root), coordination is `.safe/` (default branch), worktrees are siblings
-  (`../<project>-worktrees/`), and the handoff is `docs/handoffs/` — all of it in or beside the repo,
-  nothing in `~`. (When the threadmill skill repo is itself the project being worked on, the same rule
+  `field.yml` (repo root), coordination is the record dir (`safe.dir`, default `.safe/`) on the run's
+  coordination branch, worktrees are siblings (`../<project>-worktrees/`), and the handoff is
+  `docs/handoffs/` — all of it in or beside the repo, nothing in `~`. (When the threadmill skill repo is itself the project being worked on, the same rule
   puts its handoffs in its own `docs/handoffs/` — that is the rule applying, not an exception.)
-- **Multi-agent run:** the handoff lives **on the default branch**, written via `bin/safe-write.mjs`
+- **Multi-agent run:** the handoff is committed **with the rest of the record**, written via
+  `bin/safe-write.mjs`
   (`--stage docs/handoffs/<file> --edit-cmd … --message "safe(threadmill): handoff — <what changed>"`),
-  same as every safe write — so a successor sees it regardless of any feature branch's state.
+  same as every safe write — so it lands in `_safe` on the run's **coordination branch**, and a
+  successor sees it regardless of any feature branch's state. Which branch that is — and why it is
+  not the repository's default branch by rule — is stated once in `references/safe-protocol.md` →
+  *Where the safe lives* (canonical: decision 1304). Do not restate the model here; point at it.
 - **Single-agent run (single-member safe, no multi-agent protocol):** the handoff lives in the
   agent's worktree on the feature branch, committed with normal atomic commits (the agent created it,
   the agent owns it) — alongside the agent's own `agents/<id>.json`. The durable record is always
@@ -108,6 +113,7 @@ get the picture from the first screen:
 - Phase/wave: <e.g. wave 2 of 3 running>
 - Orchestra: m1 done ✅ · m3 working (implementing event bus) · m4 blocked on m3 ⏳
 - Blocked on / waiting for: <nothing | the concrete thing>
+- Backlog stamped through: <the last milestone whose closed tickets are stamped `fixed` in <SAFE>/backlog/ | "none closed yet">
 - Next step: `cd <repo-abs>` FIRST, then <the single next action a successor would take>
 
 ## The ask (distilled intent)
@@ -141,7 +147,10 @@ get the picture from the first screen:
 **HARD RULE: Any decision, verdict, or handle that exists only in this session's context MUST be written here BEFORE any /clear.**
 
 ## Review & backlog
-<!-- Per-PR review verdicts so a successor does not re-review or lose deferred work. -->
+<!-- Per-PR review verdicts so a successor does not re-review or lose deferred work. Tickets a merged
+     milestone CLOSED are already stamped `fixed` in <SAFE>/backlog/ (that stamp rides the milestone's
+     checklist tick, not this table) — this table carries verdicts and DEFERRED work only. A ticket
+     that appears here because it was closed but never stamped is the resume hazard below. -->
 | PR | verdict | blocking? | notes / deferred tickets |
 |---|---|---|---|
 | <!-- #N --> | <!-- approved / changes-requested / nits only --> | <!-- yes/no --> | <!-- link or one-liner --> |
@@ -165,6 +174,18 @@ get the picture from the first screen:
   milestone), not the raw table — the live table comes from the safe on demand.
 - Link, don't restate: threads, escalations, backlog tickets, `checklist.md` carry their own detail.
 - Keep it under ~2 screens. A handoff that needs scrolling to find "next step" has failed its test.
+- **STATUS is a CLAIM about state, and an unstamped closed ticket makes it false — treat one as a
+  resume hazard.** A milestone that closed backlog tickets in code and left them reading
+  `status: open` in `<SAFE>/backlog/` has not merely lagged its bookkeeping: a successor's *first*
+  act is to triage from that file, so it re-plans work that is already merged. `finish-the-class`
+  merged as PR #47 with ten such tickets still `open`; they were stamped a run later, by hand, and
+  the run in between opened by nearly re-planning all ten. The stamp — `status: fixed` +
+  `fixed_by: <milestone-id>` + the evidence — belongs in the **same commit as that milestone's
+  checklist tick** (`references/launch-modes.md` → "Collecting a milestone"), and
+  `Backlog stamped through:` is where a successor reads whether it actually happened. Behind the
+  Orchestra line, or blank on a run that has closed something: **verify before you triage.** The
+  cost here is not correctness — it is *truth about state*, which is the one thing this file
+  exists to carry.
 
 ## Run distillate (the run's accumulated learnings)
 

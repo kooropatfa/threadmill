@@ -27,10 +27,17 @@
 //                                safely; a new key reaches a profile through field.yml.example and
 //                                the Phase-1 intake, not through --set. Re-reads and prints the new
 //                                value. Booleans/numbers written bare; strings that need it are
-//                                quoted; inline lists accept a,b,c or [a, b, c]. NOTE: --set does
-//                                not validate against a knob's enum — an invalid value is written.
-//                                Consequence: a non-zero --set says NOTHING about whether a knob is
-//                                registered. `--schema` is the only surface that answers that.
+//                                quoted; inline lists accept a,b,c or [a, b, c]. A value the knob's
+//                                OWN declaration forbids (outside its enum, or past its min/max) is
+//                                REFUSED with exit 4 and the file is left untouched — an enum that
+//                                is declared and not enforced is decoration. Enforcement applies
+//                                only to a REGISTERED path; an unregistered one declares nothing,
+//                                so there is nothing to check. For an array knob the enum lists the
+//                                allowed MEMBERS and each member is checked. Consequence: exit 3
+//                                still says NOTHING about whether a knob is registered (it means
+//                                "no such line"); exit 4 means "registered, and that value is not
+//                                allowed here". `--schema` remains the only surface that answers
+//                                the registration question outright.
 //     --schema [--json]          print the config schema (every knob: path/type/default/enum/min/
 //                                max/help/group/reader). The Control Panel renders its UI from THIS,
 //                                so a knob added here shows up in the panel with no UI change.
@@ -41,8 +48,15 @@
 //   (`traktor.user_language`, `multi_agent.timeouts.T_traktor_dead`) no longer resolves — --get
 //   exits 3 on it rather than quietly answering for a key the file does not have.
 //
+//   ONE schema, two surfaces: this SCHEMA and panel-config.mjs's `--schema` describe the SAME
+//   field.yml. They are not two opinions — `panel-config.mjs --selftest` carries a parity gate that
+//   fails the moment a knob exists in one and not the other, a shared knob's type/default/enum/
+//   min/max/reader disagrees, or a group name is spelled differently. Add a knob here and it must be
+//   added there in the same commit; the gate is the thing that says so.
+//
 //   Env: FIELD_YML (override the path; default <repo-root>/field.yml).
-//   Exit: 0 ok; 2 usage; 3 not-found (file for --get/--set on a missing path, or unplaceable path).
+//   Exit: 0 ok; 2 usage; 3 not-found (file for --get/--set on a missing path, or unplaceable path);
+//         4 value refused by the knob's declared enum/min/max (nothing written).
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -237,6 +251,10 @@ function getKey(obj, dottedPath) {
 // Every field.yml knob: path, type, default, enum/min/max, help, group, reader (bin|agent).
 // The Control Panel renders its controls from this list. Keep it in sync with field-yml-schema.md.
 const SCHEMA = [
+  // meta
+  { path: "schema_version", type: "number", default: 1, group: "meta", reader: "bin", help: "Profile schema version (bump on breaking field changes)." },
+  // threadmill
+  { path: "threadmill.user_language", type: "enum", default: "en", enum: ["en", "pl"], group: "threadmill", reader: "agent", help: "Language the Threadmill converses with you in. Work is always done in English (code, commits, safe, plans) — this only changes the language it talks to you in." },
   // workflow
   { path: "workflow.push", type: "enum", default: "auto-after-local-green", enum: ["auto-after-local-green", "explicit-command", "never"], group: "workflow", reader: "agent", help: "When to push the feature branch." },
   { path: "workflow.promote", type: "enum", default: "ask-each-time", enum: ["merge-pr-to-base", "merge-to-deploy-branch", "platform-promote", "none", "ask-each-time"], group: "workflow", reader: "agent", help: "How to promote after approval." },
@@ -254,25 +272,28 @@ const SCHEMA = [
   { path: "project.branch_naming", type: "string", default: "<type>/<kebab-desc>", group: "project", reader: "agent", help: "Branch naming pattern." },
   { path: "project.source_of_truth", type: "string", default: null, group: "project", reader: "agent", help: "Optional intake default for a plan's source-of-truth doc (URL/path/link; opaque to tooling); null = unanchored. Seeds the planning index's per-plan binding." },
   { path: "project.stack.language", type: "enum", default: "node", enum: ["node", "ruby", "python", "rust", "go", "other"], group: "project.stack", reader: "agent", help: "Language." },
-  { path: "project.stack.package_manager", type: "enum", default: "npm", enum: ["npm", "pnpm", "yarn", "bundler", "uv", "poetry", "pip", "cargo", "go"], group: "project.stack", reader: "agent", help: "Package manager." },
+  { path: "project.stack.package_manager", type: "enum", default: "npm", enum: ["npm", "pnpm", "yarn", "bundler", "uv", "poetry", "pip", "cargo", "go", "none"], group: "project.stack", reader: "agent", help: "Package manager (none = a zero-dependency repo — this repo's own field.yml carries it)." },
   { path: "project.stack.version_manager", type: "enum", default: null, enum: ["mise", "nvm", "rbenv", "asdf", null], group: "project.stack", reader: "agent", help: "Version manager." },
-  { path: "project.stack.install", type: "string", default: "", group: "project.stack", reader: "agent", help: "Install command." },
-  { path: "project.stack.smoke_test", type: "string", default: "", group: "project.stack", reader: "agent", help: "Smallest command proving the app boots." },
-  { path: "project.stack.lint", type: "string", default: "", group: "project.stack", reader: "agent", help: "Lint command." },
-  { path: "project.stack.test", type: "string", default: "", group: "project.stack", reader: "agent", help: "Test command." },
+  { path: "project.stack.install", type: "string", default: null, group: "project.stack", reader: "agent", help: "Install command (null = nothing to install)." },
+  { path: "project.stack.smoke_test", type: "string", default: null, group: "project.stack", reader: "agent", help: "Smallest command proving the app boots (null = none)." },
+  { path: "project.stack.lint", type: "string", default: null, group: "project.stack", reader: "agent", help: "Lint command (null = no linter configured)." },
+  { path: "project.stack.test", type: "string", default: null, group: "project.stack", reader: "agent", help: "Test command (null = none)." },
   { path: "project.database.kind", type: "enum", default: "none", enum: ["local-per-worktree", "shared", "none"], group: "project.database", reader: "agent", help: "DB isolation." },
   { path: "project.database.engine", type: "enum", default: null, enum: ["postgres", "mysql", "other", null], group: "project.database", reader: "agent", help: "RDBMS engine." },
   { path: "project.database.dev_db_name_pattern", type: "string", default: null, group: "project.database", reader: "agent", help: "Local DB name pattern." },
   { path: "project.database.migrations_serialized", type: "boolean", default: false, group: "project.database", reader: "agent", help: "Serialize migrations (shared DB)." },
   { path: "project.secrets.method", type: "enum", default: "env_example", enum: ["env_example", "gitignored_file", "env_loader", "secrets_manager_cli", "platform_env_pull", "shell_export", "script", "none"], group: "project.secrets", reader: "agent", help: "How secrets reach a fresh worktree." },
-  { path: "project.secrets.detail", type: "string", default: "", group: "project.secrets", reader: "agent", help: "Description of the secrets method." },
+  { path: "project.secrets.detail", type: "string", default: null, group: "project.secrets", reader: "agent", help: "Description of the secrets method (null = nothing to say)." },
   // notifications
   { path: "notifications.channels", type: "array", default: ["agent-session-file"], enum: ["slack", "macos", "push", "agent-session-file", "none"], group: "notifications", reader: "agent", help: "Notification channels (multi-select)." },
   // safe — the record location + coordination branch a repo DECLARES (decisions 1601/1902). The
   // declaration is one rung of a ladder, never the whole answer: CLI flag → env (SAFE_WORKTREE /
   // SAFE_BRANCH) → these keys → probing. A declaration is not an assertion — declaring a dir the
-  // repo does not have is a conflict, not a fallback. (safe.push is documented and live but not yet
-  // registered here; that pre-existing gap is backlog, decision 1906.)
+  // repo does not have is a conflict, not a fallback. safe.push joins them here: it was documented
+  // (field-yml-schema.md → the safe: block) and live in this repo's own field.yml while registered
+  // on NEITHER surface — the tell that nothing was comparing the two. Decision 1906 deferred it; the
+  // parity gate in panel-config --selftest is what keeps it from happening again.
+  { path: "safe.push", type: "boolean", default: false, group: "safe", reader: "bin", help: "Mirror every git-tier fold to <remote>/<base_branch> (plain push, never --force). Effective value: SAFE_PUSH env → the beat-tier override file → this key → absent = false. Multi-machine runs REQUIRE it on." },
   { path: "safe.dir", type: "enum", default: ".safe", enum: [".safe", ".ledger", ".agents-hub"], group: "safe", reader: "bin", help: "The repo's record directory, declared. Ladder: safe-resolve.mjs --dir → SAFE_WORKTREE → this key → probe. Anything outside the enum reads as unreadable and falls through to the probe." },
   { path: "safe.branch", type: "string", default: "safe", group: "safe", reader: "bin", help: "The local coordination branch the git tier commits on. Ladder: SAFE_BRANCH → this key → the `safe` default; empty/whitespace reads as absent." },
   // multi_agent
@@ -303,7 +324,7 @@ const SCHEMA = [
   { path: "multi_agent.confer.default_cli", type: "string", default: "codex", group: "multi_agent.confer", reader: "agent", help: "Foreign CLI the hook uses (codex, agy, …)." },
   { path: "multi_agent.confer.default_participants", type: "array", default: [], group: "multi_agent.confer", reader: "agent", help: "Extra foreign models invited by default (e.g. codex, agy); empty → 2-party default_cli." },
   { path: "multi_agent.confer.default_model", type: "string", default: "", group: "multi_agent.confer", reader: "agent", help: "Pin a model slug to skip the prompt; blank → ask." },
-  { path: "multi_agent.confer.default_reasoning", type: "string", default: "", group: "multi_agent.confer", reader: "agent", help: "Pin reasoning effort; blank → model default." },
+  { path: "multi_agent.confer.default_reasoning", type: "enum", default: "", enum: ["", "low", "medium", "high", "xhigh"], group: "multi_agent.confer", reader: "agent", help: "Pin reasoning effort (blank → the model's own default)." },
   { path: "multi_agent.confer.default_mode", type: "enum", default: "auto", enum: ["auto", "manual"], group: "multi_agent.confer", reader: "agent", help: "Auto (scribe one-shot call) | manual (live)." },
   { path: "multi_agent.confer.ask_models_on_implement", type: "boolean", default: true, group: "multi_agent.confer", reader: "agent", help: "Before implementing, ask whether to invite a cross-model review (never fires a CLI without consent)." },
   { path: "multi_agent.confer.live_summary", type: "boolean", default: true, group: "multi_agent.confer", reader: "agent", help: "Print a concise per-turn line in-session so you watch the discussion live." },
@@ -313,9 +334,45 @@ const SCHEMA = [
   // brain — the once-asked Brain bootstrap choice (0301). Scalar: "solo" or a bound Brain name.
   // <name> is free-form (a Brain clone basename), so this is a string, not a fixed enum.
   { path: "brain.choice", type: "string", default: "solo", group: "brain", reader: "agent", help: "Once-asked Brain choice: solo (no Brain) | <name> (bound Brain). Seeded as solo in the template." },
+  // panel
+  { path: "panel.discovery_roots", type: "array", default: [], group: "panel", reader: "bin", help: "Extra filesystem roots the Control Panel scans for records (empty = the built-in defaults)." },
   // quirks
   { path: "quirks", type: "map", default: {}, group: "quirks", reader: "agent", help: "Free-form gotchas discovered during a session." },
 ];
+
+// ───────────────────────── the knob's own declaration, enforced ─────────────────────────
+// An enum that is declared and not enforced is decoration: before this, `--set workflow.push
+// totally-invalid` exited 0 and wrote the garbage. A knob declares what it accepts; --set is the
+// one surface that puts a new value in, so it is the surface that has to check.
+//
+// Two deliberate limits. (1) Only a REGISTERED path is checked — an unregistered path declares
+// nothing, and inventing a rule for it would refuse writes the tool has no opinion about. (2) The
+// comparison is loose across YAML scalar types (String(v) === String(member)), because the value
+// arriving from the CLI is coerced before it gets here: `--set multi_agent.enabled true` parses to
+// the BOOLEAN true while that knob's enum lists the STRING "true", and both spellings are the same
+// value in the file. For an ARRAY knob the enum lists allowed MEMBERS, so each member is checked.
+function knobFor(dottedPath) {
+  return SCHEMA.find((k) => k.path === dottedPath) || null;
+}
+function validateAgainstSchema(dottedPath, value) {
+  const knob = knobFor(dottedPath);
+  if (!knob) return null;                                   // unregistered → nothing declared
+  if (Array.isArray(knob.enum)) {
+    const members = Array.isArray(value) ? value : [value];
+    const bad = members.filter((v) => !knob.enum.some((e) => e === v || String(e) === String(v)));
+    if (bad.length) {
+      return `${dottedPath}: ${bad.map((b) => JSON.stringify(b)).join(", ")} ` +
+        `${bad.length > 1 ? "are" : "is"} not allowed here — this knob declares ` +
+        `[${knob.enum.map((e) => JSON.stringify(e)).join(", ")}]` +
+        (knob.type === "array" ? " (an array knob's enum lists the allowed MEMBERS)" : "");
+    }
+  }
+  if (typeof value === "number") {
+    if (knob.min !== undefined && value < knob.min) return `${dottedPath}: ${value} is below this knob's declared min ${knob.min}`;
+    if (knob.max !== undefined && value > knob.max) return `${dottedPath}: ${value} is above this knob's declared max ${knob.max}`;
+  }
+  return null;
+}
 
 // ───────────────────────── args + dispatch ─────────────────────────
 const a = process.argv.slice(2);
@@ -354,7 +411,12 @@ if (opt.mode === "get") {
 }
 if (opt.mode === "set") {
   if (!opt.path || opt.value === undefined) die("--set needs <dotted.path> <value>");
-  setKey(fp, opt.path, parseValueArg(opt.value));
+  const parsed = parseValueArg(opt.value);
+  // Refuse BEFORE touching the file: a value the knob forbids is refused whether or not field.yml
+  // carries the line, and the refusal never leaves a half-written profile behind.
+  const refusal = validateAgainstSchema(opt.path, parsed);
+  if (refusal) die(refusal, 4);
+  setKey(fp, opt.path, parsed);
   // re-read and echo the new value
   const obj = parseYaml(fs.readFileSync(fp, "utf8"));
   const v = getKey(obj, opt.path);

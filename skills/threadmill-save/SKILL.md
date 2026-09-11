@@ -13,7 +13,10 @@ carry on from where you left off. One agent, no context loss, a fraction of the 
 
 This is a **hard contract**, not a suggestion. Run the three steps in order. Skipping step 1 and
 clearing first is the one unrecoverable mistake — `/clear` is irreversible, so the handoff MUST
-land first. (The safe is the run record; on disk it is `.safe/` on the default branch — the rename
+land first. (The safe is the run record; on disk it is the record dir — `.safe/` by default — on the
+run's **coordination branch**. That model is stated once, in the `threadmill` skill's
+`references/safe-protocol.md` → *Where the safe lives*; resolve it, never retype it
+(`safe-resolve.mjs --print dir` / `--print branch`). The rename
 is done, and a legacy record dir is no longer read: it is a hard error carrying a one-command
 migrate hint. The writer bin is `bin/safe-write.mjs`.)
 
@@ -170,8 +173,11 @@ never diverge.
    the command prints nothing, and empty output reads as a **FALSE PASS**. Real trap, hit 2026-07-11:
    `git push gh <branch>` succeeded but never set upstream, so the `@{u}` check silently lied.
    Local-only commits are invisible to a successor on another machine or account — **push is
-   mandatory, not just commit** (`references/handoffs.md` Rule 1). Safe writes are pushed for you by
-   the safe-write helper; a solo-run handoff on a feature branch you push explicitly, then confirm
+   mandatory, not just commit** (`references/handoffs.md` Rule 1). Safe writes are mirrored for you
+   by the safe-write helper **only when the `safe.push` mirror is ON**; with it off (the default)
+   the record never leaves this machine and the local commit IS the durable save — so this gate has
+   nothing to check on the record's own branch (`threadmill` skill, `references/safe-protocol.md` →
+   *Where the safe lives*). A solo-run handoff on a feature branch you push explicitly, then confirm
    `HEAD == <remote>/<branch>` **by sha**.
 3. **Every promised deliverable is a real pushed file** (pre-write item 5). Grep the handoff for
    `TODO` / `to do` / `szkielet` / `_Fill from` / `<placeholder>` / `_(…)_`; **any promise still

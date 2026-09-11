@@ -90,7 +90,9 @@ P7   Handoff to /threadmill   → bootstrap-agents.mjs <SAFE>/planning/milestone
 Run the **merged Phase 0 boot ritual** (`threadmill` skill, `references/safe-protocol.md`):
 keep-awake, set the tab title (`[plan] <goal-slug>`), tooling preflight (verify
 `~/.claude/skills/threadmill/bin/safe-write.mjs` is reachable), and `git fetch <remote> <base>`
-FIRST so you read committed state, not a stale feature branch. Identities: the orchestrator takes
+FIRST so you read committed state, not a stale feature branch — **the fetch only when the record
+can arrive from somewhere else** (the `safe.push` mirror is ON, or another clone/machine holds it);
+with the mirror off, the default, the local coordination branch already IS the record. Identities: the orchestrator takes
 `AGENT_ID=planner`, each planner `AGENT_ID=plan-<area>` — these are **planning-tier** identities,
 not `agents/` members.
 
@@ -108,7 +110,9 @@ pgrep -f "caffeinate -dims" >/dev/null && echo "caffeinate already running" \
 Kill it politely when planning hands off or aborts (same etiquette as the threadmill SKILL,
 Phase 0).
 
-**Resume check.** If `<SAFE>/planning/index.md` already exists on the default branch, this is a
+**Resume check.** If `<SAFE>/planning/index.md` already exists on the run's coordination branch —
+the branch the resolver above named, not the repository's default (`threadmill` skill,
+`references/safe-protocol.md` → *Where the safe lives*) — this is a
 **planning resume — do NOT re-plan.** Jump to the resume logic (below): read `index.md` →
 `decisions/*.md` → each area's drafts, then continue where it stopped.
 
@@ -391,8 +395,9 @@ states, next step) → every `decisions/*.md` (raised / to-confirm / confirmed) 
 drafted vs still planning, which decisions are confirmed vs open, and the next step — zero
 re-discovery questions. Then continue: re-dispatch planners for areas still planning (their brief
 is durable at `areas/<area>/brief.md`, re-dispatchable verbatim), present any new `to-confirm`
-decisions in batch review, or proceed to synthesis. The boot ritual's `git fetch` first guarantees
-the latest committed state; branch-switch/sleep/crash lose nothing.
+decisions in batch review, or proceed to synthesis. Reading the resolved record — the coordination
+branch through `_safe`, plus the boot ritual's conditional fetch when the mirror puts it on a remote
+too — guarantees the latest committed state; branch-switch/sleep/crash lose nothing.
 
 **Distinction:** `/threadmill-resume` resumes *execution* (it keys off `agents/*.json` + `run.json`);
 re-invoking this skill resumes *planning* (it keys off `<SAFE>/planning/index.md`). They don't

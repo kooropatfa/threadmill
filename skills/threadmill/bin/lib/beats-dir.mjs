@@ -29,6 +29,33 @@
 //                 …and rl6 flips that to the default, which is an INTENDED behaviour change and
 //                 gated as one, never slipped in.
 //
+// ── THE PER-RUN KEY (cb2; backlog 20260909-0100, decision 1704's deferral taken) ────────────────
+// The DERIVED tier is keyed on the SHARED REPO — `<root>/safe/<repo>` — so N concurrent runs of one
+// repository wrote their agent JSONL, their `inbox-<id>.md` and their `threadmill.jsonl` into ONE
+// directory. That is the beat-tier twin of the git-tier collapse #39 fixed, and it is why
+// `/api/runs/archive` had to learn that a shared tier is not one run's to delete.
+//
+// THE MACHINERY WAS ALREADY HERE; THE KEY WAS NOT. `run.json.local_beats_dir` is the per-run answer
+// and four bins already honour it — but `readRecordedBeatsDir` took the FIRST record it found in the
+// candidate order, and that order is a property of the CHECKOUT, not of the run. So from run B's
+// Peasant worktree the coordination record of run A answered first and both runs resolved A's
+// directory. The fix is therefore a KEY, not a new derivation: `runId` names which run is asking,
+// and a record belonging to a different `run_id` stops being an answer.
+//
+//   resolveBeatsDir({ ...paths })                  // unchanged: the first record wins, as today
+//   resolveBeatsDir({ ...paths, runId: "close-the-books" })   // only THIS run's record may answer
+//
+// THREE THINGS IT DELIBERATELY IS NOT, because back-compat is the hard requirement here and not the
+// fix (five bins call this lib and two of them changed in the same wave):
+//   · not a new DEFAULT — `runId: null` is byte-for-byte today's resolution, including the tier and
+//     the source, which is why the option is opt-in rather than derived from the environment;
+//   · not a new ENV spelling — an env-driven key would BE a new default for every caller at once;
+//   · not a change to the derived tier — two runs that declare nothing still share `<root>/safe/<repo>`,
+//     which is exactly what makes "each declares its own → different, neither declares → same" the
+//     testable statement of the fix rather than a re-keying nobody asked for.
+// A run whose record is unreachable falls through to the derived tier. That is the shared directory
+// again, and it is the right failure: silently serving ANOTHER run's declared dir is the collapse.
+//
 // INERT BY CONTRACT, exactly as `record-location.mjs`: nothing here terminates the process, writes
 // to a stream, mutates the environment, or touches the filesystem at import time.
 
@@ -90,21 +117,36 @@ export function beatsRecordRoots({ top, mainCloneDir, io = DEFAULT_IO } = {}) {
  * `requireAbsolute` (default true) is `safe-beat`/`safe-write`'s contract; `safe-run` accepts any
  * string. `requireExists` is `safe-table`'s reader contract — the WRITER honours a recorded dir that
  * does not exist yet and creates it, which is what makes every reader agree from the first beat.
- * Returns `{ dir, source }` or `{ dir: null, source: null }`.
+ *
+ * `runId` (default null) is THE PER-RUN KEY. Null keeps today's rule — the first record in the
+ * candidate order that names a usable dir answers, whoever's run it belongs to. A non-empty string
+ * demands that the record call itself that in `run.json.run_id`; every other run's record is skipped
+ * and the scan continues, so a second copy of the SAME run further down the order still answers.
+ * Comparison is on the trimmed string, because `run_id` is the same value the panel identifies a run
+ * by (decision 1701) and a resolver that matched loosely would re-introduce the collapse it fixes.
+ *
+ * Returns `{ dir, source }` or `{ dir: null, source: null }` — the shape is FROZEN; the run's own
+ * name for itself is one `JSON.parse` away at `source`, so nothing here needs a new field.
  */
 export function readRecordedBeatsDir({
   roots = [],
   dirNames = RECORD_DIR_NAMES,
   requireAbsolute = true,
   requireExists = false,
+  runId = null,
   io = DEFAULT_IO,
 } = {}) {
+  const wanted = typeof runId === "string" && runId.trim() ? runId.trim() : null;
   for (const root of roots) {
     for (const d of dirNames) {
       const runJson = path.join(root, d, "run.json");
-      let v;
-      try { v = JSON.parse(io.readFile(runJson)).local_beats_dir; }
+      let v, rid;
+      // BOTH reads stay inside the try, exactly as the single read did: a `run.json` holding literal
+      // `null` (or any non-object) throws on the property access, and that throw IS the "no record
+      // here" path. Hoisting either one out would turn a malformed record into a crash.
+      try { const rec = JSON.parse(io.readFile(runJson)); v = rec.local_beats_dir; rid = rec.run_id; }
       catch { continue; }                                   // no record here, or unreadable
+      if (wanted !== null && (typeof rid !== "string" || rid.trim() !== wanted)) continue;  // another run's record
       if (typeof v !== "string" || !v) continue;
       if (requireAbsolute && !path.isAbsolute(v)) continue;
       if (requireExists && !io.exists(v)) continue;
@@ -145,10 +187,12 @@ export function derivedBeatsDir({
  *   requireAbsolute            reject a relative recorded dir            [true]
  *   requireExists              reject a recorded dir that is not there   [false]
  *   honourRecord               read the run's recorded dir at all        [true]
+ *   runId                      only THIS run's record may answer         [null → any, as today]
  *   env / io / git / platform / tmpdir   injectable seams for hermetic fixtures
  *
  * Returns `{ dir, tier, source }` with `tier` ∈ `env` | `record` | `derived` — the tier is what a
- * conformance gate asserts on, so a bin that silently stopped honouring the record is visible.
+ * conformance gate asserts on, so a bin that silently stopped honouring the record is visible. The
+ * shape is FROZEN: `runId` narrows which record may answer, it adds no field to the answer.
  */
 export function resolveBeatsDir({
   cwd = process.cwd(),
@@ -159,6 +203,7 @@ export function resolveBeatsDir({
   requireAbsolute = true,
   requireExists = false,
   honourRecord = true,
+  runId = null,
   env = process.env,
   io = DEFAULT_IO,
   git = DEFAULT_GIT,
@@ -176,7 +221,7 @@ export function resolveBeatsDir({
 
   if (honourRecord) {
     const searchRoots = roots || beatsRecordRoots({ top: paths.top, mainCloneDir: paths.mainCloneDir, io });
-    const rec = readRecordedBeatsDir({ roots: searchRoots, dirNames, requireAbsolute, requireExists, io });
+    const rec = readRecordedBeatsDir({ roots: searchRoots, dirNames, requireAbsolute, requireExists, runId, io });
     if (rec.dir) return { dir: rec.dir, tier: "record", source: rec.source };
   }
 

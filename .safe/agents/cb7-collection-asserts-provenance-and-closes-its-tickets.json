@@ -1,0 +1,46 @@
+{
+  "id": "cb7",
+  "name": "cb7-collection-asserts-provenance-and-closes-its-tickets",
+  "milestone": "collection-asserts-provenance-and-closes-its-tickets",
+  "worktree": "/Users/m/projects/threadmill-worktrees/collection-asserts-provenance-and-closes-its-tickets",
+  "branch": "cb7/collection-asserts-provenance-and-closes-its-tickets",
+  "scope": "Close the two gaps the orchestrator put in the record itself. Both are contract, not code, and both were found only after `main` had moved.",
+  "owns": [
+    "skills/threadmill/references/launch-modes.md",
+    "skills/threadmill/references/handoffs.md"
+  ],
+  "depends_on": [],
+  "done_when": "`launch-modes.md`'s collection step states that a milestone whose job is to land an existing PR carries `git merge-base --is-ancestor gh/<branch> HEAD` in its own `done_when`, that a Peasant intending to REIMPLEMENT rather than merge must say so in its report before collection, and that stamping the backlog tickets a milestone closes happens in the same commit as its checklist tick — with `handoffs.md`'s STATUS contract naming an unstamped closed ticket as a resume hazard.",
+  "epoch": 0,
+  "resume": {
+    "next_step": "Nothing pending for cb7 — both owned files are committed on cb7/collection-asserts-provenance-and-closes-its-tickets (d28c5f5, 2eae438, b979901, b947fcb), the gate is green, and 20260910-2200 is stamped fixed/fixed_by: cb7 in the SAME safe commit as cb7's checklist tick (7e63833). If resumed: (1) re-run the gate UNSANDBOXED — node skills/threadmill/bin/selftest.mjs must be exit 0 / four PASS; sandboxed, panel-selftest cannot bind a loopback port and the aggregate reports COULD-NOT-RUN / exit 2, which is NOT a regression. (2) Verify done_when by reading references/launch-modes.md → 'Collecting a milestone' (§1 provenance, §2 the stamp) and references/handoffs.md's STATUS contract (the resume-hazard rule + 'Backlog stamped through:'). (3) My thread 2026-09-10-2157-cb7-asks-cb5-branch-model-pointer-wording is open BY DESIGN — advisory to cb5, nothing of mine is blocked on it; cb5 may resolve it. (4) 20260910-1617 stays OPEN on purpose: cb7 fixed only the handoffs.md lines it names (:48/:74/:78) plus the two launch-modes lines fc5 left; the milestone that lands the remaining documents writes that ticket's fixed_by. Do NOT push.",
+    "pr": null,
+    "milestone_eta": null,
+    "summary": "The orchestrator's own two collection defects, written into the contract so the next orchestrator cannot repeat them — prose only, no bin, nothing enforced by a tool. (1) references/launch-modes.md gained '### Collecting a milestone — assert PROVENANCE, and stamp the tickets it closed', reached from the wave runbook's step 2 which now names flipping done as the collection step. §1: a milestone whose job is to land an existing PR carries 'git merge-base --is-ancestor gh/<branch> HEAD' in its OWN done_when (there and nowhere else, so the Peasant reads the merge-or-reimplement decision before it starts); a Peasant intending to REIMPLEMENT rather than merge says so in its report, in those words, with the reason, BEFORE collection; a reimplementation is closed superseded-by-implementation with evidence, never as merged; and the #41 timeline shows why the window shuts (+68/-157 rewrote the region, so a late merge would have conflicted and reintroduced the pre-library shape). §2: verify on the collected tree, stamp status: fixed + fixed_by + evidence, tick checklist.md — ONE commit; tracked_by/fixed_by binds the collector too, not only incoming reports; a ticket that cannot be stamped at collection is a scoping signal (its done_when never covered it), not a deferral; PR #47's ten closed-but-open tickets carried as precedent. (2) references/handoffs.md's STATUS contract names an unstamped closed ticket a RESUME HAZARD because the successor's triage reads <SAFE>/backlog/ first, adds 'Backlog stamped through:' to the STATUS template so a successor can read whether it happened, and scopes Review & backlog to verdicts + DEFERRED work. Both files say plainly why: neither gap cost correctness, both cost truth about state — the one thing the record exists to hold. Threaded with cb5: both files also stopped restating the branch model — the wave gate reads the freshly-RESOLVED record (not 'the freshly-fetched default branch'), the cross-machine view exists only with the safe.push mirror ON (with it off the other machine's clocks do not exist at all), and handoffs :48/:74/:78 now say coordination branch and defer to safe-protocol.md → *Where the safe lives*, the same pointer form cb5 is using.",
+    "verified": "node skills/threadmill/bin/selftest.mjs → exit 0, four PASS (safe-selftest 112/112, panel-selftest 78, panel-config, scr-audit 34/34), 105.8s — identical to the pre-change baseline measured on the same tree (102.4s). S75's structural assertions on handoffs.md re-checked by hand before the commit: '## Filesystem context' is still the document's first H2, still precedes '## STATUS' inside the template fence, and '- Next step: `cd <repo-abs>`' still matches. rg 'default branch' → launch-modes.md:48 only (the isolation:'worktree' anti-pattern, where it is CORRECT) and handoffs.md:85 (the negation inside the new pointer).",
+    "updated": "2026-09-10T22:10:00Z"
+  },
+  "status": "done",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [
+    "2026-09-10-2157-cb7-asks-cb5-branch-model-pointer-wording"
+  ],
+  "last_heartbeat": null,
+  "last_commit_on_branch": "b947fcb",
+  "notes_for_other_agents": "Collection now has a written contract: references/launch-modes.md → '### Collecting a milestone — assert PROVENANCE, and stamp the tickets it closed'. Two rules bind the ORCHESTRATOR at collection, not the Peasant: (1) a milestone that lands an existing PR must carry 'git merge-base --is-ancestor gh/<branch> HEAD' in its own done_when, and a Peasant that reimplements rather than merges must SAY SO in its report before collection — 'landed' reads as 'merged' to every later reader; (2) the backlog tickets a milestone closes are stamped status: fixed + fixed_by + evidence in the SAME commit as its checklist tick, tracked_by/fixed_by included. The record side is references/handoffs.md's STATUS contract: an unstamped closed ticket is a RESUME HAZARD, and STATUS now carries 'Backlog stamped through:'. Nothing enforces either — deliberately; gate it in a later run if the discipline slips. For cb5: both my files now use your pointer form, 'references/safe-protocol.md → *Where the safe lives*'; details in thread 2026-09-10-2157. Do NOT sweep launch-modes.md:48 — its 'repo's default branch' correctly describes what the harness does wrong with isolation: 'worktree'.",
+  "beacon": {
+    "phase": "done",
+    "step": "milestone complete — both owned files committed, ticket stamped with the checklist tick in one commit, gate green",
+    "last_tool": null,
+    "last_cmd": "node skills/threadmill/bin/selftest.mjs",
+    "last_exit_code": 0,
+    "last_step_started": "2026-09-10T21:46:35Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null,
+    "updated": "2026-09-10T21:46:38Z"
+  }
+}

@@ -1,12 +1,13 @@
 ---
 id: 20260909-2310-confer-auto-loop-three-sharp-edges
 title: Three sharp edges in the confer Auto loop — a fail-open schema, a self-collision in roles, and dirty prose
-status: open
+status: fixed
 type: bug
 origin: "run:open-pr-repair · found by ca4 while running the first real --with claude round"
 priority: medium
+fixed_by: fc1  # run finish-the-class, PR #47
 created: 2026-09-09T23:10:00Z
-updated: 2026-09-09T23:10:00Z
+updated: 2026-09-10
 cites: ["§3.4", "decision:1800"]
 ---
 # Three edges the first live Claude round exposed
@@ -51,3 +52,11 @@ already been bitten by once (audit §4.5).
 
 Out of doc, hence a backlog ticket rather than a milestone. Natural owner: `bin/confer.mjs` /
 `references/confer-protocol.md` — the `confer-adapter` area, after `ca3`.
+
+## Fixed
+
+Closed by `fc1` in run `finish-the-class` (PR #47). --check-schema fails closed on absent/empty/whitespace/not-JSON/wrong-contract with EMPTY stdout (S47g); --open refuses a duplicate role naming --as (S47f); --extract-reply strips trailing scaffolding (S47d). fc1 also found the guard was implemented while NOTHING in the runbook ran it, and wired the preflight into Auto step 3.
+
+Stamped by the orchestrator at run close, after verifying the evidence on `main` — the previous
+close left every one of these reading `open` while the code was already merged, which is the exact
+`tracked_by:`/`fixed_by:` discipline this run locked and then failed to apply to itself.
