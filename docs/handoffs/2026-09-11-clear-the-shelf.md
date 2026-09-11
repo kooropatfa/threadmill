@@ -19,7 +19,12 @@
 
 ## STATUS
 
-**COMPLETE — 14/14 milestones collected. The run PR is the only thing left.**
+**COMPLETE AND MERGED.** PR **#51** → `main` as `35f6d12`; the main checkout is synced, so
+`~/.claude/skills/threadmill` (a symlink into it) now IS this run's tree, and the aggregate passes on
+the live skill: five harnesses, exit 0. Definition of done stated rather than implied — this repo
+configures no CI (0 workflows, so no check to be green), no review is required on this plan
+(`reviewDecision` empty, as for #44/#47/#48), and the PR had zero comments, inline or otherwise; the
+substantive review was cs14's pr_gate pass over the whole diff.
 
 | | |
 |---|---|
@@ -89,10 +94,32 @@ record commits (threads, beacons, this handoff) plus wave 0.
 merge without a per-PR ask (overrides `promote: ask-each-time` for this run only; recorded in
 `run.json.promote_note`).
 
-**Next step:** `cd /Users/m/projects/threadmill` — open the run PR (`run/clear-the-shelf` → `main`),
-verify the definition of done and merge it (standing authorization), then `git pull --ff-only` the main
-checkout, because `~/.claude/skills/threadmill` is a symlink into it and **nothing in this run is the
-live skill until that pull**. Then the end-of-run ritual's combined cleanup ask.
+## Epilogue — what the operator's two closing answers produced
+
+- **Brain:** the run distillate was shipped to the bound Brain `muzg-knowledge` as a capture in
+  `_inbox/` — PR **kooropatfa/muzg-knowledge#65**, opened and NOT merged (a human lands it). It is
+  honest about itself: composed at run end from this record, because this handoff never carried a
+  `## Run distillate` section to accumulate. `hint: technical`, not the contract's
+  `automation_learnings` — that Brain's taxonomy has no such dimension.
+- **Cleanup, scoped to this run's own worktrees on the operator's question ("only yours?"):** the 14
+  `cs*` member worktrees and `_collect` were removed after each was verified clean AND its branch
+  verified an ancestor of `main`; all 14 branches still exist, so nothing is lost. `_safe` stays (the
+  record's home). **Eighteen worktrees from earlier runs and other tools were NOT touched** — they are
+  not this run's to remove, and they are the bulk of the 21 that remain. Worth knowing for whoever
+  prunes next: a machine carrying ~100 registered worktrees stops being able to spawn sandboxed Bash.
+- The record itself was **not** deleted. `.safe/backlog/` is the next run's triage source, and cs1's
+  new `--run --open` archives `run.json` + `agents/` on its own when the next run opens.
+
+**Next step:** nothing is owed by this run. What is left is the end-of-run ritual's combined cleanup
+ask — this handoff, the `.safe/` record and the 16 sibling worktrees — which is the operator's call;
+git history keeps all of it either way. The nine open tickets are all `low`, all filed by this run,
+each with its own repro, and the next run's triage starts from them.
+
+**One thing the next run will meet immediately, by design:** `main` now carries this run's `.safe/`,
+so a fresh fork of `main` inherits it — and that is no longer silent. `safe-table` leads with
+`INHERITED`, its reason and the `cd_hint` (cs12), and `safe-write --run --open` archives the
+predecessor and opens the new run in one sanctioned write (cs1). Those two are what the operator's
+`close-superseded` decision on `20260807-2245` was conditioned on.
 
 **Next step (history):** `cd /Users/m/projects/threadmill` — monitor batch A (cs6 cs1 cs3 cs4); collect each as
 it reports done (throwaway worktree + ff, see *Collection procedure*); launch batch B (cs2 cs5 cs7 cs10)

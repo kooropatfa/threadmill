@@ -105,6 +105,6 @@ Base: `run/clear-the-shelf` (forked from `main@34a850f`) · anchored on `.safe/b
 ## Run end
 - [x] aggregate selftest exit 0 on the run branch (unsandboxed — panel-selftest binds a port) — five harnesses at every one of the 14 collections
 - [x] `/simplify` → `/code-review` on the run branch; Critical/Important fixed — cs14, incl. one self-revert
-- [ ] run PR opened; definition of done (checks · comments · review) holds
-- [ ] PR merged to main (standing authorization); main checkout synced
-- [ ] final handoff passes the fs-context check (20260911-1110)
+- [x] run PR opened; definition of done (checks · comments · review) holds — #51, stated explicitly rather than claimed green: 0 CI workflows, review not required, 0 comments
+- [x] PR merged to main (standing authorization); main checkout synced — 35f6d12; the live skill is this tree and its aggregate passes (five harnesses)
+- [x] final handoff passes the fs-context check (20260911-1110) — committed only after `scr-audit --fs-context` returned PASS
