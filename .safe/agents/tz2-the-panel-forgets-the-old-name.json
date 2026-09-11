@@ -13,8 +13,11 @@
   "depends_on": [],
   "done_when": "The panel carries no case-insensitive `traktor` except the single `ORCH_IDS` legacy-series read that tz3 owns in wave 2 (named in the report); the chat wire id and its CSS classes are the canonical name; the `--traktor` CSS alias is gone; the `localStorage` key is renamed WITH a one-time migration so an operator's already-viewed state is not reset; panel-selftest passes; and the panel BOOTS for real — `GET /` returns 200 and serves `/styles.css` and `/app.js`, verified against a live server on a free port, not asserted.",
   "epoch": 1,
-  "resume": null,
-  "status": "booting",
+  "resume": {
+    "next_step": "rename chat.js wire id + CSS classes + STR key; then localStorage migration; then remove --traktor CSS alias; then threadmill-panel.mjs stale comment; then selftest assertion; then live boot",
+    "updated": "2026-09-11T22:30:02Z"
+  },
+  "status": "working",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -23,15 +26,8 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "booting",
-    "step": null,
-    "last_tool": null,
-    "last_cmd": null,
-    "last_exit_code": null,
-    "last_step_started": "2026-09-11T22:25:58Z",
-    "expected_done_by": null,
-    "quiet_until": null,
-    "progress_counter": 0,
-    "subagents": null
+    "phase": "working",
+    "step": "renaming the chat wire id traktor->threadmill in panel/chat.js",
+    "progress_counter": 1
   }
 }
