@@ -1,13 +1,13 @@
-# HANDOFF — zaktualizuj `system-demo.html` pod scalony skill `traktor`
+# HANDOFF — zaktualizuj `system-demo.html` pod scalony skill `threadmill`
 
 > **Po co ten plik:** skill został scalony z dwóch (`parallel-work` + `multi-agent-hub`) w jeden
-> `traktor` i rozszerzony o sekcję 4 (koordynacja/recovery/remediation). Demo (`docs/system-demo.html`
+> `threadmill` i rozszerzony o sekcję 4 (koordynacja/recovery/remediation). Demo (`docs/system-demo.html`
 > + `docs/system-demo.pl.html`) opisuje system i wymaga aktualizacji treści, żeby był spójny z tym,
-> co realnie jest w `skills/traktor/`. Ten dokument daje Ci CAŁY kontekst potrzebny do tej aktualizacji.
+> co realnie jest w `skills/threadmill/`. Ten dokument daje Ci CAŁY kontekst potrzebny do tej aktualizacji.
 
 **Data:** 2026-06-05
 **Stan repo:** `main`, HEAD = merge `feat/traktor-merge` (scalenie + sekcja 4). Niepushowane.
-**Źródło prawdy o skillu:** `skills/traktor/SKILL.md` + `skills/traktor/references/*.md`. Czytaj je,
+**Źródło prawdy o skillu:** `skills/threadmill/SKILL.md` + `skills/threadmill/references/*.md`. Czytaj je,
 nie zgaduj — demo ma odzwierciedlać to, co tam jest.
 
 ---
@@ -22,7 +22,7 @@ nie zgaduj — demo ma odzwierciedlać to, co tam jest.
   NIEZALEŻNE pliki (language switcher został usunięty w `2baf1eb`). Aktualizuj OBA, każdy w swoim języku.
 - **Baner `.mockbanner`** w demo ma zostać (to mockup).
 - **Nie pushuj bez zgody usera.**
-- **Demo to osobne pliki od skilla** — pracujesz w `docs/`, nie tykasz `skills/traktor/`.
+- **Demo to osobne pliki od skilla** — pracujesz w `docs/`, nie tykasz `skills/threadmill/`.
 
 ---
 
@@ -31,9 +31,9 @@ nie zgaduj — demo ma odzwierciedlać to, co tam jest.
 Demo dotąd opisywało DWA skille i mechanikę sprzed sekcji 4. Teraz jest JEDEN skill i cztery nowe
 filary koordynacji. Sprawdź, które z poniższych demo już pokazuje, a czego brakuje:
 
-### 1a. Dwa skille → jeden skill `traktor`
+### 1a. Dwa skille → jeden skill `threadmill`
 - Było: `skills/parallel-work/` (izolacja+autonomia) + `skills/multi-agent-hub/` (koordynacja).
-- Jest: **jeden `skills/traktor/`** = `SKILL.md` (rdzeń) + `references/` (na żądanie) + `bin/` (skrypty).
+- Jest: **jeden `skills/threadmill/`** = `SKILL.md` (rdzeń) + `references/` (na żądanie) + `bin/` (skrypty).
 - Jeśli demo gdzieś mówi „two skills" / wymienia stare nazwy — zaktualizuj na jeden skill.
   (README już to ma w sekcji „One skill" — możesz stamtąd wziąć framing.)
 
@@ -46,7 +46,7 @@ filary koordynacji. Sprawdź, które z poniższych demo już pokazuje, a czego b
 ### 1c. ⭐ Sekcja 4 — NOWA mechanika koordynacji (najważniejsze do pokazania w demo)
 To jest sedno tej iteracji. Cztery filary (pełna mechanika w `references/`):
 
-- **4a Deadlock detection + auto-break** (`references/hub-protocol.md`): Traktor buduje wait-for graph
+- **4a Deadlock detection + auto-break** (`references/hub-protocol.md`): Threadmill buduje wait-for graph
   z `blocked_on` peasantów, wykrywa cykl (DFS), i **automatycznie go zrywa** — wybierając ofiarę
   deterministycznie (najświeższy blok `max blocked_since`, tie-break po `id`), każąc jej przestać
   czekać; wszystko logowane do `human-escalations/`.
@@ -58,7 +58,7 @@ To jest sedno tej iteracji. Cztery filary (pełna mechanika w `references/`):
   **Liveness** (czy żyję, `.agent-heartbeat` co ~3 min), **Progress beacon** (co właśnie robię —
   ustrukturyzowany `beacon` w `agents/<id>.json`), **Attention** (potrzebuję usera — natychmiast).
   Plus wyczerpujący katalog przyczyn zwisu (A pracuje / B zablokowany / C zwis / D martwy) i drzewo
-  decyzji Traktora „peasant milczy → czekaj / szturchnij / restart / eskaluj". Kanoniczny przykład:
+  decyzji Threadmilla „peasant milczy → czekaj / szturchnij / restart / eskaluj". Kanoniczny przykład:
   peasant czeka na komendę, która PADŁA, a on tego nie zauważył — łapie to wrapper `bin/beacon-run.mjs`
   stemplujący prawdziwy `last_exit_code`.
 - **4d Pętla naprawcza + samodoskonalenie** (`references/remediation.md`): **domyślnie agent naprawia
@@ -76,8 +76,8 @@ To jest sedno tej iteracji. Cztery filary (pełna mechanika w `references/`):
 
 ## 2. Co w demo zostaje BEZ ZMIAN
 
-- Metafora Traktor (dyrygent) / Peasant (parobek w izolowanym worktree) — bez zmian.
-- Warstwowy obraz L1 (launcher: conductor/paseo/Agent Teams) / L2 (Traktor = koordynacja) / L3 (engine).
+- Metafora Threadmill (dyrygent) / Peasant (parobek w izolowanym worktree) — bez zmian.
+- Warstwowy obraz L1 (launcher: conductor/paseo/Agent Teams) / L2 (Threadmill = koordynacja) / L3 (engine).
 - Dwa tryby launchu (Manual / Auto) — bez zmian (`references/launch-modes.md`).
 - Sekcja Brain i CTA „Let's build the Brain" — bez zmian (chyba że chcesz dopiąć 4d↔Brain).
 - Trzy-wierszowa nawigacja, inline Brain docs, niezależne EN/PL — świeże z main, NIE ruszaj struktury.
@@ -86,7 +86,7 @@ To jest sedno tej iteracji. Cztery filary (pełna mechanika w `references/`):
 
 ## 3. Pierwsze kroki dla Ciebie (agenta od demo)
 
-1. Przeczytaj `skills/traktor/SKILL.md` + przejrzyj `references/` (zwłaszcza `peasant-comms.md` i
+1. Przeczytaj `skills/threadmill/SKILL.md` + przejrzyj `references/` (zwłaszcza `peasant-comms.md` i
    `hub-protocol.md` — sekcja 4) i `README.md` (sekcja „One skill" ma gotowy framing).
 2. Otwórz `docs/system-demo.html` i `docs/system-demo.pl.html`; znajdź miejsca mówiące o „two skills",
    starym profilu JSON, lub mechanice sprzed sekcji 4.
@@ -102,7 +102,7 @@ To jest sedno tej iteracji. Cztery filary (pełna mechanika w `references/`):
 
 - Skrypty zweryfikowane: `beacon-run.mjs` 5/5 (failed-cmd / timeout / stdin-no-hang / heartbeat /
   success, bez jq), `hub-write.mjs` 16/16 (acquire/refuse/release/reclaim, fence monotonic, audit, trailer).
-- Symlink: `~/.claude/skills/traktor` → `skills/traktor` (stare dwa usunięte).
+- Symlink: `~/.claude/skills/threadmill` → `skills/threadmill` (stare dwa usunięte).
 - Spec projektowy (zaimplementowany): `docs/superpowers/specs/2026-06-05-traktor-merge-design.md`.
 - Plan implementacji: był w `/Users/m/.claude/plans/…` (poza repo).
 - Main jest `ahead` względem `gh/main`, NIEpushowany — czeka na zgodę usera.

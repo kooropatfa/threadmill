@@ -130,8 +130,8 @@ Legend per entry: **Step · Command · Expected · Observed · Conclusion**
 ## A4b — GUI is now BLOCKED on a failing manual create (root cause found)
 
 - **Symptom (user):** can't create a new workspace at all anymore — "no plus", GUI stuck on the
-  `Workspace setup failed` modal (Retry / Delete Workspace). User asked: is the Traktor skill doing this?
-- **Answer: NO — the Traktor skill did nothing here.** The only CLI action this session was one read-only
+  `Workspace setup failed` modal (Retry / Delete Workspace). User asked: is the Threadmill skill doing this?
+- **Answer: NO — the Threadmill skill did nothing here.** The only CLI action this session was one read-only
   `workspaces open` on the existing m1. The breakage is the **Superset GUI's manual create** path.
 - **Root cause (verified read-only):**
   1. The **`traktor` repo is NOT a registered Superset project** — `projects list` has only `hooper-brain`

@@ -1,12 +1,12 @@
-# HANDOFF — add Superset as a launch mode for the Traktor skill
+# HANDOFF — add Superset as a launch mode for the Threadmill skill
 
 > **For the implementer agent.** This is a self-contained spec to add **Superset** (`superset.sh`, the
-> macOS terminal-multiplexer / agent manager) as a launch option in the `traktor` skill. It is the
+> macOS terminal-multiplexer / agent manager) as a launch option in the `threadmill` skill. It is the
 > **first / recommended** option — NOT a forced default. Everything below was verified end-to-end on
 > 2026-06-08 by launching three real peasants (m1/m2/m4 of the Hooper Brain build) through it. Where a
 > path was tried and failed, that's recorded too, so you don't re-discover it.
 >
-> **Skill files are user-facing — the user must approve the edits.** Per the Traktor self-remediation
+> **Skill files are user-facing — the user must approve the edits.** Per the Threadmill self-remediation
 > rule, an agent does not silently edit the shared skill. Propose the diffs, get the go-ahead, then apply
 > with `superpowers:writing-skills`.
 
@@ -19,8 +19,8 @@ Add a **third launch mode** to `references/launch-modes.md` (alongside Manual an
 `references/launch-modes.md` "External launchers" paragraph (which already name-drops paseo/conductor —
 Superset is the same category and should be listed as the concrete, supported one on macOS).
 
-**Framing (the user was explicit):** Superset is the **recommended first option** the Traktor offers
-when it detects Superset is installed — but it is **not** the silent default. The Traktor still asks the
+**Framing (the user was explicit):** Superset is the **recommended first option** the Threadmill offers
+when it detects Superset is installed — but it is **not** the silent default. The Threadmill still asks the
 one-line launch-mode question; "Superset (recommended)" is simply the first choice. If Superset isn't
 installed or auth fails, fall back to Manual/Auto exactly as today.
 
@@ -90,8 +90,8 @@ promptTransport: argv`), `amp`, `codex`, `gemini`. Use `--agent claude`.
 ```
 Each workspace **is a git worktree** on its own branch (verified on disk at
 `~/.superset/worktrees/<projectId>/<id>/<slug>/`). Loop over the wave's milestones. `--prompt` is
-REQUIRED when `--agent` is set; it's the agent's first message — pass the Traktor peasant boot brief
-(load `/traktor`, run Phase 0, read milestone brief + config + specs, work with atomic commits, hub
+REQUIRED when `--agent` is set; it's the agent's first message — pass the Threadmill peasant boot brief
+(load `/threadmill`, run Phase 0, read milestone brief + config + specs, work with atomic commits, hub
 writes via `hub-write.mjs`, never merge to main).
 
 ### 5. SURFACE each pane in the GUI — `workspaces open` (DON'T SKIP — verified-necessary) ⭐
@@ -119,18 +119,18 @@ Put `enable remote control (/remote-control)` as a step in the peasant boot brie
 ## How Superset mode maps onto the existing launch-modes contract
 
 Superset is an **external launcher** (the doc's last section). It OWNS: spawning sessions, worktree-
-per-pane plumbing, the live visual dashboard, cross-device viewing. The **Traktor + hub still OWN**:
+per-pane plumbing, the live visual dashboard, cross-device viewing. The **Threadmill + hub still OWN**:
 `scope`/`owns`/`depends_on`, threads, locks, escalations, recovery, the autonomy contract. Nothing in the
 coordination protocol changes.
 
 Where Superset sits **between** Manual and Auto on the control axis:
-- **vs Manual:** the Traktor (not the human) presses start via the CLI, and each peasant comes up in its
+- **vs Manual:** the Threadmill (not the human) presses start via the CLI, and each peasant comes up in its
   own watchable pane — best of both. Restart/kill is via `superset workspaces delete` + re-`create`, or
   the GUI, rather than `TaskStop`.
-- **vs Auto:** unlike Auto background sessions (no visible UI, owned by the Traktor task), Superset panes
+- **vs Auto:** unlike Auto background sessions (no visible UI, owned by the Threadmill task), Superset panes
   are real visible terminals the user can read and type into directly — much more interactive.
-- **Nudge/restart semantics:** the Traktor reaches a peasant in-band via a **hub thread** (Manual-style —
-  the Traktor doesn't own the pane's process). Hard restart = `workspaces delete <id>` then `workspaces
+- **Nudge/restart semantics:** the Threadmill reaches a peasant in-band via a **hub thread** (Manual-style —
+  the Threadmill doesn't own the pane's process). Hard restart = `workspaces delete <id>` then `workspaces
   create` again with the same branch/brief (the branch + hub state survive, so nothing is lost — same
   "commit before suspect step" robustness as Auto). Document this.
 - **Mobile:** Superset's own app/views replace the per-peasant `PushNotification`-to-phone story; mention
