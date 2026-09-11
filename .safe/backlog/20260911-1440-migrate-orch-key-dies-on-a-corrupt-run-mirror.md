@@ -5,8 +5,9 @@ status: open
 tracked_by: "unassigned"
 type: defect
 priority: low
-created: 2026-09-11T14:40:00Z
-updated: 2026-09-11T14:40:00Z
+created: 2026-09-11T14:15:00Z
+updated: 2026-09-11T14:17:00Z
+id_note: "the filename's 1440 is a GUESSED clock (the real time was ~14:15Z); filenames are immutable, so the stem stays and these fields carry the true time"
 origin: "run:clear-the-shelf · cs14 pr_gate /code-review (Low)"
 cites: ["backlog:20260911-1120-a-reused-safe-worktree-cannot-open-a-new-run"]
 ---
