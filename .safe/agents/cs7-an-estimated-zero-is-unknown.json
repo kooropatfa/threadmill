@@ -16,8 +16,8 @@
   "done_when": "A metrics series row keeps its `estimated` flag end to end, so an agent whose newest point is an estimated zero renders as unknown (never a confident 0% that clears a CRIT alert); safe-beat's fill-signal behaviour and every contract statement about it agree; safe-beat refuses AGENT_ID=traktor exactly as safe-write does; the per-Peasant save baton and --broadcast-save deliver the same /threadmill-scr instruction; the run-level fill alert renders for a run whose detail was never fetched and for a stopped run — each pinned by a panel-selftest or safe-selftest assertion that is red against main@34a850f.",
   "epoch": 2,
   "resume": {
-    "next_step": "item 5: the run-level fill alert must render for a run whose detail was never fetched and for a collapsed completed/dead section",
-    "updated": "2026-09-11T06:48:49Z"
+    "next_step": "aggregate node skills/threadmill/bin/selftest.mjs must exit 0; then reply on the cs6 thread and review the full diff",
+    "updated": "2026-09-11T06:52:27Z"
   },
   "status": "working",
   "current_task": null,
@@ -31,7 +31,7 @@
   "notes_for_other_agents": null,
   "beacon": {
     "phase": "working",
-    "step": "item 4 committed 0f05fa9 (baton wording, panel-selftest 85/85, red-before proven); now item 5 run-level fill alert",
-    "progress_counter": 14
+    "step": "all 5 items committed (1a8a218 last); running the aggregate selftest gate",
+    "progress_counter": 18
   }
 }
