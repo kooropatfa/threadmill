@@ -1041,6 +1041,67 @@ async function withLock(fn) {
   finally { releaseLock(); }
 }
 
+// ---- THE MERGE WINDOW: a worktree mid-operation is not a record anyone may write into ----------
+// Backlog 20260911-0010. The orchestrator used to collect a member by running `git merge` INSIDE the
+// coordination worktree — the one worktree every live agent's write commits through. The write-lock
+// serialises WRITERS; it knows nothing of a merge somebody started outside it. And a write in that
+// window is not merely "a commit that lands inside the merge": `stageAndCommit` opens with a bare
+// `git reset`, and git's reset DELETES MERGE_HEAD and collapses every unmerged entry — so the write
+// exits 0 while silently aborting the merge it walked into, leaving conflict markers in the tree as an
+// ordinary modification and the member's branch no longer a parent of anything. Verified on git 2.45.
+// Nothing about the old design prevented it; on close-the-books four writers were live across such
+// a window and it was luck that none of them wrote.
+//
+// So every write mode asks this FIRST, inside the lock, before any git state is touched (the mirror
+// catch-up, an edit-cmd, a mutation, the reset): is this worktree in the middle of something? The
+// answer comes from git itself — per-worktree refs through `rev-parse` and `--git-path`, never a
+// hard-coded `.git/MERGE_HEAD`, because in a linked worktree (which `_safe` is) that file lives in the
+// main clone's `.git/worktrees/<name>/`. Unmerged index entries count on their own: a conflicted
+// `stash pop` leaves exactly those and no *_HEAD at all. The refusal is ONE line with a grep-able
+// marker (MID-MERGE, whatever the operation), and it hands the fix to whoever owns the operation —
+// never to the writer, who must not abort someone else's merge to get its own write through.
+const MID_OPERATIONS = [
+  // [the ref git leaves, what it means, the command family that finishes or aborts it]
+  ["MERGE_HEAD", "a merge", "merge"],
+  ["CHERRY_PICK_HEAD", "a cherry-pick", "cherry-pick"],
+  ["REVERT_HEAD", "a revert", "revert"],
+  ["REBASE_HEAD", "a rebase", "rebase"],
+];
+function midOperation() {
+  const unmerged = [...new Set(git(["ls-files", "--unmerged"], safeWt).out.split("\n")
+    .filter(Boolean).map((l) => l.slice(l.indexOf("\t") + 1)))];
+  let op = null;
+  for (const [ref, what, cmd] of MID_OPERATIONS) {
+    const r = git(["rev-parse", "-q", "--verify", ref], safeWt);
+    if (r.code === 0 && r.out) { op = { what, cmd, marker: `${ref} ${r.out.slice(0, 7)}` }; break; }
+  }
+  // A rebase between stops (or an `am`) carries its state dir without always carrying REBASE_HEAD.
+  if (!op) for (const d of ["rebase-merge", "rebase-apply"]) {
+    const p = git(["rev-parse", "--git-path", d], safeWt).out;
+    if (p && fs.existsSync(path.resolve(safeWt, p))) { op = { what: "a rebase", cmd: "rebase", marker: d }; break; }
+  }
+  if (!op && !unmerged.length) return null;
+  const shown = unmerged.slice(0, 3).join(", ") + (unmerged.length > 3 ? `, +${unmerged.length - 3} more` : "");
+  const paths = unmerged.length ? `${unmerged.length} unmerged path${unmerged.length > 1 ? "s" : ""}: ${shown}` : "";
+  const wt = JSON.stringify(safeWt);
+  if (op) return {
+    state: `is in the middle of ${op.what} (${op.marker}${paths ? `; ${paths}` : ""})`,
+    fix: `finish it (git -C ${wt} ${op.cmd} --continue) or abort it (git -C ${wt} ${op.cmd} --abort)`,
+  };
+  return {
+    state: `has ${paths} and no merge, cherry-pick, revert or rebase in progress (a conflicted stash pop or checkout -m leaves exactly this)`,
+    fix: `resolve them (git -C ${wt} add <path>) or restore them (git -C ${wt} checkout HEAD -- <path>)`,
+  };
+}
+function refuseMidOperation() {
+  const m = midOperation();
+  if (!m) return;
+  die(`MID-MERGE — refusing to write: the coordination worktree ${safeWt} ${m.state}. `
+    + `A commit now would land inside that operation, and this writer's own reset would silently abort it. `
+    + `Nothing was written. It is not this writer's to resolve: whoever started it must ${m.fix}, then retry — `
+    + `and collect in a throwaway worktree, never inside this one (references/launch-modes.md → Collecting a milestone; backlog 20260911-0010).`);
+}
+
 // ---- THE HELD LOCK IS NOT RECORD CONTENT, WHATEVER THE CALLER NAMED --------------------------
 // Backlog 20260909-2200-write-lock-committed-by-broad-stage. We hold `<SAFE>/.write-lock/` for the
 // whole write, so a directory-wide stage — `--stage ".safe"`, the coarse path an orchestrator
@@ -2068,6 +2129,7 @@ function runMutation() {
 }
 
 await withLock(async () => {
+  refuseMidOperation();                   // FIRST: nothing below may touch a worktree mid-merge (20260911-0010)
   preWriteDirty = trackedModified();      // whatever is dirty NOW is the operator's, not ours
   catchUpBeforeWrite();
   if (opt.mode === "stage") {
