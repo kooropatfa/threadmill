@@ -76,6 +76,19 @@ Base: `run/clear-the-shelf` (forked from `main@34a850f`) · anchored on `.safe/b
 - [x] backlog tickets it closes STAMPED at collection (20260711-0200) — 20260711-0200 → fixed/cs9 (default OFF, one nudge per real crossing, estimates never count); filed 20260911-0900
 - [x] collected into the run branch (throwaway worktree + ff) — eb02fbd (throwaway worktree + ff, one retry after the tip moved; provenance asserted)
 
+### cs11 — the-documents-catch-up-and-the-rebrand-closes  (added at wave-2 collection; re-scoped under R5 before dispatch)
+- [x] worktree + branch created by the orchestrator BEFORE the brief (`cs11/the-documents-catch-up-and-the-rebrand-closes`)
+- [x] milestone work complete (12 atomic commits, NO push)
+- [x] `done_when` verified on the collected tree — gate exit 0 (five harnesses, S90 green); farm-guard 43/43 (red-before 30/43); installers 0 traktor; stale quote 0; band I present; count 27 = doc 27; 0 trigger-phrase lines changed vs main
+- [x] backlog tickets it closes STAMPED at collection — 20260911-0625 → fixed/cs11; 20260911-0640 → fixed (operator half a + cs11 half b); cs7 threads 0642/0658 + cs11's 0914 resolved; filed 0906, 0907, 0912
+- [x] collected into the run branch — c23937b (throwaway worktree + ff, one retry; provenance asserted)
+### cs12 — the-readers-ask-who-owns-the-record  (added at wave-2 collection; extended with the panel before dispatch)
+- [x] worktree + branch created by the orchestrator BEFORE the brief (`cs12/the-readers-ask-who-owns-the-record`)
+- [ ] milestone work complete (atomic commits, NO push)
+- [ ] `done_when` verified on the collected tree
+- [ ] backlog tickets it closes STAMPED at collection (20260911-0715, 20260911-0615, 20260911-0730, 20260911-0720)
+- [ ] collected into the run branch (throwaway worktree + ff)
+
 ## Run end
 - [ ] aggregate selftest exit 0 on the run branch (unsandboxed — panel-selftest binds a port)
 - [ ] `/simplify` → `/code-review` on the run branch; Critical/Important fixed
