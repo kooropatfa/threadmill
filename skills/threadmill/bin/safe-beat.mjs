@@ -33,7 +33,8 @@
 //
 // Env: SAFE_BEATS_DIR (preferred) / LEDGER_BEATS_DIR (fallback) — then the run record's own
 // `local_beats_dir`, then /tmp/claude/safe/<repo>/ read-both with /tmp/claude/ledger/<repo>/;
-// BEACON_FILE (default .agent-beacon.local.json), AGENT_ID (fallback when <id> omitted),
+// BEACON_FILE (default: .agent-beacon.local.json in <id>'s OWN checkout — see the mirror block below),
+// AGENT_ID (fallback when <id> omitted),
 // SAFE_THREADMILL_DEAD_MIN (preferred) / SAFE_TRAKTOR_DEAD_MIN (default 15). CLAUDE_TMP_ROOT
 // overrides /tmp/claude.
 //
@@ -47,6 +48,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveBeatsDir, repoPathsForBeats, beatsRecordRoots } from "./lib/beats-dir.mjs";
 import { resolveRecordLocation } from "./lib/record-location.mjs";
+import { mirrorPath } from "./lib/beacon-mirror.mjs";
 
 const BIN = path.dirname(fileURLToPath(import.meta.url));
 const die = (m, code = 2) => { console.error("safe-beat: " + m); process.exit(code); };
@@ -180,9 +182,17 @@ function beatUnwritable(target, err) {
 try { fs.mkdirSync(dir, { recursive: true }); }
 catch (e) { beatUnwritable(dir, e); }
 
-// refresh the local beacon mirror (atomic temp-file + rename) so mirror and beats never drift
-const BEACON = process.env.BEACON_FILE || ".agent-beacon.local.json";
+// refresh the local beacon mirror (atomic temp-file + rename) so mirror and beats never drift.
+// WHOSE mirror (backlog 20260911-0915): <id>'s, in <id>'s own checkout — bin/lib/beacon-mirror.mjs, the
+// resolution the fold reads by too. An in-session member's cwd resets to the session's main checkout,
+// and a mirror resolved against that bare cwd rewrote the main checkout's own file while the member's
+// went stale. An explicit BEACON_FILE wins; else the worktree the record names for <id> when the beat
+// runs from outside it; else the cwd — unless the cwd's checkout DECLARES another member, which leaves
+// BEACON null: the beat still lands, and the mirror is refused below on one line.
+const mirrorAt = mirrorPath("beacon", { id, cwd: beatPaths.cwd, top: beatPaths.top, mainCloneDir: beatPaths.mainCloneDir });
+const BEACON = mirrorAt.file;
 function readBeacon() {
+  if (!BEACON) return {};                       // refused: another member's phase/progress is not ours to carry
   try { return JSON.parse(fs.readFileSync(BEACON, "utf8")); } catch { return {}; }
 }
 /**
@@ -291,7 +301,10 @@ const beat = appendBeat(id, {
 }, beacon);
 if (!beat.ok) beatUnwritable(beat.target, beat.error);           // rule 3
 
-const mirror = writeBeacon(beacon);                              // rule 2
+if (!BEACON) console.error(`safe-beat: BEACON NOT WRITTEN — ${mirrorAt.checkout} is ${mirrorAt.owner}'s checkout (its .agent-session.md) `
+  + `and no record names a worktree for ${id}. The beat line DID land in ${dir}, so liveness is intact; nothing was written into `
+  + `${mirrorAt.owner}'s mirror. Beat from ${id}'s own worktree, or point BEACON_FILE at ${id}'s mirror.`);
+const mirror = BEACON ? writeBeacon(beacon) : { ok: true };      // rule 2
 if (!mirror.ok) console.error(`safe-beat: BEACON NOT WRITTEN — ${path.resolve(BEACON)}: ${errWhy(mirror.error)}. `
   + `The beat line DID land in ${dir}, so liveness is intact, but the local mirror (phase/step/exit code, folded into the `
   + "record by 'safe-write.mjs --beacon') is now stale. Re-run this beat with the Bash sandbox disabled, or point "
@@ -326,12 +339,15 @@ if (!mirror.ok) console.error(`safe-beat: BEACON NOT WRITTEN — ${path.resolve(
 // tier in the first place — so a metrics series written from a Peasant worktree would land in a
 // different directory than the beat line we just appended, and the panel would read a live agent's
 // fill meter as empty. The parent has already done the resolution; the child is told the answer.
+// BEACON_FILE likewise: the report merges into the mirror, and the child would otherwise re-derive it
+// from the cwd — the main checkout's file again (backlog 20260911-0915). A refused mirror (BEACON null)
+// is refused to the report too: it merges into the same file.
 const hasFillSignal = process.env.CONTEXT_FILL
   || (process.env.CONTEXT_TOKENS_USED && process.env.CONTEXT_WINDOW);
-if (hasFillSignal) {
+if (hasFillSignal && BEACON) {
   try {
     spawnSync(process.execPath,
       [path.join(BIN, "panel-metrics.mjs"), "--report", "--id", id],
-      { stdio: "ignore", env: { ...process.env, SAFE_BEATS_DIR: dir } });
+      { stdio: "ignore", env: { ...process.env, SAFE_BEATS_DIR: dir, BEACON_FILE: BEACON } });
   } catch { /* non-fatal */ }
 }
