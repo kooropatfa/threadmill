@@ -214,6 +214,8 @@ import {
 import { resolveBeatsDir } from "./lib/beats-dir.mjs";
 // THE `.agent-session.md` identity parse (backlog 20260812-0100) — one regex, three askers.
 import { resolveAgentId } from "./lib/session-id.mjs";
+// THE fast-lane wire — line shape + ack hash — shared with the panel and panel-metrics (backlog 20260911-0900).
+import { appendFastLane } from "./lib/fast-lane.mjs";
 
 const BIN_DIR = path.dirname(fileURLToPath(import.meta.url));
 const TRAILER = (process.env.THREADMILL_COMMIT_TRAILER || "").trim();
@@ -1644,27 +1646,13 @@ function beatAge(dir, id) {
   return { hasBeat: true, ageMs: Date.now() - Math.max(lastTs, mtime) };
 }
 
-// A short stable hash for the fast-lane ack token — the Peasant acks by this hex (safe-beat --ack).
-// No crypto dependency (stays pure-Node + portable): a tiny FNV-1a over the line text is plenty for
-// a per-broadcast id space.
-function lineHash(s) {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
-  return (h >>> 0).toString(16).padStart(8, "0");
-}
-
-// Append ONE fast-lane line to local_beats_dir/inbox-<id>.md in the exact shape the Peasant already
-// parses + acks (`- <text> (hash: <h>)`; selftest S29). Off-git, best-effort: the git-thread mirror
-// is the durable record, so a beat-dir write failure must NOT fail the broadcast. Returns the hash
-// (or null if it couldn't write).
+// Append ONE fast-lane line to local_beats_dir/inbox-<id>.md — the one wire, bin/lib/fast-lane.mjs
+// (`- <text> (hash: <h>)`, acked by that hash; selftest S29). Off-git, best-effort: the git-thread
+// mirror is the durable record, so a beat-dir write failure must NOT fail the broadcast. Returns the
+// hash (or null if it couldn't write).
 function fastLaneDeliver(dir, id, text) {
-  try {
-    fs.mkdirSync(dir, { recursive: true });
-    const inbox = path.join(dir, `inbox-${id}.md`);
-    const h = lineHash(`${id}:${text}:${nowISO()}`);
-    fs.appendFileSync(inbox, `- ${text} (hash: ${h})\n`);
-    return h;
-  } catch { return null; }
+  const r = appendFastLane(dir, id, text);
+  return r.ok ? r.hash : null;
 }
 
 function mutAcquire() {
