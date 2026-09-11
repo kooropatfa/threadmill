@@ -20,8 +20,8 @@
   "done_when": "Every statement this run's code falsified is corrected in the document that carries it — the fill-signal contract in peasant-comms.md matches safe-beat's gate, peasant-comms.md and threadmill-report/SKILL.md document the fourth display band, bin-architecture.md no longer quotes the replaced entrypoint guard, and traktor-purge-allowlist.md's panel-wire row and its final-state file count are re-measured on the collected tree; and the operator's farm decision holds under the R5 split — the installers create no `traktor` shim (so no install re-creates what the operator removed), while every SKILL.md `/traktor-*` TRIGGER PHRASE stays exactly as the R5 consensus and S90 require; and an install REPORTS every farm entry whose target the repo no longer ships (removing one only on explicit request) — each pinned by a selftest assertion or, for prose, by the repro that produced it.",
   "epoch": 1,
   "resume": {
-    "next_step": "read spec cs11 + threads 0642/0658 + tickets 0625/0640, then apply peasant-comms fill paragraph",
-    "updated": "2026-09-11T08:38:34Z"
+    "next_step": "document band I in peasant-comms alive-dot list + threadmill-report legend (regen t-report mirror); then bin-architecture contract; then installer shim + reconcile; purge-allowlist last",
+    "updated": "2026-09-11T08:47:10Z"
   },
   "status": "working",
   "current_task": null,
@@ -33,7 +33,7 @@
   "notes_for_other_agents": null,
   "beacon": {
     "phase": "working",
-    "step": "booted: claimed epoch 1, reading spec + threads",
-    "progress_counter": 1
+    "step": "committed 8cdc08f fill contract; next: fourth band I in peasant-comms + report legend",
+    "progress_counter": 2
   }
 }
