@@ -2,11 +2,12 @@
 id: 20260910-2230-tmpdir-differs-inside-and-outside-sandboxed-bash
 title: "$TMPDIR resolves differently inside and outside sandboxed Bash, and the briefs tell members to use it"
 status: open
+tracked_by: "cs6 (+ one line in cs1's launch-modes.md brief template)"
 type: docs
 origin: "run:close-the-books · carved out of 20260910-1700 by cb1 when that ticket was stamped fixed"
 priority: low
 created: 2026-09-10T22:30:00Z
-updated: 2026-09-10T22:30:00Z
+updated: 2026-09-11T12:00:00Z
 cites: ["backlog:20260910-1700-beat-dies-silently-on-the-sandbox-and-never-retries"]
 ---
 # The briefs say "use \$TMPDIR" and \$TMPDIR is not one path

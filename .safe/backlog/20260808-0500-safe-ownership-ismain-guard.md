@@ -1,3 +1,15 @@
+---
+id: 20260808-0500-safe-ownership-ismain-guard
+title: "safe-ownership's entrypoint guard is fooled when argv[1] equals the module path"
+status: open
+type: defect
+priority: low
+created: 2026-08-08T05:00:00Z
+updated: 2026-09-11T12:00:00Z
+tracked_by: "cs3"
+triaged: "2026-09-11 · run clear-the-shelf wave 0 · re-checked on main@34a850f"
+triage_evidence: "Not re-run by the orchestrator; cs3 re-verifies the `node -e '...' \"$OWN\"` shape first."
+---
 id: bk-safe-ownership-ismain-guard
 slug: safe-ownership-ismain-guard
 scope: NARROW residual issue, and this ticket was WRONG as first filed — see Correction below.

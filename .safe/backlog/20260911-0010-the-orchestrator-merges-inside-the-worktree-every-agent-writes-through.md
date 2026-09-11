@@ -2,10 +2,11 @@
 id: 20260911-0010-the-orchestrator-merges-inside-the-worktree-every-agent-writes-through
 title: Collection merges run inside `_safe`, the same worktree every live agent's safe-write commits through
 status: open
+tracked_by: "cs1"
 priority: high
 type: bug
 created: 2026-09-11T00:10:00Z
-updated: 2026-09-11T00:10:00Z
+updated: 2026-09-11T12:00:00Z
 cites: ["run:close-the-books", "backlog:20260910-2200"]
 ---
 # A peasant branch is merged inside the worktree the fleet is writing through

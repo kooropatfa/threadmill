@@ -1,3 +1,15 @@
+---
+id: 20260811-0230-safe-table-stale-from-peasant-worktree
+title: "safe-table renders a live run as stale/dead when invoked from inside a Peasant worktree"
+status: open
+type: defect
+priority: medium
+created: 2026-08-11T02:30:00Z
+updated: 2026-09-11T12:00:00Z
+tracked_by: "cs2"
+triaged: "2026-09-11 · run clear-the-shelf wave 0 · re-checked on main@34a850f"
+triage_evidence: "Not re-run by the orchestrator; cs2 re-verifies by rendering from both locations first."
+---
 id: bk-safe-table-stale-from-peasant-worktree
 slug: safe-table-stale-from-peasant-worktree
 scope: safe-table.mjs renders the whole run as stale/dead when invoked from INSIDE a Peasant

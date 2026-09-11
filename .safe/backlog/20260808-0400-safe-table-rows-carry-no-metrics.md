@@ -1,3 +1,15 @@
+---
+id: 20260808-0400-safe-table-rows-carry-no-metrics
+title: "safe-table rows carry no metrics, so the panel's fill baton and banner are inert"
+status: open
+type: defect
+priority: medium
+created: 2026-08-08T04:00:00Z
+updated: 2026-09-11T12:00:00Z
+tracked_by: "cs2"
+triaged: "2026-09-11 · run clear-the-shelf wave 0 · re-checked on main@34a850f"
+triage_evidence: "`rg metric skills/threadmill/bin/safe-table.mjs` → 0 hits. Still open."
+---
 id: bk-safe-table-no-metrics
 slug: safe-table-rows-carry-no-metrics
 scope: safe-table.mjs builds agent rows with no metrics field, so every consumer that reads

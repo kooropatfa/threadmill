@@ -1,3 +1,15 @@
+---
+id: 20260812-0200-code-review-remaining
+title: "Eleven remaining findings from the 2026-08-12 high-effort code review"
+status: open
+type: defect
+priority: medium
+created: 2026-08-12T02:00:00Z
+updated: 2026-09-11T12:00:00Z
+tracked_by: "cs1, cs4, cs6, cs7, cs8"
+triaged: "2026-09-11 · run clear-the-shelf wave 0 · re-checked on main@34a850f"
+triage_evidence: "Split by owner: S91 --check-traktor assertion → cs1; safe-write's reconcile ownPaths replay, migrate write-lock orphan and legacy-MIRROR hint → cs8 (wave 2, after cs1 releases safe-write.mjs); the proposals-doc invocation → cs4; the purge allowlist → cs6; panel-metrics `estimated`, safe-beat hasFillSignal contract, safe-beat AGENT_ID=traktor, save-baton wording, run-level fill alert → cs7. Each owner re-verifies its items first; an item already fixed is closed with the commit that fixed it."
+---
 id: bk-code-review-remaining
 slug: code-review-remaining-findings
 scope: The high-effort correctness review of the run branch returned 15 findings. The four HIGH

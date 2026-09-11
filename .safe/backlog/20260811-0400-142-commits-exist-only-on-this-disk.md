@@ -1,3 +1,15 @@
+---
+id: 20260811-0400-142-commits-exist-only-on-this-disk
+title: "142 commits exist only on this disk"
+status: done
+type: task
+priority: medium
+created: 2026-08-11T04:00:00Z
+updated: 2026-09-11T12:00:00Z
+closed_by: "threadmill (triage, run clear-the-shelf wave 0)"
+triaged: "2026-09-11 · run clear-the-shelf wave 0 · re-checked on main@34a850f"
+triage_evidence: "`git log --all --not --remotes=gh` = 6 commits (was 142). All six are merge commits on the local `integ/pr-audit` branch (2026-09-09 00:24), each merging a `gh/*` branch — every parent is reachable from gh, so no authored content exists only on this disk. Written off with that reason, per this ticket's own done_when (\"consciously written off in the record with a reason\"): what is local-only is the merge topology of a finished integration branch, not work."
+---
 id: bk-142-commits-no-remote-backup
 slug: 142-commits-exist-only-on-this-disk
 scope: 142 unique commits in the threadmill repo are unreachable from ANY ref on the `gh` remote —

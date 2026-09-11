@@ -2,11 +2,12 @@
 id: 20260807-2245-subtree-scoped-safe-foreign-gitignore
 title: "PR #27 fix 3 — subtree-scoped safe + gitignore of foreign safe subtrees"
 status: open
+tracked_by: "cs10 (decision RFC — the gitignore half collides with the locked \"fork-time ritual, not a gitignore\" stance)"
 type: task
 origin: "run:repair/comprehensive · milestone:rf3 · decision:1004 (absorb-into-B; fix 3 deferred) · pr:27 · rfc:docs/rfcs/2026-07-11-safe-cross-branch-leak-write-guard.md"
 priority: low
 created: 2026-08-07T22:45:00Z
-updated: 2026-08-07T22:45:00Z
+updated: 2026-09-11T12:00:00Z
 cites: ["decision:1004"]
 ---
 # PR #27 fix 3 — subtree-scoped safe + gitignore of foreign safe subtrees

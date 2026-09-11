@@ -1,3 +1,15 @@
+---
+id: 20260808-0300-bootstrap-approvalgap-safe-worktree
+title: "bootstrap reads approvals from cwd + safeDirName, not from the resolved record root"
+status: open
+type: defect
+priority: medium
+created: 2026-08-08T03:00:00Z
+updated: 2026-09-11T12:00:00Z
+tracked_by: "cs3"
+triaged: "2026-09-11 · run clear-the-shelf wave 0 · re-checked on main@34a850f"
+triage_evidence: "bootstrap-agents.mjs:202 joins `safeDirName` (= record.dir, a relative `.safe`, :103) against cwd — the SAFE_WORKTREE-resolved root is not used. Still open."
+---
 id: bk-approvalgap-safe-worktree
 slug: bootstrap-approvalgap-safe-worktree
 scope: bootstrap-agents.mjs builds the approvals path from safeDirName relative to
