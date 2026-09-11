@@ -2,7 +2,7 @@
   "run_id": "clear-the-shelf",
   "base_branch": "run/clear-the-shelf",
   "launch_mode": "auto",
-  "milestone_count": 11,
+  "milestone_count": 12,
   "milestones_dir": ".safe/planning/milestones",
   "source_of_truth": ".safe/backlog/",
   "predecessor_runs": "open-pr-repair (PR #44) -> finish-the-class (PR #47) -> close-the-books (PR #48) -> this; records archived under .safe/planning/archive/",
@@ -25,7 +25,8 @@
       ],
       "3": [
         "cs9",
-        "cs11"
+        "cs11",
+        "cs12"
       ]
     },
     "launched": {
@@ -47,7 +48,7 @@
   "remote": "gh",
   "worktrees_root": "/Users/m/projects/threadmill-worktrees",
   "local_beats_dir": "/tmp/claude/safe/threadmill",
-  "updated": "2026-09-11T07:19:29Z",
+  "updated": "2026-09-11T07:38:04Z",
   "threadmill": {
     "session_label": "clear-the-shelf-orchestrator-2026-09-11",
     "last_monitor_pass": "2026-09-11T07:19:27Z",

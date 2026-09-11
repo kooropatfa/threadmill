@@ -2,11 +2,11 @@
 id: 20260911-0625-bin-architecture-quotes-a-guard-that-changed
 title: "bin-architecture.md quotes safe-ownership's entrypoint guard verbatim and cites a line that no longer exists"
 status: open
-tracked_by: "cs8 (owns extended at dispatch — see run.json handover_note)"
+tracked_by: "cs11 (moved from cs8 so cs8 stays on the bins — see the handoff)"
 type: defect
 priority: low
 created: 2026-09-11T06:25:00Z
-updated: 2026-09-11T06:25:00Z
+updated: 2026-09-11T07:40:00Z
 origin: "run:clear-the-shelf · flagged by cs3 on thread 2026-09-11-0619-cs3-asks-threadmill-cs3-stale-doc-quote; cs3 correctly did NOT touch a file outside its owns"
 cites: ["backlog:20260808-0500-safe-ownership-ismain-guard"]
 ---
