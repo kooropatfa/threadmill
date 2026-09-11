@@ -3184,12 +3184,14 @@ await check("S29 safe-beat: beat append + mtime, mirror refresh, ack roundtrip, 
   eq(freshCheck.code, 0, "fresh traktor → exit 0: " + freshCheck.err);
 });
 
-// S61 — safe-beat context-fill: the panel-metrics --report now fires on EVERY beat, so the panel's
+// S61 — safe-beat context-fill: every beat that carries an off-model fill signal (CONTEXT_FILL, or
+// CONTEXT_TOKENS_USED + CONTEXT_WINDOW) runs the panel-metrics --report by itself, so the panel's
 // per-agent context-fill series grows on the beat loop without anyone opting in (decision 1404 — the
-// old opt-in `--report-fill` was never passed by peasants, so the series stayed []). The flag itself
-// survives as a documented NO-OP ALIAS: a runbook or script still carrying it must not break.
-// Off-model (CONTEXT_FILL env) + non-fatal. (Retitled at rg3's request, thread `s61-retitle`.)
-await check("S61 safe-beat context-fill: report fires on EVERY beat; --report-fill accepted as a no-op alias", () => {
+// old opt-in `--report-fill` was never passed by peasants, so the series stayed []). A beat with NO
+// signal appends nothing: that is cs7's gate, pinned by S87f-cs7. The flag itself survives as a
+// documented NO-OP ALIAS: a runbook or script still carrying it must not break. Non-fatal.
+// (Retitled at rg3's request, thread `s61-retitle`; reworded to the gate by cs13, backlog 20260911-0912.)
+await check("S61 safe-beat context-fill: a beat carrying an off-model fill signal reports it, no flag needed; --report-fill accepted as a no-op alias", () => {
   const id = "ctxfill-test";
   const r = run("safe-beat.mjs", [id, "writing", "--report-fill"],
     { cwd: m1, agent: id, env: { CONTEXT_FILL: "0.42" } });
@@ -3199,14 +3201,14 @@ await check("S61 safe-beat context-fill: report fires on EVERY beat; --report-fi
   const lines = fs.readFileSync(seriesFile, "utf8").trim().split("\n").filter(Boolean);
   const tail = JSON.parse(lines[lines.length - 1]);
   eq(tail.context_fill, 0.42, "context_fill sourced off CONTEXT_FILL env");
-  // …and the flag is not what made it happen: a PLAIN beat grows the series too. That is the half
-  // decision 1404 actually changed, and the half the old title claimed but never tested.
+  // …and the flag is not what made it happen: a PLAIN beat carrying the signal grows the series too.
+  // That is the half decision 1404 actually changed, and the half the old title claimed but never tested.
   const before = lines.length;
   const r2 = run("safe-beat.mjs", [id, "writing again"], { cwd: m1, agent: id, env: { CONTEXT_FILL: "0.51" } });
   eq(r2.code, 0, "plain beat (no flag) exits 0: " + r2.err);
   const lines2 = fs.readFileSync(seriesFile, "utf8").trim().split("\n").filter(Boolean);
   ok(lines2.length > before, `plain beat appended a sample (${before} → ${lines2.length})`);
-  eq(JSON.parse(lines2[lines2.length - 1]).context_fill, 0.51, "the every-beat report carries the fresh figure");
+  eq(JSON.parse(lines2[lines2.length - 1]).context_fill, 0.51, "the signalled beat's report carries the fresh figure");
 });
 
 // S111-cs9 … S114-cs9 — THE CONTEXT-FILL AUTO-NUDGE: ONE PER CROSSING, DEFAULT OFF (cs9, run
@@ -3837,6 +3839,37 @@ console.log(JSON.stringify({
   eq(p.threw, null, "a failed append never throws past its caller: " + p.threw);
   ok(p.bad && p.bad.ok === false && typeof p.bad.error === "string" && p.nodir && p.nodir.ok === false,
      "…it returns {ok:false, target, error} — for an unwritable dir and for no dir at all: " + JSON.stringify([p.bad, p.nodir]));
+});
+
+// S121-cs13 — NO COMMENT STILL PROMISES THE UNGATED FILL REPORT (backlog 20260911-0912). cs7 made the
+// fill-signal GATE the contract (safe-beat's `hasFillSignal`: a beat runs the report only with
+// CONTEXT_FILL, or CONTEXT_TOKENS_USED + CONTEXT_WINDOW) and S87f-cs7 pins safe-beat's contract
+// comment and SKILL.md. Its FALSE_PROMISE pattern did not know the "fires on …" phrasing, so three
+// comments kept saying the report runs on EVERY beat: safe-beat's `--report-fill` alias note, S61's
+// comment AND its check title, and S88's note on the child spawn — a reader of S61's title learned the
+// opposite of the contract. This walks bin/** (this file included, which is where two of the three
+// lived) with `fs`; the pattern is assembled from two halves so it cannot match its own source.
+await check("S121-cs13 no comment or title under bin/ still promises the fill report on every beat (the gate is the contract)", () => {
+  const files = [];
+  (function walk(d) {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) { walk(p); continue; }
+      if (/\.(mjs|js)$/.test(e.name)) files.push(p);
+    }
+  })(BIN);
+  ok(files.some((f) => path.basename(f) === "safe-selftest.mjs") && files.some((f) => path.basename(f) === "safe-beat.mjs"),
+     "the walk reads safe-beat.mjs AND this file — the two homes of the stale wording");
+  const UNGATED = new RegExp("fires (?:panel-metrics\\.mjs )?on " + "every beat", "i");
+  const hits = [];
+  for (const f of files) {
+    fs.readFileSync(f, "utf8").split("\n").forEach((line, i) => {
+      if (UNGATED.test(line)) hits.push(`${path.relative(BIN, f)}:${i + 1}: ${line.trim().slice(0, 100)}`);
+    });
+  }
+  eq(hits.join("\n"), "", "the fill report runs only on a beat that carries an off-model signal (cs7's gate, S87f-cs7) — reword");
+  const s61 = fs.readFileSync(path.join(BIN, "safe-selftest.mjs"), "utf8").match(/await check\("S61 [^"]*"/);
+  ok(s61 && /signal/.test(s61[0]), "S61's own title names the gate: " + (s61 && s61[0]));
 });
 
 // ════════════════════════════════════════════════════════════════════════════════════════════
@@ -5298,9 +5331,10 @@ await check("S88 beat tier: every worktree of one run writes to ONE beats dir (r
     "the PEASANT WORKTREE wrote to the same dir — not <root>/safe/p1-slice, the fragmentation bug");
   ok(!fs.existsSync(path.join(sroot, "safe", "p1-slice")),
     "no per-worktree beats dir was minted (that is what made liveness columns read '—')");
-  // …including by the CHILD. safe-beat fires panel-metrics.mjs on every beat, and that bin derives
-  // its own dir from the cwd — the first cut of this case caught it minting <root>/safe/p1-slice for
-  // the metrics series alone, which would have left the panel's fill meter empty for a live agent.
+  // …including by the CHILD. safe-beat spawns panel-metrics.mjs on each beat that carries a fill
+  // signal (this case sets CONTEXT_FILL for exactly that), and that bin derives its own dir from the
+  // cwd — the first cut of this case caught it minting <root>/safe/p1-slice for the metrics series
+  // alone, which would have left the panel's fill meter empty for a live agent.
   ok(fs.existsSync(path.join(shared, "p1.metrics.jsonl")),
     "the per-beat metrics series landed in the SAME dir as the beat (the child is told the answer)");
 
