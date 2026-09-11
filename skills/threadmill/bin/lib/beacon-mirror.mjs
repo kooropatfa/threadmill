@@ -29,7 +29,7 @@
 // (SAFE_WORKTREE and its legacy spellings), then `<repo>-worktrees/{_safe,_ledger,_hub}`, then the
 // main clone, then the checkout. That is deliberately not the beat tier's order — from the main clone
 // the beat tier reads its own in-repo record first, and that record is routinely INHERITED from a
-// merged run whose members share ids with nobody but whose worktrees may still exist. The first
+// merged run — whose member ids a later run may reuse, and whose worktrees may still exist. The first
 // record that knows <id> answers, even when its answer is "no worktree": the live record not knowing
 // is not a licence to take an older record's word.
 //
@@ -42,7 +42,7 @@ import { RECORD_DIR_NAMES, WORKTREE_ENV_KEYS, coordinationWorktrees } from "./re
 import { sessionAgentId } from "./session-id.mjs";
 
 /** The two local mirrors, each with the env name that overrides its location. */
-export const MIRRORS = {
+const MIRRORS = {
   beacon: { name: ".agent-beacon.local.json", env: "BEACON_FILE" },
   resume: { name: ".agent-resume.local.json", env: "RESUME_FILE" },
 };
@@ -55,18 +55,21 @@ const DEFAULT_IO = {
 };
 
 /** Candidate record roots, the live record first (see WHERE THE RECORD IS LOOKED FOR). */
-export function mirrorRecordRoots({ top, mainCloneDir = top, env = process.env } = {}) {
+function mirrorRecordRoots({ top, mainCloneDir = top, env = process.env } = {}) {
   const named = WORKTREE_ENV_KEYS.map((k) => env[k]).filter(Boolean).map((p) => path.resolve(p));
   return [...named, ...coordinationWorktrees(mainCloneDir), mainCloneDir, top]
     .filter((p, i, a) => p && a.indexOf(p) === i);
 }
+
+// A recorded worktree counts only as an absolute path to a directory that still exists.
+const usableDir = (p, io) => (typeof p === "string" && path.isAbsolute(p) && io.isDir(p) ? p : null);
 
 /**
  * `<id>`'s worktree as the first record that knows `<id>` states it: an existing directory, or null
  * (no record knows the id, or the one that does names no worktree / one that is gone). Agent files
  * are found by the `<id>-` prefix, the lookup `safe-write.mjs`'s `agentFile()` uses.
  */
-export function recordedWorktree({ id, roots = [], io = DEFAULT_IO } = {}) {
+function recordedWorktree({ id, roots = [], io = DEFAULT_IO } = {}) {
   if (typeof id !== "string" || !id) return null;
   for (const root of roots) {
     for (const d of RECORD_DIR_NAMES) {
@@ -75,9 +78,7 @@ export function recordedWorktree({ id, roots = [], io = DEFAULT_IO } = {}) {
       try { names = io.readdir(dir); } catch { continue; }
       const hit = names.find((f) => f.startsWith(id + "-") && f.endsWith(".json"));
       if (!hit) continue;
-      let wt;
-      try { wt = JSON.parse(io.readFile(path.join(dir, hit))).worktree; } catch { return null; }
-      return typeof wt === "string" && path.isAbsolute(wt) && io.isDir(wt) ? wt : null;
+      try { return usableDir(JSON.parse(io.readFile(path.join(dir, hit))).worktree, io); } catch { return null; }
     }
   }
   return null;
@@ -105,7 +106,7 @@ export function mirrorPath(kind, {
   if (env[spec.env]) return { file: path.resolve(cwd, env[spec.env]), source: "env" };
   const wt = worktree === undefined
     ? recordedWorktree({ id, roots: mirrorRecordRoots({ top, mainCloneDir, env }), io })
-    : (typeof worktree === "string" && path.isAbsolute(worktree) && io.isDir(worktree) ? worktree : null);
+    : usableDir(worktree, io);
   if (wt) return inside(cwd, wt, io)
     ? { file: path.join(cwd, spec.name), source: "cwd" }
     : { file: path.join(wt, spec.name), source: "record" };
