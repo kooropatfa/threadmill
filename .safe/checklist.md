@@ -70,11 +70,11 @@ Base: `run/clear-the-shelf` (forked from `main@34a850f`) · anchored on `.safe/b
 
 ## Wave 3 — after cs6 + cs7 + cs8
 ### cs9 — one-nudge-per-crossing
-- [ ] worktree + branch created by the orchestrator (`cs9/one-nudge-per-crossing`)
-- [ ] milestone work complete (atomic commits, NO push)
-- [ ] `done_when` verified on the collected tree
-- [ ] backlog tickets it closes STAMPED at collection (20260711-0200)
-- [ ] collected into the run branch (throwaway worktree + ff)
+- [x] worktree + branch created by the orchestrator (`cs9/one-nudge-per-crossing`)
+- [x] milestone work complete (atomic commits, NO push)
+- [x] `done_when` verified on the collected tree — gate exit 0 (five harnesses); S111–S114-cs9 the only four red against the pre-change code (136/140); knob on both surfaces + documented, verified on the collected tree
+- [x] backlog tickets it closes STAMPED at collection (20260711-0200) — 20260711-0200 → fixed/cs9 (default OFF, one nudge per real crossing, estimates never count); filed 20260911-0900
+- [x] collected into the run branch (throwaway worktree + ff) — eb02fbd (throwaway worktree + ff, one retry after the tip moved; provenance asserted)
 
 ## Run end
 - [ ] aggregate selftest exit 0 on the run branch (unsandboxed — panel-selftest binds a port)
