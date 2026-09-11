@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Traktor — koordynacja wielu agentów AI na jednym repo, wizualna mapa systemu</title>
+<title>Threadmill — koordynacja wielu agentów AI na jednym repo, wizualna mapa systemu</title>
 <style>
   :root{
     --bg:#0e1116; --panel:#161b22; --panel2:#1c2230; --line:#2b3444;
     --ink:#e6edf3; --dim:#9aa7b8; --faint:#6b7888;
-    --traktor:#f4a259; --peasant:#5fb0e6; --sub:#8b7fd6;
+    --brand:#f4a259; --peasant:#5fb0e6; --sub:#8b7fd6;
     --ok:#5ad19a; --warn:#f0c54a; --bad:#f06d6d; --human:#e879c4; --brain:#2bb6a6;
     --r:14px;
   }
@@ -18,7 +18,7 @@
   a{color:var(--peasant)}
   .wrap{max-width:1180px;margin:0 auto;padding:32px 22px 80px}
   header h1{font-size:30px;margin:0 0 4px;letter-spacing:-.3px}
-  header h1 b{color:var(--traktor)}
+  header h1 b{color:var(--brand)}
   header p{color:var(--dim);margin:0 0 24px;max-width:760px}
   /* journey nav: three rows, one per act — caption inline-left, that group's tabs to its right */
   .tabs{margin:0 0 22px;border-bottom:1px solid var(--line);padding-bottom:14px}
@@ -27,10 +27,10 @@
   .tab{background:var(--panel);border:1px solid var(--line);color:var(--dim);white-space:nowrap;
     padding:7px 12px;border-radius:999px;cursor:pointer;font-size:12.5px;transition:.18s ease}
   .tab:hover{color:var(--ink);border-color:#3a4658}
-  .tab.on{background:var(--traktor);color:#1a1205;border-color:var(--traktor);font-weight:600}
+  .tab.on{background:var(--brand);color:#1a1205;border-color:var(--brand);font-weight:600}
   .journey-cap{flex:0 0 116px;font-size:9.5px;text-transform:uppercase;letter-spacing:.7px;
     font-weight:700;color:var(--faint);user-select:none}
-  .journey-cap.machinery{color:var(--traktor)} .journey-cap.where{color:var(--peasant)} .journey-cap.point{color:var(--brain)}
+  .journey-cap.machinery{color:var(--brand)} .journey-cap.where{color:var(--peasant)} .journey-cap.point{color:var(--brain)}
   @media(max-width:620px){ .journey-cap{flex-basis:100%;padding-bottom:2px} }
   .scene{display:none;animation:fade .25s ease}
   .scene.on{display:block}
@@ -44,14 +44,14 @@
   .node .t{font-weight:600;font-size:14px;display:flex;align-items:center;gap:8px}
   .node .d{color:var(--dim);font-size:12.5px;margin-top:4px}
   .dot{width:9px;height:9px;border-radius:50%;display:inline-block;flex:0 0 auto}
-  .traktor{border-color:var(--traktor)} .traktor .dot{background:var(--traktor)}
+  .threadmill{border-color:var(--brand)} .threadmill .dot{background:var(--brand)}
   .peasant{border-color:var(--peasant)} .peasant .dot{background:var(--peasant)}
   .subp{border-color:var(--sub)} .subp .dot{background:var(--sub)}
   .arrow{text-align:center;color:var(--faint);font-size:20px;margin:6px 0}
   .row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
   .row .node{flex:1;min-width:150px}
   .tag{font-size:10.5px;text-transform:uppercase;letter-spacing:.6px;padding:2px 7px;border-radius:6px;font-weight:600}
-  .tag.t{background:rgba(244,162,89,.16);color:var(--traktor)}
+  .tag.t{background:rgba(244,162,89,.16);color:var(--brand)}
   .tag.p{background:rgba(95,176,230,.16);color:var(--peasant)}
   .tag.s{background:rgba(139,127,214,.16);color:var(--sub)}
   table{width:100%;border-collapse:collapse;font-size:13px}
@@ -66,7 +66,7 @@
   .step{display:flex;gap:14px;align-items:flex-start;padding:12px 0;border-bottom:1px dashed var(--line)}
   .step:last-child{border-bottom:0}
   .step .n{flex:0 0 28px;height:28px;border-radius:50%;background:var(--panel2);border:1px solid var(--line);
-    display:flex;align-items:center;justify-content:center;font-size:13px;color:var(--traktor);font-weight:700}
+    display:flex;align-items:center;justify-content:center;font-size:13px;color:var(--brand);font-weight:700}
   .step .b{flex:1}
   .step .b b{display:block;margin-bottom:2px}
   .step .b span{color:var(--dim);font-size:13px}
@@ -86,7 +86,7 @@
   .legend span{display:inline-flex;align-items:center;gap:6px}
   .note{font-size:12.5px;color:var(--faint);margin-top:10px;font-style:italic}
   .decision .opt{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:8px 0;background:var(--panel2)}
-  .decision .opt b{color:var(--traktor)}
+  .decision .opt b{color:var(--brand)}
   .kbd{font-family:ui-monospace,monospace;background:#0b0e13;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 6px;font-size:12px}
 
   /* ---- intro overlay ---- */
@@ -102,10 +102,10 @@
   .introEyebrow{font-size:12px;letter-spacing:2.2px;text-transform:uppercase;color:var(--faint);margin:0 0 22px}
   .introBody p{font-size:18px;line-height:1.7;color:#c7d2df;margin:0 0 18px}
   .introBody p b{color:var(--ink)}
-  .introPunch{font-size:23px!important;font-weight:700;color:var(--traktor)!important;
+  .introPunch{font-size:23px!important;font-weight:700;color:var(--brand)!important;
     letter-spacing:-.2px;margin-top:26px!important}
   .introCta{font-size:17px!important;font-weight:600;color:var(--ink)!important;margin-top:18px!important}
-  .introBtn{margin-top:30px;background:var(--traktor);color:#1a1205;border:0;
+  .introBtn{margin-top:30px;background:var(--brand);color:#1a1205;border:0;
     font-size:15px;font-weight:700;padding:12px 30px;border-radius:999px;cursor:pointer;
     letter-spacing:.3px;transition:.18s ease;box-shadow:0 6px 24px rgba(244,162,89,.25)}
   .introBtn:hover{transform:translateY(-1px);box-shadow:0 9px 30px rgba(244,162,89,.35)}
@@ -129,8 +129,8 @@
   .bub.you{align-self:flex-end;background:#1f2a3a;border:1px solid #2c3a4f}
   .bub.ag{align-self:flex-start;background:var(--panel2);border:1px solid var(--line)}
   .bub .lbl{font-family:ui-monospace,monospace;font-size:10.5px;color:var(--faint);margin-bottom:3px}
-  .bub.ag.viahub{border-style:dashed;border-color:var(--traktor)}
-  .bub.ag.viahub .lbl{color:var(--traktor)}
+  .bub.ag.viahub{border-style:dashed;border-color:var(--brand)}
+  .bub.ag.viahub .lbl{color:var(--brand)}
   .composer{display:flex;gap:8px;align-items:center;border-top:1px solid var(--line);padding-top:10px;margin-top:2px}
   .composer .inp{flex:1;background:#10151d;border:1px solid var(--line);border-radius:9px;padding:8px 11px;color:var(--faint);font-size:13px}
   .composer .send{background:var(--peasant);color:#04121d;border-radius:9px;padding:8px 13px;font-size:12.5px;font-weight:700}
@@ -186,7 +186,7 @@
     background:rgba(255,255,255,.04);border:1px solid #33405c;border-radius:13px}
   .rocket .ic{font-size:26px;line-height:1.2;flex:0 0 auto}
   .rocket .tx{font-size:14.5px;line-height:1.6;color:#d4dce8}
-  .rocket .tx b{color:var(--traktor)}
+  .rocket .tx b{color:var(--brand)}
   .brainmap{display:grid;grid-template-columns:1fr;gap:14px;margin:0 0 16px}
   .center{display:flex;flex-direction:column;align-items:center;text-align:center;
     border:1px solid var(--brain);border-radius:16px;padding:20px;
@@ -269,7 +269,7 @@
     <div class="introBody">
       <p>Kiedyś ludzie uprawiali pola ręcznie. Potem przyszły maszyny — ta sama praca w ułamku czasu — i praca rąk nie przegrała z zasady, po prostu została z tyłu. Wolniejsza, droższa, bez szans.</p>
       <p>Teraz przyszła kolej na <b>pracę umysłową</b>.</p>
-      <p class="introPunch">Traktor nadjeżdża.</p>
+      <p class="introPunch">Threadmill nadjeżdża.</p>
       <p class="introCta">Więc wskakuj.</p>
     </div>
     <button class="introBtn" id="introBtn">Jedźmy &rarr;</button>
@@ -278,10 +278,10 @@
 
 <div class="wrap">
 <header>
-  <h1><b>Traktor</b> — wielu asystentów kodujących AI naraz, bez chaosu</h1>
-  <p>Jeden asystent dowodzi (<b style="color:var(--traktor)">Traktor</b>): planuje pracę i prowadzi kilku asystentów-robotników (<b style="color:var(--peasant)">Peasantów</b>) jednocześnie. Każdy pracuje we własnej, odizolowanej kopii projektu, a koordynują się przez wspólne pliki, żeby nigdy nawzajem się nie nadpisać. Klikaj zakładki, żeby przejść przez to krok po kroku.</p>
+  <h1><b>Threadmill</b> — wielu asystentów kodujących AI naraz, bez chaosu</h1>
+  <p>Jeden asystent dowodzi (<b style="color:var(--brand)">Threadmill</b>): planuje pracę i prowadzi kilku asystentów-robotników (<b style="color:var(--peasant)">Peasantów</b>) jednocześnie. Każdy pracuje we własnej, odizolowanej kopii projektu, a koordynują się przez wspólne pliki, żeby nigdy nawzajem się nie nadpisać. Klikaj zakładki, żeby przejść przez to krok po kroku.</p>
   <div class="glossary">
-    <span><b>Traktor</b> — asystent-szef, z którym rozmawiasz. Planuje i nadzoruje; sam nie pisze kodu.</span>
+    <span><b>Threadmill</b> — asystent-szef, z którym rozmawiasz. Planuje i nadzoruje; sam nie pisze kodu.</span>
     <span><b>Peasant</b> (parobek) — asystent-robotnik wykonujący jeden wycinek pracy, w izolacji.</span>
     <span><b>Hub</b> — wspólna tablica wiadomości (folder plików na GitHubie), na której zespół się koordynuje: kto co robi, kto utknął i gdzie robotnicy zostawiają sobie wiadomości. Jednocześnie jedyne źródło prawdy <em>i</em> kanał, przez który rozmawiają.</span>
     <span><b>Worktree</b> — funkcja gita: osobna kopia robocza tego samego repo, dzięki której dwóch robotników edytuje w pełnej izolacji i nigdy się nie zderza. (Warto poznać — to cały trik.)</span>
@@ -294,8 +294,8 @@
 <section class="scene" data-scene="start">
   <div class="hero">
     <div class="eyebrow">Na co patrzysz</div>
-    <h2>Traktor — wielu asystentów kodujących AI pracujących jak jeden zespół</h2>
-    <p class="lede">Pola zostały zmechanizowane. Teraz kolej na nas. <b>Traktor</b> to sposób, w jaki to wykorzystujemy: jeden asystent dowodzi i planuje zadanie, a jednocześnie prowadzi cały zespół asystentów-robotników — każdy we własnej, odizolowanej kopii projektu, wszyscy skoordynowani przez wspólne pliki, więc nic się nie zderza i nic nie ginie.</p>
+    <h2>Threadmill — wielu asystentów kodujących AI pracujących jak jeden zespół</h2>
+    <p class="lede">Pola zostały zmechanizowane. Teraz kolej na nas. <b>Threadmill</b> to sposób, w jaki to wykorzystujemy: jeden asystent dowodzi i planuje zadanie, a jednocześnie prowadzi cały zespół asystentów-robotników — każdy we własnej, odizolowanej kopii projektu, wszyscy skoordynowani przez wspólne pliki, więc nic się nie zderza i nic nie ginie.</p>
   </div>
   <div class="panel">
     <h3 style="margin-top:0">Jak to czytać</h3>
@@ -316,9 +316,9 @@
 
   <div class="panel">
     <div class="row">
-      <div class="node traktor" style="max-width:360px">
-        <div class="t"><span class="dot"></span> Traktor <span class="tag t">szef</span></div>
-        <div class="d">Asystent, z którym rozmawiasz. Planuje pracę, dzieli ją, odpala robotników, pilnuje wspólnych plików, przynosi ci problemy i nie pozwala komputerowi zasnąć. Sam nie pisze kodu — prowadzi zespół, jak Traktor na polu.</div>
+      <div class="node threadmill" style="max-width:360px">
+        <div class="t"><span class="dot"></span> Threadmill <span class="tag t">szef</span></div>
+        <div class="d">Asystent, z którym rozmawiasz. Planuje pracę, dzieli ją, odpala robotników, pilnuje wspólnych plików, przynosi ci problemy i nie pozwala komputerowi zasnąć. Sam nie pisze kodu — prowadzi zespół, jak Threadmill na polu.</div>
       </div>
     </div>
     <div class="arrow">↓ &nbsp; odpala i przydziela &nbsp; ↓</div>
@@ -333,33 +333,33 @@
       <div class="node subp"><div class="t"><span class="dot"></span> pomocnik</div><div class="d">żyje tylko na czas tego kawałka, raportuje swojemu robotnikowi; nie jest częścią wspólnych plików zespołu</div></div>
     </div>
     <div class="legend">
-      <span><span class="dot" style="background:var(--traktor)"></span> Szef ↔ robotnicy — koordynacja przez wspólne pliki</span>
+      <span><span class="dot" style="background:var(--brand)"></span> Szef ↔ robotnicy — koordynacja przez wspólne pliki</span>
       <span><span class="dot" style="background:var(--peasant)"></span> Robotnik ↔ robotnik — zostaw wiadomość, bez przerywania</span>
       <span><span class="dot" style="background:var(--sub)"></span> Robotnik ↔ jego pomocnicy — szybki zryw wewnątrz jednego robotnika</span>
     </div>
-    <p class="note">Technicznie: poziom 1 = Traktor (prowadzący); poziom 2 = sesje Peasantów, każda we własnym worktree + gałęzi gita, koordynowane przez pliki <span class="pill">.agents-hub/</span>; poziom 3 = sub-agenci w obrębie sesji (superpowers:subagent-driven-development) z bramkami przeglądu specyfikacji i jakości kodu.</p>
+    <p class="note">Technicznie: poziom 1 = Threadmill (prowadzący); poziom 2 = sesje Peasantów, każda we własnym worktree + gałęzi gita, koordynowane przez pliki <span class="pill">.agents-hub/</span>; poziom 3 = sub-agenci w obrębie sesji (superpowers:subagent-driven-development) z bramkami przeglądu specyfikacji i jakości kodu.</p>
   </div>
 </section>
 
 <!-- ===================== SCENE: CLASSIFY ===================== -->
 <section class="scene" data-scene="classify">
-  <h2>Najpierw Traktor ocenia twoje zlecenie</h2>
-  <p class="sub">Nie wszystko wymaga zespołu. Traktor ocenia, o co prosisz, i wybiera jedną z trzech odpowiedzi — a pracę rozdziela na wielu robotników tylko wtedy, gdy zadanie da się naprawdę czysto podzielić.</p>
+  <h2>Najpierw Threadmill ocenia twoje zlecenie</h2>
+  <p class="sub">Nie wszystko wymaga zespołu. Threadmill ocenia, o co prosisz, i wybiera jedną z trzech odpowiedzi — a pracę rozdziela na wielu robotników tylko wtedy, gdy zadanie da się naprawdę czysto podzielić.</p>
   <div class="panel decision">
     <div class="opt"><b>1 · Małe i samodzielne</b> — jeden błąd, jedna mała funkcja, ograniczona zmiana.<br>
       → <b style="color:var(--ok)">Po prostu zrób to sam.</b> Stawianie zespołu kosztowałoby więcej niż sama praca. (Może i tak powołać jednego–dwóch szybkich pomocników, jeśli części są wyraźnie odrębne.)</div>
     <div class="opt"><b>2 · Duże, ale mgliste</b> — np. „zbuduj całą funkcję płatności", bez rozpisania.<br>
-      → <b style="color:var(--warn)">Stop — nie zgaduj podziału.</b> Dobry podział pracy wymaga realnego namysłu. Traktor wręcza ci szablon do wypełnienia, planujesz to porządnie na osobnym posiedzeniu, a potem wracasz z jasnym rozpisaniem. (Patrz zakładka „Przekazanie do planowania".)</div>
+      → <b style="color:var(--warn)">Stop — nie zgaduj podziału.</b> Dobry podział pracy wymaga realnego namysłu. Threadmill wręcza ci szablon do wypełnienia, planujesz to porządnie na osobnym posiedzeniu, a potem wracasz z jasnym rozpisaniem. (Patrz zakładka „Przekazanie do planowania".)</div>
     <div class="opt"><b>3 · Duże i już rozpisane</b> — plan, w którym każdy kawałek mówi, kto jest właścicielem których plików, od czego zależy i kiedy jest „gotowy".<br>
-      → <b style="color:var(--peasant)">To jest moment na zespół.</b> Traktor sprawdza, że kawałki się nie nakładają, stawia wspólne pliki i odpala robotników falami (najpierw idą ci, którzy nie są zablokowani).</div>
-    <p class="note">Wersja prosta: małe zadanie → zrób solo; ogromne mgliste → najpierw zaplanuj; ogromne jasne → wyślij ekipę w pole (Traktor + Peasanci). Najlepszy wsad to zadanie już pocięte na nienakładające się kawałki.</p>
+      → <b style="color:var(--peasant)">To jest moment na zespół.</b> Threadmill sprawdza, że kawałki się nie nakładają, stawia wspólne pliki i odpala robotników falami (najpierw idą ci, którzy nie są zablokowani).</div>
+    <p class="note">Wersja prosta: małe zadanie → zrób solo; ogromne mgliste → najpierw zaplanuj; ogromne jasne → wyślij ekipę w pole (Threadmill + Peasanci). Najlepszy wsad to zadanie już pocięte na nienakładające się kawałki.</p>
   </div>
 </section>
 
 <!-- ===================== SCENE: MODES ===================== -->
 <section class="scene" data-scene="modes">
   <h2>Dwa tryby odpalania — wybierane na dany przebieg, bez domyślnego</h2>
-  <p class="sub">Traktor pyta o tryb na początku fali. To wybór dotyczący <em>tej</em> sesji, nie ustawienie projektu. <b>Manual</b> = użytkownik kolejkuje Claude'y; <b>Auto</b> = Claude (Traktor) je kolejkuje.</p>
+  <p class="sub">Threadmill pyta o tryb na początku fali. To wybór dotyczący <em>tej</em> sesji, nie ustawienie projektu. <b>Manual</b> = użytkownik kolejkuje Claude'y; <b>Auto</b> = Claude (Threadmill) je kolejkuje.</p>
   <div class="mockbanner">Proponowany mockup — ilustruje <b>logikę</b> trybu Manual vs Auto, a nie gotowy interfejs. Dziś realną powierzchnią jest CLI + JSON huba + powiadomienia push. Interfejs webowy jak ten to późniejszy krok.</div>
   <div class="toggle">
     <button data-mode="manual" class="on" onclick="setMode('manual')">Manual · użytkownik kolejkuje</button>
@@ -376,7 +376,7 @@
       <div class="screen">
         <div class="main">
           <div class="who">
-            <span>rozmawiasz z <b style="color:var(--peasant)">m3</b> bezpośrednio — nie przez Traktor</span>
+            <span>rozmawiasz z <b style="color:var(--peasant)">m3</b> bezpośrednio — nie przez Threadmill</span>
             <span class="conn">● połączono</span>
           </div>
           <div class="chat">
@@ -392,7 +392,7 @@
           <div class="connbar">
             <span class="c on">okno terminala</span>
             <span class="c on">zdalne sterowanie z telefonu</span>
-            <span class="c on">przez Traktor (hub)</span>
+            <span class="c on">przez Threadmill (hub)</span>
             <span style="font-size:11px;color:var(--faint);align-self:center">trzy drogi do m3 — wybierz dowolną</span>
           </div>
         </div>
@@ -416,28 +416,28 @@
     <div class="mock">
       <div class="bar">
         <div class="dots"><i></i><i></i><i></i></div>
-        <div class="title">jesteś połączony tylko z <b>Traktorem</b> · Peasanci działają jako jego zadania w tle</div>
+        <div class="title">jesteś połączony tylko z <b>Threadmillem</b> · Peasanci działają jako jego zadania w tle</div>
       </div>
       <div class="screen">
         <div class="main">
           <div class="who">
-            <span>rozmawiasz z <b style="color:var(--traktor)">Traktorem</b> — on przekazuje dalej do Peasantów</span>
+            <span>rozmawiasz z <b style="color:var(--brand)">Threadmillem</b> — on przekazuje dalej do Peasantów</span>
             <span style="color:var(--faint)">● Peasanci: brak bezpośredniej linii</span>
           </div>
           <div class="chat">
-            <div class="bub ag" style="border-color:var(--traktor)"><div class="lbl" style="color:var(--traktor)">Traktor</div>Fala 2 odpalona: m2, m4, m5 działają w tle. m8 właśnie podniósł <b>needs-input</b>.</div>
-            <div class="bub you"><div class="lbl">ty → Traktor</div>Powiedz m8, żeby najpierw BLIK, kartę później.</div>
-            <div class="bub ag" style="border-color:var(--traktor)"><div class="lbl" style="color:var(--traktor)">Traktor → wątek huba → m8</div>Przekazane przez hub. m8 to podjął, status z powrotem na <b>working</b>.</div>
-            <div class="bub ag viahub"><div class="lbl">▤ jedyny kanał do Peasanta = hub</div>W tym trybie nigdy nie piszesz do m8 bezpośrednio. Traktor pisze wątek; m8 odczytuje go przy najbliższym bicie.</div>
+            <div class="bub ag" style="border-color:var(--brand)"><div class="lbl" style="color:var(--brand)">Threadmill</div>Fala 2 odpalona: m2, m4, m5 działają w tle. m8 właśnie podniósł <b>needs-input</b>.</div>
+            <div class="bub you"><div class="lbl">ty → Threadmill</div>Powiedz m8, żeby najpierw BLIK, kartę później.</div>
+            <div class="bub ag" style="border-color:var(--brand)"><div class="lbl" style="color:var(--brand)">Threadmill → wątek huba → m8</div>Przekazane przez hub. m8 to podjął, status z powrotem na <b>working</b>.</div>
+            <div class="bub ag viahub"><div class="lbl">▤ jedyny kanał do Peasanta = hub</div>W tym trybie nigdy nie piszesz do m8 bezpośrednio. Threadmill pisze wątek; m8 odczytuje go przy najbliższym bicie.</div>
           </div>
           <div class="composer locked">
-            <div class="inp">Napisz do Traktora… (Peasanci osiągalni tylko przez przekaz huba)</div>
+            <div class="inp">Napisz do Threadmilla… (Peasanci osiągalni tylko przez przekaz huba)</div>
             <div class="send">Wyślij ↵</div>
           </div>
           <div class="connbar">
             <span class="c off">okno terminala</span>
             <span class="c off">telefon per-Peasant</span>
-            <span class="c on">przez Traktor (hub) — jedyna droga do środka</span>
+            <span class="c on">przez Threadmill (hub) — jedyna droga do środka</span>
           </div>
         </div>
         <aside class="rail">
@@ -446,11 +446,11 @@
           <div class="agent"><span class="st need"></span><div class="meta"><div class="id">m8 <span class="lock">bg</span></div><div class="ln">[m8][p24-webhook]</div><div class="stt need">⏸ needs input</div></div></div>
           <div class="agent"><span class="st wait"></span><div class="meta"><div class="id">m4 <span class="lock">bg</span></div><div class="ln">[m4][generator]</div><div class="stt wait">waiting → m2</div></div></div>
           <div class="agent"><span class="st work"></span><div class="meta"><div class="id">m5 <span class="lock">bg</span></div><div class="ln">[m5][catalog]</div><div class="stt work">working · 40s temu</div></div></div>
-          <div class="railnote">Ta sama listwa, ale to <b>zadania w tle</b> Traktora (TaskList). Obserwujesz status i czytasz wyjście — kliknięcie pokazuje <code>TaskOutput</code>, a nie okno czatu. Brak bezpośredniej linii do środka. Któryś zawisł? Traktor robi <code>TaskStop</code> + restart.</div>
+          <div class="railnote">Ta sama listwa, ale to <b>zadania w tle</b> Threadmilla (TaskList). Obserwujesz status i czytasz wyjście — kliknięcie pokazuje <code>TaskOutput</code>, a nie okno czatu. Brak bezpośredniej linii do środka. Któryś zawisł? Threadmill robi <code>TaskStop</code> + restart.</div>
         </aside>
       </div>
     </div>
-    <p class="caption"><b>Tryb Auto — odpal i zapomnij, kontakt tylko przez hub.</b> Po prawej nadal widzisz pełną listę pracujących agentów i ich status na żywo — ale to lista zadań Traktora, tylko do odczytu. Żeby pokierować Peasantem, mówisz <b>Traktorowi</b>, który przekazuje to przez wątek huba. Wymiana: zero wysiłku przy odpalaniu i automatyczny restart padłych Peasantów, kosztem braku bezpośredniego czatu telefon–Peasant.</p>
+    <p class="caption"><b>Tryb Auto — odpal i zapomnij, kontakt tylko przez hub.</b> Po prawej nadal widzisz pełną listę pracujących agentów i ich status na żywo — ale to lista zadań Threadmilla, tylko do odczytu. Żeby pokierować Peasantem, mówisz <b>Threadmillowi</b>, który przekazuje to przez wątek huba. Wymiana: zero wysiłku przy odpalaniu i automatyczny restart padłych Peasantów, kosztem braku bezpośredniego czatu telefon–Peasant.</p>
     <p class="note">Zweryfikowane ograniczenie harnessu: sesja w tle nie dostaje własnego punktu zdalnego sterowania z telefonu — bezpośredni czat telefon–Peasant wymaga trybu Manual.</p>
   </div>
 </section>
@@ -488,7 +488,7 @@
 <!-- ===================== SCENA: ZDROWIE POLA ===================== -->
 <section class="scene" data-scene="health">
   <h2>Jak utrzymać Peasantów w zdrowiu</h2>
-  <p class="sub">Wielu Peasantów w wielu odizolowanych kopiach projektu — i nikt nie pilnuje każdego ręcznie. Dlatego pole dba o siebie samo: każdy Peasant raportuje własny puls, Traktor rozplątuje rzadkie zatory, a gdy coś się zepsuje, ten, kto to znajdzie, naprawia to <em>i</em> zapisuje naukę. Pięć części, od najmniejszego sygnału w górę.</p>
+  <p class="sub">Wielu Peasantów w wielu odizolowanych kopiach projektu — i nikt nie pilnuje każdego ręcznie. Dlatego pole dba o siebie samo: każdy Peasant raportuje własny puls, Threadmill rozplątuje rzadkie zatory, a gdy coś się zepsuje, ten, kto to znajdzie, naprawia to <em>i</em> zapisuje naukę. Pięć części, od najmniejszego sygnału w górę.</p>
 
   <!-- 1 · TRZY ZEGARY -->
   <div class="panel">
@@ -501,7 +501,7 @@
       </div>
       <div class="node" style="border-color:var(--ok)">
         <div class="t"><span class="dot" style="background:var(--ok)"></span> <span>Sygnał postępu — <em>„co teraz robię?”</em></span></div>
-        <div class="d"><b>Zegar rozstrzygający.</b> Mały zapis stanu — bieżąca faza i krok, ostatnia uruchomiona komenda, <b>kod wyjścia tej komendy</b>, uczciwy szacowany czas oraz <span class="gloss" tabindex="0" data-tip="Liczba, która tylko rośnie, zwiększana przy każdym realnym kroku naprzód. Jeśli przestaje rosnąć, choć wszystko wygląda na zajęte, Peasant kręci się w miejscu — uruchamia w kółko to samo.">licznik postępu naprzód</span>. To właśnie czyta Traktor, by ocenić Peasanta.</div>
+        <div class="d"><b>Zegar rozstrzygający.</b> Mały zapis stanu — bieżąca faza i krok, ostatnia uruchomiona komenda, <b>kod wyjścia tej komendy</b>, uczciwy szacowany czas oraz <span class="gloss" tabindex="0" data-tip="Liczba, która tylko rośnie, zwiększana przy każdym realnym kroku naprzód. Jeśli przestaje rosnąć, choć wszystko wygląda na zajęte, Peasant kręci się w miejscu — uruchamia w kółko to samo.">licznik postępu naprzód</span>. To właśnie czyta Threadmill, by ocenić Peasanta.</div>
       </div>
       <div class="node" style="border-color:var(--bad)">
         <div class="t"><span class="dot" style="background:var(--bad)"></span> <span>Uwaga — <em>„potrzebuję człowieka”</em></span></div>
@@ -514,10 +514,10 @@
   <!-- 2 · CICHY PEASANT -->
   <div class="panel decision">
     <h3 style="margin-top:0">2 · Peasant ucichł — jaki to rodzaj ciszy?</h3>
-    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Cisza to nie jedna rzecz. Zanim cokolwiek zrobi, Traktor czyta trzy zegary i przydziela Peasanta do jednego z czterech koszyków — a działa tylko przy tych groźnych.</p>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Cisza to nie jedna rzecz. Zanim cokolwiek zrobi, Threadmill czyta trzy zegary i przydziela Peasanta do jednego z czterech koszyków — a działa tylko przy tych groźnych.</p>
     <div class="opt"><b style="color:var(--ok)">A · Pracuje prawidłowo</b> — długi build albo testy, które zapowiedział z góry; szacowany czas jeszcze przed nim, a licznik postępu wciąż rośnie. → <b style="color:var(--ok)">Zostaw go.</b> Szturchanie tu tylko marnuje czas wszystkich.</div>
     <div class="opt"><b style="color:var(--warn)">B · Zablokowany, ale nie zacięty</b> — czeka na odpowiedź kolegi, na wspólną <span class="gloss" tabindex="0" data-tip="Zastrzeżenie „nie dotykać równocześnie”, które Peasant bierze przed zmianą wspólnego zasobu — np. struktury bazy danych projektu — żeby dwóch Peasantów się nie zderzyło.">blokadę</span> albo na ciebie. Czeka <em>celowo</em>, na coś realnego i żywego. → <b style="color:var(--warn)">Eskaluj tylko, gdy czekanie się przeciąga.</b> Nigdy go nie restartuj — to wyrzuciłoby dobrą pracę.</div>
-    <div class="opt"><b style="color:var(--bad)">C · Naprawdę zawieszony</b> — brak przyszłego szacowanego czasu, nic nie idzie naprzód, brak nowo zapisanej pracy. Klasyczny przypadek: <b>czeka na wynik komendy, która już padła</b>, i nigdy tego nie zauważył, więc czeka w nieskończoność. → <b style="color:var(--bad)">To jest cel.</b> Ponieważ nakładka wbiła prawdziwy kod błędu do sygnału, Traktor widzi prawdę, szturcha raz, a jeśli nic się nie zmienia — restartuje.</div>
+    <div class="opt"><b style="color:var(--bad)">C · Naprawdę zawieszony</b> — brak przyszłego szacowanego czasu, nic nie idzie naprzód, brak nowo zapisanej pracy. Klasyczny przypadek: <b>czeka na wynik komendy, która już padła</b>, i nigdy tego nie zauważył, więc czeka w nieskończoność. → <b style="color:var(--bad)">To jest cel.</b> Ponieważ nakładka wbiła prawdziwy kod błędu do sygnału, Threadmill widzi prawdę, szturcha raz, a jeśli nic się nie zmienia — restartuje.</div>
     <div class="opt"><b style="color:var(--faint)">D · Martwy</b> — tętno zimne, brak świeżej zapisanej pracy, status bez zmian. Proces zniknął. → <b style="color:var(--faint)">Odzyskaj go</b> (restart w trybie Auto albo powiadomienie do ciebie w trybie Manual — patrz zakładka „Martwy peasant”).</div>
     <p class="note">Reguła stojąca za koszykami: <b>jeśli z zewnątrz nie odróżnisz dwóch sytuacji, w raporcie Peasanta brakuje pola.</b> Uczciwy kod wyjścia czysto oddziela „wciąż myśli” od „po cichu padł i zamarł” — ten jeden przypadek, który dawniej wieszał przebieg na zawsze.</p>
   </div>
@@ -525,11 +525,11 @@
   <!-- 3 · AUTO-ROZPLĄTANIE ZAKLESZCZENIA -->
   <div class="panel">
     <h3 style="margin-top:0">3 · Gdy dwóch Peasantów czeka na siebie nawzajem — rozetnij węzeł</h3>
-    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Każdy z tych Peasantów wygląda na niewinne „B · zablokowany”. Tylko Traktor, patrząc na <em>wszystkich</em> naraz, widzi, że utworzyli pierścień — A czeka na B, B czeka na A — i nikt nigdy nie ruszy. Więc rysuje <span class="gloss" tabindex="0" data-tip="Prosta mapa kto-na-kogo-czeka, rysowana od nowa, gdy tylko Peasant zaczyna czekać. Pętla na tej mapie to zakleszczenie — pierścień czekania, który nie rozwiąże się sam.">mapę kto-na-kogo-czeka</span> i szuka pętli.</p>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Każdy z tych Peasantów wygląda na niewinne „B · zablokowany”. Tylko Threadmill, patrząc na <em>wszystkich</em> naraz, widzi, że utworzyli pierścień — A czeka na B, B czeka na A — i nikt nigdy nie ruszy. Więc rysuje <span class="gloss" tabindex="0" data-tip="Prosta mapa kto-na-kogo-czeka, rysowana od nowa, gdy tylko Peasant zaczyna czekać. Pętla na tej mapie to zakleszczenie — pierścień czekania, który nie rozwiąże się sam.">mapę kto-na-kogo-czeka</span> i szuka pętli.</p>
     <div class="flow">
       <div class="step"><div class="n">1</div><div class="b"><b>Wypatrz pierścień</b><span>Mapa zamyka się w cykl — np. <span class="pill">m9 → m3 → m9</span>. Dwaj grzecznie czekają na siebie nawzajem, w nieskończoność.</span></div></div>
       <div class="step"><div class="n">2</div><div class="b"><b>Wybierz, kogo uwolnić — według stałej reguły, nie rzutu monetą</b><span>Wybierany jest ten, kto dołączył do zatoru <b>najpóźniej</b> (to on „zamknął pętlę”, więc jego wycofanie burzy najmniej skończonej pracy; remisy rozstrzyga nazwa). Reguła zależy tylko od samego pierścienia, więc każdy obserwator wskaże dokładnie tego samego Peasanta — żadne dwie części systemu nie mogą się nie zgodzić.</span></div></div>
-      <div class="step"><div class="n">3</div><div class="b"><b>Powiedz mu, żeby przestał czekać</b><span>Traktor pisze do niego przez ten sam wątek, na którym tkwi zablokowany: <em>„Jesteś wybrańcem — przestań czekać. Albo działaj z rozsądnym domyślnym założeniem i je odnotuj, albo przeplanuj tak, by przestać potrzebować tamtego Peasanta, albo przekaż to człowiekowi.”</em></span></div></div>
+      <div class="step"><div class="n">3</div><div class="b"><b>Powiedz mu, żeby przestał czekać</b><span>Threadmill pisze do niego przez ten sam wątek, na którym tkwi zablokowany: <em>„Jesteś wybrańcem — przestań czekać. Albo działaj z rozsądnym domyślnym założeniem i je odnotuj, albo przeplanuj tak, by przestać potrzebować tamtego Peasanta, albo przekaż to człowiekowi.”</em></span></div></div>
       <div class="step"><div class="n">4</div><div class="b"><b>Zawsze to zapisz</b><span>Każde rozcięcie trafia do dziennika <span class="pill">human-escalations/</span> — jaki był pierścień, kogo uwolniono, dlaczego. Automatyczne rozcięcie zatoru to poważny ruch; nigdy nie dzieje się po cichu.</span></div></div>
     </div>
     <p class="note">Lepiej jednak pierścieniowi zapobiec: Peasanci biorą wspólne blokady w ustalonej kolejności, nigdy nie blokują się na koledze, wciąż trzymając blokadę, i wolą „działam domyślnie, chyba że zgłosisz sprzeciw” od twardego czekania. Rozcięcie węzła to siatka bezpieczeństwa, nie plan.</p>
@@ -540,10 +540,10 @@
     <h3 style="margin-top:0">4 · Peasant trzymający blokadę zginął — bezpieczne odzyskanie</h3>
     <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Tylko jeden Peasant naraz może zmieniać wspólną <span class="gloss" tabindex="0" data-tip="Zmiana struktury wspólnej bazy danych — dodanie tabeli lub kolumny. Dwóch Peasantów robiących to równocześnie uszkodziłoby ją, więc działają na zmianę, za jedną blokadą.">strukturę bazy danych</span>; najpierw bierze blokadę. Ale co, jeśli ten Peasant zginie w środku pracy, wciąż ją trzymając? Blokada nie może tkwić tak na zawsze — a nieostrożne jej zwolnienie pozwoliłoby, by niedokończona zmiana uszkodziła dane. Bezpieczeństwo dają dwa zabezpieczenia.</p>
     <div class="vrow">
-      <div class="vcard"><h4 style="color:var(--bad)">Śmierć wymaga zgody wszystkich trzech zegarów — plus okresu karencji</h4><p>Blokady nigdy nie odzyskuje się na jeden sygnał. Trzymający musi milczeć na <b>żywotności</b>, nie mieć <b>żadnej nowo zapisanej pracy</b> i mieć <b>przekroczony szacowany czas</b> — wszystkie trzy — a potem musi jeszcze upłynąć krótkie okno karencji. Sam limit czasu to tylko ostateczny bezpiecznik na wypadek „nawet Traktor zniknął”. Nie wyrywamy blokady Peasantowi, który jest jedynie powolny.</p></div>
+      <div class="vcard"><h4 style="color:var(--bad)">Śmierć wymaga zgody wszystkich trzech zegarów — plus okresu karencji</h4><p>Blokady nigdy nie odzyskuje się na jeden sygnał. Trzymający musi milczeć na <b>żywotności</b>, nie mieć <b>żadnej nowo zapisanej pracy</b> i mieć <b>przekroczony szacowany czas</b> — wszystkie trzy — a potem musi jeszcze upłynąć krótkie okno karencji. Sam limit czasu to tylko ostateczny bezpiecznik na wypadek „nawet Threadmill zniknął”. Nie wyrywamy blokady Peasantowi, który jest jedynie powolny.</p></div>
       <div class="vcard"><h4 style="color:var(--ok)">Żeton ogradzający czyni zombie nieszkodliwym</h4><p>Blokada nosi <span class="gloss" tabindex="0" data-tip="Liczba wbita w blokadę, która tylko rośnie. Trzymający zapisuje swoją liczbę; odzyskanie blokady ją zwiększa. Więc ożywiony martwy Peasant trzyma starą liczbę i jest odcięty przez samą arytmetykę — bez zegarów i zaufania.">żeton ogradzający</span> — liczbę, która tylko rośnie. Trzymający ją zapisuje. Jeśli blokada zostanie odzyskana, liczba rośnie. Więc nawet jeśli „martwy” Peasant nagle się obudzi, sprawdza tę liczbę <b>przed</b> tknięciem bazy, widzi, że już nie pasuje, i przerywa. <em>Zapisy nieaktualnego trzymającego stają się nie do pomylenia z prawidłowymi.</em></p></div>
     </div>
-    <p class="note">Gdy Traktor już ją odzyskuje: sprawdza ponownie na najświeższych danych (trzymający faktycznie wciąż martwy? jeśli drgnął — przerwij), zwalnia ją ze zwiększonym żetonem, by następny czekający przejął ją czysto, i zapisuje wpis przejęcia w <span class="pill">human-escalations/</span>. Liczba żetonu przetrwa nawet po zwolnieniu blokady — więc dawno zniknięty Peasant nigdy nie wśliźnie się z powrotem ze starą liczbą.</p>
+    <p class="note">Gdy Threadmill już ją odzyskuje: sprawdza ponownie na najświeższych danych (trzymający faktycznie wciąż martwy? jeśli drgnął — przerwij), zwalnia ją ze zwiększonym żetonem, by następny czekający przejął ją czysto, i zapisuje wpis przejęcia w <span class="pill">human-escalations/</span>. Liczba żetonu przetrwa nawet po zwolnieniu blokady — więc dawno zniknięty Peasant nigdy nie wśliźnie się z powrotem ze starą liczbą.</p>
   </div>
 
   <!-- 5 · SAMONAPRAWA / FLOTA SIĘ UCZY -->
@@ -561,7 +561,7 @@
       <div class="use"><b>Trwała wiedza</b><span class="s">Prawdziwe „dlaczego” warte zachowania na stałe → proponowana zmiana w <span style="color:var(--brain)">Mózgu</span> (wspólna wiedza firmy — patrz ostatnia zakładka).</span></div>
     </div>
     <div class="loop" style="margin-top:14px">↑ każda naprawa zostawia ślad, dobrany do tego, jak trwała jest nauka — nic nie jest naprawiane po cichu ↑</div>
-    <p class="closer" style="margin-top:16px">I szef też się uczy. Gdy Traktor widzi <b>ten sam</b> błąd u kilku Peasantów, przestaje traktować je jak trzy wypadki — uznaje to za wadę w <b>instrukcji, którą rozdaje</b>, i poprawia tę instrukcję na następną falę. Poszczególni Peasanci leczą się sami; Traktor ulepsza samą instrukcję, która ich wytworzyła. <b>Flota się uczy.</b></p>
+    <p class="closer" style="margin-top:16px">I szef też się uczy. Gdy Threadmill widzi <b>ten sam</b> błąd u kilku Peasantów, przestaje traktować je jak trzy wypadki — uznaje to za wadę w <b>instrukcji, którą rozdaje</b>, i poprawia tę instrukcję na następną falę. Poszczególni Peasanci leczą się sami; Threadmill ulepsza samą instrukcję, która ich wytworzyła. <b>Flota się uczy.</b></p>
   </div>
 </section>
 
@@ -572,10 +572,10 @@
   <div class="panel flow">
     <div class="step"><div class="n">1</div><div class="b"><b>Wykryj</b><span>mtime heartbeatu stary &gt;10 min, brak <code>quiet_until</code>, status w hubie bez zmian. (Albo: wątek, na który Peasant powinien odpowiedzieć, jest po terminie.)</span></div></div>
     <div class="step"><div class="n">2</div><div class="b"><b>Tryb Auto → automatyczny restart, raz</b><span><code>TaskStop</code> + ponowne wysłanie tego samego briefu, ten sam worktree/gałąź. Zapisane do <code>human-escalations/</code>. Zrestartowany Peasant ponawia Fazę 0 i wznawia z własnej gałęzi + stanu huba — nic nie ginie, bo praca żyje w commitach, nie w pamięci sesji.</span></div></div>
-    <div class="step"><div class="n">2′</div><div class="b"><b>Tryb Manual → eskalacja natychmiast</b><span>Traktor nie wskrzesi twojego procesu. Push: „zrestartuj okno m3" + wpis w <code>human-escalations/</code> + wypłynie w następnym raporcie stanu.</span></div></div>
-    <div class="step"><div class="n">3</div><div class="b"><b>Pada ponownie (tryb Auto) → eskalacja do człowieka</b><span>PushNotification + wpis w <code>human-escalations/</code>. Traktor nie restartuje w pętli w nieskończoność.</span></div></div>
+    <div class="step"><div class="n">2′</div><div class="b"><b>Tryb Manual → eskalacja natychmiast</b><span>Threadmill nie wskrzesi twojego procesu. Push: „zrestartuj okno m3" + wpis w <code>human-escalations/</code> + wypłynie w następnym raporcie stanu.</span></div></div>
+    <div class="step"><div class="n">3</div><div class="b"><b>Pada ponownie (tryb Auto) → eskalacja do człowieka</b><span>PushNotification + wpis w <code>human-escalations/</code>. Threadmill nie restartuje w pętli w nieskończoność.</span></div></div>
   </div>
-  <p class="note">Ta sama ścieżka obejmuje „Traktor napisał do Peasanta, brak odpowiedzi": wątek zostaje <code>open</code>, rozgłasza się po upływie okna, a jeśli Peasant wygląda na martwego, staje się to eskalacją martwego Peasanta, a nie wiecznym zawieszeniem.</p>
+  <p class="note">Ta sama ścieżka obejmuje „Threadmill napisał do Peasanta, brak odpowiedzi": wątek zostaje <code>open</code>, rozgłasza się po upływie okna, a jeśli Peasant wygląda na martwego, staje się to eskalacją martwego Peasanta, a nie wiecznym zawieszeniem.</p>
 </section>
 
 
@@ -583,38 +583,38 @@
 <!-- ===================== SCENE: PLANNING HANDOFF ===================== -->
 <section class="scene" data-scene="planning">
   <h2>Zamiana wielkiego celu w czysty plan</h2>
-  <p class="sub">To dzieje się przy zleceniu „dużym, ale mglistym". Dobry podział pracy to osobne zadanie — więc Traktor nie zgaduje. Daje ci formę do wypełnienia, ty planujesz to porządnie, a on bierze wynik.</p>
+  <p class="sub">To dzieje się przy zleceniu „dużym, ale mglistym". Dobry podział pracy to osobne zadanie — więc Threadmill nie zgaduje. Daje ci formę do wypełnienia, ty planujesz to porządnie, a on bierze wynik.</p>
   <div class="panel flow">
     <div class="step"><div class="n">A</div><div class="b"><b>Zaczynasz od wielkiego, mglistego celu</b><span>„Zbuduj funkcję płatności." Za duże, by ciąć na wyczucie.</span></div></div>
-    <div class="step"><div class="n">B</div><div class="b"><b>Poproś Traktor o szablon planowania</b><span>Powiedz <span class="pill">„wypisz kontrakt planu"</span>, a wręczy ci formularz do wypełnienia: dla każdego kawałka pracy — jakich plików jest właścicielem, na co czeka, kiedy liczy się jako „gotowy" i co jest poza zakresem — plus checklistę „czy ten plan jest gotowy do uruchomienia".</span></div></div>
+    <div class="step"><div class="n">B</div><div class="b"><b>Poproś Threadmill o szablon planowania</b><span>Powiedz <span class="pill">„wypisz kontrakt planu"</span>, a wręczy ci formularz do wypełnienia: dla każdego kawałka pracy — jakich plików jest właścicielem, na co czeka, kiedy liczy się jako „gotowy" i co jest poza zakresem — plus checklistę „czy ten plan jest gotowy do uruchomienia".</span></div></div>
     <div class="step"><div class="n">C</div><div class="b"><b>Zaplanuj to na osobnym posiedzeniu</b><span>Ty (z asystentem) wypełniasz po jednym wpisie na kawałek, pilnując, by żadne dwa kawałki nie dotykały tych samych plików i by kolejność miała sens. Spokojnie, z namysłem — nie wciśnięte w środek budowy.</span></div></div>
-    <div class="step"><div class="n">D</div><div class="b"><b>Przynieś gotowy plan z powrotem</b><span>Teraz to przypadek „duże i już rozpisane". Traktor podwójnie sprawdza, że kawałki się nie nakładają, stawia wspólną tablicę wiadomości i odpala robotników.</span></div></div>
+    <div class="step"><div class="n">D</div><div class="b"><b>Przynieś gotowy plan z powrotem</b><span>Teraz to przypadek „duże i już rozpisane". Threadmill podwójnie sprawdza, że kawałki się nie nakładają, stawia wspólną tablicę wiadomości i odpala robotników.</span></div></div>
   </div>
   <p class="note">Po co to: plan, w którym kawałki się nie nakładają, to dokładnie to, co pozwala wielu robotnikom działać naraz bez zderzeń. Całe przyspieszenie zależy od tego, by ten krok był zrobiony dobrze.</p>
 </section>
 
 <!-- ===================== SCENE: ECOSYSTEM ===================== -->
 <section class="scene" data-scene="ecosystem">
-  <h2>Jak Traktor pasuje do innych narzędzi — dokłada się do nich, nie walczy z nimi</h2>
-  <p class="sub">Prowadzenie asystentów kodujących AI ma trzy warstwy. Traktor jest tą <b>środkową</b> — mózgiem koordynacji. Działa sam albo siedzi spokojnie na wierzchu narzędzi, których być może już używasz.</p>
+  <h2>Jak Threadmill pasuje do innych narzędzi — dokłada się do nich, nie walczy z nimi</h2>
+  <p class="sub">Prowadzenie asystentów kodujących AI ma trzy warstwy. Threadmill jest tą <b>środkową</b> — mózgiem koordynacji. Działa sam albo siedzi spokojnie na wierzchu narzędzi, których być może już używasz.</p>
   <div class="panel">
     <div class="node" style="border-color:var(--faint)"><div class="t">Góra · launcher i ekran</div><div class="d">Narzędzia, które startują sesje i pokazują ci je: conductor.build (apka na Maca z dashboardem), paseo.sh (open source, prowadzi asystentów z telefonu/desktopu/weba), wbudowane w Claude Code Agent Teams. Zajmują się startowaniem i wyświetlaniem — nie decydowaniem, kto co robi.</div></div>
-    <div class="arrow">↑ opcjonalne — jeśli go używasz, Traktor pozwala mu zająć się startowaniem i widokiem na telefonie ↑</div>
-    <div class="node traktor"><div class="t"><span class="dot"></span> Środek · mózg koordynacji — <b>Traktor + hub</b></div><div class="d">Decyduje, czego właścicielem jest każdy robotnik, jak ze sobą rozmawiają, powstrzymuje dwóch przed zderzeniem o wspólny zasób, przynosi ci problemy. To część, której nikt inny nie robi dobrze — i którą budujemy.</div></div>
+    <div class="arrow">↑ opcjonalne — jeśli go używasz, Threadmill pozwala mu zająć się startowaniem i widokiem na telefonie ↑</div>
+    <div class="node threadmill"><div class="t"><span class="dot"></span> Środek · mózg koordynacji — <b>Threadmill + hub</b></div><div class="d">Decyduje, czego właścicielem jest każdy robotnik, jak ze sobą rozmawiają, powstrzymuje dwóch przed zderzeniem o wspólny zasób, przynosi ci problemy. To część, której nikt inny nie robi dobrze — i którą budujemy.</div></div>
     <div class="arrow">↓ mówi im, co robić ↓</div>
     <div class="node peasant"><div class="t"><span class="dot"></span> Dół · asystent wykonujący pracę</div><div class="d">Claude Code, Codex, OpenCode — faktyczne AI piszące kod.</div></div>
   </div>
-  <p class="note">Jeśli uruchamiasz launcher w rodzaju paseo czy conductor, on zajmuje się startowaniem i ekranem na telefonie; Traktor i tak koordynuje pod spodem. Wspólne pliki są te same bez względu na to, kto wcisnął „start" — więc nic cię nie zamyka w jednym narzędziu.</p>
+  <p class="note">Jeśli uruchamiasz launcher w rodzaju paseo czy conductor, on zajmuje się startowaniem i ekranem na telefonie; Threadmill i tak koordynuje pod spodem. Wspólne pliki są te same bez względu na to, kto wcisnął „start" — więc nic cię nie zamyka w jednym narzędziu.</p>
 </section>
 
 <!-- ===================== SCENE: VS TABLE ===================== -->
 <section class="scene" data-scene="compare">
   <h2>Po co to budować — żadne istniejące narzędzie nie robi tego wszystkiego</h2>
-  <p class="sub">Sprawdziliśmy rynek. Każde narzędzie trafia w kilka potrzebnych rzeczy; żadne nie łączy ich wszystkich. Zielona kolumna to to, co Traktor scala — biorąc najlepsze z każdego i wypełniając luki, których nikt inny nie pokrywa. <span style="color:var(--faint)">(Czytelnicy nietechniczni: przejrzyjcie lewą kolumnę, co znaczy każdy wiersz; zielony ✓ = Traktor to ma.)</span></p>
+  <p class="sub">Sprawdziliśmy rynek. Każde narzędzie trafia w kilka potrzebnych rzeczy; żadne nie łączy ich wszystkich. Zielona kolumna to to, co Threadmill scala — biorąc najlepsze z każdego i wypełniając luki, których nikt inny nie pokrywa. <span style="color:var(--faint)">(Czytelnicy nietechniczni: przejrzyjcie lewą kolumnę, co znaczy każdy wiersz; zielony ✓ = Threadmill to ma.)</span></p>
   <div class="panel" style="overflow-x:auto">
     <table>
       <thead><tr>
-        <th>Możliwość</th><th>Agent Teams</th><th>Composio orch.</th><th>conductor.build</th><th>paseo.sh</th><th class="us">Traktor</th>
+        <th>Możliwość</th><th>Agent Teams</th><th>Composio orch.</th><th>conductor.build</th><th>paseo.sh</th><th class="us">Threadmill</th>
       </tr></thead>
       <tbody>
         <tr><td>Worktree na agenta</td><td><span class="n">✗ wspólny ws</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td class="us"><span class="y">✓</span></td></tr>
@@ -628,7 +628,7 @@
       </tbody>
     </table>
   </div>
-  <p class="note">Do krótkich zrywów w obrębie sesji wybierz Agent Teams. Do pracy ciągnącej się dniami, wymagającej śladu audytowego, prawdziwej izolacji worktree, wspólnej bazy danych albo nadzoru z telefonu w czasie — wybierz hub Traktora. Komponują się: Peasant może użyć Agent Teams wewnątrz własnego worktree.</p>
+  <p class="note">Do krótkich zrywów w obrębie sesji wybierz Agent Teams. Do pracy ciągnącej się dniami, wymagającej śladu audytowego, prawdziwej izolacji worktree, wspólnej bazy danych albo nadzoru z telefonu w czasie — wybierz hub Threadmilla. Komponują się: Peasant może użyć Agent Teams wewnątrz własnego worktree.</p>
 </section>
 
 <!-- ===================== SCENE: THE BRAIN (company vision) ===================== -->
@@ -686,7 +686,7 @@
     <div class="uses">
       <div class="use"><b>1 · Specyfikuj nowe funkcje</b><span class="s">Czerp z tego, co już wiadomo — domena, decyzje, potrzeby użytkownika — by precyzyjnie zdefiniować następną funkcję, nie od czystej kartki.</span></div>
       <div class="use"><b>2 · Buduj roadmapę</b><span class="s">Ułóż te funkcje w plan odzwierciedlający realny obraz biznesowy i techniczny, nie zgadywanie.</span></div>
-      <div class="use"><b>3 · Wdróż to</b><span class="s">Przekaż ustrukturyzowany plan Traktorowi; on rozdziela pracę między równoległych robotników i buduje. Potem wynik wpływa z powrotem do Brainu.</span></div>
+      <div class="use"><b>3 · Wdróż to</b><span class="s">Przekaż ustrukturyzowany plan Threadmillowi; on rozdziela pracę między równoległych robotników i buduje. Potem wynik wpływa z powrotem do Brainu.</span></div>
     </div>
     <div class="loop" style="margin-top:14px">…a to, co wdrożone, staje się nową wiedzą — z każdym cyklem pętla się zacieśnia.</div>
   </div>
@@ -698,8 +698,8 @@
       <div class="step"><div class="n" style="color:var(--brain)">2</div><div class="b"><b>Asystent destyluje to do Brainu</b><span>Automatyzacja odpala się na nowym wsadzie i uruchamia Claude'a w trybie <span class="gloss" tabindex="0" data-tip="Bez okna, bez czatu — Claude działa jak skrypt w CI, edytuje pliki i sam otwiera PR.">headless</span>: klasyfikuje wsad według wymiaru, destyluje go w czystą notatkę decyzji / specyfikacji, odkłada ją, dodaje powiązania, otwiera pull request i tworzy zadania follow-up. Steward wymiaru przegląda i merge'uje. PR i jego zadania są powiadomieniem — nikt nie musi pilnować folderu.</span></div></div>
       <div class="step"><div class="n" style="color:var(--brain)">3</div><div class="b"><b>Brain kształtuje plan</b><span>Ta wiedza zasila specyfikację funkcji i wpis w roadmapie, a potem czysty, dzielący się plan.</span></div></div>
       <div class="step"><div class="n" style="color:var(--brain)">4</div><div class="b"><b>Plan staje się widocznymi tiketami</b><span>Plan zamienia się w realne, śledzalne pozycje pracy — issue na GitHubie, po jednym na kawałek — żeby człowiek mógł obserwować całość na widoku: co zaplanowane, co w toku, co gotowe. Nic nie dzieje się w czarnej skrzynce.</span></div></div>
-      <div class="step"><div class="n" style="color:var(--brain)">5</div><div class="b"><b>Traktor buduje to — na widoku</b><span>Równolegli robotnicy podejmują tikety, każdy ugruntowany w tym samym Brainie, i otwierają pull request na swój kawałek. Każda zmiana jest widoczna, do przejrzenia, przypisana — nie tajemniczy zrzut kodu.</span></div></div>
-      <div class="step"><div class="n" style="color:var(--traktor)">6</div><div class="b"><b>Zautomatyzowane aż do staginga — potem człowiek mówi „na produkcję"</b><span>Wszystko aż do przedprodukcji może być w pełni zautomatyzowane: build przechodzi testy, zgadza się ze specyfikacją, nawet sam się merge'uje — w porządku. Ale ostatni skok, staging → <b>produkcja</b>, to bramka na <span class="gloss" tabindex="0" data-tip="Dwie osoby muszą zatwierdzić: techniczny właściciel (czy poprawne i bezpieczne?) i biznesowy właściciel (czy chcemy to teraz na żywo?). Żadna z nich sama tego nie wypuści.">dwa klucze</span>: techniczny właściciel przekręca jeden (czy jest poprawne i bezpieczne?), biznesowy właściciel drugi (czy chcemy to teraz na żywo?). Nie dlatego, że AI jest słabe — bo nie ufamy jeszcze żadnemu modelowi na tyle, by wdrażał na produkcję bez nadzoru. To zmierza ku coraz większej autonomii z czasem; na razie człowiek na bramce produkcyjnej jest po prostu bezpieczniejszy.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--brain)">5</div><div class="b"><b>Threadmill buduje to — na widoku</b><span>Równolegli robotnicy podejmują tikety, każdy ugruntowany w tym samym Brainie, i otwierają pull request na swój kawałek. Każda zmiana jest widoczna, do przejrzenia, przypisana — nie tajemniczy zrzut kodu.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--brand)">6</div><div class="b"><b>Zautomatyzowane aż do staginga — potem człowiek mówi „na produkcję"</b><span>Wszystko aż do przedprodukcji może być w pełni zautomatyzowane: build przechodzi testy, zgadza się ze specyfikacją, nawet sam się merge'uje — w porządku. Ale ostatni skok, staging → <b>produkcja</b>, to bramka na <span class="gloss" tabindex="0" data-tip="Dwie osoby muszą zatwierdzić: techniczny właściciel (czy poprawne i bezpieczne?) i biznesowy właściciel (czy chcemy to teraz na żywo?). Żadna z nich sama tego nie wypuści.">dwa klucze</span>: techniczny właściciel przekręca jeden (czy jest poprawne i bezpieczne?), biznesowy właściciel drugi (czy chcemy to teraz na żywo?). Nie dlatego, że AI jest słabe — bo nie ufamy jeszcze żadnemu modelowi na tyle, by wdrażał na produkcję bez nadzoru. To zmierza ku coraz większej autonomii z czasem; na razie człowiek na bramce produkcyjnej jest po prostu bezpieczniejszy.</span></div></div>
     </div>
     <p class="note">Dwóch rzeczy nie pomijamy: praca jest zawsze <b>widoczna</b> (tikety + pull requesty, nigdy czarna skrzynka), a ostatnie wypchnięcie na <b>produkcję</b> pozostaje decyzją człowieka — dwa klucze, techniczny i biznesowy. Automatyzuj na maksa aż do staginga; trzymaj człowieka na ostatniej bramce.</p>
   </div>
@@ -709,7 +709,7 @@
     <div class="vrow">
       <div class="vcard"><h4 style="color:var(--brain)">Firma AI-first, naprawdę</h4><p>Nie „czasem używamy AI". Brain jest centrum operacyjnym; AI z niego czyta, z niego planuje, na jego podstawie buduje i z powrotem do niego pisze. Firma kumuluje własną wiedzę.</p></div>
       <div class="vcard"><h4 style="color:var(--peasant)">Dla budujących</h4><p>Każdy agent startuje w pełni poinformowany. Praca ciągnie się dniami bez utraty kontekstu. Specyfikacje, decyzje i kod zostają w jednej prawdzie — bez dryfu, bez przerabiania ustalonych spraw od nowa.</p></div>
-      <div class="vcard"><h4 style="color:var(--traktor)">Dla wszystkich pozostałych</h4><p>Twoje spotkania same zamieniają się w żywy podręcznik produktu. Pomysły nie wyparowują. Cały zespół — ludzie i maszyny — rusza z tego samego, aktualnego rozumienia tego, co budujemy i po co.</p></div>
+      <div class="vcard"><h4 style="color:var(--brand)">Dla wszystkich pozostałych</h4><p>Twoje spotkania same zamieniają się w żywy podręcznik produktu. Pomysły nie wyparowują. Cały zespół — ludzie i maszyny — rusza z tego samego, aktualnego rozumienia tego, co budujemy i po co.</p></div>
     </div>
     <p class="note">Nie istnieje jeszcze kompletny „system operacyjny firmy AI-first" — ale każdy klocek jest dojrzały: <code>AGENTS.md</code>, docs-as-code przeglądane w PR-ach, Obsidian z wtyczką Git i serwerami MCP. Zakład nie dotyczy nowej technologii; chodzi o złożenie sprawdzonych części w jedną zdyscyplinowaną pętlę.</p>
   </div>
@@ -722,7 +722,7 @@
   </div>
 
   <div class="panel">
-    <p class="closer">Tu zaczyna się prawdziwy biznes, bo Traktor zbuduje <em>cokolwiek</em>, czym nakarmimy Brain — więc cały ten system musi być zrobiony dobrze. Nie możemy tego spierdolić. Przynajmniej ja odmawiam. Traktor jest wykonawcą; Brain wie, jak go użyć. Większość ludzi użyje tej mocy, żeby iść trochę szybciej. My celujemy znacznie dalej.</p>
+    <p class="closer">Tu zaczyna się prawdziwy biznes, bo Threadmill zbuduje <em>cokolwiek</em>, czym nakarmimy Brain — więc cały ten system musi być zrobiony dobrze. Nie możemy tego spierdolić. Przynajmniej ja odmawiam. Threadmill jest wykonawcą; Brain wie, jak go użyć. Większość ludzi użyje tej mocy, żeby iść trochę szybciej. My celujemy znacznie dalej.</p>
   </div>
   <p class="deepdive">Chcesz głębiej? Przeczytaj pełne przemyślenia — <a href="#" onclick="show('brain-concept',true);return false">koncepcja i projekt Brainu</a> oraz <a href="#" onclick="show('brain-roles',true);return false">role i rytm operacyjny</a>. Oba to propozycje do dyskusji, nie zamknięte specyfikacje.</p>
 </section>
@@ -824,7 +824,7 @@
   <!-- ===== closest existing system ===== -->
   <div class="panel">
     <h3 style="margin-top:0">Najbliższy istniejący system — i co z niego bierzemy</h3>
-    <p style="color:var(--dim);margin:0 0 14px;font-size:14px"><a href="https://github.com/breferrari/obsidian-mind" target="_blank" rel="noopener" style="color:var(--dim)">breferrari/obsidian-mind</a> to najbliższa działająca rzecz: szablon sejfu Obsidian dający agentowi kodującemu AI <b>trwałą pamięć między sesjami</b>. Jego mechanika jest dokładnie nasza, tylko zawężona do pamięci pracy jednej osoby zamiast całej firmy. <b>Przekierowujemy</b> go — jego wymiary są osobiste (ocena okresowa); nasze to firmowe wymiary z &sect;3, z piszącym podłączonym do Traktora + CI. Mocny kandydat do forka (zobacz otwarte pytania).</p>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px"><a href="https://github.com/breferrari/obsidian-mind" target="_blank" rel="noopener" style="color:var(--dim)">breferrari/obsidian-mind</a> to najbliższa działająca rzecz: szablon sejfu Obsidian dający agentowi kodującemu AI <b>trwałą pamięć między sesjami</b>. Jego mechanika jest dokładnie nasza, tylko zawężona do pamięci pracy jednej osoby zamiast całej firmy. <b>Przekierowujemy</b> go — jego wymiary są osobiste (ocena okresowa); nasze to firmowe wymiary z &sect;3, z piszącym podłączonym do Threadmilla + CI. Mocny kandydat do forka (zobacz otwarte pytania).</p>
     <div class="panel" style="margin:0;background:var(--panel2);overflow-x:auto">
       <table>
         <thead><tr><th>mechanizm obsidian-mind</th><th>Do czego go używamy ponownie w Brain</th></tr></thead>
@@ -866,16 +866,16 @@
   <!-- ===== 7 · DEPLOY & GATE ===== -->
   <div class="panel">
     <h3 style="margin-top:0">7 &middot; Model wdrażania i bramki</h3>
-    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Wiedza zasila plany; plany są budowane (przez Traktora) i wysyłane. Wysyłka idzie jednym łańcuchem — <b>nie</b> „zmerguj staging do produkcji". Każda zmiana jedzie własną gałęzią na staging, jest tam zweryfikowana, a potem <em>promowana</em> na produkcję jako celowy, zatwierdzony przez człowieka krok.</p>
+    <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Wiedza zasila plany; plany są budowane (przez Threadmilla) i wysyłane. Wysyłka idzie jednym łańcuchem — <b>nie</b> „zmerguj staging do produkcji". Każda zmiana jedzie własną gałęzią na staging, jest tam zweryfikowana, a potem <em>promowana</em> na produkcję jako celowy, zatwierdzony przez człowieka krok.</p>
     <div class="flow">
       <div class="step"><div class="n" style="color:var(--peasant)">1</div><div class="b"><b>Gałąź funkcji &rarr; PR</b><span>Każda zmiana jedzie własną gałęzią.</span></div></div>
       <div class="step"><div class="n" style="color:var(--peasant)">2</div><div class="b"><b>Wdróż tę gałąź na STAGING</b><span>Wszystko aż do tego miejsca może być w pełni zautomatyzowane — build, testy, nawet self-merge na staging.</span></div></div>
       <div class="step"><div class="n" style="color:var(--peasant)">3</div><div class="b"><b>Testuj na stagingu</b><span>Zweryfikowane w realnym środowisku, zanim może pójść dalej.</span></div></div>
-      <div class="step"><div class="n" style="color:var(--traktor)">4</div><div class="b"><b>Promuj na PRODUKCJĘ &mdash; ten krok zatwierdza człowiek</b><span>Ostatni skok to <span class="gloss" tabindex="0" data-tip="Dwie osoby muszą zatwierdzić: właściciel techniczny (czy to poprawne i bezpieczne?) i właściciel biznesowy (czy chcemy to teraz na żywo?). Żadne z nich samo nie może tego wysłać.">bramka na dwa klucze</span>, per projekt.</span></div></div>
+      <div class="step"><div class="n" style="color:var(--brand)">4</div><div class="b"><b>Promuj na PRODUKCJĘ &mdash; ten krok zatwierdza człowiek</b><span>Ostatni skok to <span class="gloss" tabindex="0" data-tip="Dwie osoby muszą zatwierdzić: właściciel techniczny (czy to poprawne i bezpieczne?) i właściciel biznesowy (czy chcemy to teraz na żywo?). Żadne z nich samo nie może tego wysłać.">bramka na dwa klucze</span>, per projekt.</span></div></div>
     </div>
     <div class="vrow" style="margin-top:14px">
       <div class="vcard" style="border-top:2px solid var(--peasant)"><h4 style="color:var(--peasant)">Właściciel techniczny przekręca jeden klucz</h4><p>Czy to poprawne i bezpieczne do wysyłki?</p></div>
-      <div class="vcard" style="border-top:2px solid var(--traktor)"><h4 style="color:var(--traktor)">Właściciel biznesowy przekręca drugi</h4><p>Czy chcemy to teraz na żywo?</p></div>
+      <div class="vcard" style="border-top:2px solid var(--brand)"><h4 style="color:var(--brand)">Właściciel biznesowy przekręca drugi</h4><p>Czy chcemy to teraz na żywo?</p></div>
     </div>
     <p class="note">Ostatni skok trzyma człowiek nie dlatego, że AI jest słabe, ale dlatego, że żaden model nie jest jeszcze na tyle zaufany, by wdrażać na produkcję bez nadzoru. Dwie rzeczy nigdy nie są pomijane: <b>praca pozostaje widoczna</b> (tickety + PR-y, nigdy czarna skrzynka) i <b>ostatni push na produkcję to zawsze decyzja człowieka.</b> Z czasem to będzie zmierzać ku większej autonomii; na razie człowiek na ostatniej bramce jest po prostu bezpieczniejszy.</p>
   </div>
@@ -938,7 +938,7 @@
   <div class="panel">
     <h3 style="margin-top:0">1 · Założenie i teza o synergii</h3>
     <p style="color:var(--dim);margin:0 0 12px;font-size:14px">Jedna firma, <b>jeden żywy Brain</b>. Teza jest całym powodem, by to robić — dlatego dostaje własny cytat, a nie punktor:</p>
-    <p class="closer">Firma <b>kumuluje własną wiedzę</b>. Każda wdrożona funkcja i każde spotkanie zasilają Brain, a kolejny kawałek pracy startuje lepiej ugruntowany niż poprzedni. Ludzie go kuratorują; AI go czyta, żeby planować, buduje względem niego przez Traktor i zapisuje wyniki z powrotem.</p>
+    <p class="closer">Firma <b>kumuluje własną wiedzę</b>. Każda wdrożona funkcja i każde spotkanie zasilają Brain, a kolejny kawałek pracy startuje lepiej ugruntowany niż poprzedni. Ludzie go kuratorują; AI go czyta, żeby planować, buduje względem niego przez Threadmill i zapisuje wyniki z powrotem.</p>
     <p class="note">Właśnie to oznacza tu „AI-first" — nie „czasem używamy AI", lecz „wiedza firmy jest podłożem, na którym wszystko działa".</p>
   </div>
 
@@ -973,13 +973,13 @@
     <p style="color:var(--dim);margin:0 0 14px;font-size:14px">Łańcuch wdrożenia to <span class="pill">feature branch → PR → staging → test → produkcja</span>. Automatyzuj mocno aż do stagingu; trzymaj ostatnią bramkę. Ta ostatnia bramka jest <b>na dwa klucze, per projekt</b>:</p>
     <div class="flow">
       <div class="step"><div class="n" style="color:var(--peasant)">🔑</div><div class="b"><b>Właściciel techniczny przekręca klucz pierwszy</b><span>Czy to poprawne i bezpieczne, by wdrażać?</span></div></div>
-      <div class="step"><div class="n" style="color:var(--traktor)">🔑</div><div class="b"><b>Właściciel biznesowy przekręca klucz drugi</b><span>Czy chcemy mieć to na żywo teraz?</span></div></div>
+      <div class="step"><div class="n" style="color:var(--brand)">🔑</div><div class="b"><b>Właściciel biznesowy przekręca klucz drugi</b><span>Czy chcemy mieć to na żywo teraz?</span></div></div>
       <div class="step"><div class="n" style="color:var(--brain)">✓</div><div class="b"><b>Oba klucze przekręcone, albo nie wdraża się</b><span>Żaden właściciel sam nie może wypchnąć na produkcję. Wszystko przed tym skokiem może być w pełni zautomatyzowane.</span></div></div>
     </div>
     <p class="note" style="margin-bottom:18px">Konflikt między wymiarami (design chce A, biznes potrzebuje B) rozstrzyga <b>jeden odpowiedzialny właściciel per projekt</b>, który może przeważyć szalę i za to odpowiedzieć — a decyzja, wraz z tym, co odrzucono, jest zapisana jako <span class="gloss" tabindex="0" data-tip="Architecture Decision Record w decisions/ — by uzasadnienie przetrwało, a wybór nie był rozpatrywany od nowa.">ADR</span> w <span class="pill">decisions/</span>.</p>
     <div class="vrow">
-      <div class="vcard"><h4 style="color:var(--traktor)">Brak roli „operator Traktora"</h4><p>Traktor obsługuje <b>ten, kto jest właścicielem kamienia milowego</b>. Osoba odpowiedzialna za kamień milowy prowadzi dla niego koordynację (tryb Manual lub Auto) i odpowiada za jego wynik.</p></div>
-      <div class="vcard"><h4 style="color:var(--peasant)">Jak działa ten kamień milowy</h4><p>Sesja Traktora planuje i rozdziela; <span class="gloss" tabindex="0" data-tip="Asystenci-robotnicy, każdy w swoim odizolowanym worktree git, koordynujący się przez wspólne pliki huba.">peasants</span> wykonują pracę w odizolowanych worktree; koordynacja płynie przez hub. (Mechanikę zobacz w skillu traktor.)</p></div>
+      <div class="vcard"><h4 style="color:var(--brand)">Brak roli „operator Threadmilla"</h4><p>Threadmill obsługuje <b>ten, kto jest właścicielem kamienia milowego</b>. Osoba odpowiedzialna za kamień milowy prowadzi dla niego koordynację (tryb Manual lub Auto) i odpowiada za jego wynik.</p></div>
+      <div class="vcard"><h4 style="color:var(--peasant)">Jak działa ten kamień milowy</h4><p>Sesja Threadmilla planuje i rozdziela; <span class="gloss" tabindex="0" data-tip="Asystenci-robotnicy, każdy w swoim odizolowanym worktree git, koordynujący się przez wspólne pliki huba.">peasants</span> wykonują pracę w odizolowanych worktree; koordynacja płynie przez hub. (Mechanikę zobacz w skillu threadmill.)</p></div>
     </div>
   </div>
 
@@ -1023,10 +1023,10 @@
 └─ .obsidian/                  <span style="color:var(--faint)">← zacommitowana konfiguracja, by vault był przenośny</span></div>
       </div>
       <div>
-        <p style="color:var(--dim);margin:0 0 10px;font-size:14px"><b>(b) Repo produktu / kodu</b> — Brain zamontowany tylko do odczytu; Traktor koordynuje budowę.</p>
+        <p style="color:var(--dim);margin:0 0 10px;font-size:14px"><b>(b) Repo produktu / kodu</b> — Brain zamontowany tylko do odczytu; Threadmill koordynuje budowę.</p>
         <div class="pill" style="display:block;white-space:pre;overflow-x:auto;padding:14px 16px;line-height:1.7;color:var(--dim);font-size:11.5px">product-repo/
 ├─ brain/                      <span style="color:var(--faint)">← Brain, submodule TYLKO DO ODCZYTU, przypięty SHA</span>
-├─ .agents-hub/                <span style="color:var(--faint)">← koordynacja Traktora, na domyślnym branchu</span>
+├─ .agents-hub/                <span style="color:var(--faint)">← koordynacja Threadmilla, na domyślnym branchu</span>
 │  ├─ agents/&lt;id&gt;.json         <span style="color:var(--faint)">← obecność/status per agent</span>
 │  ├─ threads/                 <span style="color:var(--faint)">← asynchroniczna koordynacja między agentami</span>
 │  └─ roadmap.md               <span style="color:var(--faint)">← checklista kamieni milowych (prawda o postępie)</span>
