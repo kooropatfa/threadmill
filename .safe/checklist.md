@@ -18,11 +18,11 @@ Base: `run/clear-the-shelf` (forked from `main@34a850f`) · anchored on `.safe/b
 - [x] backlog tickets it closes STAMPED at collection (20260911-0010, 20260911-1120, 20260808-0600, 20260812-0200 S91) — 20260911-0010, 20260911-1120, 20260911-1130, 20260808-0600, 20260911-0220 → fixed/cs1; 20260910-2230 → fixed/cs6+cs1 (both halves now in); 20260812-0200 S87 item → noted, with the ticket's S91→S87 mislabel corrected
 - [x] collected into the run branch (throwaway worktree + ff) — b9cbe27 (throwaway worktree + ff; provenance asserted)
 ### cs2 — the-table-reads-the-same-from-anywhere
-- [ ] worktree + branch created by the orchestrator (`cs2/the-table-reads-the-same-from-anywhere`)
-- [ ] milestone work complete (atomic commits, NO push)
-- [ ] `done_when` verified on the collected tree
-- [ ] backlog tickets it closes STAMPED at collection (20260811-0230, 20260808-0400, 20260911-1100)
-- [ ] collected into the run branch (throwaway worktree + ff)
+- [x] worktree + branch created by the orchestrator (`cs2/the-table-reads-the-same-from-anywhere`)
+- [x] milestone work complete (atomic commits, NO push)
+- [x] `done_when` verified on the collected tree — gate exit 0; safe-selftest 122/122; four scenarios each proven red by committing one concern at a time; three-location live render compared
+- [x] backlog tickets it closes STAMPED at collection (20260811-0230, 20260808-0400, 20260911-1100) — 20260811-0230, 20260808-0400, 20260911-1100 → fixed/cs2; plus the orchestrator's idle-dot request (thread 2026-09-11-0148) folded in as a fourth display band `I`, gated on launch EVIDENCE and pinned in both arms — no ticket existed, so it is recorded here
+- [x] collected into the run branch (throwaway worktree + ff) — b9cbe27 (throwaway worktree + ff; provenance asserted)
 ### cs3 — two-bins-that-resolve-by-coincidence
 - [x] worktree + branch created by the orchestrator (`cs3/two-bins-that-resolve-by-coincidence`)
 - [x] milestone work complete (atomic commits, NO push)

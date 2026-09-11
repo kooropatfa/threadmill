@@ -1,13 +1,14 @@
 ---
 id: 20260911-1100-safe-table-header-renders-undefined-wave
 title: "safe-table's header prints `wave undefined/undefined` and a `safe @` sha that is not the record's tip"
-status: open
+status: fixed
 tracked_by: "cs2"
+fixed_by: "cs2"
 type: defect
 priority: low
 created: 2026-09-11T01:34:37Z
 id_note: "the id's HHMM was assigned before the clock was read — `created` is the true time"
-updated: 2026-09-11T01:34:37Z
+updated: 2026-09-11T07:15:07Z
 origin: "run:clear-the-shelf · found by the orchestrator during /threadmill-resume of close-the-books"
 ---
 # The table's header reads `undefined` on a normal, complete run
@@ -43,3 +44,7 @@ Pin both with a safe-selftest scenario.
 - The `waves` schema in `run.json` itself.
 - The row columns (the rest of cs2's milestone).
 - The panel's own header.
+
+## Resolution — cs2, run clear-the-shelf (2026-09-11T07:15:07Z)
+
+Fixed by `cs2` (`3413c72`), collected at `b9cbe27`, pinned by `S85d-cs2`. Five `waves` shapes render a WORD, never `undefined`; a non-canonical shape says so and names what was wanted (the previous run's `{w1:[...]}` is that case); the `safe @` sha is labelled in all three states. Both halves of the ticket are closed — the record side by this run's canonical `run.json`, the renderer side here.
