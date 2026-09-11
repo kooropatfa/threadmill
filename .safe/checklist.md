@@ -1,53 +1,84 @@
-# Checklist — run `close-the-books`
+# Checklist — run `clear-the-shelf`
 
-Base: `run/close-the-books` · anchored on `.safe/backlog/` · predecessors: PR #44, PR #47
+Base: `run/clear-the-shelf` (forked from `main@34a850f`) · anchored on `.safe/backlog/` · predecessors: PR #44, PR #47, PR #48
 
 ## Wave 0 — orchestrator pre-flight
-- [x] merge PR #47, sync main to c757897
-- [x] stamp the TEN tickets finish-the-class closed but left reading `open` (verified on main first)
-- [x] file the orchestrator's own two gaps as 20260910-2200
-- [x] archive the finish-the-class record to `planning/archive/v10-finish-the-class/`
+- [x] PR #48 already merged; `main == gh/main == 34a850f`; `/threadmill-resume` found nothing dead (twice)
+- [x] archive the close-the-books record to `planning/archive/v11-close-the-books/` (by hand — backlog 20260911-1120)
+- [x] triage the TEN tickets that carried no status at all (contract frontmatter + verdict re-checked on main@34a850f; 9 open, 1 written off)
+- [x] file the three gaps wave 0 found: 20260911-1100, 20260911-1110, 20260911-1120
+- [ ] install 10 milestones, seed agent files, open the handoff
+- [ ] create wave-1 worktrees, stamp dispatch, launch
 
-## Wave 1 — all seven, independent
-### cb1 — a-beat-that-cannot-fail-silently
-- [x] worktree + branch created by the orchestrator (`cb1/a-beat-that-cannot-fail-silently`)
-- [x] milestone work complete (atomic commits, NO push)
-- [x] `done_when` verified (gate exit 0, four PASS, safe-selftest 114/114 — S88b/S88c red against the pre-fix bins)
-- [x] backlog tickets it closes STAMPED at collection (20260910-1700 → `fixed`/`fixed_by: cb1`, with the reproduction, the three rules and the fixture ids; its `$TMPDIR` remainder carved out as 20260910-2230, still open)
-- [x] collected into the run branch
-### cb2 — beat-tier-keyed-per-run
-- [x] worktree + branch created by the orchestrator (`cb2/beat-tier-keyed-per-run`)
-- [x] milestone work complete (atomic commits, NO push)
-- [x] `done_when` verified
-- [x] backlog tickets it closes STAMPED at collection
-- [x] collected into the run branch
-### cb3 — one-schema-two-surfaces
-- [x] worktree + branch created by the orchestrator (`cb3/one-schema-two-surfaces`)
-- [x] milestone work complete (atomic commits, NO push)
-- [x] `done_when` verified
-- [x] backlog tickets it closes STAMPED at collection
-- [x] collected into the run branch
-### cb4 — the-last-loudness-and-the-stale-dispositions
-- [x] worktree + branch created by the orchestrator (`cb4/the-last-loudness-and-the-stale-dispositions`)
-- [x] milestone work complete (atomic commits, NO push)
-- [x] `done_when` verified
-- [x] backlog tickets it closes STAMPED at collection
-- [x] collected into the run branch
-### cb5 — the-branch-model-in-every-remaining-document
-- [x] worktree + branch created by the orchestrator (`cb5/the-branch-model-in-every-remaining-document`)
-- [x] milestone work complete (atomic commits, NO push)
-- [x] `done_when` verified
-- [x] backlog tickets it closes STAMPED at collection
-- [x] collected into the run branch
-### cb6 — a-fallback-read-must-not-serve-divergent-content
-- [x] worktree + branch created by the orchestrator (`cb6/a-fallback-read-must-not-serve-divergent-content`)
-- [x] milestone work complete (atomic commits, NO push)
-- [x] `done_when` verified
-- [x] backlog tickets it closes STAMPED at collection (20260910-0120 → `fixed`/`fixed_by: cb6`, with the ruling and the lock-drill evidence)
-- [x] collected into the run branch
-### cb7 — collection-asserts-provenance-and-closes-its-tickets
-- [x] worktree + branch created by the orchestrator (`cb7/collection-asserts-provenance-and-closes-its-tickets`)
-- [x] milestone work complete (atomic commits, NO push)
-- [x] `done_when` verified
-- [x] backlog tickets it closes STAMPED at collection (20260910-2200 → `fixed`/`fixed_by: cb7`; 20260910-1617 stays OPEN — cb5 owns the remainder)
-- [x] collected into the run branch
+## Wave 1 — eight members, independent
+### cs1 — the-record-refuses-to-write-into-a-merge
+- [ ] worktree + branch created by the orchestrator (`cs1/the-record-refuses-to-write-into-a-merge`)
+- [ ] milestone work complete (atomic commits, NO push)
+- [ ] `done_when` verified on the collected tree
+- [ ] backlog tickets it closes STAMPED at collection (20260911-0010, 20260911-1120, 20260808-0600, 20260812-0200 S91)
+- [ ] collected into the run branch (throwaway worktree + ff)
+### cs2 — the-table-reads-the-same-from-anywhere
+- [ ] worktree + branch created by the orchestrator (`cs2/the-table-reads-the-same-from-anywhere`)
+- [ ] milestone work complete (atomic commits, NO push)
+- [ ] `done_when` verified on the collected tree
+- [ ] backlog tickets it closes STAMPED at collection (20260811-0230, 20260808-0400, 20260911-1100)
+- [ ] collected into the run branch (throwaway worktree + ff)
+### cs3 — two-bins-that-resolve-by-coincidence
+- [ ] worktree + branch created by the orchestrator (`cs3/two-bins-that-resolve-by-coincidence`)
+- [ ] milestone work complete (atomic commits, NO push)
+- [ ] `done_when` verified on the collected tree
+- [ ] backlog tickets it closes STAMPED at collection (20260808-0300, 20260808-0500)
+- [ ] collected into the run branch (throwaway worktree + ff)
+### cs4 — the-audit-knows-the-orchestrator
+- [ ] worktree + branch created by the orchestrator (`cs4/the-audit-knows-the-orchestrator`)
+- [ ] milestone work complete (atomic commits, NO push)
+- [ ] `done_when` verified on the collected tree
+- [ ] backlog tickets it closes STAMPED at collection (20260811-0200, 20260911-1110, 20260812-0200 proposals doc)
+- [ ] collected into the run branch (throwaway worktree + ff)
+### cs5 — the-farm-cannot-point-at-a-temp-dir
+- [ ] worktree + branch created by the orchestrator (`cs5/the-farm-cannot-point-at-a-temp-dir`)
+- [ ] milestone work complete (atomic commits, NO push)
+- [ ] `done_when` verified on the collected tree
+- [ ] backlog tickets it closes STAMPED at collection (20260808-0700)
+- [ ] collected into the run branch (throwaway worktree + ff)
+### cs6 — the-reference-shelf-defers-to-one-branch-model
+- [ ] worktree + branch created by the orchestrator (`cs6/the-reference-shelf-defers-to-one-branch-model`)
+- [ ] milestone work complete (atomic commits, NO push)
+- [ ] `done_when` verified on the collected tree
+- [ ] backlog tickets it closes STAMPED at collection (20260910-2210, 20260910-2230, 20260812-0200 purge allowlist)
+- [ ] collected into the run branch (throwaway worktree + ff)
+### cs7 — an-estimated-zero-is-unknown
+- [ ] worktree + branch created by the orchestrator (`cs7/an-estimated-zero-is-unknown`)
+- [ ] milestone work complete (atomic commits, NO push)
+- [ ] `done_when` verified on the collected tree
+- [ ] backlog tickets it closes STAMPED at collection (20260812-0200 fill-chain items)
+- [ ] collected into the run branch (throwaway worktree + ff)
+### cs10 — subtree-scoped-safe-is-a-decision-first
+- [ ] worktree + branch created by the orchestrator (`cs10/subtree-scoped-safe-is-a-decision-first`)
+- [ ] RFC complete (atomic commits, NO push)
+- [ ] `done_when` verified on the collected tree
+- [ ] decision escalated to the user (human-escalations/); 20260807-2245 stamped with the RFC as tracked_by
+- [ ] collected into the run branch (throwaway worktree + ff)
+
+## Wave 2 — after cs1 + cs3 + cs4
+### cs8 — one-definition-each
+- [ ] worktree + branch created by the orchestrator (`cs8/one-definition-each`)
+- [ ] milestone work complete (atomic commits, NO push)
+- [ ] `done_when` verified on the collected tree
+- [ ] backlog tickets it closes STAMPED at collection (20260812-0100, 20260812-0200 safe-write items)
+- [ ] collected into the run branch (throwaway worktree + ff)
+
+## Wave 3 — after cs6 + cs7 + cs8
+### cs9 — one-nudge-per-crossing
+- [ ] worktree + branch created by the orchestrator (`cs9/one-nudge-per-crossing`)
+- [ ] milestone work complete (atomic commits, NO push)
+- [ ] `done_when` verified on the collected tree
+- [ ] backlog tickets it closes STAMPED at collection (20260711-0200)
+- [ ] collected into the run branch (throwaway worktree + ff)
+
+## Run end
+- [ ] aggregate selftest exit 0 on the run branch (unsandboxed — panel-selftest binds a port)
+- [ ] `/simplify` → `/code-review` on the run branch; Critical/Important fixed
+- [ ] run PR opened; definition of done (checks · comments · review) holds
+- [ ] PR merged to main (standing authorization); main checkout synced
+- [ ] final handoff passes the fs-context check (20260911-1110)

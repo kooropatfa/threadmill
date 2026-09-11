@@ -1,17 +1,34 @@
 {
-  "run_id": "close-the-books",
-  "base_branch": "run/close-the-books",
+  "run_id": "clear-the-shelf",
+  "base_branch": "run/clear-the-shelf",
   "launch_mode": "auto",
-  "milestone_count": 7,
+  "milestone_count": 10,
   "milestones_dir": ".safe/planning/milestones",
   "source_of_truth": ".safe/backlog/",
-  "predecessor_runs": "open-pr-repair (PR #44) -> finish-the-class (PR #47); records archived under .safe/planning/archive/",
-  "waves": { "w1": ["cb1","cb2","cb3","cb4","cb5","cb6","cb7"] },
-  "wave_note": "All seven independent — disjoint owns, no depends_on edges.",
-  "shared_file_note": "skills/threadmill/bin/safe-selftest.mjs is in NO milestone's owns; cb1, cb2, cb4 and cb6 append under the decision-1802 convention (suffixed ids, distinct regions, never the file tail, no total asserted).",
+  "predecessor_runs": "open-pr-repair (PR #44) -> finish-the-class (PR #47) -> close-the-books (PR #48) -> this; records archived under .safe/planning/archive/",
+  "waves": {
+    "current": 1,
+    "total": 3,
+    "members": {
+      "1": ["cs1", "cs2", "cs3", "cs4", "cs5", "cs6", "cs7", "cs10"],
+      "2": ["cs8"],
+      "3": ["cs9"]
+    },
+    "launched": {}
+  },
+  "wave_note": "Wave 1 is eight independent members with disjoint owns. cs8 depends on cs1+cs3+cs4; cs9 on cs6+cs7+cs8.",
+  "handover_note": "owns are disjoint WITHIN every wave. Across waves a file passes only along a depends_on edge, never concurrently: cs8 takes safe-write.mjs from cs1, safe-ownership.mjs from cs3, scr-audit.mjs from cs4; cs9 takes panel-metrics.mjs from cs7, field-yml-schema.md from cs6, panel-config.mjs from cs8.",
+  "shared_file_note": "skills/threadmill/bin/safe-selftest.mjs is in NO milestone's owns; members append under the decision-1802 convention (suffixed ids, distinct regions, never the file tail, no total asserted). cs1 may edit the existing S91 assertion — the one exception.",
+  "collection_note": "Collect in a throwaway worktree on the run branch, gate there, then fast-forward _safe (backlog 20260911-0010, direction 1) — never git merge inside _safe while members write through it.",
+  "promote_note": "Standing user authorization 2026-09-11 ('i merguj i samonaprawiaj sie do konca autonomicznie'): merge the run PR to main without a per-PR ask once the full definition of done holds. Overrides field.yml workflow.promote: ask-each-time for THIS run only.",
   "remote": "gh",
   "worktrees_root": "/Users/m/projects/threadmill-worktrees",
   "local_beats_dir": "/tmp/claude/safe/threadmill",
-  "updated": "2026-09-10T21:46:18Z",
-  "threadmill": { "session_label": "close-the-books-orchestrator-2026-09-10", "last_monitor_pass": null, "predecessor": "finish-the-class-orchestrator-2026-09-10", "takeover_at": "2026-09-10T21:46:18Z" }
+  "updated": "2026-09-11T12:00:00Z",
+  "threadmill": {
+    "session_label": "clear-the-shelf-orchestrator-2026-09-11",
+    "last_monitor_pass": null,
+    "predecessor": "close-the-books-orchestrator-2026-09-10",
+    "takeover_at": "2026-09-11T12:00:00Z"
+  }
 }
