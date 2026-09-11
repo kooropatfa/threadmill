@@ -16,10 +16,10 @@
   "done_when": "A metrics series row keeps its `estimated` flag end to end, so an agent whose newest point is an estimated zero renders as unknown (never a confident 0% that clears a CRIT alert); safe-beat's fill-signal behaviour and every contract statement about it agree; safe-beat refuses AGENT_ID=traktor exactly as safe-write does; the per-Peasant save baton and --broadcast-save deliver the same /threadmill-scr instruction; the run-level fill alert renders for a run whose detail was never fetched and for a stopped run — each pinned by a panel-selftest or safe-selftest assertion that is red against main@34a850f.",
   "epoch": 2,
   "resume": {
-    "next_step": "aggregate node skills/threadmill/bin/selftest.mjs must exit 0; then reply on the cs6 thread and review the full diff",
-    "updated": "2026-09-11T06:52:27Z"
+    "next_step": "nothing — milestone complete, awaiting collection; two threads open to the orchestrator (peasant-comms-fill-wording, purge-allowlist-panel-row) both requiring a one-line doc edit at collection",
+    "updated": "2026-09-11T06:59:02Z"
   },
-  "status": "working",
+  "status": "done",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -31,8 +31,8 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "working",
-    "step": "all 5 items committed (1a8a218 last); running the aggregate selftest gate",
-    "progress_counter": 18
+    "phase": "done",
+    "step": "all 5 fill-chain items closed; 7 commits; aggregate selftest exit 0 (safe 119/119, panel 90/90, panel-config PASS, scr-audit 34/34)",
+    "progress_counter": 22
   }
 }
