@@ -17,10 +17,10 @@
   "done_when": "safe-table classifies the record it resolved and says so — an `inherited` verdict prints the verdict, the reason and the classifier's `cd_hint` instead of presenting the foreign run as live, and exits non-zero under `--dead`; the panel carries no raw NUL byte (so `rg` reads it as text) and its `.agent-session.md` identity parse imports `bin/lib/session-id.mjs` instead of keeping a fourth copy; the run opener resolves every still-open thread whose `opened_by` belongs to the run it archives, stamping a one-line reason; and `references/safe-protocol.md` states the norm that any reader of a record asks the classifier before presenting it as the run — each pinned by a selftest scenario, the first over a record whose `base_branch` does not match the rendering checkout.",
   "epoch": 1,
   "resume": {
-    "next_step": "apply scratchpad patch-opener.cjs to safe-write.mjs, run S113-cs12 (+ ownPaths mutation red proof), commit; then norm paragraph + S114; aggregate; reply thread 0829",
-    "updated": "2026-09-11T09:02:15Z"
+    "next_step": "none — milestone complete on cs12/the-readers-ask-who-owns-the-record @ b30be5e; awaiting collection (no push, no merge)",
+    "updated": "2026-09-11T09:19:27Z"
   },
-  "status": "working",
+  "status": "done",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -31,8 +31,8 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "working",
-    "step": "0730 (75ed338+d39b9b3), 0720 (8f13641), 0715 (cd8f7e2+814b2cf) committed; implementing 0615 opener closes predecessor threads",
-    "progress_counter": 3
+    "phase": "done",
+    "step": "cs12 done: 0730 (75ed338, S115), 0720 (8f13641), 0715 (cd8f7e2, S116), 0615 (96c6af4, S117), norm (a8d64a8, S118); aggregate exit 0, safe-selftest 140/140; awaiting collection",
+    "progress_counter": 4
   }
 }
