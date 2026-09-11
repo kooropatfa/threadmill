@@ -8,12 +8,13 @@
   "owns": [
     "skills/threadmill/bin/safe-table.mjs",
     "skills/threadmill/bin/safe-write.mjs",
-    "skills/threadmill/references/safe-protocol.md"
+    "skills/threadmill/references/safe-protocol.md",
+    "skills/threadmill/bin/threadmill-panel.mjs"
   ],
   "depends_on": [
     "cs8"
   ],
-  "done_when": "safe-table classifies the record it resolved and says so — an `inherited` verdict prints the verdict, the reason and the classifier's `cd_hint` instead of presenting the foreign run as live, and exits non-zero under `--dead`; the run opener resolves every still-open thread whose `opened_by` belongs to the run it archives, stamping a one-line reason; and `references/safe-protocol.md` states the norm that any reader of a record asks the classifier before presenting it as the run — each pinned by a selftest scenario, the first over a record whose `base_branch` does not match the rendering checkout.",
+  "done_when": "safe-table classifies the record it resolved and says so — an `inherited` verdict prints the verdict, the reason and the classifier's `cd_hint` instead of presenting the foreign run as live, and exits non-zero under `--dead`; the panel carries no raw NUL byte (so `rg` reads it as text) and its `.agent-session.md` identity parse imports `bin/lib/session-id.mjs` instead of keeping a fourth copy; the run opener resolves every still-open thread whose `opened_by` belongs to the run it archives, stamping a one-line reason; and `references/safe-protocol.md` states the norm that any reader of a record asks the classifier before presenting it as the run — each pinned by a selftest scenario, the first over a record whose `base_branch` does not match the rendering checkout.",
   "epoch": 0,
   "resume": null,
   "status": "idle",

@@ -2,11 +2,11 @@
 id: 20260911-0720-the-panel-keeps-a-fourth-agent-id-parse
 title: "The panel's classifyOwnershipMirror keeps a fourth copy of the .agent-session.md identity parse — adopt bin/lib/session-id.mjs"
 status: open
-tracked_by: "unassigned — the panel's owner (threadmill-panel.mjs is cs7's, then cs9's this run); cs8 consolidated the other three and does not own the panel"
+tracked_by: "cs12 (assigned at wave-3 dispatch — no wave-3 member owned the panel; cs9 does not)"
 type: task
 priority: low
 created: 2026-09-11T07:40:00Z
-updated: 2026-09-11T08:40:00Z
+updated: 2026-09-11T08:34:14Z
 origin: "run:clear-the-shelf · found by cs8's S105-cs8 audit — the copy the wave-0 triage missed (20260911-0730 is why it was invisible)"
 cites: ["backlog:20260812-0100-finisher-deferred-consolidation", "backlog:20260911-0730-a-raw-nul-byte-hides-the-panel-from-every-grep", "decision:1001"]
 ---

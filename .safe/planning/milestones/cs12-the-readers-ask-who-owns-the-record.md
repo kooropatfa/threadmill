@@ -8,10 +8,13 @@ owns:
   - skills/threadmill/bin/safe-table.mjs
   - skills/threadmill/bin/safe-write.mjs
   - skills/threadmill/references/safe-protocol.md
-done_when: safe-table classifies the record it resolved and says so — an `inherited` verdict prints the verdict, the reason and the classifier's `cd_hint` instead of presenting the foreign run as live, and exits non-zero under `--dead`; the run opener resolves every still-open thread whose `opened_by` belongs to the run it archives, stamping a one-line reason; and `references/safe-protocol.md` states the norm that any reader of a record asks the classifier before presenting it as the run — each pinned by a selftest scenario, the first over a record whose `base_branch` does not match the rendering checkout.
+  - skills/threadmill/bin/threadmill-panel.mjs
+done_when: safe-table classifies the record it resolved and says so — an `inherited` verdict prints the verdict, the reason and the classifier's `cd_hint` instead of presenting the foreign run as live, and exits non-zero under `--dead`; the panel carries no raw NUL byte (so `rg` reads it as text) and its `.agent-session.md` identity parse imports `bin/lib/session-id.mjs` instead of keeping a fourth copy; the run opener resolves every still-open thread whose `opened_by` belongs to the run it archives, stamping a one-line reason; and `references/safe-protocol.md` states the norm that any reader of a record asks the classifier before presenting it as the run — each pinned by a selftest scenario, the first over a record whose `base_branch` does not match the rendering checkout.
 cites:
   - "backlog:20260911-0715-readers-that-never-ask-who-owns-the-record"
   - "backlog:20260911-0615-finished-runs-leave-their-threads-open"
+  - "backlog:20260911-0730-a-raw-nul-byte-hides-the-panel-from-every-grep"
+  - "backlog:20260911-0720-the-panel-keeps-a-fourth-agent-id-parse"
   - "decision:1001"
   - "decision:1402"
 ---
@@ -34,6 +37,14 @@ its conversations open for everyone after it.
   Take option (a) of the ticket: cs1's `--run --open` already walks the record it archives, so it can
   stamp `status: resolved` with `closed with run <run_id>` on every still-open thread whose
   `opened_by` belongs to that run. Leave thread bodies verbatim; the file stays where it is.
+- **The panel, which is a record reader too (`20260911-0730`, `20260911-0720`) — added at wave-3 dispatch.**
+  cs8 found `threadmill-panel.mjs` carries ONE raw NUL byte (byte ~117000, inside the confer de-dup
+  key near `:1957`), so `rg` skips the file silently and `grep` reports no match: every text audit
+  of `bin/**` has been blind to the largest bin. That blindness is how the wave-0 triage counted three
+  identity parses when there were four — the fourth is `classifyOwnershipMirror` at `:1381`. Replace
+  the NUL with its escape (behaviour-identical), then adopt `bin/lib/session-id.mjs`. **Remove
+  `S105-cs8`'s written panel exemption in the same change** — cs8 wrote it to fail once the panel
+  adopts the lib, so it will tell you when you are done. Out of scope: the panel's own `beatsDirFor`.
 - **The norm, so the class cannot quietly re-open.** Option A of the subtree-scoped-safe RFC is only
   honest if "a new record reader asks the classifier" is a written rule rather than a review habit.
   One paragraph in `references/safe-protocol.md`, in the section about reading the record. **Do not

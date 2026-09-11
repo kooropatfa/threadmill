@@ -2,11 +2,11 @@
 id: 20260911-0730-a-raw-nul-byte-hides-the-panel-from-every-grep
 title: "threadmill-panel.mjs carries ONE raw NUL byte, so rg and grep treat the largest bin as binary and every text audit of bin/** silently skips it"
 status: open
-tracked_by: "unassigned — the panel's owner (threadmill-panel.mjs is cs7's, then cs9's this run); cs8 found it and does not own the file"
+tracked_by: "cs12 (assigned at wave-3 dispatch — no wave-3 member owned the panel; cs9 does not)"
 type: defect
 priority: medium
 created: 2026-09-11T07:40:00Z
-updated: 2026-09-11T08:40:00Z
+updated: 2026-09-11T08:34:14Z
 origin: "run:clear-the-shelf · found by cs8 at 07:39Z — S105-cs8's one-definition audit found a copy of the identity parse that rg, grep and the wave-0 triage had all missed"
 cites: ["backlog:20260812-0100-finisher-deferred-consolidation", "backlog:20260911-0720-the-panel-keeps-a-fourth-agent-id-parse"]
 ---
