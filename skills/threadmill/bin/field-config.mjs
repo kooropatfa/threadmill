@@ -305,6 +305,7 @@ const SCHEMA = [
   { path: "multi_agent.status_cadence", type: "duration", default: "60s", group: "multi_agent", reader: "bin", help: "Beat cadence target." },
   { path: "multi_agent.safety_fold", type: "duration", default: "10m", group: "multi_agent", reader: "agent", help: "Max gap between git folds." },
   { path: "multi_agent.beacon_cmd_timeout", type: "duration", default: "900s", group: "multi_agent", reader: "bin", help: "Wall-clock cap per safe-run command." },
+  { path: "multi_agent.context_fill_nudge", type: "boolean", default: false, group: "multi_agent", reader: "bin", help: "The §8.4 auto-nudge (panel-metrics.mjs): one inbox-<id>.md line when an agent's REAL fill crosses the §8.2 alert; re-armed by a real drop or an ack. Default OFF." },
   // multi_agent.timeouts
   { path: "multi_agent.timeouts.T_step_suspect", type: "duration", default: "8m", group: "multi_agent.timeouts", reader: "agent", help: "Step frozen this long → suspect." },
   { path: "multi_agent.timeouts.T_step_hung", type: "duration", default: "15m", group: "multi_agent.timeouts", reader: "agent", help: "Step frozen this long → hung." },
