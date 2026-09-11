@@ -13,10 +13,10 @@
   "done_when": "A safe-write commit attempted while the coordination worktree has an in-progress merge (a MERGE_HEAD, or unmerged index paths) refuses loudly and commits nothing; --reply, --resolve, --redirect and --reopen each print a one-line receipt naming the thread; a sanctioned safe-write mode archives a COMPLETE predecessor run and opens a new one in a reused `_safe` while refusing when any agent is non-terminal; the first write on a run branch absent from the remote creates it instead of reporting the mirror unreachable; launch-modes.md's collection procedure merges in a throwaway worktree and fast-forwards `_safe`; S91 asserts the real --check-traktor behaviour — each pinned by a safe-selftest scenario that is red against main@34a850f's safe-write.mjs.",
   "epoch": 2,
   "resume": {
-    "next_step": "fix the S87 --check-traktor self-comparison, then launch-modes.md: collection in a throwaway worktree + ff into _safe naming MID-MERGE, cs6's $TMPDIR sentence, and the missing (d) beacon-fold bullet (backlog 20260911-0220)",
-    "updated": "2026-09-11T06:29:20Z"
+    "next_step": "nothing — cs1 is done; awaiting collection (see NOTES FOR COLLECTION in the report: opener flag shape --run --open <run_id> with SAFE_BASE required; safe-selftest region S100-cs1..S103-cs1 before the S69 header, plus the S87 alias leg)",
+    "updated": "2026-09-11T06:39:32Z"
   },
-  "status": "working",
+  "status": "done",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -25,8 +25,8 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "working",
-    "step": "opener + receipts + S102/S103 committed (3 commits); next: S87 --check-traktor assertion, then launch-modes.md (collection ff, $TMPDIR line, beacon-fold (d))",
-    "progress_counter": 9
+    "phase": "done",
+    "step": "milestone complete — 7 commits on cs1/the-record-refuses-to-write-into-a-merge; aggregate selftest exit 0 (safe-selftest 122/122)",
+    "progress_counter": 14
   }
 }
