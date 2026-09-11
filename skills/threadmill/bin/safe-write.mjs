@@ -57,6 +57,15 @@
 //                     label and takeover audit untouched), or drops the dead alias when both keys
 //                     are present. This is the command the legacy-record hard error names. Needs no
 //                     run mirror; after it, the normal --run fold proceeds.
+//   --run --open <run_id>            (SAFE_BASE REQUIRED — the new run branch)
+//                     open a new run in a REUSED record (backlog 20260911-1120). Needs
+//                     AGENT_ID=threadmill. Refuses while any agents/*.json is non-terminal, over
+//                     uncommitted record edits, and (like every write) in a mid-merge worktree.
+//                     Archives the predecessor blob-preserving into
+//                     planning/archive/v<N>-<prev_run_id>/{milestones,record/agents}/, writes a fresh
+//                     run.json (run_id + base_branch + the record/machine fields; counts and waves
+//                     stay the later --run fold's), one commit. Prints `RUN-OPENED <id> on <base>`,
+//                     or `RUN-ALREADY-OPEN` when re-run on the run it already opened.
 //   --acquire-lock <name> --reason "<text>" [--ttl <min>]
 //                     create locks/<name>.lock.json (refused while held/suspect; expires = acquired+TTL)
 //   --release-lock <name>                     released tombstone, fence preserved (only the holder)
@@ -263,6 +272,11 @@ for (let i = 0; i < a.length; i++) {
   else if (k === "--reopen") opt.reopen = true;
   else if (k === "--json") opt.json = true;
   else if (k === "--run") opt.mode = "run";
+  // The run OPENER (backlog 20260911-1120) — a sub-mode of --run, because run.json has one writer.
+  // It takes the new run's id; the new BASE comes from SAFE_BASE, this bin's single base tier (see
+  // the module header: argv carries modes, not location overrides), and --open is the one write
+  // where that env var is the only possible source of the answer.
+  else if (k === "--open") opt.open = a[++i];
   else if (k === "--claim") { opt.mode = "claim"; opt.claim = a[++i]; }
   else if (k === "--epoch") opt.epoch = a[++i];
   else if (k === "--takeover") opt.takeover = true;
@@ -383,6 +397,10 @@ function runJsonInfo() {
 }
 const runInfo = runJsonInfo();
 const runBase = runInfo.base;
+// The run opener, asked here because the base gate below is the first thing that has to know about
+// it (backlog 20260911-1120). `opt.mode` is already parsed; nothing else about --open is validated
+// yet — that happens in the mutation, under the lock.
+const opening = opt.mode === "run" && !!opt.open;
 if (base) {
   // Explicit SAFE_BASE, but a run.json exists and DISAGREES. Decision 1004 (PR #27
   // fix 2, RFC docs/rfcs/2026-07-11-safe-cross-branch-leak-write-guard.md): that disagreement has
@@ -396,15 +414,38 @@ if (base) {
   // it to this checkout"; note the coordination-record exemption keeps a LIVE `_safe` record OWNED,
   // so the die below still protects every real run.
   if (runBase && runBase !== base) {
-    let v = null;
-    try { v = classify({ safeRoot: runInfo.root, cwd: safeWt }); } catch { /* classifier unavailable → keep the die */ }
-    if (v && v.verdict === "inherited") {
-      console.error(`safe-write: run.json at ${runInfo.root} records base_branch='${runBase}' but classifies `
-        + `INHERITED (${v.matched_predicate}) — an explicit base wins over a carried record. `
-        + `Writing to '${base}'. (${v.reason})`);
+    // THE ONE WRITE THAT OPENS A RUN (backlog 20260911-1120). The exemption above is gated on the
+    // classifier's INHERITED verdict — and a record living in `_safe` is OWNED by construction
+    // (`coordination-record`, 0103-A) whatever its run's STATE. So the rule that protects a live run
+    // also pinned a FINISHED one: an explicit SAFE_BASE could never win, `--run` could not fix
+    // run.json (this gate runs at module load, before any mode), and unsetting SAFE_BASE would mirror
+    // the new run's commits onto the finished run's remote branch. Every new run in a reused `_safe`
+    // therefore opened BY HAND — this run's own ac311d9 carries that as its justification.
+    //
+    // `--run --open` IS that hand-written commit, sanctioned. Here the explicit base is not a
+    // disagreement to adjudicate: displacing the recorded base is the entire operation. Nothing is
+    // waved through — the refusals that protect a live run (a non-terminal agent, a mid-operation
+    // worktree, uncommitted record edits) live inside the write-lock, where they read the FRESH
+    // state; a module-load gate cannot, and must not pretend to.
+    if (opening) {
+      console.error(`safe-write: --open '${opt.open}' — the record at ${runInfo.root} still records `
+        + `base_branch='${runBase}'; the opener DISPLACES it (archives the predecessor, re-points run.json `
+        + `to '${base}'). The refusals that protect a live run run under the write-lock.`);
     } else {
-      die(`SAFE_BASE='${base}' but run.json records base_branch='${runBase}' — refusing to write to a `
-        + `branch the run does not own. Unset SAFE_BASE to use the run's branch, or fix run.json.`);
+      let v = null;
+      try { v = classify({ safeRoot: runInfo.root, cwd: safeWt }); } catch { /* classifier unavailable → keep the die */ }
+      if (v && v.verdict === "inherited") {
+        console.error(`safe-write: run.json at ${runInfo.root} records base_branch='${runBase}' but classifies `
+          + `INHERITED (${v.matched_predicate}) — an explicit base wins over a carried record. `
+          + `Writing to '${base}'. (${v.reason})`);
+      } else {
+        die(`SAFE_BASE='${base}' but run.json records base_branch='${runBase}' — refusing to write to a `
+          + `branch the run does not own. Unset SAFE_BASE to use the run's branch, or fix run.json.`
+          // The hint cannot name ORCH: this gate runs at module load, before that const is
+          // evaluated (reading it here would be a TDZ ReferenceError instead of a diagnosis).
+          + `\n  (Opening a NEW run in this reused record? SAFE_BASE='${base}' … --run --open <run_id> `
+          + `archives the finished run and re-points run.json — the orchestrator's call, refused while any agent is live.)`);
+      }
     }
   }
 } else if (runBase) {
@@ -416,6 +457,14 @@ if (base) {
     + "Refusing to guess the repo default branch (that silently clobbers the wrong branch). "
     + "Set SAFE_BASE to the run branch explicitly.");
 }
+// The opener is the ONE write whose base cannot come from the record it is displacing. Falling back
+// to run.json's `base_branch` there would open the new run on the FINISHED run's branch and — with
+// the mirror on — push its commits onto that branch as a clean fast-forward, which is precisely the
+// silent dead end ticket 20260911-1120 documents. So --open demands the base be typed.
+if (opening && !explicitBase)
+  die(`--open '${opt.open}' needs an explicit SAFE_BASE naming the NEW run branch. `
+    + `Falling back to run.json's base_branch would open the run on the very branch it replaces`
+    + (runBase ? ` ('${runBase}')` : "") + `.`);
 
 // Sender identity: AGENT_ID, falling back to the `agent-id:` line of ./.agent-session.md.
 function resolveSelfId() {
@@ -1889,6 +1938,7 @@ function mutRun() {
     die(`--run requires AGENT_ID=${ORCH} — run.json has one writer`);
   }
   if (opt.migrateOrchKey) return mutMigrateOrchKey();
+  if (opt.open) return mutRunOpen();            // the opener writes run.json from scratch — no mirror to fold
   // Read-both on the mirror filename: RUN_FILE outranks everything, then the canonical name, then
   // the legacy one. An orchestrator mid-rebrand may still be writing the old file.
   const abs = (n) => (path.isAbsolute(n) ? n : path.join(callerCwd, n));
@@ -1956,6 +2006,156 @@ function mutRun() {
   writeJSON(rj, out);
   const tookOver = opt.takeover && committedLabels.length > 0 && !isMine;
   return { paths: [rj], message, success: () => console.log(tookOver ? `TOOK-OVER from ${opt.predecessor}` : `RUN-FOLDED ${myLabel}`) };
+}
+
+// ---- --run --open: THE ONE WRITE THAT STARTS A RUN (backlog 20260911-1120) --------------------
+// `_safe` is REUSED across runs — that is its design, not an accident — and until this mode there was
+// no sanctioned way to say so. The base gate up top (see the long note there) kept a FINISHED run's
+// `base_branch` authoritative, so every new run in a reused record had to be opened by a hand-made
+// commit; four of this repo's runs opened that way, the last one (ac311d9) filing the ticket this
+// mode closes. What the hand did, in order, is what this does — and the order is the safety:
+//
+//   refuse if a member might still be live  →  refuse over uncommitted record edits  →  archive the
+//   predecessor blob-preserving  →  write the new run.json  →  ONE commit.
+//
+// Two properties make it safe to hand to a machine. It runs inside the write-lock like every other
+// write, so `refuseMidOperation()` has already refused a `_safe` in the middle of a merge before this
+// function is entered (MID-MERGE, 20260911-0010) — collection and opening cannot interleave. And it
+// asks the record, not the operator, whether the previous run is over: a single non-terminal
+// `agents/*.json` refuses the whole thing. A run is never displaced while anybody may still be
+// writing through this worktree.
+//
+// Deliberately NOT here: milestone counts, waves, launch mode, the orchestrator session block. Those
+// describe a run that has not been planned yet, and the orchestrator's own `--run` fold owns them —
+// the opener's job is the two fields the base gate reads (`run_id`, `base_branch`), so that from its
+// commit onward that gate is satisfied by construction for every other write.
+const ARCHIVE_SUBDIR = ["planning", "archive"];
+// The archive generation. The names are `v<N>-<run_id>` and N is the RECORD's own counter, read off
+// the directory rather than stored anywhere — so the opener cannot disagree with what is on disk
+// (this repo stands at v8..v11 from four hand-made archives; the next opener writes v12).
+function nextArchiveVersion(rootAbs) {
+  let max = 0;
+  if (fs.existsSync(rootAbs))
+    for (const e of fs.readdirSync(rootAbs)) {
+      const m = /^v(\d+)-/.exec(e);
+      if (m) max = Math.max(max, Number(m[1]));
+    }
+  return max + 1;
+}
+// Record- and machine-level facts the next run inherits verbatim. Everything else in run.json
+// describes the run that just ENDED (counts, waves, the notes, the orchestrator session block, a
+// `parked` stanza) and is archived with it: carrying a predecessor's `parked` block or wave map into
+// a run it does not describe is worse than carrying nothing.
+const RUN_CARRY_FIELDS = ["milestones_dir", "source_of_truth", "remote", "worktrees_root", "local_beats_dir"];
+
+function mutRunOpen() {
+  const runId = String(opt.open).trim();
+  if (!runId) die("--open needs a run id");
+  // The id becomes a DIRECTORY NAME under planning/archive/ on the next open, so it is screened the
+  // same way --broadcast-save screens the target ids it puts into filenames.
+  if (!/^[A-Za-z0-9._-]+$/.test(runId) || runId === "." || runId === "..")
+    die(`--open: invalid run id '${runId}' (must match [A-Za-z0-9._-], no path separators — it becomes an archive directory name)`);
+  const rj = path.join(safeDir, "run.json");
+  const committed = fs.existsSync(rj) ? readJSON(rj) : null;
+  const prevRunId = committed && committed.run_id ? String(committed.run_id) : null;
+
+  // Idempotent, and that matters more here than anywhere: this mode is CROSS_MACHINE_CRITICAL, so a
+  // soft mirror failure re-runs it against the fetched remote. Re-opening the run that is already
+  // open must be a validated no-op, never a second archive pass over the run it has just opened.
+  if (prevRunId && prevRunId === runId) {
+    if (committed.base_branch !== base)
+      die(`run.json already records run_id '${runId}' on base_branch '${committed.base_branch}', not '${base}' — `
+        + `refusing to re-point a run that is already open. Fix run.json by hand, or open a different run id.`);
+    console.log(`RUN-ALREADY-OPEN ${runId} on ${base}`);
+    return null;
+  }
+
+  // (1) A LIVE RUN IS NEVER DISPLACED. "Terminal" is the protocol's one definition of an agent that
+  // holds nothing live (TERMINAL_STATUS, decision 0403) — reused here rather than restated, because a
+  // second list of statuses is a second truth about who is alive.
+  const nonTerminal = listAgents().filter((x) => !TERMINAL_STATUS.has(x.status));
+  if (nonTerminal.length) {
+    const plural = nonTerminal.length > 1;
+    die(`refusing to open run '${runId}': ${nonTerminal.length} agent file${plural ? "s" : ""} in `
+      + `${safeDirName}/agents/ ${plural ? "are" : "is"} NOT terminal — `
+      + `${nonTerminal.map((x) => `${x.id}(${x.status ?? "no status"})`).join(", ")}. `
+      + `A run with a live member is never displaced: finish, abandon or resume `
+      + `${prevRunId ? `run '${prevRunId}'` : "the current run"} first (/threadmill-resume classifies them).`);
+  }
+
+  // (2) …and never over uncommitted record edits. The archive is a `git mv` of the operator's own
+  // files, and a modification that rides along inside a rename is invisible in the diff that reviews
+  // it. Same refusal the mirror already makes for the same reason (decision 1004's `recordDirty`).
+  if (recordDirty()) {
+    const shown = [...preWriteDirty].slice(0, 5).join(", ");
+    die(`refusing to open run '${runId}': uncommitted changes under ${safeDirName} in ${safeWt} `
+      + `(${shown}${preWriteDirty.size > 5 ? `, +${preWriteDirty.size - 5} more` : ""}) — commit or discard them first; `
+      + `the opener MOVES these files.`);
+  }
+
+  // (3) Archive the predecessor. `git mv` preserves the blob, which is the fork-time ritual's own
+  // mechanic and exactly what ac311d9 did by hand: planning/milestones/*.md and agents/*.json into
+  // planning/archive/v<N>-<prev_run_id>/{milestones,record/agents}/. NOTHING is deleted and the
+  // renames stay visible in history. Everything else under the record — threads, backlog, locks,
+  // human-escalations, docs, the checklist — is CONTINUOUS across runs and deliberately stays put.
+  const paths = [];
+  let archiveRel = null;
+  if (prevRunId) {
+    const archiveRootAbs = path.join(safeDir, ...ARCHIVE_SUBDIR);
+    const destAbs = path.join(archiveRootAbs, `v${nextArchiveVersion(archiveRootAbs)}-${prevRunId}`);
+    archiveRel = path.relative(safeWt, destAbs);
+    if (fs.existsSync(destAbs))
+      die(`archive ${archiveRel} already exists — a previous open landed half-way, or two runs share an id. Resolve by hand.`);
+    // `milestones_dir` is a DECLARED location (the record states it), so it is read, not assumed.
+    const msAbs = path.resolve(safeWt, committed.milestones_dir || `${safeDirName}/planning/milestones`);
+    const groups = [
+      [msAbs, path.join(destAbs, "milestones"), (f) => f.endsWith(".md")],
+      [path.join(safeDir, "agents"), path.join(destAbs, "record", "agents"), (f) => f.endsWith(".json")],
+    ];
+    const byHand = [];
+    for (const [srcDir, dstDir, keep] of groups) {
+      if (!fs.existsSync(srcDir)) continue;
+      for (const f of fs.readdirSync(srcDir).sort()) {
+        if (!keep(f)) continue;
+        const from = path.join(srcDir, f), to = path.join(dstDir, f);
+        if (!fs.statSync(from).isFile()) continue;
+        fs.mkdirSync(dstDir, { recursive: true });
+        // `git mv` REFUSES an untracked source, and a record file git has never seen is exactly the
+        // population a half-tracked record produces (ticket 20260811-0300). Such a file is moved
+        // plainly and REPORTED — never skipped: leaving half of a run's milestones behind while the
+        // run.json says they were archived is the one outcome worse than a noisy move.
+        if (git(["mv", path.relative(safeWt, from), path.relative(safeWt, to)], safeWt).code !== 0) {
+          try { fs.renameSync(from, to); }
+          catch (e) { die(`could not archive ${path.relative(safeWt, from)}: ${e.message} — NOTHING was committed`); }
+          byHand.push(path.relative(safeWt, from));
+        }
+        paths.push(from, to);       // both ends staged BY NAME: the delete and the add, never -A
+      }
+    }
+    if (byHand.length)
+      console.error(`safe-write: moved on disk, untracked so no blob to preserve: ${byHand.join(", ")}`);
+  }
+
+  // (4) The new run.json. `run_id` + `base_branch` are what the base gate reads on every subsequent
+  // write, so this file is what makes the rest of the run ordinary.
+  const out = { run_id: runId, base_branch: base };
+  for (const k of RUN_CARRY_FIELDS) if (committed && committed[k] !== undefined) out[k] = committed[k];
+  if (prevRunId) {
+    // Keep the chain a human can read, and do not let it grow a second "; records archived under …"
+    // clause on every open: the prior chain is everything before that clause, minus a trailing "this".
+    const prior = String(committed.predecessor_runs || "").split(";")[0].replace(/\s*->\s*this\s*$/, "").trim();
+    out.predecessor_runs = `${prior ? `${prior} -> ` : ""}${prevRunId} (archived as ${archiveRel})`;
+  }
+  out.opened = nowISO();
+  out.updated = nowISO();
+  writeJSON(rj, out);
+  paths.push(rj);
+  const note = prevRunId ? ` — archive ${prevRunId} to ${archiveRel}` : "";
+  return {
+    paths, message: `safe(${agentId}): open run ${runId} on ${base}${note}`,
+    success: () => console.log(`RUN-OPENED ${runId} on ${base}`
+      + (prevRunId ? ` (archived ${prevRunId} -> ${archiveRel})` : " (fresh record — nothing to archive)")),
+  };
 }
 
 // ---- broadcast-save (m-bs2) — the one-shot fan + durable record the going-down orchestrator runs.
