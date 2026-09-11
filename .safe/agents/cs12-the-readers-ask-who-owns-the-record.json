@@ -2,7 +2,7 @@
   "id": "cs12",
   "name": "cs12-the-readers-ask-who-owns-the-record",
   "milestone": "the-readers-ask-who-owns-the-record",
-  "worktree": null,
+  "worktree": "/Users/m/projects/threadmill-worktrees/the-readers-ask-who-owns-the-record",
   "branch": "cs12/the-readers-ask-who-owns-the-record",
   "scope": "Two leftovers of the same shape: a reader that presents state it never checked, and a run that leaves",
   "owns": [
@@ -17,7 +17,7 @@
   "done_when": "safe-table classifies the record it resolved and says so — an `inherited` verdict prints the verdict, the reason and the classifier's `cd_hint` instead of presenting the foreign run as live, and exits non-zero under `--dead`; the panel carries no raw NUL byte (so `rg` reads it as text) and its `.agent-session.md` identity parse imports `bin/lib/session-id.mjs` instead of keeping a fourth copy; the run opener resolves every still-open thread whose `opened_by` belongs to the run it archives, stamping a one-line reason; and `references/safe-protocol.md` states the norm that any reader of a record asks the classifier before presenting it as the run — each pinned by a selftest scenario, the first over a record whose `base_branch` does not match the rendering checkout.",
   "epoch": 0,
   "resume": null,
-  "status": "idle",
+  "status": "working",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,

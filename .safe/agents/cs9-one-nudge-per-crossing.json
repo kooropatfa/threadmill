@@ -2,7 +2,7 @@
   "id": "cs9",
   "name": "cs9-one-nudge-per-crossing",
   "milestone": "one-nudge-per-crossing",
-  "worktree": null,
+  "worktree": "/Users/m/projects/threadmill-worktrees/one-nudge-per-crossing",
   "branch": "cs9/one-nudge-per-crossing",
   "scope": "Wave 3. Takes `panel-metrics.mjs` from cs7, `field-yml-schema.md` from cs6 and `panel-config.mjs` from",
   "owns": [
@@ -19,7 +19,7 @@
   "done_when": "With the knob on, an agent crossing the configured context-fill threshold receives exactly one fast-lane inbox nudge per crossing (re-armed only after its fill drops below the threshold or it acks), visible in its next beat ack; with the knob off — the default — nothing is written; the knob is documented in field-yml-schema.md and registered on both config surfaces — each pinned by a selftest case.",
   "epoch": 0,
   "resume": null,
-  "status": "idle",
+  "status": "working",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
