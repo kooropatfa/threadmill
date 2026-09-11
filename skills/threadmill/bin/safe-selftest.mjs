@@ -3772,6 +3772,74 @@ await check("S118-cs12 safe-protocol.md states the reader norm — ask the class
 });
 
 // ════════════════════════════════════════════════════════════════════════════════════════════
+// S119-cs13 … S122-cs13 — THE LOOSE ENDS THIS RUN FOUND (cs13, run clear-the-shelf; backlog
+// 20260911-0900, -0915, -0912, -0930). Tickets members of THIS run filed against something a sibling
+// changed, each small, each carrying its own repro. Anchored after cs12's block under decision 1802's
+// shared-file convention: one suffixed block in its own region, never the tail, no total asserted,
+// and every scenario builds its own fixture and reads nothing of the main one. (0907 is prose that
+// S90's frontmatter half already guards; 0906 is a panel fixture and lives in panel-selftest.mjs.)
+// ════════════════════════════════════════════════════════════════════════════════════════════
+
+// S119-cs13 — THE FAST LANE HAS ONE DEFINITION (backlog 20260911-0900). `- <text> (hash: <h>)` and its
+// FNV-1a were hand-written in three bins — safe-write's --broadcast-save fan, the panel's chat send
+// and save baton, and (cs9) panel-metrics' context-fill nudge — each with a "kept in lockstep"
+// comment, which is the drift the consolidation exists to end. Two halves, as in S105-cs8: statically
+// ONE carrier of the hash, found by reading bin/** with `fs` (never a shelled-out grep — a raw NUL once
+// hid the panel from both, 20260911-0730); and the lib's recipe pinned BYTE-IDENTICAL to the one acks
+// already on disk reference — published FNV-1a vectors plus two non-ASCII lines, because the save
+// baton and the nudge both write an em dash and a UTF-8 re-implementation would re-hash every one.
+await check("S119-cs13 the fast-lane line + ack hash have ONE definition (bin/lib/fast-lane.mjs), byte-identical to the recipe acks on disk reference", () => {
+  const files = [];
+  (function walk(d) {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) { walk(p); continue; }
+      if (/\.(mjs|js)$/.test(e.name) && e.name !== "safe-selftest.mjs") files.push(p);
+    }
+  })(BIN);
+  ok(files.length >= 20, `the walk saw bin/** (${files.length} files)`);
+  // The tell is the recipe's offset basis, spelled in two halves so this file cannot match itself.
+  const TELL = "0x811c" + "9dc5";
+  const carriers = files.filter((f) => fs.readFileSync(f, "utf8").includes(TELL)).map((f) => path.relative(BIN, f)).sort();
+  eq(carriers.join(","), path.join("lib", "fast-lane.mjs"),
+     "the fast-lane hash must be defined ONCE, in bin/lib/fast-lane.mjs — a second FNV-1a is the lockstep drift this closed");
+  for (const bin of ["safe-write.mjs", "threadmill-panel.mjs", "panel-metrics.mjs"])
+    ok(/from "\.\/lib\/fast-lane\.mjs"/.test(fs.readFileSync(path.join(BIN, bin), "utf8")), `${bin} writes the fast lane through the lib`);
+
+  const probe = spawnSync(NODE, ["--input-type=module", "-e", `
+import fs from "node:fs";
+import path from "node:path";
+import { fastLaneHash, fastLaneLine, appendFastLane } from ${JSON.stringify(path.join(BIN, "lib", "fast-lane.mjs"))};
+const dir = ${JSON.stringify(path.join(tmp, "s119-beats", "nested"))};
+const blocked = ${JSON.stringify(path.join(tmp, "s119-a-file"))};
+fs.writeFileSync(blocked, "not a dir\\n");
+const ok1 = appendFastLane(dir, "cs13", "first", { now: () => "2026-09-11T12:00:00Z" });
+const ok2 = appendFastLane(dir, "cs13", "second", { now: () => "2026-09-11T12:00:01Z" });
+let threw = null, bad = null, nodir = null;
+try { bad = appendFastLane(blocked, "cs13", "x"); nodir = appendFastLane(undefined, "cs13", "x"); } catch (e) { threw = String(e); }
+console.log(JSON.stringify({
+  vec: ["", "a", "foobar", "cs13:/threadmill-scr — save now:2026-09-11T12:00:00Z", "pz1:ż€\\u{1F600}:2026-01-01T00:00:00Z"].map(fastLaneHash),
+  line: fastLaneLine("cs13", "/threadmill-scr — save now", "2026-09-11T12:00:00Z"),
+  ok1, ok2, bad, nodir, threw,
+  inbox: fs.readFileSync(path.join(dir, "inbox-cs13.md"), "utf8"),
+}));`], { cwd: tmp, encoding: "utf8", env: { ...process.env } });
+  eq(probe.status, 0, "the lib probe runs: " + (probe.stderr || "").trim());
+  const p = JSON.parse(probe.stdout);
+  // Published FNV-1a (32-bit) vectors, then the recipe's own UTF-16 semantics on the shapes real lines take
+  // (the astral char is written as an escape: S92b's lexer indexes code points against code units).
+  eq(p.vec.join(","), "811c9dc5,e40c292c,bf9cf968,486b8a6a,6d822b05",
+     "the hash is the frozen recipe — offset basis, prime, charCodeAt code units (acks on disk reference it)");
+  eq(JSON.stringify(p.line), JSON.stringify({ line: "- /threadmill-scr — save now (hash: 486b8a6a)\n", hash: "486b8a6a" }),
+     "the line is `- <text> (hash: <h>)` over `<id>:<text>:<now>` — the shape S29's ack and the member's poll parse");
+  ok(p.ok1.ok && p.ok2.ok && p.ok1.hash !== p.ok2.hash && p.ok1.target === path.join(tmp, "s119-beats", "nested", "inbox-cs13.md"),
+     "appendFastLane creates the dir, returns {ok, target, hash}: " + JSON.stringify([p.ok1, p.ok2]));
+  eq(p.inbox, `- first (hash: ${p.ok1.hash})\n- second (hash: ${p.ok2.hash})\n`, "…and APPENDS, one line per call");
+  eq(p.threw, null, "a failed append never throws past its caller: " + p.threw);
+  ok(p.bad && p.bad.ok === false && typeof p.bad.error === "string" && p.nodir && p.nodir.ok === false,
+     "…it returns {ok:false, target, error} — for an unwritable dir and for no dir at all: " + JSON.stringify([p.bad, p.nodir]));
+});
+
+// ════════════════════════════════════════════════════════════════════════════════════════════
 // CONFER scenarios (bin/confer.mjs) — the beat-tier cross-model discussion helper. All off-git;
 // the ONLY git write is the final --stage outcome (S35). The confer dir lives under the fixture
 // beats dir (= `beats`, pinned by run() under BOTH spellings), so confer files never collide with
