@@ -2440,14 +2440,22 @@ await check("S82 AGENT_ID is one name: threadmill works, traktor is refused with
   eq(r1.code, 0, "--run as AGENT_ID=threadmill (the canonical spelling MUST work): " + r1.err);
   eq(orchOf(remoteJSON(".safe/run.json", f.remote)).session_label, "as-threadmill", "its fold landed");
 
-  // The legacy spelling: refused, and the refusal TEACHES — it names the replacement, and says the
-  // trigger phrases are untouched, so nobody reads this as "/traktor-* stopped working" (confer R5).
+  // The legacy spelling: refused, and the refusal TEACHES — it names the replacement, and (still, as
+  // the bin stands) offers the trigger phrases as a fallback.
+  //
+  // THAT LAST CLAUSE IS STALE SINCE tz1, and deliberately still pinned here. The operator reversed
+  // the R5 split and tz1 removed the phrases, so the message now points at a surface that does not
+  // exist — but safe-write.mjs is tz3's file, not tz1's, and un-pinning a false promise before the
+  // message changes would leave it false AND unguarded. Flip the message and this assertion in ONE
+  // commit (same for S87's copy); the refusal itself stays — it must still name the mistake and the
+  // replacement, it just must not offer a fallback. Raised on thread tz1-asks-tz3.
   for (const flag of ["--run", "--broadcast-save"]) {
     const legacy = lw([flag], { cwd: f.wt, agent: "traktor", env });
     ok(legacy.code !== 0, `AGENT_ID=traktor is no longer an identity for ${flag}: ` + legacy.out);
     ok(/AGENT_ID=traktor is no longer accepted/.test(legacy.err), `${flag}: the refusal names the mistake: ` + legacy.err);
     ok(/use AGENT_ID=threadmill/.test(legacy.err), `${flag}: …and the replacement: ` + legacy.err);
-    ok(/\/traktor-\*/.test(legacy.err), `${flag}: …and that the trigger phrases still work: ` + legacy.err);
+    ok(/\/traktor-\*/.test(legacy.err),
+      `${flag}: …and the fallback the message still offers — STALE since tz1, flip it with safe-write.mjs:513: ` + legacy.err);
   }
   eq(orchOf(remoteJSON(".safe/run.json", f.remote)).session_label, "as-threadmill", "nothing the legacy id did landed");
 
@@ -5423,8 +5431,10 @@ await check("S87 orchestrator beats: the legacy spelling is REFUSED for a write,
     ok(/AGENT_ID=traktor is no longer accepted/.test(res.err),
       `…and says so in safe-write's message shape (${what}): ` + res.err);
     ok(/use AGENT_ID=threadmill/.test(res.err), `…naming the canonical spelling (${what}): ` + res.err);
+    // Same stale clause as S82's, same rule: this pins what safe-beat.mjs:67 PRINTS today. The
+    // phrases are gone (tz1); the message is tz3's to change, and this assertion flips with it.
     ok(/\/traktor-\*\) still work/.test(res.err),
-      `…while promising the trigger phrases survive (${what}) — R5 is permanent: ` + res.err);
+      `…and the fallback the message still offers (${what}) — STALE since tz1, flip it with safe-beat.mjs:67: ` + res.err);
   }
   ok(!fs.existsSync(canonical), "a refused beat wrote NOTHING — no canonical file");
   ok(!fs.existsSync(legacy), "…and did not mint a second traktor.jsonl clock either");
