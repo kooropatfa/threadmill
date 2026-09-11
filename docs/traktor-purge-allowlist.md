@@ -156,8 +156,11 @@ failures as its worklist; rr5 moved them to `threadmill`, and the one `agent: "t
 surfaces: the tab renders the orchestrator as **"Threadmill"** through `STR.traktorTarget`, and its
 own comment says so. Internal ids are rr5's to retire.
 
-`panel-selftest.mjs` keeps `traktor.metrics.jsonl` and a `?id=traktor` request as its fixture — that
-assertion IS the proof the legacy beat id still resolves.
+`panel-selftest.mjs` used to keep `traktor.metrics.jsonl` and a `?id=traktor` request as its
+fixture — the proof that `dashboard.js`'s fallback to the legacy orchestrator id still resolved.
+cs7's production-shaped fixture (`12d38b9`) moved that series onto the canonical `threadmill`, so the
+file no longer names the old id at all, and the fallback (`dashboard.js`'s `ORCH_IDS`) is now driven
+by no fixture: keep it with a fixture again, or retire it as a shim — backlog `20260911-0906`.
 
 ### 9. `--traktor` / `--glow-traktor` — CSS token aliases with no remaining references
 
@@ -172,9 +175,9 @@ An 8-line shim that printed a deprecation line and imported `threadmill-panel.mj
 real shim rather than a symlink precisely so the deprecation was visible. rr5 deleted the file.
 
 `threadmill-panel.mjs` used to probe `~/.claude/skills/traktor/bin/` as a **second** candidate when
-resolving bins outside the repo. rr5 removed that probe together with the farm symlinks it looked for
-(63d2677): the panel now resolves a bin from its own directory, then
-`~/.claude/skills/threadmill/bin/`, and nothing else.
+resolving bins outside the repo. rr5 removed that probe (63d2677); the farm entry it looked through
+was meant to go at rr5 too, but outlived it by a month — see *The farm closes* below. The panel now
+resolves a bin from its own directory, then `~/.claude/skills/threadmill/bin/`, and nothing else.
 
 ### 11. Sentences whose SUBJECT is the old name
 
@@ -225,13 +228,51 @@ entries that survived is in the table below; what replaced the rest:
 |---|---|
 | `safe-beat.mjs` `ORCH_LEGACY` + `traktor.jsonl` read-both | READ-ONLY since cs7: the constant now names the refusal message and the file `--check-threadmill` still reads — the ephemeral beat tier, not the committed record; pinned by **S87** |
 | `SAFE_TRAKTOR_DEAD_MIN` env fallback | part of the `SAFE_*`/`LEDGER_*`/`HUB_*` env-name family |
-| panel wire id `"traktor"` (`chat.js`, `panel-selftest`) | internal orchestrator id; a UI refactor, not a shim |
+| panel wire id `"traktor"` (`chat.js`; `dashboard.js`'s `ORCH_IDS` fallback) | internal orchestrator id; a UI refactor, not a shim. Re-measured at cs11: `panel-selftest` has named it zero times since cs7's `12d38b9`, which leaves `dashboard.js`'s fallback to a legacy orchestrator series with no fixture — backlog `20260911-0906` |
 | `scr-audit.mjs` temp-dir regex | matches directories already on disk |
 | `--traktor` / `--glow-traktor` in `panel/styles.css` (entry 9) | zero-cost aliases so an out-of-tree `var(--traktor)` still resolves; nothing in the tree references them |
 | `safe-table.mjs` `legacyOnlyRun` | detects a pre-rebrand record in order to NAME the migration |
+| `farm-guard.mjs` `RENAMED` (+ `farm-guard-selftest.mjs`'s fixtures) | READ-only, added by cs11: recognizes a pre-rebrand farm entry so an install can REPORT it as *renamed* and remove it only on `--prune`; the installers create none. Its fixtures build the pre-rebrand farm on purpose, as entry 7's do |
 
-Final state: `git grep -l -i traktor -- skills/` = 26 files, every live-code hit in the table above,
-the allowlist, or `TRAKTOR-META`/`TRAKTOR-STALE` detection. safe-selftest 91/91, panel-selftest 41/41.
+Final state, re-measured on the `clear-the-shelf` run branch at cs11 (2026-09-11):
+`git grep -l -i -a traktor -- skills/` = 27 files (`-a` so that no file is skipped as binary), every
+live-code hit one of the survivors this section names (the rr5 list and the table), the allowlist,
+or `TRAKTOR-META`/`TRAKTOR-STALE` detection. At rr5 (`d3124a6`) the same grep counted 26, with
+safe-selftest at 91/91 and panel-selftest at 41/41; since then cs5's farm guard added two files
+(`skills/_aliases/farm-guard.mjs` and its selftest) and cs7's fixture removed one
+(`panel-selftest.mjs`). Re-measure rather than trust the number: the next change that touches the
+old word moves it.
+
+## The farm closes (run `clear-the-shelf`, 2026-09-11)
+
+rr5 removed the repo's `skills/traktor*` symlinks, and `docs/farm-contract.md` §6 gave it the farm's
+`traktor*` entries too. The farm half never happened by itself, because an install only ever ADDED:
+four entries — `traktor`, `traktor-parallel-planning`, `traktor-report`, `traktor-resume` —
+outlived their targets on the operator's machine and dangled, silently, until cs5's new doctor named
+them (backlog `20260911-0640`).
+
+- **The four farm shims: removed on the operator's decision (2026-09-11)** — "remove all four and
+  close the rebrand". The orchestrator removed exactly those four from `~/.claude/skills/` under that
+  explicit authorization, each verified to be a dangling symlink first; nothing else was touched.
+- **The installers' own shim: removed by cs11.** `install.sh` and `install.ps1` still re-created
+  `traktor` → `skills/threadmill` on EVERY install — a mechanical shim the R5 split retires, and one
+  that would have silently undone the operator's decision at the next install. Neither installer
+  names the old word now (pinned by `farm-guard-selftest.mjs` C1 and C17).
+- **An install now reconciles instead of only adding** (cs11, the ticket's half b). After linking,
+  `farm-guard.mjs --reconcile` REPORTS every farm entry that points into the checkout under a name it
+  no longer ships — *renamed* (it ships that skill under a new name) or *dropped* (no successor) — and
+  removes one only on `--prune` / `-Prune`. A `traktor` shim an earlier install left in another
+  harness's farm is named that way, never silently deleted. The old names survive in exactly one live
+  place for this, `farm-guard.mjs`'s `RENAMED` map (the table above) — a READ path, because a name
+  has to be recognized to be reported.
+
+**What did NOT change is the R5 split's other half.** The `/traktor-*` TRIGGER PHRASES of entry 1
+are untouched in all seven canonical skills, and S90 still fails if any of them loses its phrase: with
+no farm entry answering to the old name any more, the phrases are what is left to recognize an old
+habit and route it to the right skill. `safe-beat.mjs`'s refusal message — "the trigger phrases (/traktor-*) still work" —
+is therefore still true. The ticket's first framing conflated the two, dead SYMLINKS (shims, which
+die) with trigger PHRASES in frontmatter (which stay); its *Correction* section sets that right.
+Reversing R5 itself would be a separate operator decision and a separate milestone.
 
 ## Keeping this honest
 

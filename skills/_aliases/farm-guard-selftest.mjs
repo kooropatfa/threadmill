@@ -3,6 +3,14 @@
 // repointed the skill farm at a dir that was later deleted, killing its slash-commands
 // machine-wide) and the guard that now refuses it: skills/_aliases/farm-guard.mjs.
 //
+// It also pins the other half of the farm's lifecycle (ticket 20260911-0640, half b): an install
+// used to ADD only, so an entry whose skill the checkout renamed or dropped dangled forever. The
+// installers now RECONCILE — every farm entry pointing into this checkout under a name it no longer
+// ships is REPORTED, classed renamed (the checkout ships it under a new name) or dropped (it ships
+// no successor), and removed only on the explicit --prune. And the installers no longer create
+// the pre-rebrand `traktor` compat entry at all (operator decision 2026-09-11; the R5 split: shims
+// die, while the /traktor-* TRIGGER PHRASES in SKILL.md frontmatter stay — S90 pins those).
+//
 // FIXTURES ONLY — the rule this harness is built around. Every farm, every source checkout and
 // HOME itself live under one scratch dir from os.tmpdir(). The installer is only ever driven with
 // `--target <fixture farm>`, and its environment pins HOME, CLAUDE_SKILLS_DIR, CODEX_HOME,
@@ -19,7 +27,8 @@
 //   exit 0 = all PASS · 1 = a FAIL · 2 = could not run (no git, no symlinks) · KEEP_TMP=1 keeps it
 //
 // install.sh needs bash; where there is none, its cases SKIP by name and the guard's own cases
-// still run. install.ps1 is not exercised here — it calls the same farm-guard.mjs.
+// still run. install.ps1 is not EXECUTED here (no PowerShell is assumed) — it calls the same
+// farm-guard.mjs, and C17 pins its text statically: no `traktor` link, the reconcile wired in.
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -89,9 +98,10 @@ const guard = (args, opts) => run(process.execPath, [GUARD, ...args], opts);
 const install = (src, ...args) => run("bash", [path.join(src, "install.sh"), ...args]);
 
 // ── fixture sources: the real installer + the real guard + stub skills ─────────────────────────
-const STUBS = ["threadmill", "threadmill-save", "t-scr", "t-r"];
-const SHIPPED = [...STUBS, "traktor"].sort();                  // install.sh adds the traktor compat link
-const shippedTarget = (src, name) => path.join(src, "skills", name === "traktor" ? "threadmill" : name);
+const STUBS = ["threadmill", "threadmill-report", "threadmill-save", "t-scr", "t-r"];
+// Exactly skills/* — the installers link nothing on top (the traktor compat link is retired).
+const SHIPPED = [...STUBS].sort();
+const shippedTarget = (src, name) => path.join(src, "skills", name);
 
 function makeSource(dir, { git = true } = {}) {
   fs.mkdirSync(path.join(dir, "skills", "_aliases"), { recursive: true });
@@ -127,6 +137,12 @@ function linkFarm(farm, entries) {          // hand-build a farm: { name: target
   } catch (e) { cannotRun(`cannot create a symlink fixture (${e.code || e.message})`); }
 }
 const restoreLine = (out) => (out.match(/^restore[^\n]*\n[ \t]+(\S[^\n]*)$/m) || [])[1] || "";
+// The indented command lines under the doctor's "remove —" header.
+const removeLines = (out) => {
+  const m = out.match(/^remove[^\n]*\n((?:[ \t]+\S[^\n]*\n?)+)/m);
+  return m ? m[1].split("\n").map((l) => l.trim()).filter(Boolean) : [];
+};
+const lexists = (p) => { try { fs.lstatSync(p); return true; } catch { return false; } };
 
 const durable = makeSource(path.join(DUR, "threadmill"));
 const temp = makeSource(path.join(EPH, "tm-pp-caffeinate"));             // the incident's shape
@@ -143,6 +159,8 @@ if (HAVE_BASH) {
   check("C1 …every shipped entry links into that checkout",
     SHIPPED.every((n) => f1[n] === shippedTarget(durable, n)), JSON.stringify(f1));
   check("C1 …and the install passed through the guard", /farm-guard:/.test(r.out), r.out);
+  check("C1 …and it creates NO `traktor` entry — the retired compat shim (operator decision 2026-09-11)",
+    !lexists(path.join(F1, "traktor")), JSON.stringify(f1));
 } else skip("C1 durable install", NO_BASH);
 
 // ── C2 — THE REPRO: an install from a checkout under $TMPDIR, onto a healthy farm ──────────────
@@ -195,6 +213,7 @@ const gone = makeSource(path.join(EPH, "tm-gone"));
 const F7 = path.join(tmp, "farm-7");
 linkFarm(F7, {
   ...Object.fromEntries(SHIPPED.map((n) => [n, shippedTarget(gone, n)])),
+  traktor: shippedTarget(gone, "threadmill"),                         // the pre-fix installer's compat link
   "traktor-report": path.join(durable, "skills", "traktor-report"),   // an entry this checkout no longer ships
 });
 fs.mkdirSync(path.join(F7, "someone-elses-skill"));                    // a real dir: never a finding
@@ -203,12 +222,14 @@ fs.rmSync(gone, { recursive: true, force: true });
   const r = guard(["--doctor", F7, "--source", durable]);
   check("C7 the doctor flags a farm whose checkout was deleted (exit 1)", r.code === 1 && /^farm-guard: /m.test(r.out), `exit=${r.code}\n${r.out}`);
   check("C7 …naming every dangling entry",
-    SHIPPED.every((n) => new RegExp(`^[ \\t]+${n}[ \\t]+->`, "m").test(r.out)), r.out);
+    [...SHIPPED, "traktor"].every((n) => new RegExp(`^[ \\t]+${n}[ \\t]+->`, "m").test(r.out)), r.out);
   check("C7 …printing the restore command: this durable checkout's installer, --target this farm",
     restoreLine(r.out).includes(path.join(durable, "install.sh")) && restoreLine(r.out).includes(`--target '${F7}'`), r.out);
   check("C7 …naming the entry it does not ship without promising to restore it",
     /traktor-report[^\n]*not shipped/.test(r.out) && r.out.includes(path.join(F7, "traktor-report")), r.out);
   check("C7 …and leaving the real dir alone", /^farm-guard: /m.test(r.out) && !r.out.includes("someone-elses-skill"), r.out);
+  check("C7 …classing the entry that points into this checkout: renamed, and to what",
+    /traktor-report[^\n]*renamed[^\n]*threadmill-report/.test(r.out), r.out);
 }
 
 // ── C8 — the printed restore command really restores the farm (install.sh --check end to end) ──
@@ -219,7 +240,11 @@ if (HAVE_BASH) {
   const cmd = restoreLine(pre.out);
   const fix = run("bash", ["-c", cmd]);
   check("C8 …its printed restore command succeeds", cmd !== "" && fix.code === 0, `cmd=${cmd}\nexit=${fix.code}\n${fix.out}`);
-  fs.rmSync(path.join(F7, "traktor-report"));                          // the advised removal
+  const mid = install(durable, "--check", "--target", F7);             // restored; the not-shipped two remain
+  const rm = removeLines(mid.out);
+  const rmRuns = rm.map((c) => run("bash", ["-c", c]));
+  check("C8 …the two entries no install restores are named with a remove command each, and those succeed",
+    rm.length === 2 && rmRuns.every((x) => x.code === 0), `remove=${JSON.stringify(rm)}\n${mid.out}`);
   const post = install(durable, "--check", "--target", F7);
   check("C8 …after which the farm checks clean (exit 0)", post.code === 0 && /clean/.test(post.out), `exit=${post.code}\n${post.out}`);
 } else skip("C8 restore end to end", NO_BASH);
@@ -259,6 +284,88 @@ if (HAVE_BASH) {
   const empty = guard(["--doctor"]);
   check("C12 no mode / a doctor with no farm is a usage error (exit 2)", none.code === 2 && empty.code === 2,
     `none=${none.code} empty=${empty.code}\n${none.out}${empty.out}`);
+}
+
+// ── C14 — THE RECONCILE (0640 half b): a healthy checkout, a farm holding what it no longer ships ─
+// The case 20260808-0700's fixtures cannot express: the SOURCE is fine, and entries still dangle —
+// because the checkout renamed or dropped the skill they point at, and an install only ever added.
+const F14 = path.join(tmp, "farm-14");
+const elsewhere = path.join(DUR, "someone-elses-checkout", "skills", "their-skill");   // never created
+let f14Before = null;
+if (HAVE_BASH) {
+  const base = install(durable, "--target", F14);                     // a healthy baseline farm
+  check("C14 baseline: a healthy checkout installs the fixture farm (exit 0)", base.code === 0, `exit=${base.code}\n${base.out}`);
+  // A pre-fix installer made `traktor` itself; clear the names this case plants so a run against
+  // that installer reports per-case FAILs (the red-before evidence) instead of dying in setup.
+  for (const n of ["traktor-report", "traktor", "retired-skill", "tm", "someone-elses"])
+    if (lexists(path.join(F14, n))) fs.unlinkSync(path.join(F14, n));
+  linkFarm(F14, {
+    "traktor-report": path.join(durable, "skills", "traktor-report"), // DANGLING, renamed: now threadmill-report
+    traktor: path.join(durable, "skills", "threadmill"),              // ALIVE: the pre-fix installer's compat shim
+    "retired-skill": path.join(durable, "skills", "retired-skill"),   // DANGLING, dropped: no successor
+    tm: path.join(durable, "skills", "threadmill"),                   // a user's own alias into this checkout
+    "someone-elses": elsewhere,                                       // DANGLING, but not this checkout's
+  });
+  fs.mkdirSync(path.join(F14, "my-own-skill"));                       // a real dir: never a finding
+  f14Before = linksOf(F14);
+  const r = install(durable, "--target", F14);
+  check("C14 an install onto that farm still succeeds (exit 0) — a report is not a failure", r.code === 0, `exit=${r.code}\n${r.out}`);
+  check("C14 …and REPORTS every entry this checkout no longer ships, each with its class",
+    /traktor-report[^\n]*renamed[^\n]*threadmill-report/.test(r.out)
+      && /^[ \t]+traktor[ \t]+->[^\n]*renamed[^\n]*threadmill\b/m.test(r.out)
+      && /retired-skill[^\n]*dropped/.test(r.out), r.out);
+  check("C14 …while removing NOTHING without --prune (every entry, link for link, as it was)",
+    JSON.stringify(linksOf(F14)) === JSON.stringify(f14Before) && fs.existsSync(path.join(F14, "my-own-skill")),
+    `before=${JSON.stringify(f14Before)}\nafter=${JSON.stringify(linksOf(F14))}`);
+  check("C14 …and names --prune as the way to remove them", /--prune/.test(r.out), r.out);
+  check("C14 …leaving out what is not this checkout's to judge: a user's alias, a foreign entry, a real dir",
+    !/^[ \t]+tm[ \t]+->/m.test(r.out) && !r.out.includes("someone-elses") && !r.out.includes("my-own-skill"), r.out);
+} else skip("C14 reconcile report", NO_BASH);
+
+// ── C15 — --prune removes exactly the reported entries, and nothing else ───────────────────────
+if (HAVE_BASH && f14Before) {
+  const r = install(durable, "--prune", "--target", F14);
+  const after = linksOf(F14) || {};
+  check("C15 install.sh --prune succeeds (exit 0)", r.code === 0, `exit=${r.code}\n${r.out}`);
+  check("C15 …removing exactly the three reported entries",
+    ["traktor-report", "traktor", "retired-skill"].every((n) => !lexists(path.join(F14, n))) && /removed/.test(r.out),
+    `after=${JSON.stringify(after)}\n${r.out}`);
+  check("C15 …and keeping everything else: every shipped link, the user's alias, the foreign entry, the real dir",
+    SHIPPED.every((n) => after[n] === shippedTarget(durable, n))
+      && after.tm === f14Before.tm && after["someone-elses"] === elsewhere
+      && fs.statSync(path.join(F14, "my-own-skill")).isDirectory(), JSON.stringify(after));
+  const again = guard(["--reconcile", F14, "--source", durable]);
+  check("C15 …after which a reconcile finds nothing left to report (exit 0)", again.code === 0, `exit=${again.code}\n${again.out}`);
+} else skip("C15 reconcile --prune", HAVE_BASH ? "C14 did not build its farm" : NO_BASH);
+
+// ── C16 — the reconcile refuses to judge without knowing what the checkout ships ───────────────
+{
+  const empty = path.join(tmp, "not-a-threadmill-checkout");
+  fs.mkdirSync(empty, { recursive: true });
+  const r = guard(["--reconcile", F14, "--source", empty]);
+  check("C16 a reconcile against a source that ships no skills is a usage error (exit 2), and says why",
+    r.code === 2 && /ships no skill/.test(r.out), `exit=${r.code}\n${r.out}`);
+  const lone = guard(["--prune"]);
+  check("C16 …and --prune outside a reconcile is a usage error (exit 2) that says it belongs to --reconcile",
+    lone.code === 2 && /--prune[^\n]*--reconcile/.test(lone.out),
+    `exit=${lone.code}\n${lone.out}`);
+  if (HAVE_BASH) {
+    const both = install(durable, "--check", "--prune", "--target", F14);
+    check("C16 …as is install.sh --check --prune: the read-only audit never removes (exit 2, says so)",
+      both.code === 2 && /--check[^\n]*--prune|--prune[^\n]*--check/.test(both.out),
+      `exit=${both.code}\n${both.out}`);
+  } else skip("C16 install.sh --check --prune", NO_BASH);
+}
+
+// ── C17 — both installers, statically: no traktor entry, the reconcile wired in ────────────────
+{
+  const sh = fs.readFileSync(INSTALL_SH, "utf8");
+  const ps1 = fs.readFileSync(path.join(REPO, "install.ps1"), "utf8");
+  check("C17 neither installer creates (or names) a traktor entry any more",
+    !/traktor/i.test(sh) && !/traktor/i.test(ps1), "install.sh / install.ps1 still mention traktor");
+  check("C17 …and both run the reconcile after linking, with an explicit opt-in to prune",
+    /--reconcile/.test(sh) && /--prune\)/.test(sh) && /--reconcile/.test(ps1) && /\[switch\]\$Prune/.test(ps1)
+      && /"--prune"/.test(ps1), "an installer is missing --reconcile or its prune opt-in");
 }
 
 // ── C13 — the operator's real farm is exactly as it was ────────────────────────────────────────

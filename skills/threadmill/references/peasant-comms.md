@@ -88,15 +88,18 @@ Two side duties ride every beat, in the same cheap shell step: glance at your lo
 **Report your context fill (drives the panel's per-Peasant fill chart + the 75%/95% save baton).**
 The contract has two tiers (decision 1404):
 
-1. **Automatic — every beat, zero cost, no flag.** Every `safe-beat.mjs` call already fires an
-   off-model context-fill report as a non-fatal side effect (it spawns `panel-metrics.mjs
-   --report`), so the series `<local_beats_dir>/<id>.metrics.jsonl` grows on your normal beat
-   cadence by itself. It is **cheap and ~free of model tokens**: it sources the fill OFF-model —
-   env `CONTEXT_TOKENS_USED`/`CONTEXT_WINDOW` (or `CONTEXT_FILL`) the harness may expose → else an
-   honest **unknown** (`context_fill: 0, estimated: true`, which the dashboard renders as "no
-   data", never as 0%). We do NOT guess from the transcript's file size: it grows with the whole
-   session, so it over-states the live window and fires false alarms. Do NOT burn model tokens
-   self-estimating.
+1. **Automatic — zero cost, no flag, whenever your harness exposes a figure.** A beat whose
+   environment carries an off-model fill signal (env `CONTEXT_TOKENS_USED`/`CONTEXT_WINDOW`, or
+   `CONTEXT_FILL`) fires a context-fill report as a non-fatal side effect (it spawns
+   `panel-metrics.mjs --report`), appending one point to `<local_beats_dir>/<id>.metrics.jsonl`. A
+   beat with NO such signal appends nothing: an unknown fill is the ABSENCE of a point, not a zero.
+   (A no-signal report writes `context_fill: 0, estimated: true`, which decision 1404 makes UNKNOWN
+   at every consumer — the dashboard renders it as "no data", `latestFill` skips it and the
+   sparkline will not plot it — so a series of them reads exactly like an empty one, for a Node
+   startup per beat per agent and a file that grows forever.) We do NOT guess from the transcript
+   size: it grows with the whole session, so it over-states the live window and fires false
+   alarms. Do NOT burn model tokens self-estimating — tier 2 below is how a real figure reaches the
+   panel.
 
 2. **Explicit — pass a REAL value whenever you hold one.** At fold boundaries — and **immediately
    whenever your fill crosses ~75% or ~95%** — report the best real signal you have (a harness
@@ -107,8 +110,9 @@ The contract has two tiers (decision 1404):
    node ~/.claude/skills/threadmill/bin/panel-metrics.mjs --report --id <id> --fill <0..1>
    ```
 
-   The 75%/95% thresholds are inert while only "unknown" flows; your first real value makes them
-   live — that is the whole alerting surface, so this step is not optional when a real signal exists.
+   The 75%/95% thresholds are inert until a real value arrives — with no harness figure, tier 1
+   supplies none — so your first real value is what makes them live: that is the whole alerting
+   surface, and this step is not optional when a real signal exists.
 
 When you cross ~75% (and especially ~95%), the disciplined move is **`/threadmill-scr`** (the
 `threadmill-save` skill): save a resume-ready handoff to the safe → `/clear` → resume — so the next
@@ -297,13 +301,14 @@ Every wakeup, whatever woke it:
    node ~/.claude/skills/threadmill/bin/safe-beat.mjs threadmill "<step>"
    ```
 
-   One command feeds two series in `local_beats_dir`: the beat line in `threadmill.jsonl` (Peasants
-   judge Threadmill liveness from its age — staleness protocol below) AND the automatic
-   context-fill report appended to `threadmill.metrics.jsonl` — the orchestrator reports its own fill
-   exactly like a Peasant (§8.2), which is what feeds the dashboard's orchestrator fill meter. At
-   its own fold boundaries and threshold crossings the Threadmill passes real values the same way
-   Peasants do: `panel-metrics.mjs --report --id threadmill --fill <0..1>` (tier 2 of the fill
-   contract above).
+   One command always feeds the beat line in `threadmill.jsonl` (Peasants judge Threadmill liveness
+   from its age — staleness protocol below), and feeds `threadmill.metrics.jsonl` too on any wakeup
+   whose environment carries an off-model fill figure — the same gate as a Peasant's beat (tier 1 of
+   the fill contract above): the orchestrator reports its own fill exactly like a Peasant (§8.2),
+   which is what feeds the dashboard's orchestrator fill meter. With no such figure nothing is
+   appended, so at its own fold boundaries and threshold crossings the Threadmill passes real values
+   the same way Peasants do — `panel-metrics.mjs --report --id threadmill --fill <0..1>` (tier 2 of
+   the fill contract above) — or the meter stays honestly empty (decision 1404).
 2. Refresh the record view per `safe-protocol.md` → Phase 0 step 4: `_safe` is already current on
    one machine, so `git fetch <remote> <base>` + fast-forward `_safe` **only when the record can
    arrive from somewhere else** (the `safe.push` mirror is ON, or another clone/machine) — at a
@@ -375,6 +380,15 @@ dot never changes it:
   window is YELLOW at most (it lands on R5 or R8): suspicion and a nudge, never a death verdict.
 - 🟢 GREEN — everything else. **Blocked-but-alive = GREEN + `[!]`**, never yellow: a healthy block
   is the system working, and `[!]` already routes the attention.
+- ⚪ IDLE (`I`) — **never dispatched, so never dead.** Checked BEFORE the three bands above: a
+  member at the seed `status: idle` with no launch evidence — no timestamp for it in `run.json`'s
+  `waves.launched`, no clock at all (beat tail, heartbeat, branch commit), no beacon past the seed
+  `booting` phase — has none of the three clocks by construction, so "all three stale" is vacuously
+  true of it and would paint a death on a member that never ran. It is not live either: the panel's
+  run summary counts GREEN and RED only, so an undispatched member neither makes a run look alive
+  nor counts as dead, and `--dead` never lists it for takeover. Any one piece of launch evidence
+  moves the row onto the three bands above — a LAUNCHED member silent on every clock is still RED
+  (R4 unchanged).
 - A row that trips a rule still gets the verdict appended (e.g. `← R3 nudged: npm test exited 1`).
 
 The table is regenerated each time; it is NOT copied into the run handoff (`handoffs.md`).
