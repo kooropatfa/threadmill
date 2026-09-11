@@ -5,7 +5,7 @@ status: open
 type: defect
 priority: medium
 created: 2026-08-11T02:30:00Z
-updated: 2026-09-11T12:00:00Z
+updated: 2026-09-11T01:34:37Z
 tracked_by: "cs2"
 triaged: "2026-09-11 · run clear-the-shelf wave 0 · re-checked on main@34a850f"
 triage_evidence: "Not re-run by the orchestrator; cs2 re-verifies by rendering from both locations first."

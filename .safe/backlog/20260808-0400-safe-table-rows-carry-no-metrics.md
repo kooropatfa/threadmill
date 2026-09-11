@@ -5,7 +5,7 @@ status: open
 type: defect
 priority: medium
 created: 2026-08-08T04:00:00Z
-updated: 2026-09-11T12:00:00Z
+updated: 2026-09-11T01:34:37Z
 tracked_by: "cs2"
 triaged: "2026-09-11 · run clear-the-shelf wave 0 · re-checked on main@34a850f"
 triage_evidence: "`rg metric skills/threadmill/bin/safe-table.mjs` → 0 hits. Still open."

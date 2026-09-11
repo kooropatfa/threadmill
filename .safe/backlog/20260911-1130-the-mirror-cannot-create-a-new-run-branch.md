@@ -5,8 +5,9 @@ status: open
 tracked_by: "cs1"
 type: defect
 priority: high
-created: 2026-09-11T11:30:00Z
-updated: 2026-09-11T11:30:00Z
+created: 2026-09-11T01:35:52Z
+id_note: "the id's HHMM was assigned before the clock was read — `created` is the true time"
+updated: 2026-09-11T01:35:52Z
 origin: "run:clear-the-shelf · wave 0 · the orchestrator's first safe-write on a fresh run branch"
 cites: ["decision:1302"]
 ---

@@ -5,7 +5,7 @@ status: open
 type: defect
 priority: medium
 created: 2026-08-08T03:00:00Z
-updated: 2026-09-11T12:00:00Z
+updated: 2026-09-11T01:34:37Z
 tracked_by: "cs3"
 triaged: "2026-09-11 · run clear-the-shelf wave 0 · re-checked on main@34a850f"
 triage_evidence: "bootstrap-agents.mjs:202 joins `safeDirName` (= record.dir, a relative `.safe`, :103) against cwd — the SAFE_WORKTREE-resolved root is not used. Still open."

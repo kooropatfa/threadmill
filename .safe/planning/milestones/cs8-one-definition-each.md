@@ -2,7 +2,10 @@
 id: cs8
 slug: one-definition-each
 area: consolidation
-depends_on: [cs1, cs3, cs4]
+depends_on:
+  - cs1
+  - cs3
+  - cs4
 owns:
   - skills/threadmill/bin/safe-write.mjs
   - skills/threadmill/bin/safe-ownership.mjs

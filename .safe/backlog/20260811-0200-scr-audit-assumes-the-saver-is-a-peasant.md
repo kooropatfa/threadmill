@@ -5,7 +5,7 @@ status: open
 type: defect
 priority: medium
 created: 2026-08-11T02:00:00Z
-updated: 2026-09-11T12:00:00Z
+updated: 2026-09-11T01:34:37Z
 tracked_by: "cs4"
 triaged: "2026-09-11 · run clear-the-shelf wave 0 · re-checked on main@34a850f"
 triage_evidence: "scr-audit.mjs:375-381 resolves one agent id and has no orchestrator branch. cs4 re-verifies with the ticket's repro first."

@@ -5,7 +5,7 @@ status: open
 type: task
 priority: medium
 created: 2026-08-12T01:00:00Z
-updated: 2026-09-11T12:00:00Z
+updated: 2026-09-11T01:34:37Z
 tracked_by: "cs8"
 triaged: "2026-09-11 · run clear-the-shelf wave 0 · re-checked on main@34a850f"
 triage_evidence: "PARTLY done by later runs: panel-metrics/safe-run/confer delegate beatsDir to lib/beats-dir.mjs; COORD_WORKTREE_BASES has one definition (lib/ownership.mjs:76). Remainder: safe-write.mjs:478 keeps its own beatsDir; resolveSafeDir is defined twice (safe-write.mjs:931, safe-ownership.mjs:90); the .agent-session.md identity parse is written three times (scr-audit.mjs:377, safe-write.mjs:424, lib/ownership.mjs:183); panel-config keeps a parallel schema under a parity gate (cb3) — keep-or-remove is cs8's call to record."

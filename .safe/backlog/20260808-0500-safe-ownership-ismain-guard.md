@@ -5,7 +5,7 @@ status: open
 type: defect
 priority: low
 created: 2026-08-08T05:00:00Z
-updated: 2026-09-11T12:00:00Z
+updated: 2026-09-11T01:34:37Z
 tracked_by: "cs3"
 triaged: "2026-09-11 · run clear-the-shelf wave 0 · re-checked on main@34a850f"
 triage_evidence: "Not re-run by the orchestrator; cs3 re-verifies the `node -e '...' \"$OWN\"` shape first."

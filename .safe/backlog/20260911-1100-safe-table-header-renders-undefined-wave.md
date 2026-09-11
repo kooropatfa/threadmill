@@ -5,8 +5,9 @@ status: open
 tracked_by: "cs2"
 type: defect
 priority: low
-created: 2026-09-11T11:00:00Z
-updated: 2026-09-11T11:00:00Z
+created: 2026-09-11T01:34:37Z
+id_note: "the id's HHMM was assigned before the clock was read — `created` is the true time"
+updated: 2026-09-11T01:34:37Z
 origin: "run:clear-the-shelf · found by the orchestrator during /threadmill-resume of close-the-books"
 ---
 # The table's header reads `undefined` on a normal, complete run

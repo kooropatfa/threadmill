@@ -6,7 +6,7 @@ tracked_by: "cs1"
 priority: high
 type: bug
 created: 2026-09-11T00:10:00Z
-updated: 2026-09-11T12:00:00Z
+updated: 2026-09-11T01:34:37Z
 cites: ["run:close-the-books", "backlog:20260910-2200"]
 ---
 # A peasant branch is merged inside the worktree the fleet is writing through

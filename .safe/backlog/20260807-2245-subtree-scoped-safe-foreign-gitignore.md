@@ -7,7 +7,7 @@ type: task
 origin: "run:repair/comprehensive · milestone:rf3 · decision:1004 (absorb-into-B; fix 3 deferred) · pr:27 · rfc:docs/rfcs/2026-07-11-safe-cross-branch-leak-write-guard.md"
 priority: low
 created: 2026-08-07T22:45:00Z
-updated: 2026-09-11T12:00:00Z
+updated: 2026-09-11T01:34:37Z
 cites: ["decision:1004"]
 ---
 # PR #27 fix 3 — subtree-scoped safe + gitignore of foreign safe subtrees

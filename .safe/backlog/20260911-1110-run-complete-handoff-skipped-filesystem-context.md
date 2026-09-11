@@ -5,8 +5,9 @@ status: open
 tracked_by: "cs4"
 type: defect
 priority: medium
-created: 2026-09-11T11:10:00Z
-updated: 2026-09-11T11:10:00Z
+created: 2026-09-11T01:34:37Z
+id_note: "the id's HHMM was assigned before the clock was read — `created` is the true time"
+updated: 2026-09-11T01:34:37Z
 origin: "run:clear-the-shelf · found by /threadmill-resume step 4 on close-the-books' final handoff"
 ---
 # The resume anchor was missing from the one handoff a resume reads first

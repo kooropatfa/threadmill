@@ -5,7 +5,7 @@ status: open
 type: defect
 priority: medium
 created: 2026-08-08T07:00:00Z
-updated: 2026-09-11T12:00:00Z
+updated: 2026-09-11T01:34:37Z
 tracked_by: "cs5"
 triaged: "2026-09-11 · run clear-the-shelf wave 0 · re-checked on main@34a850f"
 triage_evidence: "Farm links are healthy TODAY (t-r/t-scr/t-pp/t-c → /Users/m/projects/threadmill/skills/*), but neither install.sh nor skills/_aliases/generate-aliases.mjs refuses an ephemeral source or reports dangling entries. Still open."

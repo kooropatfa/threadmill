@@ -2,7 +2,10 @@
 id: cs9
 slug: one-nudge-per-crossing
 area: context-fill
-depends_on: [cs6, cs7, cs8]
+depends_on:
+  - cs6
+  - cs7
+  - cs8
 owns:
   - skills/threadmill/bin/panel-metrics.mjs
   - skills/threadmill/bin/panel-config.mjs

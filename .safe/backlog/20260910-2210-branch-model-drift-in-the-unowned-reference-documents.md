@@ -7,7 +7,7 @@ type: defect
 origin: "run:close-the-books · milestone:cb5-the-branch-model-in-every-remaining-document (its unowned remainder) · backlog:20260910-1617 (fixed by cb5) · backlog:20260807-2245 (fixed by fc6) · rfc:docs/rfcs/2026-07-11-safe-architecture-assessment.md §3.2 / §7 rec. 3"
 priority: medium
 created: 2026-09-10T22:10:00Z
-updated: 2026-09-11T12:00:00Z
+updated: 2026-09-11T01:34:37Z
 cites: ["decision:1304", "decision:1503", "decision:1601", "§3.2"]
 ---
 # The branch model still says "the default branch" in six reference documents no milestone owns

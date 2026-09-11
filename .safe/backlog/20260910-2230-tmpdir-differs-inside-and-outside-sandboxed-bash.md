@@ -7,7 +7,7 @@ type: docs
 origin: "run:close-the-books · carved out of 20260910-1700 by cb1 when that ticket was stamped fixed"
 priority: low
 created: 2026-09-10T22:30:00Z
-updated: 2026-09-11T12:00:00Z
+updated: 2026-09-11T01:34:37Z
 cites: ["backlog:20260910-1700-beat-dies-silently-on-the-sandbox-and-never-retries"]
 ---
 # The briefs say "use \$TMPDIR" and \$TMPDIR is not one path

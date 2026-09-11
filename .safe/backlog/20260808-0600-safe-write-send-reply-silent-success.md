@@ -5,7 +5,7 @@ status: open
 type: defect
 priority: medium
 created: 2026-08-08T06:00:00Z
-updated: 2026-09-11T12:00:00Z
+updated: 2026-09-11T01:34:37Z
 tracked_by: "cs1"
 triaged: "2026-09-11 · run clear-the-shelf wave 0 · re-checked on main@34a850f"
 triage_evidence: "HALF fixed: --send prints `SENT <tid>` (safe-write.mjs:1697). The reply path returns `{ paths, message }` with no success handler (safe-write.mjs:1739) — --reply/--resolve/--redirect/--reopen still print nothing."

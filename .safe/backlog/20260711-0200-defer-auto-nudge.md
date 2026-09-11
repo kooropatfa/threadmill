@@ -7,7 +7,7 @@ type: task
 origin: "run:repair/comprehensive · confer:2026-07-10-2202-comprehensive-repair-approach (deferred) · spec §8.4"
 priority: low
 created: 2026-07-11T02:00:00Z
-updated: 2026-09-11T12:00:00Z
+updated: 2026-09-11T01:34:37Z
 cites: ["§8.4", "confer:2026-07-10-2202-comprehensive-repair-approach"]
 ---
 # Auto-nudge at context-fill threshold (deferred from spec §8.4)
