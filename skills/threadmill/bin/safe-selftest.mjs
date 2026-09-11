@@ -5984,17 +5984,16 @@ await check("S105-cs8 the agent-id parse has ONE definition, all three askers re
   ok(files.length >= 15, `the walk saw bin/** (${files.length} files)`);
   // The tell is the PARSE, not the words: `agent-id:` also appears in help text and die messages in
   // two bins, so the search is for the regex source itself. Read with `fs`, never shelled out to
-  // rg/grep — `threadmill-panel.mjs` carries a raw NUL byte (backlog 20260911-0730), so both of
-  // those classify it as binary and skip it SILENTLY at exit 0. An audit that greps `bin/**` cannot
-  // see the largest bin in the tree, which is exactly how its copy of this parse stayed unfound.
+  // rg/grep — `threadmill-panel.mjs` carried a raw NUL byte until cs12 escaped it (backlog
+  // 20260911-0730; S111-cs12 now guards the whole skill), and both of those classify such a file as
+  // binary and skip it SILENTLY at exit 0. An audit that grepped `bin/**` could not see the largest
+  // bin in the tree, which is exactly how its copy of this parse stayed unfound.
   const TELL = "agent-id:\\s*(\\S+)";
   // EXEMPTIONS CARRY A REASON AND THE REASON IS THE GATE, as in S94: a file lands here on purpose
-  // or this scenario fails. One row, and it is a HANDOVER, not an excuse.
-  const EXEMPT = new Map([
-    ["threadmill-panel.mjs", "the panel mirrors the 1001 ownership predicates in-process rather than "
-      + "importing them (its own note says so), and cs8 does not own the panel — filed as backlog "
-      + "20260911-0720 for the panel's owner to adopt lib/session-id.mjs"],
-  ]);
+  // or this scenario fails. EMPTY now: its one row — the panel, whose in-process mirror of the 1001
+  // predicates kept a fourth copy of the parse — was a HANDOVER, and cs12 took it (backlog
+  // 20260911-0720): the panel asks lib/session-id.mjs like every other asker.
+  const EXEMPT = new Map([]);
   const carriers = files.filter((f) => fs.readFileSync(f, "utf8").includes(TELL))
     .map((f) => path.relative(BIN, f)).sort();
   eq(carriers.filter((c) => c !== "lib/session-id.mjs" && !EXEMPT.has(c)).join(","), "",

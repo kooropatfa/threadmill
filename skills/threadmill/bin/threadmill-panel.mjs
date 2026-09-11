@@ -73,6 +73,11 @@ import { fileURLToPath } from "node:url";
 // {ok:false} — so the ReferenceError was swallowed on every request and the seam silently fell
 // through to classifyOwnershipMirror forever. safe-write.mjs imports the same symbol.
 import { classify as ownershipClassify } from "./safe-ownership.mjs";
+// The `.agent-session.md` identity parse, from its ONE definition (backlog 20260911-0720). The
+// ownership mirror below hand-wrote a fourth copy of it — the one the wave-0 triage never counted,
+// because a raw NUL byte in this file hid it from every grep (20260911-0730). bin/lib is inert at
+// import (safe-selftest S99), so the panel's standalone start is unaffected.
+import { sessionAgentId } from "./lib/session-id.mjs";
 
 const SELF_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PANEL_DIR = path.join(SELF_DIR, "panel");
@@ -1376,11 +1381,9 @@ function classifyOwnershipMirror(run, degradedWhy = null) {
   }
   // Predicates 2 + 3 read the record's agents/*.json once.
   const wtCanon = canonPath(run.worktree);
-  let sessionId = null;
-  try {
-    const m = fs.readFileSync(path.join(run.worktree, ".agent-session.md"), "utf8").match(/^-?\s*agent-id:\s*(\S+)/m);
-    if (m) sessionId = m[1];
-  } catch { /* no session file */ }
+  // Rule 5's parse is the lib's: null for a missing file AND for a file without the line — the
+  // two cases the try/catch this replaced covered — so the mirror cannot drift from the other askers.
+  const sessionId = sessionAgentId(run.worktree);
   let sessionHasAgentFile = false;
   const agentsDir = path.join(run.safe_path, "agents");
   for (const f of safeReadDir(agentsDir)) {
