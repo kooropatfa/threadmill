@@ -319,3 +319,207 @@ write paths, by mechanisms the ticket predicted would exist and asked to be comp
 outstanding remainder is one reader with no classifier import. The ticket's premise — *"an inherited
 record is still present and authoritative-looking to **every** reader"* — is no longer true, and it
 was the whole argument for the belt-and-suspenders design.
+
+## 5. Options
+
+### 5.0 One technical fact that reorders all three
+
+**A `.gitignore` cannot make the leaked record inert, because the leaked record is tracked.** Git
+consults ignore rules only for *untracked* paths. `main`'s `.safe/` is tracked — `git ls-tree -r
+--name-only main -- .safe/agents/` lists every file — so adding `.safe/planning-<foreign>/` (or
+`.safe/` itself) to `.gitignore` on `main` changes nothing about what a reader on a fork of `main`
+finds on disk or in the tree. To actually remove it you need `git rm --cached`, and that is a
+deletion of an already-leaked historical record, which the ticket itself puts out of scope:
+
+> - Rewriting or deleting any already-leaked historical record (decisions 1202/1203 — content moves
+>   verbatim, `.ledger.bak/` stays). — `…foreign-gitignore.md:82-83`
+
+So fix 3's gitignore half can only ever act on a *hypothetical future* record that was never
+committed on the shared branch — and for that record, the gitignore is redundant with the write-side
+guard (§2.1) and the fork ritual (§2.3), which already prevent it from being committed there. The
+gitignore is not merely stance-colliding. Against the leak this repository actually has, **it is
+inert.**
+
+### 5.1 Option A — close the ticket; the landed mechanisms suffice
+
+Mark `20260807-2245` `status: closed` with the disposition "superseded by decisions 1001/1004 + the
+fork-time ritual + the run opener; the one measured remainder is ticketed separately", and file that
+remainder as its own ticket: *`safe-table.mjs` renders an inherited record as the live run* (§4.1) —
+one import of `classify` from `lib/ownership.mjs` plus a header marker and honest counts, mirroring
+what the panel already does under decision 1402.
+
+- **Cost.** The close itself is a front-matter edit. The remainder ticket is roughly a dozen lines in
+  `safe-table.mjs` plus one `safe-selftest` scenario, in a file cs2 is already holding this wave
+  (so it wants its own milestone in a later wave, not a hand-off mid-flight).
+- **Risk.** The leak stays *cosmetically* present on `main` forever — a fork still carries a stale
+  record, and a reader added tomorrow without a classifier call silently re-opens the class. That
+  risk is bounded by making the classifier call the documented norm for any new record reader; it is
+  not bounded today by anything but review.
+- **Migration.** None. No record moves, no history is touched, nothing to migrate.
+- **What it gives up.** The ticket's literal "Done when" — *"the new run reads and writes only its
+  own subtree"* — is never satisfied, because runs keep sharing one `.safe/` and coexist by
+  *archival* rather than by *scoping*. The outcome is equivalent; the mechanism is not the one the
+  ticket named.
+
+### 5.2 Option B — subtree-scoped record, no gitignore
+
+Give each run its own subtree (`.safe/planning-<slug>/` + its own `run.json`) so two runs' records
+coexist in one tree without either claiming to be *the* record. Drop the gitignore half entirely,
+keeping the locked stance intact.
+
+- **Cost.** High, and it is concentrated in the most safety-critical code in the repo. `<SAFE>` is
+  resolved by `lib/record-location.mjs` for every bin (`safe-write`, `safe-table`,
+  `safe-ownership`, `bootstrap-agents`, `scr-audit`, `safe-beat`, `confer`, the panel) under
+  decision 1601's ladder; a per-run level below `<SAFE>` adds a second resolution axis — *which run's
+  subtree* — to all of them, plus `run.json`'s own discovery (today it is `<SAFE>/run.json`, a single
+  known path that decisions 1601-1604 spent a whole area stabilizing). The classifier's seven rules
+  (`lib/ownership.mjs:30-65`) are written against one record per checkout and would need a per-subtree
+  verdict, which changes what `inherited` even means; S68's eleven sub-cases and S70 are written
+  against the one-record shape.
+- **Risk.** High. This is a change to the record model during the same period in which
+  `20260911-1120`, `20260911-1130`, `20260909-2100` and `20260910-0100` show the *existing* one-record
+  resolution still being stabilized. It is also the change most likely to produce a half-migrated
+  state, which decision 1204 already identifies as *"the one state where guessing is unforgivable"*
+  (`safe-selftest.mjs:1615`).
+- **Migration.** Blob-preserving `git mv` of `<SAFE>/{run.json,agents,threads,…}` into
+  `<SAFE>/planning-<slug>/`, one commit, renames visible in history — the 1202/1203 shape, and
+  exactly the mechanics `ac311d9` and cs1's opener already execute. That part is genuinely solved.
+- **What changed since the ticket.** cs1's opener (§2.6) delivers B's *purpose* — two runs' records
+  coexisting in one tree with exactly one of them live — through versioned archive subtrees
+  (`.safe/planning/archive/v<N>-<prev_run_id>/`) instead of per-run live subtrees. This repository
+  already holds four of them (`v8-comprehensive-repair` … `v11-close-the-books`). B would be a second
+  mechanism for an outcome the first already reaches, which is the duplication decision 1001 exists
+  to prevent.
+
+### 5.3 Option C — the ticket's full fix, gitignore included
+
+B, plus `.gitignore` entries for foreign safe subtrees on non-run branches.
+
+- **The stance it reopens.** `skills/threadmill-resume/SKILL.md:187` — *"The remedy is the fork-time
+  ritual, not a gitignore. The safe stays tracked (the locked stance)"* — generated verbatim into
+  `threadmill-r`, `t-resume` and `t-r` at `:188`. Reversing it means editing four documents that
+  currently tell operators the question is settled, and doing so without a decision file to point
+  at, because none numbers this stance. It also brushes against decision 0102-C's named anti-pattern
+  (*"master-record / branch-leak-via-gitignore"*, `0eda9a2:…/0102-…md`) — not a direct violation on
+  the text, since 0102-C scopes to the own record (§3.1), but the same phrase.
+- **Cost.** B's entire cost, plus the four-document stance reversal, plus a new `.gitignore`
+  maintenance surface (which subtrees are foreign is a *per-branch, per-run* question, and
+  `.gitignore` is a tracked file that itself rides forks).
+- **Risk.** Beyond B's: a gitignored foreign subtree is invisible where decision 1402 deliberately
+  chose visibility — *"the user still SEES the ghost (it signals a repo whose bootstrap-side archival
+  hasn't run)"* (`1402-…md:24-28`). Hiding it re-creates option B-of-1402, which was rejected for the
+  precise reason that *"a mis-classification silently disappears a real run"*.
+- **And it does not work.** Per §5.0, against this repository's actual leak the gitignore is inert;
+  the only leak it could prevent is one the write guard and the fork ritual already prevent.
+- **Migration.** B's, plus nothing that helps — because untracking the existing leak is out of scope
+  by the ticket's own terms.
+
+### 5.4 Side-by-side
+
+| | A — close it | B — subtree-scope | C — B + gitignore |
+|---|---|---|---|
+| closes the measured remainder (§4.1) | yes, as its own ticket | incidentally | incidentally |
+| effect on the leak that exists on `main` | none (already inert to 4/5 readers) | none | **none — a gitignore cannot untrack** |
+| touches the record model / resolver ladder | no | yes, every bin | yes, every bin |
+| reopens a locked stance | no | no | **yes**, `threadmill-resume/SKILL.md:187` ×4 docs |
+| duplicates a mechanism that already shipped | no | yes (cs1's archive subtrees) | yes |
+| migration | none | `git mv`, 1202/1203-shaped | same |
+| satisfies the ticket's literal "Done when" | no | yes | yes |
+
+## 6. Decision-queue entry
+
+Paste the block below verbatim as `<SAFE>/planning/decisions/2001-record-model-subtree-scoped-safe.md`
+(or into a `human-escalations/` note). One question, three options, a recommendation.
+
+```yaml
+---
+id: 2001-record-model-subtree-scoped-safe
+area: record-model
+raised_by: cs10 (run clear-the-shelf)
+created: 2026-09-11T06:40:00Z
+status: to-confirm
+recommended: close-superseded
+chosen:
+confirmed_by:
+affects_milestones: []
+artifact: docs/rfcs/2026-09-11-subtree-scoped-safe.md
+cites: ["backlog:20260807-2245-subtree-scoped-safe-foreign-gitignore", "decision:1004", "decision:1001", "decision:0102", "decision:1402", "decision:1202", "decision:1203"]
+options:
+  - key: close-superseded
+    label: "Close PR #27 fix 3 as superseded. Keep the record one-per-checkout and tracked; keep the stance. File the ONE measured remainder as its own ticket: safe-table.mjs must ask the ownership classifier."
+    tradeoff: "Costs a front-matter edit plus a ~dozen-line ticket. Leaves the leak cosmetically present on main forever and relies on review to keep new record readers calling the classifier. Does not satisfy the ticket's literal 'reads and writes only its own subtree'. Recommended."
+  - key: subtree-scope-no-gitignore
+    label: "Build the subtree-scoped record (.safe/planning-<slug>/ + its own run.json); drop the gitignore half."
+    tradeoff: "Satisfies the ticket literally and keeps the locked stance. But it adds a second resolution axis to lib/record-location.mjs and every bin that consumes it, redefines what `inherited` means for the 1001 classifier, and rewrites S68/S70 — a record-model change made while one-record resolution is still being stabilized (20260911-1120/-1130, 20260909-2100, 20260910-0100). Migration is solved (blob-preserving git mv, 1202/1203). Largely redundant: cs1's run opener already delivers coexistence via .safe/planning/archive/v<N>-<run_id>/, of which this repo holds four."
+  - key: full-fix-with-gitignore
+    label: "The ticket as filed: subtree-scoped record PLUS .gitignore of foreign safe subtrees on non-run branches."
+    tradeoff: "Reopens a locked stance ('the remedy is the fork-time ritual, not a gitignore' — threadmill-resume/SKILL.md:187, generated into three alias skills at :188) with no decision file numbering it, and re-creates the hiding that decision 1402 rejected. And it is INERT against the leak that exists: main's .safe/ is TRACKED, and git consults ignore rules only for untracked paths — making it inert would require `git rm --cached`, which the ticket itself puts out of scope (1202/1203)."
+---
+
+## Question
+
+PR #27's fix 3 asked for a subtree-scoped safe **and** a `.gitignore` of foreign safe subtrees on
+non-run branches, so that a record carried onto a fork is inert rather than authoritative. Since it
+was filed (2026-08-07) five of the mechanisms it said to compose with have landed, and one is in
+flight. Do we still build fix 3, and if so which half?
+
+## What changed since the ticket was filed
+
+Fixes 1 and 2 shipped (decision 1004): `safe-write.mjs:964-1000` refuses a write from an INHERITED
+checkout with the classifier's `cd_hint`, and `:386-409` lets an explicit base win over a carried
+record — both pinned by S70. The 1001 classifier is the single predicate
+(`lib/ownership.mjs:30-65`, S68). The fork-time ritual is documented
+(`references/safe-protocol.md:875-975`). Bootstrap archives an inherited record and seeds fresh
+(`bootstrap-agents.mjs:133-172`). Resume reports and never archives
+(`threadmill-resume/SKILL.md:179-192`). The panel badges and demotes the ghost
+(`threadmill-panel.mjs:1413-1436`, `:1598`; decision 1402). cs1's sanctioned run opener is in flight
+and explicitly touches **no** `.gitignore` and **no** read path.
+
+## The leak, measured on this repo today (read-only, 2026-09-11 ~06:30Z)
+
+`main` carries run `close-the-books`' tracked `.safe/` (7 agents, `base_branch:
+run/close-the-books`), one merge old. The classifier calls it `inherited` / `branch-mismatch`,
+exit 0. Of the five readers, **four already act correctly** (safe-write refuses, bootstrap archives,
+resume reports, the panel badges + demotes). **One does not:** `safe-table.mjs` imports no ownership
+classifier at all (`:35-41`), and rendered from the main checkout on `main` it prints
+`run close-the-books · wave undefined/undefined` and seven green rows of a finished foreign run,
+exit 0, with no INHERITED marker — and it is the reader the orchestrator's decision tree and every
+resume read first. Nothing in this run claims it (cs2's spec excludes it) and no backlog ticket
+covers it.
+
+## Recommendation & why
+
+**`close-superseded`.**
+
+1. **The ticket's premise no longer holds.** Its argument for belt-and-suspenders was that an
+   inherited record is *"present and authoritative-looking to every reader on the forked branch"*.
+   Measured today it is authoritative-looking to exactly **one** reader, and the fix for that reader
+   is one import — not a record-model change.
+2. **The gitignore half cannot do the job.** `main`'s `.safe/` is tracked, and git consults ignore
+   rules only for untracked paths, so a `.gitignore` leaves the leaked record exactly where it is.
+   Making it inert needs `git rm --cached`, which the ticket itself rules out of scope under
+   decisions 1202/1203. The only leak a gitignore could prevent is one the write guard and the fork
+   ritual already prevent. It buys nothing and costs a locked stance.
+3. **The subtree half has been overtaken.** cs1's opener reaches the same outcome — several runs'
+   records coexisting in one tree with exactly one live — by archiving into
+   `.safe/planning/archive/v<N>-<run_id>/`, which this repository already does four times over and
+   which `ac311d9` demonstrated by hand with fourteen pure `git mv` renames. Building per-run live
+   subtrees as well would be a second mechanism for one outcome, which is the duplication decision
+   1001 exists to prevent.
+4. **The cost sits in the wrong place.** B and C both add a resolution axis to
+   `lib/record-location.mjs` and to every bin that consumes it, and redefine `inherited` for the
+   locked classifier — while four open tickets show one-record resolution still being stabilized.
+   Option A's residual risk (a future reader added without a classifier call) is real but is a
+   review norm, not a refactor.
+
+**If the answer is not A:** prefer `subtree-scope-no-gitignore` over the full fix. It satisfies the
+ticket's "Done when" and keeps the stance; the gitignore adds only the stance reversal and the
+hiding that 1402 rejected, and — per §5.0 of the RFC — no effect.
+
+## Follow-ups either way
+
+- File `safe-table.mjs asks the ownership classifier` as a backlog ticket (the §4.1 remainder);
+  `safe-table.mjs` is cs2's this wave, so it wants a later milestone, not a mid-flight hand-off.
+- `references/bin-architecture.md:89` still quotes `safe-ownership.mjs`'s pre-cs3 `argv[1]`
+  entrypoint guard — already filed as backlog `20260911-0625`.
+```
