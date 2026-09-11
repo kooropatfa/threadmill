@@ -13,10 +13,10 @@
   "done_when": "With SAFE_WORKTREE pointing at a record outside cwd, bootstrap-agents reports the real approval state (no spurious UNAPPROVED for approved milestones); a flow-style list (`depends_on: [a, b]`, `owns: [x/**]`) in milestone frontmatter is either seeded as that list or refused loudly naming the key and file — never seeded as `[]`; and safe-ownership's CLI entrypoint no longer depends on argv[1] matching the module path by coincidence (or the required call shape is documented at the module head where callers read it) — each pinned by a safe-selftest scenario that is red against main@34a850f.",
   "epoch": 2,
   "resume": {
-    "next_step": "add the S68b-cs3 safe-selftest scenario pinning the eval-shape import + real-entrypoint CLI, then run the aggregate selftest",
-    "updated": "2026-09-11T06:14:47Z"
+    "next_step": "none — milestone complete at e81ec06, ready for collection",
+    "updated": "2026-09-11T06:19:23Z"
   },
-  "status": "working",
+  "status": "done",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -27,8 +27,8 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "working",
-    "step": "salvaged entrypoint-guard fix committed (e81ec06); writing the S68b-cs3 selftest scenario",
-    "progress_counter": 4
+    "phase": "done",
+    "step": "all 3 tickets closed in code + pinned by S1c-cs3/S1d-cs3/S68b-cs3; aggregate selftest exit 0 (4/4, safe-selftest 121/121); red-before: 118/121 with exactly those 3 FAIL",
+    "progress_counter": 8
   }
 }
