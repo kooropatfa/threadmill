@@ -64,7 +64,7 @@ const ORCH_LEGACY = "traktor";
 const rejectLegacyOrch = (x, what) => {
   if (x === ORCH_LEGACY) {
     die(`AGENT_ID=${ORCH_LEGACY} is no longer accepted for ${what} — use AGENT_ID=${ORCH}.\n` +
-        `  The transition alias closed with the rebrand; the trigger phrases (/${ORCH_LEGACY}-*) still work.`);
+        `  The transition alias closed with the rebrand, and nothing answers to the old name any more.`);
   }
 };
 // The beat FILE an id writes to. One spelling, one file — so two sessions can never split the

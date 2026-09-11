@@ -171,7 +171,8 @@
 //     legacy key can never linger as a second, drifting truth.
 //   - the run mirror: ONE filename, `.threadmill-run.local.json`. The legacy mirror name is neither
 //     read nor gitignored. RUN_FILE still outranks the filename (the documented override).
-// The `/traktor-*` TRIGGER PHRASES are untouched by all of this and stay forever (confer R5).
+// The `/traktor-*` TRIGGER PHRASES went too (tz1, 2026-09-12, on the operator's decision) — the
+// refusal below therefore offers no fallback, only the canonical spelling.
 //
 // Env: SAFE_REMOTE, SAFE_BASE, SAFE_WORKTREE, SAFE_PUSH (1|0|true|false — outranks the override
 // file and field.yml `safe.push`), AGENT_ID, BEACON_FILE, RESUME_FILE, RUN_FILE, LOCK_TIMEOUT
@@ -501,8 +502,9 @@ const agentId = resolveSelfId();
 // while it renamed itself. What replaces the alias is a hard error naming the canonical form and
 // the one-command migration — the same pattern rd2a used for the legacy record dir (decision
 // 1204): a silent fallback hides a half-migrated fleet, a loud one gets fixed in a minute.
-// The `/traktor-*` TRIGGER PHRASES are a different thing entirely and stay forever (confer R5) —
-// they are recognised, never advertised. Removing a mechanical shim is not removing a trigger.
+// The `/traktor-*` TRIGGER PHRASES outlived the shims by a month as the one surface a person could
+// still type the old name at; tz1 removed them on the operator's decision, so the refusal below
+// names the canonical spelling and nothing else — there is no fallback left to offer.
 const ORCH = "threadmill";
 const ORCH_LEGACY = "traktor";   // recognised ONLY to produce the hard error below
 const isOrchestrator = (id) => id === ORCH;
@@ -510,7 +512,7 @@ const isOrchestrator = (id) => id === ORCH;
 const rejectLegacyOrch = (id, what) => {
   if (id === ORCH_LEGACY) {
     die(`AGENT_ID=${ORCH_LEGACY} is no longer accepted for ${what} — use AGENT_ID=${ORCH}.\n` +
-        `  The transition alias closed with the rebrand; the trigger phrases (/${ORCH_LEGACY}-*) still work.`);
+        `  The transition alias closed with the rebrand, and nothing answers to the old name any more.`);
   }
 };
 // The orchestrator block of a run.json / run mirror. A record carrying ONLY the legacy key is a
