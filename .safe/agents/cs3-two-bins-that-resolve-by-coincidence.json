@@ -20,7 +20,9 @@
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
-  "open_threads": [],
+  "open_threads": [
+    "2026-09-11-0619-cs3-asks-threadmill-cs3-stale-doc-quote"
+  ],
   "last_heartbeat": null,
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
