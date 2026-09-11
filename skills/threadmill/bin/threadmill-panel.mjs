@@ -2218,7 +2218,22 @@ function chatFastLaneText(tid, message) {
   return `user message in thread ${tid}: "${head}" — reply: safe-write --reply ${tid}`;
 }
 
-async function sendThread(repo, to, topic, message) {
+// ONE INTENT, ONE INSTRUCTION (backlog 20260812-0200). The save baton is NOT a chat message, and
+// chatFastLaneText was wrong for it in two ways at once: it led with prose, and its 80-char bound
+// truncated the very command it was delivering ("… run /threadmill-sc"), then told the Peasant to
+// `safe-write --reply` — i.e. to ANSWER a message rather than to save. Meanwhile --broadcast-save's
+// own fast lane writes `/threadmill-scr — <body…>`. A Peasant that got both read two contradictory
+// instructions for one operator intent in one inbox file. So the baton writes the SAME line shape as
+// the wire: the command FIRST, where neither the eye nor the bound can lose it, then the reason.
+// safe-write is the reference (it is the going-down orchestrator's path, and cs1's file this wave) —
+// this side moves to match it, never the reverse.
+function saveFastLaneText(message) {
+  return `/threadmill-scr — ${String(message).slice(0, 80)}`;
+}
+
+// `fastLaneText(tid, message)` overrides the inbox line for callers whose intent is not "a human
+// wrote to you" — the save baton is the one such caller. Defaults to the chat wording.
+async function sendThread(repo, to, topic, message, fastLaneText = chatFastLaneText) {
   const run = pickRun(repo);
   // A WRITE. Decision 1701: an ambiguous repo basename is refused with the candidates named, not
   // resolved to whichever run sorted first — a message delivered to the wrong run is not recoverable.
@@ -2249,7 +2264,7 @@ async function sendThread(repo, to, topic, message) {
     const result = { ok: r.ok, mode: "safe-write", repo: run.repo, base: base || "main", tid,
                      code: r.code, stdout, stderr: (r.stderr || "").trim() };
     if (r.ok) {
-      const hash = panelFastLaneDeliver(run, to, chatFastLaneText(tid || `(topic ${topic})`, message));
+      const hash = panelFastLaneDeliver(run, to, fastLaneText(tid || `(topic ${topic})`, message));
       result.inbox_hash = hash;
       result.fast_lane = hash ? "delivered" : "unavailable";
     }
@@ -2261,7 +2276,7 @@ async function sendThread(repo, to, topic, message) {
   // commits the record.
   try {
     const out = directWriteThread(run, to, topic, message);
-    const hash = panelFastLaneDeliver(run, to, chatFastLaneText(out.tid, message));
+    const hash = panelFastLaneDeliver(run, to, fastLaneText(out.tid, message));
     const warning = `DEGRADED chat send: no coordination worktree (_safe/_ledger) found for '${run.repo}' — ` +
       `the thread was written locally to ${path.join(path.basename(run.safe_path), "threads", out.file)} but NOT ` +
       `committed to the safe branch; fast-lane inbox ${hash ? "delivered" : "UNAVAILABLE"}. ` +
@@ -2309,9 +2324,12 @@ async function apiMessagesSend(req, res) {
 // m-ctx-baton: this is no longer a soft "compact-when-ready" nudge — it delivers the exact command, the
 // one path, so each Peasant runs the save→/clear→resume contract at its next clean step boundary.
 // ================================================================================================
+// Kept deliberately parallel to safe-write.mjs's SAVE_COMMAND (the --broadcast-save body): same
+// command, same three steps, same order, differing only in the TRIGGER each one reports (this one is
+// the operator pressing the baton at a fill threshold; that one is the orchestrator going down).
 const COMPACT_MESSAGE =
-  "Your context is filling up. At your next clean step boundary, run /threadmill-scr — it saves a " +
-  "resume-ready handoff to the safe (exactly what /threadmill-resume reads), then /clear, then " +
+  "Your context is filling up — run /threadmill-scr now (at your next clean step boundary): it saves " +
+  "a resume-ready handoff to the safe (exactly what /threadmill-resume reads), then /clear, then " +
   "resumes from next_step. Do it the way Threadmill prescribes so the next start is cheap and lossless.";
 
 // Is this /api/compact body a FLEET request (fan to all live Peasants) rather than a single Peasant?
@@ -2391,7 +2409,7 @@ async function apiCompact(req, res) {
   // SECURITY: id is passed as the thread `to` (a filename component) — reject traversal. (topic is the
   // hardcoded "compact", already safe.)
   if (/[\\/]|\.\./.test(id)) return sendJSON(res, 400, { error: "invalid id" });
-  const r = await sendThread(repo, id, "compact", COMPACT_MESSAGE);
+  const r = await sendThread(repo, id, "compact", COMPACT_MESSAGE, (_tid, msg) => saveFastLaneText(msg));
   sendJSON(res, r.ok ? 200 : (r.error ? 400 : 500), r);
 }
 
