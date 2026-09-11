@@ -17,20 +17,20 @@ removed everywhere, including the dated records. Four milestones, two waves.
 
 ## Wave 1
 ### tz1 — the-typed-surface-dies
-- [ ] worktree + branch created by the orchestrator BEFORE the brief
-- [ ] milestone work complete (atomic commits, NO push)
-- [ ] `done_when` verified on the collected tree
-- [ ] collected into the run branch (throwaway worktree + ff)
+- [x] worktree + branch created by the orchestrator BEFORE the brief
+- [x] milestone work complete (atomic commits, NO push) — 14 commits, one per canonical frontmatter
+- [x] `done_when` verified on the collected tree — verified on the collected tree: ONE frontmatter hit left repo-wide (the TRAKTOR-META marker tz3 retires with claude-md.mjs); mirrors regenerate byte-identical (proof they came from the generator); S90 inverted and proven non-vacuous by poisoning a canonical skill AND a mirror
+- [x] collected into the run branch (throwaway worktree + ff) — 74d0a51 (throwaway worktree + ff; provenance asserted)
 ### tz2 — the-panel-forgets-the-old-name
 - [x] worktree + branch created by the orchestrator BEFORE the brief
 - [x] milestone work complete (5 atomic commits, NO push)
 - [x] `done_when` verified on the collected tree — panel-selftest 102/102; LIVE boot from the collected tree: `/` 200 (7473B, byte-identical to baseline), `/styles.css` 200 (51606B, smaller by exactly the removed aliases), `/app.js` `/chat.js` `/api/runs` 200; ZERO `traktor` in the served page AND in the served CSS; `--brand` unchanged
 - [x] collected into the run branch — a59b0c7 (throwaway worktree + ff; provenance asserted)
 ### tz4 — the-dated-record-is-rewritten
-- [ ] worktree + branch created by the orchestrator BEFORE the brief
-- [ ] milestone work complete (atomic commits, NO push)
-- [ ] `done_when` verified on the collected tree
-- [ ] collected into the run branch (throwaway worktree + ff)
+- [x] worktree + branch created by the orchestrator BEFORE the brief
+- [x] milestone work complete (atomic commits, NO push) — 15 commits, 30 files, all under docs/
+- [x] `done_when` verified on the collected tree — verified: aggregate exit 0, S90 did not trip, HTML re-checked structurally; 530 hits → 184, every survivor listed with the command that proves it real
+- [x] collected into the run branch (throwaway worktree + ff) — 28dfed9 (throwaway worktree + ff; provenance asserted)
 
 ## Wave 2
 ### tz3 — the-code-forgets-how-to-read-it

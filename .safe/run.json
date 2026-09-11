@@ -8,11 +8,11 @@
   "local_beats_dir": "/tmp/claude/safe/threadmill",
   "predecessor_runs": "open-pr-repair (PR #44) -> finish-the-class (PR #47) -> close-the-books (PR #48) -> clear-the-shelf (archived as .safe/planning/archive/v12-clear-the-shelf)",
   "opened": "2026-09-11T22:22:55Z",
-  "updated": "2026-09-11T22:26:23Z",
+  "updated": "2026-09-11T23:01:38Z",
   "launch_mode": "auto",
   "milestone_count": 4,
   "waves": {
-    "current": 1,
+    "current": 2,
     "total": 2,
     "members": {
       "1": [
@@ -27,7 +27,8 @@
     "launched": {
       "tz1": "2026-09-11T22:26:23Z",
       "tz2": "2026-09-11T22:26:23Z",
-      "tz4": "2026-09-11T22:26:23Z"
+      "tz4": "2026-09-11T22:26:23Z",
+      "tz3": "2026-09-11T23:01:38Z"
     }
   },
   "collection_note": "throwaway worktree + ff into _safe under the write-lock (backlog 20260911-0010)",
@@ -35,8 +36,13 @@
   "concurrency_note": "max four concurrent Opus members (three session-limit deaths in run clear-the-shelf taught the cap)",
   "threadmill": {
     "session_label": "traktor-zero-orchestrator-2026-09-11",
-    "last_monitor_pass": "2026-09-11T22:26:23Z",
+    "last_monitor_pass": "2026-09-11T23:01:38Z",
     "predecessor": "clear-the-shelf-orchestrator-2026-09-11",
     "takeover_at": "2026-09-11T22:26:23Z"
+  },
+  "collected": {
+    "tz1": "74d0a51",
+    "tz2": "a59b0c7",
+    "tz4": "28dfed9"
   }
 }

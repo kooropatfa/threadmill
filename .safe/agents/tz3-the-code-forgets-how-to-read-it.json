@@ -2,7 +2,7 @@
   "id": "tz3",
   "name": "tz3-the-code-forgets-how-to-read-it",
   "milestone": "the-code-forgets-how-to-read-it",
-  "worktree": null,
+  "worktree": "/Users/m/projects/threadmill-worktrees/the-code-forgets-how-to-read-it",
   "branch": "tz3/the-code-forgets-how-to-read-it",
   "scope": "Wave 2, after tz1 and tz2 are collected. This is the half where removing the word can *lose data*, so",
   "owns": [
@@ -14,7 +14,8 @@
     "skills/threadmill/bin/claude-md.mjs",
     "skills/threadmill/bin/lib/**",
     "skills/threadmill/bin/safe-selftest.mjs",
-    "skills/threadmill/bin/panel/dashboard.js"
+    "skills/threadmill/bin/panel/dashboard.js",
+    "skills/_aliases/**"
   ],
   "depends_on": [
     "tz1",
@@ -23,7 +24,7 @@
   "done_when": "A one-time migration exists, is pinned by a test, and HAS BEEN RUN over this machine's artifacts — legacy `traktor.jsonl` beat files, any `traktor:` orchestrator key in an archived `run.json`, any legacy metrics series — with its output recorded; after it, every legacy READ path is deleted (`ORCH_LEGACY`, the dual-key run.json read, `--migrate-orch-key`, the `TRAKTOR-STALE` token, `ORCH_IDS`' second entry) together with the assertions that pinned them; `git grep -i -a traktor -- skills/` returns nothing but survivors named in the report; and the aggregate selftest exits 0 with the panel booting for real.",
   "epoch": 0,
   "resume": null,
-  "status": "idle",
+  "status": "working",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
