@@ -1954,7 +1954,7 @@ function apiConferList(res) {
     for (const f of safeReadDir(cdir)) {
       if (!f.endsWith(".jsonl")) continue;
       const conferId = f.replace(/\.jsonl$/, "");
-      const fold = `${cdir} ${conferId}`;
+      const fold = `${cdir}\u0000${conferId}`;
       if (seenConfers.has(fold)) continue; // same transcript, already listed for another row of this repo
       seenConfers.add(fold);
       const turns = readTurns(path.join(cdir, f));
