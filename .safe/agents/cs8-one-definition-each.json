@@ -20,12 +20,12 @@
     "cs4"
   ],
   "done_when": "beatsDir, resolveSafeDir and the `.agent-session.md` identity parse each have ONE definition (in `bin/lib/` or `safe-ownership.mjs`) imported by every bin that needs it; panel-config's parallel schema is either gone or its parity gate is recorded in the ticket as the chosen single-source mechanism; and safe-write's reconcile ownPaths replay, migrate write-lock orphan and legacy-MIRROR hint are fixed — each pinned by a safe-selftest scenario, and the aggregate selftest exits 0.",
-  "epoch": 1,
+  "epoch": 2,
   "resume": {
     "next_step": "fix safe-write item 1 (ownPaths refresh after reconcile re-run), item 2 (migrate write-lock re-point), item 3 (legacy MIRROR hint + --migrate-orch-key covers the mirror); then panel-config decision; then safe-selftest -cs8 block",
     "updated": "2026-09-11T07:25:49Z"
   },
-  "status": "working",
+  "status": "booting",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -34,7 +34,7 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "working",
+    "phase": "booting",
     "step": "consolidation committed (7b2dc30); starting the three safe-write correctness items",
     "progress_counter": 2
   }
