@@ -23,8 +23,8 @@
   "done_when": "Each of the six tickets this run filed against itself is closed with a test that is red against the pre-change code (or, for prose and comments, the repro that produced it) — the fast-lane append has one definition in bin/lib imported by all three bins that wrote it, safe-beat never writes its beacon mirror into an arbitrary cwd, the dashboard's legacy-orchestrator fallback is driven by a fixture again, threadmill/SKILL.md's status-clock summary names the fourth band, the three comments that promise an ungated fill report are corrected, and the open threads of runs archived before the opener stop reaching a booting member's triage without anyone editing a dead run's thread file — and the aggregate selftest exits 0.",
   "epoch": 1,
   "resume": {
-    "next_step": "0912: reword safe-beat --report-fill comment + S61/S88 comments, add S121-cs13; then 0915 (lib/beacon-mirror.mjs written, adopt in safe-beat + safe-write fold, S120-cs13); then 0930 scanInbox member rule + safe-protocol.md; then 0906 panel fixture",
-    "updated": "2026-09-11T13:06:33Z"
+    "next_step": "0930: scanInbox member-reader rule in safe-write (--inbox + fold summary), safe-protocol.md paragraph beside Every reader asks + step 7 pointer, S122-cs13 (drafted in scratchpad cs13-block-s122.js); then 0906 panel-selftest fixture (stopfix traktor series + sliced ensureOrchFill); then full gate",
+    "updated": "2026-09-11T13:15:48Z"
   },
   "status": "working",
   "current_task": null,
@@ -36,7 +36,7 @@
   "notes_for_other_agents": null,
   "beacon": {
     "phase": "working",
-    "step": "0907 + 0900 committed (S119-cs13 green); next 0912 comments, then 0915 beacon mirror",
-    "progress_counter": 3
+    "step": "0907, 0900, 0912, 0915 committed (S119/S120/S121-cs13 green); next 0930 read-side triage rule",
+    "progress_counter": 5
   }
 }
