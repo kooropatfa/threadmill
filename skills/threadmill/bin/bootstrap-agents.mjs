@@ -10,6 +10,9 @@
 // first paragraph under "## Scope" (see the "For planners" shape in SKILL.md). Writes
 // .safe/agents/<id>-<slug>.json with planning fields filled, runtime fields blank
 // (status=idle, beacon seeded). Does NOT push — review, then commit via safe-write.mjs.
+// A list (depends_on, owns, …) may be flow-style `[a, "b"]` or block-style `- a`; a list this
+// parser cannot read — or a bare scalar where depends_on/owns needs a list — refuses the WHOLE seed
+// before anything is written, naming the key and the file. It is never seeded as [].
 //
 // The human ready-to-build gate (field-yml-schema.md → "Approvals record"): when field.yml's
 // workflow.ready_gate is non-empty (or --ready-gate adds tiers — the flag only ever ADDs, agents
@@ -102,6 +105,30 @@ if (!record.ok) {
 }
 const safeDirName = record.dir;
 const safeRootAbs = record.path;
+
+// ------------------------------------------------------------------------------------------------
+// READ EVERY MILESTONE DOC BEFORE ANYTHING IS WRITTEN. A doc carrying a list the parser refuses (see
+// flowList below) stops the whole seed HERE — before the ownership gate can archive and before
+// agents/ exists — so a refusal leaves the record exactly as it found it: never a half-seeded
+// agents/ with one member missing (its own silent hole in the DAG), and never that member seeded
+// with no gate at all (backlog 20260911-0140). Every refused doc is named, not just the first.
+// ------------------------------------------------------------------------------------------------
+const docs = [];   // { doc, bytes, fm, scope } — bytes kept exact: spec_sha hashes them (0503)
+{
+  const found = [];   // candidate docs: <dir>/*/prompt.md and <dir>/*.md
+  for (const e of fs.readdirSync(msDir, { withFileTypes: true })) {
+    if (e.isDirectory()) { const p = path.join(msDir, e.name, "prompt.md"); if (fs.existsSync(p)) found.push(p); }
+    else if (e.isFile() && e.name.endsWith(".md")) found.push(path.join(msDir, e.name));
+  }
+  const refused = [];
+  for (const doc of found) {
+    const bytes = fs.readFileSync(doc);
+    try { docs.push({ doc, bytes, ...parseDoc(bytes.toString("utf8")) }); }
+    catch (e) { refused.push(`${doc}: ${e.message}`); }
+  }
+  if (refused.length)
+    die(`refusing to seed — nothing was written. Fix the list in each doc below (or write it block-style, one "- item" per line):\n  ${refused.join("\n  ")}`);
+}
 
 // ------------------------------------------------------------------------------------------------
 // OWNERSHIP GATE (decision 1001 §2.1 — "detect-on-read: INHERITED → archive + continue").
@@ -212,7 +239,41 @@ function approvalGap(required, id, slug, specSha) {
   return null;
 }
 
-// minimal frontmatter parser: the YAML block between the first two '---' lines (scalars + simple lists)
+// ONE LIST, ONE MEANING (backlog 20260911-0140). A frontmatter value that opens with `[` is a YAML
+// flow sequence, and it is read as one: `[a, b]`, `[x/**, y/*.md]`, `["a", 'b']`, `[]` — plain or
+// quoted scalars, an optional trailing comma, an optional `# comment` after the `]`. What stood here
+// was JSON.parse, keeping the raw STRING when that failed: `[cs1, cs3, cs4]` is valid YAML but not
+// JSON, so it survived as a string, the seed read that string as no list at all, and a member gated
+// on three others was seeded `depends_on: []` — launchable in wave 1 beside them. A value this reader
+// cannot take as exactly a list of scalars (a nested collection, an unclosed bracket or quote, an
+// empty item, a `key: value` item, text after the `]`) THROWS, and the seed refuses the doc naming
+// the key and the file. There is deliberately no fallback: a misread list must stop the seed, never
+// shrink the gate. Still not a YAML parser — zero dependencies is the point.
+function flowList(v) {
+  const ITEM = /\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^']|'')*)'|([^,[\]{}"'#\s](?:[^,[\]{}#]*[^,[\]{}#\s])?))?\s*([,\]])/y;
+  const out = [];
+  ITEM.lastIndex = 1;                                   // just past the opening `[`
+  for (;;) {
+    const at = ITEM.lastIndex;
+    const m = ITEM.exec(v);
+    if (!m) throw new Error(`cannot read ${v} as a flow list of scalars — stuck at "${v.slice(at).trim() || "end of line"}"`);
+    const [, dq, sq, plain, sep] = m;
+    if (dq !== undefined) {
+      try { out.push(JSON.parse(`"${dq}"`)); } catch { throw new Error(`cannot read the quoted item "${dq}" in ${v}`); }
+    } else if (sq !== undefined) out.push(sq.replace(/''/g, "'"));
+    else if (plain !== undefined) {
+      if (/:(\s|$)/.test(plain)) throw new Error(`the item "${plain}" in ${v} is a key: value pair, not a scalar`);
+      out.push(plain);
+    } else if (sep === ",") throw new Error(`${v} has an empty item`);   // `[]` and `[a,]` end on `]`
+    if (sep === "]") {
+      if (!/^\s*(#.*)?$/.test(v.slice(ITEM.lastIndex))) throw new Error(`${v} carries text after its closing ]`);
+      return out;
+    }
+  }
+}
+
+// minimal frontmatter parser: the YAML block between the first two '---' lines (scalars, flow lists,
+// simple block lists). Throws on a list it cannot read — see flowList above.
 function parseDoc(text) {
   const fm = {};
   const m = text.match(/^---\n([\s\S]*?)\n---/);
@@ -225,13 +286,18 @@ function parseDoc(text) {
         key = li[1];
         const v = li[2].trim();
         if (v === "" ) fm[key] = [];
-        else if (v.startsWith("[") ) { try { fm[key] = JSON.parse(v); } catch { fm[key] = v; } }
+        else if (v.startsWith("[")) {
+          try { fm[key] = flowList(v); } catch (e) { throw new Error(`${key}: ${e.message}`); }
+        }
         else fm[key] = v;
       } else if (item && key && Array.isArray(fm[key])) {
         fm[key].push(item[1].trim());
       }
     }
   }
+  // the keys the seed stores as LISTS: a present value that is not a list is refused, never read as []
+  for (const k of ["owns", "depends_on"])
+    if (fm[k] !== undefined && !Array.isArray(fm[k])) throw new Error(`${k}: "${fm[k]}" is not a list — write [a, b] or one "- item" per line`);
   // scope = first non-empty line after a "## Scope" heading
   const lines = text.split("\n");
   let scope = "";
@@ -244,17 +310,8 @@ function parseDoc(text) {
   return { fm, scope };
 }
 
-// collect candidate docs: <dir>/*/prompt.md and <dir>/*.md
-const docs = [];
-for (const e of fs.readdirSync(msDir, { withFileTypes: true })) {
-  if (e.isDirectory()) { const p = path.join(msDir, e.name, "prompt.md"); if (fs.existsSync(p)) docs.push(p); }
-  else if (e.isFile() && e.name.endsWith(".md")) docs.push(path.join(msDir, e.name));
-}
-
 let count = 0;
-for (const doc of docs) {
-  const bytes = fs.readFileSync(doc);                  // exact bytes — spec_sha hashes these (0503)
-  const { fm, scope } = parseDoc(bytes.toString("utf8"));
+for (const { doc, bytes, fm, scope } of docs) {
   if (!fm.id || !fm.slug) { console.error(`bootstrap-agents: skipping ${doc} (no id/slug)`); continue; }
   const out = path.join(agentsDir, `${fm.id}-${fm.slug}.json`);
   const t = nowISO();
@@ -267,7 +324,7 @@ for (const doc of docs) {
   } : null;
   const agent = {
     id: fm.id, name: `${fm.id}-${fm.slug}`, milestone: fm.slug, worktree: null, branch: `${fm.id}/${fm.slug}`,
-    scope, owns: Array.isArray(fm.owns) ? fm.owns : [], depends_on: Array.isArray(fm.depends_on) ? fm.depends_on : [],
+    scope, owns: fm.owns || [], depends_on: fm.depends_on || [],   // parseDoc refused any non-list
     done_when: fm.done_when || null,
     ...(approval ? { approval } : {}),
     // epoch = the incarnation fence (I2): bumped by every `safe-write.mjs --claim`; folds with a
