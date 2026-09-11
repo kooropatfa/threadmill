@@ -3965,6 +3965,85 @@ await check("S120-cs13 safe-beat writes <id>'s mirror into <id>'s recorded workt
   eq(readJSON(named).step, "S120 explicit", "…and is honoured over everything");
 });
 
+// S120b-cs14 — SAFE-RUN AND A DIRECT PANEL-METRICS REPORT WRITE THE MIRROR S120 PLACES (backlog
+// 20260911-1320, the remainder of 0915). cs13 moved safe-beat and the fold onto lib/beacon-mirror.mjs;
+// two writers of the same file still keyed it on the bare cwd — safe-run (every wrapped command's step
+// and exit code) and panel-metrics' DIRECT --report/--get (what SKILL.md has members run at fold
+// boundaries; the per-beat child was already TOLD the file). S120's fixture shape: a main clone with a
+// mirror of its own, a record naming M1's worktree, M1 acting from the main clone. Three legs, each
+// against its opposite: both writers land in M1's mirror and leave the main clone's byte-identical,
+// and --get reads M1's; a checkout declaring ANOTHER member is refused on one line by each while the
+// command still runs with its own exit code and the series point still lands; and a caller that names
+// no id (no AGENT_ID, no --id) keeps the cwd's mirror even in a checkout that declares a member —
+// there is nothing to key a redirect on, and S2-S4 pin that path.
+await check("S120b-cs14 safe-run and a direct panel-metrics --report/--get resolve <id>'s mirror as safe-beat does — the recorded worktree, never the cwd's; a checkout declaring another member is refused on one line", () => {
+  let peasantWt;
+  const fx = cs1Repo("s120b", { seed: (repo) => {
+    peasantWt = path.join(path.dirname(repo), "repo-worktrees", "M1-merge");
+    writeJSON(path.join(repo, ".safe", "agents", "M1-merge.json"), { ...agentSeed("M1", "merge"), worktree: peasantWt });
+  } });
+  mustGit(["worktree", "add", "-q", "-b", "M1/merge", peasantWt, "main"], fx.repo);
+  const MIRROR = ".agent-beacon.local.json";
+  const SENTINEL = JSON.stringify({ step: "the main checkout's OWN mirror", metrics: { context_fill: 0.11 } }, null, 2);
+  fs.writeFileSync(path.join(fx.repo, MIRROR), SENTINEL);
+  const bin = (name, cwd, args, env = {}) => {
+    const e = { ...process.env, SAFE_BEATS_DIR: fx.beats, ...env };
+    for (const k of ["AGENT_ID", "LEDGER_BEATS_DIR", "BEACON_FILE", "RESUME_FILE", "SAFE_WORKTREE", "LEDGER_WORKTREE",
+                     "HUB_WORKTREE", "CONTEXT_FILL", "CONTEXT_TOKENS_USED", "CONTEXT_WINDOW"]) if (!(k in env)) delete e[k];
+    const r = spawnSync(NODE, [path.join(BIN, name), ...args], { cwd, encoding: "utf8", env: e });
+    return { code: r.status ?? 1, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() };
+  };
+  const refusals = (err) => err.split("\n").filter((l) => l.includes("BEACON NOT WRITTEN"));
+  const lastBeat = (id) => { const l = fs.readFileSync(path.join(fx.beats, `${id}.jsonl`), "utf8").trim().split("\n"); return JSON.parse(l[l.length - 1]); };
+
+  // (A) THE REDIRECT. safe-run from the main clone, named M1, running a command that exits 3.
+  const a = bin("safe-run.mjs", fx.repo, ["S120b from the main checkout", "--", NODE, "-e", "process.exit(3)"], { AGENT_ID: "M1" });
+  eq(a.code, 3, "safe-run still exits with the command's own code: " + a.err);
+  eq(refusals(a.err).length, 0, "…and refuses nothing — M1's own checkout is the answer: " + a.err);
+  eq(fs.readFileSync(path.join(fx.repo, MIRROR), "utf8"), SENTINEL, "the main checkout's mirror is byte-identical after safe-run");
+  const own = readJSON(path.join(peasantWt, MIRROR));
+  ok(own && own.step === "S120b from the main checkout" && own.last_exit_code === 3,
+     "M1's mirror — in the worktree its agent file records — carries the step and the wrapper-stamped exit: " + JSON.stringify(own));
+  eq(lastBeat("M1").last_exit_code, 3, "the close beat landed with the real exit, as it always did");
+  const r = bin("panel-metrics.mjs", fx.repo, ["--report", "--id", "M1", "--fill", "0.33"]);
+  eq(r.code, 0, "a direct --report from the main checkout exits 0: " + r.err);
+  eq(fs.readFileSync(path.join(fx.repo, MIRROR), "utf8"), SENTINEL, "…and leaves the main checkout's mirror byte-identical");
+  const merged = readJSON(path.join(peasantWt, MIRROR));
+  ok(merged.metrics && merged.metrics.context_fill === 0.33 && merged.step === "S120b from the main checkout",
+     "…merging M1's metrics into M1's mirror beside the step safe-run wrote: " + JSON.stringify(merged));
+  const g = bin("panel-metrics.mjs", fx.repo, ["--get", "--id", "M1"]);
+  eq(g.code, 0, "--get exits 0: " + g.err);
+  eq(JSON.parse(g.out).context_fill, 0.33, "--get from the main checkout reads M1's mirror, not the cwd's 0.11");
+
+  // (B) THE REFUSAL. A checkout that declares zz1, and an id no record can place.
+  const other = fs.mkdtempSync(path.join(tmp, "s120b-other-"));
+  fs.writeFileSync(path.join(other, ".agent-session.md"), "# session\n\nagent-id: zz1\n");
+  fs.writeFileSync(path.join(other, MIRROR), SENTINEL);
+  const d = bin("safe-run.mjs", other, ["S120b from zz1's checkout", "--", NODE, "-e", "process.exit(0)"], { AGENT_ID: "threadmill" });
+  eq(d.code, 0, "the command still runs and exits with its own code: " + d.err);
+  eq(fs.readFileSync(path.join(other, MIRROR), "utf8"), SENTINEL, "zz1's mirror is untouched by safe-run");
+  eq(lastBeat("threadmill").step, "S120b from zz1's checkout", "…the beat still landed, carrying the step");
+  const dl = refusals(d.err);
+  eq(dl.length, 1, "one loud line from safe-run, never silence and never one per write: " + JSON.stringify(d.err));
+  ok(/zz1/.test(dl[0]) && /BEACON_FILE/.test(dl[0]), "…naming whose checkout it is and the way out: " + dl[0]);
+  const e = bin("panel-metrics.mjs", other, ["--report", "--id", "threadmill", "--fill", "0.5"]);
+  eq(e.code, 0, "a refused --report still exits 0 — its series point is the reading the dashboard draws: " + e.err);
+  eq(fs.readFileSync(path.join(other, MIRROR), "utf8"), SENTINEL, "zz1's mirror is untouched by panel-metrics");
+  const series = fs.readFileSync(path.join(fx.beats, "threadmill.metrics.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  eq(series[series.length - 1].context_fill, 0.5, "…and the series point landed");
+  const el = refusals(e.err);
+  eq(el.length, 1, "one loud line from panel-metrics: " + JSON.stringify(e.err));
+  ok(/zz1/.test(el[0]) && /BEACON_FILE/.test(el[0]), "…naming whose checkout it is and the way out: " + el[0]);
+
+  // (C) NO ID, NO REDIRECT. A checkout that declares M1 and a caller that names nobody: the cwd's
+  // mirror, as before — never a refusal for want of an id.
+  fs.writeFileSync(path.join(peasantWt, ".agent-session.md"), "# session\n\nagent-id: M1\n");
+  const c = bin("safe-run.mjs", peasantWt, ["S120b unnamed", "--", NODE, "-e", "process.exit(0)"]);
+  eq(c.code, 0, "an unnamed safe-run exits 0: " + c.err);
+  eq(refusals(c.err).length, 0, "…and refuses nothing: " + c.err);
+  eq(readJSON(path.join(peasantWt, MIRROR)).step, "S120b unnamed", "…writing the cwd's mirror, as S2-S4 pin");
+});
+
 // S121-cs13 — NO COMMENT STILL PROMISES THE UNGATED FILL REPORT (backlog 20260911-0912). cs7 made the
 // fill-signal GATE the contract (safe-beat's `hasFillSignal`: a beat runs the report only with
 // CONTEXT_FILL, or CONTEXT_TOKENS_USED + CONTEXT_WINDOW) and S87f-cs7 pins safe-beat's contract

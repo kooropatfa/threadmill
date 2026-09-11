@@ -43,7 +43,8 @@
 //   filtered to entries with ts >= --since and trimmed to the last --limit. A missing series file
 //   prints []. Handy for testing and for the server to shell out to.
 //
-//   Fallback: if no local beacon mirror exists in the caller's cwd AND --id resolves to a committed
+//   Fallback: if no local beacon mirror exists where <id>'s mirror lives (bin/lib/beacon-mirror.mjs —
+//   <id>'s recorded worktree when run from outside it; the cwd otherwise) AND --id resolves to a committed
 //   agent file in the safe, we write `beacon.metrics` directly into agents/<id>.json (the agent is
 //   the sole writer of its own file), atomically (temp-file + rename). This is reported on stderr so
 //   the path taken is never silent.
@@ -63,7 +64,8 @@
 //   never fires and never re-arms it. Knob off or absent: nothing is written. Mechanics and the
 //   reasons behind them: the block above maybeNudge() below.
 //
-// Env: BEACON_FILE (default .agent-beacon.local.json), AGENT_ID, SAFE_BEATS_DIR (preferred) /
+// Env: BEACON_FILE (default: <id>'s own .agent-beacon.local.json, placed by bin/lib/beacon-mirror.mjs;
+//   the cwd's when no id is named), AGENT_ID, SAFE_BEATS_DIR (preferred) /
 //   LEDGER_BEATS_DIR (fallback) — then the run record's own `local_beats_dir`, then
 //   /tmp/claude/safe/<repo>/ (read-both with /tmp/claude/ledger/<repo>/; CLAUDE_TMP_ROOT overrides
 //   /tmp/claude) — where the <id>.metrics.jsonl series file is written/read; full parity with
@@ -77,7 +79,8 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { resolveBeatsDir } from "./lib/beats-dir.mjs";
+import { resolveBeatsDir, repoPathsForBeats } from "./lib/beats-dir.mjs";
+import { mirrorPath } from "./lib/beacon-mirror.mjs";
 import { appendFastLane, fastLaneCommand } from "./lib/fast-lane.mjs";
 import {
   resolveRecordLocation, readDeclaration, probeRecordDirs, COORDINATION_WORKTREE_NAMES, MIGRATE_HINT,
@@ -116,10 +119,19 @@ if (!opt.mode) die("no mode — use --report, --get, or --series", 2);
 
 const agentId = opt.id || process.env.AGENT_ID || null;
 
-// ---- local beacon mirror (the public write channel; same convention as safe-run/-beat) ----
+// ---- local beacon mirror: <id>'s, in <id>'s own checkout (bin/lib/beacon-mirror.mjs) ----
+// safe-beat's per-beat child is TOLD the file (BEACON_FILE), so that path costs no lookup. A DIRECT
+// --report/--get — what SKILL.md has members run at fold boundaries — resolved it against the bare cwd,
+// and from the session's main checkout merged the member's metrics into THAT checkout's mirror
+// (backlog 20260911-1320). It now asks the lib safe-beat, safe-run and the fold ask. With no id there
+// is nothing to key a redirect on, so the cwd answers as it always did; --series never reads a mirror.
 const BEACON = process.env.BEACON_FILE || ".agent-beacon.local.json";
-const beaconAbs = path.isAbsolute(BEACON) ? BEACON : path.join(process.cwd(), BEACON);
+const mirrorAt = process.env.BEACON_FILE || !agentId || opt.mode === "series"
+  ? { file: path.resolve(BEACON) }
+  : mirrorPath("beacon", { id: agentId, ...repoPathsForBeats() });
+const beaconAbs = mirrorAt.file;                        // null = refused: the cwd's checkout declares another member
 function readBeaconMirror() {
+  if (!beaconAbs) return null;
   try { return JSON.parse(fs.readFileSync(beaconAbs, "utf8")); } catch { return null; }
 }
 function writeBeaconMirror(obj) {                       // atomic temp-file + rename
@@ -521,6 +533,18 @@ if (opt.mode === "series") {
       console.error(`panel-metrics: appended series line to ${seriesFile(agentId)} (ts=${ts} context_fill=${contextFill}${estimated ? " est" : ""})`);
   } else {
     console.error("panel-metrics: no id (set AGENT_ID/--id) — skipped the <id>.metrics.jsonl series append; beacon mirror unaffected");
+  }
+
+  // REFUSED: the cwd's checkout declares another member and no record places <id>'s own. Nothing is
+  // merged into that member's mirror, on one line, and the series point above stands — it is the
+  // reading the dashboard draws. This does NOT fall through to Path 2 (writing the agent file
+  // directly): whether a refused mirror may is a separate decision (backlog 20260911-1320).
+  if (!beaconAbs) {
+    console.error(`panel-metrics: BEACON NOT WRITTEN — ${mirrorAt.checkout} is ${mirrorAt.owner}'s checkout (its .agent-session.md) `
+      + `and no record names a worktree for ${agentId}; nothing was merged into ${mirrorAt.owner}'s mirror (the series point is `
+      + `unaffected). Report from ${agentId}'s own worktree, or point BEACON_FILE at ${agentId}'s mirror.`);
+    console.log(JSON.stringify(metrics, null, 2));
+    process.exit(0);
   }
 
   // Path 1 (preferred): merge into the local beacon mirror; the existing --beacon fold publishes it.
