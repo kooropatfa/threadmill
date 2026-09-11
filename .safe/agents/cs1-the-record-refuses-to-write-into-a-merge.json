@@ -20,9 +20,7 @@
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
-  "open_threads": [
-    "2026-09-11-0153-cs1-asks-broadcast-selftest-region-cs1"
-  ],
+  "open_threads": [],
   "last_heartbeat": null,
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
