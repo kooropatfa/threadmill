@@ -189,18 +189,20 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 // Decision 1001 makes safe-ownership.mjs the SINGLE source of the OWNED/INHERITED predicate; this
 // file is its third consumer (decision 1004). The verdict crosses as an IMPORT, not a spawn: the
-// guard runs on EVERY write, a per-write node spawn is real latency, and the module's CLI block is
-// argv[1]-guarded so importing it is inert. (rb2's note: NEVER read the classifier's default exit
-// status as the verdict — `--exit-code` is opt-in precisely because 0 means "classified", not
-// "owned". Importing `classify` sidesteps that seam entirely.)
+// guard runs on EVERY write, a per-write node spawn is real latency, and importing the module runs
+// no CLI, in any call shape (its entrypoint guard asks the runtime, not argv[1]). (rb2's note:
+// NEVER read the classifier's default exit status as the verdict — `--exit-code` is opt-in
+// precisely because 0 means "classified", not "owned". Importing `classify` sidesteps that seam
+// entirely.)
 import { classify } from "./safe-ownership.mjs";
 // THE record location and coordination branch, from ONE implementation (rl1's inert `bin/lib`
 // helper; decision 1601). This bin used to carry TWO of its own and they contradicted each other:
-// `resolveSafeDir` (write) hard-errors on a legacy-only repo while `refSafeDirName` (read-a-ref)
-// served `.ledger` from that identical repo at exit 0, silently (audit §8.1-5 — this file is the
-// third offender in the class, not the correct third implementation). The lib never terminates the
-// process and never writes to a stream: it ANSWERS, and every `die()` and every warning below is
-// still this bin's own text, with this bin's own `safe-write: ` prefix.
+// `resolveSafeDir` (write; `resolveWriteRecordDirName` since cs8) hard-errors on a legacy-only repo
+// while `refSafeDirName` (read-a-ref) served `.ledger` from that identical repo at exit 0, silently
+// (audit §8.1-5 — this file is the third offender in the class, not the correct third
+// implementation). The lib never terminates the process and never writes to a stream: it ANSWERS,
+// and every `die()` and every warning below is still this bin's own text, with this bin's own
+// `safe-write: ` prefix.
 import {
   resolveRecordLocation, resolveCoordinationBranch, readDeclaration,
   probeRecordDirs, probeRecordDirName, LEGACY_RECORD_DIRS, MIGRATE_HINT,
