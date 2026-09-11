@@ -3712,28 +3712,49 @@ await check("S86 every fatal path in safe-write exits NON-ZERO, names itself, an
     "die() normalizes its status — an unusable code (0/undefined/NaN) must floor to 1, not pass through");
 });
 
-// S87 — ORCHESTRATOR BEAT IDENTITY: one file, either spelling, both read.
-// The orchestrator's heartbeat file is `threadmill.jsonl`. Two properties, and the second is the
-// one that makes the rename safe to land mid-run: a session that invokes the tool by the OLD name
-// must not open a second liveness clock (that is a split-brain in the one signal the staleness
-// protocol reads), and a run whose history STARTS in traktor.jsonl must not read as suddenly dead
-// because the newest beat moved to the other file. So: write canonical, read the newest of both.
-await check("S87 orchestrator beats: written as threadmill.jsonl under either spelling, read from both", () => {
+// S87 — ORCHESTRATOR BEAT IDENTITY: ONE spelling writes, BOTH spellings are read.
+// The orchestrator's heartbeat file is `threadmill.jsonl`. Two properties, and they are not the same
+// property: WRITING is an identity question and READING is a history question.
+//
+// WRITE (cs7; backlog 20260812-0200). This case used to assert that the legacy spelling WROTE —
+// collapsed onto the canonical file, one clock, exit 0. rr5 closed that window everywhere else and
+// safe-write hard-errors on `AGENT_ID=traktor`, so what the tolerance actually bought was the worst
+// of the two states: a session left on the dead spelling kept a FRESH beat file, so the panel read a
+// live orchestrator, while every git-tier write that same session attempted died. An identity that
+// only half the tiers accept is not an identity — so the beat tier now REFUSES it by name, in the
+// same message shape safe-write uses, from BOTH id sources (positional and AGENT_ID).
+//
+// READ is untouched, and must stay that way: a run whose history STARTS in traktor.jsonl must not
+// read as suddenly dead because the newest beat moved to the other file. So `--check-threadmill`
+// still reads both files and takes the newest signal across them.
+await check("S87 orchestrator beats: the legacy spelling is REFUSED for a write, and both files are still read", () => {
   const bdir = fs.mkdtempSync(path.join(tmp, "s87-beats-"));
   const wt = fs.mkdtempSync(path.join(tmp, "s87-wt-"));
   const lb = (args, env = {}) => run("safe-beat.mjs", args, { cwd: wt, agent: "", env: { LEDGER_BEATS_DIR: bdir, ...env } });
   const canonical = path.join(bdir, "threadmill.jsonl");
   const legacy = path.join(bdir, "traktor.jsonl");
 
-  // The LEGACY spelling writes the CANONICAL file — one identity, one clock.
-  eq(lb(["traktor", "S87 monitor pass"]).code, 0, "a beat under the legacy spelling exits 0");
+  // THE LEGACY SPELLING IS REFUSED — positionally, and via the AGENT_ID fallback, which is the
+  // shape a resumed session actually arrives in (`AGENT_ID=traktor` exported into its shell).
+  for (const [what, res] of [
+    ["positional", lb(["traktor", "S87 monitor pass"])],
+    ["AGENT_ID", lb(["--check-threadmill"], { AGENT_ID: "traktor" })],
+  ]) {
+    eq(res.code, 2, `a beat on the legacy spelling (${what}) is refused, not written: ` + res.err);
+    ok(/AGENT_ID=traktor is no longer accepted/.test(res.err),
+      `…and says so in safe-write's message shape (${what}): ` + res.err);
+    ok(/use AGENT_ID=threadmill/.test(res.err), `…naming the canonical spelling (${what}): ` + res.err);
+    ok(/\/traktor-\*\) still work/.test(res.err),
+      `…while promising the trigger phrases survive (${what}) — R5 is permanent: ` + res.err);
+  }
+  ok(!fs.existsSync(canonical), "a refused beat wrote NOTHING — no canonical file");
+  ok(!fs.existsSync(legacy), "…and did not mint a second traktor.jsonl clock either");
+
+  // The canonical spelling writes, and the line carries the canonical id.
+  eq(lb(["threadmill", "S87 canonical pass"]).code, 0, "the canonical spelling exits 0");
   ok(fs.existsSync(canonical), "…and landed in threadmill.jsonl");
-  ok(!fs.existsSync(legacy), "…and did NOT mint a second traktor.jsonl clock");
   eq(JSON.parse(fs.readFileSync(canonical, "utf8").trim().split("\n").pop()).id, "threadmill",
     "the beat LINE also carries the canonical id — no spelling drift inside the file either");
-  eq(lb(["threadmill", "S87 second pass"]).code, 0, "the canonical spelling exits 0");
-  eq(fs.readFileSync(canonical, "utf8").trim().split("\n").length, 2,
-    "both spellings appended to the SAME file (2 lines), never to two files");
 
   // READ-BOTH (a): a run whose only history is the LEGACY file is still seen.
   fs.rmSync(canonical);

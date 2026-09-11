@@ -12,11 +12,16 @@
 //   {ts, id, phase, step, last_cmd, last_exit_code, progress_counter, attention}
 //   plus "ack": "<line-hash>" when --ack — the durable record that an inbox line was read.
 //
-// ORCHESTRATOR BEAT IDENTITY (rr1, the traktor→threadmill rename): the orchestrator's own beat file
-// is `threadmill.jsonl`. It is WRITTEN under that name whichever spelling the caller passes
-// (`safe-beat.mjs traktor …` and `safe-beat.mjs threadmill …` are one identity, one file), and BOTH
-// names are READ — a run that was already appending to `traktor.jsonl` when the rename landed keeps
-// its history counted for staleness instead of looking suddenly dead. rr5 drops the legacy half.
+// ORCHESTRATOR BEAT IDENTITY (rr1, the traktor→threadmill rename; rr5 closed the write-side alias).
+// The orchestrator's own beat file is `threadmill.jsonl`, and `threadmill` is the ONLY spelling that
+// may write one: `traktor` as a beat id — positionally or via AGENT_ID — is REFUSED by name, exactly
+// as safe-write.mjs refuses it (see rejectLegacyOrch). It has to be. safe-write hard-errors on the
+// legacy id while this bin used to accept it and collapse it onto the canonical file, so a session
+// left on the old spelling kept a FRESH beat file — the panel read a live orchestrator — while every
+// git-tier write that same session attempted died. One identity in one tier is not an identity.
+// READING is the other half, and it survives untouched: `--check-threadmill` reads threadmill.jsonl
+// AND a legacy traktor.jsonl and takes the newest signal across both, so a run whose history starts
+// in the old file keeps it counted for staleness instead of looking suddenly dead.
 //
 // --check-threadmill: reads threadmill.jsonl AND the legacy traktor.jsonl in the beats dir and takes
 // the NEWEST signal across both; when that is older than T_threadmill_dead
@@ -49,11 +54,20 @@ const nowISO = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 
 // ---- orchestrator identity (see the ORCHESTRATOR BEAT IDENTITY note in the header) ----
 const ORCH = "threadmill";
+// WRITE side: recognised ONLY to produce the hard error below — never to name a file or a beat line.
+// READ side: still a filename `--check-threadmill` looks for (the read-both half).
 const ORCH_LEGACY = "traktor";
-const isOrchestrator = (x) => x === ORCH || x === ORCH_LEGACY;
-// The beat FILE an id writes to. Every orchestrator spelling collapses onto one canonical file, so
-// two sessions using different spellings can never split the orchestrator's liveness clock in two.
-const beatFile = (dir, beatId) => path.join(dir, (isOrchestrator(beatId) ? ORCH : beatId) + ".jsonl");
+// A legacy spelling is no longer an identity — it is a diagnosable mistake. Same message shape as
+// safe-write.mjs's rejectLegacyOrch, because a member that hits one will hit the other.
+const rejectLegacyOrch = (x, what) => {
+  if (x === ORCH_LEGACY) {
+    die(`AGENT_ID=${ORCH_LEGACY} is no longer accepted for ${what} — use AGENT_ID=${ORCH}.\n` +
+        `  The transition alias closed with the rebrand; the trigger phrases (/${ORCH_LEGACY}-*) still work.`);
+  }
+};
+// The beat FILE an id writes to. One spelling, one file — so two sessions can never split the
+// orchestrator's liveness clock in two (the legacy spelling never gets this far: it is refused).
+const beatFile = (dir, beatId) => path.join(dir, beatId + ".jsonl");
 
 // ---- the beat tier's directory: bin/lib/beats-dir.mjs, THE one derivation (decision 1603) ----
 // MIGRATED, NOT COPIED. This bin used to carry the most complete of the five variants that shipped —
@@ -95,6 +109,10 @@ for (let i = 0; i < a.length; i++) {
 }
 const id = pos[0] || process.env.AGENT_ID;
 if (!id) die('usage: safe-beat.mjs <id> "<step>" [--phase p] [--cmd c --exit N] [--attention r] [--ack hash] | <id> --check-threadmill');
+// BOTH sources, before anything is written: the positional id and the AGENT_ID fallback. A beat is
+// the cheapest call in the fleet and runs at every step boundary, so this is where a member on the
+// dead spelling finds out — in one second, not after its first git-tier write dies.
+rejectLegacyOrch(id, "a beat");
 const step = pos[1] ?? null;
 if (!opt.checkOrch && step === null) die("a beat needs a step label (what are you doing right now?)");
 
@@ -202,9 +220,9 @@ function writeBeacon(obj) {
 function appendBeat(beatId, fields, prior = null) {
   const b = prior || readBeacon();
   const line = {
-    // One identity per line as well as per file: an orchestrator beat says `threadmill` whichever
-    // spelling invoked it, so nothing downstream has to know there were ever two names.
-    ts: nowISO(), id: isOrchestrator(beatId) ? ORCH : beatId,
+    // One identity per line as well as per file. There is nothing to collapse any more: the legacy
+    // spelling never reaches here (rejectLegacyOrch), so the id on the line is the id that was asked for.
+    ts: nowISO(), id: beatId,
     phase: fields.phase ?? b.phase ?? null,
     step: fields.step ?? b.step ?? null,
     last_cmd: fields.last_cmd ?? null,
