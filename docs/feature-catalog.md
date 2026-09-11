@@ -43,7 +43,9 @@ All scripts are pure portable Node (no jq/sed/bash), invoked from the skill inst
 aggregate that runs every self-test this repo ships (see its entry below); each drill also still
 runs standalone.
 
-### `safe-write.mjs` — the single lock-guarded path for ALL `.safe/` writes on the default branch
+### `safe-write.mjs` — the single lock-guarded path for ALL record writes
+Every write lands in the record dir (`safe.dir`, default `.safe/`), committed on the run's
+coordination branch (`references/safe-protocol.md` → *Where the safe lives*).
 Modes: `--stage` (general write: run edit-cmd in `_safe`, stage named paths, commit) · `--beacon`
 (fold beacon+resume+lock-holder fields, epoch-guarded I2) · `--claim <id> --epoch <n>` (incarnation
 CAS) · `--run [--takeover --predecessor <l>] [--force]` (fold run.json, single writer = threadmill, I1
@@ -152,8 +154,9 @@ audits and the record-location intent gate. Exit 0 iff zero FAIL. Usually reache
   (worker in its own worktree; may spawn in-session sub-peasants).
 - **Three regimes** — (1) small/cohesive = inline + single-member safe · (2) large/unstructured =
   hand to a planning session · (3) large/structured = full multi-agent run.
-- **Two-tier safe** — beat tier (local, off-git, minute-grade) + git tier (`.safe/` on the
-  default branch, durable, material-transition cadence).
+- **Two-tier safe** — beat tier (local, off-git, minute-grade) + git tier (the record dir on the
+  run's coordination branch — `references/safe-protocol.md` → *Where the safe lives*; durable across
+  sessions, material-transition cadence).
 - **Three status clocks** — liveness (beats), progress beacon, attention (instant).
 - **Isolation + autonomy contract** — dedicated worktree/branch, stage-by-name, atomic commits,
   push/promote safety, default-to-acting with a narrow stop-and-ask list.
