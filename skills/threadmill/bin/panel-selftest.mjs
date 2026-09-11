@@ -850,6 +850,51 @@ async function main() {
     "the sparkline drops the estimated zero: one plotted point, at 96% — no 0% 'now' dot, no fake compact",
     sxPts);
 
+  // ---- THE ALERT HAS TO BE ABLE TO REACH THE OPERATOR (backlog 20260812-0200, the fill chain) ----
+  // The run-level alert rides a run HEADER so it survives that run being collapsed. Two gaps meant
+  // the review's own case — sx1, at 96%, in a STOPPED run — raised nothing anywhere on screen:
+  //
+  //   (a) it could not render for a run whose detail was never fetched. `runAlertModel` read
+  //       `runDetailCache` and gave up when cold, on the stated principle that it "never fetches a
+  //       run's rows on its own". So only a run somebody had already expanded could alert — and
+  //       ACTIVE runs are the only ones expanded by default.
+  //   (b) a run in a COLLAPSED SECTION has no header on screen at all, and Completed + Dead start
+  //       collapsed. Both gaps hit the same run at once, which is why nothing showed.
+  //
+  // (a) is fixed by the alert kicking its own first-sight detail fetch (bounded: one request per
+  // discovered run per session — the lazy model's per-run cost paid once rather than never), and (b)
+  // by a SECTION-level rollup on the closed section's head. The rollup is a pure function, so the
+  // decision half is asserted for real below; the wiring half is asserted against the served source,
+  // because it lives in the DOM layer this suite deliberately does not emulate.
+  let secCore = null;
+  try { secCore = new Function(coreSrc + "; return {sectionFillRollup, fillAlertModel};")(); }
+  catch (e) { fail("the PURE-CORE region exports sectionFillRollup (the section-level fill rollup)", e.message); }
+  const stopModel = secCore.fillAlertModel([{ id: "sx1" }], () => null, () => core.latestFill(sxSeries));
+  const warmModel = secCore.fillAlertModel([{ id: "w1", metrics: { context_fill: 0.80 } }], () => true);
+  assert(secCore.sectionFillRollup([]) === null && secCore.sectionFillRollup([null, null]) === null
+    && secCore.sectionFillRollup(null) === null,
+    "the section rollup is null when no run in the section has an alert — no chip, no noise");
+  const rollup = secCore.sectionFillRollup([warmModel, null, stopModel]);
+  assert(rollup && rollup.sev === "crit" && rollup.runs === 2 && rollup.agents === 2
+    && rollup.top.id === "sx1" && rollup.top.fill === 0.96,
+    "a collapsed section rolls up to CRIT, counting the runs and agents behind it and naming the worst",
+    rollup);
+  assert(secCore.sectionFillRollup([warmModel]).sev === "warn",
+    "…and stays WARN while nothing in the section crossed 95%");
+  // The wiring: the alert fetches its own rows on first sight, the closed section head renders the
+  // rollup, and the rollup is in the structure signature (or the chip could never appear at all).
+  // Sliced to runAlertModel's OWN body on purpose: `if (!ent) fetchRunDetail(runKey)` also appears in
+  // the expanded-run builder, where it has always been correct, so a file-wide match would have been
+  // green on the broken code. And the lazy model's old "read the cache, never fetch" promise must be
+  // gone from the prose, or the file would document the opposite of what it does.
+  const alertFn = (dashSrc.text.match(/function runAlertModel\(runKey\) \{[\s\S]*?\n  \}/) || [])[0] || "";
+  assert(/fetchRunDetail\(runKey\)/.test(alertFn) && !/it never fetches a run's rows on its own/.test(dashSrc.text),
+    "runAlertModel kicks its own first-sight detail fetch — a never-expanded run can raise the alert",
+    alertFn || "(runAlertModel not found in the served source)");
+  assert(/\(!open && rollup\) \? el\("span", \{\s*\n?\s*class: "sec-fill-alert"/.test(dashSrc.text)
+    && /parts\.push\("SF:"/.test(dashSrc.text),
+    "a CLOSED section's head renders the rollup chip, and the rollup is in the structure signature");
+
   // decision 1402-A — ghosts are split out of the live counts but never dropped.
   // Four owned rows now: threadfix's TWO coordination records (#39) plus stubfix plus stopfix;
   // ghostfix is the one inherited record. The split is by the `inherited` flag, so un-collapsing the
