@@ -34,11 +34,11 @@ removed everywhere, including the dated records. Four milestones, two waves.
 
 ## Wave 2
 ### tz3 — the-code-forgets-how-to-read-it
-- [ ] worktree + branch created by the orchestrator BEFORE the brief
-- [ ] inventory of what still speaks the old name ON DISK, reported before any deletion
-- [ ] one-time migration run, with its output recorded
-- [ ] read paths deleted; `git grep -i -a traktor -- skills/` clean but for named survivors
-- [ ] collected into the run branch (throwaway worktree + ff)
+- [x] worktree + branch created by the orchestrator BEFORE the brief
+- [x] inventory of what still speaks the old name ON DISK, reported before any deletion — inventory taken and reported BEFORE any deletion; 12 commits
+- [x] one-time migration run, with its output recorded — tools/migrate-legacy-orch-artifacts.mjs — dry by default, idempotent, 10 self-test assertions; converted the one legacy beat file, the v8 archived run.json key and an untracked run mirror; recorded what it refused and why
+- [x] read paths deleted; `git grep -i -a traktor -- skills/` clean but for named survivors — 6 files / 28 lines left in skills/, each enumerated with its reason (the sentence's subject IS the name, a test naming a string to assert absence, or tz2's one-time migration)
+- [x] collected into the run branch (throwaway worktree + ff) — 0a9e5fa (throwaway worktree + ff; provenance asserted) — aggregate exit 0 unsandboxed + live panel boot 200
 
 ## Run end
 - [ ] `.safe/` prose swept by the orchestrator through safe-write (never by a member from a worktree)

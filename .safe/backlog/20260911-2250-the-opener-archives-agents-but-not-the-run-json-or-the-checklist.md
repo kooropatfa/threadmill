@@ -1,12 +1,13 @@
 ---
 id: 20260911-2250-the-opener-archives-agents-but-not-the-run-json-or-the-checklist
 title: "`--run --open` archives milestones and agents but leaves the predecessor's run.json and checklist.md behind — so the finished run's checklist stays LIVE"
-status: open
+status: fixed
 tracked_by: "tz3 (it owns safe-write.mjs in wave 2)"
+fixed_by: "tz3"
 type: defect
 priority: medium
 created: 2026-09-11T22:50:00Z
-updated: 2026-09-11T22:50:00Z
+updated: 2026-09-12T00:12:34Z
 origin: "run:traktor-zero · the orchestrator used the new opener for the first time and compared its archive with the two the hand ritual made"
 cites: ["backlog:20260911-1120", "decision:1202"]
 ---
@@ -58,3 +59,7 @@ run.
   threads, and wrote a correct fresh `run.json`).
 - Rewriting the archives of v8–v11.
 - The checklist's format.
+
+## Resolution — tz3, run traktor-zero (2026-09-12T00:12:34Z)
+
+Fixed by `tz3` (`721f099`), collected at `0a9e5fa`, pinned by `S118-tz3` (red-before measured: 149/150 with exactly that scenario failing on the missing archived `run.json`). `--run --open` now archives the predecessor's `run.json` AND `checklist.md` alongside its milestones and agents, and writes a fresh checklist stub for the new run. Filed by the orchestrator after the opener's FIRST real use left `clear-the-shelf`'s checklist live in this run's record — the archive was completed and the checklist replaced by hand at the time; this closes the mechanism.
