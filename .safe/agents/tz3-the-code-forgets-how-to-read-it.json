@@ -24,10 +24,10 @@
   "done_when": "A one-time migration exists, is pinned by a test, and HAS BEEN RUN over this machine's artifacts — legacy `traktor.jsonl` beat files, any `traktor:` orchestrator key in an archived `run.json`, any legacy metrics series — with its output recorded; after it, every legacy READ path is deleted (`ORCH_LEGACY`, the dual-key run.json read, `--migrate-orch-key`, the `TRAKTOR-STALE` token, `ORCH_IDS`' second entry) together with the assertions that pinned them; `git grep -i -a traktor -- skills/` returns nothing but survivors named in the report; and the aggregate selftest exits 0 with the panel booting for real.",
   "epoch": 1,
   "resume": {
-    "next_step": "finish safe-selftest updates (S87, S53, S91, S92 header), then TRAKTOR-STALE, env fallbacks, scr-audit, farm-guard decision, ticket 20260911-2250",
-    "updated": "2026-09-11T23:32:44Z"
+    "next_step": "nothing — tz3 is done. Collect branch tz3/the-code-forgets-how-to-read-it (forked at 28dfed9). NOTE for the collector: the diff includes ONE record file, .safe/planning/archive/v8-comprehensive-repair/record/run.json — the archived orchestrator key migration; and a new top-level tools/migrate-legacy-orch-artifacts.mjs (outside skills/ on purpose). Tickets to close: 20260911-2250 (fixed, 721f099 + S118-tz3) and 20260911-1440 (obsolete — --migrate-orch-key deleted in 2d9fbb4).",
+    "updated": "2026-09-12T00:09:03Z"
   },
-  "status": "working",
+  "status": "done",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -36,8 +36,9 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "working",
-    "step": "deleting legacy read paths in safe-write/safe-table + their assertions",
-    "progress_counter": 6
+    "phase": "done",
+    "step": "milestone complete — 12 commits; migration ran over 3 artifacts (1 deliberately left, another project's paused run); every legacy read path deleted; skills/ grep 24 files -> 6 files / 28 lines, all named; aggregate selftest exit 0 (5/5); live panel boot 200/200/200/200",
+    "progress_counter": 12,
+    "last_exit_code": 0
   }
 }
