@@ -526,7 +526,7 @@ Merge the run PR.
       iEnd < 0 ? "no **End-of-run paragraph" : endStep.slice(0, 300));
 
     // T20 — every canonical scr-audit invocation in both docs resolves to THIS bin (the proposals
-    //        doc once named the deleted skills/traktor path: ERR_MODULE_NOT_FOUND, which reads
+    //        doc once named a since-deleted skills/<name> path: ERR_MODULE_NOT_FOUND, which reads
     //        like a structural FAIL of the gate that guards /clear)
     for (const k of Object.keys(docs)) {
       const names = [...(text[k] ?? "").matchAll(/~\/\.claude\/skills\/([\w.-]+)\/bin\/scr-audit\.mjs/g)].map((m) => m[1]);
@@ -820,7 +820,11 @@ if (role === "orchestrator") {
     const tmpdir = process.env.TMPDIR;
     if (tmpdir && isDir(tmpdir)) {
       for (const d of fs.readdirSync(tmpdir)) {
-        if (!/^(claude|scratch|traktor|threadmill)/i.test(d)) continue;
+        // Scratchpad-directory prefixes. The pre-rebrand orchestrator prefix went with tz3, after
+        // the inventory found no such directory in any temp root on the machine; a scratchpad minted
+        // under it would now simply not be swept, which is what an unrecognised prefix has always
+        // meant here.
+        if (!/^(claude|scratch|threadmill)/i.test(d)) continue;
         const p = path.join(tmpdir, d);
         if (isDir(p)) roots.push(p);
       }

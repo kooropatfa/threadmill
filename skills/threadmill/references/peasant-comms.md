@@ -283,8 +283,7 @@ does "when it wakes up anyway." Two wake sources, in this order of preference:
 
 **1. Event-driven (FIRST choice): a file watcher over `local_beats_dir`.** Arm the harness
 file-watch facility (e.g. `Monitor`) on the beats directory. Wake conditions: any appended beat
-with `attention != null` (a peasant raising its hand — including `THREADMILL-STALE`, or the legacy
-`TRAKTOR-STALE` from a pre-rebrand peasant), beat staleness
+with `attention != null` (a peasant raising its hand — including `THREADMILL-STALE`), beat staleness
 (an agent past its expected cadence band), a new `human-escalations/` entry, an inbox change. The
 Threadmill is awake **≤60s after the triggering change**, at zero polling cost.
 

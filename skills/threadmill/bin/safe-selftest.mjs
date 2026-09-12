@@ -18,7 +18,7 @@
 // the fresh-repo no-`.ledger` simulation, status folding, handoff-template order) +
 // S76–S78 (decision 1204: legacy-only hard error, half-migrated error, the migrate hint run
 // verbatim) + S79–S80 (what the migration MOVES: an all-untracked record, a mixed tracked+untracked
-// one) + S81–S85 (the traktor→threadmill dual-key substrate: the resume-smoke takeover drill on both
+// one) + S81–S85 (the orchestrator-rename substrate: the resume-smoke takeover drill on both
 // run.json shapes, the split-record guard, AGENT_ID read-both, the run-mirror filenames + .gitignore,
 // `.ledger.bak` read isolation, and the table reading the same run from a Peasant worktree) +
 // S86–S89 (rr1's identity renames: every fatal path exits non-zero, the orchestrator's single beat
@@ -1007,8 +1007,8 @@ await check("S25 --run fold + label guard + I1 CAS takeover", () => {
     threadmill: { session_label: "alpha", last_monitor_pass: nowISO(), takeover_at: null, predecessor: null },
   };
   writeJSON(path.join(trk, ".threadmill-run.local.json"), mirror);
-  const notTraktor = lw(["--run"], { cwd: trk, agent: "m1" });
-  ok(notTraktor.code !== 0, "--run requires the orchestrator identity (a Peasant is refused)");
+  const notOrch = lw(["--run"], { cwd: trk, agent: "m1" });
+  ok(notOrch.code !== 0, "--run requires the orchestrator identity (a Peasant is refused)");
   const r = lw(["--run"], { cwd: trk, agent: "threadmill" });
   eq(r.code, 0, "fold: " + r.err);
   eq(remoteJSON(".safe/run.json").threadmill.session_label, "alpha", "run.json created");
@@ -1027,13 +1027,14 @@ await check("S25 --run fold + label guard + I1 CAS takeover", () => {
   ok(fresh.code !== 0, "fresh predecessor refused");
   ok(fresh.err.includes("T_threadmill_dead"), "deadness gate named: " + fresh.err);
   // dead predecessor (threshold 0 for determinism) → takeover lands, stamped
-  const take = lw(["--run", "--takeover", "--predecessor", "alpha"], { cwd: trk, agent: "threadmill", env: { LEDGER_TRAKTOR_DEAD_MIN: "0" } });
+  const take = lw(["--run", "--takeover", "--predecessor", "alpha"], { cwd: trk, agent: "threadmill", env: { SAFE_THREADMILL_DEAD_MIN: "0" } });
   eq(take.code, 0, "takeover: " + take.err);
   const rj = remoteJSON(".safe/run.json");
   eq(rj.threadmill.session_label, "beta", "new session label");
   eq(rj.threadmill.predecessor, "alpha", "predecessor stamped");
   ok(rj.threadmill.takeover_at != null, "takeover_at stamped");
-  ok(!("traktor" in rj), "rr5: the fold writes ONE orchestrator key, no legacy alias copy");
+  eq(Object.keys(rj).filter((k) => rj[k] && typeof rj[k] === "object" && typeof rj[k].session_label === "string").join(","),
+    "threadmill", "the fold writes ONE orchestrator key, no alias copy");
 });
 
 // S26 — the cross-machine race, forced deterministically with a one-shot pre-push hook on hub:
@@ -1064,7 +1065,7 @@ r.threadmill.session_label = "delta";
 r.threadmill.last_monitor_pass = new Date().toISOString();
 fs.writeFileSync(p, JSON.stringify(r, null, 2));`,
     [".safe/run.json"]);
-  const t = lw(["--run", "--takeover", "--predecessor", "beta"], { cwd: trk, agent: "threadmill", env: { LEDGER_TRAKTOR_DEAD_MIN: "0" } });
+  const t = lw(["--run", "--takeover", "--predecessor", "beta"], { cwd: trk, agent: "threadmill", env: { SAFE_THREADMILL_DEAD_MIN: "0" } });
   disarmPushRace();
   ok(t.code !== 0, "stale takeover refused on re-run");
   ok(t.err.includes("CAS failed"), "CAS failure named: " + t.err);
@@ -1505,8 +1506,11 @@ await check("S102-cs1 --run --open archives a COMPLETE predecessor and opens a n
   for (const p of [".safe/agents/M1-merge.json", ".safe/planning/milestones/M1-alpha.md"])
     ok(new RegExp(`^R\\d*\\t${p.replace(/[.]/g, "[.]")}\\t`, "m").test(names),
       `${p} is a RENAME in the commit (the blob is preserved, the history readable): ` + names);
-  for (const p of [".safe/threads", ".safe/backlog", ".safe/checklist.md"])
+  for (const p of [".safe/threads", ".safe/backlog"])
     ok(has(p), `the CONTINUOUS part of the record stayed put: ${p}`);
+  // The checklist is PER-RUN and is archived with its run (backlog 20260911-2250, S118-tz3 below);
+  // what stays at the live path is a fresh stub for the run that just opened, never the old file.
+  ok(has(".safe/checklist.md"), "the record still has a checklist at the live path");
   eq(mustGit(["status", "--porcelain", "--untracked-files=all"], fx.wt), "",
     "nothing was left behind uncommitted or untracked");
 
@@ -1608,6 +1612,75 @@ await check("S102b-cs14 --run --open archives a half-tracked record: an untracke
     ok(tracked.includes(p), "archived AND committed: " + p);
   eq(readJSON(path.join(fx.wt, ".safe", "run.json")).run_id, "cs1", "run.json names the new run");
   eq(mustGit(["status", "--porcelain", "--untracked-files=all"], fx.wt), "", "nothing was left behind uncommitted or untracked");
+});
+
+// S118-tz3 — THE OPENER ARCHIVES THE WHOLE RUN, NOT JUST ITS AGENTS (backlog 20260911-2250).
+// The first real use of `--run --open` archived milestones and agents and left the predecessor's
+// `run.json` and `checklist.md` in the live record. The consequence that matters is the checklist:
+// its first line names a run, so a finished run's checklist sat at the live path inside the NEXT
+// run's record, and the next run either ticked boxes in a checklist belonging to a run that is over
+// or noticed and cleaned up by hand. The run.json half is quieter and just as real — every hand-made
+// archive (v8..v11) carries it, and it is where a later reader finds that run's waves, its collected
+// shas and its promote note; after the mechanism took over, it survived only in git history.
+//
+// So both go into `record/` beside `agents/`, blob-preserving like everything else the opener moves,
+// and the new run gets its OWN checklist: a stub, not a copy — a copy would carry the predecessor's
+// ticked boxes into a run that has not planned anything yet. Only when one was actually archived: a
+// record that never kept a checklist does not acquire one here.
+await check("S118-tz3 --run --open archives the predecessor's run.json AND checklist.md, and leaves a fresh checklist naming the new run", () => {
+  const fx = cs1Repo("open-runlevel", { seed: (repo) => {
+    cs1PrevRun(repo);
+    fs.writeFileSync(path.join(repo, ".safe", "checklist.md"),
+      "# Checklist — run `prev`\n\n- [x] M1 alpha\n- [x] M2 beta\n");
+  } });
+  const at = (p) => path.join(fx.wt, p);
+  const has = (p) => fs.existsSync(at(p));
+  const ARCH = ".safe/planning/archive/v8-prev/record";
+
+  const r = cs1Write(fx, ["--run", "--open", "cs1"], { agent: "threadmill" });
+  eq(r.code, 0, "the opener exits 0: " + r.err);
+
+  // …all THREE run-level things are in the archive, the shape every hand-made archive has.
+  for (const p of [`${ARCH}/run.json`, `${ARCH}/checklist.md`, `${ARCH}/agents/M1-merge.json`])
+    ok(has(p), "archived: " + p);
+  eq(readJSON(at(`${ARCH}/run.json`)).run_id, "prev", "the archived run.json is the PREDECESSOR's");
+  ok(readJSON(at(`${ARCH}/run.json`)).waves, "…with the run-level facts a later reader comes for");
+  ok(fs.readFileSync(at(`${ARCH}/checklist.md`), "utf8").includes("[x] M1 alpha"),
+    "…and the archived checklist is the predecessor's own, ticks and all");
+
+  // …the live checklist names THIS run, and carries none of the predecessor's state.
+  const live = fs.readFileSync(at(".safe/checklist.md"), "utf8");
+  ok(/^# Checklist — run `cs1`/.test(live), "the LIVE checklist names the run that just opened: " + live.split("\n")[0]);
+  ok(!/\[x\]/.test(live), "…and starts empty — a stub, never a copy of the predecessor's ticks: " + live);
+  ok(live.includes(`${ARCH}/checklist.md`), "…and says where the predecessor's went: " + live);
+
+  // …the move is a `git mv`, so the BLOB is preserved: the archived copy is byte-for-byte the file
+  // that was live, and it is committed. Git cannot RENDER it as a rename the way the milestone docs
+  // and agent files are rendered, because the live path is immediately re-occupied by the stub — the
+  // same is true of run.json, which step (4) rewrites at the old path. Content, not the display, is
+  // what a later reader of the archive depends on, so that is what this asserts.
+  eq(mustGit(["show", `HEAD:${ARCH}/checklist.md`], fx.wt),
+     "# Checklist — run `prev`\n\n- [x] M1 alpha\n- [x] M2 beta",
+     "the archived checklist is committed, byte-for-byte the file that was live");
+  ok(mustGit(["ls-files", "--", `${ARCH}/run.json`], fx.wt).includes("run.json"),
+     "…and so is the archived run.json");
+  // The renames that CAN be rendered still are — the opener did not stop using `git mv`.
+  const names = mustGit(["show", "--name-status", "-M", "--format=", "HEAD"], fx.wt);
+  ok(/^R\d*\t[.]safe\/agents\/M1-merge[.]json\t/m.test(names),
+    "an agent file still moves as a RENAME: " + names);
+  eq(Number(mustGit(["rev-list", "--count", "HEAD~1..HEAD"], fx.wt)), 1, "exactly ONE commit");
+  eq(mustGit(["status", "--porcelain", "--untracked-files=all"], fx.wt), "",
+    "nothing was left behind uncommitted or untracked");
+
+  // …and a record that never kept a checklist does not acquire one.
+  const bare = cs1Repo("open-nochecklist", { seed: (repo) => {
+    cs1PrevRun(repo);
+    fs.rmSync(path.join(repo, ".safe", "checklist.md"));
+  } });
+  eq(cs1Write(bare, ["--run", "--open", "cs1"], { agent: "threadmill" }).code, 0, "the opener exits 0 without a checklist");
+  ok(!fs.existsSync(path.join(bare.wt, ".safe", "checklist.md")), "…and no stub was invented");
+  ok(fs.existsSync(path.join(bare.wt, ".safe", "planning", "archive", "v8-prev", "record", "run.json")),
+    "…while the run.json half still archives");
 });
 
 // S103-cs1 — THE THREAD RECEIPTS (backlog 20260808-0600). `--send` has printed `SENT <tid>` since it
@@ -2211,21 +2284,20 @@ await check("S80 migrate-legacy on a MIXED tracked+untracked record: every file 
 // ════════════════════════════════════════════════════════════════════════════════════════════
 // S81–S85 — THE REBRAND SUBSTRATE, AFTER THE WINDOW CLOSED (confer .safe/confer/2026-08-06-2324-
 // area-r-rebrand-approach.md ruling R0; decisions 1503 and 1204). rr0 opened a bilingual window so a
-// resume could cross the traktor→threadmill rename: both spellings were read, and run.json was
-// written under both. rr5 — this milestone, the run's last, running after the only live legacy-key
-// consumer has finished — CLOSES it. These five cases are the contract on the far side of that:
-//   • ONE spelling is written and read: `threadmill:`, one key, one mirror filename.
-//   • a pre-rebrand record is never silently interpreted. It is REFUSED, by name, and the refusal
-//     hands over a migration that actually runs (rd2a's decision-1204 pattern) — so the shape rr0
-//     protected still resumes, via one explicit command instead of a silent alias.
-//   • the `/traktor-*` TRIGGER PHRASES are gone too, but not here — the operator reversed the R5
+// resume could cross the orchestrator rename: both spellings were read, and run.json was written
+// under both. rr5 closed the WRITE half; `tz3` closed the READ half, after migrating every artifact
+// on the machine that still carried the old shape. These cases are the contract on the far side:
+//   • ONE key is written and read: `threadmill:`, one key, one mirror filename.
+//   • a pre-rebrand record is never silently interpreted — and "forgetting the old name" must not
+//     become "reading such a record as having no orchestrator at all", which would let a fold adopt
+//     a run it does not own with no CAS. So the refusal survives the rename by matching on SHAPE: a
+//     record with no canonical block but an orchestrator-SHAPED block (a nested object carrying a
+//     `session_label`) under some other key is refused, and the refusal names that key.
+//   • the user-typed trigger phrases are gone too, but not here — the operator reversed the R5
 //     split after rr5 and tz1 removed them from the frontmatters; S90 now fails if one returns.
 const MIRROR_CANON = ".threadmill-run.local.json";
-// The pre-rebrand mirror name. It is named here ONLY so the cases below can prove it is dead — no
-// fixture may fold through it, and .gitignore must no longer carry it.
-const MIRROR_LEGACY = ".traktor-run.local.json";
-// Read the orchestrator block the way every reader in the toolchain must AFTER rr5: canonical only.
-// (A read-both helper here would let a case pass on a legacy key the toolchain no longer writes.)
+// Read the orchestrator block the way every reader in the toolchain must: canonical only. (A
+// read-both helper here would let a case pass on a key the toolchain no longer writes.)
 const orchOf = (o) => (o && typeof o === "object" ? (o.threadmill ?? null) : null);
 
 // A repo whose committed `.safe/` carries `runJson` and `agents` — the shape a resume reads.
@@ -2251,20 +2323,24 @@ function runRepoFixture(tag, runJson, agents = []) {
 // S81 — THE RESUME-SMOKE DRILL, the safety net the whole rebrand chain leans on (decision 1503),
 // re-aimed at the post-window contract. A successor arrives at a run whose orchestrator is gone and
 // takes it over, END TO END, against both committed shapes the rename can leave on disk:
-//   • `transition` — the shape rr0-rr4 wrote: `threadmill:` plus a `traktor:` alias copy. Reads
-//     canonical, takes over normally, and the fold DROPS the dead alias, so a record can never
+//   • `transition` — the shape rr0-rr4 wrote: `threadmill:` plus an alias copy under the old key.
+//     Reads canonical, takes over normally, and the fold DROPS the dead alias, so a record can never
 //     linger with two orchestrator blocks that could drift apart.
-//   • `legacyonly` — the pre-rebrand shape, carrying ONLY `traktor:`. This is the one rr5 changes:
-//     it is no longer read. The fold REFUSES it and names the one-command migration; the migration
-//     RUNS, verbatim, renaming the key in place; and only then does the same takeover succeed. The
-//     drill is what proves the hard error is a diagnosis and not a dead end for a real record.
+//   • `legacyonly` — the pre-rebrand shape: no canonical block at all, the orchestrator sitting
+//     under the old key. The fold REFUSES it, by SHAPE, naming the key it found and the one-line
+//     fix; the fix is then APPLIED, verbatim — rename that one key — and only then does the same
+//     takeover succeed. THIS IS THE MIGRATION FIXTURE: it starts from a legacy artifact and ends
+//     canonical, and it is what proves the refusal is a diagnosis and not a dead end for a real
+//     record. (The fixture builds the legacy key from `STRAY_ORCH_KEY` — a stand-in, because the
+//     refusal matches the SHAPE and not the name, so any stray key proves the same property.)
 // Each shape runs the same beats:
 //   kill      : the committed orchestrator's last pass is 2h old, its Peasant's clocks all stale
 //   classify  : safe-table reports a RED Peasant either way, and reports the dead orchestrator's
-//               pass for a canonical record / names the migration for a pre-rebrand one
+//               pass for a canonical record / names the misplaced key for a pre-rebrand one
 //   take over : --run --takeover --predecessor <label>, with the label CAS proven to bite first
 //   fold      : run.json written with ONE `threadmill:` block, in ONE commit
-await check("S81 resume-smoke: a transition record is taken over and de-aliased; a legacy-only one is refused, migrated, then taken over", () => {
+const STRAY_ORCH_KEY = "orchestrator_pre_rebrand";
+await check("S81 resume-smoke: a transition record is taken over and de-aliased; a pre-rebrand one is refused by shape, fixed, then taken over", () => {
   const emptyBeats = path.join(tmp, "s81-beats");
   fs.mkdirSync(emptyBeats, { recursive: true });
   const tableEnv = { SAFE_BEATS_DIR: emptyBeats, LEDGER_BEATS_DIR: "" };
@@ -2277,8 +2353,8 @@ await check("S81 resume-smoke: a transition record is taken over and de-aliased;
       schema_version: 1, run_id: `resume-smoke-${shape}`, base_branch: "main", launch_mode: "auto",
       waves: { current: 1, total: 1, members: { 1: ["m1"] }, launched: {} },
     };
-    if (legacyOnly) committed.traktor = dead;                                // pre-rebrand record
-    else { committed.threadmill = dead; committed.traktor = { ...dead }; }   // transition-era record
+    if (legacyOnly) committed[STRAY_ORCH_KEY] = dead;                                // pre-rebrand record
+    else { committed.threadmill = dead; committed[STRAY_ORCH_KEY] = { ...dead }; }   // transition-era record
     const m1 = agentSeed("m1", "alpha");
     m1.status = "working";
     m1.last_heartbeat = deadPass;
@@ -2295,8 +2371,8 @@ await check("S81 resume-smoke: a transition record is taken over and de-aliased;
     const table = JSON.parse(t.out);
     ok(table.header.includes(`resume-smoke-${shape}`), `${shape}: the table found the run: ` + table.header);
     if (legacyOnly)
-      ok(!table.header.includes(deadPass) && /--migrate-orch-key/.test(table.header),
-        "legacyonly: the reporter does NOT read the pass through the dead key — it names the migration: " + table.header);
+      ok(!table.header.includes(deadPass) && table.header.includes(`'${STRAY_ORCH_KEY}:'`),
+        "legacyonly: the reporter does NOT read the pass through the misplaced key — it names it: " + table.header);
     else
       ok(table.header.includes(deadPass),
         "transition: the pass is read through the canonical threadmill: key: " + table.header);
@@ -2310,29 +2386,36 @@ await check("S81 resume-smoke: a transition record is taken over and de-aliased;
       threadmill: { session_label: successor, last_monitor_pass: nowISO() },
     });
 
-    // ── a pre-rebrand record is REFUSED, and the refusal is a diagnosis: it names the record's
-    //    problem and the exact command that fixes it. Then that command RUNS, verbatim. ────────
+    // ── a pre-rebrand record is REFUSED, and the refusal is a diagnosis: it names the key it
+    //    found and the one-line fix. Then that fix is APPLIED, verbatim, and the record folds. ──
     if (legacyOnly) {
       for (const args of [["--run"], ["--run", "--takeover", "--predecessor", `dead-${shape}`]]) {
         const r = lw(args, { cwd: f.wt, agent, env });
         ok(r.code !== 0, `legacyonly: \`${args.join(" ")}\` must refuse a pre-rebrand record: ` + r.out);
-        ok(/only the pre-rebrand 'traktor:' key/.test(r.err), "legacyonly: it names the shape it found: " + r.err);
-        ok(/--run --migrate-orch-key/.test(r.err), "legacyonly: …and the one-command migration: " + r.err);
+        ok(r.err.includes(`'${STRAY_ORCH_KEY}:' carries one`),
+          "legacyonly: it names the key the orchestrator block is actually under: " + r.err);
+        ok(new RegExp(`rename '${STRAY_ORCH_KEY}:' to 'threadmill:'`).test(r.err),
+          "legacyonly: …and the one-line fix, on the file it is diagnosing: " + r.err);
+        ok(!/no orchestrator/i.test(r.err.replace(/has no 'threadmill:' orchestrator block/, "")),
+          "legacyonly: …and never calls it a record with no orchestrator: " + r.err);
       }
       // --takeover cannot be used to sneak past the refusal either: the record is not READ at all.
-      eq(remoteJSON(".safe/run.json", f.remote).traktor.session_label, `dead-${shape}`,
+      eq(remoteJSON(".safe/run.json", f.remote)[STRAY_ORCH_KEY].session_label, `dead-${shape}`,
         "legacyonly: the refused record is untouched on the remote");
 
-      const mig = lw(["--run", "--migrate-orch-key"], { cwd: f.wt, agent, env });
-      eq(mig.code, 0, "legacyonly: the advertised migration RUNS: " + mig.err);
-      ok(mig.out.includes("MIGRATED"), "legacyonly: and reports what it did: " + mig.out);
+      // THE MIGRATION, applied exactly as the refusal describes it: rename that one key, values
+      // unchanged. Starts legacy, ends canonical — and the takeover below is what proves it landed.
+      const rec = remoteJSON(".safe/run.json", f.remote);
+      const fixed = {};
+      for (const [k, v] of Object.entries(rec)) fixed[k === STRAY_ORCH_KEY ? "threadmill" : k] = v;
+      writeJSON(path.join(f.wt, ".safe", "run.json"), fixed);
+      mustGit(["add", ".safe/run.json"], f.wt);
+      mustGit(["commit", "-q", "-m", "migrate: rename the orchestrator key"], f.wt);
+      mustGit(["push", "-q", "origin", "HEAD:main"], f.wt);
       const migrated = remoteJSON(".safe/run.json", f.remote);
-      ok(migrated.threadmill && !migrated.traktor, "legacyonly: the key was RENAMED, not copied");
-      eq(migrated.threadmill.session_label, `dead-${shape}`, "legacyonly: the migration preserves the session label");
+      ok(migrated.threadmill && !migrated[STRAY_ORCH_KEY], "legacyonly: the key was RENAMED, not copied");
+      eq(migrated.threadmill.session_label, `dead-${shape}`, "legacyonly: the rename preserves the session label");
       eq(migrated.threadmill.last_monitor_pass, deadPass, "legacyonly: …and the liveness clock the takeover fences on");
-      const again = lw(["--run", "--migrate-orch-key"], { cwd: f.wt, agent, env });
-      eq(again.code, 0, "legacyonly: the migration is idempotent: " + again.err);
-      ok(again.out.includes("ALREADY-MIGRATED"), "legacyonly: …and says so instead of committing again: " + again.out);
     }
 
     // ── the single-writer label guard bites before any takeover ──────────────────────────────
@@ -2355,7 +2438,7 @@ await check("S81 resume-smoke: a transition record is taken over and de-aliased;
     eq(lastCommitFiles(f.remote).join(","), ".safe/run.json", `${shape}: and that commit touches only run.json`);
     const rj = remoteJSON(".safe/run.json", f.remote);
     ok(rj.threadmill, `${shape}: canonical threadmill: block written`);
-    ok(!("traktor" in rj), `${shape}: rr5 — no legacy alias key survives the fold (one truth, not two)`);
+    ok(!(STRAY_ORCH_KEY in rj), `${shape}: no second orchestrator key survives the fold (one truth, not two)`);
     eq(rj.threadmill.session_label, successor, `${shape}: the successor owns the run`);
     eq(rj.threadmill.predecessor, `dead-${shape}`, `${shape}: predecessor stamped`);
     ok(rj.threadmill.takeover_at != null, `${shape}: takeover_at stamped`);
@@ -2366,24 +2449,24 @@ await check("S81 resume-smoke: a transition record is taken over and de-aliased;
   }
 });
 
-// S81b — THE DEAD KEY IS INERT, and gets erased. While the window was open this case guarded the
-// split record: with two spellings live, a takeover fenced on only the reader's favourite key could
-// steal a run another session still owned under the other one, so ownership was asked of every
+// S81b — THE LEFTOVER KEY IS INERT, and gets erased. While the window was open this case guarded
+// the split record: with two spellings live, a takeover fenced on only the reader's favourite key
+// could steal a run another session still owned under the other one, so ownership was asked of every
 // spelling and disagreement meant owned-by-someone.
 //
-// rr5 removes the second spelling, which removes that whole failure mode — but only if the legacy
-// key is genuinely inert. A record left over from the window can carry a `traktor:` block naming a
+// One key is read now, which removes that whole failure mode — but only if a leftover second block
+// is genuinely inert. A record left over from the window can carry a pre-rebrand block naming a
 // DIFFERENT session, and the danger inverts: a leftover key that still counted for anything would
 // now be a stale ghost fencing (or authorising) a takeover on behalf of a session that no longer
-// exists. So this case pins the new contract in the same spirit as the old one — ONE truth: the
-// legacy block cannot own the run, cannot satisfy the CAS, cannot block a rightful successor, and
-// does not survive the fold that lands on top of it.
-await check("S81b a leftover traktor: block is inert — it cannot own, cannot fence, and the fold erases it", () => {
+// exists. Note the asymmetry with S81's legacyonly leg, and it is deliberate: a stray block is
+// refused when it is the ONLY orchestrator block (it would otherwise be misread as none), and
+// ignored when a canonical one is present (the canonical one has always been the truth).
+await check("S81b a leftover pre-rebrand block is inert — it cannot own, cannot fence, and the fold erases it", () => {
   const stale = isoAgo(7200);
   const f = runRepoFixture("s81split", {
     schema_version: 1, run_id: "s81split", base_branch: "main",
     threadmill: { session_label: "canonical-owner", last_monitor_pass: stale },
-    traktor: { session_label: "ghost-from-the-window", last_monitor_pass: stale },
+    [STRAY_ORCH_KEY]: { session_label: "ghost-from-the-window", last_monitor_pass: stale },
   }, []);
   const env = { ...f.env, SAFE_THREADMILL_DEAD_MIN: "0" };
   writeJSON(path.join(f.wt, MIRROR_CANON), { schema_version: 1, run_id: "s81split", base_branch: "main",
@@ -2406,17 +2489,17 @@ await check("S81b a leftover traktor: block is inert — it cannot own, cannot f
   eq(take.code, 0, "the canonical predecessor still satisfies the CAS: " + take.err);
   const rj = remoteJSON(".safe/run.json", f.remote);
   eq(rj.threadmill.session_label, "opportunist", "the successor owns the run");
-  ok(!("traktor" in rj), "the leftover key did not survive the fold — one record, one truth");
+  ok(!(STRAY_ORCH_KEY in rj), "the leftover key did not survive the fold — one record, one truth");
 });
 
-// S82 — AGENT_ID IS ONE NAME. `--run` once hardcoded `traktor`; rr0 widened it so the first
-// orchestrator to adopt the new name could fold its own run, and rr5 narrows it again — to the
-// canonical spelling only. `AGENT_ID=traktor` is now a diagnosable mistake, not an identity: it is
-// refused with a hint naming `AGENT_ID=threadmill`, because an operator pasting a pre-rebrand
-// command needs to be told what changed, not silently served. Two negatives ride along, and both
-// predate the rebrand: a PEASANT still cannot write run.json (the rename never widened the
-// PERMISSION), and the refusals name the canonical spelling.
-await check("S82 AGENT_ID is one name: threadmill works, traktor is refused with a hint, a Peasant is still refused", () => {
+// S82 — AGENT_ID IS ONE NAME. `--run` once hardcoded the pre-rebrand id; rr0 widened it so the
+// first orchestrator to adopt the new name could fold its own run, rr5 narrowed it to the canonical
+// spelling with a named refusal for the old one, and `tz3` removed even that — the bin no longer
+// knows the old id, so it is refused exactly like any other non-orchestrator id. What must survive
+// is that EVERY refusal names the canonical spelling, so an operator pasting a pre-rebrand command
+// is told what to use. Two negatives ride along, both predating the rebrand: a PEASANT still cannot
+// write run.json (the rename never widened the PERMISSION), and that refusal names it too.
+await check("S82 AGENT_ID is one name: threadmill works, every other id is refused and told the canonical spelling", () => {
   const m1 = agentSeed("m1", "alpha");
   const f = runRepoFixture("s82", {
     schema_version: 1, run_id: "s82", base_branch: "main", launch_mode: "auto",
@@ -2440,24 +2523,21 @@ await check("S82 AGENT_ID is one name: threadmill works, traktor is refused with
   eq(r1.code, 0, "--run as AGENT_ID=threadmill (the canonical spelling MUST work): " + r1.err);
   eq(orchOf(remoteJSON(".safe/run.json", f.remote)).session_label, "as-threadmill", "its fold landed");
 
-  // The legacy spelling: refused, and the refusal TEACHES — it names the replacement, and (still, as
-  // the bin stands) offers the trigger phrases as a fallback.
+  // The pre-rebrand spelling: refused, and the refusal TEACHES — it names the canonical id.
   //
-  // THAT LAST CLAUSE IS STALE SINCE tz1, and deliberately still pinned here. The operator reversed
-  // the R5 split and tz1 removed the phrases, so the message now points at a surface that does not
-  // exist — but safe-write.mjs is tz3's file, not tz1's, and un-pinning a false promise before the
-  // message changes would leave it false AND unguarded. Flip the message and this assertion in ONE
-  // commit (same for S87's copy); the refusal itself stays — it must still name the mistake and the
-  // replacement, it just must not offer a fallback. Raised on thread tz1-asks-tz3.
+  // It used to be refused BY NAME, with a message ending "the trigger phrases (/<legacy>-*) still
+  // work". tz1 removed those phrases on the operator's decision, which made the promise false and
+  // moved the message here in one commit (thread tz1-asks-tz3); tz3 then removed the name-specific
+  // branch altogether, because a tool that must not recognise the old name cannot keep a constant
+  // spelling it. The property that survives is the one that actually helps an operator: whatever
+  // wrong id you hand it, the refusal names the right one — and nothing the wrong id tried landed.
   for (const flag of ["--run", "--broadcast-save"]) {
-    const legacy = lw([flag], { cwd: f.wt, agent: "traktor", env });
-    ok(legacy.code !== 0, `AGENT_ID=traktor is no longer an identity for ${flag}: ` + legacy.out);
-    ok(/AGENT_ID=traktor is no longer accepted/.test(legacy.err), `${flag}: the refusal names the mistake: ` + legacy.err);
-    ok(/use AGENT_ID=threadmill/.test(legacy.err), `${flag}: …and the replacement: ` + legacy.err);
-    ok(/\/traktor-\*/.test(legacy.err),
-      `${flag}: …and the fallback the message still offers — STALE since tz1, flip it with safe-write.mjs:513: ` + legacy.err);
+    const legacy = lw([flag], { cwd: f.wt, agent: "an-id-that-is-not-the-orchestrator", env });
+    ok(legacy.code !== 0, `an id that is not the orchestrator is refused for ${flag}: ` + legacy.out);
+    ok(/AGENT_ID=threadmill/.test(legacy.err), `${flag}: the refusal names the canonical spelling: ` + legacy.err);
+    ok(!/still work|trigger phrase/.test(legacy.err), `${flag}: …and offers no fallback: ` + legacy.err);
   }
-  eq(orchOf(remoteJSON(".safe/run.json", f.remote)).session_label, "as-threadmill", "nothing the legacy id did landed");
+  eq(orchOf(remoteJSON(".safe/run.json", f.remote)).session_label, "as-threadmill", "nothing the wrong id did landed");
 
   // Narrowed identity, and the permission was never wide to begin with.
   const peasant = lw(["--run"], { cwd: f.wt, agent: "m1", env });
@@ -2467,27 +2547,32 @@ await check("S82 AGENT_ID is one name: threadmill works, traktor is refused with
   ok(bs.code !== 0 && bs.err.includes("threadmill"), "--broadcast-save is orchestrator-only too: " + bs.err);
 });
 
-// S83 — the run MIRROR: ONE filename is read, and the fold never writes a mirror back. rr0 opened
-// the legacy name so the rebrand could not strand a live run; rr5 closes it, and closing it has to
-// be LOUD — a silent fallback would leave a renamed fleet half-migrated with nothing to show for it,
-// and a silent refusal would look like a broken tool. Plus the .gitignore half: an un-ignored mirror
-// is a local session file one `git add -A` away from being committed into the run.
+// S83 — the run MIRROR: ONE filename is read, and the fold never writes a mirror back. rr0 opened a
+// second, pre-rebrand name so the rename could not strand a live run; rr5 closed it, and closing it
+// had to be LOUD — a silent fallback would leave a renamed fleet half-migrated with nothing to show
+// for it, and a silent refusal would look like a broken tool. That name is now simply A FILE THAT IS
+// NOT THE MIRROR, which is the property this case keeps pinning, under a neutral stand-in. Plus the
+// .gitignore half: an un-ignored mirror is a local session file one `git add -A` away from being
+// committed into the run.
 await check("S83 run mirror: ONE name (rr5 closed the alias) — legacy neither read nor ignored", () => {
   const f = runRepoFixture("s83", {
     schema_version: 1, run_id: "s83", base_branch: "main",
     threadmill: { session_label: "boot", last_monitor_pass: isoAgo(7200) },
   }, []);
   const env = { ...f.env, SAFE_THREADMILL_DEAD_MIN: "0" };
-  const canon = path.join(f.wt, MIRROR_CANON), legacy = path.join(f.wt, MIRROR_LEGACY);
+  // Any other run-shaped filename — the pre-rebrand mirror name was one of these and is no longer
+  // special in any way, so the case proves the rule rather than the retired name.
+  const NOT_THE_MIRROR = ".some-other-run.local.json";
+  const canon = path.join(f.wt, MIRROR_CANON), legacy = path.join(f.wt, NOT_THE_MIRROR);
   const doc = (label) => ({ schema_version: 1, run_id: "s83", base_branch: "main",
     threadmill: { session_label: label, last_monitor_pass: nowISO() } });
 
-  // (1) The LEGACY filename alone is no longer a mirror — the fold refuses rather than reading it.
-  //     rr0 opened this alias so the rebrand could not strand a live run; rr5 closes it, and a
-  //     silent fallback here would leave a renamed fleet half-migrated with nothing to show for it.
+  // (1) A run-shaped file under ANY other name is not a mirror — the fold refuses rather than
+  //     reading it. A silent fallback here is what would leave a renamed fleet half-migrated with
+  //     nothing to show for it.
   writeJSON(legacy, doc("from-legacy-file"));
   const r1 = lw(["--run", "--takeover", "--predecessor", "boot"], { cwd: f.wt, agent: "threadmill", env });
-  ok(r1.code !== 0, "the legacy mirror filename is NOT read: " + (r1.err || r1.out));
+  ok(r1.code !== 0, "a run-shaped file under another name is NOT read as the mirror: " + (r1.err || r1.out));
   ok(/run mirror not found/.test(r1.err), "and the refusal names what it looked for: " + r1.err);
   ok(!fs.existsSync(canon), "no canonical mirror was minted behind the operator's back");
 
@@ -2496,7 +2581,7 @@ await check("S83 run mirror: ONE name (rr5 closed the alias) — legacy neither 
   const r2 = lw(["--run", "--takeover", "--predecessor", "boot"], { cwd: f.wt, agent: "threadmill", env });
   eq(r2.code, 0, "fold from the canonical mirror: " + r2.err);
   eq(orchOf(remoteJSON(".safe/run.json", f.remote)).session_label, "canonical-folds", "its content folded");
-  eq(readJSON(legacy).threadmill.session_label, "from-legacy-file", "the stale legacy file is left untouched");
+  eq(readJSON(legacy).threadmill.session_label, "from-legacy-file", "the other file is left untouched");
 
   // (3) RUN_FILE still outranks the filename (the documented override).
   const explicit = path.join(f.wt, "somewhere-else.json");
@@ -2506,15 +2591,14 @@ await check("S83 run mirror: ONE name (rr5 closed the alias) — legacy neither 
   eq(r3.code, 0, "RUN_FILE override: " + r3.err);
   eq(orchOf(remoteJSON(".safe/run.json", f.remote)).session_label, "from-run-file-env", "RUN_FILE outranks the filename");
 
-  // (4) The canonical mirror must be un-committable; the legacy name no longer needs an entry,
-  //     because nothing reads or writes it any more.
+  // (4) The canonical mirror must be un-committable. (The assertion that .gitignore no longer
+  //     carried the pre-rebrand mirror name went with tz3 — its only job was pinning a name the
+  //     toolchain has now forgotten, and nothing writes a file under it any more.)
   const repoRoot = path.resolve(BIN, "..", "..", "..");
   const gi = path.join(repoRoot, ".gitignore");
   ok(fs.existsSync(gi), ".gitignore resolves from the bin dir: " + gi);
   const text = fs.readFileSync(gi, "utf8");
   ok(new RegExp(`^${MIRROR_CANON.replace(/\./g, "\\.")}$`, "m").test(text), `.gitignore lists ${MIRROR_CANON}`);
-  ok(!new RegExp(`^${MIRROR_LEGACY.replace(/\./g, "\\.")}$`, "m").test(text),
-    `rr5: .gitignore no longer carries ${MIRROR_LEGACY}`);
   if (git(["rev-parse", "--is-inside-work-tree"], repoRoot).code === 0)
     eq(git(["check-ignore", "-q", MIRROR_CANON], repoRoot).code, 0, `git agrees ${MIRROR_CANON} is ignored`);
 });
@@ -2537,7 +2621,7 @@ await check("S84 read isolation: no resolver, fallback or migration ever reads .
   fs.mkdirSync(path.join(wt, ".ledger.bak", "agents"), { recursive: true });
   fs.mkdirSync(path.join(wt, ".ledger.bak", "locks"), { recursive: true });
   writeJSON(path.join(wt, ".ledger.bak", "run.json"), { run_id: "POISON-archived-run",
-    base_branch: "poisoned/branch", traktor: { session_label: "ghost", last_monitor_pass: nowISO() } });
+    base_branch: "poisoned/branch", threadmill: { session_label: "ghost", last_monitor_pass: nowISO() } });
   writeJSON(path.join(wt, ".ledger.bak", "agents", "ghost-archived.json"), agentSeed("ghost", "archived"));
   writeJSON(path.join(wt, ".ledger.bak", "locks", "migration.lock.json"), { holder: "ghost", state: "held", fence: 99 });
   mustGit(["add", ".ledger.bak"], wt);
@@ -3205,9 +3289,9 @@ await check("S29 safe-beat: beat append + mtime, mirror refresh, ack roundtrip, 
   eq(ack.code, 0, "ack beat: " + ack.err);
   lines = fs.readFileSync(beatFile, "utf8").trim().split("\n").map((l) => JSON.parse(l));
   eq(lines[lines.length - 1].ack, "4f2a91", "ack recorded in jsonl");
-  // THREADMILL-STALE: old traktor.jsonl → attention beat + exit 5; fresh → exit 0
-  const tf = path.join(beats, "traktor.jsonl");
-  fs.writeFileSync(tf, JSON.stringify({ ts: isoAgo(30 * 60), id: "traktor", step: "monitor pass", attention: null }) + "\n");
+  // THREADMILL-STALE: an old threadmill.jsonl → attention beat + exit 5; fresh → exit 0
+  const tf = path.join(beats, "threadmill.jsonl");
+  fs.writeFileSync(tf, JSON.stringify({ ts: isoAgo(30 * 60), id: "threadmill", step: "monitor pass", attention: null }) + "\n");
   const old = new Date(Date.now() - 30 * 60000);
   fs.utimesSync(tf, old, old);
   const stale = lb(["m1", "--check-threadmill"]);
@@ -3215,9 +3299,9 @@ await check("S29 safe-beat: beat append + mtime, mirror refresh, ack roundtrip, 
   ok(stale.err.includes("THREADMILL-STALE"), "names it: " + stale.err);
   lines = fs.readFileSync(beatFile, "utf8").trim().split("\n").map((l) => JSON.parse(l));
   eq(lines[lines.length - 1].attention, "THREADMILL-STALE", "attention beat appended");
-  fs.appendFileSync(tf, JSON.stringify({ ts: nowISO(), id: "traktor", step: "monitor pass", attention: null }) + "\n");
+  fs.appendFileSync(tf, JSON.stringify({ ts: nowISO(), id: "threadmill", step: "monitor pass", attention: null }) + "\n");
   const freshCheck = lb(["m1", "--check-threadmill"]);
-  eq(freshCheck.code, 0, "fresh traktor → exit 0: " + freshCheck.err);
+  eq(freshCheck.code, 0, "a fresh orchestrator clock → exit 0: " + freshCheck.err);
 });
 
 // S61 — safe-beat context-fill: every beat that carries an off-model fill signal (CONTEXT_FILL, or
@@ -3490,12 +3574,15 @@ await check("S30 safe-table: columns + attn + --dead exactly the dead peasant", 
   ok(r1.dot !== "RED", "m1 not RED (fresh beat)");
   eq(r2.dot, "RED", "m2 RED (all three clocks stale)");
   eq(r1.attn, "THREADMILL-STALE", "attn carried in json");
-  // detect-both back-compat: the attn column is an opaque pass-through, so a LEGACY `TRAKTOR-STALE`
-  // value (emitted by a pre-rebrand peasant) must still be DETECTED and surfaced verbatim.
+  // The attn column is an OPAQUE PASS-THROUGH, and that is the property worth pinning: a value this
+  // reader has never heard of is surfaced verbatim, not dropped and not normalised. It used to be
+  // pinned with the pre-rebrand stale token specifically; tz3 retired that token, and an arbitrary
+  // value proves the same rule without teaching a spelling nothing emits any more.
   fs.appendFileSync(path.join(beats, "m1.jsonl"),
-    JSON.stringify({ ts: nowISO(), id: "m1", step: "legacy stale", attention: "TRAKTOR-STALE" }) + "\n");
-  const legacy = JSON.parse(run("safe-table.mjs", ["--json"], { cwd: m1, agent: "", env: tblEnv }).out);
-  eq(legacy.rows.find((x) => x.id === "m1").attn, "TRAKTOR-STALE", "legacy TRAKTOR-STALE still detected/surfaced");
+    JSON.stringify({ ts: nowISO(), id: "m1", step: "unknown flag", attention: "SOMETHING-THIS-READER-HAS-NEVER-SEEN" }) + "\n");
+  const opaque = JSON.parse(run("safe-table.mjs", ["--json"], { cwd: m1, agent: "", env: tblEnv }).out);
+  eq(opaque.rows.find((x) => x.id === "m1").attn, "SOMETHING-THIS-READER-HAS-NEVER-SEEN",
+    "an attention value the reader does not know is still surfaced verbatim");
   ok(r1.wt_bytes > 0, "wt size from fs walk");
   ok(r1.diff_lines > 0, "uncommitted diff lines counted");
   eq(r1.pr, 7, "pr from resume.pr.number");
@@ -4836,26 +4923,6 @@ await check("S54 claude-md --decline sentinel, then --install clears it", () => 
   eq(countMark(f), 1, "block now present");
 });
 
-// S54b — detect-both back-compat: a CLAUDE.md carrying a LEGACY `TRAKTOR-META v1` block (installed
-// before the rebrand) is still DETECTED as present (--check exit 0), --install is a no-op (no
-// duplicate), and --uninstall removes the legacy block byte-clean. Mirrors what a real pre-rebrand
-// global ~/.claude/CLAUDE.md looks like.
-await check("S54b claude-md detect-both: legacy TRAKTOR-META block is found + removable", () => {
-  const f = path.join(cmDir, "legacy.md");
-  const legacyBlock =
-    "<!-- TRAKTOR-META v1 — managed by the traktor skill; edit via /traktor or /traktor-uninstall -->\n" +
-    "> ⚠️ legacy meta-instruction prose from a pre-rebrand install.\n" +
-    "<!-- /TRAKTOR-META -->";
-  const original = "# Global\n\nMy notes.\n";
-  fs.writeFileSync(f, "# Global\n\n" + legacyBlock + "\n\nMy notes.\n");
-  eq(cm(["--check", f]).code, 0, "legacy block detected as PRESENT (exit 0)");
-  eq(cm(["--install", f]).code, 0, "install on a legacy block is a no-op (exits 0)");
-  ok(!fs.readFileSync(f, "utf8").includes("THREADMILL-META"), "no duplicate new-stem block added");
-  eq(cm(["--uninstall", f]).code, 0, "uninstall removes the legacy block");
-  eq(fs.readFileSync(f, "utf8"), original, "legacy block stripped byte-clean");
-  eq(cm(["--check", f]).code, 3, "after uninstall: ABSENT (exit 3)");
-});
-
 // ════════════════════════════════════════════════════════════════════════════════════════════
 // S55 — confer guards bad ids and a phantom --judge. The id is minted from a free-text subject, so
 // a `/`/`..` must be rejected before it reaches path.join (no escape, no raw ENOENT crash); and
@@ -4869,9 +4936,9 @@ await check("S55 confer id validation + --judge existence-check", () => {
   ok(!/CONTINUE/.test(j.out), "--judge missing id prints no verdict");
 });
 
-// S66 — entrypoint guard, symlinked invocation: every runbook calls confer.mjs through
-// ~/.claude/skills/traktor → skills/threadmill, and Node resolves the ESM main module to its
-// real path — a raw import.meta.url compare makes the CLI silently no-op (exit 0, no output).
+// S66 — entrypoint guard, symlinked invocation: every runbook calls confer.mjs through a farm
+// symlink (~/.claude/skills/threadmill → skills/threadmill), and Node resolves the ESM main module
+// to its real path — a raw import.meta.url compare makes the CLI silently no-op (exit 0, no output).
 await check("S66 confer entrypoint guard: symlinked invocation still dispatches the CLI", () => {
   const linkDir = path.join(tmp, "bin-symlink");
   try { fs.unlinkSync(linkDir); } catch {}
@@ -5399,99 +5466,62 @@ await check("S86 every fatal path in safe-write exits NON-ZERO, names itself, an
     "die() normalizes its status — an unusable code (0/undefined/NaN) must floor to 1, not pass through");
 });
 
-// S87 — ORCHESTRATOR BEAT IDENTITY: ONE spelling writes, BOTH spellings are read.
-// The orchestrator's heartbeat file is `threadmill.jsonl`. Two properties, and they are not the same
-// property: WRITING is an identity question and READING is a history question.
+// S87 — ORCHESTRATOR BEAT IDENTITY: ONE id writes, ONE file is read.
+// The orchestrator's heartbeat file is `threadmill.jsonl`, written under the id `threadmill`.
 //
-// WRITE (cs7; backlog 20260812-0200). This case used to assert that the legacy spelling WROTE —
-// collapsed onto the canonical file, one clock, exit 0. rr5 closed that window everywhere else and
-// safe-write hard-errors on `AGENT_ID=traktor`, so what the tolerance actually bought was the worst
-// of the two states: a session left on the dead spelling kept a FRESH beat file, so the panel read a
-// live orchestrator, while every git-tier write that same session attempted died. An identity that
-// only half the tiers accept is not an identity — so the beat tier now REFUSES it by name, in the
-// same message shape safe-write uses, from BOTH id sources (positional and AGENT_ID).
-//
-// READ is untouched, and must stay that way: a run whose history STARTS in traktor.jsonl must not
-// read as suddenly dead because the newest beat moved to the other file. So `--check-threadmill`
-// still reads both files and takes the newest signal across them.
-await check("S87 orchestrator beats: the legacy spelling is REFUSED for a write, and both files are still read", () => {
+// This case has been through both halves of the rename. cs7 (backlog 20260812-0200) fixed the WRITE
+// side: the beat tier used to accept the pre-rebrand id and collapse it onto the canonical file, so
+// a session left on the old spelling kept a FRESH beat file — the panel read a live orchestrator —
+// while every git-tier write that same session attempted died. An identity only half the tiers
+// accept is not an identity, so the beat tier refused the old id by name. tz3 closed the READ side:
+// `--check-threadmill` also read a pre-rebrand file and took the newest signal across both, so a run
+// whose history began before the rename did not read as a staleness cliff. The machine's last such
+// file was merged into the canonical one and the second read deleted — and the by-name refusal went
+// with the constant that spelled it, since a bin that must not recognise the old name cannot keep
+// one. What is pinned here is therefore the post-rename contract itself: one id writes, that id is
+// what lands in the line, one file is the clock, and a stale clock is still loud.
+await check("S87 orchestrator beats: one id writes, the line carries it, and one file is the clock", () => {
   const bdir = fs.mkdtempSync(path.join(tmp, "s87-beats-"));
   const wt = fs.mkdtempSync(path.join(tmp, "s87-wt-"));
   const lb = (args, env = {}) => run("safe-beat.mjs", args, { cwd: wt, agent: "", env: { LEDGER_BEATS_DIR: bdir, ...env } });
   const canonical = path.join(bdir, "threadmill.jsonl");
-  const legacy = path.join(bdir, "traktor.jsonl");
 
-  // THE LEGACY SPELLING IS REFUSED — positionally, and via the AGENT_ID fallback, which is the
-  // shape a resumed session actually arrives in (`AGENT_ID=traktor` exported into its shell).
-  for (const [what, res] of [
-    ["positional", lb(["traktor", "S87 monitor pass"])],
-    ["AGENT_ID", lb(["--check-threadmill"], { AGENT_ID: "traktor" })],
-  ]) {
-    eq(res.code, 2, `a beat on the legacy spelling (${what}) is refused, not written: ` + res.err);
-    ok(/AGENT_ID=traktor is no longer accepted/.test(res.err),
-      `…and says so in safe-write's message shape (${what}): ` + res.err);
-    ok(/use AGENT_ID=threadmill/.test(res.err), `…naming the canonical spelling (${what}): ` + res.err);
-    // Same stale clause as S82's, same rule: this pins what safe-beat.mjs:67 PRINTS today. The
-    // phrases are gone (tz1); the message is tz3's to change, and this assertion flips with it.
-    ok(/\/traktor-\*\) still work/.test(res.err),
-      `…and the fallback the message still offers (${what}) — STALE since tz1, flip it with safe-beat.mjs:67: ` + res.err);
-  }
-  ok(!fs.existsSync(canonical), "a refused beat wrote NOTHING — no canonical file");
-  ok(!fs.existsSync(legacy), "…and did not mint a second traktor.jsonl clock either");
+  // With no orchestrator beat file at all, the probe is HONEST rather than reassuring: it says the
+  // clock is not on this machine and hands the liveness question to run.json — it does not report a
+  // fresh orchestrator, and it does not report a stale one either.
+  const none = lb(["m1", "--check-threadmill"]);
+  eq(none.code, 0, "no orchestrator beat file → exit 0: " + none.err);
+  ok(/judge orchestrator liveness from/.test(none.out + none.err),
+    "…and says WHERE the answer is instead: " + (none.out || none.err));
 
-  // The canonical spelling writes, and the line carries the canonical id.
-  eq(lb(["threadmill", "S87 canonical pass"]).code, 0, "the canonical spelling exits 0");
+  // The canonical id writes, and the line carries it.
+  eq(lb(["threadmill", "S87 canonical pass"]).code, 0, "the canonical id exits 0");
   ok(fs.existsSync(canonical), "…and landed in threadmill.jsonl");
   eq(JSON.parse(fs.readFileSync(canonical, "utf8").trim().split("\n").pop()).id, "threadmill",
-    "the beat LINE also carries the canonical id — no spelling drift inside the file either");
+    "the beat LINE also carries the canonical id — no id drift inside the file either");
 
-  // READ-BOTH (a): a run whose only history is the LEGACY file is still seen.
-  fs.rmSync(canonical);
-  fs.writeFileSync(legacy, JSON.stringify({ ts: nowISO(), id: "traktor", step: "legacy history" }) + "\n");
-  const legacyOnly = lb(["m1", "--check-threadmill"]);
-  eq(legacyOnly.code, 0, "a fresh legacy-only traktor.jsonl reads FRESH, not missing: " + legacyOnly.err);
+  // ANOTHER id does not become a second orchestrator clock: it writes its own file, exactly like a
+  // Peasant, and the orchestrator's own file is not touched by it.
+  const before = fs.readFileSync(canonical, "utf8");
+  eq(lb(["m2", "not the orchestrator"]).code, 0, "any other id beats under its own name");
+  eq(fs.readFileSync(canonical, "utf8"), before, "…and cannot append to the orchestrator's clock");
 
-  // READ-BOTH (b): the split history — legacy file stale, canonical fresh. The NEWEST of the two is
-  // the clock, so the moment of the rename is not a staleness cliff.
+  // A fresh canonical file reads fresh.
+  fs.writeFileSync(canonical, JSON.stringify({ ts: nowISO(), id: "threadmill", step: "monitor pass" }) + "\n");
+  eq(lb(["m1", "--check-threadmill"]).code, 0, "a fresh threadmill.jsonl reads FRESH");
+
+  // …and a stale one is a real THREADMILL-STALE, with the prober's own attention beat.
   const old = new Date(Date.now() - 30 * 60000);
-  fs.utimesSync(legacy, old, old);
-  fs.writeFileSync(legacy, JSON.stringify({ ts: isoAgo(30 * 60), id: "traktor", step: "before the rename" }) + "\n");
-  fs.utimesSync(legacy, old, old);
-  fs.writeFileSync(canonical, JSON.stringify({ ts: nowISO(), id: "threadmill", step: "after the rename" }) + "\n");
-  const split = lb(["m1", "--check-threadmill"]);
-  eq(split.code, 0, "split history (stale legacy + fresh canonical) reads FRESH: " + split.err);
-
-  // …and both stale is still a real THREADMILL-STALE, with the attention beat.
   fs.writeFileSync(canonical, JSON.stringify({ ts: isoAgo(30 * 60), id: "threadmill", step: "gone" }) + "\n");
   fs.utimesSync(canonical, old, old);
   const stale = lb(["m1", "--check-threadmill"]);
-  eq(stale.code, 5, "both files stale → exit 5: " + stale.err);
+  eq(stale.code, 5, "a stale clock → exit 5: " + stale.err);
   ok(stale.err.includes("THREADMILL-STALE"), "names THREADMILL-STALE: " + stale.err);
   eq(JSON.parse(fs.readFileSync(path.join(bdir, "m1.jsonl"), "utf8").trim().split("\n").pop()).attention,
     "THREADMILL-STALE", "the prober's own attention beat was appended");
-
-  // THE ALIAS IS GONE (rr5) — and until now this was the assertion that pretended otherwise. It
-  // compared `--check-threadmill` to ITSELF (`alias.code` vs `stale.code`, both the canonical flag),
-  // so it passed no matter what the legacy spelling did: backlog 20260812-0200 found it, and what
-  // the legacy spelling actually does is fall through the flag table into die("unknown arg").
-  // That matters because of WHERE it lands: the Peasant beat loop probes the orchestrator on every
-  // beat, so a loop (or a pasted brief) still spelling it the old way gets exit 2 and NO verdict —
-  // and anything that only watches for exit 5 reads that as a healthy orchestrator. So the real
-  // behaviour is pinned in both directions: the dead spelling refuses and says why, the canonical
-  // one still answers, on the same files, in the same breath.
-  fs.utimesSync(canonical, old, old);
-  const gone = lb(["m1", "--check-traktor"]);
-  eq(gone.code, 2, "the legacy spelling is not a flag any more — exit 2, not a verdict: " + gone.err);
-  ok(/unknown arg: --check-traktor/.test(gone.err), "…and it says exactly why: " + gone.err);
-  ok(!/STALE/.test(gone.err),
-    "…reporting NO verdict: a probe loop still on the old spelling learns nothing about the orchestrator, " +
-    "and must not be mistaken for a fresh one: " + gone.err);
-  // The canonical flag, on the same stale files: still the verdict, and still SILENT about the
-  // rename — it fires every beat, where a per-beat deprecation warning would be pure spam.
-  const canonicalProbe = lb(["m1", "--check-threadmill"]);
-  eq(canonicalProbe.code, stale.code, "…while --check-threadmill still returns the stale verdict: " + canonicalProbe.err);
-  ok(canonicalProbe.err.includes("THREADMILL-STALE"), "…naming THREADMILL-STALE: " + canonicalProbe.err);
-  ok(!/deprecat/i.test(canonicalProbe.err), "…silently: no deprecation noise on the beat loop: " + canonicalProbe.err);
+  // …and it stays SILENT about the rename: this fires every beat, where a deprecation line would be
+  // pure spam.
+  ok(!/deprecat/i.test(stale.err), "no deprecation noise on the beat loop: " + stale.err);
 });
 
 // S87f-cs7 — THE FILL-SIGNAL GATE IS THE CONTRACT (cs7; backlog 20260812-0200, the fill chain).
@@ -5998,7 +6028,7 @@ await check("S89 commit prefixes are `safe(<id>):` — no legacy `ledger`/`hub` 
 //
 // rr2 wrote this as a two-sided guard around the area-R "R5 split" (confer
 // .safe/confer/2026-08-06-2324-area-r-rebrand-approach.md, amendment 1). MECHANICAL uses of the old
-// name died at rr5, but the USER-FACING `/traktor-*` trigger phrases were to stay matchable forever
+// name died at rr5, but the USER-TYPED pre-rebrand trigger phrases were to stay matchable forever
 // on one argument: a citer sweep can prove a repo has no callers left, it cannot prove a HUMAN has
 // no habits left. So half 2 used to FAIL when a canonical skill LOST its legacy trigger.
 //
@@ -6025,9 +6055,10 @@ await check("S90 prose + typed surface: SKILL.md bodies and references teach Thr
     // field.yml key; rr3 renamed the knob and rr5 deleted the read-both alias, so that spelling now
     // configures nothing and a doc naming it teaches a dead knob — precisely what half 1 is for.
     // Its absence here is load-bearing: this audit FAILS if the old spelling returns to prose.
-    "TRAKTOR-META",                         // pre-rebrand CLAUDE.md marker stem — still detected
-    "TRAKTOR-STALE",                        // pre-rebrand attention token — still detected
-    "(legacy /traktor* still works)",       // VERBATIM quote of claude-md.mjs's OPEN_MARKER
+    // tz3 REMOVED `TRAKTOR-META` and the marker-block quote from this list. The legacy marker stem
+    // is no longer detected by claude-md.mjs (no CLAUDE.md on the machine carried one), and
+    // OPEN_MARKER no longer offers the retired trigger phrases — so a doc naming either teaches a
+    // shape nothing writes or reads. Their absence here is load-bearing: half 1 FAILS if one returns.
     "`~/.claude/skills/traktor` is pre-rebrand syntax",   // the one line whose SUBJECT is the old path
     // …and the one line whose subject is the old KNOB (rr5). field-yml-schema.md has to name the
     // dead spelling to warn that it now silently runs the default — a warning that cannot be
@@ -6036,13 +6067,13 @@ await check("S90 prose + typed surface: SKILL.md bodies and references teach Thr
     "A pre-rebrand `T_traktor_dead:`",
   ];
 
-  // The TYPED surface is judged more strictly than prose, and gets its own, much shorter list. A
-  // frontmatter `description:` is matched against WHAT A USER TYPES, so a legacy literal sitting
-  // there is an activation phrase whether or not it was written as one. Exactly one is permitted:
-  // the marker stem `claude-md.mjs` still detects, which threadmill-uninstall's description has to
-  // name in order to say truthfully what the skill removes. When that detection goes (tz3), this
-  // list becomes [] and the description loses the clause in the same commit.
-  const FRONTMATTER_ALLOWED = ["TRAKTOR-META"];
+  // The TYPED surface is judged more strictly than prose, and its list is now EMPTY. A frontmatter
+  // `description:` is matched against WHAT A USER TYPES, so a legacy literal sitting there is an
+  // activation phrase whether or not it was written as one. The one literal that used to be
+  // permitted was the marker stem `claude-md.mjs` detected, which threadmill-uninstall's description
+  // had to name to say truthfully what the skill removes; tz3 retired the detection and dropped the
+  // clause in the same commit, so nothing is allowed here any more.
+  const FRONTMATTER_ALLOWED = [];
 
   const bodyOf = (text) => {
     if (!text.startsWith("---\n")) return text;
@@ -6139,9 +6170,10 @@ await check("S90 prose + typed surface: SKILL.md bodies and references teach Thr
   // ---- half 3: the marker-block quote is not paraphrased ----
   // threadmill/SKILL.md renders the CLAUDE.md block verbatim; a rename applied to the doc but not to
   // claude-md.mjs (rr3's file) would desync the two and make the runbook describe a block that is
-  // never written. Pin them to the same literal. (Both halves move together or not at all — whoever
-  // retires the legacy marker stem changes the bin AND the rendering AND this case in one commit.)
-  const quote = "(legacy /traktor* still works)";
+  // never written. Pin them to the same literal. The literal used to be the marker's trailing
+  // "(legacy …)" clause; tz3 removed that clause from OPEN_MARKER, so the pin moved to the part of
+  // the marker that is actually load-bearing — who manages the block and how it is edited.
+  const quote = "managed by the threadmill skill; edit via /threadmill or /threadmill-uninstall";
   const skillText = fs.readFileSync(path.join(SKILLS, "threadmill", "SKILL.md"), "utf8");
   const cmText = fs.readFileSync(path.join(BIN, "claude-md.mjs"), "utf8");
   ok(skillText.includes(quote), "threadmill/SKILL.md no longer quotes the marker block verbatim");
@@ -7140,13 +7172,18 @@ process.exit(0);
      "and nothing was left at the pre-move path either");
 });
 
-// S109-cs8 — THE PRE-REBRAND REFUSAL NAMES THE FILE IT IS DIAGNOSING, AND ITS ONE COMMAND CAN FIX
-// IT (backlog 20260812-0200). `orchBlock` is asked of TWO files — the committed record and the
-// orchestrator's machine-local run MIRROR — and called both "this run.json", handing both the same
-// `--run --migrate-orch-key`, which only ever rewrote the record. A legacy MIRROR beside a canonical
-// record was therefore a closed loop: the refusal named the command, the command answered
-// ALREADY-MIGRATED and committed nothing, and the next `--run` died identically, forever.
-await check("S109-cs8 a legacy run MIRROR is named as the mirror, migrated by the command the refusal names, and the loop ends", () => {
+// S109-cs8 — THE PRE-REBRAND REFUSAL NAMES THE FILE IT IS DIAGNOSING, AND ITS FIX ACTUALLY FIXES
+// THAT FILE (backlog 20260812-0200). `orchBlock` is asked of TWO files — the committed record and
+// the orchestrator's machine-local run MIRROR — and it used to call both "this run.json", handing
+// both the same one-command migration, which only ever rewrote the record. A legacy MIRROR beside a
+// canonical record was therefore a closed loop: the refusal named the command, the command answered
+// "already migrated" and committed nothing, and the next `--run` died identically, forever.
+//
+// tz3 removed that command with the rest of the legacy read paths, so the remedy is now the one-line
+// hand fix the refusal spells out — rename the misplaced key. The property this case exists for is
+// unchanged and is what it still pins: WHICH FILE the refusal is about, named by its own filename,
+// on both sides; and that applying the stated fix to that file closes the loop.
+await check("S109-cs8 a pre-rebrand run MIRROR is named as the mirror, the stated fix fixes it, and the loop ends", () => {
   const fx = () => {
     const root = fs.mkdtempSync(path.join(tmp, "s109-"));
     const rem = path.join(root, "remote.git");
@@ -7171,53 +7208,54 @@ await check("S109-cs8 a legacy run MIRROR is named as the mirror, migrated by th
     return { code: r.status ?? 1, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() };
   };
   const MIRROR = ".threadmill-run.local.json";
-  const legacyBlock = { session_label: "alpha", last_monitor_pass: nowISO(), takeover_at: null, predecessor: null };
+  const STRAY = "orchestrator_pre_rebrand";
+  const block = { session_label: "alpha", last_monitor_pass: nowISO(), takeover_at: null, predecessor: null };
+  // The fix the refusal spells out, applied literally: rename that one key, values unchanged.
+  const renameKey = (file) => {
+    const o = readJSON(file), out = {};
+    for (const [k, v] of Object.entries(o)) out[k === STRAY ? "threadmill" : k] = v;
+    writeJSON(file, out);
+  };
 
-  // (1) THE MIRROR half — a canonical record, a legacy mirror. The old dead end, end to end.
+  // (1) THE MIRROR half — a canonical record, a pre-rebrand mirror. The old dead end, end to end.
   const a = fx();
   writeJSON(path.join(a.wt, ".safe", "run.json"),
-            { run_id: "s109", base_branch: "main", threadmill: { ...legacyBlock }, updated: nowISO() });
+            { run_id: "s109", base_branch: "main", threadmill: { ...block }, updated: nowISO() });
   mustGit(["add", ".safe/run.json"], a.wt);
   mustGit(["commit", "-q", "-m", "canonical record"], a.wt);
-  writeJSON(path.join(a.wt, MIRROR), { run_id: "s109", base_branch: "main", traktor: { ...legacyBlock } });
+  writeJSON(path.join(a.wt, MIRROR), { run_id: "s109", base_branch: "main", [STRAY]: { ...block } });
 
   const refused = write(a.wt, ["--run"]);
-  ok(refused.code !== 0, "a legacy MIRROR is refused");
+  ok(refused.code !== 0, "a pre-rebrand MIRROR is refused");
   ok(refused.err.includes("run mirror"), "the refusal NAMES the mirror, not 'this run.json': " + refused.err.split("\n")[0]);
   ok(refused.err.includes(MIRROR), "…by its filename: " + refused.err.split("\n")[0]);
-  ok(refused.err.includes("--run --migrate-orch-key"), "…and still names one command: " + refused.err);
+  ok(refused.err.includes(`'${STRAY}:'`), "…and names the key the block actually sits under: " + refused.err.split("\n")[0]);
+  ok(new RegExp(`rename '${STRAY}:' to 'threadmill:' in the run mirror`).test(refused.err),
+    "…and spells the fix out against THAT file: " + refused.err);
 
-  const fixIt = write(a.wt, ["--run", "--migrate-orch-key"]);
-  eq(fixIt.code, 0, "the command the refusal names exits 0: " + fixIt.err);
-  ok(/MIGRATED the run mirror/.test(fixIt.out), "…and says it fixed the MIRROR: " + fixIt.out);
-  ok(!/^ALREADY-MIGRATED/m.test(fixIt.out), "…never the dead-end verdict that sent the operator round the loop: " + fixIt.out);
+  renameKey(path.join(a.wt, MIRROR));
   const after = readJSON(path.join(a.wt, MIRROR));
-  ok(!("traktor" in after), "the legacy key is gone from the mirror");
-  eq(after.threadmill.session_label, "alpha", "…re-keyed in place, values and session label intact");
-
+  ok(!(STRAY in after), "the misplaced key is gone from the mirror");
+  eq(after.threadmill.session_label, "alpha", "…renamed in place, values and session label intact");
   const folds = write(a.wt, ["--run"]);
   eq(folds.code, 0, "and the very next --run now folds — the loop is closed: " + folds.err);
 
-  // (2) THE RECORD half is unchanged: same refusal shape, same one command, and it still commits.
+  // (2) THE RECORD half: same refusal shape, named against the record instead.
   const b = fx();
   writeJSON(path.join(b.wt, ".safe", "run.json"),
-            { run_id: "s109b", base_branch: "main", traktor: { ...legacyBlock }, updated: nowISO() });
+            { run_id: "s109b", base_branch: "main", [STRAY]: { ...block }, updated: nowISO() });
   mustGit(["add", ".safe/run.json"], b.wt);
-  mustGit(["commit", "-q", "-m", "legacy record"], b.wt);
-  writeJSON(path.join(b.wt, MIRROR), { run_id: "s109b", base_branch: "main", threadmill: { ...legacyBlock } });
+  mustGit(["commit", "-q", "-m", "pre-rebrand record"], b.wt);
+  writeJSON(path.join(b.wt, MIRROR), { run_id: "s109b", base_branch: "main", threadmill: { ...block } });
   const rr = write(b.wt, ["--run"]);
-  ok(rr.code !== 0, "a legacy RECORD is still refused");
+  ok(rr.code !== 0, "a pre-rebrand RECORD is still refused");
   ok(rr.err.includes(".safe/run.json"), "…and that refusal names the record: " + rr.err.split("\n")[0]);
-  const rm = write(b.wt, ["--run", "--migrate-orch-key"]);
-  eq(rm.code, 0, "the record migrates: " + rm.err);
-  ok(/MIGRATED run.json orchestrator key/.test(rm.out), "…and says so: " + rm.out);
-  ok(!("traktor" in readJSON(path.join(b.wt, ".safe", "run.json"))), "legacy key gone from the record");
-  eq(write(b.wt, ["--run"]).code, 0, "and --run folds afterwards");
+  ok(rr.err.includes(`'${STRAY}:'`), "…and the key it found: " + rr.err.split("\n")[0]);
 
-  // (3) Nothing to do on EITHER file is still the honest no-op verdict.
-  const idem = write(b.wt, ["--run", "--migrate-orch-key"]);
-  eq(idem.code, 0, "idempotent: " + idem.err);
-  ok(/^ALREADY-MIGRATED/m.test(idem.out), "…and ALREADY-MIGRATED now means BOTH files are clean: " + idem.out);
+  renameKey(path.join(b.wt, ".safe", "run.json"));
+  mustGit(["add", ".safe/run.json"], b.wt);
+  mustGit(["commit", "-q", "-m", "migrate: rename the orchestrator key"], b.wt);
+  eq(write(b.wt, ["--run"]).code, 0, "and --run folds afterwards");
 });
 
 // S110-cs8 — PANEL-CONFIG'S PARITY GATE IS THE SINGLE SOURCE, END TO END (backlog 20260812-0100).

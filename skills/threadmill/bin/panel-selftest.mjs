@@ -332,11 +332,10 @@ function buildFixture() {
   const stopBeats = path.join(TMP_ROOT, "safe", "stopfix");      // metrics only — NO sx1.jsonl beat
   reportFill(stopBeats, "sx1", ago(60000), 0.96);
   reportFill(stopBeats, "sx1", ago(10000));
-  // …and this run's ORCHESTRATOR beat under the pre-rename id (backlog 20260911-0906): a legacy
-  // `traktor` metrics series and no `threadmill` one. safe-beat has refused the legacy id since cs7, so
-  // only a beat tier older than that holds such a file — which is exactly what dashboard.js's
-  // read-both fallback (ORCH_IDS, the R5 read half that stays) is for. Written by the real writer.
-  reportFill(stopBeats, "traktor", ago(40000), 0.7);
+  // This run deliberately has NO orchestrator metrics series at all: the meter must settle as honest
+  // "no data" rather than borrowing a reading, which is what the run-detail assertion below checks.
+  // (It used to carry a pre-rename orchestrator series driving dashboard.js's read-both fallback,
+  // backlog 20260911-0906. tz3 migrated the machine's last legacy series and deleted the fallback.)
 
   log("fixture built at", scratch);
 }
@@ -835,19 +834,19 @@ async function main() {
     "the orchestrator meter reads 0.61 — the last REAL point, not the trailing estimated zero",
     core.latestFill(orchRows));
 
-  // ---- THE LEGACY-ORCHESTRATOR FALLBACK, DRIVEN (backlog 20260911-0906) ---------------------------
-  // dashboard.js probes the orchestrator's series under `threadmill` and falls back to the legacy
-  // `traktor` id (ORCH_IDS) — the R5 read-both half, which stays. cs7's production-shaped fixture moved
-  // the only legacy series onto the canonical id, after which the fallback could be deleted with this
-  // suite still green. ensureOrchFill is outside the PURE-CORE (it fetches), so it is SLICED out of the
-  // served file with the three constants it reads and run in bare Node, its panel.fetchJSON pointed at
-  // THIS server. Two runs: threadfix, where the canonical id must answer (the fallback stays a
-  // fallback), and stopfix, whose ONLY orchestrator series is the legacy one, which the meter must read.
+  // ---- THE ORCHESTRATOR METER, DRIVEN AGAINST THE LIVE SERVER -------------------------------------
+  // dashboard.js probes the orchestrator's own metrics series under ONE id, `threadmill` (ORCH_ID).
+  // It used to fall back to the pre-rename spelling; tz3 removed that once the machine's last legacy
+  // series was migrated onto the canonical file, so what is left to pin is the meter itself:
+  // ensureOrchFill is outside the PURE-CORE (it fetches), so it is SLICED out of the served file with
+  // the three constants it reads and run in bare Node, its panel.fetchJSON pointed at THIS server.
+  // Two runs: threadfix, whose canonical series must answer, and stopfix, which has no orchestrator
+  // series at all and must settle as honest "no data" instead of borrowing a reading.
   const orchFrom = dashSrc.text.indexOf("function orchEntry(runKey)");
   const orchTo = dashSrc.text.indexOf("function resumeFreshFor(");
-  const orchConsts = ["ORCH_IDS", "ORCH_TTL_MS", "SERIES_LIMIT"].map((n) => (dashSrc.text.match(new RegExp(`var ${n} = [^;]*;`)) || [])[0]);
+  const orchConsts = ["ORCH_ID", "ORCH_TTL_MS", "SERIES_LIMIT"].map((n) => (dashSrc.text.match(new RegExp(`var ${n} = [^;]*;`)) || [])[0]);
   if (orchFrom < 0 || orchTo <= orchFrom || orchConsts.some((c) => !c)) {
-    fail("could not slice dashboard.js's orchestrator probe (orchEntry → ensureOrchFill, ORCH_IDS/ORCH_TTL_MS/SERIES_LIMIT) — its anchors moved",
+    fail("could not slice dashboard.js's orchestrator probe (orchEntry → ensureOrchFill, ORCH_ID/ORCH_TTL_MS/SERIES_LIMIT) — its anchors moved",
       { orchEntry: orchFrom, resumeFreshFor: orchTo, consts: orchConsts });
   }
   const landed = [];
@@ -855,7 +854,7 @@ async function main() {
   try {
     orchProbe = new Function("panel", "patchOrchMeter", "window", coreSrc + ";\n" + orchConsts.join("\n")
       + "\nvar orchCache = Object.create(null);\n" + dashSrc.text.slice(orchFrom, orchTo)
-      + "; return { ensureOrchFill, orchEntry, ORCH_IDS };")(
+      + "; return { ensureOrchFill, orchEntry, ORCH_ID };")(
       { fetchJSON: (p) => GET(p).then((r) => (r.status === 200 ? r.json : Promise.reject(new Error(`HTTP ${r.status} for ${p}`)))) },
       (runKey) => landed.push(String(runKey)),
       { console });
@@ -865,14 +864,14 @@ async function main() {
     for (let i = 0; i < 150 && !landed.includes(String(runKey)); i++) await sleep(20);
     return orchProbe.orchEntry(runKey);
   };
-  assert(orchProbe.ORCH_IDS[0] === "threadmill" && orchProbe.ORCH_IDS.includes("traktor"),
-    "ORCH_IDS asks the canonical id first and still reads the legacy one (R5: the read half stays)", orchProbe.ORCH_IDS);
+  assert(orchProbe.ORCH_ID === "threadmill",
+    "the orchestrator meter asks exactly one id, the canonical one", orchProbe.ORCH_ID);
   const canonOrch = await orchOf(fix.key);
   assert(!!canonOrch && canonOrch.id === "threadmill" && canonOrch.fill === 0.61,
-    "a run with a canonical orchestrator series is answered by `threadmill` — the fallback is never consulted first", canonOrch);
-  const legacyOrch = await orchOf(stop.key);
-  assert(!!legacyOrch && legacyOrch.id === "traktor" && legacyOrch.fill === 0.7,
-    "a run whose ONLY orchestrator series is the legacy `traktor` one still gets a meter: 70%, answered by the legacy id", legacyOrch);
+    "a run with a canonical orchestrator series is answered by `threadmill`", canonOrch);
+  const noOrch = await orchOf(stop.key);
+  assert(!!noOrch && noOrch.ok && noOrch.fill === null && noOrch.id === null,
+    "a run with NO orchestrator series settles as honest `no data` — null fill, no id, not a borrowed reading", noOrch);
 
   // ---- THE CHAT TAB'S VIEWED-STATE KEY, AND ITS ONE-TIME MIGRATION (tz2) -------------------------
   // chat.js remembers, per (run, target), when the operator last VIEWED that conversation — in

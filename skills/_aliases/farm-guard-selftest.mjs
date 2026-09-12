@@ -7,12 +7,13 @@
 // used to ADD only, so an entry whose skill the checkout renamed or dropped dangled forever. The
 // installers now RECONCILE — every farm entry pointing into this checkout under a name it no longer
 // ships is REPORTED, classed renamed (the checkout ships it under a new name) or dropped (it ships
-// no successor), and removed only on the explicit --prune. And the installers no longer create
-// the pre-rebrand `traktor` compat entry at all (operator decision 2026-09-11). The R5 split that
-// kept the /traktor-* TRIGGER PHRASES matchable in SKILL.md frontmatter was reversed by the same
-// operator and tz1 removed them; S90 is inverted and now FAILS if one returns. What the fixtures
-// below still build is a pre-rebrand farm, on purpose — recognizing a name is how a stale entry gets
-// REPORTED instead of silently deleted, and that is the only thing left that reads the old word here.
+// no successor), and removed only on the explicit --prune. The fixtures below build a farm carrying
+// retired names on purpose: recognizing a name is how a stale entry gets REPORTED instead of silently
+// deleted. They use the two names still in farm-guard's RENAMED map (`multi-agent-hub` and
+// `parallel-work`, retired into the orchestrator skill at eafe93c); tz3 removed the pre-rebrand
+// orchestrator names from that map on the operator's decision, and farm-guard.mjs records what that
+// costs. C17 is the one place the old word still appears here, because an assertion that a string is
+// ABSENT has to name the string.
 //
 // FIXTURES ONLY — the rule this harness is built around. Every farm, every source checkout and
 // HOME itself live under one scratch dir from os.tmpdir(). The installer is only ever driven with
@@ -31,7 +32,7 @@
 //
 // install.sh needs bash; where there is none, its cases SKIP by name and the guard's own cases
 // still run. install.ps1 is not EXECUTED here (no PowerShell is assumed) — it calls the same
-// farm-guard.mjs, and C17 pins its text statically: no `traktor` link, the reconcile wired in.
+// farm-guard.mjs, and C17 pins its text statically: no pre-rebrand link, the reconcile wired in.
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -102,7 +103,7 @@ const install = (src, ...args) => run("bash", [path.join(src, "install.sh"), ...
 
 // ── fixture sources: the real installer + the real guard + stub skills ─────────────────────────
 const STUBS = ["threadmill", "threadmill-report", "threadmill-save", "t-scr", "t-r"];
-// Exactly skills/* — the installers link nothing on top (the traktor compat link is retired).
+// Exactly skills/* — the installers link nothing on top (the pre-rebrand compat link is retired).
 const SHIPPED = [...STUBS].sort();
 const shippedTarget = (src, name) => path.join(src, "skills", name);
 
@@ -162,8 +163,8 @@ if (HAVE_BASH) {
   check("C1 …every shipped entry links into that checkout",
     SHIPPED.every((n) => f1[n] === shippedTarget(durable, n)), JSON.stringify(f1));
   check("C1 …and the install passed through the guard", /farm-guard:/.test(r.out), r.out);
-  check("C1 …and it creates NO `traktor` entry — the retired compat shim (operator decision 2026-09-11)",
-    !lexists(path.join(F1, "traktor")), JSON.stringify(f1));
+  check("C1 …and links NOTHING on top of skills/* — no compat shim of any name",
+    Object.keys(f1).sort().join(",") === SHIPPED.join(","), JSON.stringify(f1));
 } else skip("C1 durable install", NO_BASH);
 
 // ── C2 — THE REPRO: an install from a checkout under $TMPDIR, onto a healthy farm ──────────────
@@ -216,8 +217,8 @@ const gone = makeSource(path.join(EPH, "tm-gone"));
 const F7 = path.join(tmp, "farm-7");
 linkFarm(F7, {
   ...Object.fromEntries(SHIPPED.map((n) => [n, shippedTarget(gone, n)])),
-  traktor: shippedTarget(gone, "threadmill"),                         // the pre-fix installer's compat link
-  "traktor-report": path.join(durable, "skills", "traktor-report"),   // an entry this checkout no longer ships
+  "multi-agent-hub": shippedTarget(gone, "threadmill"),               // a retired name, still linked
+  "parallel-work": path.join(durable, "skills", "parallel-work"),     // an entry this checkout no longer ships
 });
 fs.mkdirSync(path.join(F7, "someone-elses-skill"));                    // a real dir: never a finding
 fs.rmSync(gone, { recursive: true, force: true });
@@ -225,14 +226,14 @@ fs.rmSync(gone, { recursive: true, force: true });
   const r = guard(["--doctor", F7, "--source", durable]);
   check("C7 the doctor flags a farm whose checkout was deleted (exit 1)", r.code === 1 && /^farm-guard: /m.test(r.out), `exit=${r.code}\n${r.out}`);
   check("C7 …naming every dangling entry",
-    [...SHIPPED, "traktor"].every((n) => new RegExp(`^[ \\t]+${n}[ \\t]+->`, "m").test(r.out)), r.out);
+    [...SHIPPED, "multi-agent-hub"].every((n) => new RegExp(`^[ \\t]+${n}[ \\t]+->`, "m").test(r.out)), r.out);
   check("C7 …printing the restore command: this durable checkout's installer, --target this farm",
     restoreLine(r.out).includes(path.join(durable, "install.sh")) && restoreLine(r.out).includes(`--target '${F7}'`), r.out);
   check("C7 …naming the entry it does not ship without promising to restore it",
-    /traktor-report[^\n]*not shipped/.test(r.out) && r.out.includes(path.join(F7, "traktor-report")), r.out);
+    /parallel-work[^\n]*not shipped/.test(r.out) && r.out.includes(path.join(F7, "parallel-work")), r.out);
   check("C7 …and leaving the real dir alone", /^farm-guard: /m.test(r.out) && !r.out.includes("someone-elses-skill"), r.out);
   check("C7 …classing the entry that points into this checkout: renamed, and to what",
-    /traktor-report[^\n]*renamed[^\n]*threadmill-report/.test(r.out), r.out);
+    /parallel-work[^\n]*renamed[^\n]*threadmill/.test(r.out), r.out);
 }
 
 // ── C8 — the printed restore command really restores the farm (install.sh --check end to end) ──
@@ -298,13 +299,13 @@ let f14Before = null;
 if (HAVE_BASH) {
   const base = install(durable, "--target", F14);                     // a healthy baseline farm
   check("C14 baseline: a healthy checkout installs the fixture farm (exit 0)", base.code === 0, `exit=${base.code}\n${base.out}`);
-  // A pre-fix installer made `traktor` itself; clear the names this case plants so a run against
-  // that installer reports per-case FAILs (the red-before evidence) instead of dying in setup.
-  for (const n of ["traktor-report", "traktor", "retired-skill", "tm", "someone-elses"])
+  // Clear the names this case plants, so a run against an older installer reports per-case FAILs
+  // (the red-before evidence) instead of dying in setup.
+  for (const n of ["parallel-work", "multi-agent-hub", "retired-skill", "tm", "someone-elses"])
     if (lexists(path.join(F14, n))) fs.unlinkSync(path.join(F14, n));
   linkFarm(F14, {
-    "traktor-report": path.join(durable, "skills", "traktor-report"), // DANGLING, renamed: now threadmill-report
-    traktor: path.join(durable, "skills", "threadmill"),              // ALIVE: the pre-fix installer's compat shim
+    "parallel-work": path.join(durable, "skills", "parallel-work"),   // DANGLING, renamed: now threadmill
+    "multi-agent-hub": path.join(durable, "skills", "threadmill"),    // ALIVE: a retired name still resolving
     "retired-skill": path.join(durable, "skills", "retired-skill"),   // DANGLING, dropped: no successor
     tm: path.join(durable, "skills", "threadmill"),                   // a user's own alias into this checkout
     "someone-elses": elsewhere,                                       // DANGLING, but not this checkout's
@@ -314,8 +315,8 @@ if (HAVE_BASH) {
   const r = install(durable, "--target", F14);
   check("C14 an install onto that farm still succeeds (exit 0) — a report is not a failure", r.code === 0, `exit=${r.code}\n${r.out}`);
   check("C14 …and REPORTS every entry this checkout no longer ships, each with its class",
-    /traktor-report[^\n]*renamed[^\n]*threadmill-report/.test(r.out)
-      && /^[ \t]+traktor[ \t]+->[^\n]*renamed[^\n]*threadmill\b/m.test(r.out)
+    /parallel-work[^\n]*renamed[^\n]*threadmill/.test(r.out)
+      && /^[ \t]+multi-agent-hub[ \t]+->[^\n]*renamed[^\n]*threadmill\b/m.test(r.out)
       && /retired-skill[^\n]*dropped/.test(r.out), r.out);
   check("C14 …while removing NOTHING without --prune (every entry, link for link, as it was)",
     JSON.stringify(linksOf(F14)) === JSON.stringify(f14Before) && fs.existsSync(path.join(F14, "my-own-skill")),
@@ -331,7 +332,7 @@ if (HAVE_BASH && f14Before) {
   const after = linksOf(F14) || {};
   check("C15 install.sh --prune succeeds (exit 0)", r.code === 0, `exit=${r.code}\n${r.out}`);
   check("C15 …removing exactly the three reported entries",
-    ["traktor-report", "traktor", "retired-skill"].every((n) => !lexists(path.join(F14, n))) && /removed/.test(r.out),
+    ["parallel-work", "multi-agent-hub", "retired-skill"].every((n) => !lexists(path.join(F14, n))) && /removed/.test(r.out),
     `after=${JSON.stringify(after)}\n${r.out}`);
   check("C15 …and keeping everything else: every shipped link, the user's alias, the foreign entry, the real dir",
     SHIPPED.every((n) => after[n] === shippedTarget(durable, n))
@@ -360,12 +361,16 @@ if (HAVE_BASH && f14Before) {
   } else skip("C16 install.sh --check --prune", NO_BASH);
 }
 
-// ── C17 — both installers, statically: no traktor entry, the reconcile wired in ────────────────
+// ── C17 — both installers, statically: no pre-rebrand entry, the reconcile wired in ────────────
+// The NEEDLE is the one place in this harness that still spells the pre-rebrand orchestrator name,
+// and it has to: an assertion that a string is ABSENT from a file cannot be written without the
+// string. (Same reason S90's own needle survives in safe-selftest.)
 {
+  const NEEDLE = /traktor/i;
   const sh = fs.readFileSync(INSTALL_SH, "utf8");
   const ps1 = fs.readFileSync(path.join(REPO, "install.ps1"), "utf8");
-  check("C17 neither installer creates (or names) a traktor entry any more",
-    !/traktor/i.test(sh) && !/traktor/i.test(ps1), "install.sh / install.ps1 still mention traktor");
+  check("C17 neither installer creates (or names) a pre-rebrand compat entry any more",
+    !NEEDLE.test(sh) && !NEEDLE.test(ps1), "install.sh / install.ps1 still name the pre-rebrand skill");
   check("C17 …and both run the reconcile after linking, with an explicit opt-in to prune",
     /--reconcile/.test(sh) && /--prune\)/.test(sh) && /--reconcile/.test(ps1) && /\[switch\]\$Prune/.test(ps1)
       && /"--prune"/.test(ps1), "an installer is missing --reconcile or its prune opt-in");

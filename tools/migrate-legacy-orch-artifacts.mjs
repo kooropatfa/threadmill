@@ -1,0 +1,250 @@
+#!/usr/bin/env node
+// migrate-legacy-orch-artifacts.mjs — the ONE-TIME migration of pre-rebrand orchestrator artifacts
+// already on a machine's disk, run once by `tz3` (run `traktor-zero`, 2026-09-12) and kept as the
+// escape hatch for any machine that still holds one.
+//
+// WHY IT LIVES HERE AND NOT IN skills/. The toolchain under `skills/` deliberately no longer
+// recognises the pre-rebrand orchestrator name in ANY read path — that is the whole of milestone
+// `tz3`. A migration cannot do its job without naming what it converts, so it is not part of the
+// toolchain: it is a separate, one-shot operator tool that runs BEFORE (or after) the toolchain
+// stops reading the old shape, converts what is on disk, and is then not needed again. Deleting the
+// read paths without shipping this would have left artifacts nothing can convert — and an
+// unconvertible artifact is a worse outcome than a surviving word in a tool nobody imports.
+//
+// WHAT IT CONVERTS (three classes, the inventory `tz3` found on the operator's machine):
+//   1. beat / metrics series   <dir>/traktor.jsonl            -> merged into <dir>/threadmill.jsonl
+//                              <dir>/traktor.metrics.jsonl    -> merged into <dir>/threadmill.metrics.jsonl
+//      Merge, never overwrite: the two files are one clock split by the rename, so the lines are
+//      concatenated and re-sorted by `ts` (lines without a parseable ts keep their relative order).
+//      The legacy file is removed only after the merged file is written.
+//   2. run mirrors             <dir>/.traktor-run.local.json  -> <dir>/.threadmill-run.local.json
+//      Machine-local, untracked. Re-keyed and renamed. A canonical mirror already beside it is NEVER
+//      clobbered — that case is reported and skipped.
+//   3. run records             any run.json (a live `.safe/run.json`, a `.ledger/run.json`, or an
+//      archived `planning/archive/v*/record/run.json`) whose orchestrator block sits under the
+//      pre-rebrand key -> the key is RENAMED IN PLACE, keeping its position, its values, its session
+//      label and its takeover audit. A record carrying BOTH keys keeps the canonical block and drops
+//      the dead alias. `updated` is NOT touched: this migrates a KEY, it does not rewrite a record.
+//
+// Idempotent by construction: a second run finds nothing to do and exits 0 saying so. Dry by
+// default — it prints the plan and changes nothing until `--apply`.
+//
+//   node tools/migrate-legacy-orch-artifacts.mjs <root> [<root> ...]          # dry run (the plan)
+//   node tools/migrate-legacy-orch-artifacts.mjs --apply <root> [<root> ...]  # do it
+//   node tools/migrate-legacy-orch-artifacts.mjs --self-test                  # the fixture, below
+//
+// A <root> is either a directory to walk (beat tiers, repos, record dirs) or a single file. The walk
+// skips `.git`, `node_modules` and friends, and is depth-limited (--depth, default 8).
+//
+// Exit: 0 nothing to do / migration applied; 1 something could not be migrated (named on stderr);
+// 2 usage; 3 --self-test failed.
+
+import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
+
+const ORCH = "threadmill";
+const ORCH_LEGACY = "traktor";
+const MIRROR_CANON = `.${ORCH}-run.local.json`;
+const MIRROR_LEGACY = `.${ORCH_LEGACY}-run.local.json`;
+const SKIP_DIRS = new Set([".git", "node_modules", ".venv", "venv", "__pycache__"]);
+
+const argv = process.argv.slice(2);
+const opt = { apply: false, selfTest: false, depth: 8, roots: [] };
+for (let i = 0; i < argv.length; i++) {
+  const a = argv[i];
+  if (a === "--apply") opt.apply = true;
+  else if (a === "--self-test") opt.selfTest = true;
+  else if (a === "--depth") opt.depth = Number(argv[++i]);
+  else if (a === "-h" || a === "--help") usage(0);
+  else if (a.startsWith("-")) { console.error(`unknown arg: ${a}`); usage(2); }
+  else opt.roots.push(a);
+}
+function usage(code) {
+  console.error("usage: node tools/migrate-legacy-orch-artifacts.mjs [--apply] [--depth N] <root> [<root> ...]\n" +
+                "       node tools/migrate-legacy-orch-artifacts.mjs --self-test");
+  process.exit(code);
+}
+
+// ---- the three conversions ----------------------------------------------------------------------
+
+const readJSON = (f) => JSON.parse(fs.readFileSync(f, "utf8"));
+const writeJSON = (f, o) => fs.writeFileSync(f, JSON.stringify(o, null, 2) + "\n");
+
+// Rename the orchestrator key IN PLACE — same slot, same values. `updated` is deliberately left
+// alone (see the header): a migrated record must still say when the run last wrote it.
+function rekeyOrch(obj) {
+  const hasCanonical = Boolean(obj[ORCH]);
+  const out = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (k === ORCH_LEGACY) { if (!hasCanonical) out[ORCH] = v; }   // rename in place...
+    else out[k] = v;                                               // ...or drop, canonical already set
+  }
+  if (hasCanonical) out[ORCH] = obj[ORCH];
+  return { out, what: hasCanonical ? `dropped the dead '${ORCH_LEGACY}:' alias` : `renamed '${ORCH_LEGACY}:' -> '${ORCH}:'` };
+}
+
+// Two halves of one clock. Concatenate, then sort by `ts` ascending — a stable sort, so lines that
+// share a timestamp (or carry none) keep the order they were written in.
+function mergeSeries(legacyFile, canonFile) {
+  const read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, "utf8").split("\n").filter((l) => l.trim()) : []);
+  const lines = [...read(canonFile), ...read(legacyFile)];
+  const keyed = lines.map((l, i) => {
+    let ts = 0;
+    try { ts = Date.parse(JSON.parse(l).ts) || 0; } catch { /* unparseable line - keeps its place */ }
+    return { l, ts, i };
+  });
+  keyed.sort((a, b) => (a.ts - b.ts) || (a.i - b.i));
+  return keyed.map((k) => k.l).join("\n") + "\n";
+}
+
+// ---- the scan ------------------------------------------------------------------------------------
+
+function* walk(root, depth) {
+  let st; try { st = fs.statSync(root); } catch { return; }
+  if (st.isFile()) { yield root; return; }
+  if (!st.isDirectory() || depth < 0) return;
+  let entries; try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch { return; }
+  for (const e of entries) {
+    if (e.isDirectory()) {
+      if (SKIP_DIRS.has(e.name)) continue;
+      yield* walk(path.join(root, e.name), depth - 1);
+    } else if (e.isFile()) {
+      yield path.join(root, e.name);
+    }
+  }
+}
+
+// Everything the migration knows how to find, as a list of planned actions.
+function plan(roots, depth) {
+  const actions = [];
+  const seen = new Set();
+  for (const root of roots) {
+    for (const file of walk(path.resolve(root), depth)) {
+      if (seen.has(file)) continue;
+      seen.add(file);
+      const base = path.basename(file), dir = path.dirname(file);
+      if (base === `${ORCH_LEGACY}.jsonl` || base === `${ORCH_LEGACY}.metrics.jsonl`) {
+        actions.push({ kind: "series", file, canon: path.join(dir, base.replace(ORCH_LEGACY, ORCH)) });
+      } else if (base === MIRROR_LEGACY) {
+        actions.push({ kind: "mirror", file, canon: path.join(dir, MIRROR_CANON) });
+      } else if (base === "run.json") {
+        let o = null; try { o = readJSON(file); } catch { o = null; }
+        if (o && typeof o === "object" && o[ORCH_LEGACY]) actions.push({ kind: "record", file });
+      }
+    }
+  }
+  return actions;
+}
+
+function describe(a) {
+  if (a.kind === "series") return `series  ${a.file}\n            -> merge into ${a.canon}, then remove the legacy file`;
+  if (a.kind === "mirror") return `mirror  ${a.file}\n            -> re-key and rename to ${a.canon}`;
+  return `record  ${a.file}\n            -> rename the '${ORCH_LEGACY}:' orchestrator key to '${ORCH}:' in place`;
+}
+
+function apply(a) {
+  if (a.kind === "series") {
+    fs.writeFileSync(a.canon, mergeSeries(a.file, a.canon));
+    fs.unlinkSync(a.file);
+    return `merged into ${path.basename(a.canon)}`;
+  }
+  if (a.kind === "mirror") {
+    if (fs.existsSync(a.canon)) throw new Error(`${a.canon} already exists - refusing to clobber a canonical mirror; merge by hand`);
+    const o = readJSON(a.file);
+    const { out, what } = o && typeof o === "object" && o[ORCH_LEGACY] ? rekeyOrch(o) : { out: o, what: "no orchestrator key to re-key" };
+    writeJSON(a.canon, out);
+    fs.unlinkSync(a.file);
+    return `${what}; renamed to ${path.basename(a.canon)}`;
+  }
+  const o = readJSON(a.file);
+  const { out, what } = rekeyOrch(o);
+  writeJSON(a.file, out);
+  return what;
+}
+
+// ---- the fixture: starts legacy, ends canonical --------------------------------------------------
+// Builds one of each artifact class in a temp tree, runs the migration over it, and asserts the end
+// state - including the two properties that are easiest to lose: the series is MERGED (both clocks
+// survive, in time order) and the record's key is renamed IN PLACE (position, values and `updated`
+// all unchanged). Then runs the scan a second time and asserts it is a no-op.
+function selfTest() {
+  let failed = 0;
+  const ok = (cond, msg, got) => {
+    if (cond) { console.log(`  ok   ${msg}`); return; }
+    failed++; console.error(`  FAIL ${msg}` + (got === undefined ? "" : ` - got ${JSON.stringify(got)}`));
+  };
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "migrate-legacy-orch-"));
+  try {
+    const beats = path.join(tmp, "beats"); fs.mkdirSync(beats);
+    fs.writeFileSync(path.join(beats, `${ORCH_LEGACY}.jsonl`),
+      JSON.stringify({ ts: "2026-01-01T00:00:00Z", id: ORCH_LEGACY, step: "before the rename" }) + "\n");
+    fs.writeFileSync(path.join(beats, `${ORCH}.jsonl`),
+      JSON.stringify({ ts: "2026-02-01T00:00:00Z", id: ORCH, step: "after the rename" }) + "\n");
+    fs.writeFileSync(path.join(beats, `${ORCH_LEGACY}.metrics.jsonl`),
+      JSON.stringify({ ts: "2026-01-01T00:00:00Z", id: ORCH_LEGACY, context_fill: 0.7 }) + "\n");
+
+    const repo = path.join(tmp, "repo", ".safe"); fs.mkdirSync(repo, { recursive: true });
+    writeJSON(path.join(repo, "run.json"), {
+      run_id: "fixture", base_branch: "run/fixture",
+      [ORCH_LEGACY]: { session_label: "fixture-orchestrator", takeover_at: "2026-01-01T00:00:00Z" },
+      updated: "2026-01-01T00:00:00Z",
+    });
+    writeJSON(path.join(tmp, "repo", MIRROR_LEGACY), {
+      run_id: "fixture", [ORCH_LEGACY]: { session_label: "fixture-orchestrator" },
+    });
+
+    const first = plan([tmp], 8);
+    ok(first.length === 4, "the scan finds all four legacy artifacts", first.map((a) => a.kind));
+    for (const a of first) apply(a);
+
+    const merged = fs.readFileSync(path.join(beats, `${ORCH}.jsonl`), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    ok(merged.length === 2 && merged[0].step === "before the rename" && merged[1].step === "after the rename",
+      "the two halves of the clock are MERGED in time order, oldest first", merged.map((m) => m.step));
+    ok(!fs.existsSync(path.join(beats, `${ORCH_LEGACY}.jsonl`)), "...and the legacy series file is gone");
+    ok(fs.existsSync(path.join(beats, `${ORCH}.metrics.jsonl`)) && !fs.existsSync(path.join(beats, `${ORCH_LEGACY}.metrics.jsonl`)),
+      "a metrics series migrates by the same rule");
+
+    const rec = readJSON(path.join(repo, "run.json"));
+    ok(!!rec[ORCH] && !(ORCH_LEGACY in rec), "the record carries ONE orchestrator key, the canonical one", Object.keys(rec));
+    ok(rec[ORCH].session_label === "fixture-orchestrator" && rec[ORCH].takeover_at === "2026-01-01T00:00:00Z",
+      "...with its values and its takeover audit untouched", rec[ORCH]);
+    ok(Object.keys(rec)[2] === ORCH, "...in the slot the legacy key occupied (a rename in the diff, not a rewrite)", Object.keys(rec));
+    ok(rec.updated === "2026-01-01T00:00:00Z", "...and `updated` is NOT bumped: a key was migrated, a record was not rewritten", rec.updated);
+
+    const mir = readJSON(path.join(tmp, "repo", MIRROR_CANON));
+    ok(!!mir[ORCH] && !fs.existsSync(path.join(tmp, "repo", MIRROR_LEGACY)),
+      "the run mirror is re-keyed and renamed, and the legacy filename is gone");
+
+    ok(plan([tmp], 8).length === 0, "a second run finds nothing to do - the migration is idempotent");
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+  console.log(failed ? `SELF-TEST FAILED (${failed})` : "SELF-TEST PASS");
+  return failed ? 3 : 0;
+}
+
+// ---- main -----------------------------------------------------------------------------------------
+
+if (opt.selfTest) process.exit(selfTest());
+if (!opt.roots.length) usage(2);
+
+const actions = plan(opt.roots, opt.depth);
+if (!actions.length) {
+  console.log(`NOTHING TO MIGRATE - no pre-rebrand orchestrator artifact under: ${opt.roots.join(", ")}`);
+  process.exit(0);
+}
+console.log(`${actions.length} legacy artifact(s) found:`);
+for (const a of actions) console.log("  " + describe(a));
+if (!opt.apply) {
+  console.log("\nDRY RUN - nothing was changed. Re-run with --apply to migrate.");
+  process.exit(0);
+}
+let failures = 0;
+console.log("");
+for (const a of actions) {
+  try { console.log(`  MIGRATED ${a.file}\n            ${apply(a)}`); }
+  catch (e) { failures++; console.error(`  COULD NOT MIGRATE ${a.file}: ${e.message}`); }
+}
+console.log(failures ? `\n${failures} artifact(s) could not be migrated (above).` : "\nAll artifacts migrated.");
+process.exit(failures ? 1 : 0);

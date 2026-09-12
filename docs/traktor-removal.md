@@ -79,7 +79,15 @@ their descriptions are minted by `_aliases/generate-aliases.mjs` and only ever n
 S90 keeps the canonical/mirror partition anyway, because the counts it feeds are what stop the
 inverted assertion from passing on an empty tree.
 
-### 2. The dual-key orchestrator identity (rr0, decision 1503)
+### 2. The dual-key orchestrator identity (rr0, decision 1503) — **CLOSED (`tz3`, 2026-09-12)**
+
+> `ORCH_LEGACY`, the legacy-key read and `--run --migrate-orch-key` are gone from `safe-write.mjs`,
+> and `legacyOnlyRun` from `safe-table.mjs`. A pre-rebrand record is still REFUSED rather than
+> misread — by SHAPE now (an orchestrator-shaped block under a key that is not `threadmill:`), which
+> is the one property that had to survive: reading such a record as "no orchestrator" would let a
+> fold adopt a run it does not own. The run mirror on this machine was migrated; the `.traktor-run.local.json`
+> name was already neither read nor gitignored.
+
 
 `safe-write.mjs` carries `ORCH_LEGACY = "traktor"` and routes every comparison through
 `isOrchestrator()`; `run.json` is written with a `threadmill:` block **and** a `traktor:` alias copy
@@ -91,7 +99,14 @@ This is the entry with the sharpest teeth. rr0's own first cut wrote only `trakt
 preferred `threadmill:` — the mismatch passed the CAS and let a second machine take over a live run.
 The alias dies at rr5, **after** this run itself (a legacy-key consumer) has ended.
 
-### 3. The orchestrator's beat file, READ from both names — written under one
+### 3. The orchestrator's beat file, READ from both names — **CLOSED (`tz3`, 2026-09-12)**
+
+> The legacy `traktor.jsonl` on this machine was merged into `threadmill.jsonl` and the read-both
+> deleted. The by-name refusal went with the constant that spelled it — `safe-beat.mjs` has no
+> pre-rebrand branch left. Cost, named in the bin's own header: a session still exporting the old id
+> writes its beats under that id like any other agent instead of being told. It is not counted as the
+> orchestrator either, and the git tier still refuses it outright.
+
 
 **The write half closed** (cs7, backlog `20260812-0200`). This entry used to record that
 `safe-beat.mjs` wrote `threadmill.jsonl` under either spelling — that `safe-beat.mjs traktor …` and
@@ -109,7 +124,14 @@ suddenly dead. (`--check-traktor` itself is gone — it falls into `die("unknown
 silent-alias sentence that stood here was falsified by rr5 and corrected by cs6.) S87 pins both
 halves: the refusal and the read-both.
 
-### 4. `T_traktor_dead` / top-level `traktor:` — legacy SPELLINGS, no longer the live keys
+### 4. `T_traktor_dead` / top-level `traktor:` — legacy SPELLINGS — **ENV HALF CLOSED (`tz3`)**
+
+> rr5 deleted the field.yml key aliases. `tz3` deleted the last read of the old spellings anywhere:
+> the `SAFE_TRAKTOR_DEAD_MIN` / `LEDGER_TRAKTOR_DEAD_MIN` / `HUB_TRAKTOR_DEAD_MIN` env fallbacks in
+> `safe-write.mjs` and `safe-beat.mjs`. None was exported anywhere on the machine; an old export now
+> silently runs the default 15, the same trade rr5 made for the keys. What SURVIVES is the prose
+> warning in `references/field-yml-schema.md` and the S91 fixture that is its executable half —
+> see *What tz3 left standing* at the end of this document.
 
 **Superseded by rr3, which moved them.** `field.yml` now carries a top-level `threadmill:` block and
 `multi_agent.timeouts.T_threadmill_dead`; `field-config.mjs`'s schema registers the canonical
@@ -131,14 +153,26 @@ resume/report SKILL.mds and a `safe-write.mjs` comment still spell it the old wa
 (the key they name still resolves) and are routed to the finisher sweep. rr5 deletes the alias maps
 and S91 with them.
 
-### 4b. Scratchpad-directory prefix detection
+### 4b. Scratchpad-directory prefix detection — **CLOSED (`tz3`, 2026-09-12)**
+
+> No `traktor-*` scratchpad existed in any temp root on the machine, so the prefix recognized
+> nothing. One minted under it would now simply not be swept — what an unrecognised prefix has
+> always meant there.
+
 
 `scr-audit.mjs` sweeps `$TMPDIR` for agent scratchpads and matches
 `/^(claude|scratch|traktor|threadmill)/i`. A scratchpad minted before the rename is still named
 `traktor-<id>-<hash>` and would otherwise stop being audited — the same read-both shape as the beat
 file. Documentation of the naming convention names `threadmill-…` only.
 
-### 5. `TRAKTOR-META` — the pre-rebrand CLAUDE.md marker stem
+### 5. `TRAKTOR-META` — the pre-rebrand CLAUDE.md marker stem — **CLOSED (`tz3`, 2026-09-12)**
+
+> No CLAUDE.md on the machine carried a pre-rebrand block (the global file carries a canonical
+> decline sentinel), so detection retired and `threadmill-uninstall` gained the honest fallback
+> instead: such a block is plain Markdown, two fence lines, deleted by hand. `OPEN_MARKER` also lost
+> its trailing `(legacy /traktor* still works)` — `tz1` had made it false — and S90's third half now
+> pins the SKILL.md rendering against the part of the marker that is load-bearing.
+
 
 New installs write `THREADMILL-META v1`; detection and uninstall match **both** stems so a block
 installed before the rebrand is still found and removable (`claude-md.mjs`, S54b). Prose names
@@ -149,13 +183,24 @@ THREADMILL-META first and the legacy stem second, as the thing being *detected*.
 blanket rename turned it into "(legacy /threadmill* still works)" — both false and desynced from the
 code. S90's third half now pins the two to the same literal.
 
-### 6. `TRAKTOR-STALE` — the pre-rebrand attention token
+### 6. `TRAKTOR-STALE` — the pre-rebrand attention token — **CLOSED (`tz3`, 2026-09-12)**
+
+> It was never detected by anything: the attn column is an opaque pass-through, so the token was a
+> string in four runbooks, two references and one assertion. The assertion was REPLACED rather than
+> deleted — it now feeds safe-table a value no reader has ever heard of and asserts it comes back
+> verbatim, which is the actual property and covers the retired token as a special case.
+
 
 Emitted as `THREADMILL-STALE` now; the old token is still detected and surfaced by `safe-table.mjs`
 (the attention column is an opaque pass-through) so a peasant that has not been restarted since the
 rename still raises the flag. Asserted at `safe-selftest.mjs` S53's detect-both block.
 
-### 7. `safe-selftest.mjs` — fixtures that deliberately BUILD the legacy shape
+### 7. `safe-selftest.mjs` — fixtures that BUILD the legacy shape — **ALL BUT ONE CLOSED (`tz3`)**
+
+> S81/S81b/S82/S83/S87/S109 were rewritten around the post-rename contract rather than trimmed, and
+> S54b was deleted with the detection it pinned. The count of 115 is down to the S91 block. Where a
+> case needed a "pre-rebrand" shape it now builds one under a neutral stand-in key, because the code
+> matches on SHAPE and any stray key proves the same property.
 
 The largest surviving count by far (115), and nearly all of it is fixture code whose entire purpose
 is to construct a pre-rebrand input and assert the toolchain does the right thing with it:
@@ -175,7 +220,15 @@ left at the legacy spelling deliberately** so that rr5, which owned removing the
 failures as its worklist; rr5 moved them to `threadmill`, and the one `agent: "traktor"` spawn left
 (S82) exists to assert the refusal. rr2 removed nothing mechanical.
 
-### 8. Internal identifiers in the Control Panel's chat tab
+### 8. Internal identifiers in the Control Panel's chat tab — **HALF CLOSED (`tz2`/`tz3`, 2026-09-12)**
+
+> `tz2` retired the wire id and `.is-*`/`.from-*` classes; `tz3` collapsed `dashboard.js`'s `ORCH_IDS`
+> to one id (`ORCH_ID`) after migrating the machine's last legacy series, and `panel-selftest`'s
+> legacy fixture went with it — the stopfix run now has NO orchestrator series and the meter must
+> settle as honest "no data", which is a better property than the one it replaced. What SURVIVES is
+> `chat.js`'s `LS_KEY_LEGACY`: a ONE-TIME localStorage migration that adopts the old key's value once
+> and drops it, so a bare rename cannot silently reset every operator's read state. `tz2`'s decision,
+> `tz2`'s file, and pinned by `panel-selftest`.
 
 `chat.js` addresses the orchestrator as `"traktor"` internally (`to:`/`kind:` values, the
 `.is-traktor` / `.from-traktor` classes, the `traktor-chat-viewed` localStorage key). None of it
@@ -192,7 +245,7 @@ fixture run now carries a legacy `traktor` series written by the real `panel-met
 `threadmill` and the stopped run, whose only orchestrator series is the legacy one, by `traktor`.
 Deleting the legacy id from `ORCH_IDS` turns the suite red.
 
-### 9. `--traktor` / `--glow-traktor` — CSS token aliases with no remaining references
+### 9. `--traktor` / `--glow-traktor` — CSS token aliases — **CLOSED (`tz2`, 2026-09-12)**
 
 `--brand` and `--glow-brand` are canonical, and **every reference in `styles.css` and the five
 feature JS files now uses them.** The two alias declarations stay so a stale or out-of-tree
@@ -254,19 +307,23 @@ entries that survived is in the table below; what replaced the rest:
 - **`T_traktor_dead` is no longer an allowlist survivor.** It was allowed as "the live field.yml
   key"; it now configures nothing, so S90 FAILS if it returns to prose.
 
-**Deliberate survivors beyond `TRAKTOR-META`** — the trigger-phrase class that headed this list is gone (entry 1)**:**
+**The rr5 survivors table, as `tz3` left it.** Every row of it is now closed except two, and the two
+that remain are prose about the removal rather than code that recognizes the name:
 
-| Occurrence | Why it stays |
+| rr5 survivor | What happened to it |
 |---|---|
-| `safe-beat.mjs` `ORCH_LEGACY` + `traktor.jsonl` read-both | READ-ONLY since cs7: the constant now names the refusal message and the file `--check-threadmill` still reads — the ephemeral beat tier, not the committed record; pinned by **S87** |
-| `SAFE_TRAKTOR_DEAD_MIN` env fallback | part of the `SAFE_*`/`LEDGER_*`/`HUB_*` env-name family |
-| panel wire id `"traktor"` (`chat.js`; `dashboard.js`'s `ORCH_IDS` fallback) | internal orchestrator id; a UI refactor, not a shim. The `ORCH_IDS` fallback is the R5 read half and is pinned again since cs13's `8b1ba4f`: `panel-selftest` drives it with a legacy `traktor` series (backlog `20260911-0906`, closed with a fixture) |
-| `scr-audit.mjs` temp-dir regex | matches directories already on disk |
-| `--traktor` / `--glow-traktor` in `panel/styles.css` (entry 9) | zero-cost aliases so an out-of-tree `var(--traktor)` still resolves; nothing in the tree references them |
-| `safe-table.mjs` `legacyOnlyRun` | detects a pre-rebrand record in order to NAME the migration |
-| `farm-guard.mjs` `RENAMED` (+ `farm-guard-selftest.mjs`'s fixtures) | READ-only, added by cs11: recognizes a pre-rebrand farm entry so an install can REPORT it as *renamed* and remove it only on `--prune`; the installers create none. Its fixtures build the pre-rebrand farm on purpose, as entry 7's do |
+| `safe-beat.mjs` `ORCH_LEGACY` + the `traktor.jsonl` read-both | **gone** (`tz3`) — the machine's one such file was merged into `threadmill.jsonl` first |
+| `SAFE_TRAKTOR_DEAD_MIN` env fallback (and its `LEDGER_*`/`HUB_*` siblings) | **gone** (`tz3`) — none was exported anywhere on the machine |
+| `dashboard.js`'s `ORCH_IDS` fallback | **gone** (`tz3`) — `ORCH_ID`, one id; the fixture that drove it went in the same commit |
+| panel wire id in `chat.js` | **survives as `LS_KEY_LEGACY` only** — `tz2`'s one-time localStorage migration (see entry 8) |
+| `scr-audit.mjs` temp-dir regex | **gone** (`tz3`) — no such scratchpad existed |
+| `--traktor` / `--glow-traktor` in `panel/styles.css` | **gone** (`tz2`) |
+| `safe-table.mjs` `legacyOnlyRun` | **gone** (`tz3`) — replaced by the same diagnosis matched on SHAPE |
+| `farm-guard.mjs` `RENAMED` | **gone** (`tz3`) — see *What tz3 left standing* for what that costs |
 
-Final state, re-measured on the `traktor-zero` run branch at `tz1` (2026-09-12):
+Final state, re-measured at `tz1` and again at `tz3` (2026-09-12): `git grep -l -i -a traktor -- skills/`
+= **6 files, 28 lines** — enumerated one by one under *What tz3 left standing* below. The
+measurement `tz1` recorded, kept because the arithmetic between the two is the story:
 `git grep -l -i -a traktor -- skills/` = **24 files** (`-a` so that no file is skipped as binary),
 every live-code hit one of the survivors this section names (the rr5 list and the table), this
 record, or `TRAKTOR-META`/`TRAKTOR-STALE` detection. Six of the 24 are SKILL.md files and, after
@@ -353,3 +410,123 @@ work"*. As of this milestone they do not. Both bins are `tz3`'s, and the promise
 assertions in `safe-selftest.mjs` — S82 and S87 — which must be flipped in the same commit as the
 message: flipping either alone leaves the tree either lying or unpinned. Raised to `tz3` on a thread
 and named here so it cannot be lost between waves.
+
+## The code forgets how to read it (run `traktor-zero`, milestone `tz3`, 2026-09-12)
+
+Wave 2's second half: the one where removing the word can *lose data*. So the order was migration
+first, deletion second — never the reverse.
+
+### The inventory, taken BEFORE any code changed
+
+Everything on this machine that still spoke the old name, and what became of it:
+
+| Artifact | What it was | Disposition |
+|---|---|---|
+| `/tmp/claude/safe/cs7-fixture-check/traktor.jsonl` | one beat line (`2026-09-11T06:37:53Z`, id `traktor`) in `cs7`'s manual fixture-check dir, beside a canonical `threadmill.jsonl` — the ephemeral beat tier, the only place a legacy series could still exist since `cs7` made `safe-beat` refuse the id | **MIGRATED** — merged into `threadmill.jsonl` in `ts` order, legacy file removed |
+| any `traktor.metrics.jsonl` | **none existed**, anywhere under `/tmp/claude/safe/**` | nothing to migrate |
+| `.safe/planning/archive/v8-comprehensive-repair/record/run.json` | the archived record of run `comprehensive-repair`, carrying a `traktor:`-ONLY orchestrator block — the last legacy orchestrator key in the live record | **MIGRATED** — key renamed in place, values, session label and takeover audit untouched |
+| `.safe/planning/archive/v9…v12` + the live `run.json` | canonical `threadmill:` already | nothing to migrate |
+| `<worktrees>/comprehensive-repair/.traktor-run.local.json` | the machine-local, **untracked** run mirror of that same finished run | **MIGRATED** — re-keyed and renamed to `.threadmill-run.local.json` |
+| `<worktrees>/comprehensive-repair/.safe/run.json` | the same v8 record as COMMITTED on the stale `repair/comprehensive` branch — superseded by the archive above | **LEFT** — rewriting a stale branch's committed record is rewriting history, not migrating an artifact |
+| `<worktrees>/comprehensive-repair/.ledger.bak/**` | the pre-rename record backup | **LEFT** — decision 1203 keeps `.ledger.bak/**` verbatim on purpose |
+| `$TMPDIR/traktor-*` scratchpads | **none existed** | `scr-audit.mjs`'s temp-dir prefix could go |
+| `SAFE_TRAKTOR_DEAD_MIN` / `LEDGER_TRAKTOR_DEAD_MIN` / `HUB_TRAKTOR_DEAD_MIN` in the environment | **none exported**, and `field.yml` carries no legacy key either | the env fallbacks could go |
+| `/Users/m/projects/ejajowanie/.traktor-run.local.json` + `.ledger/run.json` | **another project's** paused run (`labirynt-v2-ozobot`), in a `.ledger/` record dir, whose `run.json` carries a `traktor:`-only orchestrator block | **NOT MIGRATED — deliberately.** See below. |
+
+### The one artifact this milestone did not migrate, and what it cost
+
+`ejajowanie` is a different repository, its run is PAUSED by the operator rather than finished, and
+its record is a `.ledger/` one — so converting it needs the *record-dir* migration as well as the
+key migration, on a repo no milestone of this run owns. Writing into it was out of scope.
+
+The milestone's own rule says that when an artifact cannot be migrated safely, **the read path stays**
+— an unreadable record is a worse outcome than a surviving word. What that rule protects turned out
+not to be a read at all. The pre-rebrand key was never *read*: `orchBlock` refused it and named a
+fix. Deleting that branch outright would not have made `ejajowanie`'s record unreadable — it would
+have made it **silently misread**: no canonical block ⇒ "no orchestrator block" ⇒ the next `--run`
+adopts a run it does not own, with no CAS, which is precisely the failure `rr0`'s first cut caused.
+
+So the refusal survives — **by shape, not by name**. `safe-write.mjs` now refuses any `run.json` (or
+run mirror) that carries no `threadmill:` block but does carry an orchestrator-SHAPED block under
+some other key, and names that key and the one-line fix. `safe-table.mjs` reports the same thing in
+its header, still without interpreting it. A pre-rebrand record therefore stays as loud as it was,
+and the toolchain no longer needs to know the old word to say so.
+
+### The migration itself
+
+`tools/migrate-legacy-orch-artifacts.mjs` — a one-shot operator tool, **deliberately outside
+`skills/`**, because a migration cannot do its job without naming what it converts and the toolchain
+is now the thing that must not. It handles all three artifact classes (series, mirror, record), is
+dry by default, is idempotent, and carries its own fixture (`--self-test`, 10 assertions) that starts
+from a legacy tree and ends canonical — including the two properties easiest to lose: the two halves
+of a split clock are **merged** in time order rather than one overwriting the other, and the record's
+key is renamed **in place**, with `updated` deliberately not bumped.
+
+Its recorded output over this machine, 2026-09-12:
+
+```
+$ node tools/migrate-legacy-orch-artifacts.mjs --apply /tmp/claude/safe
+  MIGRATED /tmp/claude/safe/cs7-fixture-check/traktor.jsonl
+            merged into threadmill.jsonl
+
+$ node tools/migrate-legacy-orch-artifacts.mjs --apply <worktrees>/comprehensive-repair/.traktor-run.local.json
+  MIGRATED <worktrees>/comprehensive-repair/.traktor-run.local.json
+            renamed 'traktor:' -> 'threadmill:'; renamed to .threadmill-run.local.json
+
+$ node tools/migrate-legacy-orch-artifacts.mjs --apply .safe/planning/archive
+  MIGRATED .safe/planning/archive/v8-comprehensive-repair/record/run.json
+            renamed 'traktor:' -> 'threadmill:'
+```
+
+A re-scan of all three roots afterwards reports only the two entries named *LEFT* in the table above.
+The merged beat line keeps its own `"id":"traktor"` field: that is a dated line in a clock, and a
+dated record that gets retroactively edited is no longer a record. Nothing reads it — `--check-threadmill`
+reads `ts` and mtime, the panel's meter reads `context_fill`.
+
+### Then the deletion, in the order that could not lose anything
+
+With the artifacts converted, every legacy READ path went, each together with the assertions whose
+only job was pinning it:
+
+- **`safe-write.mjs`** — `ORCH_LEGACY`, `rejectLegacyOrch`, the dual-key `run.json` read (its
+  `committedLabels` set, its `.every` CAS and its two-owner error string), `--run --migrate-orch-key`
+  and its rekey helper, and the `SAFE_/LEDGER_/HUB_TRAKTOR_DEAD_MIN` env fallbacks.
+- **`safe-beat.mjs`** — `ORCH_LEGACY`, the by-name refusal, `--check-threadmill`'s read-both, the
+  same env fallbacks.
+- **`safe-table.mjs`** — `legacyOnlyRun` and the header hint naming the deleted command.
+- **`claude-md.mjs`** — the legacy marker stem, its close marker, its two detect-both predicates and
+  the alternations in `stripBlock`/`stripDecline`; and `OPEN_MARKER`'s trailing clause.
+- **`panel/dashboard.js`** — `ORCH_IDS` → `ORCH_ID`, and `ensureOrchFill`'s fallback chain.
+- **`scr-audit.mjs`** — the scratchpad prefix. **`farm-guard.mjs`** — the seven pre-rebrand names in
+  `RENAMED`. **`field-config.mjs`** — the key-spelling note.
+- **The tests**: S54b deleted; S81, S81b, S82, S83, S87, S109-cs8 rewritten around the post-rename
+  contract; S53's detect-both leg replaced by the opaque-pass-through rule it was standing in for;
+  S90's prose allowlist down to two literals and its frontmatter allowlist to `[]`; panel-selftest's
+  legacy series and its two assertions gone, the canonical-path one untouched; farm-guard-selftest's
+  fixtures moved onto the two renames that remain in the map.
+
+**One refusal was deliberately NOT deleted, only rewritten.** The pre-rebrand key was never *read* —
+`orchBlock` refused it. Deleting that branch would have turned a loud refusal into a silent misread,
+and the milestone's own rule is that an unreadable record is worse than a surviving word. It now
+matches on SHAPE: no `threadmill:` block, but an orchestrator-shaped block (a nested object with a
+`session_label`) under another key ⇒ refuse, naming that key and the one-line fix. `safe-table.mjs`
+says the same in its header.
+
+### What `tz3` left standing
+
+`git grep -l -i -a traktor -- skills/` = **6 files, 28 lines**, down from 24 files at `tz1`. Every
+one, and why:
+
+| Where | Lines | Why it stays |
+|---|---|---|
+| `references/agent-runtime-adapters.md` | 1 | "`~/.claude/skills/traktor` is pre-rebrand syntax and must not enter new handoffs" — entry 11's class: a sentence whose SUBJECT is the old name. Rewriting it to not name the thing makes it useless |
+| `references/field-yml-schema.md` | 1 | the warning that a pre-rebrand `T_traktor_dead:` now silently runs the default. A warning cannot be written without quoting what it warns about |
+| `safe-selftest.mjs` S91 | 9 | the executable half of that warning: it builds a pre-rename profile and proves the spelling resolves to nothing. Paired with the doc line above, it moves when that line moves |
+| `safe-selftest.mjs` S90 | 6 | the audit's own `NEEDLE` (an absence assertion must name what must be absent), its two remaining ALLOWED literals — the two doc lines above — and two comments recording what was removed from the list and why |
+| `farm-guard-selftest.mjs` C17 | 1 | the same needle, for the two installers |
+| `panel/chat.js` + `panel-selftest.mjs` | 2 + 8 | `tz2`'s ONE-TIME localStorage migration of the operator's read state (entry 8). Not a read-both: it adopts the old key once and drops it, and dropping it in both branches is what makes it a migration rather than a permanent second read |
+
+The rule those six obey: **the word survives only where the subject of the sentence IS the removed
+name, or where a test must name a string in order to assert it is absent — plus one one-time data
+migration that erases its own input.** Nothing in the toolchain reads the old name to decide anything
+any more.

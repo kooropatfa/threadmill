@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // safe-table.mjs — render the status table v2 from the beat tier + git + .safe/ state. Pure
 // read: zero safe writes, no write-lock, safe from any session (the Threadmill runs it every wakeup;
-// /threadmill-report runs it one-shot; the legacy /traktor-* trigger still reaches the same skill).
+// /threadmill-report runs it one-shot).
 // Portable: macOS + Linux + Windows (pure Node — no jq, no du,
 // no bash; spawnSync git only).
 //
@@ -546,13 +546,18 @@ function waveCell(w) {
     return "? (non-canonical run.json waves — want {current, total})";
   return `${n(w.current) ? w.current : "?"}/${n(w.total) ? w.total : "?"}`;
 }
-// ONE orchestrator key (rr5 closed the transition alias). A pre-rebrand record is NOT read through
-// its legacy key — but this is the read-only reporter, so it says so in the header instead of
-// printing a bare "?" that reads like a missing pass. Diagnose, never silently interpret.
+// ONE orchestrator key. A pre-rebrand record — no canonical block, but an orchestrator-SHAPED block
+// under some other key — is NOT read through that key; but this is the read-only reporter, so it
+// says so in the header instead of printing a bare "?" that reads like a missing pass. Diagnose,
+// never silently interpret. Matched by SHAPE, because the toolchain no longer knows the old name
+// (tz3) and does not need to in order to say that the block sits under the wrong key.
 const orch = run ? (run.threadmill ?? null) : null;
-const legacyOnlyRun = Boolean(run && !run.threadmill && run.traktor);
+const strayOrchKey = run && !orch
+  ? Object.keys(run).find((k) =>
+      run[k] && typeof run[k] === "object" && !Array.isArray(run[k]) && typeof run[k].session_label === "string")
+  : null;
 const passCell = orch && orch.last_monitor_pass ? orch.last_monitor_pass
-  : legacyOnlyRun ? "? (pre-rebrand run.json — migrate: safe-write.mjs --run --migrate-orch-key)"
+  : strayOrchKey ? `? (pre-rebrand run.json — its orchestrator block sits under '${strayOrchKey}:'; rename that key to 'threadmill:')`
   : "?";
 // The header keeps the shape `/threadmill-report` documents (`… · safe @ <sha>`) and ADDS the record
 // it read. A well-formed table of the wrong run is the failure this bin shipped; the run_id alone

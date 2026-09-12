@@ -56,24 +56,23 @@ const FOLD = WIN || process.platform === "darwin";            // case-insensitiv
 // Farm-entry names Threadmill once shipped, mapped to the skill that replaced each. A reconcile
 // classes an entry by one of these names RENAMED when this checkout ships its successor (the chain
 // is followed, so a later rename of the successor still resolves), and DROPPED otherwise. This is a
-// READ path only, and the LAST thing in this repo that recognizes a pre-rebrand name: the installers
-// link skills/* and nothing on top — the `traktor` compat entry they used to add is retired
-// (operator decision 2026-09-11). The area-R R5 split that once kept the /traktor-* TRIGGER PHRASES
-// matchable in SKILL.md frontmatter was reversed by the same operator, and tz1 removed them (S90 now
-// FAILS if one returns), so nothing here is a shim or an entrance: a map entry exists only so that a
-// dangling farm symlink someone else's older install left behind can be REPORTED by name — as
-// `renamed` rather than `dropped` — and removed on an explicit --prune, never silently.
-// A rename lands here in the same commit that renames the skill dir, or its old farm entries read
-// as merely "dropped".
+// READ path only: a map entry exists so a farm symlink someone's older install left behind can be
+// REPORTED by name — as `renamed` rather than `dropped` — and removed on an explicit --prune, never
+// silently. A rename lands here in the same commit that renames the skill dir, or its old farm
+// entries read as merely "dropped".
+//
+// THE PRE-REBRAND ORCHESTRATOR NAMES ARE NOT HERE ANY MORE (tz3, 2026-09-12). They were the last
+// thing in this repo that recognized the old name, kept deliberately so an install could report such
+// an entry accurately. The operator asked for the name to go everywhere, and by then the map had
+// nothing left to recognize: the four dangling entries on the machine were removed on the operator's
+// decision (2026-09-11), cs11 stopped both installers re-creating the compat link, and the inventory
+// tz3 opened with found no such entry in any farm on the machine. THE COST, NAMED: on a machine that
+// still has one, a DANGLING pre-rebrand entry is now reported as "dropped: no successor" instead of
+// naming the skill that replaced it (a worse message, still reported, still removed by --prune), and
+// an ALIVE one — a compat symlink that still resolves into the checkout — is no longer judged at all,
+// so reconcile neither reports nor prunes it. It is then treated exactly like a user's own working
+// alias, which is what it is indistinguishable from once the name means nothing here.
 const RENAMED = {
-  // the Traktor -> Threadmill rebrand: the seven canonical skills
-  traktor: "threadmill",
-  "traktor-confer": "threadmill-confer",
-  "traktor-parallel-planning": "threadmill-parallel-planning",
-  "traktor-report": "threadmill-report",
-  "traktor-resume": "threadmill-resume",
-  "traktor-save": "threadmill-save",
-  "traktor-uninstall": "threadmill-uninstall",
   // eafe93c (2026-06-05): two skills retired into the one orchestrator skill
   "multi-agent-hub": "threadmill",
   "parallel-work": "threadmill",
@@ -220,10 +219,10 @@ function successorOf(name) {
   return null;
 }
 // null, or { kind: "renamed", successor } / { kind: "dropped" } — an entry the checkout no longer
-// ships. Only entries INTO this checkout are judged: a retired NAME is stale whether or not its
-// target still resolves (an alive `traktor` -> skills/threadmill is exactly the shim the installers
-// no longer create); any other unshipped name is stale only once it dangles — alive, it is a user's
-// own alias, which works and is theirs.
+// ships. Only entries INTO this checkout are judged: a retired NAME (one this repo once shipped, see
+// RENAMED) is stale whether or not its target still resolves, because it is ours to clean up; any
+// other unshipped name is stale only once it dangles — alive, it is a user's own alias, which works
+// and is theirs.
 function staleOf(name, target) {
   if (!shipped || shipped.has(name) || !intoSource(target)) return null;
   const successor = successorOf(name);

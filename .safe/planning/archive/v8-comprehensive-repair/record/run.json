@@ -4,7 +4,7 @@
   "base_branch": "repair/comprehensive",
   "remote": "gh",
   "started_at_note": "comprehensive repair per docs/superpowers/specs/2026-07-10-comprehensive-repair.md (§1-§12): Fixes A-D, PRs #21/#22/#24-#28 absorbed, ledger→safe purge, safe architecture + safe.push, comms/fill, durable capture. Plan confer: a600899 (areas) + 2026-07-13-2113-final-plan-review (final set).",
-  "traktor": {
+  "threadmill": {
     "session_label": "comprehensive-repair-orchestrator-successor-2026-08-11T1149",
     "last_monitor_pass": null,
     "predecessor": "comprehensive-repair-orchestrator-successor-2026-08-06T2249",
