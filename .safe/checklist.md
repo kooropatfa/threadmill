@@ -40,6 +40,13 @@ removed everywhere, including the dated records. Four milestones, two waves.
 - [x] read paths deleted; `git grep -i -a traktor -- skills/` clean but for named survivors — 6 files / 28 lines left in skills/, each enumerated with its reason (the sentence's subject IS the name, a test naming a string to assert absence, or tz2's one-time migration)
 - [x] collected into the run branch (throwaway worktree + ff) — 0a9e5fa (throwaway worktree + ff; provenance asserted) — aggregate exit 0 unsandboxed + live panel boot 200
 
+### tz7 — the-repo-says-what-it-is  (the repo's front door)
+- [x] worktree + branch created by the orchestrator BEFORE the brief
+- [x] milestone work complete (4 commits) — collected `af406b0`
+- [x] every claim VERIFIED BY RUNNING IT: nine installer scenarios on fixture farms (install, --check clean, --check with findings, temporary-source, reconcile, --prune, the both-flags refusal, the ephemeral-source refusal exit 3), all four tools exercised, the panel booted; both real farms snapshotted before and after and byte-identical
+- [x] deleted what could not be verified — incl. **four command names the README advertised that no skill ships**: `/threadmill-pp`, `/threadmill-scr`, `/threadmill-s` and the headline `/threadmill-save-clear-resume` (the SKILL.md `name:` is not the invocation — the harness registers the DIRECTORY, so it is `/threadmill-save`)
+- [x] filed 20260915-1945 (field.yml's test comment names four harnesses, not five — same defect class, outside its owns)
+
 ## Run end
 - [ ] `.safe/` prose swept by the orchestrator through safe-write (never by a member from a worktree)
 - [ ] aggregate selftest exit 0 + a LIVE panel boot on the run branch

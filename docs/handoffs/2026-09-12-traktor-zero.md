@@ -34,7 +34,16 @@ repo calls them but cannot prove a human has no habits*. The human said to remov
 `skills/` went 28 files → **6 files / 28 lines**, each enumerated with its reason in
 `docs/traktor-removal.md`. Every farm on the machine (`~/.claude/skills`, `~/.codex/skills`) is clean.
 
-**Next step:** `cd /Users/m/projects/threadmill` — dispatch wave 3 (`tz5`, `tz6`; their milestone docs
+**Collected since this handoff was written:** `tz7` (`af406b0`) — the README, the feature catalog and
+the farm contract are true again, `tools/` is documented, and nine installer scenarios were verified by
+RUNNING them against fixture farms with both real farms proven untouched. It deleted four command names
+the README advertised that no skill ships — including `/threadmill-save-clear-resume`, where the
+`SKILL.md` `name:` is not the invocation because the harness registers the directory (`/threadmill-save`).
+Two things it left for the operator: `tools/collect-milestone.sh` and `tools/fleet-watch.mjs` carry one
+machine's absolute paths (documented, not hidden — parameterising them is a code change), and
+`field.yml`'s test comment still names four harnesses (`20260915-1945`).
+
+**Next step:** `cd /Users/m/projects/threadmill` — dispatch the rest of wave 3 (`tz5`, `tz6`; their milestone docs
 are written and in `.safe/planning/milestones/`), then the `.safe/` prose sweep (orchestrator's own —
 see below), then the `pr_gate` finisher, then the PR.
 
