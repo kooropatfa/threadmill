@@ -3,7 +3,11 @@
 # Gate runs OUTSIDE the write-lock; the lock holds only the critical section, and inside it the merge
 # is REDONE onto whatever the tip is now when the delta since the gated tip is record-only. That is
 # what makes it survive a fleet that commits its beacons while the gate runs.
-#   usage: collect.sh <peasant-branch>   exit: 0 ok · 2 conflict · 3 gate red · 4 lost · 5 code moved
+#   usage: bash tools/collect-milestone.sh <peasant-branch>
+#   exit:  0 ok · 2 conflict · 3 gate red · 4 lost · 5 code moved
+# NOT PORTABLE: REPO and R below are this machine's absolute paths, and the collector is the
+# ORCHESTRATOR's tool — it merges into the run branch and fast-forwards _safe. Edit them, or do not
+# run it from another checkout. With no argument it exits 1 on the unbound $1 before touching git.
 set -u
 BR="$1"; REPO=/Users/m/projects/threadmill; R=/Users/m/projects/threadmill-worktrees
 C=$R/_collect; SAFE=$R/_safe; LOCK=$SAFE/.safe/.write-lock

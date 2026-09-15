@@ -2,7 +2,9 @@
 
 **Status:** living reference. Written by milestone `rr3` (comprehensive-repair, 2026-08-11), the
 link in the rebrand chain that owns configuration and installation — the surfaces that
-decide what a FRESH install and a FRESH run look like.
+decide what a FRESH install and a FRESH run look like. Re-verified 2026-09-15 (`tz7`) by running
+every behaviour below against FIXTURE farms; the machine's real farms were snapshotted before and
+compared after, and were unchanged.
 
 The **farm** is the set of entries under `~/.claude/skills/`. It is the user's LIVE slash-command
 surface: Claude Code enumerates that directory, reads each entry's `SKILL.md` frontmatter, and that
@@ -66,6 +68,11 @@ So the rule:
 > durable clone the user intends to keep. A worktree is not a durable target either — it can be
 > pruned — which is the second half of why the farm points at the MAIN clone.
 
+**The second failure mode: an install only ever ADDED.** An entry whose skill the checkout later
+renamed or dropped kept pointing at a path that no longer exists, and every subsequent install
+walked past it — so the farm accumulated dead commands nothing would ever clean up. Ticket:
+`.safe/backlog/20260911-0640`. Both halves are now one file (§3) and both installers run it.
+
 ## 3. What may write to the farm, and what may not
 
 - **`skills/_aliases/generate-aliases.mjs` regenerates alias BODIES inside the repo. It does not
@@ -77,48 +84,60 @@ So the rule:
 - **Farm mutation is an out-of-repo write** and therefore needs the user's explicit go-ahead, every
   time — the same rule that governs writing `~/.claude/CLAUDE.md` (`claude-md.mjs`'s home-write
   exception: the tool performs the mechanics, the CONSENT is the caller's responsibility).
+- **`skills/_aliases/farm-guard.mjs` is the one file this contract is enforced by**, and both
+  installers run it. Three modes over one policy — "durable" means inside a git checkout and under
+  no temporary root:
+  - `--source <checkout>` — the link-time gate, before a single link is made. `0` durable · `3`
+    REFUSED, naming the source, the reason and the fix, with nothing linked and nothing to undo.
+  - `--doctor <farm>… [--source <checkout>]` — the read-only audit of §4. Never writes.
+  - `--reconcile <farm>… --source <checkout> [--prune]` — the other half of the lifecycle: reports
+    every entry pointing into the checkout under a name it no longer ships, classed **renamed** or
+    **dropped**, and removes them only with `--prune`. An entry pointing anywhere else, a real
+    directory, and a user's own working alias into the checkout are never judged.
 
 ## 4. The doctor check
 
-Two commands. Run them **before and after** anything that could touch the farm, and compare.
+It is a command now, not a shell loop to paste. It reads; it never writes.
 
 ```sh
-# 1. Inventory: every entry and its target.
-for e in ~/.claude/skills/*; do
-  printf '%-30s -> %s\n' "$(basename "$e")" "$(readlink "$e" || echo '(not a symlink)')"
-done
-
-# 2. Health: an entry that does not resolve to a READABLE SKILL.md is broken.
-#    (A symlink to an empty directory resolves fine and still serves nothing — check the file.)
-for e in ~/.claude/skills/*; do
-  [ -r "$e/SKILL.md" ] || echo "BROKEN: $(basename "$e") -> $(readlink "$e")"
-done
+./install.sh --check --claude          # or --codex --opencode --all --target <dir>
+./install.ps1 -Check -Claude           # the same guard, same exits
 ```
 
-Healthy output for the second command is **empty**. Anything printed is restored by relinking that
-entry at the durable checkout:
+A clean farm prints one line — `clean: N links, none dangling, none under a temporary directory` —
+and exits `0`. Otherwise it names each entry and why it needs attention, distinguishing the two
+states that matter:
 
-```sh
-ln -sfn /Users/m/projects/threadmill/skills/<name> ~/.claude/skills/<name>
-```
+- **dangling** — its target is gone, so the command silently does not exist;
+- **temporary** — it still resolves, but the target is under a temporary root, so it will dangle at
+  the next cleanup. This is the 2026-08-08 failure caught *before* it happens.
 
-`-n` matters: without it, `ln -sf` on an existing symlink-to-a-directory creates the new link
+Then it prints the fix: re-running the installer relinks every entry the checkout ships, and for an
+entry the checkout does *not* ship it prints the `rm` instead, because no install will ever restore
+it. Exit `1` means findings. Run it **before and after** anything that could touch the farm.
+
+Repairing one entry by hand still works — `ln -sfn <checkout>/skills/<name> ~/.claude/skills/<name>`
+— and `-n` matters: without it, `ln -sf` on an existing symlink-to-a-directory creates the new link
 *inside* the target instead of replacing it.
 
 ## 5. Uninstall
 
 `skills/threadmill-uninstall/SKILL.md` prints the teardown commands. Note that the farm may hold
 **more** entries than that list names — the short aliases and any pre-rebrand shims an old install
-left behind — so a
-teardown should enumerate `~/.claude/skills/` and remove every entry whose target resolves into the
-threadmill checkout, rather than working from a hardcoded list that silently goes stale.
+left behind — so a teardown enumerates `~/.claude/skills/` and removes every entry whose target
+resolves into the threadmill checkout, rather than working from a hardcoded list that silently goes
+stale. `--check` is the enumeration, and `--prune` removes the subset that points into the checkout
+under a name it no longer ships.
 
 ## 6. Who does what in the rebrand chain
 
 - **rr3 (this milestone)** — writes this contract; changes no machine state.
-- **rr4** — executes the machine-side relink and owns the durable guard from the alias-farm ticket
-  (a doctor check that reports dangling farm entries and names the restore command). §4 above is the
-  behaviour that guard must have.
+- **rr4** — executed the machine-side relink and owned the durable guard from the alias-farm
+  ticket. **That guard exists**: `skills/_aliases/farm-guard.mjs`, reached as `install.sh --check` /
+  `install.ps1 -Check`, with the behaviour §4 describes. Its reconcile half (ticket
+  `20260911-0640`) landed later and is pinned by `skills/_aliases/farm-guard-selftest.mjs`, which
+  the aggregate `selftest.mjs` runs as one of its five harnesses — on fixture farms only: it
+  snapshots the real `~/.claude/skills` and fails on any difference.
 - **rr5** — deleted the repo's pre-rebrand symlinks and the farm's pre-rebrand entries, and asserted
   at the time that the legacy trigger phrases were **still present**. That last assertion was
   reversed on 2026-09-11, when the phrases came off the typed surface too.
