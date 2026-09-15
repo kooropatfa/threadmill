@@ -1,0 +1,38 @@
+{
+  "id": "tz7",
+  "name": "tz7-the-repo-says-what-it-is",
+  "milestone": "the-repo-says-what-it-is",
+  "worktree": "/Users/m/projects/threadmill-worktrees/the-repo-says-what-it-is",
+  "branch": "tz7/the-repo-says-what-it-is",
+  "scope": "The repo's own front door: README, the undocumented tools/, and the installers described as they actually behave.",
+  "owns": [
+    "README.md",
+    "docs/feature-catalog.md",
+    "docs/farm-contract.md",
+    "tools/**"
+  ],
+  "depends_on": [],
+  "done_when": "A reader arriving at the repo cold learns what it is and how to install it without meeting a name that no longer exists or a claim that is no longer true; the four programs in `tools/` are documented where a reader looks (README) with one line each saying what they measure or do and the command that runs them; the installers' current behaviour — the ephemeral-source refusal, the read-only doctor, and the reconcile that reports renamed-vs-dropped and removes only under `--prune` — is described as it actually behaves, verified by running each against a FIXTURE farm; and the aggregate selftest exits 0.",
+  "epoch": 0,
+  "resume": null,
+  "status": "working",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-09-15T19:27:49Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}
