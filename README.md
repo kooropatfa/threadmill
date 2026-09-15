@@ -34,7 +34,7 @@ The skills below. *If you don't like it you can of course `/threadmill-uninstall
   parallel agents. *Triggers:* `/threadmill`, "be the threadmill", "multi-agent run", "work on
   ticket X", or any repo that already has a `.safe/` / `field.yml`.
 
-- **`threadmill-parallel-planning`** — *aliases:* `threadmill-pp`, `t-pp`. Takes a large,
+- **`threadmill-parallel-planning`** — *alias:* `t-pp`. Takes a large,
   unstructured goal and turns it into a set of milestones recorded in the [safe](#the-safe), ready
   for the next agent — or your own later continuation — to pick up. The *planning itself* runs as
   parallel planner agents (one per area: auth, data, UI…); product decisions are queued durably and
@@ -42,8 +42,7 @@ The skills below. *If you don't like it you can of course `/threadmill-uninstall
   committed file from the first moment, so the plan survives a restart/crash/branch-switch. *Input:*
   a big goal in prose. *Output:* a milestone set the core `threadmill` skill executes.
 
-- **`threadmill-save-clear-resume`** — *aliases:* `threadmill-scr`, `threadmill-save`,
-  `threadmill-s`, `t-scr`, `t-save`, `t-s`. The honest way to shed a bloated context **without
+- **`threadmill-save`** — *aliases:* `t-save`, `t-scr`, `t-s`. The honest way to shed a bloated context **without
   losing the run**. While the agent still holds full context it writes a complete, resume-ready
   handoff into the [safe](#the-safe); then it tells you, in plain words, that it's saved and **hands
   you the exact command to copy** — *"saved a detailed handoff to the safe (`docs/handoffs/…`); now
@@ -73,41 +72,70 @@ The skills below. *If you don't like it you can of course `/threadmill-uninstall
 - **`threadmill-uninstall`** — reverses the self-install (below): removes the meta-instruction block
   from your global and per-project `CLAUDE.md` and prints the symlink-teardown. Removes nothing else.
 
+That is the whole of what reaches a skill: **seven canonical skills and eleven short aliases**, one
+directory each under `skills/`, and the installer links exactly those eighteen. A spelling not in
+this list is not a command — `threadmill` and `threadmill-uninstall` ship no short alias at all.
+
 ---
 
 ## Install
 
-This repo is the source of truth. The installer symlinks every canonical skill and short alias into
-the selected harness's discovery directory, so `git pull` updates the installed skills.
+This repo is the source of truth. The installer symlinks every skill directory it ships into the
+selected harness's discovery directory, so `git pull` updates the installed skills.
 
-The tooling is **pure Node standard library** — no npm packages, no `node_modules`, no build step
-(every bin imports only `node:fs`, `node:http`, `node:child_process`, …). So it runs anywhere Node
-runs — **macOS, Linux, Windows alike** — for any user, with nothing to install beyond Node and Git.
+The tooling is **pure Node, zero dependencies** — no npm packages, no `node_modules`, no build step:
+every import is either a `node:` builtin or another file in this repo. So it runs anywhere Node runs
+— **macOS, Linux, Windows alike** — with nothing to install beyond Node and Git.
 
 ```bash
 # Choose the runtime that will load the skills:
-./install.sh --codex
 ./install.sh --claude
-./install.sh --all       # Claude Code, Codex and OpenCode
+./install.sh --codex
+./install.sh --opencode
+./install.sh --all                # all three
 
-# PowerShell equivalents:
-./install.ps1 -Codex
+./install.sh --check  --claude    # audit only; writes nothing
+./install.sh --prune  --claude    # install, then remove the stale entries the reconcile reports
+
+# PowerShell equivalents: -Claude / -Codex / -OpenCode / -All / -Target / -Check / -Prune
 ./install.ps1 -Claude
 ```
 
 Use `--target <dir>` for another skill-based harness. Restart the agent session after installation.
 See [AGENT_INTEGRATIONS.md](AGENT_INTEGRATIONS.md) for capability mappings and fallbacks.
 
+**What an install does, in order — it refuses, it links, it reports.**
+
+1. **The source has to outlive the install.** `skills/_aliases/farm-guard.mjs` runs before a single
+   link is made and refuses a source that sits under a temporary directory or is not a git checkout:
+   exit `3`, and nothing has been linked yet, so there is nothing to undo. This is not theoretical —
+   an install run from a throwaway checkout once left every short alias on a machine dangling, and
+   the breakage was silent, because nothing reads a skill entry until someone types its command.
+2. **It links every `skills/*` directory that has a `SKILL.md`** — the seven canonical skills and
+   the eleven aliases, and nothing on top of them.
+3. **Then it reconciles, and only reports.** Every entry pointing into this checkout under a name
+   the checkout no longer ships is named and classed **renamed** (the checkout ships that skill
+   under a new name) or **dropped** (it ships no successor). Nothing is removed, and the install
+   still exits `0`: a report is not a failure. Entries pointing anywhere else are never judged.
+
+`--check` runs that same guard's **read-only doctor** over the selected skill dirs instead of
+installing — it names every entry that dangles or lives under a temporary directory, prints the
+command that restores each one, and exits `0` clean / `1` findings. `--prune` is the other end:
+install, then remove exactly the entries the reconcile reported, and only symlinks that point into
+this checkout. Asking for both at once is refused (exit `2`).
+
 **Claude Code self-install.** In Claude Code, Threadmill may ask once before adding its reversible
 meta-instruction to `CLAUDE.md`. Other runtimes must not write Claude-specific instruction files;
 they use native skill discovery and the runtime adapter instead.
 
-Verify the toolchain end-to-end any time. **This repo ships several self-tests, and one command
-runs all of them** — `safe-selftest.mjs` (the whole safe toolchain on a hermetic git fixture),
-`panel-selftest.mjs` (the Control Panel, self-hosted end-to-end over real HTTP),
-`panel-config.mjs --selftest` (the panel's `field.yml` knob schema and line editor) and
-`scr-audit.mjs --selftest` (the `/threadmill-scr` completeness gate). The aggregate never
-short-circuits: every self-test runs, and each is named with its result in the summary.
+Verify the toolchain end-to-end any time. **This repo ships five self-test harnesses, and one
+command runs all of them** — `safe-selftest.mjs` (the whole safe toolchain on a hermetic git
+fixture), `panel-selftest.mjs` (the Control Panel, self-hosted end-to-end over real HTTP),
+`panel-config.mjs --selftest` (the panel's `field.yml` knob schema and line editor),
+`scr-audit.mjs --selftest` (the `/threadmill-scr` completeness gate) and
+`skills/_aliases/farm-guard-selftest.mjs` (the installers' farm guard, on fixture farms only — it
+snapshots the real farm and fails on any difference). The aggregate never short-circuits: every
+harness runs, and each is named with its result in the summary.
 
 ```bash
 node ~/.codex/skills/threadmill/bin/selftest.mjs    # Codex
@@ -144,11 +172,14 @@ split is deliberate:
   cross-model `confer/` transcripts. It is minute-grade and **dies with the machine** — and that's
   fine, because a dead machine means everything on it is dead anyway. This is the tier the dashboard
   watches to show you live status second-by-second.
-- **Git tier — durable, committable, travels with the repo.** Lives in `.safe/` on the default
-  branch (a legacy `.ledger/` is no longer read — it is a hard error carrying a one-command migrate
-  hint, `safe-write.mjs --migrate-legacy`): per-agent state files (status, the
-  `resume` successor contract, an `epoch` incarnation fence), run metadata, threads, fenced locks,
-  backlog, and the roadmap checklist. Written **only at material transitions + a ≥10-min safety
+- **Git tier — durable, committable, travels with the repo.** Lives in `.safe/` on the run's
+  **coordination branch** — a dedicated branch, resolved `SAFE_BRANCH` → `field.yml safe.branch` →
+  the `safe` default, and local unless the `safe.push` mirror is switched on. It holds per-agent
+  state files (status, the `resume` successor contract, an `epoch` incarnation fence), run metadata,
+  threads, fenced locks, backlog, and the roadmap checklist. A pre-rename `.ledger/` record makes
+  every **write** refuse, naming the one command that converts it
+  (`safe-write.mjs --migrate-legacy`); the read-only status table still renders such a record, and
+  prints the same hint. Written **only at material transitions + a ≥10-min safety
   fold** — never on a minute cadence (that would spam the branch). This is what makes a run
   *resumable*: `/threadmill-resume` rebuilds the whole run from it after a crash, with no live
   session's memory needed.
@@ -196,7 +227,7 @@ all — it is not recognized, and there is nothing left to fall back to.
 
 So the canonical names are the way in, and the only way in: `/threadmill`, `/threadmill-resume`,
 `/threadmill-report`, `/threadmill-save`, `/threadmill-confer`, `/threadmill-parallel-planning`,
-`/threadmill-uninstall`, plus the short `/t-*` aliases each of them ships. You never have to learn
+`/threadmill-uninstall`, plus the eleven short aliases listed at the top. You never have to learn
 the old word; `docs/traktor-removal.md` is the record of its removal, kept for the people who have
 to maintain what still reads pre-rename data on disk.
 
@@ -235,7 +266,56 @@ node ~/.claude/skills/threadmill/bin/safe-table.mjs [--dead] [--json]
 node ~/.claude/skills/threadmill/bin/threadmill-panel.mjs   # then open http://127.0.0.1:4317
 ```
 
-(The bins are named `safe-*.mjs`; the old `ledger-*.mjs` compatibility symlinks have been removed.)
+## `tools/`
+
+Four programs an orchestrator wrote and ran during a real run, kept because the measurement was the
+hard part. They are **operator tools, not part of the installed skill**: no installer links them,
+and `collect-milestone.sh` and `fleet-watch.mjs` carry one machine's absolute paths hard-coded — read
+the header before pointing either at another checkout. Every file's header carries the full
+derivation; below is one line each and the command that runs it.
+
+- **`agent-budget.mjs`** — what every agent has spent. Per-agent context fill **measured** from each
+  agent's own transcript (every turn carries `usage`), the rolling five-hour billed total (an
+  estimate of what the limit counts, and labelled one), and the exact `resetsAt` + `rateLimitType`
+  from the harness's own `quotaLimits` once a rejection exists. It never reads a transcript into an
+  agent's context — it parses in a child process and prints numbers.
+
+  ```bash
+  node tools/agent-budget.mjs --tasks <session tasks dir> \
+       --session ~/.claude/projects/<slug>/<session-id>.jsonl [--window <tokens>] [--json]
+  ```
+
+- **`collect-milestone.sh`** — collect one Peasant branch into the run branch. It merges in a
+  throwaway worktree and runs the aggregate gate there **outside** the write-lock, then takes the
+  lock and fast-forwards `_safe` — re-merging onto the current tip when everything that landed
+  during the gate was record-only. A fleet that keeps committing its beacons cannot starve the
+  collector.
+
+  ```bash
+  bash tools/collect-milestone.sh <peasant-branch>   # 0 ok · 2 conflict · 3 gate red · 4 lost
+  ```
+
+- **`fleet-watch.mjs`** — the orchestrator's watcher. One stdout line per *transition* and nothing
+  else: a status change, an attention flag, a beat going stale, a new thread or escalation for the
+  orchestrator — silence means nothing changed. It never calls a member stale on the beat alone; the
+  branch's commit clock is the second input, so a member that under-beats while committing is not
+  reported as a corpse.
+
+  ```bash
+  node tools/fleet-watch.mjs        # runs until you stop it
+  ```
+
+- **`migrate-legacy-orch-artifacts.mjs`** — the one-time migration for pre-rename orchestrator
+  artifacts already on a machine's disk: the two halves of a beat or metrics series merged back into
+  one clock in time order, machine-local run mirrors re-keyed and renamed, and the orchestrator key
+  inside any `run.json` renamed in place without rewriting the record. Dry by default, idempotent,
+  and it carries its own fixture self-test.
+
+  ```bash
+  node tools/migrate-legacy-orch-artifacts.mjs <root>...           # the plan; changes nothing
+  node tools/migrate-legacy-orch-artifacts.mjs --apply <root>...
+  node tools/migrate-legacy-orch-artifacts.mjs --self-test
+  ```
 
 ## Status
 
