@@ -200,6 +200,52 @@ Fold the local mirror into the safe (`node bin/safe-write.mjs --beacon`) immedia
 material transition and at least every `safety_fold` — never on a minute cadence (clock-2 rule
 above).
 
+**A wait loop must not be able to see itself.** Waiting for your own long job with
+`until ! pgrep -f '<name>'; do sleep 30; done` never ends: `pgrep -f` matches the whole command line,
+and the pattern is sitting in the loop's own command line, so the condition "it is gone" is never
+true. Measured in a live run (2026-09-16): a dozen such loops kept sleeping for 25-38 minutes after
+the gate they waited for had finished, and from the outside the lane looked busy while nothing was
+running. The same run also lost a Peasant to a bare `until [ -f <marker> ]` with no cap (14.5 h),
+which is the sibling failure — there the condition could not arrive, here it could not become true.
+
+Three shapes that do work, in order of preference:
+1. **Wait on the job you started**, not on a name — `run_in_background` (the harness notifies you on
+   exit), or keep the PID and poll `kill -0 "$PID" 2>/dev/null`.
+2. **Wait for a marker the job writes last** — `until grep -q "<step> exit=" "$LOG"; do sleep 10; done`,
+   with the job appending `echo "<step> exit=$?"` when it finishes. A marker cannot match its waiter.
+3. **If it must be `pgrep -f`**, break the pattern so it cannot match itself:
+   `pgrep -f '[v]erify-migrations.sh'`.
+
+Every loop gets a bounded number of attempts (`for i in $(seq 1 60)`), and a loop that hits its cap
+reports a TIMEOUT rather than falling through as if the job had passed. Never `pkill -f <name>` to
+clean such loops up — that is the machine-wide kill the skill forbids; kill the PIDs you recorded.
+
+**Never wait on a process NAME - wait on the job you started.** A loop like
+`until ! pgrep -f '<name>'; do sleep 30; done` ties its exit condition to whatever else on the machine
+happens to carry that string in its command line, which in a multi-agent run is precisely the sibling
+lanes running the same gate script, and to whatever `pgrep` can see of them at all. Measured in a live
+nine-lane run (2026-09-16): a dozen such loops were still sleeping 25-38 minutes after the gate they
+waited for had finished, so the lane looked busy from the outside while nothing was running - and the
+agent only noticed when it went to free its ports. (The mechanism is environment-dependent: under a
+sandboxed harness the same `pgrep -f` pattern can also match NOTHING - including a live process whose
+arguments contain it - so a name-based wait may just as easily fall through early. Either way its
+condition is not tied to your job.)
+
+Three shapes that do work, in order of preference:
+1. **Wait on the job you started** - `run_in_background` (the harness notifies you on exit), or record
+   the PID and poll `kill -0 "$PID" 2>/dev/null`.
+2. **Wait for a marker the job writes last** - the job ends with `echo "<step> exit=$?" >> "$LOG"`, the
+   waiter runs `until grep -q "<step> exit=" "$LOG"; do sleep 10; done`. The marker belongs to one job,
+   so no sibling lane can satisfy or steal it.
+3. **Only if a name is unavoidable**, make it unique to your lane (your own log path, your own port,
+   your own scratch dir in the pattern) - never the bare script name every lane shares.
+
+Every loop is bounded (`for i in $(seq 1 60)`), and a loop that hits its cap reports TIMEOUT instead of
+falling through as if the job had passed - the sibling failure in the same run was a bare
+`until [ -f <marker> ]` with no cap that held a Peasant for 14.5 h. Cleanup kills the PIDs you
+recorded; `pkill -f <name>` is the machine-wide kill this skill forbids, and in the same project it
+once killed a sibling's build.
+
 **`$TMPDIR` is not one path.** A file written under `$TMPDIR` in a sandboxed Bash call is not
 necessarily the file a sandbox-disabled call reads, and the miss comes back as an empty file, not an
 error — so wherever the two modes must meet (a schema, a patch, a fixture handed from one call to the
