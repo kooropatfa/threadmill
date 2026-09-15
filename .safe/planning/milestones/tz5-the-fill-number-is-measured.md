@@ -54,3 +54,29 @@ cs13 peaked at 500k (50% of a 1M window), cs12 429k, cs14 408k, the orchestrator
 `tz3` hands you `panel-metrics.mjs`, `safe-table.mjs` and `lib/**` — read its collection notes first.
 `tz6` runs beside you and owns the quota side; the two meet only in the panel's header, so agree there
 by thread rather than both editing it.
+
+## The performance contract — the operator's own scar, and it is binding
+
+The operator's machine once overheated because of an unoptimised dashboard; that incident is why this
+project briefly gated fan-outs at all. The chart is **not** the risk — it already exists and is already
+the cheap shape: SSE-driven (never polling), beats coalesced by `REFRESH_DEBOUNCE_MS = 500`, a beat
+flags only the agent that beat (a dirty bit, not a refetch of everyone), the orchestrator's meter
+capped by `ORCH_TTL_MS = 15000`, and the sparkline is zero-dependency inline SVG.
+
+**The risk is WHERE the number is computed.** These are requirements, not advice:
+
+1. **The agent computes its own fill, at its own beat** — nobody computes it for everybody. That is
+   already the chain's shape (`panel-metrics --report` → `<id>.metrics.jsonl`); keep it.
+2. **The dashboard and the panel server NEVER parse a transcript.** They read the series, which is
+   already a tiny append-only JSONL. A transcript is megabytes of conversation.
+3. **The read is INCREMENTAL.** Remember the byte offset (and inode/size, so a rotated or replaced file
+   is detected and re-read from zero); parse only the new tail at each beat. A full re-parse per beat
+   grows without bound — that is the overheating pattern rebuilt with new ingredients.
+4. **Never on the server's event loop.** `threadmill-panel.mjs` documents that a `spawnSync` stalls
+   every concurrent SSE poll behind it. If the panel ever needs a number it does not have, it asks for
+   it asynchronously or does without — it does not block to compute one.
+5. **Measure and report the cost** the way backlog `20260911-1356` did for the run's other hot paths
+   (it counted spawns per write and per render). State, in the milestone report, the added cost per
+   beat and per render in the same units.
+6. Unreadable, missing or unrecognised ⇒ **unknown**, and the meter renders unknown — never a zero, and
+   never a stall while something is computed.
