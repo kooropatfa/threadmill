@@ -15,8 +15,8 @@
   "done_when": "A reader arriving at the repo cold learns what it is and how to install it without meeting a name that no longer exists or a claim that is no longer true; the four programs in `tools/` are documented where a reader looks (README) with one line each saying what they measure or do and the command that runs them; the installers' current behaviour — the ephemeral-source refusal, the read-only doctor, and the reconcile that reports renamed-vs-dropped and removes only under `--prune` — is described as it actually behaves, verified by running each against a FIXTURE farm; and the aggregate selftest exits 0.",
   "epoch": 1,
   "resume": {
-    "next_step": "read run handoff + README + tools headers; then fixture-farm verification of installers",
-    "updated": "2026-09-15T19:28:39Z"
+    "next_step": "rewrite README Install + safe + tools sections; then feature-catalog and farm-contract; then aggregate selftest",
+    "updated": "2026-09-15T19:39:32Z"
   },
   "status": "working",
   "current_task": null,
@@ -28,7 +28,7 @@
   "notes_for_other_agents": null,
   "beacon": {
     "phase": "working",
-    "step": "boot: read spec, handoff, inbox",
-    "progress_counter": 1
+    "step": "verification complete (installers on fixture farms, 4 tools, README claim audit); writing README",
+    "progress_counter": 2
   }
 }
