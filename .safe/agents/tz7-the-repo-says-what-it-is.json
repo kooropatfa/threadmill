@@ -15,10 +15,10 @@
   "done_when": "A reader arriving at the repo cold learns what it is and how to install it without meeting a name that no longer exists or a claim that is no longer true; the four programs in `tools/` are documented where a reader looks (README) with one line each saying what they measure or do and the command that runs them; the installers' current behaviour — the ephemeral-source refusal, the read-only doctor, and the reconcile that reports renamed-vs-dropped and removes only under `--prune` — is described as it actually behaves, verified by running each against a FIXTURE farm; and the aggregate selftest exits 0.",
   "epoch": 1,
   "resume": {
-    "next_step": "rewrite README Install + safe + tools sections; then feature-catalog and farm-contract; then aggregate selftest",
-    "updated": "2026-09-15T19:39:32Z"
+    "next_step": "nothing — milestone complete; collect branch tz7/the-repo-says-what-it-is",
+    "updated": "2026-09-15T19:48:21Z"
   },
-  "status": "working",
+  "status": "done",
   "current_task": null,
   "blocked_on": null,
   "blocked_since": null,
@@ -27,8 +27,8 @@
   "last_commit_on_branch": null,
   "notes_for_other_agents": null,
   "beacon": {
-    "phase": "working",
-    "step": "verification complete (installers on fixture farms, 4 tools, README claim audit); writing README",
-    "progress_counter": 2
+    "phase": "done",
+    "step": "DONE — 4 commits; aggregate exit 0 (5/5 harnesses, 118.2s); installers verified against FIXTURE farms only (real ~/.claude and ~/.codex snapshotted before + compared after: byte-identical); all four tools in tools/ documented from their observed output; four skill names the README advertised that no skill ships are gone; backlog 20260915-1945 filed for field.yml's stale four-harness comment",
+    "progress_counter": 6
   }
 }
