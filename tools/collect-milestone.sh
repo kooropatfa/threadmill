@@ -1,0 +1,49 @@
+#!/bin/bash
+# Collect one Peasant branch into the run branch WITHOUT merging inside _safe (backlog 20260911-0010).
+# Gate runs OUTSIDE the write-lock; the lock holds only the critical section, and inside it the merge
+# is REDONE onto whatever the tip is now when the delta since the gated tip is record-only. That is
+# what makes it survive a fleet that commits its beacons while the gate runs.
+#   usage: collect.sh <peasant-branch>   exit: 0 ok · 2 conflict · 3 gate red · 4 lost · 5 code moved
+set -u
+BR="$1"; REPO=/Users/m/projects/threadmill; R=/Users/m/projects/threadmill-worktrees
+C=$R/_collect; SAFE=$R/_safe; LOCK=$SAFE/.safe/.write-lock
+RUN=$(git -C "$SAFE" rev-parse --abbrev-ref HEAD)
+[ -d "$C" ] || git -C "$REPO" worktree add -q --detach "$C" "$RUN" || exit 1
+git -C "$C" merge --abort 2>/dev/null; git -C "$C" reset -q --hard 2>/dev/null
+recordOnly() {   # $1..$2 — true when the delta touches nothing the gate measures
+  [ -z "$(git -C "$REPO" diff --name-only "$1" "$2" -- . ':!.safe' ':!docs/handoffs')" ]
+}
+mergeOnto() {    # $1 = tip → leaves _collect at the merge commit
+  git -C "$C" checkout -q --detach "$1" || return 1
+  git -C "$C" merge -q --no-ff --no-edit -m "Merge branch '$BR' into $RUN" "$BR"
+}
+for attempt in 1 2 3; do
+  tip=$(git -C "$REPO" rev-parse "$RUN")
+  mergeOnto "$tip" || { echo "CONFLICT merging $BR onto ${tip:0:7}:"; git -C "$C" diff --name-only --diff-filter=U; exit 2; }
+  echo "GATE on $(git -C "$C" rev-parse --short HEAD) (tip ${tip:0:7})"
+  out=$(cd "$C" && node skills/threadmill/bin/selftest.mjs 2>&1); rc=$?
+  echo "$out" | tail -2
+  [ $rc -eq 0 ] || { echo "GATE-RED ($rc)"; exit 3; }
+  # --- critical section: lock, then reconcile with whatever landed during the gate ---
+  until mkdir "$LOCK" 2>/dev/null; do sleep 0.3; done
+  echo "$$ $(date -u +%FT%TZ) orchestrator-collect $BR" > "$LOCK/owner"
+  now=$(git -C "$REPO" rev-parse "$RUN")
+  ok=0
+  if [ "$now" = "$tip" ]; then ok=1
+  elif recordOnly "$tip" "$now"; then
+    echo "  tip moved ${tip:0:7} → ${now:0:7}, record-only — re-merging under the lock (gate still valid)"
+    mergeOnto "$now" && ok=1
+  else
+    echo "  tip moved and CODE changed — releasing and re-gating"; rm -rf "$LOCK"; continue
+  fi
+  if [ $ok -eq 1 ] && [ "$(git -C "$SAFE" rev-parse HEAD)" = "$now" ]; then
+    sha=$(git -C "$C" rev-parse HEAD)
+    git -C "$SAFE" merge -q --ff-only "$sha"; rc2=$?
+    rm -rf "$LOCK"
+    [ $rc2 -eq 0 ] || { echo "FF-FAILED ($rc2)"; exit 4; }
+    git -C "$REPO" merge-base --is-ancestor "$BR" "$RUN" && echo "PROVENANCE ok: $BR is an ancestor of $RUN"
+    echo "COLLECTED $BR -> $(git -C "$REPO" rev-parse --short "$RUN")"; exit 0
+  fi
+  rm -rf "$LOCK"; echo "  _safe moved under us — retry $attempt"
+done
+echo "FF-LOST after 3 attempts"; exit 4

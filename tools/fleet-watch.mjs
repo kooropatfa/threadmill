@@ -1,0 +1,76 @@
+// Orchestrator watcher for run clear-the-shelf: emits ONE stdout line per transition only —
+// status change, attention raised, beat going stale (>10 min, once per crossing), a new thread
+// addressed to threadmill/broadcast, a new human-escalation. Silence = nothing changed.
+import fs from "node:fs";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+
+// R4 (peasant-comms): a member is never called stale on the beat alone — the branch commit clock is
+// the second input. A stale beat over a fresh commit is an under-beating member, not a corpse.
+const REPO = "/Users/m/projects/threadmill";
+const commitAge = (branch) => {
+  try {
+    const t = execFileSync("git", ["-C", REPO, "log", "-1", "--format=%ct", branch], { encoding: "utf8" }).trim();
+    return t ? Date.now() - Number(t) * 1000 : Infinity;
+  } catch { return Infinity; }
+};
+
+const BEATS = "/tmp/claude/safe/threadmill";
+const SAFE = "/Users/m/projects/threadmill-worktrees/_safe/.safe";
+const STALE_MS = 10 * 60 * 1000;
+const state = new Map();           // id -> {status, attention, stale}
+const seenThreads = new Set();
+const seenEsc = new Set();
+let first = true;
+
+const lastBeat = (id) => {
+  try {
+    const lines = fs.readFileSync(path.join(BEATS, `${id}.jsonl`), "utf8").trim().split("\n");
+    return JSON.parse(lines[lines.length - 1]);
+  } catch { return null; }
+};
+const emit = (s) => process.stdout.write(`${new Date().toISOString().slice(11, 19)}Z ${s}\n`);
+
+function tick() {
+  let agents = [];
+  try {
+    agents = fs.readdirSync(path.join(SAFE, "agents")).filter((f) => f.endsWith(".json"))
+      .map((f) => JSON.parse(fs.readFileSync(path.join(SAFE, "agents", f), "utf8")));
+  } catch (e) { emit(`WATCHER-ERROR reading agents: ${e.message}`); return; }
+  let launched = {};
+  try { launched = JSON.parse(fs.readFileSync(path.join(SAFE, "run.json"), "utf8")).waves.launched || {}; } catch {}
+  for (const a of agents) {
+    if (a.status === "idle") continue;                     // not dispatched yet
+    const prev = state.get(a.id) || {};
+    const b = lastBeat(a.id);
+    // Baseline = the later of the last beat and the dispatch stamp: a member that has not beaten
+    // YET is not stale until T_liveness has passed since it was launched.
+    const since = Math.max(b ? Date.parse(b.ts) : 0, launched[a.id] ? Date.parse(launched[a.id]) : 0);
+    const age = since ? Date.now() - since : Infinity;
+    const cAge = a.branch ? commitAge(a.branch) : Infinity;
+    const stale = a.status !== "done" && age > STALE_MS && cAge > STALE_MS;   // BOTH clocks (R4)
+    const att = b && b.attention ? String(b.attention) : null;
+    if (!first && prev.status !== a.status) emit(`STATUS ${a.id}: ${prev.status || "?"} -> ${a.status}`);
+    if (att && att !== prev.attention) emit(`ATTENTION ${a.id}: ${att} (step: ${b.step || "-"})`);
+    if (stale && !prev.stale) emit(`STALE ${a.id}: both clocks stale — ${b ? "last beat " + Math.round((Date.now() - Date.parse(b.ts)) / 60000) + " min ago" : "no beat since dispatch " + Math.round(age / 60000) + " min ago"} (status ${a.status}, last commit ${cAge === Infinity ? "never" : Math.round(cAge / 60000) + " min ago"})`);
+    if (!stale && prev.stale) emit(`FRESH ${a.id}: beating again`);
+    state.set(a.id, { status: a.status, attention: att, stale });
+  }
+  for (const [dir, seen, tag] of [["threads", seenThreads, "THREAD"], ["human-escalations", seenEsc, "ESCALATION"]]) {
+    let files = [];
+    try { files = fs.readdirSync(path.join(SAFE, dir)); } catch { continue; }
+    for (const f of files) {
+      if (seen.has(f)) continue;
+      seen.add(f);
+      if (first) continue;
+      if (tag === "ESCALATION") { emit(`ESCALATION new: ${f}`); continue; }
+      let head = "";
+      try { head = fs.readFileSync(path.join(SAFE, dir, f), "utf8").slice(0, 600); } catch {}
+      if (/addressed_to:\s*(threadmill|broadcast|user)/.test(head) || /-asks-(threadmill|user)-/.test(f))
+        emit(`THREAD for orchestrator: ${f}`);
+    }
+  }
+  first = false;
+}
+tick();
+setInterval(tick, 60 * 1000);
