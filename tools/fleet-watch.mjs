@@ -1,6 +1,12 @@
-// Orchestrator watcher for run clear-the-shelf: emits ONE stdout line per transition only —
-// status change, attention raised, beat going stale (>10 min, once per crossing), a new thread
-// addressed to threadmill/broadcast, a new human-escalation. Silence = nothing changed.
+// Orchestrator watcher (written for run clear-the-shelf): emits ONE stdout line per transition
+// only — status change, attention raised, beat going stale (>10 min, once per crossing), a new
+// thread addressed to threadmill/broadcast, a new human-escalation. Silence = nothing changed.
+//
+//   usage: node tools/fleet-watch.mjs        # first tick seeds state and is silent by design;
+//                                            # ticks every 60s and runs until you stop it
+//
+// NOT PORTABLE: REPO, BEATS and SAFE below are this machine's absolute paths. Read-only — it never
+// writes to the record.
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
