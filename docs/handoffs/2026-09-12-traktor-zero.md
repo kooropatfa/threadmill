@@ -92,3 +92,56 @@ weekly limit. Both sources were measured before the milestones were written — 
   stayed LIVE. Filed as `20260911-2250` and fixed by `tz3` in the same run that found it.
 - **cs1's mirror fix works** — `gh/run/traktor-zero` was created by the first write, with no hand push,
   unlike the run before.
+
+## Everything that was only in the orchestrator's head — written down before its /clear
+
+The operator asked for this explicitly. None of it is derivable from the code.
+
+### The three tools it actually ran are now in `tools/`
+
+- **`tools/agent-budget.mjs`** — the verified prototype behind `tz5`/`tz6`; run it, do not re-derive it:
+  ```sh
+  node tools/agent-budget.mjs --tasks <the session's tasks dir> --session <~/.claude/projects/<slug>/<id>.jsonl>
+  ```
+  Prints per-agent context fill (MEASURED from each transcript's per-turn `usage`), the rolling
+  five-hour billed total (an ESTIMATE of what `five_hour` counts, labelled so), and the exact
+  `resetsAt`/`rateLimitType` from the harness's own `quotaLimits` when a rejection exists. `--json`
+  for machines. Its header carries the whole source derivation.
+- **`tools/collect-milestone.sh`** — collection the way `20260911-0010` demanded, with the fix for a
+  failure this run hit live: the first attempt died `FF-LOST after 5 attempts` because the tip was
+  captured BEFORE the gate and three members kept folding beacons during it. Now the gate runs outside
+  the write-lock and, inside the lock, the merge is REDONE onto the current tip whenever the delta is
+  record-only. A fleet that commits cannot starve the collector.
+- **`tools/fleet-watch.mjs`** — the watcher, carrying R4's commit conjunct: a member is called stale
+  only when its beat AND its branch commit clock are both stale. Before that fix it cried dead over a
+  member that had committed three minutes earlier.
+
+### Measurements taken this session, with their dates
+
+- **Five** distinct `five_hour` reset times in one day (2026-09-11): **04:30, 08:10, 13:00, 14:40,
+  19:40** local. The run was parked three times; the other two were absorbed by the orchestrator's own
+  turns. This is the evidence behind the four-member concurrency cap.
+- This session billed **364.8M tokens over 13 hours**, **65.9M in a single hour** (22Z), 109.5M in the
+  last five at the time of measuring.
+- Per-agent peaks on run `clear-the-shelf`: cs13 **500k (50%)**, cs12 429k, cs14 408k, cs11 388k,
+  cs7/cs9 312k — and the orchestrator **862k (86%)**. **Context was never the constraint; the session
+  limit was.** A run can therefore be planned around the budget, not around context anxiety.
+
+### Two operational facts a successor would otherwise relearn the hard way
+
+- **`/clear` is the operator's command, not an agent tool.** The Threadmill can do the *save* half —
+  write the handoff — but it cannot clear itself. The move is: the operator types `/clear`, then
+  `/t-r`. Verified before the clear: this handoff is the newest by date prefix (the only 2026-09-12
+  one, so no tie-break needed), its anchor and `Next step` are in place, and the record classifies
+  `owned`/`coordination-record`.
+- **A third liveness clock exists and is better than both:** the agent's own transcript. Its last
+  turn's timestamp says whether the process is producing, when the beat and the commit clocks are both
+  ambiguous. Used live this run to clear a false STALE by two seconds. `tz5` should record the
+  transcript handle in the agent file at dispatch instead of guessing by mtime — the orchestrator's
+  one attempt to guess picked the wrong file.
+
+### Loose ends carried out of the previous run, confirmed closed
+
+A late notification from `cs7` (run `clear-the-shelf`) reported an abandoned background command,
+killed for memory, not a work failure; its two follow-ups had already been applied by `cs11` and its
+eight commits are reachable from `main`. Nothing is owed there.
