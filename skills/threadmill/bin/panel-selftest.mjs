@@ -919,17 +919,21 @@ async function main() {
   const TS_PEASANT = "2026-09-01T11:00:00.000Z";  // a Peasant id — the rename does not touch it
   const TS_BCAST = "2026-09-01T12:00:00.000Z";    // "broadcast" — the rename does not touch it either
   const TS_ODD = "2026-09-01T13:00:00.000Z";      // no \x1f separator at all — an unparseable key
-  const LEGACY_VALUE = JSON.stringify({
-    "runA\u001ftraktor": TS_ORCH, "runA\u001ftz4": TS_PEASANT,
-    "runA\u001fbroadcast": TS_BCAST, "runA": TS_ODD,
-  });
-  const MIGRATED_VALUE = JSON.stringify({
-    "runA\u001fthreadmill": TS_ORCH, "runA\u001ftz4": TS_PEASANT,
-    "runA\u001fbroadcast": TS_BCAST, "runA": TS_ODD,
-  });
-  // Compare blobs by CONTENT, not by byte order — the migration is not promised to preserve key order.
-  const sameBlob = (a, b) => JSON.stringify(Object.entries(JSON.parse(a)).sort())
-    === JSON.stringify(Object.entries(JSON.parse(b)).sort());
+  // The entries the rename must NOT touch are written ONCE and spread into both blobs: the only
+  // hand-written difference between before and after is the one key that is supposed to differ,
+  // which is the whole claim the fixture makes. (Two copy-pasted literals would let a later edit
+  // change one and not the other, and the assertion would go quietly slack — the failure mode this
+  // very block exists to close.)
+  const UNTOUCHED = { "runA\u001ftz4": TS_PEASANT, "runA\u001fbroadcast": TS_BCAST, "runA": TS_ODD };
+  const LEGACY_VALUE = JSON.stringify({ "runA\u001ftraktor": TS_ORCH, ...UNTOUCHED });
+  const MIGRATED_VALUE = JSON.stringify({ "runA\u001fthreadmill": TS_ORCH, ...UNTOUCHED });
+  // Compare blobs by CONTENT, not by byte order — the migration is not promised to preserve key
+  // order. Sort on the KEY explicitly; a bare .sort() would compare "<key>,<value>" strings and be
+  // right here only by accident of these fixtures carrying no commas.
+  const sameBlob = (a, b) => {
+    const entries = (raw) => Object.entries(JSON.parse(raw)).sort((x, y) => (x[0] < y[0] ? -1 : 1));
+    return JSON.stringify(entries(a)) === JSON.stringify(entries(b));
+  };
 
   // 1. THE CASE THAT MATTERS: only the legacy key exists. Its value is ADOPTED, not discarded, and
   //    the operator's already-read state comes back intact under the canonical key — every ENTRY of
