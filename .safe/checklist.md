@@ -53,14 +53,14 @@ removed everywhere, including the dated records. Four milestones, two waves.
 backlog tickets for the next run. Two are regressions THIS run introduced and are fixed before its PR.
 
 ### tz8 — the-legacy-marker-is-still-removable
-- [ ] worktree + branch created by the orchestrator BEFORE the brief
+- [x] worktree + branch created by the orchestrator BEFORE the brief
 - [ ] the legacy managed block is DETECTED, REPLACED and REMOVED again — never written
 - [ ] the S90 interlock moved in the same commit (survivor enumerated, docs/traktor-removal.md updated)
 - [ ] non-vacuity proven by deleting the restored detection and watching the case fail
 - [ ] collected into the run branch
 
 ### tz9 — the-read-state-really-survives
-- [ ] worktree + branch created by the orchestrator BEFORE the brief
+- [x] worktree + branch created by the orchestrator BEFORE the brief
 - [ ] the failing fixture written FIRST, keyed the way real legacy state was keyed
 - [ ] read-state actually survives, verified on a LIVE panel boot with legacy state seeded
 - [ ] collected into the run branch

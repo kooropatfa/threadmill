@@ -1,0 +1,36 @@
+{
+  "id": "tz9",
+  "name": "tz9-the-read-state-really-survives",
+  "milestone": "the-read-state-really-survives",
+  "worktree": "/Users/m/projects/threadmill-worktrees/the-read-state-really-survives",
+  "branch": "tz9/the-read-state-really-survives",
+  "scope": "`tz2` renamed the panel's chat wire id, CSS classes and `localStorage` key, and shipped",
+  "owns": [
+    "skills/threadmill/bin/panel/chat.js",
+    "skills/threadmill/bin/panel-selftest.mjs"
+  ],
+  "depends_on": [],
+  "done_when": "An operator who had read the orchestrator conversation before the rename still sees it as READ after upgrading — proven by a fixture whose legacy `localStorage` blob is keyed the way REAL pre-rename state was keyed (the legacy target id inside the composite key, not the canonical one), which FAILS against today's `migrateViewed()` and passes after the fix; the existing assertion is either corrected or kept alongside, never left as the only proof; and a live panel boot shows the orchestrator thread not lighting up unread.",
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-09-16T16:03:47Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}
