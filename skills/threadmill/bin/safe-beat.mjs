@@ -28,9 +28,15 @@
 // WHAT THIS NOTE USED TO CLAIM BESIDE THAT WAS FALSE, and a cost-note that overstates the safety net
 // is worse than no note: it said the git tier "still refuses that id outright, so such a session can
 // write no record at all". It does not. `safe-write.mjs`'s `isOrchestrator` gates exactly two entry
-// points — `--run` and `--broadcast-save`, the single-writer surfaces — and every other mode takes
-// the resolved id as given. Such a session can still `--stage`, `--beacon` and `--reply`, landing
-// `safe(<pre-rebrand-id>):` commits in the record.
+// points — `--run` and `--broadcast-save`, the single-writer surfaces. What the rest of the tier does
+// with such an id, checked one by one rather than asserted in a lump:
+//   --stage   ungated entirely. The id goes straight into `safe(<id>):`, so a pre-rebrand session
+//             lands commits in the record under a name the toolchain no longer knows. This is the
+//             whole of the residual.
+//   --beacon  refused — it requires an `agents/<id>-*.json`, and no such file exists for that id.
+//   --reply   refused on a targeted thread (the permission set is opener / addressee /
+//             redirected_to / the orchestrator), but ALLOWED on a `broadcast` one, which grants any
+//             sender.
 //
 // THE COMMENT MOVED, NOT THE CODE, and the reason is the same distinction this milestone turns on.
 // A by-name refusal is a PERMANENT second thing the code knows the old name for — the compat-alias

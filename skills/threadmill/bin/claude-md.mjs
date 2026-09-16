@@ -62,8 +62,8 @@ const LEGACY_OPEN_STEM = `<!-- ${LEGACY_MARKER_ID}`;
 const LEGACY_DECLINE_STEM = `<!-- ${LEGACY_MARKER_ID} declined-by-user`;
 const hasOpenStem = (t) => t.includes(OPEN_STEM) || t.includes(LEGACY_OPEN_STEM);
 const hasDeclineStem = (t) => t.includes(DECLINE_STEM) || t.includes(LEGACY_DECLINE_STEM);
-// The migration trigger: any pre-rebrand marker at all (the block's opener AND the decline sentinel
-// both start with the legacy open stem). What it gates is a REPLACEMENT, never a second read path.
+// Any pre-rebrand marker at all — one predicate covers both, because the decline sentinel's stem
+// IS the block opener's stem plus a discriminator.
 const hasLegacyStem = (t) => t.includes(LEGACY_OPEN_STEM);
 
 const META_BLOCK = [
@@ -96,11 +96,9 @@ function readOrEmpty(file) {
 function stripBlock(text) {
   // stem-anchored: <!-- (THREADMILL|TRAKTOR)-META v1 … --> … <!-- /(THREADMILL|TRAKTOR)-META -->
   // (any prose in the opener). Matches a canonical block, a pre-rebrand one, or a cross-mix — the
-  // legacy alternation is the removal half of the migration read, and the only place it appears.
-  const openAlt = "(?:" + escapeRe(OPEN_STEM) + "|" + escapeRe(LEGACY_OPEN_STEM) + ")";
-  const closeAlt = "(?:" + escapeRe(CLOSE_MARKER) + "|" + escapeRe(LEGACY_CLOSE_MARKER) + ")";
+  // legacy alternation is the removal half of the migration read.
   const re = new RegExp(
-    "\\n*" + openAlt + "[^\\n]*?-->[\\s\\S]*?" + closeAlt + "\\n*",
+    "\\n*" + alt(OPEN_STEM, LEGACY_OPEN_STEM) + "[^\\n]*?-->[\\s\\S]*?" + alt(CLOSE_MARKER, LEGACY_CLOSE_MARKER) + "\\n*",
     "g",
   );
   return text.replace(re, "\n\n");
@@ -108,27 +106,33 @@ function stripBlock(text) {
 
 function stripDecline(text) {
   // stem-anchored decline sentinel (single-line comment ending in -->), either stem
-  const declineAlt = "(?:" + escapeRe(DECLINE_STEM) + "|" + escapeRe(LEGACY_DECLINE_STEM) + ")";
-  const re = new RegExp("\\n*" + declineAlt + "[^\\n]*?-->\\n*", "g");
+  const re = new RegExp("\\n*" + alt(DECLINE_STEM, LEGACY_DECLINE_STEM) + "[^\\n]*?-->\\n*", "g");
   return text.replace(re, "\n");
 }
 
 function escapeRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+// One escaped alternation of literals — the canonical marker and the pre-rebrand one it migrates.
+const alt = (...lits) => "(?:" + lits.map(escapeRe).join("|") + ")";
 
 // Insert `block` at the TOP of `text` — after a single leading H1 line if the file opens with one
 // (so the block sits under the document title), else at the very top.
 function insertAtTop(text, block) {
+  // Leading blank lines are normalized HERE, once, for both branches. tidy() collapses runs of 3+
+  // and trims the tail but never touches the head, and the H1 branch folds anything above the title
+  // into `head` — so a caller handing us text a strip left blank-prefixed (which stripBlock does)
+  // would otherwise get a file starting with blank lines. The old fix lived at the one call site,
+  // which is the wrong place: the second caller would reintroduce it.
+  text = text.replace(/^\n+/, "");
   const lines = text.length ? text.split("\n") : [];
   // find a leading H1 (skipping only blank lines before it)
   let i = 0;
   while (i < lines.length && lines[i].trim() === "") i++;
   if (i < lines.length && /^#\s+\S/.test(lines[i])) {
     const head = lines.slice(0, i + 1).join("\n");
-    const rest = lines.slice(i + 1).join("\n");
-    return head + "\n\n" + block + "\n" + (rest.replace(/^\n+/, "") ? "\n" + rest.replace(/^\n+/, "") : "");
+    const rest = lines.slice(i + 1).join("\n").replace(/^\n+/, "");
+    return head + "\n\n" + block + "\n" + (rest ? "\n" + rest : "");
   }
-  const body = text.replace(/^\n+/, "");
-  return block + "\n" + (body ? "\n" + body : "");
+  return block + "\n" + (text ? "\n" + text : "");
 }
 
 // normalize trailing whitespace to exactly one final newline, and collapse 3+ blank lines to 2
@@ -158,10 +162,9 @@ if (!opt.path) die("missing <path> for --" + opt.mode);
 
 const file = opt.path.replace(/^~(?=$|\/)/, process.env.HOME || "~");
 const existing = readOrEmpty(file);
-// stem-based detection, EITHER stem: a pre-rebrand block is still found, so `--check` does not tell
-// the boot step to re-ask and `--install` does not append a second block beside it. The decline
-// sentinel shares the block's stem, so to test for an ACTIVE block we look for a stem in the text
-// with all decline sentinels removed.
+// stem-based detection, EITHER stem (the header says what that buys). The decline sentinel shares
+// the block's stem, so to test for an ACTIVE block we look for a stem in the text with all decline
+// sentinels removed.
 const declined = existing != null && hasDeclineStem(existing);
 const present = existing != null && hasOpenStem(stripDecline(existing));
 // Is there anything pre-rebrand here at all — block or sentinel — for --install to convert?
@@ -189,11 +192,15 @@ if (opt.mode === "install") {
   // REPLACED, not left in place: strip every marker flavour, then insert the canonical block. Doing
   // it in that order is also the repair for a file that already carries BOTH, which is exactly the
   // damage a run of the detection-less version did to a machine that had a pre-rebrand block.
-  const base = (existing == null ? "" : stripDecline(stripBlock(existing))).replace(/^\n+/, "");
+  const base = existing == null ? "" : stripDecline(stripBlock(existing));
   const next = tidy(insertAtTop(base, META_BLOCK));
   writeAtomic(file, next);
   emit({ action: legacy ? "migrated" : "installed" });
-  if (!opt.json) console.log(legacy ? "installed (replaced a pre-rebrand block)" : "installed");
+  // `present` distinguishes the two pre-rebrand shapes: a managed BLOCK was replaced, a lone decline
+  // sentinel was merely cleared. Saying "replaced a block" for the sentinel would be a small lie of
+  // exactly the kind this milestone is here to stop.
+  if (!opt.json) console.log(!legacy ? "installed"
+    : present ? "installed (replaced a pre-rebrand block)" : "installed (cleared a pre-rebrand marker)");
   process.exit(0);
 }
 

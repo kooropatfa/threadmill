@@ -46,6 +46,14 @@ retroactively edited is no longer a record. Also untouched: `field.yml`, `field.
 
 ## The allowlist
 
+> **Before you close an entry, read this.** The one closure on this list that had to be reopened
+> (entry 5) was justified by an inventory of a SINGLE machine — the operator's. **Evidence for
+> removing a shipped back-compat READ must come from the shipped surface, not from one checkout.**
+> This toolchain installs onto other people's machines through `install.sh` and the plugin
+> marketplace; "nothing here carries it" is a statement about here. When you cannot survey the
+> shipped surface, keep the read and make it one-way — detected, converted, gone — rather than
+> deleting it.
+
 ### 1. Trigger phrases in SKILL.md frontmatter `description:` — **REMOVED (`tz1`, 2026-09-12)**
 
 This was the one entry marked permanent. It is now empty. The phrases that stood here —
@@ -206,9 +214,14 @@ rename still raises the flag. Asserted at `safe-selftest.mjs` S53's detect-both 
 ### 7. `safe-selftest.mjs` — fixtures that BUILD the legacy shape — **ALL BUT ONE CLOSED (`tz3`)**
 
 > S81/S81b/S82/S83/S87/S109 were rewritten around the post-rename contract rather than trimmed, and
-> S54b was deleted with the detection it pinned. The count of 115 is down to the S91 block. Where a
-> case needed a "pre-rebrand" shape it now builds one under a neutral stand-in key, because the code
-> matches on SHAPE and any stray key proves the same property.
+> `tz3` deleted S54b with the detection it pinned. Where a case needed a "pre-rebrand" shape it now
+> builds one under a neutral stand-in key, because the code matches on SHAPE and any stray key proves
+> the same property.
+>
+> **Amended (`tz8`, 2026-09-16):** S54b is BACK — the detection it pinned was restored (entry 5), and
+> the case now pins the replacement rather than the old no-op. S90 gained a fourth half, so this
+> file's count is the two blocks (S91, S90) plus S54b's fixture. The bullet list below still reads as
+> `tz3` left it; take the count from a fresh `git grep`, never from this page.
 
 The largest surviving count by far (115), and nearly all of it is fixture code whose entire purpose
 is to construct a pre-rebrand input and assert the toolchain does the right thing with it:
@@ -593,7 +606,15 @@ S90 gained a **fourth half**: walk every file under `skills/`, and each one the 
 appear in a named `FILE_SURVIVORS` map **with the reason it stays**. It is a SUBSET assertion on
 purpose — a survivor that vanishes is the removal working, and a sibling lane that deletes one must
 not turn another lane red — so what it forbids is the only thing worth forbidding: a file learning
-the old name with nobody writing down why. Two drills prove it is not vacuous: a stray file carrying
-the word fails it by name, and **removing the migration read fails it too**, because the half also
-asserts the census can still SEE `claude-md.mjs`. The code and this table now move together or the
-suite goes red.
+the old name with nobody writing down why.
+
+It runs in **both directions**, the way this suite already polices its `agent-id:` exemptions: a file
+carrying the word must be listed, and **a listed file must still carry it** — because the failure
+this half exists for is a survivor deleted on thin evidence with its row left rotting, which is
+`tz3`'s exactly. A ceiling-only list would have caught that for no file but the one this run happened
+to care about. And a third assertion reads THIS PAGE: every name in the map must appear in the table
+above, so the code half of the list cannot be the only half that fails. Deleting a survivor therefore
+costs the deleting lane two one-line edits, here and there, in the commit that deletes it.
+
+Two drills prove it is not vacuous: a stray file carrying the word fails it by name, and removing the
+migration read fails it too. The code and this table now move together, or the suite goes red.

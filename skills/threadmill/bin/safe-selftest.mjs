@@ -6124,10 +6124,12 @@ await check("S90 prose + typed surface: SKILL.md bodies and references teach Thr
     // field.yml key; rr3 renamed the knob and rr5 deleted the read-both alias, so that spelling now
     // configures nothing and a doc naming it teaches a dead knob — precisely what half 1 is for.
     // Its absence here is load-bearing: this audit FAILS if the old spelling returns to prose.
-    // tz3 REMOVED `TRAKTOR-META` and the marker-block quote from this list. The legacy marker stem
-    // is no longer detected by claude-md.mjs (no CLAUDE.md on the machine carried one), and
-    // OPEN_MARKER no longer offers the retired trigger phrases — so a doc naming either teaches a
-    // shape nothing writes or reads. Their absence here is load-bearing: half 1 FAILS if one returns.
+    // tz3 REMOVED `TRAKTOR-META` and the marker-block quote from this list, and they stay removed —
+    // but NOT for the reason tz3 gave. `tz8` restored the detection (see half 4), so the stem IS read
+    // again; what makes it inadmissible HERE is that half 1 judges PROSE, and live prose naming the
+    // stem would teach a name the user never types. The marker itself no longer offers the retired
+    // trigger phrases, which is the half of tz3's change that stands. Their absence is load-bearing:
+    // half 1 FAILS if either returns to a SKILL.md body or a reference doc.
     "`~/.claude/skills/traktor` is pre-rebrand syntax",   // the one line whose SUBJECT is the old path
     // …and the one line whose subject is the old KNOB (rr5). field-yml-schema.md has to name the
     // dead spelling to warn that it now silently runs the default — a warning that cannot be
@@ -6136,12 +6138,13 @@ await check("S90 prose + typed surface: SKILL.md bodies and references teach Thr
     "A pre-rebrand `T_traktor_dead:`",
   ];
 
-  // The TYPED surface is judged more strictly than prose, and its list is now EMPTY. A frontmatter
+  // The TYPED surface is judged more strictly than prose, and its list is EMPTY. A frontmatter
   // `description:` is matched against WHAT A USER TYPES, so a legacy literal sitting there is an
   // activation phrase whether or not it was written as one. The one literal that used to be
-  // permitted was the marker stem `claude-md.mjs` detected, which threadmill-uninstall's description
-  // had to name to say truthfully what the skill removes; tz3 retired the detection and dropped the
-  // clause in the same commit, so nothing is allowed here any more.
+  // permitted was the marker stem, which threadmill-uninstall's description named to say truthfully
+  // what the skill removes. It stays disallowed even though `tz8` put the detection back: a
+  // description is an activation surface, and the skill can say what it removes without spelling a
+  // name a user might then type.
   const FRONTMATTER_ALLOWED = [];
 
   const bodyOf = (text) => {
@@ -6255,10 +6258,13 @@ await check("S90 prose + typed surface: SKILL.md bodies and references teach Thr
   // every assertion in this file would have stayed green with the survivor list untouched and wrong.
   // (It did: 151/151 with the stem back and no list entry. That is the hole this half closes.)
   //
-  // SUBSET, deliberately. A survivor that VANISHES is the removal working, and a sibling lane that
-  // deletes one must not turn another lane red — so the list is a ceiling, not an equality. What it
-  // forbids is the only thing worth forbidding: a file learning the old name with no one writing down
-  // why. Adding an entry is cheap and is meant to be; it just cannot be skipped.
+  // BOTH DIRECTIONS, as this file already does for the `agent-id:` exemptions (S105-cs8): a file
+  // carrying the word must be listed, AND a listed file must still carry it. The first direction
+  // stops a new carrier appearing unexplained. The second is the one that matters here, because the
+  // failure this half exists for is a survivor DELETED on thin evidence with its row left rotting —
+  // `tz3`'s exactly. A ceiling-only list would have let that happen again for every file but the one
+  // this run happened to care about. Deleting a survivor therefore costs the deleting lane one row
+  // edit, which is the coupling you want and is what the message says.
   const FILE_SURVIVORS = {
     "threadmill/bin/claude-md.mjs":
       "tz8 — a ONE-WAY MIGRATION READ of the pre-rebrand CLAUDE.md marker stem. NOT a compat alias: " +
@@ -6281,31 +6287,51 @@ await check("S90 prose + typed surface: SKILL.md bodies and references teach Thr
     "threadmill/bin/panel-selftest.mjs":
       "the assertions for that one-time migration.",
   };
+  // withFileTypes like the other eight walks in this file: one syscall per entry, and a symlink is
+  // neither isDirectory() nor isFile(), so it is skipped without an lstat. NOTHING here is wrapped in
+  // try/catch — an unreadable file in an audit whose whole point is not being vacuous must be a loud
+  // failure, never a silently-clean row.
   const walk = (dir, out = []) => {
-    for (const n of fs.readdirSync(dir)) {
-      const f = path.join(dir, n);
-      let st; try { st = fs.lstatSync(f); } catch { continue; }
-      if (st.isSymbolicLink()) continue;            // never leave the tree we claim to be auditing
-      if (st.isDirectory()) walk(f, out); else if (st.isFile()) out.push(f);
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const f = path.join(dir, e.name);
+      if (e.isDirectory()) walk(f, out); else if (e.isFile()) out.push(f);
     }
     return out;
   };
   const allFiles = walk(SKILLS);
   ok(allFiles.length >= 50, `the census is NOT vacuous — walked ${allFiles.length} files under skills/`);
   const carriers = allFiles
-    .filter((f) => { try { return NEEDLE.test(fs.readFileSync(f, "utf8")); } catch { return false; } })
+    .filter((f) => NEEDLE.test(fs.readFileSync(f, "utf8")))
     .map((f) => path.relative(SKILLS, f).split(path.sep).join("/"));
-  // Non-vacuity, and the interlock itself: the census must SEE the migration read. If it does not,
-  // either the walk stopped reading `bin/` or the code changed without the list — and in both cases
-  // the enumeration below is describing a tree that no longer exists.
-  ok(carriers.includes("threadmill/bin/claude-md.mjs"),
-    "the census found no legacy stem in claude-md.mjs: either this walk no longer reads bin/, or the " +
-    "migration read was removed without its survivor entry. Both make this half a guaranteed pass.");
+
+  // direction 1 — every carrier is named, with the reason it stays.
   const unlisted = carriers.filter((rel) => !(rel in FILE_SURVIVORS));
   eq(unlisted.length, 0,
     "these files carry the pre-rebrand name and are in NO survivor list. Add each to FILE_SURVIVORS " +
     "here AND to the table in docs/traktor-removal.md, with the reason it stays — or remove the word:\n  " +
     unlisted.join("\n  "));
+
+  // direction 2 — every named survivor is still a survivor. This is also the non-vacuity gate: an
+  // empty or bin/-blind walk makes direction 1 pass over nothing, and fails every row here.
+  for (const rel of Object.keys(FILE_SURVIVORS))
+    ok(carriers.includes(rel),
+      `${rel} is listed as a survivor but no longer carries the pre-rebrand name. If that removal was ` +
+      `intended, delete its FILE_SURVIVORS row and its row in docs/traktor-removal.md in the same ` +
+      `commit — a list that outlives what it describes is a memoir, not an allowlist.`);
+
+  // …and the DOC half of the same list, which is the one a human reads before deciding to remove
+  // something. Presence of the basename only: asserting the prose would pin wording, and the point is
+  // that the row exists at all. Guarded on existsSync because this suite can run from an installed
+  // skill farm, where the repo's docs/ is not shipped.
+  const REMOVAL_DOC = path.resolve(SKILLS, "..", "docs", "traktor-removal.md");
+  if (fs.existsSync(REMOVAL_DOC)) {
+    const doc = fs.readFileSync(REMOVAL_DOC, "utf8");
+    const undocumented = Object.keys(FILE_SURVIVORS).filter((rel) => !doc.includes(rel.split("/").pop()));
+    eq(undocumented.length, 0,
+      "these survivors are named in FILE_SURVIVORS but nowhere in docs/traktor-removal.md, the table a " +
+      "human reads before deciding to delete one. The code half of the list cannot be the only half " +
+      "that fails:\n  " + undocumented.join("\n  "));
+  }
 });
 
 // ════════════════════════════════════════════════════════════════════════════════════════════
