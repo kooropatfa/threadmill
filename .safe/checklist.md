@@ -47,9 +47,17 @@ removed everywhere, including the dated records. Four milestones, two waves.
 - [x] deleted what could not be verified — incl. **four command names the README advertised that no skill ships**: `/threadmill-pp`, `/threadmill-scr`, `/threadmill-s` and the headline `/threadmill-save-clear-resume` (the SKILL.md `name:` is not the invocation — the harness registers the DIRECTORY, so it is `/threadmill-save`)
 - [x] filed 20260915-1945 (field.yml's test comment names four harnesses, not five — same defect class, outside its owns)
 
+### tz5, tz6 — CARRIED OUT of this run (operator, 2026-09-16)
+- [ ] `tz5` the-fill-number-is-measured — never dispatched; milestone doc written and verified-source
+- [ ] `tz6` the-run-knows-its-own-budget — never dispatched; milestone doc written and verified-source
+
+The operator confirmed both must still be done. They move to the NEXT run rather than holding this
+one open, because the name removal is not the live skill until this run merges. Their milestone docs
+must be RESCUED from `planning/milestones/` before `--run --open` archives them with the rest.
+
 ## Run end
-- [ ] `.safe/` prose swept by the orchestrator through safe-write (never by a member from a worktree)
-- [ ] aggregate selftest exit 0 + a LIVE panel boot on the run branch
+- [x] `.safe/` prose swept by the orchestrator through safe-write (never by a member from a worktree) — `c20d574`: 273 occurrences across 86 files MEASURED first; under this run's own rule 271 were already correct (data, and bodies whose subject IS the removal). Two real hits fixed: an OPEN ticket pointing at the path tz1 renamed, and a present-tense orchestrator role in the v8 archive
+- [x] aggregate selftest exit 0 + a LIVE panel boot on the run branch — 5/5 harnesses, 125.8s (safe-selftest 150/150, panel-selftest 102/102, scr-audit 61, farm-guard 43/43, panel-config PASS); live boot from the run tree: `/` 200 7473B, `/styles.css` 200 51606B, `/app.js` `/chat.js` `/api/runs` 200, ZERO `traktor` in the served page AND the served CSS
 - [ ] `/simplify` → `/code-review` finisher over the run's diff
 - [ ] final handoff passes `scr-audit --fs-context`
 - [ ] run PR opened, definition of done stated, merged; main checkout synced
