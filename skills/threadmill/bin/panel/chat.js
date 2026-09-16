@@ -131,26 +131,50 @@
     return g.key || g.repo || "run";
   }
   // >>> CHAT-VIEWED-LS BEGIN  (sliced by panel-selftest — keep these markers)
-  // Per-target "already viewed" timestamps, persisted in localStorage. The key was renamed
-  // `traktor-chat-viewed` -> `threadmill-chat-viewed` with the run-wide rebrand, and a BARE rename
-  // would silently reset every operator's read state (every conversation lights up unread again).
-  // So migrateViewed() adopts the legacy key's value ONCE, on the first read, and drops it.
+  // Per-target "already viewed" timestamps, persisted in localStorage. The rebrand renamed TWO
+  // things in one commit, and a migration that carries only the first is no migration at all:
+  //   - the storage KEY: `traktor-chat-viewed` -> `threadmill-chat-viewed`;
+  //   - the orchestrator conversation's TARGET: `to: "traktor"` -> `to: "threadmill"` — and `to` is
+  //     the tail of every entry key INSIDE the blob (tgKey = runKey + "\x1f" + to).
+  // A bare rename of the storage key silently resets every operator's read state. Moving the blob
+  // but not its entry keys is the same bug one level down: the orchestrator's timestamp lands under
+  // `<run>\x1ftraktor`, the panel only ever looks up `<run>\x1fthreadmill`, and the one conversation
+  // the migration exists for comes back unread. So migrateViewed() adopts the legacy value ONCE, on
+  // the first read, re-keying its entries as they move, and drops the legacy key.
   //
-  // Two invariants it holds, and both matter:
+  // Three invariants, each load-bearing:
   //   - the canonical key WINS. We adopt only when it is absent, so a value already written under
-  //     the new key is never clobbered by staler legacy state.
+  //     the new key is never clobbered by staler legacy state. migrateTargets() applies that same
+  //     rule per ENTRY: a re-keyed entry never overwrites one the blob already holds.
   //   - the legacy key does not survive a call. Dropping it in BOTH branches is what makes this a
   //     one-time migration rather than a read that consults two keys forever; it also makes the
   //     function idempotent — a second call finds nothing to move and changes nothing.
+  //   - nothing is DROPPED. A blob that is not a JSON object, and a key whose target segment cannot
+  //     be found, are carried across unchanged. State we cannot re-key costs at most one stale
+  //     unread dot; deleting an operator's read state because we could not parse it is not a
+  //     migration, it is the data loss the migration exists to prevent.
   var LS_KEY = "threadmill-chat-viewed";
   var LS_KEY_LEGACY = "traktor-chat-viewed";
+  var TO_LEGACY = "traktor", TO_CANON = "threadmill"; // the orchestrator target, renamed with the key
+  function migrateTargets(raw) {
+    var blob; try { blob = JSON.parse(raw); } catch { return raw; }  // not JSON — carry it verbatim
+    if (!blob || typeof blob !== "object" || Array.isArray(blob)) return raw;
+    var out = {}, moved = false;
+    Object.keys(blob).forEach(function (k) {
+      var i = k.lastIndexOf("\x1f"); // tgKey appends `to` after the LAST separator, so read from the end
+      var canon = (i < 0 || k.slice(i + 1) !== TO_LEGACY) ? null : k.slice(0, i + 1) + TO_CANON;
+      if (canon === null || Object.prototype.hasOwnProperty.call(blob, canon)) { out[k] = blob[k]; return; }
+      out[canon] = blob[k]; moved = true;
+    });
+    return moved ? JSON.stringify(out) : raw;
+  }
   function migrateViewed() {
     try {
       var ls = window.localStorage;
       if (ls.getItem(LS_KEY) !== null) { ls.removeItem(LS_KEY_LEGACY); return false; } // canonical wins
       var legacy = ls.getItem(LS_KEY_LEGACY);
       if (legacy === null) return false;                                               // nothing to adopt
-      ls.setItem(LS_KEY, legacy);
+      ls.setItem(LS_KEY, migrateTargets(legacy));
       ls.removeItem(LS_KEY_LEGACY);
       return true;
     } catch { return false; } // private mode / quota — unread just won't persist, harmless
