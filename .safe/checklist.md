@@ -47,6 +47,31 @@ removed everywhere, including the dated records. Four milestones, two waves.
 - [x] deleted what could not be verified — incl. **four command names the README advertised that no skill ships**: `/threadmill-pp`, `/threadmill-scr`, `/threadmill-s` and the headline `/threadmill-save-clear-resume` (the SKILL.md `name:` is not the invocation — the harness registers the DIRECTORY, so it is `/threadmill-save`)
 - [x] filed 20260915-1945 (field.yml's test comment names four harnesses, not five — same defect class, outside its owns)
 
+## Wave 4 — the run repairs what its own finisher found (2026-09-16)
+
+`/code-review high gh/main...gh/run/traktor-zero` returned 9 findings over 122 files. Seven become
+backlog tickets for the next run. Two are regressions THIS run introduced and are fixed before its PR.
+
+### tz8 — the-legacy-marker-is-still-removable
+- [ ] worktree + branch created by the orchestrator BEFORE the brief
+- [ ] the legacy managed block is DETECTED, REPLACED and REMOVED again — never written
+- [ ] the S90 interlock moved in the same commit (survivor enumerated, docs/traktor-removal.md updated)
+- [ ] non-vacuity proven by deleting the restored detection and watching the case fail
+- [ ] collected into the run branch
+
+### tz9 — the-read-state-really-survives
+- [ ] worktree + branch created by the orchestrator BEFORE the brief
+- [ ] the failing fixture written FIRST, keyed the way real legacy state was keyed
+- [ ] read-state actually survives, verified on a LIVE panel boot with legacy state seeded
+- [ ] collected into the run branch
+
+**Found while dispatching this wave, filed as `20260916-1800` (high):** `safe-write --stage`
+commits nothing and exits 0 when every path it is given is a NEW file — the write-lock exclude
+pathspec swallows an untracked-only `git add`. Two milestone documents were silently not recorded;
+the tell was `nothing to commit` on a write that had just created both files. Worked around here by
+including a tracked path in the same call. **Until it is fixed, never trust `nothing to commit` from
+a write whose paths are all new.**
+
 ### tz5, tz6 — CARRIED OUT of this run (operator, 2026-09-16)
 - [ ] `tz5` the-fill-number-is-measured — never dispatched; milestone doc written and verified-source
 - [ ] `tz6` the-run-knows-its-own-budget — never dispatched; milestone doc written and verified-source
