@@ -13,9 +13,11 @@
 // Modes (exactly one):
 //   --check <path>        exit 0 if the meta-block is present, exit 3 if absent. With --json, prints
 //                         {path, exists, present, declined}. Never writes.
-//   --install <path>      insert the meta-block at the top (idempotent: present → no-op). Clears any
-//                         decline sentinel. Creates the file (and parent dir) if absent.
-//   --uninstall <path>    remove the meta-block AND the decline sentinel (idempotent: absent → no-op).
+//   --install <path>      insert the meta-block at the top (idempotent: present → no-op). REPLACES a
+//                         pre-rebrand block rather than appending beside it. Clears any decline
+//                         sentinel. Creates the file (and parent dir) if absent.
+//   --uninstall <path>    remove the meta-block (pre-rebrand one included) AND the decline sentinel
+//                         (idempotent: absent → no-op).
 //   --decline <path>      record that the user declined the install, so the skill won't re-ask
 //                         (idempotent). Creates the file if absent. Does NOT insert the meta-block.
 //
@@ -32,21 +34,37 @@ import path from "node:path";
 const die = (m, code = 1) => { console.error("claude-md: " + m); process.exit(code); };
 
 // ── the marker block: ONE source of truth ───────────────────────────────────
-// ONE stem, THREADMILL-META. The pre-rebrand stem was detected and removed alongside it for a
-// month (detect-both back-compat); `tz3` retired that after verifying no CLAUDE.md on the operator's
-// machine still carried one. A pre-rebrand block is now plain Markdown: the uninstall runbook says
-// which two lines to delete by hand. Detection/stripping still match on the STABLE STEM, not the
-// full marker prose, so editing the human-readable text never makes an installed block undetectable.
-const MARKER_ID = "THREADMILL-META v1";                    // what installs write — the only stem
+// ONE stem is ever WRITTEN — THREADMILL-META. The pre-rebrand stem is READ, and only so that a block
+// installed before the rebrand can be REPLACED by the canonical one. That distinction is the whole
+// design, and it is not a compat alias: an alias would let the old name keep working forever, which
+// the R5 split killed; a MIGRATION READ finds legacy state, converts it once, and then the state is
+// gone. `tz3` kept `tools/migrate-legacy-orch-artifacts.mjs` on exactly that reasoning and then
+// deleted this one, on an inventory of a SINGLE machine — the operator's. This skill ships to other
+// machines through install.sh and the plugin marketplace, and on any CLAUDE.md written by a
+// pre-rebrand install the deletion made `--check` report ABSENT (so the boot step re-asks a user who
+// already said yes), `--install` append a SECOND block beside the first, and `--uninstall` leave the
+// old one behind. That is corruption of a file the USER owns, so the read is back. Pinned by S54b,
+// whose last leg asserts the retired stem appears in nothing this tool writes.
+//
+// Detection/stripping match on the STABLE STEM, not the full marker prose, so editing the
+// human-readable text never makes a previously-installed block undetectable.
+const MARKER_ID = "THREADMILL-META v1";                    // what installs write — the ONLY written stem
+const LEGACY_MARKER_ID = "TRAKTOR-META v1";                // pre-rebrand stem — read + replaced, never written
 const OPEN_MARKER = `<!-- ${MARKER_ID} — managed by the threadmill skill; edit via /threadmill or /threadmill-uninstall -->`;
 const CLOSE_MARKER = "<!-- /THREADMILL-META -->";
+const LEGACY_CLOSE_MARKER = "<!-- /TRAKTOR-META -->";
 const DECLINE_MARKER = `<!-- ${MARKER_ID} declined-by-user — threadmill will not re-ask; run /threadmill to enable -->`;
 // The stem `<!-- <ID> v1` opens both the active and the decline marker; the decline variant is told
-// apart by the ` declined-by-user` discriminator.
+// apart by the ` declined-by-user` discriminator. Each predicate reads EITHER stem.
 const OPEN_STEM = `<!-- ${MARKER_ID}`;                     // matches any prose after the stem
 const DECLINE_STEM = `<!-- ${MARKER_ID} declined-by-user`;
-const hasOpenStem = (t) => t.includes(OPEN_STEM);
-const hasDeclineStem = (t) => t.includes(DECLINE_STEM);
+const LEGACY_OPEN_STEM = `<!-- ${LEGACY_MARKER_ID}`;
+const LEGACY_DECLINE_STEM = `<!-- ${LEGACY_MARKER_ID} declined-by-user`;
+const hasOpenStem = (t) => t.includes(OPEN_STEM) || t.includes(LEGACY_OPEN_STEM);
+const hasDeclineStem = (t) => t.includes(DECLINE_STEM) || t.includes(LEGACY_DECLINE_STEM);
+// The migration trigger: any pre-rebrand marker at all (the block's opener AND the decline sentinel
+// both start with the legacy open stem). What it gates is a REPLACEMENT, never a second read path.
+const hasLegacyStem = (t) => t.includes(LEGACY_OPEN_STEM);
 
 const META_BLOCK = [
   OPEN_MARKER,
@@ -76,17 +94,22 @@ function readOrEmpty(file) {
 // content (e.g. an H1 above and body below) doesn't get glued together. tidy() later collapses any
 // over-insertion. Returns the cleaned text.
 function stripBlock(text) {
-  // stem-anchored: <!-- THREADMILL-META v1 … --> … <!-- /THREADMILL-META --> (any prose in the opener).
+  // stem-anchored: <!-- (THREADMILL|TRAKTOR)-META v1 … --> … <!-- /(THREADMILL|TRAKTOR)-META -->
+  // (any prose in the opener). Matches a canonical block, a pre-rebrand one, or a cross-mix — the
+  // legacy alternation is the removal half of the migration read, and the only place it appears.
+  const openAlt = "(?:" + escapeRe(OPEN_STEM) + "|" + escapeRe(LEGACY_OPEN_STEM) + ")";
+  const closeAlt = "(?:" + escapeRe(CLOSE_MARKER) + "|" + escapeRe(LEGACY_CLOSE_MARKER) + ")";
   const re = new RegExp(
-    "\\n*" + escapeRe(OPEN_STEM) + "[^\\n]*?-->[\\s\\S]*?" + escapeRe(CLOSE_MARKER) + "\\n*",
+    "\\n*" + openAlt + "[^\\n]*?-->[\\s\\S]*?" + closeAlt + "\\n*",
     "g",
   );
   return text.replace(re, "\n\n");
 }
 
 function stripDecline(text) {
-  // stem-anchored decline sentinel (single-line comment ending in -->)
-  const re = new RegExp("\\n*" + escapeRe(DECLINE_STEM) + "[^\\n]*?-->\\n*", "g");
+  // stem-anchored decline sentinel (single-line comment ending in -->), either stem
+  const declineAlt = "(?:" + escapeRe(DECLINE_STEM) + "|" + escapeRe(LEGACY_DECLINE_STEM) + ")";
+  const re = new RegExp("\\n*" + declineAlt + "[^\\n]*?-->\\n*", "g");
   return text.replace(re, "\n");
 }
 
@@ -135,10 +158,14 @@ if (!opt.path) die("missing <path> for --" + opt.mode);
 
 const file = opt.path.replace(/^~(?=$|\/)/, process.env.HOME || "~");
 const existing = readOrEmpty(file);
-// stem-based detection: the decline sentinel shares the block's stem, so to test for an ACTIVE block
-// we look for the stem in the text with all decline sentinels removed.
+// stem-based detection, EITHER stem: a pre-rebrand block is still found, so `--check` does not tell
+// the boot step to re-ask and `--install` does not append a second block beside it. The decline
+// sentinel shares the block's stem, so to test for an ACTIVE block we look for a stem in the text
+// with all decline sentinels removed.
 const declined = existing != null && hasDeclineStem(existing);
 const present = existing != null && hasOpenStem(stripDecline(existing));
+// Is there anything pre-rebrand here at all — block or sentinel — for --install to convert?
+const legacy = existing != null && hasLegacyStem(existing);
 
 function emit(extra = {}) {
   if (opt.json) console.log(JSON.stringify({ path: file, exists: existing != null, present, declined, ...extra }, null, 2));
@@ -151,18 +178,22 @@ if (opt.mode === "check") {
 }
 
 if (opt.mode === "install") {
-  if (present) {
+  if (present && !legacy) {
     // idempotent: block already there — only ensure no stale decline sentinel lingers
     if (declined) writeAtomic(file, tidy(stripDecline(existing)));
     emit({ action: "noop-present" });
     if (!opt.json) console.log("already installed" + (declined ? " (cleared decline)" : ""));
     process.exit(0);
   }
-  const base = existing == null ? "" : stripDecline(existing);
+  // Either there is no block at all, or there is a PRE-REBRAND one — and the pre-rebrand case is
+  // REPLACED, not left in place: strip every marker flavour, then insert the canonical block. Doing
+  // it in that order is also the repair for a file that already carries BOTH, which is exactly the
+  // damage a run of the detection-less version did to a machine that had a pre-rebrand block.
+  const base = (existing == null ? "" : stripDecline(stripBlock(existing))).replace(/^\n+/, "");
   const next = tidy(insertAtTop(base, META_BLOCK));
   writeAtomic(file, next);
-  emit({ action: "installed" });
-  if (!opt.json) console.log("installed");
+  emit({ action: legacy ? "migrated" : "installed" });
+  if (!opt.json) console.log(legacy ? "installed (replaced a pre-rebrand block)" : "installed");
   process.exit(0);
 }
 

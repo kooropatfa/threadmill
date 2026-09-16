@@ -4923,6 +4923,75 @@ await check("S54 claude-md --decline sentinel, then --install clears it", () => 
   eq(countMark(f), 1, "block now present");
 });
 
+// S54b — THE PRE-REBRAND BLOCK IS A ONE-WAY MIGRATION READ: detected, REPLACED, removable — never
+// written. `tz3` deleted this case together with the detect-both back-compat it pinned, on the
+// finding that no CLAUDE.md on the OPERATOR's machine carried a pre-rebrand block. That is one
+// machine; the skill ships to others through install.sh and the plugin marketplace, and on any of
+// them the deletion turned `--check` into ABSENT (so the boot step re-asks), `--install` into a
+// SECOND block appended beside the first, and `--uninstall` into a no-op that leaves the old one —
+// corruption of a file the user owns, committed by a name-removal run (`tz8`, /code-review finding 1).
+//
+// Restored as the shape `tz3` itself kept `tools/migrate-legacy-orch-artifacts.mjs` for, and NOT as
+// a compat alias: the legacy stem is READ so the block can be replaced, and after one `--install`
+// it is gone. Nothing this tool writes ever carries it — the final leg below is what makes that a
+// property and not a promise.
+await check("S54b claude-md migration read: a pre-rebrand block is detected, REPLACED on install, removed on uninstall", () => {
+  const legacyBlock =
+    "<!-- TRAKTOR-META v1 — managed by the traktor skill; edit via /traktor or /traktor-uninstall -->\n" +
+    "> ⚠️ legacy meta-instruction prose from a pre-rebrand install.\n" +
+    "<!-- /TRAKTOR-META -->";
+  const original = "# Global\n\nMy notes.\n";
+  const seed = (name) => {
+    const f = path.join(cmDir, name);
+    fs.writeFileSync(f, "# Global\n\n" + legacyBlock + "\n\nMy notes.\n");
+    return f;
+  };
+
+  // 1. DETECTED — the boot step must not re-ask a user who already has a block.
+  const c = seed("legacy-check.md");
+  eq(cm(["--check", c]).code, 0, "a pre-rebrand block is PRESENT (exit 0), so the skill does not re-ask");
+  eq(JSON.parse(cm(["--check", c, "--json"]).out).present, true, "…and --json says so too");
+
+  // 2. REPLACED, never duplicated — one block afterwards, and it is the canonical one.
+  const i = seed("legacy-install.md");
+  eq(cm(["--install", i]).code, 0, "install over a pre-rebrand block exits 0");
+  const after = fs.readFileSync(i, "utf8");
+  eq(countMark(i), 1, "exactly ONE block after the install — not the old one plus a new one");
+  ok(!/TRAKTOR-META/.test(after), "the pre-rebrand block is GONE, not left beside the canonical one: " + after);
+  ok(after.startsWith("# Global\n"), "the user's H1 survived the replacement");
+  ok(after.includes("My notes."), "…and so did their content");
+  eq(cm(["--check", i]).code, 0, "the replacement is detected as present");
+
+  // 3. REMOVED — uninstall strips it byte-clean, and then the file really is absent.
+  const u = seed("legacy-uninstall.md");
+  eq(cm(["--uninstall", u]).code, 0, "uninstall removes the pre-rebrand block");
+  eq(fs.readFileSync(u, "utf8"), original, "…byte-clean, leaving the user's file as it was");
+  eq(cm(["--check", u]).code, 3, "after uninstall: ABSENT (exit 3)");
+
+  // 4. The DECLINE sentinel migrates on the same terms: a pre-rebrand "don't re-ask" is honoured,
+  // so the user is not asked a question they already answered — and --install clears it.
+  const d = path.join(cmDir, "legacy-decline.md");
+  fs.writeFileSync(d, "<!-- TRAKTOR-META v1 declined-by-user — traktor will not re-ask -->\n\n# Global\n\nMy notes.\n");
+  eq(cm(["--check", d]).code, 3, "a pre-rebrand decline is still ABSENT…");
+  eq(JSON.parse(cm(["--check", d, "--json"]).out).declined, true, "…but DECLINED, so the skill does not re-ask");
+  eq(cm(["--decline", d]).code, 0, "--decline over it is a no-op");
+  eq((fs.readFileSync(d, "utf8").match(/declined-by-user/g) || []).length, 1,
+    "…and does not stack a second sentinel beside the first");
+  eq(cm(["--install", d]).code, 0, "a later --install proceeds");
+  const dAfter = fs.readFileSync(d, "utf8");
+  ok(!/TRAKTOR-META/.test(dAfter), "…clearing the pre-rebrand sentinel rather than leaving it to re-decline forever");
+  eq(countMark(d), 1, "…and installing exactly one canonical block");
+
+  // 5. NEVER WRITTEN. This is the line that separates a migration read from a compat alias: every
+  // mode is exercised above, and not one of their outputs carries the retired stem. If a future
+  // change made the tool EMIT the old name, the four legs above would all still pass.
+  const w = path.join(cmDir, "legacy-never-written.md");
+  cm(["--decline", w]);
+  ok(!/TRAKTOR-META/.test(fs.readFileSync(w, "utf8")), "--decline writes the canonical sentinel only");
+  cm(["--install", w]);
+  ok(!/TRAKTOR-META/.test(fs.readFileSync(w, "utf8")), "--install writes the canonical block only");
+});
+
 // ════════════════════════════════════════════════════════════════════════════════════════════
 // S55 — confer guards bad ids and a phantom --judge. The id is minted from a free-text subject, so
 // a `/`/`..` must be rejected before it reaches path.join (no escape, no raw ENOENT crash); and
@@ -6178,6 +6247,65 @@ await check("S90 prose + typed surface: SKILL.md bodies and references teach Thr
   const cmText = fs.readFileSync(path.join(BIN, "claude-md.mjs"), "utf8");
   ok(skillText.includes(quote), "threadmill/SKILL.md no longer quotes the marker block verbatim");
   ok(cmText.includes(quote), "claude-md.mjs's OPEN_MARKER changed — re-sync the SKILL.md rendering of it");
+
+  // ---- half 4 (tz8): EVERY FILE that still carries the old name is enumerated, with its reason ----
+  // Halves 1-3 judge PROSE — SKILL.md bodies and `references/*.md`. They never read `bin/`, which is
+  // where the word actually survives. So `docs/traktor-removal.md`'s "what tz3 left standing" table
+  // was a document NOTHING checked: tz8 could restore claude-md.mjs's pre-rebrand migration read, and
+  // every assertion in this file would have stayed green with the survivor list untouched and wrong.
+  // (It did: 151/151 with the stem back and no list entry. That is the hole this half closes.)
+  //
+  // SUBSET, deliberately. A survivor that VANISHES is the removal working, and a sibling lane that
+  // deletes one must not turn another lane red — so the list is a ceiling, not an equality. What it
+  // forbids is the only thing worth forbidding: a file learning the old name with no one writing down
+  // why. Adding an entry is cheap and is meant to be; it just cannot be skipped.
+  const FILE_SURVIVORS = {
+    "threadmill/bin/claude-md.mjs":
+      "tz8 — a ONE-WAY MIGRATION READ of the pre-rebrand CLAUDE.md marker stem. NOT a compat alias: " +
+      "the stem is detected so the block can be REPLACED by the canonical one and is never written, " +
+      "so one --install ends it. Restored because tz3 retired it on an inventory of ONE machine while " +
+      "the skill ships to others, where the loss corrupted a file the USER owns. Pinned by S54b.",
+    "threadmill/bin/safe-selftest.mjs":
+      "the assertions that pin the survivors: S91 builds a pre-rename field.yml and proves the " +
+      "spelling resolves to nothing, S54b builds a pre-rebrand CLAUDE.md, and S90 must name the " +
+      "NEEDLE and this very list — an absence assertion cannot be written without the word.",
+    "_aliases/farm-guard-selftest.mjs":
+      "the same needle, for the two installers' farm guard (C17).",
+    "threadmill/references/agent-runtime-adapters.md":
+      "the one line whose SUBJECT is the old path — entry 11's class; also carried in ALLOWED above.",
+    "threadmill/references/field-yml-schema.md":
+      "the warning that a pre-rebrand key now silently runs the default; also carried in ALLOWED above.",
+    "threadmill/bin/panel/chat.js":
+      "tz2's ONE-TIME localStorage migration of the operator's read state — adopts the old key once " +
+      "and drops it, in both branches, which is what makes it a migration and not a second read.",
+    "threadmill/bin/panel-selftest.mjs":
+      "the assertions for that one-time migration.",
+  };
+  const walk = (dir, out = []) => {
+    for (const n of fs.readdirSync(dir)) {
+      const f = path.join(dir, n);
+      let st; try { st = fs.lstatSync(f); } catch { continue; }
+      if (st.isSymbolicLink()) continue;            // never leave the tree we claim to be auditing
+      if (st.isDirectory()) walk(f, out); else if (st.isFile()) out.push(f);
+    }
+    return out;
+  };
+  const allFiles = walk(SKILLS);
+  ok(allFiles.length >= 50, `the census is NOT vacuous — walked ${allFiles.length} files under skills/`);
+  const carriers = allFiles
+    .filter((f) => { try { return NEEDLE.test(fs.readFileSync(f, "utf8")); } catch { return false; } })
+    .map((f) => path.relative(SKILLS, f).split(path.sep).join("/"));
+  // Non-vacuity, and the interlock itself: the census must SEE the migration read. If it does not,
+  // either the walk stopped reading `bin/` or the code changed without the list — and in both cases
+  // the enumeration below is describing a tree that no longer exists.
+  ok(carriers.includes("threadmill/bin/claude-md.mjs"),
+    "the census found no legacy stem in claude-md.mjs: either this walk no longer reads bin/, or the " +
+    "migration read was removed without its survivor entry. Both make this half a guaranteed pass.");
+  const unlisted = carriers.filter((rel) => !(rel in FILE_SURVIVORS));
+  eq(unlisted.length, 0,
+    "these files carry the pre-rebrand name and are in NO survivor list. Add each to FILE_SURVIVORS " +
+    "here AND to the table in docs/traktor-removal.md, with the reason it stays — or remove the word:\n  " +
+    unlisted.join("\n  "));
 });
 
 // ════════════════════════════════════════════════════════════════════════════════════════════

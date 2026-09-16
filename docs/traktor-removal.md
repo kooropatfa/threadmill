@@ -165,23 +165,31 @@ and S91 with them.
 `traktor-<id>-<hash>` and would otherwise stop being audited — the same read-both shape as the beat
 file. Documentation of the naming convention names `threadmill-…` only.
 
-### 5. `TRAKTOR-META` — the pre-rebrand CLAUDE.md marker stem — **CLOSED (`tz3`, 2026-09-12)**
+### 5. `TRAKTOR-META` — the pre-rebrand CLAUDE.md marker stem — **REOPENED as a MIGRATION READ (`tz8`, 2026-09-16)**
 
-> No CLAUDE.md on the machine carried a pre-rebrand block (the global file carries a canonical
-> decline sentinel), so detection retired and `threadmill-uninstall` gained the honest fallback
-> instead: such a block is plain Markdown, two fence lines, deleted by hand. `OPEN_MARKER` also lost
-> its trailing `(legacy /traktor* still works)` — `tz1` had made it false — and S90's third half now
-> pins the SKILL.md rendering against the part of the marker that is load-bearing.
+> `tz3` closed it, and `tz8` reopened it four days later — the only entry on this list that came
+> back, and the reason it did is the single most useful thing on the page. See *The one closure
+> that was wrong* at the bottom.
+
+> ~~CLOSED (`tz3`, 2026-09-12):~~ No CLAUDE.md on the machine carried a pre-rebrand block (the
+> global file carries a canonical decline sentinel), so detection retired and `threadmill-uninstall`
+> gained the honest fallback instead: such a block is plain Markdown, two fence lines, deleted by
+> hand. `OPEN_MARKER` also lost its trailing `(legacy /traktor* still works)` — `tz1` had made it
+> false — and S90's third half now pins the SKILL.md rendering against the part of the marker that
+> is load-bearing. **The `OPEN_MARKER` half of that stands. The detection half did not.**
 
 
 New installs write `THREADMILL-META v1`; detection and uninstall match **both** stems so a block
 installed before the rebrand is still found and removable (`claude-md.mjs`, S54b). Prose names
 THREADMILL-META first and the legacy stem second, as the thing being *detected*.
 
-**`threadmill/SKILL.md` quotes the marker block verbatim, including its trailing
-`(legacy /traktor* still works)`.** That is a literal copy of `claude-md.mjs`'s `OPEN_MARKER`. A
-blanket rename turned it into "(legacy /threadmill* still works)" — both false and desynced from the
-code. S90's third half now pins the two to the same literal.
+**`threadmill/SKILL.md` quotes the marker block verbatim**, so a rename applied to the doc and not
+to `claude-md.mjs` would make the runbook describe a block nothing writes. S90's third half pins the
+two to one literal. Until `tz3` that literal was the marker's trailing `(legacy /traktor* still
+works)` — a blanket rename had turned it into "(legacy /threadmill* still works)", both false and
+desynced from the code. `tz3` deleted the clause (`tz1` had already made it false) and moved the pin
+onto the load-bearing half of the marker: who manages the block and how it is edited. That move
+stands; `tz8` reopened only the DETECTION, and the marker the tool writes still offers no trigger.
 
 ### 6. `TRAKTOR-STALE` — the pre-rebrand attention token — **CLOSED (`tz3`, 2026-09-12)**
 
@@ -530,3 +538,62 @@ The rule those six obey: **the word survives only where the subject of the sente
 name, or where a test must name a string in order to assert it is absent — plus one one-time data
 migration that erases its own input.** Nothing in the toolchain reads the old name to decide anything
 any more.
+
+> **That table is `tz3`'s measurement, and `tz8` moved it.** There are **seven** files now — the
+> rule above is unchanged, and the seventh is the second one-time migration under it. Read on.
+
+## The one closure that was wrong (run `traktor-zero`, milestone `tz8`, 2026-09-16)
+
+A `/code-review high` over this run's own diff, run before its PR, found that `tz3` had taken one
+thing too many. `claude-md.mjs` detected the pre-rebrand marker stem beside the canonical one so
+that a CLAUDE.md written by a pre-rebrand install was still found. `tz3` retired that on the
+evidence quoted in entry 5: **no CLAUDE.md on the machine carried such a block.**
+
+That evidence is true, and it is about **one machine — the operator's.** The skill ships to others
+through `install.sh` and the plugin marketplace. On any machine whose `CLAUDE.md` was written before
+the rebrand, the deletion meant:
+
+- `--check` exits 3 (ABSENT), so the skill's boot step **re-asks a user who already said yes**;
+- `--install` appends a **second** managed block beside the first;
+- `--uninstall` leaves the old one behind.
+
+A name-removal run had started corrupting a file the **user** owns. `tz8` restored the read in the
+same run that broke it.
+
+**Why this is not the alias the R5 split killed.** An ALIAS lets the old name keep working — it is a
+permanent second entrance, and the operator closed those, including the survivors. A **one-way
+MIGRATION READ** finds legacy state so it can be **replaced**, and then the state is gone. `tz3`
+itself kept `tools/migrate-legacy-orch-artifacts.mjs` on exactly that reasoning, and `tz2`'s
+localStorage adoption in `panel/chat.js` is the same shape. So the stem is read; it is never
+written; `--install` **replaces** a pre-rebrand block with the canonical one rather than no-op'ing
+beside it (which is also the repair for a file that a run of the detection-less version already gave
+two blocks); and after one install the old stem is gone from the user's file for good. S54b, deleted
+by `tz3`, is back and now pins the replacement — its last leg asserts that nothing the tool WRITES
+carries the retired stem, which is the line between a migration and an alias.
+
+### The seventh survivor
+
+| Where | Lines | Why it stays |
+|---|---|---|
+| `claude-md.mjs` | 3 | the one-way migration read of the pre-rebrand CLAUDE.md marker: detected so the block can be **replaced**, never written, gone after one `--install`. Pinned by S54b |
+
+Re-measured at `tz8` (2026-09-16): `git grep -l -i -a traktor -- skills/` = **7 files, 40 lines**
+(from 6 files / 28 lines at `tz3`). The growth is `claude-md.mjs` (+3) and `safe-selftest.mjs` (+9:
+S54b's fixture, and S90's new fourth half below).
+
+### And the audit that should have caught it
+
+**S90 did not fail when the stem came back, and that is the bigger finding.** Halves 1-3 judge PROSE
+— `SKILL.md` bodies and `references/*.md`. They never read `bin/`, which is where the word actually
+survives. So this table — *the* enumeration of every survivor — was a document **nothing checked**:
+`tz8` restored the detection and the whole suite stayed green at 151/151 with the list untouched and
+wrong. A list that cannot fail is not an allowlist, it is a memoir.
+
+S90 gained a **fourth half**: walk every file under `skills/`, and each one the needle hits must
+appear in a named `FILE_SURVIVORS` map **with the reason it stays**. It is a SUBSET assertion on
+purpose — a survivor that vanishes is the removal working, and a sibling lane that deletes one must
+not turn another lane red — so what it forbids is the only thing worth forbidding: a file learning
+the old name with nobody writing down why. Two drills prove it is not vacuous: a stray file carrying
+the word fails it by name, and **removing the migration read fails it too**, because the half also
+asserts the census can still SEE `claude-md.mjs`. The code and this table now move together or the
+suite goes red.
