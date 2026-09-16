@@ -371,7 +371,11 @@ lean), then **`/code-review`** (a correctness pass over the final `milestones/` 
 `depends_on`, overlapping `owns` globs, un-testable `done_when`, missing `out_of_scope`). Both run
 **before** the P7 handoff; the plan does not proceed to `bootstrap-agents.mjs` until the finisher
 has run and its findings are folded in (or explicitly dismissed). This is the finisher gate: a hard
-pre-handoff checkpoint, in the same spirit as the For-planners sanity gate above.
+pre-handoff checkpoint, in the same spirit as the For-planners sanity gate above. Give `/code-review` its
+range explicitly (`<remote>/<base_branch>...<planning-branch>`) and check the scope it reports: the
+skill otherwise reviews the session's working directory, which for a planner running in a planning
+worktree is somebody else's checkout (`threadmill` → `references/launch-modes.md` → "A review scope
+is not the cwd").
 
 ### P7 — Handoff to /threadmill
 

@@ -171,6 +171,50 @@ familiar one — allocate an unused one and say which in your report. Before you
 you measured, prove the bytes were yours. "The build is green" and "I measured my build" are
 different claims.
 
+### A review scope is not the cwd — the finisher that reviews a sibling lane's diff (anti-pattern)
+
+**Every brief that orders `/simplify` → `/code-review` also names the range the review is given.**
+Same class as the port above: N agents, one machine, one unmanaged resource — here the "current
+diff" that a scope-inferring skill resolves for itself.
+
+**The failure, measured.** A Peasant works in `<worktrees_root>/<slug>` on `<id>/<slug>`. Its brief
+ends with the required finisher, so it runs `/code-review` with no target. The skill resolves the
+current changes against the **session's** working directory, not the worktree the brief handed the
+agent — in a dispatched Peasant those are different directories, and the harness restates it after
+every shell call (`Shell cwd was reset to <session root>`). What comes back is a full review, with
+Criticals, verification and file:line citations — **of another lane's branch**. In one nine-lane run
+four Peasants hit it (`f05`, `q02`, `i01`, `n01` — three of them consecutively); each noticed by
+hand, re-ran the review with an explicit range, and paid for the review twice. The first recorded
+instance in that repo cost ~9 minutes and ~133k tokens on a branch nobody in the run was touching.
+
+The failure is worse than a crash because the output is **plausible**. A review of somebody else's
+code reads exactly like a review of yours, and its findings are real — just not about the diff you
+are about to push. Nothing in the output says "you are looking at another checkout".
+
+**Three rules, and the second is the one that actually saves you.**
+
+1. **Pass the range, do not let the skill pick it.**
+   `/code-review <effort> <remote>/<base_branch>...<branch>` — remote-based on BOTH sides. A local
+   `main`/`stg` can be hundreds of commits behind its remote, so `main...<branch>` fails the other
+   way: it reviews the base's drift as if you had written it.
+
+2. **Read back the scope the result declares before you act on one finding.** The review names what
+   it looked at; if that is not your branch, throw the findings away — do not "fix" them. They
+   belong to a lane that is still working, and a cross-lane "fix" lands in a worktree whose owner
+   never saw it. Rule 1 makes the mistake unlikely; only rule 2 makes it **loud**.
+
+3. **A skill that takes no range gets its footing from you.** `/simplify` applies its cleanups where
+   it stands: run it with the worktree as the session's directory, and check the files it reports
+   touching against your `owns` globs before committing.
+
+**Threadmills: this line belongs in the brief, not in the recovery.** An agent left to discover the
+trap for itself discovers it *after* the review — when the tokens are already spent. Four lanes of
+one run rediscovering the same tell is a defect in the brief, not in the agents.
+
+**Peasants: this is also yours.** If your brief did not name a range, build one from the run's
+`base_branch` and your own branch before you type the command, and say in your report which range
+the review actually ran on.
+
 ### (a) The dispatch stamp — `status: working` + `worktree` + `branch`
 
 At dispatch the Threadmill writes the member's `agents/<id>-<slug>.json`:
