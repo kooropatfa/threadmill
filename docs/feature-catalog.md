@@ -224,6 +224,16 @@ adapters, record_dir_standalone).
 
 ## Changelog of this catalog
 
+- **2026-09-16** (milestone tz8) — no entry changed; two of them stopped being true and are true
+  again. `tz3` removed `claude-md.mjs`'s detection of a pre-rebrand marker block, which silently
+  falsified the `threadmill-uninstall` row ("and the legacy `TRAKTOR-META` block") and the
+  `claude-md.mjs` entry ("detects + replaces a legacy `TRAKTOR-META v1` block") — a catalog can go
+  stale by a change somewhere else, with nothing in the diff to notice it. `tz8` restored the
+  detection as a one-way migration read and **re-verified both by running the tool** against a
+  fixture carrying a real pre-rebrand block: `--check` → `PRESENT` (exit 0), `--install` →
+  `installed (replaced a pre-rebrand block)` leaving exactly one canonical block, `--uninstall` →
+  byte-clean, `--check` → `ABSENT` (exit 3). Pinned by safe-selftest S54b so the next removal has to
+  fail a test rather than a reader.
 - **2026-09-15** (milestone tz7) — the inventory is complete again. Added the ten `bin/` entries and
   the four reference docs the catalog had never listed, a `tools/` section, and the missing
   `threadmill-save` row; corrected the aggregate from four drills to **five** (farm-guard was
