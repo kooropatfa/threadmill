@@ -156,13 +156,20 @@
   var LS_KEY = "threadmill-chat-viewed";
   var LS_KEY_LEGACY = "traktor-chat-viewed";
   var TO_LEGACY = "traktor", TO_CANON = "threadmill"; // the orchestrator target, renamed with the key
+  // The two sides of a key are NOT symmetric, and the asymmetry is deliberate. Reading splits on a
+  // literal "\x1f" because that is the separator the OLD code actually wrote into this blob — frozen
+  // history, not today's format. Writing goes through tgKey(), because what we produce has to be what
+  // the panel will look up. (Same rename, same rule as tools/migrate-legacy-orch-artifacts.mjs's
+  // rekeyOrch(), which does this for the machine-side artifacts a browser can never reach — except
+  // that one may DROP a legacy entry the canonical key already covers, because there both spellings
+  // name one agent. Here they could name two different conversations, so the loser is kept.)
   function migrateTargets(raw) {
     var blob; try { blob = JSON.parse(raw); } catch { return raw; }  // not JSON — carry it verbatim
     if (!blob || typeof blob !== "object" || Array.isArray(blob)) return raw;
     var out = {}, moved = false;
     Object.keys(blob).forEach(function (k) {
-      var i = k.lastIndexOf("\x1f"); // tgKey appends `to` after the LAST separator, so read from the end
-      var canon = (i < 0 || k.slice(i + 1) !== TO_LEGACY) ? null : k.slice(0, i + 1) + TO_CANON;
+      var i = k.lastIndexOf("\x1f"); // `to` is what follows the LAST separator, so read from the end
+      var canon = (i < 0 || k.slice(i + 1) !== TO_LEGACY) ? null : tgKey(k.slice(0, i), TO_CANON);
       if (canon === null || Object.prototype.hasOwnProperty.call(blob, canon)) { out[k] = blob[k]; return; }
       out[canon] = blob[k]; moved = true;
     });

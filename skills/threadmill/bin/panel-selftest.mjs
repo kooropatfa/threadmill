@@ -969,6 +969,19 @@ async function main() {
     "a renamed entry never overwrites one already keyed with the canonical target — the collision is carried, not lost",
     collided);
 
+  // 1c. A legacy value that is not JSON at all (a truncated write, a hand-edited key, another tab's
+  //     junk) is MOVED verbatim rather than parsed, re-keyed or discarded: loadViewed()'s own parse
+  //     guard already degrades it to {}, and deleting it would be the one outcome the migration is
+  //     supposed to prevent.
+  const junkStore = fakeStorage();
+  junkStore.map.set("traktor-chat-viewed", "{not json at all");
+  const junkViewed = viewedMod(junkStore);
+  assert(JSON.stringify(junkViewed.loadViewed()) === "{}"
+    && junkStore.map.get("threadmill-chat-viewed") === "{not json at all"
+    && !junkStore.map.has("traktor-chat-viewed"),
+    "an unparseable legacy VALUE still moves to the canonical key verbatim, and reads as {} instead of throwing",
+    { canonical: junkStore.map.get("threadmill-chat-viewed") });
+
   // 2. It is a migration, not a permanent two-key read: run twice, the second call moves nothing.
   assert(viewed.migrateViewed() === false && sameBlob(lsStore.map.get("threadmill-chat-viewed"), MIGRATED_VALUE),
     "the migration is idempotent — a second call adopts nothing and leaves the migrated value alone",
