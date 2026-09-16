@@ -20,7 +20,7 @@ Source: earliest commits (`6d71bf9`, `e48aed7`), the original hub protocol
    `hub-write.sh` flock right before committing" (hub-protocol invariant). A run survived not just
    a session crash but a dead machine, because the record was on the remote.
 2. **Single-writer per file.** One `agents/<id>.json` per agent, sole writer = that agent;
-   `run.json` sole writer = the Traktor; threads sole writer = opener (replies excepted); one
+   `run.json` sole writer = the Threadmill; threads sole writer = opener (replies excepted); one
    writer per irreversible act (lock takeover, cycle break). Serialization = cross-OS write-lock +
    in-lock re-validation against fresh committed state.
 3. **Branch model: the default branch.** "The hub lives on the default branch (check

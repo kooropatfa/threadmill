@@ -39,7 +39,7 @@ out_of_scope:
   - Decision 1001's rules (the classifier itself is untouched; only who imports it moves).
   - Any refusal or error text — the messages stay byte-identical.
   - (b)'s literal `traktor`: moving ORCH_LEGACY into a lib adds a file to the purge allowlist's
-    survivors — decide that with docs/traktor-purge-allowlist.md, in the same commit (S90).
+    survivors — decide that with docs/traktor-removal.md, in the same commit (S90).
 
 ## Repro
 
