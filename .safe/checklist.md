@@ -65,6 +65,15 @@ backlog tickets for the next run. Two are regressions THIS run introduced and ar
 - [ ] read-state actually survives, verified on a LIVE panel boot with legacy state seeded
 - [ ] collected into the run branch
 
+
+**The other five findings are filed, not dropped** (2026-09-16) — `20260916-1900` and `-1901`
+(`collect-milestone.sh`: an orphaned-lock spin with no breaker, and a conflict reported as a moved
+tip against the wrong commit), `-1902` (`fleet-watch.mjs`: non-transitions on tick 1, and a STALE
+line that prints `Infinity min ago` while quoting a 10-minute-old commit — R4's conjunct violated in
+the sentence that states it), `-1903` (the beat migration hoists unparseable lines to the top while
+its comment promises they keep their place), `-1904` (`agent-budget.mjs` prints `NaN%` when
+`--window` is last). None touches this run's purpose; all go to the next run.
+
 **Found while dispatching this wave, filed as `20260916-1800` (high):** `safe-write --stage`
 commits nothing and exits 0 when every path it is given is a NEW file — the write-lock exclude
 pathspec swallows an untracked-only `git add`. Two milestone documents were silently not recorded;
