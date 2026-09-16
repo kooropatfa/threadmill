@@ -875,7 +875,8 @@ async function main() {
 
   // ---- THE CHAT TAB'S VIEWED-STATE KEY, AND ITS ONE-TIME MIGRATION (tz2) -------------------------
   // chat.js remembers, per (run, target), when the operator last VIEWED that conversation — in
-  // localStorage, so the unread dots survive a reload. The rebrand renamed that key
+  // localStorage, so the read state survives a reload (the dot that state is FOR is still seeded
+  // only by live SSE updates — see chat.js's note above `hasNew`). The rebrand renamed that key
   // `traktor-chat-viewed` -> `threadmill-chat-viewed`, and a BARE rename is silently destructive:
   // every operator's read state resets and every conversation lights up unread, with nothing in any
   // log to say why. So the rename ships with migrateViewed(), and this block is what keeps it

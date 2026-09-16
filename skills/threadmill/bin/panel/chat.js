@@ -88,8 +88,15 @@
 
   // m-b5: per-target unread state. We remember (in localStorage) the last timestamp the user VIEWED a
   // (run, to) conversation; a thread-update newer than that lights a has-new dot until the user opens
-  // it. Client-side only (the server stays read-only, zero-dep) and survives reloads. Keyed by
-  // run.key+to so it works unchanged for a future origin:"remote" run.
+  // it. Client-side only (the server stays read-only, zero-dep). Keyed by run.key+to so it works
+  // unchanged for a future origin:"remote" run.
+  //
+  // WHAT IS TRUE TODAY, because the two halves are not joined yet: the TIMESTAMPS persist (markViewed
+  // writes them, migrateViewed carries them across the rebrand), but nothing reads them back to seed
+  // a dot. `hasNew` starts empty on every load and is filled ONLY by live SSE thread-updates, so a
+  // dot survives an SSE burst, not a reload. Comparing a thread's newest update against these
+  // timestamps on load is the missing half — and keeping the stored state correct is what makes
+  // writing that half possible at all, which is why the migration below has to be right.
   var hasNew = Object.create(null);            // "<runKey>\x1f<to>" -> true (a live update arrived unseen)
   function tgKey(runKey, to) { return runKey + "\x1f" + to; }
 
