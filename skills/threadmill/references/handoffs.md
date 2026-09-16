@@ -128,6 +128,37 @@ get the picture from the first screen:
 ## Notes for a successor
 <gotchas, out-of-scope files, where non-obvious things live, what NOT to touch>
 
+## Handover items (who owes what, and its state)
+
+Anything a member finishes with but cannot do itself - apply a migration on a remote database, deploy
+a function, set a secret, run a proof that needs a key the member must not hold - goes HERE as a
+checkbox line with an owner, not only into the member's final chat report:
+
+```
+- [ ] apply `20261126000000_birthday_payment_terms_reader` on <target>, then run the check in its header — owner: threadmill (from m5)
+- [x] set `BANK_RECIPIENT_B64`, then redeploy `enrollment-confirmation` — owner: threadmill (done 2026-09-16, v7, body has no U+FFFD)
+```
+
+**Why this is a hard rule and not bookkeeping.** A member's final report is a SNAPSHOT of the moment
+it stopped. It has no way to learn what happened afterwards, and a finished agent can be woken again
+(a stale timer, a drained watcher, a nudge) - each wake-up re-emits that snapshot, so an item the
+Threadmill has already completed is announced as still outstanding, again and again. Measured in a
+live run (2026-09-16): a member's "one human step remains: apply this migration" was re-delivered four
+times over an hour after the orchestrator had applied and verified it. The noise is the small half;
+the real risk is a human reading a done item as undone and doing it twice - and "apply this migration
+again" is exactly the operation this skill spends a whole traps table warning about.
+
+The contract:
+- **The member** writes each such item as an unchecked line here (and in its PR body) before it
+  reports, names the owner, and states the check that proves it done.
+- **The Threadmill** ticks the line and stamps what it measured, in the same step it performs the
+  item - not later.
+- **On any wake-up after finishing**, a member RE-READS this section before restating anything: if the
+  line is ticked, it says nothing about it. A re-emitted snapshot is not a new fact, and the
+  Threadmill must not relay one to the user as current state either.
+- A member never performs its own handover item by taking a credential it was told not to hold; it
+  waits for the tick.
+
 ## Dispatched agents
 | agent | agentId | task-id | worktree abs-path | branch | PR | status |
 |---|---|---|---|---|---|---|

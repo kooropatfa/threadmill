@@ -206,6 +206,22 @@ error — so wherever the two modes must meet (a schema, a patch, a fixture hand
 next), pin an ABSOLUTE path. One live model call has already been lost this way
 (`confer-protocol.md` → the `--check-schema` guard).
 
+### 2b. A finished member's report is a snapshot, not a status
+
+A member that has finished can be woken again - a stale timer it armed, a drained watcher, a nudge -
+and every wake-up re-emits the same closing report, including whatever it listed as "left for the
+orchestrator". It cannot know what happened in between. So:
+
+- Before restating anything after a wake-up, the member RE-READS the run handoff's **Handover items**
+  section (`references/handoffs.md`) and stays silent about any line already ticked.
+- The Threadmill treats a re-delivered report as an echo, not a fact: it compares against the ticked
+  lines and its own measurements before relaying anything to the user.
+- Kill your own armed waiters when you finish (by recorded PID), so the echoes stop at the source.
+
+Measured in a live run (2026-09-16): a member's "one human step remains - apply this migration" was
+re-delivered four times over the hour after the orchestrator had applied and verified it. The danger
+is not the noise, it is a human doing a done, non-idempotent step a second time.
+
 ### 3. Attention ("I need the user") — instant, event-driven
 
 The instant a peasant enters `waiting_for_human` (or self-diagnoses an unrecoverable error): in one
