@@ -19,11 +19,27 @@
 // one, taking the newest signal across both, so a run whose history began before the rename did not
 // read as suddenly dead. tz3 removed that after merging the machine's last such file into the
 // canonical one (tools/migrate-legacy-orch-artifacts.mjs) — a read-both with nothing left to read is
-// a shape, not a safety net. THE COST, NAMED: a session still exporting the pre-rebrand id writes
-// its beats under that id like any other agent, and this bin no longer refuses it by name. It is
-// not silently counted as the orchestrator either — the canonical file stays absent, which
-// `--check-threadmill` reports honestly — and the git tier still refuses that id outright, so such
-// a session can write no record at all.
+// a shape, not a safety net. THE COST, NAMED — correctly on the second attempt (`tz8`, 2026-09-16,
+// from a /code-review of the very run that wrote the first version): a session still exporting the
+// pre-rebrand id writes its beats under that id like any other agent, and this bin no longer refuses
+// it by name. It is not silently counted as the orchestrator either — the canonical file stays
+// absent, which `--check-threadmill` reports honestly.
+//
+// WHAT THIS NOTE USED TO CLAIM BESIDE THAT WAS FALSE, and a cost-note that overstates the safety net
+// is worse than no note: it said the git tier "still refuses that id outright, so such a session can
+// write no record at all". It does not. `safe-write.mjs`'s `isOrchestrator` gates exactly two entry
+// points — `--run` and `--broadcast-save`, the single-writer surfaces — and every other mode takes
+// the resolved id as given. Such a session can still `--stage`, `--beacon` and `--reply`, landing
+// `safe(<pre-rebrand-id>):` commits in the record.
+//
+// THE COMMENT MOVED, NOT THE CODE, and the reason is the same distinction this milestone turns on.
+// A by-name refusal is a PERMANENT second thing the code knows the old name for — the compat-alias
+// shape the R5 split killed — unlike a one-way migration read, which converts legacy state once and
+// ends it (`claude-md.mjs`, `tools/migrate-legacy-orch-artifacts.mjs`). And it could not live here
+// in any case: the sentence is about the GIT tier, and this bin never touches git. The residual is
+// small and now visible — a mis-attributed `by:` on commits the record otherwise accepts. If it ever
+// needs closing, close it where ids are resolved, as a membership gate in `safe-write.mjs`; not by
+// teaching a heartbeat writer a name nothing else remembers.
 //
 // --check-threadmill: reads threadmill.jsonl in the beats dir; when its newest signal is older than
 // T_threadmill_dead (SAFE_THREADMILL_DEAD_MIN, default 15m) it appends an
