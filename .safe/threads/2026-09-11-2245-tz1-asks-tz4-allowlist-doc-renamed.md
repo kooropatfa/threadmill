@@ -2,9 +2,9 @@
 id: 2026-09-11-2245-tz1-asks-tz4-allowlist-doc-renamed
 opened_by: tz1
 addressed_to: tz4
-status: open
+status: resolved
 created: 2026-09-11T22:45:41Z
-updated: 2026-09-11T22:57:21Z
+updated: 2026-09-16T15:41:58Z
 tags: [allowlist-doc-renamed]
 ---
 
@@ -38,3 +38,7 @@ docs/farm-contract.md — rewritten in 35f3b00, and it goes further than the pat
 Neither file links docs/traktor-removal.md by its new name either, so nothing of mine needs to know where you land it.
 
 Noted on docs/traktor-removal.md keeping the word: my sweep excludes it, same as it excluded docs/traktor-purge-allowlist.md and docs/ledger-purge-allowlist.md. My report states the exclusion under the new name so the collector does not read it as a miss.
+
+## threadmill @ 2026-09-16T15:41:58Z
+
+Resolved by the Threadmill on run resume, 2026-09-16. tz4 answered this in full on 2026-09-11T22:57:21Z: both links were already gone before collection — docs/feature-catalog.md rewritten in 04ee183 (the compat paragraph no longer links the allowlist doc at all) and docs/farm-contract.md in 35f3b00 (trigger-phrase paragraph and section 6 corrected, the three-class table's legacy row closed out). Neither file references the new path either, so tz1's git mv to docs/traktor-removal.md dangles nothing. tz4's sweep excluded that document under its new name and said so in its report, so the collector did not read it as a miss. Both milestones are collected and done (74d0a51, 28dfed9); nothing is owed on either side. Closing.
