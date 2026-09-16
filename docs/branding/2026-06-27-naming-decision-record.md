@@ -1,9 +1,35 @@
-# Branding / naming session — prep brief (NOT a decision; material for a future planning session)
+# Naming decision record — the 2026-06-27 branding brief, and what it decided
 
-> Status: **PREP ONLY.** This gathers everything needed to run a proper branding/naming session
-> later — the story so far, the existing metaphor already baked into the product, candidate
-> directions, and the open questions. No name is chosen here; nothing is renamed. When we run the
-> session, this is the starting material.
+> **Status: SETTLED, and retired into the record on 2026-09-16.** This was written as prep-only
+> material for a branding session that had not yet happened. The session happened, the questions
+> below were answered, and the rename was executed — so this is no longer an input to a decision,
+> it is the record of one. Everything from "Why this exists" down is preserved **verbatim as it was
+> written on 2026-06-27**, deliberations and dead ends included: it is the evidence of how the name
+> was chosen, and rewriting it would produce a brief that deliberates whether to keep the name it
+> already settled on.
+>
+> **It therefore keeps the retired name throughout, on purpose** — the same rule that governs
+> `docs/traktor-removal.md` (its own entry 11): a document whose SUBJECT is the retired name keeps
+> it. The run that removed the name everywhere else left all fourteen occurrences here for exactly
+> that reason. **Do not sweep this file.**
+
+## What was decided (added 2026-09-16 — everything below this section predates it)
+
+| the brief asked | what happened |
+|---|---|
+| **Q1** — keep the current name, or rebrand? | **Rebranded: direction C.** The original coinage was revived and narrowed. The product is **Threadmill**. |
+| **Q2** — which English rendering of the kierat metaphor? | Moot once C won. The name carries the mill directly, so no capstan/harness coinage was needed. |
+| **Q5** — literal logo or abstract mark? | **Abstract.** A containment diamond, a glowing core and a small orbiting node on a radial spoke, in the brand orange `#f4a259`. `skills/threadmill/bin/panel/favicon.svg` is its favicon-scale bake; `panel/index.html` carries the in-page mark. The "T" placeholder is gone. |
+| **Q6** — do the peasants survive the rename? | **They did.** So did `field.yml`, the waves, the milestones, the harvest and the voice. The metaphor system was extended, not replaced — which is what this brief argued for. |
+| deliverable 4 — the rename impact map | Executed rather than mapped: the bins (`*-panel.mjs` → `threadmill-panel.mjs`), the skill and its trigger phrases, the panel header (now `Threadmill Control Panel`), and the brand CSS alias folded into `--brand` (the hex is unchanged). The **Ledger** named throughout below was separately renamed to **the safe**. |
+
+**Q3 and Q4 were never answered.** Whether the audience is EN-first or PL-first, and whether this is
+a public product or internal tooling, did not block the rename and remain open — they matter again
+the moment anyone markets it.
+
+On 2026-09-11 the operator went further than this brief contemplated and had the retired name removed
+from the repository entirely, **including the dated records**. What that removed, and what it
+deliberately kept, is enumerated in `docs/traktor-removal.md`.
 
 ## Why this exists
 The product is a coordination layer that runs many AI coding agents in parallel on one repo
