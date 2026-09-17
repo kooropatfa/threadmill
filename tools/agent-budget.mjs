@@ -62,6 +62,17 @@ const numberOf = (argv, k, d) => {
   return n;
 };
 
+// ONE reader for a rejection's `resetsAt`, because the guard lived on the JSON surface and not on
+// the text one: a rejection that carried no `resetsAt` did not print `Invalid Date`, it threw a
+// RangeError out of `.toISOString()` and dumped a stack where the row belonged. Anything the harness
+// did not hand us as a usable epoch is UNKNOWN (decision 1404) — never a date, never a crash.
+const resetsAtIso = (q) => {
+  if (!q || q.resetsAt === null || q.resetsAt === undefined || q.resetsAt === "") return null;
+  const ms = Number(q.resetsAt) * 1000;
+  if (!Number.isFinite(ms) || Math.abs(ms) > 8.64e15) return null;   // outside what Date can hold
+  return new Date(ms).toISOString();
+};
+
 if (process.argv.includes("--selftest")) selftest();   // exits; never falls through to a real run
 
 let WINDOW, tasksDir, sessionFile;
@@ -124,8 +135,8 @@ if (JSON_OUT) {
       file, desc, peak_context: peak, fill_pct: +(peak / WINDOW * 100).toFixed(1),
       measured: true, billed_total: billed, turns, last_turn: last })),
     five_hour: { billed_last_5h: windowTokens, estimate: true,
-      last_rejection: newest && { resets_at: newest.resetsAt, type: newest.rateLimitType,
-        resets_at_iso: newest.resetsAt ? new Date(newest.resetsAt * 1000).toISOString() : null } },
+      last_rejection: newest && { resets_at: newest.resetsAt ?? null, type: newest.rateLimitType ?? null,
+        resets_at_iso: resetsAtIso(newest) } },
   }, null, 2));
 } else {
   console.log("  agent                                 peak ctx   fill    left      billed  turns");
@@ -138,18 +149,30 @@ if (JSON_OUT) {
   }
   console.log("\n  fill = the largest single turn's input+cache, against a " + (WINDOW / 1e6) + "M window — MEASURED");
   console.log("  billed in the last 5h (all agents): " + (windowTokens / 1e6).toFixed(1) + "M — an ESTIMATE of what `five_hour` counts");
-  if (newest) console.log("  last rejection: " + newest.rateLimitType + " · resets "
-    + new Date(newest.resetsAt * 1000).toISOString() + " — EXACT, from the harness's own quotaLimits");
+  if (newest) {
+    const iso = resetsAtIso(newest);
+    console.log("  last rejection: " + (newest.rateLimitType || "UNKNOWN type") + " · resets "
+      + (iso ? iso + " — EXACT, from the harness's own quotaLimits"
+             : "UNKNOWN — this rejection carried no usable resetsAt"));
+  }
   else console.log("  no rejection recorded in these transcripts — the exact ceiling is unknown, and says so");
 }
 
 // ── the drill ─────────────────────────────────────────────────────────────────────────────────
-// Both defects this pins were SILENT: one printed `NaN%` at exit 0, the other reported on an empty
-// set at exit 0. Nothing in the output said anything was wrong, so only a case can hold them down.
-// Restore either old behaviour and the matching case goes red — that is the whole point of it.
+// Every defect this pins was silent on the surface that had it: `NaN%` in every column at exit 0, a
+// report over an empty set at exit 0, and a `resetsAt`-less rejection that crashed the text surface
+// while the JSON one answered null. Nothing told the reader anything was wrong, so only a case can
+// hold them down. Restore any of the old behaviours and the matching cases go red — that is the
+// whole point of them.
 function selftest() {
   let pass = 0, fail = 0;
-  const ok = (cond, what) => { if (cond) { pass++; console.log("  PASS  " + what); } else { fail++; console.log("  FAIL  " + what); } };
+  // a case may be passed as a thunk: a throw is a FAIL, named, never the end of the drill
+  const ok = (cond, what) => {
+    let good = false, why = "";
+    try { good = typeof cond === "function" ? !!cond() : !!cond; }
+    catch (e) { why = " — threw " + (e && e.name ? e.name : String(e)); }
+    if (good) { pass++; console.log("  PASS  " + what); } else { fail++; console.log("  FAIL  " + what + why); }
+  };
 
   // exactly the parse a real run does, so a case cannot drift from the code path it claims to pin
   const parse = (argv) => ({
@@ -191,6 +214,37 @@ function selftest() {
     const good = run("--session", plain);
     ok(good.status === 0, "a well-formed run still exits 0 (got " + good.status + ")");
     ok(/20%/.test(good.stdout), "…and still measures the fill: 201k of a 1M window");
+    console.log("\na rejection with no usable resetsAt renders as UNKNOWN, on BOTH surfaces");
+    ok(() => resetsAtIso({ resetsAt: 1_800_000_000 }) === "2027-01-15T08:00:00.000Z", "a real epoch still renders as its ISO instant");
+    ok(() => resetsAtIso({ rateLimitType: "five_hour" }) === null, "a rejection with no resetsAt at all is null, not a date");
+    ok(() => resetsAtIso({ resetsAt: null }) === null, "an explicitly null resetsAt is null");
+    ok(() => resetsAtIso({ resetsAt: "" }) === null, "an empty-string resetsAt is null");
+    ok(() => resetsAtIso({ resetsAt: "nope" }) === null, "an unparseable resetsAt is null, not `Invalid Date`");
+    ok(() => resetsAtIso({ resetsAt: 1e18 }) === null, "an epoch outside Date's range is null, not a RangeError");
+    ok(() => resetsAtIso(null) === null, "no rejection at all is null");
+
+    const noReset = path.join(tmp, "no-reset.jsonl");
+    fs.writeFileSync(noReset, JSON.stringify(turn) + "\n" + JSON.stringify({
+      timestamp: "2026-09-17T10:05:00.000Z",
+      quotaLimits: { status: "rejected", rateLimitType: "five_hour" } }) + "\n");
+    const txt = run("--session", noReset);
+    ok(txt.status === 0, "the text surface survives a resetsAt-less rejection (got " + txt.status + ")");
+    ok(/resets UNKNOWN/.test(txt.stdout), "…and says the reset is UNKNOWN");
+    ok(!/Invalid Date|RangeError/.test(txt.stdout + txt.stderr), "…and prints neither `Invalid Date` nor a RangeError");
+    const tail = txt.stdout.split("last rejection:")[1];   // undefined if the row never printed at all
+    ok(tail !== undefined && !/EXACT/.test(tail), "…and prints the row, without calling the unknown instant EXACT");
+
+    const js = run("--session", noReset, "--json");
+    ok(js.status === 0, "the JSON surface survives it too (got " + js.status + ")");
+    ok(JSON.parse(js.stdout || "null")?.five_hour?.last_rejection?.resets_at_iso === null,
+      "…and answers resets_at_iso: null — the guard both surfaces now share");
+
+    const withReset = path.join(tmp, "with-reset.jsonl");
+    fs.writeFileSync(withReset, JSON.stringify(turn) + "\n" + JSON.stringify({
+      timestamp: "2026-09-17T10:05:00.000Z",
+      quotaLimits: { status: "rejected", rateLimitType: "five_hour", resetsAt: 1_800_000_000 } }) + "\n");
+    const exact = run("--session", withReset);
+    ok(/resets 2027-01-15T08:00:00.000Z — EXACT/.test(exact.stdout), "a rejection that DOES carry resetsAt still prints it, still EXACT");
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 
   console.log("\nagent-budget-selftest: " + pass + "/" + (pass + fail) + " PASS" + (fail ? " · " + fail + " FAIL" : ""));
