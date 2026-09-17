@@ -23,7 +23,18 @@ STALE_MS=$(sed -n 's/^const STALE_LOCK_MS *= *\([0-9][0-9]*\) *;.*/\1/p' "$SW" |
 [ -n "$STALE_MS" ] || { echo "cannot read STALE_LOCK_MS from $SW as a whole integer literal — refusing to guess a staleness"; exit 1; }
 STALE_S=$(( STALE_MS / 1000 )); WAIT_S=${LOCK_TIMEOUT:-30}   # same knob, same default, as safe-write.mjs
 [ "$STALE_S" -ge 1 ] || { echo "STALE_LOCK_MS=$STALE_MS in $SW is under one second — that would make every live lock look orphaned"; exit 1; }
-lockAge() { local m; m=$(stat -f %m "$LOCK" 2>/dev/null || stat -c %Y "$LOCK" 2>/dev/null) || return 1; echo $(( $(date +%s) - m )); }
+# BSD wants -f %m, GNU wants -c %Y, and each prints something for the other's flag: GNU's -f is
+# --file-system, so `stat -f %m` there treats %m as a FILE and still writes a filesystem block to
+# stdout. Chaining them with || therefore concatenates garbage onto the answer. So we try both and
+# accept only an all-digits result — an unreadable age must read as unknown, never as a number.
+lockAge() {
+  local m
+  for m in "$(stat -f %m "$LOCK" 2>/dev/null)" "$(stat -c %Y "$LOCK" 2>/dev/null)"; do
+    case $m in ''|*[!0-9]*) continue ;; esac
+    echo $(( $(date +%s) - m )); return 0
+  done
+  return 1
+}
 # And the collector must stop MAKING the orphan it now knows how to break: every exit path releases
 # the lock, including the ones that leave from inside the critical section. HELD is load-bearing —
 # an unconditional cleanup here would delete a lock somebody ELSE holds on the LOCK-BUSY exit.
@@ -36,6 +47,7 @@ HELD=0; TOKEN="tz-$$-$(date +%s)-${RANDOM}"
 unlock() {
   [ "$HELD" = 1 ] || return 0
   HELD=0
+  [ -d "$LOCK" ] || return 0                  # already gone: nothing to release and nothing to report
   case "$(cat "$LOCK/owner" 2>/dev/null)" in
     *" $TOKEN") rm -rf "$LOCK" ;;
     *) echo "  WARNING: the write-lock is no longer ours — it was broken while we held it, so another writer was in $SAFE during our critical section. Leaving their lock alone." ;;
@@ -89,25 +101,41 @@ for attempt in 1 2 3; do
   # ONE path through this loop, and it always ends at the deadline check and the sleep. A branch that
   # `continue`s past them is a hang: a stale lock whose `rm` cannot succeed (an immutable flag, a
   # read-only mount) announced a break 1218 times in 15 seconds here and never stopped.
-  deadline=$(( $(date +%s) + WAIT_S )); broke=0
+  deadline=$(( $(date +%s) + WAIT_S )); DIR=${LOCK%/*}; announced=
   until mkdir "$LOCK" 2>/dev/null; do
-    # Only "it is already there" is something waiting can cure. Anything else never will be.
-    [ -d "$LOCK" ] || { echo "cannot create $LOCK — the record directory is missing or not writable"; exit 1; }
+    # Only "it is already there" is something waiting can cure, and the thing to test is the PARENT.
+    # Testing $LOCK here would be wrong: a holder that released in that microsecond is an ordinary
+    # contended release, and calling it a broken record directory aborts a healthy collection.
+    { [ -d "$DIR" ] && [ -w "$DIR" ]; } || { echo "cannot create $LOCK — $DIR is missing or not writable"; exit 1; }
     age=$(lockAge) || age=                                      # unreadable → unknown; never a guessed age
-    state="age unknown"; [ -n "$age" ] && state="age ${age}s, not stale"
-    if [ -n "$age" ] && [ "$age" -gt "$STALE_S" ]; then
-      state="age ${age}s, stale but NOT REMOVABLE"
-      [ $broke -eq 1 ] || echo "  BROKE the write-lock: $LOCK is ${age}s old (> ${STALE_S}s), presumed orphaned; it said: $(cat "$LOCK/owner" 2>/dev/null)"
-      broke=1; rm -rf "$LOCK" 2>/dev/null                       # if this worked, the next mkdir wins
+    owner=$(cat "$LOCK/owner" 2>/dev/null)
+    stale=0; [ -n "$age" ] && [ "$age" -gt "$STALE_S" ] && stale=1
+    if [ $stale -eq 1 ]; then
+      # Announce once per orphan, not once per poll — and once per DISTINCT orphan, so a second
+      # lock broken in the same wait is still reported.
+      [ "$owner" = "$announced" ] || echo "  BROKE the write-lock: $LOCK is ${age}s old (> ${STALE_S}s), presumed orphaned; it said: $owner"
+      announced=$owner; rm -rf "$LOCK" 2>/dev/null              # if this worked, the next mkdir wins
     fi
+    # The verdict describes the lock as it is RIGHT NOW. Deciding it from "we broke one earlier"
+    # would tell an operator to hand-delete the live lock that replaced the orphan we broke.
     [ "$(date +%s)" -le "$deadline" ] || {
-      echo "LOCK-BUSY: $LOCK still there after ${WAIT_S}s — $state; it says: $(cat "$LOCK/owner" 2>/dev/null)"
-      if [ $broke -eq 1 ]; then echo "  it is orphaned but will not delete — fix the permissions or flags on $LOCK by hand."
-      else echo "  a live writer holds it. Wait, raise LOCK_TIMEOUT, or find that writer — do NOT remove it by hand."; fi
+      if [ $stale -eq 1 ]; then
+        echo "LOCK-BUSY: $LOCK still there after ${WAIT_S}s — age ${age}s, stale but NOT REMOVABLE; it says: $owner"
+        echo "  it is orphaned and will not delete — fix the permissions or flags on $LOCK by hand."
+      else
+        if [ -n "$age" ]; then st="age ${age}s, not stale"; else st="age unknown"; fi
+        echo "LOCK-BUSY: $LOCK still there after ${WAIT_S}s — $st; it says: $owner"
+        echo "  a live writer holds it. Wait, raise LOCK_TIMEOUT, or find that writer — do NOT remove it by hand."
+      fi
       exit 6; }
     sleep 0.3
   done
-  HELD=1; echo "$$ $(date -u +%FT%TZ) orchestrator-collect $BR $TOKEN" > "$LOCK/owner"
+  # Take ownership only once the token is actually on disk. HELD=1 before a failed write would mean
+  # refusing to remove a lock we made ourselves — a self-inflicted orphan, announced as somebody
+  # else's intrusion.
+  echo "$$ $(date -u +%FT%TZ) orchestrator-collect $BR $TOKEN" > "$LOCK/owner" || {
+    rm -rf "$LOCK"; echo "cannot write $LOCK/owner — releasing the lock we just took"; exit 1; }
+  HELD=1
   now=$(git -C "$REPO" rev-parse "$RUN")
   if [ "$now" != "$tip" ]; then
     if recordOnly "$tip" "$now"; then
