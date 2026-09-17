@@ -21,11 +21,61 @@
 // prints only numbers. The files are megabytes of conversation.
 //
 //   usage: node tools/agent-budget.mjs [--tasks <dir>] [--session <file>] [--window <tokens>] [--json]
+//          node tools/agent-budget.mjs --selftest        PASS/FAIL drill over the two silent paths
 import fs from "node:fs";
+import os from "node:os";                          // --selftest only: a throwaway fixture dir
 import path from "node:path";
+import { spawnSync } from "node:child_process";    // --selftest only: runs THIS file end to end
+import { fileURLToPath } from "node:url";          // --selftest only: locates THIS file
 
-const arg = (k, d) => { const i = process.argv.indexOf(k); return i > -1 ? process.argv[i + 1] : d; };
-const WINDOW = Number(arg("--window", 1_000_000));
+const USAGE = "usage: node tools/agent-budget.mjs [--tasks <dir>] [--session <file>] "
+  + "[--window <tokens>] [--json] [--selftest]";
+
+// ── arguments ─────────────────────────────────────────────────────────────────────────────────
+// A flag that TAKES a value and is GIVEN none is a usage error: this exits non-zero and names the
+// flag. It is never a silent fallback and never a silent number — decision 1404, an unknown renders
+// as UNKNOWN, never as an arithmetic result that looks like an answer.
+//
+// All three value-taking flags had the same shape and the same silence. `--window` as the final
+// argument returned `undefined`, so WINDOW was `NaN` and every `fill`/`left` column printed `NaN%`
+// against a `NaNM` window, at exit 0. `--tasks` and `--session` as the final argument fell back to
+// their defaults and reported on nothing at all, just as quietly. ONE reader for all three, so the
+// refusal cannot be present on one flag and missing from another.
+class UsageError extends Error {}
+
+const valueOf = (argv, k, d) => {
+  const i = argv.indexOf(k);
+  if (i === -1) return d;
+  const v = argv[i + 1];
+  // a missing token, or the next flag: either way this flag was handed no value of its own
+  if (v === undefined || v.startsWith("--")) throw new UsageError(k + " takes a value and was given none");
+  return v;
+};
+
+const numberOf = (argv, k, d) => {
+  const raw = valueOf(argv, k, null);
+  if (raw === null) return d;
+  const n = Number(raw);
+  // a zero or negative window divides every fill by zero or flips its sign — refuse, don't render
+  if (!Number.isFinite(n) || n <= 0)
+    throw new UsageError(k + " takes a positive number of tokens, got " + JSON.stringify(raw));
+  return n;
+};
+
+if (process.argv.includes("--selftest")) selftest();   // exits; never falls through to a real run
+
+let WINDOW, tasksDir, sessionFile;
+try {
+  WINDOW = numberOf(process.argv, "--window", 1_000_000);
+  tasksDir = valueOf(process.argv, "--tasks", process.env.CLAUDE_TASKS_DIR || "");
+  sessionFile = valueOf(process.argv, "--session", "");
+} catch (e) {
+  if (!(e instanceof UsageError)) throw e;
+  console.error("agent-budget: " + e.message);
+  console.error("  " + USAGE);
+  process.exit(2);
+}
+
 const JSON_OUT = process.argv.includes("--json");
 const FIVE_H = 5 * 3600 * 1000;
 
@@ -52,13 +102,11 @@ function scan(file) {
   return { file: path.basename(file), desc, peak, billed, turns, last, stamped, quotas };
 }
 
-const tasksDir = arg("--tasks", process.env.CLAUDE_TASKS_DIR || "");
 const rows = [];
 if (tasksDir && fs.existsSync(tasksDir))
   for (const f of fs.readdirSync(tasksDir).filter((x) => x.endsWith(".output"))) {
     const r = scan(path.join(tasksDir, f)); if (r) rows.push(r);
   }
-const sessionFile = arg("--session", "");
 const session = sessionFile ? scan(sessionFile) : null;
 if (session) { session.desc = "THE ORCHESTRATOR (this session)"; rows.push(session); }
 rows.sort((a, b) => b.peak - a.peak);
@@ -93,4 +141,58 @@ if (JSON_OUT) {
   if (newest) console.log("  last rejection: " + newest.rateLimitType + " · resets "
     + new Date(newest.resetsAt * 1000).toISOString() + " — EXACT, from the harness's own quotaLimits");
   else console.log("  no rejection recorded in these transcripts — the exact ceiling is unknown, and says so");
+}
+
+// ── the drill ─────────────────────────────────────────────────────────────────────────────────
+// Both defects this pins were SILENT: one printed `NaN%` at exit 0, the other reported on an empty
+// set at exit 0. Nothing in the output said anything was wrong, so only a case can hold them down.
+// Restore either old behaviour and the matching case goes red — that is the whole point of it.
+function selftest() {
+  let pass = 0, fail = 0;
+  const ok = (cond, what) => { if (cond) { pass++; console.log("  PASS  " + what); } else { fail++; console.log("  FAIL  " + what); } };
+
+  // exactly the parse a real run does, so a case cannot drift from the code path it claims to pin
+  const parse = (argv) => ({
+    window: numberOf(argv, "--window", 1_000_000),
+    tasks: valueOf(argv, "--tasks", ""),
+    session: valueOf(argv, "--session", ""),
+  });
+  const refusal = (argv) => { try { parse(argv); return null; } catch (e) { return e instanceof UsageError ? e.message : null; } };
+
+  console.log("a value-taking flag given no value is a usage error, not a silent number");
+  ok((refusal(["--window"]) || "").includes("--window"), "--window as the last argument refuses, naming the flag");
+  ok((refusal(["--window", "--json"]) || "").includes("--window"), "--window followed by another flag refuses, naming the flag");
+  ok((refusal(["--window", "banana"]) || "").includes("--window"), "--window with a non-number refuses, naming the flag");
+  ok((refusal(["--window", "0"]) || "").includes("--window"), "--window 0 refuses — a zero window divides every fill by zero");
+  ok((refusal(["--tasks"]) || "").includes("--tasks"), "--tasks as the last argument refuses — same shape, same answer");
+  ok((refusal(["--session"]) || "").includes("--session"), "--session as the last argument refuses — same shape, same answer");
+  ok(parse(["--window", "500000"]).window === 500_000, "a well-formed --window still parses");
+  ok(parse([]).window === 1_000_000, "an absent --window still defaults to a 1M window");
+  ok(parse(["--tasks", "/a/b"]).tasks === "/a/b", "a well-formed --tasks still parses");
+
+  // end to end, because the exit code and the absence of `NaN` on the real surface are the contract
+  const SELF = fileURLToPath(import.meta.url);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "agent-budget-selftest-"));
+  const run = (...args) => spawnSync(process.execPath, [SELF, ...args],
+    { encoding: "utf8", env: { ...process.env, CLAUDE_TASKS_DIR: "" } });   // hermetic: no ambient tasks dir
+  try {
+    const turn = { timestamp: "2026-09-17T10:00:00.000Z", description: "fixture agent",
+      usage: { input_tokens: 1000, cache_read_input_tokens: 200_000, output_tokens: 500 } };
+    const plain = path.join(tmp, "plain.jsonl");
+    fs.writeFileSync(plain, JSON.stringify(turn) + "\n");
+
+    console.log("\nend to end: the malformed flag never reaches the table");
+    const bad = run("--session", plain, "--window");
+    ok(bad.status !== 0, "a valueless --window exits non-zero (got " + bad.status + ")");
+    ok(/--window/.test(bad.stderr), "…and names the flag on stderr");
+    ok(!/NaN/.test(bad.stdout + bad.stderr), "…and prints NaN nowhere");
+
+    console.log("\nend to end: a well-formed run is untouched");
+    const good = run("--session", plain);
+    ok(good.status === 0, "a well-formed run still exits 0 (got " + good.status + ")");
+    ok(/20%/.test(good.stdout), "…and still measures the fill: 201k of a 1M window");
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+
+  console.log("\nagent-budget-selftest: " + pass + "/" + (pass + fail) + " PASS" + (fail ? " · " + fail + " FAIL" : ""));
+  process.exit(fail ? 1 : 0);
 }
