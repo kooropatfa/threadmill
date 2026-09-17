@@ -176,7 +176,20 @@ function apply(a) {
       fs.unlinkSync(a.file); // orchestrator tier where the machine had none, fresh by mtime, and
       return "both halves were blank - removed the legacy file without inventing a clock";
     }                        // every peasant would read a live orchestrator that does not exist.
-    fs.writeFileSync(a.canon, merged);
+    // Write-then-rename: writing straight onto `a.canon` truncates the canonical half BEFORE the
+    // merged content lands, so a crash mid-write destroyed the very beats this tool exists to
+    // preserve. The rename is atomic within the directory, so the canonical file is either the old
+    // one or the whole merge, never half of either.
+    //
+    // RESIDUAL, stated rather than implied — the lesson of this lane is that a comment promising
+    // more than the code delivers is the defect. The unlink below is a SECOND step: a crash between
+    // the rename and the unlink leaves the legacy file on disk, and a re-run merges it into a
+    // canonical file that already contains it, duplicating those beats. The ordering is still the
+    // right one — the reverse loses the legacy half outright, and duplicated beats after a reported
+    // failure are visible where a silent non-merge is not.
+    const tmp = a.canon + ".migrating";
+    fs.writeFileSync(tmp, merged);
+    fs.renameSync(tmp, a.canon);
     if (stamp) fs.utimesSync(a.canon, stamp / 1000, stamp / 1000);
     fs.unlinkSync(a.file);
     return `merged into ${path.basename(a.canon)}`;
