@@ -336,6 +336,24 @@ A roadmap is "safe-ready" when each milestone can be picked up by a single agent
 7. for each `m_a depends_on m_b`, `m_a`'s `expected_coordination` mentions `m_b`;
 8. **citation coverage + no-guess spot-check (anchored plans only, decisions 0604/0605):** when `source_of_truth` is non-empty, every milestone's `cites:` is non-empty and each cite names a section of the bound doc or a confirmed decision id; any scope sentence not covered by a cite → decision queue/backlog before declaring safe-ready; and `rg "UNVERIFIED:"` over the milestone docs returns no unresolved marker — every hit is queued as a decision first.
 
+10. **reach - the gate must be in a position to notice the mutation.** Points 5 and 9 ask whether a
+   predicate is testable and whether this milestone can make it true. This asks a narrower question
+   that sits between them: does the gate's reach INCLUDE the artifact its falsifying mutation
+   touches? Reach means the runner's include globs, its file-type filter, and the diagnostics its
+   configuration keeps rather than discards. Two shapes, both measured in one run: a type constraint
+   written at a definition while the test runner sets `ignoreSourceErrors: true`, so the very error
+   the guard exists for is discarded by the gate invoking it; and a repo-wide scanner listed as a
+   gate for a `.sql` migration while the scanner walks `src/**` for `.ts`/`.tsx`/`.astro` and has
+   never read a `.sql` file. In both the mutation lands on disk, the gate runs, and it is green -
+   every step correct, the conclusion false. So: state the artifact each gate examines, put the
+   mutation INSIDE that artifact, and refuse at planning time a gate whose named mutation touches a
+   file the gate cannot read. A repo-wide guard listed for an artifact outside its scope is either
+   scoped down to something it covers, or widened as declared work in this milestone's `owns` -
+   never listed and hoped over. And for the Peasant: a mutation that leaves the gate green is a
+   FINDING to report, never a mutation to drop, because "the guard is broken" and "the guard never
+   looked" produce the identical green and are opposite conclusions
+   (`docs/bugs/2026-09-17-a-gate-can-stay-green-because-it-never-looked.md`).
+
 Pass → drop the milestone documents where the safe bootstrap reads them (`references/safe-protocol.md` → `bin/bootstrap-agents.mjs`).
 
 **Emit the plan contract:** when the user wants to plan a large effort in a separate session (Regime 2), on a trigger like *"print the Threadmill plan contract"* the Threadmill outputs, ready to paste: the per-milestone required fields, the "must NOT" rules, the milestone-document template, the sanity gate, and a one-line instruction to produce one document per milestone and hand the set back.
