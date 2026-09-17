@@ -194,11 +194,29 @@ function apply(a) {
     // right one — the reverse loses the legacy half outright, and duplicated beats after a reported
     // failure are visible where a silent non-merge is not.
     const tmp = a.canon + ".migrating";
-    fs.writeFileSync(tmp, merged);
-    fs.renameSync(tmp, a.canon);
-    if (stamp) fs.utimesSync(a.canon, stamp / 1000, stamp / 1000);
+    try {
+      fs.writeFileSync(tmp, merged);
+      fs.renameSync(tmp, a.canon);
+    } catch (e) {
+      fs.rmSync(tmp, { force: true });   // no half-written sibling left in the beat tier
+      throw e;
+    }
+    // Best-effort, and it MUST NOT throw. Everything below this line runs after the merge has
+    // already landed, so an exception here would abort before the unlink and leave the legacy file
+    // on disk — the operator re-runs, the legacy half is merged into a file that already contains
+    // it, and the beats duplicate. `utimes` with explicit times needs ownership rather than mere
+    // write permission and is unsupported on some network mounts, so EPERM/ENOTSUP is reachable on
+    // exactly the restored volumes and shared temp dirs this tool gets pointed at. A failure is
+    // reported in the line the operator reads, because it means the merged file is stamped `now`
+    // and the beat tier will read fresh no matter how long ago the orchestrator died.
+    let note = "";
+    if (stamp) {
+      try { fs.utimesSync(a.canon, stamp / 1000, stamp / 1000); }
+      catch (e) { note = ` (WARNING: could not carry the source mtime - ${e.code || e.message}; ` +
+        `${path.basename(a.canon)} now reads as fresh, so judge orchestrator liveness from .safe/run.json)`; }
+    }
     fs.unlinkSync(a.file);
-    return `merged into ${path.basename(a.canon)}`;
+    return `merged into ${path.basename(a.canon)}${note}`;
   }
   if (a.kind === "mirror") {
     if (fs.existsSync(a.canon)) throw new Error(`${a.canon} already exists - refusing to clobber a canonical mirror; merge by hand`);
