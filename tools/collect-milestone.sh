@@ -4,7 +4,7 @@
 # is REDONE onto whatever the tip is now when the delta since the gated tip is record-only. That is
 # what makes it survive a fleet that commits its beacons while the gate runs.
 #   usage: bash tools/collect-milestone.sh <peasant-branch>
-#   exit:  0 ok · 2 conflict · 3 gate red · 4 lost · 5 code moved · 6 write-lock busy
+#   exit:  0 ok · 1 cannot start · 2 conflict · 3 gate red · 4 lost · 5 code moved · 6 write-lock busy
 # NOT PORTABLE: REPO and R below are this machine's absolute paths, and the collector is the
 # ORCHESTRATOR's tool — it merges into the run branch and fast-forwards _safe. Edit them, or do not
 # run it from another checkout. With no argument it exits 1 on the unbound $1 before touching git.
@@ -44,6 +44,8 @@ unlock() {
 trap unlock EXIT; trap 'unlock; exit 1' INT TERM
 RUN=$(git -C "$SAFE" rev-parse --abbrev-ref HEAD)
 [ -d "$C" ] || git -C "$REPO" worktree add -q --detach "$C" "$RUN" || exit 1
+# Say the obvious thing early, by name, rather than three minutes later as a phantom merge conflict.
+git -C "$REPO" rev-parse --verify -q "$BR^{commit}" >/dev/null || { echo "no such branch or commit: $BR"; exit 1; }
 recordOnly() {   # $1..$2 — true when the delta touches nothing the gate measures
   [ -z "$(git -C "$REPO" diff --name-only "$1" "$2" -- . ':!.safe' ':!docs/handoffs')" ]
 }
@@ -52,7 +54,13 @@ mergeOnto() {    # $1 = tip → leaves _collect at the merge commit
   git -C "$C" merge -q --no-ff --no-edit -m "Merge branch '$BR' into $RUN" "$BR"
 }
 conflict() {     # $1 = the tip the merge was ACTUALLY attempted onto, passed in at attempt time
-  echo "CONFLICT merging $BR onto ${1:0:7}:"; git -C "$C" diff --name-only --diff-filter=U; exit 2
+  # mergeOnto returns 1 for a merge that CONFLICTED and for one that never started — a failed
+  # checkout, a ref git will not merge. Calling both a conflict prints an empty file list under a
+  # headline that blames the Peasant branch for the collector's own broken state. The unmerged list
+  # is the evidence: no evidence, no conflict.
+  u=$(git -C "$C" diff --name-only --diff-filter=U)
+  [ -n "$u" ] || { echo "MERGE-FAILED: could not merge $BR onto ${1:0:7} at all — no conflicted files, so this is not a content conflict; git's reason is above"; exit 1; }
+  echo "CONFLICT merging $BR onto ${1:0:7}:"; echo "$u"; exit 2
 }
 for attempt in 1 2 3; do
   # Every attempt starts from a clean tree. Done once before the loop, a conflicted merge left by
