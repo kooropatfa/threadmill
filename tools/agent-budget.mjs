@@ -84,17 +84,22 @@ const readArgs = (argv, env = {}) => {
 // the text one: a rejection that carried no `resetsAt` did not print `Invalid Date`, it threw a
 // RangeError out of `.toISOString()` and dumped a stack where the row belonged. Anything the harness
 // did not hand us as a usable epoch is UNKNOWN (decision 1404) — never a date, never a crash.
-const resetsAtIso = (q) => {
-  const raw = q ? q.resetsAt : undefined;
-  // Only a real epoch counts: a number, or a string that is one. Coercion is the trap — `0`, `false`,
-  // `[]` and `" "` all become 0, which rendered as 1970-01-01T00:00:00.000Z labelled EXACT: a date
-  // the harness never gave us, which is precisely what decision 1404 forbids.
+// The EPOCH is the choke point, not the string. The guard first lived only on the JSON surface, then
+// only on the rendered ISO — so JSON still emitted the raw field and answered `resets_at: 0` beside
+// `resets_at_iso: null`, contradicting itself for the consumer likelier to read the number. One
+// validator, three readers. Only a real epoch counts: a number or a numeric string, because coercion
+// is the trap — `0`, `false`, `[]` and `" "` all become 0, which rendered as 1970-01-01 labelled
+// EXACT: a date the harness never gave us, which is what decision 1404 forbids.
+const resetsAtEpoch = (q) => {
+  const raw = q?.resetsAt;
   if (typeof raw !== "number" && typeof raw !== "string") return null;
   const n = Number(raw);
-  if (!Number.isFinite(n) || n <= 0) return null;                    // 0, negative, "", "nope"
-  if (Math.abs(n) > 8.64e12) return null;                            // outside what Date can hold
-  return new Date(n * 1000).toISOString();
+  if (!Number.isFinite(n) || n <= 0 || n > 8.64e12) return null;   // 0, negative, "", "nope", past Date's range
+  return n;
 };
+const resetsAtIso = (q) => { const n = resetsAtEpoch(q); return n === null ? null : new Date(n * 1000).toISOString(); };
+// and one notion of "this rejection has no type", so the two surfaces cannot disagree about that either
+const rateLimitTypeOf = (q) => (typeof q?.rateLimitType === "string" && q.rateLimitType.trim() ? q.rateLimitType : null);
 
 // A path the OPERATOR typed must name something. Reporting an empty table for a mistyped path is the
 // same silence as reporting `NaN%` for a mistyped window: the tool answers a question it never got
@@ -171,7 +176,7 @@ if (JSON_OUT) {
       file, desc, peak_context: peak, fill_pct: +(peak / WINDOW * 100).toFixed(1),
       measured: true, billed_total: billed, turns, last_turn: last })),
     five_hour: { billed_last_5h: windowTokens, estimate: true,
-      last_rejection: newest && { resets_at: newest.resetsAt ?? null, type: newest.rateLimitType ?? null,
+      last_rejection: newest && { resets_at: resetsAtEpoch(newest), type: rateLimitTypeOf(newest),
         resets_at_iso: resetsAtIso(newest) } },
   }, null, 2));
 } else {
@@ -187,7 +192,7 @@ if (JSON_OUT) {
   console.log("  billed in the last 5h (all agents): " + (windowTokens / 1e6).toFixed(1) + "M — an ESTIMATE of what `five_hour` counts");
   if (newest) {
     const iso = resetsAtIso(newest);
-    console.log("  last rejection: " + (newest.rateLimitType || "UNKNOWN type") + " · resets "
+    console.log("  last rejection: " + (rateLimitTypeOf(newest) || "UNKNOWN type") + " · resets "
       + (iso ? iso + " — EXACT, from the harness's own quotaLimits"
              : "UNKNOWN — this rejection carried no usable resetsAt"));
   }
@@ -276,6 +281,10 @@ function selftest() {
     ok(() => resetsAtIso({ resetsAt: " " }) === null, "a blank-string resetsAt is null, not 1970");
     ok(() => resetsAtIso({ resetsAt: "1800000000" }) === "2027-01-15T08:00:00.000Z", "a numeric STRING epoch still renders");
     ok(() => resetsAtIso(null) === null, "no rejection at all is null");
+    ok(() => resetsAtEpoch({ resetsAt: 1_800_000_000 }) === 1_800_000_000, "the epoch reader returns the epoch a real rejection carries");
+    ok(() => resetsAtEpoch({ resetsAt: 0 }) === null, "…and null for the same values the ISO reader rejects, by construction");
+    ok(() => rateLimitTypeOf({ rateLimitType: "weekly" }) === "weekly", "a rejection's type is read once, for both surfaces");
+    ok(() => rateLimitTypeOf({}) === null && rateLimitTypeOf({ rateLimitType: "  " }) === null, "…and an absent or blank type is null on both, not the word undefined");
 
     const noReset = path.join(tmp, "no-reset.jsonl");
     fs.writeFileSync(noReset, JSON.stringify(turn) + "\n" + JSON.stringify({
@@ -290,8 +299,9 @@ function selftest() {
 
     const js = run("--session", noReset, "--json");
     ok(js.status === 0, "the JSON surface survives it too (got " + js.status + ")");
-    ok(JSON.parse(js.stdout || "null")?.five_hour?.last_rejection?.resets_at_iso === null,
-      "…and answers resets_at_iso: null — the guard both surfaces now share");
+    const lastRej = JSON.parse(js.stdout || "null")?.five_hour?.last_rejection;
+    ok(lastRej?.resets_at_iso === null, "…and answers resets_at_iso: null — the guard every reader now shares");
+    ok(lastRej && lastRej.resets_at === null, "…and resets_at: null beside it, rather than a raw field contradicting its own sibling");
 
     console.log("\nthe rejection reported is the LAST one written, not the furthest-future reset");
     const rej = (ts, q) => JSON.stringify({ timestamp: ts, quotaLimits: { status: "rejected", ...q } });
@@ -316,6 +326,8 @@ function selftest() {
       rej("2026-09-17T10:01:00.000Z", { rateLimitType: "five_hour", resetsAt: 0 })].join("\n") + "\n");
     const z = run("--session", zero);
     ok(/resets UNKNOWN/.test(z.stdout), "end to end: a zero resetsAt reports UNKNOWN, never 1970 labelled EXACT");
+    const zj = JSON.parse(run("--session", zero, "--json").stdout || "null")?.five_hour?.last_rejection;
+    ok(zj && zj.resets_at === null && zj.resets_at_iso === null, "…and JSON agrees with itself about it: both fields null, not 0 beside null");
 
     const withReset = path.join(tmp, "with-reset.jsonl");
     fs.writeFileSync(withReset, JSON.stringify(turn) + "\n" + JSON.stringify({
