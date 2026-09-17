@@ -62,7 +62,9 @@ conflict() {     # $1 = the tip the merge was ACTUALLY attempted onto, passed in
   [ -n "$u" ] || { echo "MERGE-FAILED: could not merge $BR onto ${1:0:7} at all — no conflicted files, so this is not a content conflict; git's reason is above"; exit 1; }
   echo "CONFLICT merging $BR onto ${1:0:7}:"; echo "$u"; exit 2
 }
+moved=0                     # why the LAST attempt gave up: 1 = the run branch moved code under the gate
 for attempt in 1 2 3; do
+  moved=0
   # Every attempt starts from a clean tree. Done once before the loop, a conflicted merge left by
   # the previous attempt survived into the next one, where it surfaced as a failing `checkout` and
   # was reported as a conflict against whatever the tip happened to be by then.
@@ -102,7 +104,7 @@ for attempt in 1 2 3; do
       echo "  tip moved ${tip:0:7} → ${now:0:7}, record-only — re-merging under the lock (gate still valid)"
       mergeOnto "$now" || conflict "$now"   # a conflict is NOT a race: diagnose it here, on the tip it happened on
     else
-      echo "  tip moved and CODE changed — releasing and re-gating"; unlock; continue
+      echo "  tip moved and CODE changed — releasing and re-gating"; unlock; moved=1; continue
     fi
   fi
   safeHead=$(git -C "$SAFE" rev-parse HEAD)
@@ -116,4 +118,5 @@ for attempt in 1 2 3; do
   fi
   unlock; echo "  _safe moved under us (_safe at ${safeHead:0:7}, run tip ${now:0:7}) — retry $attempt"
 done
+[ $moved -eq 0 ] || { echo "CODE-MOVED: the run branch changed code under the gate on all 3 attempts — nothing was collected, and nothing was lost"; exit 5; }
 echo "FF-LOST after 3 attempts"; exit 4
