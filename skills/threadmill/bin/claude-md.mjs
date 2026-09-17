@@ -117,12 +117,9 @@ const alt = (...lits) => "(?:" + lits.map(escapeRe).join("|") + ")";
 // Insert `block` at the TOP of `text` — after a single leading H1 line if the file opens with one
 // (so the block sits under the document title), else at the very top.
 function insertAtTop(text, block) {
-  // Leading blank lines are normalized HERE, once, for both branches. tidy() collapses runs of 3+
-  // and trims the tail but never touches the head, and the H1 branch folds anything above the title
-  // into `head` — so a caller handing us text a strip left blank-prefixed (which stripBlock does)
-  // would otherwise get a file starting with blank lines. The old fix lived at the one call site,
-  // which is the wrong place: the second caller would reintroduce it.
-  text = text.replace(/^\n+/, "");
+  // Leading blank lines are NOT this function's problem: tidy() strips them for every write path, so
+  // the H1 search below may fold anything above the title into `head` and let tidy clear it.
+  // Normalizing here as well would be the same fix at a level that covers only --install.
   const lines = text.length ? text.split("\n") : [];
   // find a leading H1 (skipping only blank lines before it)
   let i = 0;
@@ -135,9 +132,22 @@ function insertAtTop(text, block) {
   return block + "\n" + (text ? "\n" + text : "");
 }
 
-// normalize trailing whitespace to exactly one final newline, and collapse 3+ blank lines to 2
+// Normalize the EDGES of a managed write: no leading blank lines, no run of 3+ blank lines inside,
+// exactly one final newline.
+//
+// The head strip lives HERE, and here is the only level that is not a bandaid. tidy() is the single
+// funnel all four write paths pass through (--install, --uninstall, --decline, and the decline-clear
+// in the install branch); every shallower home fixes one path and lets the next regress — which had
+// already happened. --uninstall was the proof: stripping a block that sat at the very TOP of a file
+// with NO leading H1 leaves "\n\n" behind, and that reached the user's CLAUDE.md as two blank lines,
+// once per install/uninstall cycle. S52 and S54b both used an H1-led fixture, so nothing caught it.
+//
+// `^\n+` and deliberately NOT `^(?:[ \t]*\n)+`: the rule is that this tool removes only what it
+// ADDED. A first line of spaces or tabs is the USER's, and a file carrying one round-trips clean
+// today — widening the class to "looks blank" would silently delete it. The blank lines a strip
+// leaves behind are ours, and they are pure newlines.
 function tidy(text) {
-  return text.replace(/\n{3,}/g, "\n\n").replace(/\s*$/, "") + "\n";
+  return text.replace(/^\n+/, "").replace(/\n{3,}/g, "\n\n").replace(/\s*$/, "") + "\n";
 }
 
 // ── parse args ───────────────────────────────────────────────────────────────
@@ -226,8 +236,10 @@ if (opt.mode === "decline") {
   }
   if (declined) { emit({ action: "noop-declined" }); if (!opt.json) console.log("already declined"); process.exit(0); }
   const base = existing == null ? "" : existing;
-  // append the sentinel at the very top so the next --check finds it cheaply
-  const next = tidy(DECLINE_MARKER + "\n" + (base.replace(/^\n+/, "") ? "\n" + base.replace(/^\n+/, "") : ""));
+  // append the sentinel at the very top so the next --check finds it cheaply (above any H1: this is
+  // a "never ask again" marker, not document content)
+  const body = base.replace(/^\n+/, "");
+  const next = tidy(DECLINE_MARKER + "\n" + (body ? "\n" + body : ""));
   writeAtomic(file, next);
   emit({ action: "declined" });
   if (!opt.json) console.log("declined recorded");

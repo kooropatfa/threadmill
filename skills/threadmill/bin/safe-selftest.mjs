@@ -4894,12 +4894,33 @@ await check("S51 claude-md --install preserves H1 + body, block under the title"
 });
 
 // S52 — install→uninstall round-trips a user file BYTE-FOR-BYTE (no clobbering, no drift).
+//
+// ONE FIXTURE WAS NOT ENOUGH, and the gap was load-bearing (`tz8`, found by /simplify). Every
+// claude-md case in this file — this one, S53, S54b leg 3 — led its fixture with an H1, and the
+// shape with NO leading H1 was quietly corrupt: `stripBlock` replaces the block with "\n\n", and
+// with the head normalization living in `insertAtTop` (the INSTALL path only) nothing removed it on
+// the way out. The user's CLAUDE.md grew two blank lines at the top on every install/uninstall
+// cycle, while `docs/feature-catalog.md` advertised this very property. The fix moved the strip into
+// `tidy()`, the one funnel all four write paths share.
+//
+// The last shape is the counter-case that keeps that fix honest: a first line of spaces is the
+// USER's, the tool did not put it there, and normalizing it away would be the same class of damage
+// in the other direction.
 await check("S52 claude-md install→uninstall round-trips byte-for-byte", () => {
-  const f = path.join(cmDir, "rt.md");
-  const original = "# Title\n\nLine one.\n\nLine two.\n";
-  fs.writeFileSync(f, original);
-  cm(["--install", f]); cm(["--uninstall", f]);
-  eq(fs.readFileSync(f, "utf8"), original, "restored to the original bytes");
+  const shapes = [
+    ["a leading H1", "# Title\n\nLine one.\n\nLine two.\n"],
+    ["NO leading H1 — the block lands at the very top", "Line one.\n\nLine two.\n"],
+    ["a single line with no structure at all", "just one line\n"],
+    ["a whitespace-only first line the USER wrote", "   \n# Title\n\nbody\n"],
+  ];
+  shapes.forEach(([label, original], n) => {
+    const f = path.join(cmDir, `rt-${n}.md`);
+    fs.writeFileSync(f, original);
+    eq(cm(["--install", f]).code, 0, `--install exits 0 (${label})`);
+    eq(countMark(f), 1, `exactly one managed block after install (${label})`);
+    eq(cm(["--uninstall", f]).code, 0, `--uninstall exits 0 (${label})`);
+    eq(fs.readFileSync(f, "utf8"), original, `restored to the original bytes — ${label}`);
+  });
 });
 
 // S53 — uninstall is idempotent (a second uninstall, or one on a clean file, is a harmless no-op).
