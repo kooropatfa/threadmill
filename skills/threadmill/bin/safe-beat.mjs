@@ -129,9 +129,16 @@ for (let i = 0; i < a.length; i++) {
 }
 const id = pos[0] || process.env.AGENT_ID;
 if (!id) die('usage: safe-beat.mjs <id> "<step>" [--phase p] [--cmd c --exit N] [--attention r] [--ack hash] | <id> --check-threadmill');
-// BOTH sources, before anything is written: the positional id and the AGENT_ID fallback. A beat is
-// the cheapest call in the fleet and runs at every step boundary, so this is where a member on the
-// dead spelling finds out — in one second, not after its first git-tier write dies.
+// BOTH sources, before anything is written: the positional id and the AGENT_ID fallback. The only
+// thing refused here is the ABSENCE of an id — whatever name arrives is written as given.
+//
+// This comment used to end "so this is where a member on the dead spelling finds out — in one
+// second, not after its first git-tier write dies", describing the by-name refusal `tz3` removed
+// three commits above its own line. Nothing here has told anyone that since. It is left recorded
+// rather than silently deleted because it is the third false claim about the pre-rebrand id found in
+// THIS file (see the header), and all three had the same shape: a comment that survived the check it
+// described. A pre-rebrand id finds out nothing, here or later — the header says what it can still
+// write.
 const step = pos[1] ?? null;
 if (!opt.checkOrch && step === null) die("a beat needs a step label (what are you doing right now?)");
 
