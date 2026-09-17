@@ -158,7 +158,12 @@ rows.sort((a, b) => b.peak - a.peak);
 
 // the rolling five-hour window is what `five_hour` counts — across every agent, not just one
 const now = Date.now();
-const windowTokens = rows.reduce((sum, r) => sum + r.stamped.filter(([t]) => now - t < FIVE_H).reduce((a, [, b]) => a + b, 0), 0);
+// `null`, not 0, when NOTHING was scanned. Decision 1404 exactly: an estimated zero is UNKNOWN, never
+// a number. Zero rows means no transcript was read, and "0.0M billed in the last 5h" is an answer —
+// a reassuring one — to a question this run never got to ask. A zero computed FROM rows is a real
+// measurement (turns were read, none of them recent) and stays a number.
+const windowTokens = rows.length === 0 ? null
+  : rows.reduce((sum, r) => sum + r.stamped.filter(([t]) => now - t < FIVE_H).reduce((a, [, b]) => a + b, 0), 0);
 const rejections = rows.flatMap((r) => r.quotas).filter((q) => q.status === "rejected");
 // "last rejection" means the one the harness wrote LAST, by its own timestamp — not the one whose
 // reset happens to sit furthest in the future. Ordering by `resetsAt` sent a rejection that carries
@@ -175,7 +180,7 @@ if (JSON_OUT) {
     agents: rows.map(({ file, desc, peak, billed, turns, last }) => ({
       file, desc, peak_context: peak, fill_pct: +(peak / WINDOW * 100).toFixed(1),
       measured: true, billed_total: billed, turns, last_turn: last })),
-    five_hour: { billed_last_5h: windowTokens, estimate: true,
+    five_hour: { billed_last_5h: windowTokens, estimate: true, scanned_agents: rows.length,
       last_rejection: newest && { resets_at: resetsAtEpoch(newest), type: rateLimitTypeOf(newest),
         resets_at_iso: resetsAtIso(newest) } },
   }, null, 2));
@@ -189,7 +194,9 @@ if (JSON_OUT) {
       + String(r.turns).padStart(7));
   }
   console.log("\n  fill = the largest single turn's input+cache, against a " + (WINDOW / 1e6) + "M window — MEASURED");
-  console.log("  billed in the last 5h (all agents): " + (windowTokens / 1e6).toFixed(1) + "M — an ESTIMATE of what `five_hour` counts");
+  console.log("  billed in the last 5h (all agents): " + (windowTokens === null
+    ? "UNKNOWN — no transcript was scanned, so there is no estimate to give"
+    : (windowTokens / 1e6).toFixed(1) + "M — an ESTIMATE of what `five_hour` counts"));
   if (newest) {
     const iso = resetsAtIso(newest);
     console.log("  last rejection: " + (rateLimitTypeOf(newest) || "UNKNOWN type") + " · resets "
@@ -262,6 +269,12 @@ function selftest() {
     ok(bad.status !== 0, "a valueless --window exits non-zero (got " + bad.status + ")");
     ok(/--window/.test(bad.stderr), "…and names the flag on stderr");
     ok(!/NaN/.test(bad.stdout + bad.stderr), "…and prints NaN nowhere");
+
+    console.log("\nnothing scanned is UNKNOWN, not a reassuring zero (decision 1404)");
+    const empty = run();                       // no --tasks, no --session: nothing to read at all
+    ok(empty.status === 0, "a run with nothing to scan is not an error (got " + empty.status + ")");
+    ok(/UNKNOWN/.test(empty.stdout) && !/0\.0M/.test(empty.stdout), "…but its five-hour total is UNKNOWN, never 0.0M");
+    ok(JSON.parse(run("--json").stdout || "null")?.five_hour?.billed_last_5h === null, "…and JSON says null, not 0");
 
     console.log("\nend to end: a well-formed run is untouched");
     const good = run("--session", plain);
