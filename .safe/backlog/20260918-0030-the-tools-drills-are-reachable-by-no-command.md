@@ -87,3 +87,40 @@ documents and produces `0 ok · 1 cannot start · 2 conflict · 3 gate red · 4 
 6 write-lock busy`, all seven verified. **Assigned to tz10 in-run** (orchestrator extended its `owns`
 to that line): its change made the line stale, no other live lane owns README, and a run does not ship
 its own defects.
+
+## tz12 — the requirement the runner actually lacks, and a harder reason not to ship
+
+**"Absent" and "could not run" are not the same verdict.** A harness absent **by design** on an
+installed skill is a pass-by-omission; a harness absent **unexpectedly** is exit 2. The runner cannot
+tell them apart today, and that — not vocabulary — is why a naive entry goes permanently red. This
+reframes the ticket: the missing thing is a distinction, not a label.
+
+**And a reason not to ship that is specific to one file, stronger than "tools/ is not installed."**
+`tools/migrate-legacy-orch-artifacts.mjs` lives outside `skills/` **precisely because it must name
+the pre-rebrand orchestrator to do its job**, and `skills/` deliberately no longer recognises that
+name in any read path. Installing it into the farm would put the legacy name back into the installed
+surface and **partly undo tz3** — the milestone this entire run was built around. So the answer for
+this file is not "tools/ happens not to ship", it is "this tool must never ship".
+
+**Two lanes, two different conclusions from the same evidence — both recorded, neither forced:**
+
+- **tz10:** a separate runner beside the tools in `tools/`, never wired into the shipped aggregate.
+  Grounded in `runHarness` resolving against `BIN`, which makes a `tools/` entry unresolvable rather
+  than merely misreported.
+- **tz12:** the fixture runs in the REPO's gate, where `tools/` exists and the legacy name is
+  expected, never in the installed one — which needs the absent-by-design verdict above.
+
+They agree on the diagnosis and differ on the remedy. Whoever executes this ticket should read both
+before choosing, rather than inheriting one of them by accident.
+
+**Known conformance facts, so this can be executed without rediscovery:**
+
+| harness | command | assertions | exit codes |
+|---|---|---|---|
+| `migrate-legacy-orch-artifacts.mjs` | `node tools/migrate-legacy-orch-artifacts.mjs --self-test` | 19 | 0 pass · 3 assertion fail · 2 usage |
+| `agent-budget.mjs` | (see tz13's report) | 77 | usage exits 2 |
+| `collect-milestone.sh` | none — fixtures deliberately uncommitted | 0 | 7 exit codes, **nothing pins them** |
+
+Note the collision worth remembering: `2` is simultaneously a usage code for these harnesses AND the
+runner's COULD-NOT-RUN verdict, so a genuinely missing file and a genuine usage error are
+indistinguishable by exit code alone.
