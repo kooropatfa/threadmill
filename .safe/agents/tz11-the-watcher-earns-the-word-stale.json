@@ -1,0 +1,35 @@
+{
+  "id": "tz11",
+  "name": "tz11-the-watcher-earns-the-word-stale",
+  "milestone": "the-watcher-earns-the-word-stale",
+  "worktree": "/Users/m/projects/threadmill-worktrees/the-watcher-earns-the-word-stale",
+  "branch": "tz11/the-watcher-earns-the-word-stale",
+  "scope": "`tools/fleet-watch.mjs` is **added by this run** — it is not in `main`. Fix it before the PR.",
+  "owns": [
+    "tools/fleet-watch.mjs"
+  ],
+  "depends_on": [],
+  "done_when": "The watcher emits no non-transitions on its first tick (or its header states exactly which it does and why); an agent that has NEVER beaten renders as such, with no arithmetic performed on a missing file; R4 is structural rather than a message — a fresh commit clock makes the conjunct false so no STALE can be emitted, which makes the observed contradiction unprintable; and an operator-parked or terminal status is never reported as staleness. Proven against a fixture fleet, not by reading the code.",
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-09-17T21:41:24Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}

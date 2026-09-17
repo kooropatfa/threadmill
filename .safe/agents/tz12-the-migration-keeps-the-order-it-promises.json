@@ -1,0 +1,35 @@
+{
+  "id": "tz12",
+  "name": "tz12-the-migration-keeps-the-order-it-promises",
+  "milestone": "the-migration-keeps-the-order-it-promises",
+  "worktree": "/Users/m/projects/threadmill-worktrees/the-migration-keeps-the-order-it-promises",
+  "branch": "tz12/the-migration-keeps-the-order-it-promises",
+  "scope": "`tools/migrate-legacy-orch-artifacts.mjs` is **added by this run** — it is not in `main`.",
+  "owns": [
+    "tools/migrate-legacy-orch-artifacts.mjs"
+  ],
+  "depends_on": [],
+  "done_when": "A merged beat file's order matches what the code says it does — either unparseable lines genuinely keep their place, or the behaviour is deliberate and the comment says so in the same breath; and a fixture containing a TRUNCATED TAIL LINE pins the chosen order, proven non-vacuous by restoring the current sort and watching it fail.",
+  "epoch": 0,
+  "resume": null,
+  "status": "idle",
+  "current_task": null,
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "booting",
+    "step": null,
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-09-17T21:41:24Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}

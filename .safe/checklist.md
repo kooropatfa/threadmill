@@ -81,6 +81,17 @@ the tell was `nothing to commit` on a write that had just created both files. Wo
 including a tracked path in the same call. **Until it is fixed, never trust `nothing to commit` from
 a write whose paths are all new.**
 
+## Wave 5 — the tools this run ADDS, repaired before it ships them (2026-09-17)
+
+All four files are `A` in `gh/main...run/traktor-zero` and absent from `main`: this run introduces
+them, so their defects are this run's, exactly as tz8's and tz9's were. Operator lifted the two-lane
+cap ("full parallel"); six lanes run concurrently against a recorded cap of four.
+
+- [ ] `tz10` the-collector-cannot-hang-or-lie — orphaned-lock spin + conflict misdiagnosed as a moved tip (20260916-1900, -1901)
+- [ ] `tz11` the-watcher-earns-the-word-stale — tick-1 non-transitions, `Infinity min ago`, R4 violated by the sentence stating it (20260916-1902)
+- [ ] `tz12` the-migration-keeps-the-order-it-promises — unparseable lines hoisted to the top against the comment's promise (20260916-1903)
+- [ ] `tz13` a-malformed-flag-refuses-instead-of-printing-nan — `NaN%` on a valueless flag, in the prototype tz5/tz6 are built on (20260916-1904)
+
 ### tz5, tz6 — CARRIED OUT of this run (operator, 2026-09-16)
 - [ ] `tz5` the-fill-number-is-measured — never dispatched; milestone doc written and verified-source
 - [ ] `tz6` the-run-knows-its-own-budget — never dispatched; milestone doc written and verified-source
