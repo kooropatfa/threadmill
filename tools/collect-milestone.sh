@@ -4,13 +4,22 @@
 # is REDONE onto whatever the tip is now when the delta since the gated tip is record-only. That is
 # what makes it survive a fleet that commits its beacons while the gate runs.
 #   usage: bash tools/collect-milestone.sh <peasant-branch>
-#   exit:  0 ok · 2 conflict · 3 gate red · 4 lost · 5 code moved
+#   exit:  0 ok · 2 conflict · 3 gate red · 4 lost · 5 code moved · 6 write-lock busy
 # NOT PORTABLE: REPO and R below are this machine's absolute paths, and the collector is the
 # ORCHESTRATOR's tool — it merges into the run branch and fast-forwards _safe. Edit them, or do not
 # run it from another checkout. With no argument it exits 1 on the unbound $1 before touching git.
 set -u
 BR="$1"; REPO=/Users/m/projects/threadmill; R=/Users/m/projects/threadmill-worktrees
 C=$R/_collect; SAFE=$R/_safe; LOCK=$SAFE/.safe/.write-lock
+# An orphaned .write-lock is an EXPECTED state here, not an anomaly — a die() mid-section, a killed
+# agent, an operator who stopped a session. safe-write.mjs therefore breaks a lock older than its
+# STALE_LOCK_MS, and so must we; we READ that constant instead of re-declaring it, because a second
+# copy is a second thing that can drift. No value, no run: a guessed staleness is worse than a stop.
+SW=$REPO/skills/threadmill/bin/safe-write.mjs
+STALE_S=$(sed -n 's/^const STALE_LOCK_MS *= *\([0-9][0-9]*\).*/\1/p' "$SW" | head -1)
+[ -n "$STALE_S" ] || { echo "cannot read STALE_LOCK_MS from $SW — refusing to guess a staleness"; exit 1; }
+STALE_S=$(( STALE_S / 1000 )); WAIT_S=${LOCK_TIMEOUT:-30}   # same knob, same default, as safe-write.mjs
+lockAge() { local m; m=$(stat -f %m "$LOCK" 2>/dev/null) || return 1; echo $(( $(date +%s) - m )); }
 RUN=$(git -C "$SAFE" rev-parse --abbrev-ref HEAD)
 [ -d "$C" ] || git -C "$REPO" worktree add -q --detach "$C" "$RUN" || exit 1
 git -C "$C" merge --abort 2>/dev/null; git -C "$C" reset -q --hard 2>/dev/null
@@ -29,7 +38,18 @@ for attempt in 1 2 3; do
   echo "$out" | tail -2
   [ $rc -eq 0 ] || { echo "GATE-RED ($rc)"; exit 3; }
   # --- critical section: lock, then reconcile with whatever landed during the gate ---
-  until mkdir "$LOCK" 2>/dev/null; do sleep 0.3; done
+  deadline=$(( $(date +%s) + WAIT_S ))
+  until mkdir "$LOCK" 2>/dev/null; do
+    age=$(lockAge) || continue                                  # vanished between mkdir and stat — just retry
+    if [ "$age" -gt "$STALE_S" ]; then
+      echo "  BROKE the write-lock: $LOCK is ${age}s old (> ${STALE_S}s), presumed orphaned; it said: $(cat "$LOCK/owner" 2>/dev/null)"
+      rm -rf "$LOCK"; continue
+    fi
+    [ "$(date +%s)" -le "$deadline" ] || {
+      echo "LOCK-BUSY: $LOCK is ${age}s old — not stale — and still held after ${WAIT_S}s; it says: $(cat "$LOCK/owner" 2>/dev/null)"
+      echo "  a live writer holds it. Wait, raise LOCK_TIMEOUT, or find that writer — do NOT remove it by hand."; exit 6; }
+    sleep 0.3
+  done
   echo "$$ $(date -u +%FT%TZ) orchestrator-collect $BR" > "$LOCK/owner"
   now=$(git -C "$REPO" rev-parse "$RUN")
   ok=0
