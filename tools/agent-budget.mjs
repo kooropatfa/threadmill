@@ -104,11 +104,16 @@ const readArgs = (argv, env = {}) => {
 // validator, three readers. Only a real epoch counts: a number or a numeric string, because coercion
 // is the trap — `0`, `false`, `[]` and `" "` all become 0, which rendered as 1970-01-01 labelled
 // EXACT: a date the harness never gave us, which is what decision 1404 forbids.
+// The bound is a PLAUSIBLE reset, not merely one Date can hold. `8.64e12` was Date's full range in
+// seconds, which happily admits a millisecond epoch: `resetsAt: 1800000000000` rendered
+// `+059009-09-24T08:00:00.000Z — EXACT`. A date from the year 59009, labelled as one we are certain
+// of, is the exact thing this validator was written to refuse.
+const MAX_EPOCH = 4_102_444_800;   // 2100-01-01, far past any rate-limit reset and far below ms
 const resetsAtEpoch = (q) => {
   const raw = q?.resetsAt;
   if (typeof raw !== "number" && typeof raw !== "string") return null;
   const n = Number(raw);
-  if (!Number.isFinite(n) || n <= 0 || n > 8.64e12) return null;   // 0, negative, "", "nope", past Date's range
+  if (!Number.isFinite(n) || n <= 0 || n > MAX_EPOCH) return null;   // 0, negative, "", "nope", not seconds
   return n;
 };
 const resetsAtIso = (q) => { const n = resetsAtEpoch(q); return n === null ? null : new Date(n * 1000).toISOString(); };
@@ -255,7 +260,10 @@ function selftest() {
   // the very reader the real run uses — not a copy of it, so a case cannot pin a parse that is not
   // the code path. `env` defaults to {} so the drill never inherits an ambient CLAUDE_TASKS_DIR.
   const parse = (argv, env) => readArgs(argv, env);
-  const refusal = (argv) => { try { parse(argv); return ""; } catch (e) { return e instanceof UsageError ? e.message : ""; } };
+  // A non-UsageError is rethrown, never flattened into "". `ok` names it as a FAIL; swallowing it
+  // would let an unrelated crash read as "accepted" — a silent green, in the drill whose entire
+  // subject is that silence should be impossible.
+  const refusal = (argv) => { try { parse(argv); return ""; } catch (e) { if (!(e instanceof UsageError)) throw e; return e.message; } };
 
   console.log("a value-taking flag given no value is a usage error, not a silent number");
   ok(refusal(["--window"]).includes("--window"), "--window as the last argument refuses, naming the flag");
@@ -353,6 +361,9 @@ function selftest() {
     ok(() => resetsAtIso({ resetsAt: "" }) === null, "an empty-string resetsAt is null");
     ok(() => resetsAtIso({ resetsAt: "nope" }) === null, "an unparseable resetsAt is null, not `Invalid Date`");
     ok(() => resetsAtIso({ resetsAt: 1e18 }) === null, "an epoch outside Date's range is null, not a RangeError");
+    ok(() => resetsAtIso({ resetsAt: 1_800_000_000_000 }) === null, "a MILLISECOND epoch is null — year 59009 is not an instant, however EXACT it is labelled");
+    ok(() => resetsAtIso({ resetsAt: 4_102_444_801 }) === null, "an epoch past 2100 is null — the bound is a plausible reset, not Date's full range");
+    ok(() => resetsAtIso({ resetsAt: 4_102_444_800 }) !== null, "…and an epoch just inside it still renders");
     ok(() => resetsAtIso({ resetsAt: 0 }) === null, "a zero resetsAt is null — 1970 is not an instant the harness gave us");
     ok(() => resetsAtIso({ resetsAt: -1 }) === null, "a negative resetsAt is null");
     ok(() => resetsAtIso({ resetsAt: false }) === null, "a false resetsAt is null, not 1970");
