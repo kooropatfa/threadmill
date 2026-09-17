@@ -92,6 +92,14 @@ cap ("full parallel"); six lanes run concurrently against a recorded cap of four
 - [ ] `tz12` the-migration-keeps-the-order-it-promises — unparseable lines hoisted to the top against the comment's promise (20260916-1903)
 - [ ] `tz13` a-malformed-flag-refuses-instead-of-printing-nan — `NaN%` on a valueless flag, in the prototype tz5/tz6 are built on (20260916-1904)
 
+**DO NOT RUN `/threadmill-resume` AGAINST THIS RECORD WHILE WAVE 4/5 IS IN FLIGHT.** Filed as
+`20260917-2155` (high): lanes dispatched as plain subagents never run `safe-beat.mjs`, so the beat
+tier is EMPTY, not stale, and `status` is whatever the orchestrator last wrote. A resume would read
+beat=never + commit=old + status=not-done as **DEAD** and, in `launch_mode: auto`, relaunch six
+agents that are already working — two sessions per id in one worktree. The epoch CAS that exists to
+stop that is not run by these subagents either. The orchestrator's task notifications are the only
+true liveness signal for this run.
+
 ### tz5, tz6 — CARRIED OUT of this run (operator, 2026-09-16)
 - [ ] `tz5` the-fill-number-is-measured — never dispatched; milestone doc written and verified-source
 - [ ] `tz6` the-run-knows-its-own-budget — never dispatched; milestone doc written and verified-source
