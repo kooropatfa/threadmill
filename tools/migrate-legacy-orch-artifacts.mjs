@@ -81,11 +81,13 @@ const writeJSON = (f, o) => fs.writeFileSync(f, JSON.stringify(o, null, 2) + "\n
 function rekeyOrch(obj) {
   const hasCanonical = Boolean(obj[ORCH]);
   const out = {};
+  // Every other key is copied in the order it already has — a canonical block included, which is why
+  // it is the one that survives. The legacy block is renamed in its own slot, or dropped outright when
+  // the record already carries the canonical one.
   for (const [k, v] of Object.entries(obj)) {
-    if (k === ORCH_LEGACY) { if (!hasCanonical) out[ORCH] = v; }   // rename in place...
-    else out[k] = v;                                               // ...or drop, canonical already set
+    if (k !== ORCH_LEGACY) out[k] = v;
+    else if (!hasCanonical) out[ORCH] = v;
   }
-  if (hasCanonical) out[ORCH] = obj[ORCH];
   return { out, what: hasCanonical ? `dropped the dead '${ORCH_LEGACY}:' alias` : `renamed '${ORCH_LEGACY}:' -> '${ORCH}:'` };
 }
 
