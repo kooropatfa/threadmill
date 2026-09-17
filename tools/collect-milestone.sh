@@ -54,9 +54,9 @@ git -C "$REPO" rev-parse --verify -q "$BR^{commit}" >/dev/null || { echo "no suc
 recordOnly() {   # $1..$2 — true when the delta touches nothing the gate measures
   [ -z "$(git -C "$REPO" diff --name-only "$1" "$2" -- . ':!.safe' ':!docs/handoffs')" ]
 }
-mergeOnto() {    # $1 = tip → leaves _collect at the merge commit
+mergeOnto() {    # $1 = tip → leaves _collect at the merge commit; merges $brSha, never the branch NAME
   git -C "$C" checkout -q --detach "$1" || return 1
-  git -C "$C" merge -q --no-ff --no-edit -m "Merge branch '$BR' into $RUN" "$BR"
+  git -C "$C" merge -q --no-ff --no-edit -m "Merge branch '$BR' into $RUN" "$brSha"
 }
 conflict() {     # $1 = the tip the merge was ACTUALLY attempted onto, passed in at attempt time
   # mergeOnto returns 1 for a merge that CONFLICTED and for one that never started — a failed
@@ -74,6 +74,11 @@ for attempt in 1 2 3; do
   # the previous attempt survived into the next one, where it surfaced as a failing `checkout` and
   # was reported as a conflict against whatever the tip happened to be by then.
   git -C "$C" merge --abort 2>/dev/null; git -C "$C" reset -q --hard 2>/dev/null
+  # Pin the Peasant branch to one sha for the whole attempt. $BR is a LIVE branch and an attempt
+  # spans the gate — minutes. Re-resolving it later means the under-lock re-merge can merge code the
+  # gate never ran on, and the provenance assertion can measure a commit that was never merged.
+  # A branch that advances is picked up by the NEXT attempt, which re-gates, as it must be.
+  brSha=$(git -C "$REPO" rev-parse "$BR")
   tip=$(git -C "$REPO" rev-parse "$RUN")
   mergeOnto "$tip" || conflict "$tip"
   echo "GATE on $(git -C "$C" rev-parse --short HEAD) (tip ${tip:0:7})"
@@ -120,10 +125,10 @@ for attempt in 1 2 3; do
     [ $rc2 -eq 0 ] || { echo "FF-FAILED ($rc2)"; exit 4; }
     # A check whose failure looks exactly like no check is not a check. This is the one assertion
     # that says the Peasant's work is actually IN the run branch, so it speaks either way.
-    if git -C "$REPO" merge-base --is-ancestor "$BR" "$RUN"; then
-      echo "PROVENANCE ok: $BR is an ancestor of $RUN"
+    if git -C "$REPO" merge-base --is-ancestor "$brSha" "$RUN"; then
+      echo "PROVENANCE ok: $BR (${brSha:0:7}) is an ancestor of $RUN"
     else
-      echo "PROVENANCE FAILED: $BR is NOT an ancestor of $RUN after the fast-forward — the work is not where this says it is"; exit 4
+      echo "PROVENANCE FAILED: ${brSha:0:7}, the commit this run merged, is NOT an ancestor of $RUN after the fast-forward"; exit 4
     fi
     echo "COLLECTED $BR -> $(git -C "$REPO" rev-parse --short "$RUN")"; exit 0
   fi
