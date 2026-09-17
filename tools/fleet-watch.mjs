@@ -5,6 +5,13 @@
 //   usage: node tools/fleet-watch.mjs        # first tick seeds state and is silent by design;
 //                                            # ticks every 60s and runs until you stop it
 //
+// "Silent by design" is true of EVERY transition class, not only STATUS. A tick collects its lines
+// and flushes them in ONE gated place, so starting the watcher mid-run seeds state instead of
+// replaying it: an attention flag raised an hour ago and a member that was already past both clocks
+// are not transitions, and printing them as if they had just happened is how a watcher trains its
+// reader to skim. The single exception is WATCHER-ERROR — not a transition but a report that this
+// tick could not read the record at all, so it fires whenever it happens.
+//
 // NOT PORTABLE: REPO, BEATS and SAFE below are this machine's absolute paths. They are DEFAULTS, each
 // overridable by the matching FLEET_WATCH_* environment variable — which is what lets the watcher be
 // pointed at a FIXTURE fleet and actually proven, instead of only read. Read-only — it never writes
@@ -40,6 +47,7 @@ const lastBeat = (id) => {
 const emit = (s) => process.stdout.write(`${new Date().toISOString().slice(11, 19)}Z ${s}\n`);
 
 function tick() {
+  const out = [];                  // this tick's transitions; flushed in ONE gated place below
   let agents = [];
   try {
     agents = fs.readdirSync(path.join(SAFE, "agents")).filter((f) => f.endsWith(".json"))
@@ -58,10 +66,10 @@ function tick() {
     const cAge = a.branch ? commitAge(a.branch) : Infinity;
     const stale = a.status !== "done" && age > STALE_MS && cAge > STALE_MS;   // BOTH clocks (R4)
     const att = b && b.attention ? String(b.attention) : null;
-    if (!first && prev.status !== a.status) emit(`STATUS ${a.id}: ${prev.status || "?"} -> ${a.status}`);
-    if (att && att !== prev.attention) emit(`ATTENTION ${a.id}: ${att} (step: ${b.step || "-"})`);
-    if (stale && !prev.stale) emit(`STALE ${a.id}: both clocks stale — ${b ? "last beat " + Math.round((Date.now() - Date.parse(b.ts)) / 60000) + " min ago" : "no beat since dispatch " + Math.round(age / 60000) + " min ago"} (status ${a.status}, last commit ${cAge === Infinity ? "never" : Math.round(cAge / 60000) + " min ago"})`);
-    if (!stale && prev.stale) emit(`FRESH ${a.id}: beating again`);
+    if (prev.status !== a.status) out.push(`STATUS ${a.id}: ${prev.status || "?"} -> ${a.status}`);
+    if (att && att !== prev.attention) out.push(`ATTENTION ${a.id}: ${att} (step: ${b.step || "-"})`);
+    if (stale && !prev.stale) out.push(`STALE ${a.id}: both clocks stale — ${b ? "last beat " + Math.round((Date.now() - Date.parse(b.ts)) / 60000) + " min ago" : "no beat since dispatch " + Math.round(age / 60000) + " min ago"} (status ${a.status}, last commit ${cAge === Infinity ? "never" : Math.round(cAge / 60000) + " min ago"})`);
+    if (!stale && prev.stale) out.push(`FRESH ${a.id}: beating again`);
     state.set(a.id, { status: a.status, attention: att, stale });
   }
   for (const [dir, seen, tag] of [["threads", seenThreads, "THREAD"], ["human-escalations", seenEsc, "ESCALATION"]]) {
@@ -70,14 +78,14 @@ function tick() {
     for (const f of files) {
       if (seen.has(f)) continue;
       seen.add(f);
-      if (first) continue;
-      if (tag === "ESCALATION") { emit(`ESCALATION new: ${f}`); continue; }
+      if (tag === "ESCALATION") { out.push(`ESCALATION new: ${f}`); continue; }
       let head = "";
       try { head = fs.readFileSync(path.join(SAFE, dir, f), "utf8").slice(0, 600); } catch {}
       if (/addressed_to:\s*(threadmill|broadcast|user)/.test(head) || /-asks-(threadmill|user)-/.test(f))
-        emit(`THREAD for orchestrator: ${f}`);
+        out.push(`THREAD for orchestrator: ${f}`);
     }
   }
+  if (!first) for (const line of out) emit(line);       // the one gate: tick 1 seeds, and is silent
   first = false;
 }
 tick();
