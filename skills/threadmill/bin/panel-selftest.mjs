@@ -987,6 +987,45 @@ async function main() {
     "an unparseable legacy VALUE still moves to the canonical key verbatim, and reads as {} instead of throwing",
     { canonical: junkStore.map.get("threadmill-chat-viewed") });
 
+  // 1d. THE OPERATOR WHO IS ALREADY HALF-MIGRATED — the likeliest real population, and the one the
+  //     blob-move path can never reach. The intermediate build (the rename shipped, the entry re-key
+  //     not yet) MOVED the blob under the canonical key and DROPPED the legacy key, leaving entries
+  //     still filed under the legacy target. For that operator there is no legacy key left to adopt,
+  //     so migrateViewed() returns at its canonical-wins guard and the entries stay stranded for
+  //     good. Re-keying has to run over the canonical value too, not only over an adopted one.
+  const halfStore = fakeStorage();
+  halfStore.map.set("threadmill-chat-viewed", JSON.stringify({
+    "runAtraktor": TS_ORCH, ...UNTOUCHED,
+  }));
+  const halfViewed = viewedMod(halfStore).loadViewed();
+  assert(halfViewed["runAthreadmill"] === TS_ORCH && !("runAtraktor" in halfViewed)
+    && halfViewed["runAtz4"] === TS_PEASANT && halfViewed["runA"] === TS_ODD,
+    "an operator stranded by the intermediate build is repaired too — entries already under the "
+    + "canonical KEY but still on the legacy TARGET are re-keyed, with no legacy key left to adopt",
+    halfViewed);
+  // …and that repair is itself one-way: a second pass finds nothing left to move and rewrites nothing.
+  const halfAgain = halfStore.map.get("threadmill-chat-viewed");
+  viewedMod(halfStore).loadViewed();
+  assert(halfStore.map.get("threadmill-chat-viewed") === halfAgain,
+    "repairing the canonical blob is idempotent — a second pass over an already-repaired blob writes nothing",
+    { value: halfStore.map.get("threadmill-chat-viewed") });
+
+  // 1e. A value that IS valid JSON but is not an object map (an array, a bare number) is carried by
+  //     the migration on purpose — but it must never reach a CALLER as itself. markViewed() would
+  //     set a composite key on it and JSON.stringify would silently drop that key again, so the
+  //     operator's read state could never be written back. loadViewed() hands out a map or nothing.
+  const arrStore = fakeStorage();
+  arrStore.map.set("traktor-chat-viewed", "[1,2]");
+  const arrViewed = viewedMod(arrStore);
+  const arrLoaded = arrViewed.loadViewed();
+  assert(!Array.isArray(arrLoaded) && JSON.stringify(arrLoaded) === "{}",
+    "a JSON value that is not an object map reads back as {} — never as the array itself",
+    arrLoaded);
+  arrViewed.markViewed("runA", "threadmill");
+  assert(JSON.parse(arrStore.map.get("threadmill-chat-viewed"))["runAthreadmill"],
+    "…and a viewed-state write after one lands and persists, instead of vanishing into a stringified array",
+    { stored: arrStore.map.get("threadmill-chat-viewed") });
+
   // 2. It is a migration, not a permanent two-key read: run twice, the second call moves nothing.
   assert(viewed.migrateViewed() === false && sameBlob(lsStore.map.get("threadmill-chat-viewed"), MIGRATED_VALUE),
     "the migration is idempotent — a second call adopts nothing and leaves the migrated value alone",
