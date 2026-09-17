@@ -27,8 +27,20 @@ lockAge() { local m; m=$(stat -f %m "$LOCK" 2>/dev/null || stat -c %Y "$LOCK" 2>
 # And the collector must stop MAKING the orphan it now knows how to break: every exit path releases
 # the lock, including the ones that leave from inside the critical section. HELD is load-bearing —
 # an unconditional cleanup here would delete a lock somebody ELSE holds on the LOCK-BUSY exit.
-HELD=0
-unlock() { [ "$HELD" = 1 ] || return 0; rm -rf "$LOCK"; HELD=0; }
+# But HELD only records that we TOOK it, never that we still have it: a critical section that
+# outlives STALE_LOCK_MS — a long re-merge, or the machine sleeping, which is a first-class event in
+# this repo — is one safe-write.mjs may legitimately break and take over. So we stamp a token in and
+# release only what still carries it, and we say so out loud when it does not, because a lock taken
+# out from under us means another writer was inside _safe while we were.
+HELD=0; TOKEN="tz-$$-$(date +%s)-${RANDOM}"
+unlock() {
+  [ "$HELD" = 1 ] || return 0
+  HELD=0
+  case "$(cat "$LOCK/owner" 2>/dev/null)" in
+    *" $TOKEN") rm -rf "$LOCK" ;;
+    *) echo "  WARNING: the write-lock is no longer ours — it was broken while we held it, so another writer was in $SAFE during our critical section. Leaving their lock alone." ;;
+  esac
+}
 trap unlock EXIT; trap 'unlock; exit 1' INT TERM
 RUN=$(git -C "$SAFE" rev-parse --abbrev-ref HEAD)
 [ -d "$C" ] || git -C "$REPO" worktree add -q --detach "$C" "$RUN" || exit 1
@@ -75,7 +87,7 @@ for attempt in 1 2 3; do
       exit 6; }
     sleep 0.3
   done
-  HELD=1; echo "$$ $(date -u +%FT%TZ) orchestrator-collect $BR" > "$LOCK/owner"
+  HELD=1; echo "$$ $(date -u +%FT%TZ) orchestrator-collect $BR $TOKEN" > "$LOCK/owner"
   now=$(git -C "$REPO" rev-parse "$RUN")
   if [ "$now" != "$tip" ]; then
     if recordOnly "$tip" "$now"; then
