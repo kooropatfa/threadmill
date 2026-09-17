@@ -67,10 +67,15 @@ const numberOf = (argv, k, d) => {
 // RangeError out of `.toISOString()` and dumped a stack where the row belonged. Anything the harness
 // did not hand us as a usable epoch is UNKNOWN (decision 1404) — never a date, never a crash.
 const resetsAtIso = (q) => {
-  if (!q || q.resetsAt === null || q.resetsAt === undefined || q.resetsAt === "") return null;
-  const ms = Number(q.resetsAt) * 1000;
-  if (!Number.isFinite(ms) || Math.abs(ms) > 8.64e15) return null;   // outside what Date can hold
-  return new Date(ms).toISOString();
+  const raw = q ? q.resetsAt : undefined;
+  // Only a real epoch counts: a number, or a string that is one. Coercion is the trap — `0`, `false`,
+  // `[]` and `" "` all become 0, which rendered as 1970-01-01T00:00:00.000Z labelled EXACT: a date
+  // the harness never gave us, which is precisely what decision 1404 forbids.
+  if (typeof raw !== "number" && typeof raw !== "string") return null;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return null;                    // 0, negative, "", "nope"
+  if (Math.abs(n) > 8.64e12) return null;                            // outside what Date can hold
+  return new Date(n * 1000).toISOString();
 };
 
 if (process.argv.includes("--selftest")) selftest();   // exits; never falls through to a real run
@@ -228,6 +233,12 @@ function selftest() {
     ok(() => resetsAtIso({ resetsAt: "" }) === null, "an empty-string resetsAt is null");
     ok(() => resetsAtIso({ resetsAt: "nope" }) === null, "an unparseable resetsAt is null, not `Invalid Date`");
     ok(() => resetsAtIso({ resetsAt: 1e18 }) === null, "an epoch outside Date's range is null, not a RangeError");
+    ok(() => resetsAtIso({ resetsAt: 0 }) === null, "a zero resetsAt is null — 1970 is not an instant the harness gave us");
+    ok(() => resetsAtIso({ resetsAt: -1 }) === null, "a negative resetsAt is null");
+    ok(() => resetsAtIso({ resetsAt: false }) === null, "a false resetsAt is null, not 1970");
+    ok(() => resetsAtIso({ resetsAt: [] }) === null, "an array resetsAt is null, not 1970");
+    ok(() => resetsAtIso({ resetsAt: " " }) === null, "a blank-string resetsAt is null, not 1970");
+    ok(() => resetsAtIso({ resetsAt: "1800000000" }) === "2027-01-15T08:00:00.000Z", "a numeric STRING epoch still renders");
     ok(() => resetsAtIso(null) === null, "no rejection at all is null");
 
     const noReset = path.join(tmp, "no-reset.jsonl");
@@ -263,6 +274,12 @@ function selftest() {
     const ns = run("--session", nanSort);
     ok(/last rejection: five_hour · resets 2027-01-15T08:00:00.000Z/.test(ns.stdout),
       "an unparseable resetsAt on some other rejection cannot scramble the pick");
+
+    const zero = path.join(tmp, "zero.jsonl");
+    fs.writeFileSync(zero, [JSON.stringify(turn),
+      rej("2026-09-17T10:01:00.000Z", { rateLimitType: "five_hour", resetsAt: 0 })].join("\n") + "\n");
+    const z = run("--session", zero);
+    ok(/resets UNKNOWN/.test(z.stdout), "end to end: a zero resetsAt reports UNKNOWN, never 1970 labelled EXACT");
 
     const withReset = path.join(tmp, "with-reset.jsonl");
     fs.writeFileSync(withReset, JSON.stringify(turn) + "\n" + JSON.stringify({
