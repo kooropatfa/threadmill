@@ -18,7 +18,10 @@
 //      concatenated (legacy half first — it is the older one by construction) and re-sorted by `ts`.
 //      A line whose `ts` will not parse KEEPS ITS PLACE: it carries the last timestamp seen ahead of
 //      it rather than sorting to 0, so a truncated tail stays a tail (see `mergeSeries`).
-//      The legacy file is removed only after the merged file is written.
+//      The merged file also keeps the newest MTIME of its two sources, and two blank halves produce
+//      no file at all: `safe-beat --check-threadmill` reads newest-of(last ts, mtime), so a merge
+//      stamped `now` would report a long-dead orchestrator as fresh (see `apply`).
+//      The legacy file is removed only after the merged file is renamed into place.
 //   2. run mirrors             <dir>/.traktor-run.local.json  -> <dir>/.threadmill-run.local.json
 //      Machine-local, untracked. Re-keyed and renamed. A canonical mirror already beside it is NEVER
 //      clobbered — that case is reported and skipped.
@@ -104,6 +107,7 @@ function rekeyOrch(obj) {
 function mergeSeries(legacyFile, canonFile) {
   const read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, "utf8").split("\n").filter((l) => l.trim()) : []);
   const lines = [...read(legacyFile), ...read(canonFile)];
+  if (!lines.length) return null;                    // no clock on either side — see the caller
   let carry = 0;                                     // 0 = nothing parseable seen yet (real beats are epoch-positive)
   const keyed = lines.map((l, i) => {
     try { carry = Date.parse(JSON.parse(l).ts) || carry; } catch { /* unparseable — keeps the carried ts, so keeps its place */ }
@@ -160,7 +164,20 @@ function describe(a) {
 
 function apply(a) {
   if (a.kind === "series") {
-    fs.writeFileSync(a.canon, mergeSeries(a.file, a.canon));
+    // Carry the clock's AGE across the merge, not only its lines. `safe-beat --check-threadmill`
+    // answers "is the orchestrator alive" with newest-of(last ts, mtime), so a merged file stamped
+    // `now` reports an orchestrator that died days ago as FRESH for a whole T_threadmill_dead window
+    // — and this tool is run exactly when a machine is coming back up. Measured BEFORE the write,
+    // because the write is what moves it.
+    const mtimeOf = (f) => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
+    const stamp = Math.max(mtimeOf(a.file), mtimeOf(a.canon));
+    const merged = mergeSeries(a.file, a.canon);
+    if (merged === null) {   // Two blank halves are not a clock. Writing one would CREATE an
+      fs.unlinkSync(a.file); // orchestrator tier where the machine had none, fresh by mtime, and
+      return "both halves were blank - removed the legacy file without inventing a clock";
+    }                        // every peasant would read a live orchestrator that does not exist.
+    fs.writeFileSync(a.canon, merged);
+    if (stamp) fs.utimesSync(a.canon, stamp / 1000, stamp / 1000);
     fs.unlinkSync(a.file);
     return `merged into ${path.basename(a.canon)}`;
   }
@@ -176,6 +193,42 @@ function apply(a) {
   const { out, what } = rekeyOrch(o);
   writeJSON(a.file, out);
   return what;
+}
+
+// ---- the fixture: the merge carries the clock's age, and never invents one ------------------------
+// The OTHER half of the rule the truncated-tail fixture pins. `safe-beat --check-threadmill` reads
+// newest-of(last ts, mtime), so the tail fixture covers only one of its two inputs; these cover the
+// other. Both properties are about the same thing the milestone is about — a migration must hand back
+// the beat tier it was given, and must not change the answer to "is this orchestrator alive".
+function clockAgeFixture(ok) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "migrate-legacy-orch-age-"));
+  try {
+    const beats = path.join(tmp, "beats"); fs.mkdirSync(beats);
+    const old = Date.now() - 3 * 86400000;
+    const lf = path.join(beats, `${ORCH_LEGACY}.jsonl`), cf = path.join(beats, `${ORCH}.jsonl`);
+    fs.writeFileSync(lf, JSON.stringify({ ts: new Date(old).toISOString(), step: "old legacy half" }) + "\n");
+    fs.writeFileSync(cf, JSON.stringify({ ts: new Date(old).toISOString(), step: "old canonical half" }) + "\n");
+    for (const f of [lf, cf]) fs.utimesSync(f, old / 1000, old / 1000);
+
+    // A legacy half that was created and never written to - the migration must not turn it into a
+    // canonical clock, because an empty merged file reads as FRESH by mtime with no beat to contradict it.
+    const blank = path.join(tmp, "blank"); fs.mkdirSync(blank);
+    fs.writeFileSync(path.join(blank, `${ORCH_LEGACY}.jsonl`), "");
+
+    for (const a of plan([tmp], 8)) apply(a);
+
+    const ageMin = Math.round((Date.now() - fs.statSync(cf).mtimeMs) / 60000);
+    ok(ageMin > 60, "the merged clock KEEPS THE AGE of its sources - an orchestrator that died days ago still reads dead",
+      `${ageMin}m old`);
+    ok(!fs.existsSync(path.join(blank, `${ORCH}.jsonl`)),
+      "two blank halves migrate to NO clock - the merge never invents a live orchestrator");
+    ok(!fs.existsSync(path.join(blank, `${ORCH_LEGACY}.jsonl`)),
+      "...and the blank legacy file is still cleaned up, so the scan stays idempotent");
+    ok(!fs.readdirSync(beats).some((f) => f.endsWith(".migrating")),
+      "the atomic write leaves no temp file behind", fs.readdirSync(beats));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 }
 
 // ---- the fixture: a truncated tail is still a tail ------------------------------------------------
@@ -281,6 +334,7 @@ function selfTest() {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
   truncatedTailFixture(ok);   // its own temp tree: a damaged half must not perturb the clean one
+  clockAgeFixture(ok);        // the other half of newest-of(last ts, mtime)
   console.log(failed ? `SELF-TEST FAILED (${failed})` : "SELF-TEST PASS");
   return failed ? 3 : 0;
 }
