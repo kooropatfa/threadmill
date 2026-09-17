@@ -1027,9 +1027,13 @@ async function main() {
     { stored: arrStore.map.get("threadmill-chat-viewed") });
 
   // 2. It is a migration, not a permanent two-key read: run twice, the second call moves nothing.
-  assert(viewed.migrateViewed() === false && sameBlob(lsStore.map.get("threadmill-chat-viewed"), MIGRATED_VALUE),
+  //    The second call is made ONCE and held: an assert's detail argument is evaluated eagerly, so
+  //    calling migrateViewed() again inside it would both report a THIRD call's answer and mutate
+  //    the very state this case is pinning — a diagnostic that lies precisely when it is needed.
+  const secondCall = viewed.migrateViewed();
+  assert(secondCall === false && sameBlob(lsStore.map.get("threadmill-chat-viewed"), MIGRATED_VALUE),
     "the migration is idempotent — a second call adopts nothing and leaves the migrated value alone",
-    { second_call_adopted: viewed.migrateViewed(), value: lsStore.map.get("threadmill-chat-viewed") });
+    { second_call_adopted: secondCall, value: lsStore.map.get("threadmill-chat-viewed") });
 
   // 3. The canonical key WINS. Staler legacy state must never clobber a value already written under
   //    the new key (the operator has used the renamed panel since; that read state is the fresh one).
