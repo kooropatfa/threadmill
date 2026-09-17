@@ -5,15 +5,17 @@
 //   usage: node tools/fleet-watch.mjs        # first tick seeds state and is silent by design;
 //                                            # ticks every 60s and runs until you stop it
 //
-// NOT PORTABLE: REPO, BEATS and SAFE below are this machine's absolute paths. Read-only — it never
-// writes to the record.
+// NOT PORTABLE: REPO, BEATS and SAFE below are this machine's absolute paths. They are DEFAULTS, each
+// overridable by the matching FLEET_WATCH_* environment variable — which is what lets the watcher be
+// pointed at a FIXTURE fleet and actually proven, instead of only read. Read-only — it never writes
+// to the record.
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 
 // R4 (peasant-comms): a member is never called stale on the beat alone — the branch commit clock is
 // the second input. A stale beat over a fresh commit is an under-beating member, not a corpse.
-const REPO = "/Users/m/projects/threadmill";
+const REPO = process.env.FLEET_WATCH_REPO || "/Users/m/projects/threadmill";
 const commitAge = (branch) => {
   try {
     const t = execFileSync("git", ["-C", REPO, "log", "-1", "--format=%ct", branch], { encoding: "utf8" }).trim();
@@ -21,8 +23,8 @@ const commitAge = (branch) => {
   } catch { return Infinity; }
 };
 
-const BEATS = "/tmp/claude/safe/threadmill";
-const SAFE = "/Users/m/projects/threadmill-worktrees/_safe/.safe";
+const BEATS = process.env.FLEET_WATCH_BEATS || "/tmp/claude/safe/threadmill";
+const SAFE = process.env.FLEET_WATCH_SAFE || "/Users/m/projects/threadmill-worktrees/_safe/.safe";
 const STALE_MS = 10 * 60 * 1000;
 const state = new Map();           // id -> {status, attention, stale}
 const seenThreads = new Set();
