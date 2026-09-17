@@ -142,8 +142,16 @@ function tick() {
     if (att && att !== prev.attention) out.push(`ATTENTION ${a.id}: ${att} (step: ${b.step || "-"})`);
     if (stale && !prev.stale)
       out.push(`STALE ${a.id}: both clocks stale — ${beat.text}, ${commit.text} (status ${a.status})`);
-    if (!stale && prev.stale)
-      out.push(`FRESH ${a.id}: ${judged ? `${beat.text}, ${commit.text}` : `status ${a.status} — no longer judged for staleness`}`);
+    // FRESH is a liveness event, so only a CLOCK may produce one. Leaving the stale state is not
+    // itself evidence of life: a member stops being stale when it reaches a terminal status, when
+    // the operator parks it, or when a baseline moves under it — and the watcher used to announce
+    // `FRESH <id>: beating again` for all three. Both were caught in the field, neither with a beat
+    // anywhere near it: the orchestrator rewriting `waves.launched` in a run.json fold, and the
+    // orchestrator marking a member `done`, which falsified the old `status !== "done"` conjunct and
+    // reported that a FINISHED agent had started beating again. The STATUS line already says what
+    // actually changed in those cases; this one now speaks only when a clock does.
+    if (prev.stale && judged && (beat.state === "fresh" || commit.state === "fresh"))
+      out.push(`FRESH ${a.id}: ${beat.text}, ${commit.text}`);
     if (unclocked && !prev.unclocked) {
       const missing = [beat, commit].filter((c) => c.state === "unknown").map((c) => c.text).join("; ");
       const read = [beat, commit].filter((c) => c.state !== "unknown").map((c) => c.text).join(", ");
