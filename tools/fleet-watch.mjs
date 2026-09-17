@@ -1,6 +1,7 @@
 // Orchestrator watcher (written for run clear-the-shelf): emits ONE stdout line per transition
-// only — status change, attention raised, beat going stale (>10 min, once per crossing), a new
-// thread addressed to threadmill/broadcast, a new human-escalation. Silence = nothing changed.
+// only — status change, attention raised, BOTH liveness clocks going stale (once per crossing), a
+// clock that cannot be read at all, a new thread addressed to threadmill/broadcast, a new
+// human-escalation. Silence = nothing changed.
 //
 //   usage: node tools/fleet-watch.mjs        # first tick seeds state and is silent by design;
 //                                            # ticks every 60s and runs until you stop it
@@ -20,20 +21,90 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 
-// R4 (peasant-comms): a member is never called stale on the beat alone — the branch commit clock is
-// the second input. A stale beat over a fresh commit is an under-beating member, not a corpse.
 const REPO = process.env.FLEET_WATCH_REPO || "/Users/m/projects/threadmill";
-const commitAge = (branch) => {
-  try {
-    const t = execFileSync("git", ["-C", REPO, "log", "-1", "--format=%ct", branch], { encoding: "utf8" }).trim();
-    return t ? Date.now() - Number(t) * 1000 : Infinity;
-  } catch { return Infinity; }
-};
-
 const BEATS = process.env.FLEET_WATCH_BEATS || "/tmp/claude/safe/threadmill";
 const SAFE = process.env.FLEET_WATCH_SAFE || "/Users/m/projects/threadmill-worktrees/_safe/.safe";
-const STALE_MS = 10 * 60 * 1000;
-const state = new Map();           // id -> {status, attention, stale}
+const T_LIVENESS_MS = 10 * 60 * 1000;      // field.yml → multi_agent.timeouts.T_liveness
+
+// Statuses that are not a liveness question at all, and so are never judged stale.
+//   TERMINAL — the member is finished; there is nothing left for it to beat for.
+//   PARKED   — the member was deliberately stopped and the clock is on a HUMAN, not on it
+//              (peasant-comms.md R2: waiting_for_human is answered by the user, never by a nudge or
+//              a restart). A parked agent is not a dying one, and a watcher that reports one as
+//              dying is teaching its reader to skip the word the next time it is true.
+// `status` is read here ONLY to decide whether a verdict is owed at all — it is the orchestrator's
+// last declaration of intent, not the member's own report, and in some dispatch modes no live member
+// ever updates it. Declaring a member alive off it would be exactly the guess this file refuses;
+// declining to judge something the operator deliberately parked is not.
+// Everything else stays judged — including waiting_for_agent / blocked_on_lock / broadcasting_help,
+// where a member blocked on a counterparty that has itself died is exactly what R7 needs to hear.
+const TERMINAL = new Set(["done", "merged", "abandoned"]);
+const PARKED = new Set(["blocked", "waiting_for_human"]);
+
+// ── the two clocks ──────────────────────────────────────────────────────────────────────────────
+// R4 (peasant-comms): a member is never called stale on the beat alone — the branch commit clock is
+// the second input. A stale beat over a fresh commit is an under-beating member, not a corpse.
+//
+// The conjunct itself was never the defect: `beat_age > T AND commit_age > T` was right from the
+// first line of this file, and it stays exactly as it was. What was wrong is that either INPUT could
+// be fabricated. So a clock here is an OBSERVATION, not a bare number, and it has THREE states — the
+// third is the one that was missing. A beat file that does not exist used to be read as an age of
+// `Infinity`, the largest staleness expressible, so the ABSENCE of evidence scored as the STRONGEST
+// evidence of death and printed as the tell-tale `Infinity min ago`. `unknown` now satisfies neither
+// half of the conjunct: a clock nobody could read cannot convict. Every number in an emitted line is
+// a measurement that was actually taken, and where there is no measurement the watcher refuses
+// rather than guesses.
+const clockAt = (ms, label) => {
+  const age = Date.now() - ms;
+  return { state: age > T_LIVENESS_MS ? "stale" : "fresh", age, text: `${label} ${Math.round(age / 60000)} min ago` };
+};
+const noClock = (text) => ({ state: "unknown", age: null, text });
+
+// "Has never reported" is a distinct state from "reported long ago", and the difference is the whole
+// point: only one of them is a reading. A member with no beat file has NO beat clock — not an old
+// one. The dispatch stamp does not substitute for it. That stamp is a FLOOR ("say nothing yet, it
+// only just launched"), never a reading: minutes since launch measure how long the silence has run,
+// not whether the member is silent RATHER THAN absent, and spending them as if they were beat age is
+// the same guess as `Infinity`, just with a plausible-looking number on it. So a never-beaten member
+// is reported as NO-CLOCK — it has never reported — and is never convicted of staleness.
+//
+// This is not a rare shape. A fleet dispatched as plain background subagents never runs
+// safe-beat.mjs at all, so for every one of its members "has never reported" is the permanent,
+// normal state, and a watcher that guesses an age here guesses one about live work, forever.
+//
+// The floor is also the reason FRESH cannot lie any more. `waves.launched` is the ORCHESTRATOR's
+// record, not the member's: when the orchestrator rewrote those stamps in a run.json fold, a
+// dispatch-baselined age dropped back under T_liveness and the watcher announced `FRESH tz8:
+// beating again` about an agent that had never beaten once. A record write is not a heartbeat. With
+// the stamp demoted to a floor, a member that has never reported can never enter STALE, so it can
+// never be announced as leaving it either.
+const beatClock = (beat, dispatchedAt) => {
+  const beatMs = beat && beat.ts ? Date.parse(beat.ts) : NaN;
+  if (Number.isFinite(beatMs)) return clockAt(beatMs, "last beat");
+  const dispMs = dispatchedAt ? Date.parse(dispatchedAt) : NaN;
+  if (!Number.isFinite(dispMs)) return noClock("has never reported a beat, and run.json records no dispatch stamp for it");
+  const sinceLaunch = Date.now() - dispMs;
+  // The floor, doing its one job: inside T_liveness of launch the absence is not yet worth a line.
+  return { ...noClock(`has never reported a beat (dispatched ${Math.round(sinceLaunch / 60000)} min ago)`),
+    withinGrace: sinceLaunch <= T_LIVENESS_MS };
+};
+
+// R4's second input. A branch whose ref cannot be read has no commit clock either — an anomaly that
+// earns a line of its own (a destroyed worktree or branch is peasant-comms.md D6), rather than a
+// silent Infinity folded into a death verdict. git's own complaint is dropped: this watcher owns
+// stdout, and a missing ref is a state it reports, not an error to relay.
+const commitClock = (branch) => {
+  if (!branch) return noClock("no branch recorded on the agent");
+  let stamp = "";
+  try {
+    stamp = execFileSync("git", ["-C", REPO, "log", "-1", "--format=%ct", branch],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  } catch { return noClock(`branch ${branch} unreadable`); }
+  if (!stamp) return noClock(`branch ${branch} carries no commit`);
+  return clockAt(Number(stamp) * 1000, "last commit");
+};
+
+const state = new Map();           // id -> {status, attention, stale, unclocked}
 const seenThreads = new Set();
 const seenEsc = new Set();
 let first = true;
@@ -59,18 +130,26 @@ function tick() {
     if (a.status === "idle") continue;                     // not dispatched yet
     const prev = state.get(a.id) || {};
     const b = lastBeat(a.id);
-    // Baseline = the later of the last beat and the dispatch stamp: a member that has not beaten
-    // YET is not stale until T_liveness has passed since it was launched.
-    const since = Math.max(b ? Date.parse(b.ts) : 0, launched[a.id] ? Date.parse(launched[a.id]) : 0);
-    const age = since ? Date.now() - since : Infinity;
-    const cAge = a.branch ? commitAge(a.branch) : Infinity;
-    const stale = a.status !== "done" && age > STALE_MS && cAge > STALE_MS;   // BOTH clocks (R4)
+    const beat = beatClock(b, launched[a.id]);
+    const commit = commitClock(a.branch);
+    const judged = !TERMINAL.has(a.status) && !PARKED.has(a.status);
+    // R4's conjunct, unchanged: BOTH clocks past T_liveness. What is new is that both must have
+    // been READ to get there. This is the only path to the word "stale" in this program.
+    const stale = judged && beat.state === "stale" && commit.state === "stale";
+    const unclocked = judged && [beat, commit].some((c) => c.state === "unknown" && !c.withinGrace);
     const att = b && b.attention ? String(b.attention) : null;
     if (prev.status !== a.status) out.push(`STATUS ${a.id}: ${prev.status || "?"} -> ${a.status}`);
     if (att && att !== prev.attention) out.push(`ATTENTION ${a.id}: ${att} (step: ${b.step || "-"})`);
-    if (stale && !prev.stale) out.push(`STALE ${a.id}: both clocks stale — ${b ? "last beat " + Math.round((Date.now() - Date.parse(b.ts)) / 60000) + " min ago" : "no beat since dispatch " + Math.round(age / 60000) + " min ago"} (status ${a.status}, last commit ${cAge === Infinity ? "never" : Math.round(cAge / 60000) + " min ago"})`);
-    if (!stale && prev.stale) out.push(`FRESH ${a.id}: beating again`);
-    state.set(a.id, { status: a.status, attention: att, stale });
+    if (stale && !prev.stale)
+      out.push(`STALE ${a.id}: both clocks stale — ${beat.text}, ${commit.text} (status ${a.status})`);
+    if (!stale && prev.stale)
+      out.push(`FRESH ${a.id}: ${judged ? `${beat.text}, ${commit.text}` : `status ${a.status} — no longer judged for staleness`}`);
+    if (unclocked && !prev.unclocked) {
+      const missing = [beat, commit].filter((c) => c.state === "unknown").map((c) => c.text).join("; ");
+      const read = [beat, commit].filter((c) => c.state !== "unknown").map((c) => c.text).join(", ");
+      out.push(`NO-CLOCK ${a.id}: ${missing} — no staleness verdict is possible (status ${a.status}${read ? `, ${read}` : ""})`);
+    }
+    state.set(a.id, { status: a.status, attention: att, stale, unclocked });
   }
   for (const [dir, seen, tag] of [["threads", seenThreads, "THREAD"], ["human-escalations", seenEsc, "ESCALATION"]]) {
     let files = [];
