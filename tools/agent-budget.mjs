@@ -96,8 +96,18 @@ const resetsAtIso = (q) => {
   return new Date(n * 1000).toISOString();
 };
 
+// A path the OPERATOR typed must name something. Reporting an empty table for a mistyped path is the
+// same silence as reporting `NaN%` for a mistyped window: the tool answers a question it never got
+// to ask. The env/default `--tasks` stays soft — nobody typed it, and its absence is not a mistake.
+const checkPaths = (args, exists) => {
+  for (const [flag, key, what] of [["--tasks", "tasks", "directory"], ["--session", "session", "file"]])
+    if (args.supplied.has(flag) && !exists(args[key]))
+      throw new UsageError(flag + " names no " + what + ": " + args[key]);
+  return args;
+};
+
 let ARGS;
-try { ARGS = readArgs(process.argv.slice(2), process.env); }
+try { ARGS = checkPaths(readArgs(process.argv.slice(2), process.env), fs.existsSync); }
 catch (e) {
   if (!(e instanceof UsageError)) throw e;
   console.error("agent-budget: " + e.message);
@@ -222,6 +232,14 @@ function selftest() {
   ok(parse(["--selftest"]).selftest === true, "--selftest is still read, now through the one reader");
   ok(parse([], { CLAUDE_TASKS_DIR: "/from/env" }).tasks === "/from/env", "CLAUDE_TASKS_DIR still supplies the default");
   ok(!parse([], { CLAUDE_TASKS_DIR: "/from/env" }).supplied.has("--tasks"), "…and an env default is not \"the operator supplied it\"");
+
+  console.log("\na path the operator typed must name something");
+  const paths = (argv, env, exists) => { try { checkPaths(readArgs(argv, env), exists); return ""; } catch (e) { return e instanceof UsageError ? e.message : ""; } };
+  const none = () => false, all = () => true;
+  ok(paths(["--session", "/nope.jsonl"], {}, none).includes("/nope.jsonl"), "a --session naming no file refuses, quoting the path");
+  ok(paths(["--tasks", "/nope"], {}, none).includes("/nope"), "a --tasks naming no directory refuses, quoting the path");
+  ok(paths(["--session", "/real.jsonl"], {}, all) === "", "a --session that resolves is accepted");
+  ok(paths([], { CLAUDE_TASKS_DIR: "/gone" }, none) === "", "an env-supplied --tasks that resolves to nothing stays soft — nobody typed it");
 
   // end to end, because the exit code and the absence of `NaN` on the real surface are the contract
   const SELF = fileURLToPath(import.meta.url);
