@@ -23,7 +23,7 @@ STALE_MS=$(sed -n 's/^const STALE_LOCK_MS *= *\([0-9][0-9]*\) *;.*/\1/p' "$SW" |
 [ -n "$STALE_MS" ] || { echo "cannot read STALE_LOCK_MS from $SW as a whole integer literal — refusing to guess a staleness"; exit 1; }
 STALE_S=$(( STALE_MS / 1000 )); WAIT_S=${LOCK_TIMEOUT:-30}   # same knob, same default, as safe-write.mjs
 [ "$STALE_S" -ge 1 ] || { echo "STALE_LOCK_MS=$STALE_MS in $SW is under one second — that would make every live lock look orphaned"; exit 1; }
-lockAge() { local m; m=$(stat -f %m "$LOCK" 2>/dev/null) || return 1; echo $(( $(date +%s) - m )); }
+lockAge() { local m; m=$(stat -f %m "$LOCK" 2>/dev/null || stat -c %Y "$LOCK" 2>/dev/null) || return 1; echo $(( $(date +%s) - m )); }
 # And the collector must stop MAKING the orphan it now knows how to break: every exit path releases
 # the lock, including the ones that leave from inside the critical section. HELD is load-bearing —
 # an unconditional cleanup here would delete a lock somebody ELSE holds on the LOCK-BUSY exit.
@@ -54,17 +54,25 @@ for attempt in 1 2 3; do
   echo "$out" | tail -2
   [ $rc -eq 0 ] || { echo "GATE-RED ($rc)"; exit 3; }
   # --- critical section: lock, then reconcile with whatever landed during the gate ---
-  deadline=$(( $(date +%s) + WAIT_S ))
+  # ONE path through this loop, and it always ends at the deadline check and the sleep. A branch that
+  # `continue`s past them is a hang: a stale lock whose `rm` cannot succeed (an immutable flag, a
+  # read-only mount) announced a break 1218 times in 15 seconds here and never stopped.
+  deadline=$(( $(date +%s) + WAIT_S )); broke=0
   until mkdir "$LOCK" 2>/dev/null; do
+    # Only "it is already there" is something waiting can cure. Anything else never will be.
+    [ -d "$LOCK" ] || { echo "cannot create $LOCK — the record directory is missing or not writable"; exit 1; }
     age=$(lockAge) || age=                                      # unreadable → unknown; never a guessed age
-    shown="age unknown"; [ -n "$age" ] && shown="age ${age}s"
+    state="age unknown"; [ -n "$age" ] && state="age ${age}s, not stale"
     if [ -n "$age" ] && [ "$age" -gt "$STALE_S" ]; then
-      echo "  BROKE the write-lock: $LOCK is ${age}s old (> ${STALE_S}s), presumed orphaned; it said: $(cat "$LOCK/owner" 2>/dev/null)"
-      rm -rf "$LOCK"; continue
+      state="age ${age}s, stale but NOT REMOVABLE"
+      [ $broke -eq 1 ] || echo "  BROKE the write-lock: $LOCK is ${age}s old (> ${STALE_S}s), presumed orphaned; it said: $(cat "$LOCK/owner" 2>/dev/null)"
+      broke=1; rm -rf "$LOCK" 2>/dev/null                       # if this worked, the next mkdir wins
     fi
     [ "$(date +%s)" -le "$deadline" ] || {
-      echo "LOCK-BUSY: $LOCK still held after ${WAIT_S}s — $shown, not stale; it says: $(cat "$LOCK/owner" 2>/dev/null)"
-      echo "  a live writer holds it. Wait, raise LOCK_TIMEOUT, or find that writer — do NOT remove it by hand."; exit 6; }
+      echo "LOCK-BUSY: $LOCK still there after ${WAIT_S}s — $state; it says: $(cat "$LOCK/owner" 2>/dev/null)"
+      if [ $broke -eq 1 ]; then echo "  it is orphaned but will not delete — fix the permissions or flags on $LOCK by hand."
+      else echo "  a live writer holds it. Wait, raise LOCK_TIMEOUT, or find that writer — do NOT remove it by hand."; fi
+      exit 6; }
     sleep 0.3
   done
   HELD=1; echo "$$ $(date -u +%FT%TZ) orchestrator-collect $BR" > "$LOCK/owner"
