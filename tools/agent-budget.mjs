@@ -53,11 +53,22 @@ const FLAGS = Object.assign(Object.create(null), {
   "--selftest": ["selftest", "boolean"],
 });
 
+// a positive token count, the only shape `--window` accepts — asked as a question here, answered as
+// a refusal in readArgs, so the `=` hint below cannot recommend a command that is itself refused
+const isPositiveCount = (raw) => { const n = Number(raw); return Number.isFinite(n) && n > 0; };
+
 const unknownToken = (tok) => {
   const eq = tok.indexOf("=");
   const head = eq > 0 ? tok.slice(0, eq) : "";
-  if (FLAGS[head])                                   // `--window=500000`, the likelier typo of the two
-    return head + " takes its value as the next argument, not with `=`: " + head + " " + tok.slice(eq + 1);
+  const flag = FLAGS[head];                          // `--window=500000`, the likelier typo of the two
+  if (flag) {
+    const val = tok.slice(eq + 1);
+    if (flag[1] === "boolean")                       // `--json=true`: there is no value to move, at all
+      return head + " takes no value — pass it on its own, not as " + JSON.stringify(tok);
+    if (flag[1] === "number" && !isPositiveCount(val))
+      return head + " takes a positive number of tokens, got " + JSON.stringify(val);
+    return head + " takes its value as the next argument, not with `=`: " + head + " " + val;
+  }
   return (tok.startsWith("-") ? "unknown flag " : "unexpected argument ") + JSON.stringify(tok);
 };
 
@@ -75,11 +86,10 @@ const readArgs = (argv, env = {}) => {
     // a missing token, or the next flag: either way this flag was handed no value of its own
     if (raw === undefined || raw.startsWith("--")) throw new UsageError(tok + " takes a value and was given none");
     if (kind !== "number") { out[key] = raw; continue; }
-    const n = Number(raw);
     // a zero or negative window divides every fill by zero or flips its sign — refuse, don't render
-    if (!Number.isFinite(n) || n <= 0)
+    if (!isPositiveCount(raw))
       throw new UsageError(tok + " takes a positive number of tokens, got " + JSON.stringify(raw));
-    out[key] = n;
+    out[key] = Number(raw);
   }
   return out;
 };
@@ -242,7 +252,11 @@ function selftest() {
   ok(parse([]).window === 1_000_000, "an absent --window still defaults to a 1M window");
   ok(parse(["--tasks", "/a/b"]).tasks === "/a/b", "a well-formed --tasks still parses");
   ok(refusal(["--windo", "500000"]).includes("--windo"), "an unknown flag refuses, naming the token it did not understand");
-  ok(refusal(["--window=500000"]).includes("--window"), "the `=` form refuses and shows the space form, instead of being discarded");
+  ok(refusal(["--window=500000"]).includes("--window 500000"), "the `=` form refuses and shows the space form, instead of being discarded");
+  ok(refusal(["--json=true"]).includes("takes no value"), "the `=` form on a boolean says there is no value to move, not \"pass --json true\"");
+  ok(!refusal(["--json=true"]).includes("--json true"), "…because --json true is itself refused, and advice that fails is not advice");
+  ok(refusal(["--window=abc"]).includes("positive number"), "the `=` form with a bad value names the real problem, not the syntax");
+  ok(!refusal(["--window=abc"]).includes("--window abc"), "…and does not recommend a command the tool would refuse anyway");
   ok(refusal(["mysession.jsonl"]).includes("mysession.jsonl"), "a bare positional refuses — a forgotten --session is not an empty report");
   for (const tok of ["__proto__", "constructor", "toString", "valueOf", "hasOwnProperty"])
     ok(() => refusal([tok]).includes(tok), "the token " + tok + " refuses like any other unknown — the flag table is a lookup, not a prototype chain");
