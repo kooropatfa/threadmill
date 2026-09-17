@@ -351,8 +351,9 @@ function truncatedTailFixture(ok) {
 // survive, in time order) and the record's key is renamed IN PLACE (position, values and `updated`
 // all unchanged). Then runs the scan a second time and asserts it is a no-op.
 function selfTest() {
-  let failed = 0;
+  let failed = 0, ran = 0;
   const ok = (cond, msg, got) => {
+    ran++;
     if (cond) { console.log(`  ok   ${msg}`); return; }
     failed++; console.error(`  FAIL ${msg}` + (got === undefined ? "" : ` - got ${JSON.stringify(got)}`));
   };
@@ -404,7 +405,16 @@ function selfTest() {
   }
   truncatedTailFixture(ok);   // its own temp tree: a damaged half must not perturb the clean one
   clockAgeFixture(ok);        // the other half of newest-of(last ts, mtime)
-  console.log(failed ? `SELF-TEST FAILED (${failed})` : "SELF-TEST PASS");
+  // The summary CARRIES THE COUNT, because `SELF-TEST PASS` printed identically whether nineteen
+  // assertions passed or none ran at all — and "nothing ran" is the failure this file exists to
+  // argue against. A fixture that asserts nothing is the same defect as a comment that promises an
+  // ordering the code does not keep: it reports success it did not earn. So zero assertions is an
+  // explicit FAILURE here, not a vacuous pass, and every other run says how many it actually made.
+  if (!ran) {
+    console.error("migrate-legacy-orch: 0 assertions RAN - that is a failure, not a pass");
+    return 3;
+  }
+  console.log(`migrate-legacy-orch: ${ran - failed}/${ran} PASS` + (failed ? `, ${failed} FAIL` : ""));
   return failed ? 3 : 0;
 }
 
