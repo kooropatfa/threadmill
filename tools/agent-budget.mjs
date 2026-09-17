@@ -40,14 +40,18 @@ const USAGE = "usage: node tools/agent-budget.mjs [--tasks <dir>] [--session <fi
 // path were all discarded just as quietly, reporting a fill against a 1M window nobody asked for.
 class UsageError extends Error {}
 
-// every token argv may carry: flag → [field, kind]. The single place a flag is named.
-const FLAGS = {
+// Every token argv may carry: flag → [field, kind]. The single place a flag is named.
+// Null-prototype, because this object is a LOOKUP over untrusted input: on a plain literal,
+// `FLAGS["__proto__"]`, `["constructor"]` and `["toString"]` are all truthy inherited members, so
+// those argv tokens sailed past the unknown-token refusal and died destructuring a function — a raw
+// stack at exit 1, which is the exact failure this lane exists to remove.
+const FLAGS = Object.assign(Object.create(null), {
   "--tasks":    ["tasks",    "string"],
   "--session":  ["session",  "string"],
   "--window":   ["window",   "number"],
   "--json":     ["json",     "boolean"],
   "--selftest": ["selftest", "boolean"],
-};
+});
 
 const unknownToken = (tok) => {
   const eq = tok.indexOf("=");
@@ -240,6 +244,8 @@ function selftest() {
   ok(refusal(["--windo", "500000"]).includes("--windo"), "an unknown flag refuses, naming the token it did not understand");
   ok(refusal(["--window=500000"]).includes("--window"), "the `=` form refuses and shows the space form, instead of being discarded");
   ok(refusal(["mysession.jsonl"]).includes("mysession.jsonl"), "a bare positional refuses — a forgotten --session is not an empty report");
+  for (const tok of ["__proto__", "constructor", "toString", "valueOf", "hasOwnProperty"])
+    ok(() => refusal([tok]).includes(tok), "the token " + tok + " refuses like any other unknown — the flag table is a lookup, not a prototype chain");
   ok(parse(["--json"]).json === true && parse([]).json === false, "--json is still read, now through the one reader");
   ok(parse(["--selftest"]).selftest === true, "--selftest is still read, now through the one reader");
   ok(parse([], { CLAUDE_TASKS_DIR: "/from/env" }).tasks === "/from/env", "CLAUDE_TASKS_DIR still supplies the default");
