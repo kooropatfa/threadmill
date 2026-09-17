@@ -28,7 +28,6 @@ unlock() { [ "$HELD" = 1 ] || return 0; rm -rf "$LOCK"; HELD=0; }
 trap unlock EXIT; trap 'unlock; exit 1' INT TERM
 RUN=$(git -C "$SAFE" rev-parse --abbrev-ref HEAD)
 [ -d "$C" ] || git -C "$REPO" worktree add -q --detach "$C" "$RUN" || exit 1
-git -C "$C" merge --abort 2>/dev/null; git -C "$C" reset -q --hard 2>/dev/null
 recordOnly() {   # $1..$2 — true when the delta touches nothing the gate measures
   [ -z "$(git -C "$REPO" diff --name-only "$1" "$2" -- . ':!.safe' ':!docs/handoffs')" ]
 }
@@ -36,9 +35,16 @@ mergeOnto() {    # $1 = tip → leaves _collect at the merge commit
   git -C "$C" checkout -q --detach "$1" || return 1
   git -C "$C" merge -q --no-ff --no-edit -m "Merge branch '$BR' into $RUN" "$BR"
 }
+conflict() {     # $1 = the tip the merge was ACTUALLY attempted onto, passed in at attempt time
+  echo "CONFLICT merging $BR onto ${1:0:7}:"; git -C "$C" diff --name-only --diff-filter=U; exit 2
+}
 for attempt in 1 2 3; do
+  # Every attempt starts from a clean tree. Done once before the loop, a conflicted merge left by
+  # the previous attempt survived into the next one, where it surfaced as a failing `checkout` and
+  # was reported as a conflict against whatever the tip happened to be by then.
+  git -C "$C" merge --abort 2>/dev/null; git -C "$C" reset -q --hard 2>/dev/null
   tip=$(git -C "$REPO" rev-parse "$RUN")
-  mergeOnto "$tip" || { echo "CONFLICT merging $BR onto ${tip:0:7}:"; git -C "$C" diff --name-only --diff-filter=U; exit 2; }
+  mergeOnto "$tip" || conflict "$tip"
   echo "GATE on $(git -C "$C" rev-parse --short HEAD) (tip ${tip:0:7})"
   out=$(cd "$C" && node skills/threadmill/bin/selftest.mjs 2>&1); rc=$?
   echo "$out" | tail -2
@@ -58,15 +64,16 @@ for attempt in 1 2 3; do
   done
   HELD=1; echo "$$ $(date -u +%FT%TZ) orchestrator-collect $BR" > "$LOCK/owner"
   now=$(git -C "$REPO" rev-parse "$RUN")
-  ok=0
-  if [ "$now" = "$tip" ]; then ok=1
-  elif recordOnly "$tip" "$now"; then
-    echo "  tip moved ${tip:0:7} → ${now:0:7}, record-only — re-merging under the lock (gate still valid)"
-    mergeOnto "$now" && ok=1
-  else
-    echo "  tip moved and CODE changed — releasing and re-gating"; unlock; continue
+  if [ "$now" != "$tip" ]; then
+    if recordOnly "$tip" "$now"; then
+      echo "  tip moved ${tip:0:7} → ${now:0:7}, record-only — re-merging under the lock (gate still valid)"
+      mergeOnto "$now" || conflict "$now"   # a conflict is NOT a race: diagnose it here, on the tip it happened on
+    else
+      echo "  tip moved and CODE changed — releasing and re-gating"; unlock; continue
+    fi
   fi
-  if [ $ok -eq 1 ] && [ "$(git -C "$SAFE" rev-parse HEAD)" = "$now" ]; then
+  safeHead=$(git -C "$SAFE" rev-parse HEAD)
+  if [ "$safeHead" = "$now" ]; then
     sha=$(git -C "$C" rev-parse HEAD)
     git -C "$SAFE" merge -q --ff-only "$sha"; rc2=$?
     unlock
@@ -74,6 +81,6 @@ for attempt in 1 2 3; do
     git -C "$REPO" merge-base --is-ancestor "$BR" "$RUN" && echo "PROVENANCE ok: $BR is an ancestor of $RUN"
     echo "COLLECTED $BR -> $(git -C "$REPO" rev-parse --short "$RUN")"; exit 0
   fi
-  unlock; echo "  _safe moved under us — retry $attempt"
+  unlock; echo "  _safe moved under us (_safe at ${safeHead:0:7}, run tip ${now:0:7}) — retry $attempt"
 done
 echo "FF-LOST after 3 attempts"; exit 4
