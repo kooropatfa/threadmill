@@ -15,7 +15,9 @@
 //   1. beat / metrics series   <dir>/traktor.jsonl            -> merged into <dir>/threadmill.jsonl
 //                              <dir>/traktor.metrics.jsonl    -> merged into <dir>/threadmill.metrics.jsonl
 //      Merge, never overwrite: the two files are one clock split by the rename, so the lines are
-//      concatenated and re-sorted by `ts` (lines without a parseable ts keep their relative order).
+//      concatenated (legacy half first — it is the older one by construction) and re-sorted by `ts`.
+//      A line whose `ts` will not parse KEEPS ITS PLACE: it carries the last timestamp seen ahead of
+//      it rather than sorting to 0, so a truncated tail stays a tail (see `mergeSeries`).
 //      The legacy file is removed only after the merged file is written.
 //   2. run mirrors             <dir>/.traktor-run.local.json  -> <dir>/.threadmill-run.local.json
 //      Machine-local, untracked. Re-keyed and renamed. A canonical mirror already beside it is NEVER
@@ -84,15 +86,28 @@ function rekeyOrch(obj) {
   return { out, what: hasCanonical ? `dropped the dead '${ORCH_LEGACY}:' alias` : `renamed '${ORCH_LEGACY}:' -> '${ORCH}:'` };
 }
 
-// Two halves of one clock. Concatenate, then sort by `ts` ascending — a stable sort, so lines that
-// share a timestamp (or carry none) keep the order they were written in.
+// Two halves of one clock. The legacy half is the older one by construction — it stopped being
+// written at the rename, which is when the canonical one started — so it is concatenated FIRST and
+// the sort only has to fix up any interleaving: `ts` ascending, stable, so lines sharing a timestamp
+// keep the order they were written in.
+//
+// An unparseable line KEEPS ITS PLACE, and that is load-bearing rather than politeness. The line this
+// tolerance actually hits is a truncated tail — exactly the damage `safe-beat`'s newest-of(last ts,
+// mtime) rule was written to survive — and a beat tier is read FROM THE TAIL to answer "what was this
+// agent doing when it died". Keying such a line to 0 would hoist every one of them above all the
+// timestamped beats, silently and permanently changing that answer at the one point the format
+// expects damage. So instead of 0 it carries the last timestamp seen ahead of it: a damaged tail
+// sorts with the beat it followed and stays a tail, a damaged line mid-file stays between its
+// neighbours, and a half with nothing parseable in it stays behind the half that came before. Only a
+// damaged line ahead of the first parseable line of all — the head of the older half — has nothing to
+// carry, and the head is where it already was.
 function mergeSeries(legacyFile, canonFile) {
   const read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, "utf8").split("\n").filter((l) => l.trim()) : []);
-  const lines = [...read(canonFile), ...read(legacyFile)];
+  const lines = [...read(legacyFile), ...read(canonFile)];
+  let carry = 0;                                     // 0 = nothing parseable seen yet (real beats are epoch-positive)
   const keyed = lines.map((l, i) => {
-    let ts = 0;
-    try { ts = Date.parse(JSON.parse(l).ts) || 0; } catch { /* unparseable line - keeps its place */ }
-    return { l, ts, i };
+    try { carry = Date.parse(JSON.parse(l).ts) || carry; } catch { /* unparseable — keeps the carried ts, so keeps its place */ }
+    return { l, ts: carry, i };
   });
   keyed.sort((a, b) => (a.ts - b.ts) || (a.i - b.i));
   return keyed.map((k) => k.l).join("\n") + "\n";
