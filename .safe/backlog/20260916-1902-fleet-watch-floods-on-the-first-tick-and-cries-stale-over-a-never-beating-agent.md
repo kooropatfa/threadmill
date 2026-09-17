@@ -45,3 +45,30 @@ not a dying one.
 - Make R4 structural rather than a message: if the commit clock is fresh, the conjunct is false and
   no STALE is emitted, so the contradiction cannot be printed.
 - Terminal and operator-parked statuses are excluded from staleness.
+
+## CORRECTION 2026-09-17 — the R4 claim in this ticket was WRONG
+
+The original text said R4 was "violated by the sentence that states it". It is not. `fleet-watch.mjs`
+implements the conjunct correctly:
+
+```js
+const stale = a.status !== "done" && age > STALE_MS && cAge > STALE_MS;   // BOTH clocks (R4)
+```
+
+In the captured line, `last commit 19 min ago` is over the 10-minute threshold, so the commit clock
+genuinely WAS stale and the message was accurate. Calling 19 minutes "fresh" was the orchestrator's
+error, made by reading the output instead of the code. **Do not restructure R4.**
+
+What remains true, and is what this ticket is actually about:
+
+- **`Infinity min ago`.** `age` is baselined on the later of the last beat and the dispatch stamp;
+  with neither, it is `Infinity` and is printed as a count of minutes. "Has never reported" must not
+  be rendered as an age — that is the degrade-instead-of-refuse habit, and it is the real defect.
+- **Only `done` is excluded from staleness**, so an agent the operator deliberately parked is
+  reported as dying. A judgement call worth making, not a bug in R4.
+- **The first-tick emits** came from the code review and are NOT independently verified — check
+  before fixing.
+- **`FRESH … beating again` can be caused by the orchestrator.** `age` is baselined on
+  `waves.launched[id]`; rewriting those stamps in a `run.json` fold cleared the stale flag and the
+  watcher reported the orchestrator's own record write as the agent's heartbeat. Same defect class as
+  the `Infinity` age: a signal asserted that nothing observed.
