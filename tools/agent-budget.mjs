@@ -126,7 +126,14 @@ rows.sort((a, b) => b.peak - a.peak);
 const now = Date.now();
 const windowTokens = rows.reduce((sum, r) => sum + r.stamped.filter(([t]) => now - t < FIVE_H).reduce((a, [, b]) => a + b, 0), 0);
 const rejections = rows.flatMap((r) => r.quotas).filter((q) => q.status === "rejected");
-const newest = rejections.sort((a, b) => (b.resetsAt || 0) - (a.resetsAt || 0))[0] || null;
+// "last rejection" means the one the harness wrote LAST, by its own timestamp — not the one whose
+// reset happens to sit furthest in the future. Ordering by `resetsAt` sent a rejection that carries
+// no `resetsAt` to the back (it compared as 0), so a stale one outranked it and the operator was
+// shown a reset instant already in the past, labelled EXACT, for a rejection that was not the last;
+// and a non-numeric `resetsAt` made the comparator return NaN outright, leaving the order
+// unspecified. `scan` already records each rejection's own `at`, so read that instead.
+const writtenAt = (q) => { const t = Date.parse(q && q.at ? q.at : ""); return Number.isFinite(t) ? t : 0; };
+const newest = rejections.reduce((best, q) => (best === null || writtenAt(q) >= writtenAt(best) ? q : best), null);
 
 if (JSON_OUT) {
   console.log(JSON.stringify({
@@ -238,6 +245,24 @@ function selftest() {
     ok(js.status === 0, "the JSON surface survives it too (got " + js.status + ")");
     ok(JSON.parse(js.stdout || "null")?.five_hour?.last_rejection?.resets_at_iso === null,
       "…and answers resets_at_iso: null — the guard both surfaces now share");
+
+    console.log("\nthe rejection reported is the LAST one written, not the furthest-future reset");
+    const rej = (ts, q) => JSON.stringify({ timestamp: ts, quotaLimits: { status: "rejected", ...q } });
+    const staleWins = path.join(tmp, "stale-wins.jsonl");
+    fs.writeFileSync(staleWins, [JSON.stringify(turn),
+      rej("2026-09-17T10:01:00.000Z", { rateLimitType: "five_hour", resetsAt: 1_789_000_000 }),
+      rej("2026-09-17T10:09:00.000Z", { rateLimitType: "weekly" })].join("\n") + "\n");
+    const sw = run("--session", staleWins);
+    ok(/last rejection: weekly/.test(sw.stdout), "a later rejection carrying no resetsAt still outranks an earlier one that has one");
+    ok(/resets UNKNOWN/.test(sw.stdout), "…so the operator sees UNKNOWN, not the older rejection's already-past instant");
+
+    const nanSort = path.join(tmp, "nan-sort.jsonl");
+    fs.writeFileSync(nanSort, [JSON.stringify(turn),
+      rej("2026-09-17T10:01:00.000Z", { rateLimitType: "weekly", resetsAt: "nope" }),
+      rej("2026-09-17T10:09:00.000Z", { rateLimitType: "five_hour", resetsAt: 1_800_000_000 })].join("\n") + "\n");
+    const ns = run("--session", nanSort);
+    ok(/last rejection: five_hour · resets 2027-01-15T08:00:00.000Z/.test(ns.stdout),
+      "an unparseable resetsAt on some other rejection cannot scramble the pick");
 
     const withReset = path.join(tmp, "with-reset.jsonl");
     fs.writeFileSync(withReset, JSON.stringify(turn) + "\n" + JSON.stringify({
