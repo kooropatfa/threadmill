@@ -178,6 +178,51 @@ function apply(a) {
   return what;
 }
 
+// ---- the fixture: a truncated tail is still a tail ------------------------------------------------
+// The one line the `ts` tolerance in `mergeSeries` actually exists for, pinned. `safe-beat
+// --check-threadmill` reads `lines[lines.length - 1]` of the beat file to answer "what was this agent
+// doing when it died", falling back to mtime when that line will not parse — so the tail is BOTH
+// where the damage lands and where the answer is read from. A merge that relocates the damaged line
+// changes that answer forever, without failing anything. Hence: a canonical half whose tail is a
+// truncated fragment, merged with an older legacy half, comes out with the fragment STILL LAST.
+//
+// NON-VACUOUS: restore `let ts = 0; try { ts = Date.parse(JSON.parse(l).ts) || 0 } catch {}` and the
+// concatenation to canon-first, and the two assertions below fail — the fragment surfaces as line 1
+// and the four intact beats shift down behind it.
+function truncatedTailFixture(ok) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "migrate-legacy-orch-tail-"));
+  try {
+    const beats = path.join(tmp, "beats"); fs.mkdirSync(beats);
+    fs.writeFileSync(path.join(beats, `${ORCH_LEGACY}.jsonl`),
+      JSON.stringify({ ts: "2026-01-01T00:00:00Z", step: "legacy first" }) + "\n" +
+      JSON.stringify({ ts: "2026-01-02T00:00:00Z", step: "legacy last" }) + "\n");
+    // A real truncated tail: the process died mid-append, so the last line has no closing brace and
+    // no newline. Its `ts` text is the NEWEST in the file and is still unreachable - JSON.parse
+    // throws on the whole line - which is the trap that made keying it to 0 look harmless.
+    const TAIL = '{"ts":"2026-02-03T00:00:00Z","step":"died mid-w';
+    fs.writeFileSync(path.join(beats, `${ORCH}.jsonl`),
+      JSON.stringify({ ts: "2026-02-01T00:00:00Z", step: "canon first" }) + "\n" +
+      JSON.stringify({ ts: "2026-02-02T00:00:00Z", step: "the last thing it was doing" }) + "\n" + TAIL);
+
+    for (const a of plan([tmp], 8)) apply(a);
+    const out = fs.readFileSync(path.join(beats, `${ORCH}.jsonl`), "utf8").trim().split("\n");
+
+    // Total, because this fixture's whole subject is a line that will not parse: a regression must
+    // arrive as a reported FAIL and exit 3, not as a stack trace out of the assertion itself.
+    const stepOf = (l) => { try { return JSON.parse(l).step; } catch { return "<the truncated tail>"; } };
+
+    ok(out.length === 5, "a damaged half loses no line in the merge", out.length);
+    ok(out[out.length - 1] === TAIL,
+      "the TRUNCATED TAIL is still the LAST line - safe-beat reads the damage where it happened", out[out.length - 1]);
+    ok(out.slice(0, 4).map(stepOf).join(" | ")
+        === "legacy first | legacy last | canon first | the last thing it was doing",
+      "...and the intact beats around it are in time order, oldest first, with none of them displaced",
+      out.map(stepOf));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
 // ---- the fixture: starts legacy, ends canonical --------------------------------------------------
 // Builds one of each artifact class in a temp tree, runs the migration over it, and asserts the end
 // state - including the two properties that are easiest to lose: the series is MERGED (both clocks
@@ -235,6 +280,7 @@ function selfTest() {
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+  truncatedTailFixture(ok);   // its own temp tree: a damaged half must not perturb the clean one
   console.log(failed ? `SELF-TEST FAILED (${failed})` : "SELF-TEST PASS");
   return failed ? 3 : 0;
 }
