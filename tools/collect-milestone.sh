@@ -15,10 +15,14 @@ C=$R/_collect; SAFE=$R/_safe; LOCK=$SAFE/.safe/.write-lock
 # agent, an operator who stopped a session. safe-write.mjs therefore breaks a lock older than its
 # STALE_LOCK_MS, and so must we; we READ that constant instead of re-declaring it, because a second
 # copy is a second thing that can drift. No value, no run: a guessed staleness is worse than a stop.
+# The regex demands the WHOLE literal — digits, then `;`. A partial read is the dangerous failure,
+# not a missing one: `120_000` would yield 120, integer-divide to 0 seconds, and turn the breaker
+# into a lock thief that deletes any lock a second old. Anything we cannot read whole, we refuse.
 SW=$REPO/skills/threadmill/bin/safe-write.mjs
-STALE_S=$(sed -n 's/^const STALE_LOCK_MS *= *\([0-9][0-9]*\).*/\1/p' "$SW" | head -1)
-[ -n "$STALE_S" ] || { echo "cannot read STALE_LOCK_MS from $SW — refusing to guess a staleness"; exit 1; }
-STALE_S=$(( STALE_S / 1000 )); WAIT_S=${LOCK_TIMEOUT:-30}   # same knob, same default, as safe-write.mjs
+STALE_MS=$(sed -n 's/^const STALE_LOCK_MS *= *\([0-9][0-9]*\) *;.*/\1/p' "$SW" | head -1)
+[ -n "$STALE_MS" ] || { echo "cannot read STALE_LOCK_MS from $SW as a whole integer literal — refusing to guess a staleness"; exit 1; }
+STALE_S=$(( STALE_MS / 1000 )); WAIT_S=${LOCK_TIMEOUT:-30}   # same knob, same default, as safe-write.mjs
+[ "$STALE_S" -ge 1 ] || { echo "STALE_LOCK_MS=$STALE_MS in $SW is under one second — that would make every live lock look orphaned"; exit 1; }
 lockAge() { local m; m=$(stat -f %m "$LOCK" 2>/dev/null) || return 1; echo $(( $(date +%s) - m )); }
 # And the collector must stop MAKING the orphan it now knows how to break: every exit path releases
 # the lock, including the ones that leave from inside the critical section. HELD is load-bearing —
