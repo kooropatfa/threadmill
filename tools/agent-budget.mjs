@@ -20,8 +20,8 @@
 // HARD RULE: never read a transcript INTO an agent's context. This parses in a child process and
 // prints only numbers. The files are megabytes of conversation.
 //
-//   usage: node tools/agent-budget.mjs [--tasks <dir>] [--session <file>] [--window <tokens>] [--json]
-//          node tools/agent-budget.mjs --selftest        PASS/FAIL drill over the two silent paths
+//   usage: see USAGE below — one string, so the help and the code cannot drift apart.
+//          `--selftest` runs a PASS/FAIL drill over every path this file used to answer silently.
 import fs from "node:fs";
 import os from "node:os";                          // --selftest only: a throwaway fixture dir
 import path from "node:path";
@@ -171,7 +171,7 @@ const rejections = rows.flatMap((r) => r.quotas).filter((q) => q.status === "rej
 // shown a reset instant already in the past, labelled EXACT, for a rejection that was not the last;
 // and a non-numeric `resetsAt` made the comparator return NaN outright, leaving the order
 // unspecified. `scan` already records each rejection's own `at`, so read that instead.
-const writtenAt = (q) => { const t = Date.parse(q && q.at ? q.at : ""); return Number.isFinite(t) ? t : 0; };
+const writtenAt = (q) => { const t = Date.parse(q.at ?? ""); return Number.isFinite(t) ? t : 0; };
 const newest = rejections.reduce((best, q) => (best === null || writtenAt(q) >= writtenAt(best) ? q : best), null);
 
 if (JSON_OUT) {
@@ -253,22 +253,37 @@ function selftest() {
   ok(paths(["--session", "/real.jsonl"], {}, all) === "", "a --session that resolves is accepted");
   ok(paths([], { CLAUDE_TASKS_DIR: "/gone" }, none) === "", "an env-supplied --tasks that resolves to nothing stays soft — nobody typed it");
 
-  // end to end, because the exit code and the absence of `NaN` on the real surface are the contract
+  // End to end, because an exit code and the absence of `NaN` on the real surface are the contract,
+  // and neither is observable from in here.
   const SELF = fileURLToPath(import.meta.url);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "agent-budget-selftest-"));
-  const run = (...args) => spawnSync(process.execPath, [SELF, ...args],
-    { encoding: "utf8", env: { ...process.env, CLAUDE_TASKS_DIR: "" } });   // hermetic: no ambient tasks dir
+  const ENV = { ...process.env, CLAUDE_TASKS_DIR: "" };          // hermetic: no ambient tasks dir
+  const run = (...args) => spawnSync(process.execPath, [SELF, ...args], { encoding: "utf8", env: ENV });
+  const turn = { timestamp: "2026-09-17T10:00:00.000Z", description: "fixture agent",
+    usage: { input_tokens: 1000, cache_read_input_tokens: 200_000, output_tokens: 500 } };
+  const rej = (ts, q) => JSON.stringify({ timestamp: ts, quotaLimits: { status: "rejected", ...q } });
+  const fixture = (name, ...rejections) => {   // one measurable turn, then the rejections given
+    const f = path.join(tmp, name);
+    fs.writeFileSync(f, [JSON.stringify(turn), ...rejections].join("\n") + "\n");
+    return f;
+  };
   try {
-    const turn = { timestamp: "2026-09-17T10:00:00.000Z", description: "fixture agent",
-      usage: { input_tokens: 1000, cache_read_input_tokens: 200_000, output_tokens: 500 } };
-    const plain = path.join(tmp, "plain.jsonl");
-    fs.writeFileSync(plain, JSON.stringify(turn) + "\n");
+    // Five transcripts, and the contrast between them IS the drill: a usable epoch, none at all, one
+    // that merely coerces to one, and two that differ only in which rejection was written last.
+    const withReset = fixture("with-reset.jsonl", rej("2026-09-17T10:05:00.000Z", { rateLimitType: "five_hour", resetsAt: 1_800_000_000 }));
+    const noReset   = fixture("no-reset.jsonl",   rej("2026-09-17T10:05:00.000Z", { rateLimitType: "five_hour" }));
+    const zeroReset = fixture("zero.jsonl",       rej("2026-09-17T10:01:00.000Z", { rateLimitType: "five_hour", resetsAt: 0 }));
+    const staleWins = fixture("stale-wins.jsonl", rej("2026-09-17T10:01:00.000Z", { rateLimitType: "five_hour", resetsAt: 1_789_000_000 }),
+                                                  rej("2026-09-17T10:09:00.000Z", { rateLimitType: "weekly" }));
+    const nanSort   = fixture("nan-sort.jsonl",   rej("2026-09-17T10:01:00.000Z", { rateLimitType: "weekly", resetsAt: "nope" }),
+                                                  rej("2026-09-17T10:09:00.000Z", { rateLimitType: "five_hour", resetsAt: 1_800_000_000 }));
 
     console.log("\nend to end: the malformed flag never reaches the table");
-    const bad = run("--session", plain, "--window");
+    const bad = run("--session", withReset, "--window");   // a transcript that WOULD have printed a table
     ok(bad.status !== 0, "a valueless --window exits non-zero (got " + bad.status + ")");
     ok(/--window/.test(bad.stderr), "…and names the flag on stderr");
     ok(!/NaN/.test(bad.stdout + bad.stderr), "…and prints NaN nowhere");
+    ok(bad.stdout === "", "…and prints no table at all — it refused before it read anything");
 
     console.log("\nnothing scanned is UNKNOWN, not a reassuring zero (decision 1404)");
     const empty = run();                       // no --tasks, no --session: nothing to read at all
@@ -277,9 +292,11 @@ function selftest() {
     ok(JSON.parse(run("--json").stdout || "null")?.five_hour?.billed_last_5h === null, "…and JSON says null, not 0");
 
     console.log("\nend to end: a well-formed run is untouched");
-    const good = run("--session", plain);
-    ok(good.status === 0, "a well-formed run still exits 0 (got " + good.status + ")");
-    ok(/20%/.test(good.stdout), "…and still measures the fill: 201k of a 1M window");
+    const exact = run("--session", withReset);
+    ok(exact.status === 0, "a well-formed run still exits 0 (got " + exact.status + ")");
+    ok(/20%/.test(exact.stdout), "…and still measures the fill: 201k of a 1M window");
+    ok(/resets 2027-01-15T08:00:00.000Z — EXACT/.test(exact.stdout), "…and a rejection that DOES carry resetsAt still prints it, still EXACT");
+
     console.log("\na rejection with no usable resetsAt renders as UNKNOWN, on BOTH surfaces");
     ok(() => resetsAtIso({ resetsAt: 1_800_000_000 }) === "2027-01-15T08:00:00.000Z", "a real epoch still renders as its ISO instant");
     ok(() => resetsAtIso({ rateLimitType: "five_hour" }) === null, "a rejection with no resetsAt at all is null, not a date");
@@ -299,10 +316,6 @@ function selftest() {
     ok(() => rateLimitTypeOf({ rateLimitType: "weekly" }) === "weekly", "a rejection's type is read once, for both surfaces");
     ok(() => rateLimitTypeOf({}) === null && rateLimitTypeOf({ rateLimitType: "  " }) === null, "…and an absent or blank type is null on both, not the word undefined");
 
-    const noReset = path.join(tmp, "no-reset.jsonl");
-    fs.writeFileSync(noReset, JSON.stringify(turn) + "\n" + JSON.stringify({
-      timestamp: "2026-09-17T10:05:00.000Z",
-      quotaLimits: { status: "rejected", rateLimitType: "five_hour" } }) + "\n");
     const txt = run("--session", noReset);
     ok(txt.status === 0, "the text surface survives a resetsAt-less rejection (got " + txt.status + ")");
     ok(/resets UNKNOWN/.test(txt.stdout), "…and says the reset is UNKNOWN");
@@ -316,38 +329,19 @@ function selftest() {
     ok(lastRej?.resets_at_iso === null, "…and answers resets_at_iso: null — the guard every reader now shares");
     ok(lastRej && lastRej.resets_at === null, "…and resets_at: null beside it, rather than a raw field contradicting its own sibling");
 
+    const z = run("--session", zeroReset);
+    ok(/resets UNKNOWN/.test(z.stdout), "a zero resetsAt reports UNKNOWN end to end, never 1970 labelled EXACT");
+    const zj = JSON.parse(run("--session", zeroReset, "--json").stdout || "null")?.five_hour?.last_rejection;
+    ok(zj && zj.resets_at === null && zj.resets_at_iso === null, "…and JSON agrees with itself about it: both fields null, not 0 beside null");
+
     console.log("\nthe rejection reported is the LAST one written, not the furthest-future reset");
-    const rej = (ts, q) => JSON.stringify({ timestamp: ts, quotaLimits: { status: "rejected", ...q } });
-    const staleWins = path.join(tmp, "stale-wins.jsonl");
-    fs.writeFileSync(staleWins, [JSON.stringify(turn),
-      rej("2026-09-17T10:01:00.000Z", { rateLimitType: "five_hour", resetsAt: 1_789_000_000 }),
-      rej("2026-09-17T10:09:00.000Z", { rateLimitType: "weekly" })].join("\n") + "\n");
     const sw = run("--session", staleWins);
     ok(/last rejection: weekly/.test(sw.stdout), "a later rejection carrying no resetsAt still outranks an earlier one that has one");
     ok(/resets UNKNOWN/.test(sw.stdout), "…so the operator sees UNKNOWN, not the older rejection's already-past instant");
 
-    const nanSort = path.join(tmp, "nan-sort.jsonl");
-    fs.writeFileSync(nanSort, [JSON.stringify(turn),
-      rej("2026-09-17T10:01:00.000Z", { rateLimitType: "weekly", resetsAt: "nope" }),
-      rej("2026-09-17T10:09:00.000Z", { rateLimitType: "five_hour", resetsAt: 1_800_000_000 })].join("\n") + "\n");
     const ns = run("--session", nanSort);
     ok(/last rejection: five_hour · resets 2027-01-15T08:00:00.000Z/.test(ns.stdout),
       "an unparseable resetsAt on some other rejection cannot scramble the pick");
-
-    const zero = path.join(tmp, "zero.jsonl");
-    fs.writeFileSync(zero, [JSON.stringify(turn),
-      rej("2026-09-17T10:01:00.000Z", { rateLimitType: "five_hour", resetsAt: 0 })].join("\n") + "\n");
-    const z = run("--session", zero);
-    ok(/resets UNKNOWN/.test(z.stdout), "end to end: a zero resetsAt reports UNKNOWN, never 1970 labelled EXACT");
-    const zj = JSON.parse(run("--session", zero, "--json").stdout || "null")?.five_hour?.last_rejection;
-    ok(zj && zj.resets_at === null && zj.resets_at_iso === null, "…and JSON agrees with itself about it: both fields null, not 0 beside null");
-
-    const withReset = path.join(tmp, "with-reset.jsonl");
-    fs.writeFileSync(withReset, JSON.stringify(turn) + "\n" + JSON.stringify({
-      timestamp: "2026-09-17T10:05:00.000Z",
-      quotaLimits: { status: "rejected", rateLimitType: "five_hour", resetsAt: 1_800_000_000 } }) + "\n");
-    const exact = run("--session", withReset);
-    ok(/resets 2027-01-15T08:00:00.000Z — EXACT/.test(exact.stdout), "a rejection that DOES carry resetsAt still prints it, still EXACT");
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 
   console.log("\nagent-budget-selftest: " + pass + "/" + (pass + fail) + " PASS" + (fail ? " · " + fail + " FAIL" : ""));
