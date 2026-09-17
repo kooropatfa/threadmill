@@ -61,8 +61,8 @@ backlog tickets for the next run. Two are regressions THIS run introduced and ar
 
 ### tz9 — the-read-state-really-survives
 - [x] worktree + branch created by the orchestrator BEFORE the brief
-- [ ] the failing fixture written FIRST, keyed the way real legacy state was keyed
-- [ ] read-state actually survives, verified on a LIVE panel boot with legacy state seeded
+- [x] the failing fixture written FIRST, keyed the way real legacy state was keyed
+- [x] read-state actually survives, verified on a LIVE panel boot with legacy state seeded — and the boot was REDONE after migrateViewed changed; the on-screen dot stays explicitly unverified (20260916-2340), 0 of 0 is not a pass
 - [ ] collected into the run branch
 
 
@@ -80,6 +80,13 @@ pathspec swallows an untracked-only `git add`. Two milestone documents were sile
 the tell was `nothing to commit` on a write that had just created both files. Worked around here by
 including a tracked path in the same call. **Until it is fixed, never trust `nothing to commit` from
 a write whose paths are all new.**
+
+**MY ERROR, corrected 2026-09-18 — the review range I gave every lane was wrong.** I wrote
+`gh/main...gh/<branch>`. PR #56's rule is `<remote>/<base_branch>...<branch>`, and this run's
+`base_branch` is `run/traktor-zero`, NOT `main`. `gh/main` is 102 commits behind the lanes' base, so
+the range I prescribed spanned ~125 files of other lanes' work; tz9 had to hand-discard four findings
+that were never its code. The rule was right and I misapplied it. All five live lanes were sent
+`d7cf127..HEAD` — the run tip every wave-4/5 worktree forked from.
 
 ## Wave 5 — the tools this run ADDS, repaired before it ships them (2026-09-17)
 
