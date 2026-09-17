@@ -118,15 +118,26 @@ const rateLimitTypeOf = (q) => (typeof q?.rateLimitType === "string" && q.rateLi
 // A path the OPERATOR typed must name something. Reporting an empty table for a mistyped path is the
 // same silence as reporting `NaN%` for a mistyped window: the tool answers a question it never got
 // to ask. The env/default `--tasks` stays soft — nobody typed it, and its absence is not a mistake.
-const checkPaths = (args, exists) => {
-  for (const [flag, key, what] of [["--tasks", "tasks", "directory"], ["--session", "session", "file"]])
-    if (args.supplied.has(flag) && !exists(args[key]))
-      throw new UsageError(flag + " names no " + what + ": " + args[key]);
+const WANTS = [["--tasks", "tasks", "directory", (st) => st.isDirectory()],
+               ["--session", "session", "file", (st) => st.isFile()]];
+
+const checkPaths = (args, statOf) => {
+  for (const [flag, key, what, isWanted] of WANTS) {
+    if (!args.supplied.has(flag)) continue;
+    const st = statOf(args[key]);
+    if (!st) throw new UsageError(flag + " names no " + what + ": " + args[key]);
+    // existing is not enough: the flags are easy to swap, and each mistake failed its own way —
+    // `--tasks <a file>` threw ENOTDIR out of readdirSync, `--session <a dir>` had its EISDIR
+    // swallowed and printed the empty table this whole lane exists to stop printing
+    if (!isWanted(st)) throw new UsageError(flag + " wants a " + what + ", and this is not one: " + args[key]);
+  }
   return args;
 };
 
+const statOrNull = (f) => { try { return fs.statSync(f); } catch { return null; } };
+
 let ARGS;
-try { ARGS = checkPaths(readArgs(process.argv.slice(2), process.env), fs.existsSync); }
+try { ARGS = checkPaths(readArgs(process.argv.slice(2), process.env), statOrNull); }
 catch (e) {
   if (!(e instanceof UsageError)) throw e;
   console.error("agent-budget: " + e.message);
@@ -266,12 +277,17 @@ function selftest() {
   ok(!parse([], { CLAUDE_TASKS_DIR: "/from/env" }).supplied.has("--tasks"), "…and an env default is not \"the operator supplied it\"");
 
   console.log("\na path the operator typed must name something");
-  const paths = (argv, env, exists) => { try { checkPaths(readArgs(argv, env), exists); return ""; } catch (e) { return e instanceof UsageError ? e.message : ""; } };
-  const none = () => false, all = () => true;
-  ok(paths(["--session", "/nope.jsonl"], {}, none).includes("/nope.jsonl"), "a --session naming no file refuses, quoting the path");
-  ok(paths(["--tasks", "/nope"], {}, none).includes("/nope"), "a --tasks naming no directory refuses, quoting the path");
-  ok(paths(["--session", "/real.jsonl"], {}, all) === "", "a --session that resolves is accepted");
-  ok(paths([], { CLAUDE_TASKS_DIR: "/gone" }, none) === "", "an env-supplied --tasks that resolves to nothing stays soft — nobody typed it");
+  const paths = (argv, env, statOf) => { try { checkPaths(readArgs(argv, env), statOf); return ""; } catch (e) { if (!(e instanceof UsageError)) throw e; return e.message; } };
+  const missing = () => null;
+  const isDir = () => ({ isDirectory: () => true, isFile: () => false });
+  const isFile = () => ({ isDirectory: () => false, isFile: () => true });
+  ok(() => paths(["--session", "/nope.jsonl"], {}, missing).includes("/nope.jsonl"), "a --session naming no file refuses, quoting the path");
+  ok(() => paths(["--tasks", "/nope"], {}, missing).includes("/nope"), "a --tasks naming no directory refuses, quoting the path");
+  ok(() => paths(["--session", "/real.jsonl"], {}, isFile) === "", "a --session that names a file is accepted");
+  ok(() => paths(["--tasks", "/real"], {}, isDir) === "", "a --tasks that names a directory is accepted");
+  ok(() => paths(["--tasks", "/a.jsonl"], {}, isFile).includes("wants a directory"), "a --tasks handed a FILE refuses — existing is not the same as being the right kind");
+  ok(() => paths(["--session", "/a/dir"], {}, isDir).includes("wants a file"), "a --session handed a DIRECTORY refuses, instead of printing an empty table");
+  ok(() => paths([], { CLAUDE_TASKS_DIR: "/gone" }, missing) === "", "an env-supplied --tasks that resolves to nothing stays soft — nobody typed it");
 
   // End to end, because an exit code and the absence of `NaN` on the real surface are the contract,
   // and neither is observable from in here.
