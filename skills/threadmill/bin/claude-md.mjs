@@ -206,11 +206,18 @@ if (opt.mode === "install") {
   const next = tidy(insertAtTop(base, META_BLOCK));
   writeAtomic(file, next);
   emit({ action: legacy ? "migrated" : "installed" });
-  // `present` distinguishes the two pre-rebrand shapes: a managed BLOCK was replaced, a lone decline
-  // sentinel was merely cleared. Saying "replaced a block" for the sentinel would be a small lie of
-  // exactly the kind this milestone is here to stop.
+  // Which pre-rebrand shape was actually here: a managed BLOCK (replaced) or a lone decline sentinel
+  // (merely cleared)? Ask about the LEGACY stem, with the sentinels removed so only a block answers.
+  //
+  // `present` was the wrong question. It is true of ANY active block, canonical included, so a file
+  // carrying a canonical block beside a pre-rebrand decline sentinel is `present` AND `legacy`, and
+  // this line claimed a block had been replaced when all that was cleared was a sentinel. That file
+  // is not hypothetical — it is exactly what the detection-less version produced on a machine whose
+  // CLAUDE.md had been declined before the rebrand: its `stripDecline` did not know the old stem, so
+  // --install added a canonical block and left the sentinel sitting there.
+  const legacyBlock = existing != null && hasLegacyStem(stripDecline(existing));
   if (!opt.json) console.log(!legacy ? "installed"
-    : present ? "installed (replaced a pre-rebrand block)" : "installed (cleared a pre-rebrand marker)");
+    : legacyBlock ? "installed (replaced a pre-rebrand block)" : "installed (cleared a pre-rebrand marker)");
   process.exit(0);
 }
 

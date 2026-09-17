@@ -5003,6 +5003,31 @@ await check("S54b claude-md migration read: a pre-rebrand block is detected, REP
   ok(!/TRAKTOR-META/.test(dAfter), "…clearing the pre-rebrand sentinel rather than leaving it to re-decline forever");
   eq(countMark(d), 1, "…and installing exactly one canonical block");
 
+  // 4b. THE RECEIPT NAMES THE SHAPE IT ACTUALLY MIGRATED (`tz8`, /simplify). A block that was
+  // replaced and a lone sentinel that was cleared are different events, and the line that reports
+  // them used `present` — true of any active block, canonical included — to tell them apart. So a
+  // file carrying a CANONICAL block beside a pre-rebrand decline sentinel was announced as a block
+  // replaced when only a sentinel was cleared. That file is precisely what the detection-less
+  // version produced on a machine declined before the rebrand, which makes it the one shape most
+  // likely to reach a real user. The `--json` `action` is pinned in the same breath: it was a third
+  // output value nothing read and nothing asserted.
+  const mixed = path.join(cmDir, "legacy-mixed.md");
+  fs.writeFileSync(mixed,
+    "<!-- THREADMILL-META v1 — managed by the threadmill skill -->\n> canonical prose.\n" +
+    "<!-- /THREADMILL-META -->\n\n<!-- TRAKTOR-META v1 declined-by-user — x -->\n\n# Global\n\nMy notes.\n");
+  const mixedOut = cm(["--install", mixed]);
+  eq(mixedOut.code, 0, "install over a canonical block + a pre-rebrand sentinel exits 0");
+  ok(/cleared a pre-rebrand marker/.test(mixedOut.out),
+    "the receipt says a MARKER was cleared — no block was replaced here, and claiming one is the lie " +
+    "this milestone is about. Got: " + mixedOut.out.trim());
+  ok(!/TRAKTOR-META/.test(fs.readFileSync(mixed, "utf8")), "…and the pre-rebrand sentinel is gone");
+  eq(countMark(mixed), 1, "…leaving exactly one canonical block");
+  const blockOut = cm(["--install", seed("legacy-receipt.md")]);
+  ok(/replaced a pre-rebrand block/.test(blockOut.out),
+    "a real pre-rebrand BLOCK still reports a replacement. Got: " + blockOut.out.trim());
+  eq(JSON.parse(cm(["--install", seed("legacy-action.md"), "--json"]).out).action, "migrated",
+    "--json reports `migrated` when a pre-rebrand marker was converted (plain `installed` otherwise)");
+
   // 5. NEVER WRITTEN. This is the line that separates a migration read from a compat alias: every
   // mode is exercised above, and not one of their outputs carries the retired stem. If a future
   // change made the tool EMIT the old name, the four legs above would all still pass.
