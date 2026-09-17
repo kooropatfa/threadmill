@@ -118,7 +118,13 @@ for attempt in 1 2 3; do
     git -C "$SAFE" merge -q --ff-only "$sha"; rc2=$?
     unlock
     [ $rc2 -eq 0 ] || { echo "FF-FAILED ($rc2)"; exit 4; }
-    git -C "$REPO" merge-base --is-ancestor "$BR" "$RUN" && echo "PROVENANCE ok: $BR is an ancestor of $RUN"
+    # A check whose failure looks exactly like no check is not a check. This is the one assertion
+    # that says the Peasant's work is actually IN the run branch, so it speaks either way.
+    if git -C "$REPO" merge-base --is-ancestor "$BR" "$RUN"; then
+      echo "PROVENANCE ok: $BR is an ancestor of $RUN"
+    else
+      echo "PROVENANCE FAILED: $BR is NOT an ancestor of $RUN after the fast-forward — the work is not where this says it is"; exit 4
+    fi
     echo "COLLECTED $BR -> $(git -C "$REPO" rev-parse --short "$RUN")"; exit 0
   fi
   unlock; echo "  _safe moved under us (_safe at ${safeHead:0:7}, run tip ${now:0:7}) — retry $attempt"
