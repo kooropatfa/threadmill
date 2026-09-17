@@ -20,6 +20,12 @@ STALE_S=$(sed -n 's/^const STALE_LOCK_MS *= *\([0-9][0-9]*\).*/\1/p' "$SW" | hea
 [ -n "$STALE_S" ] || { echo "cannot read STALE_LOCK_MS from $SW — refusing to guess a staleness"; exit 1; }
 STALE_S=$(( STALE_S / 1000 )); WAIT_S=${LOCK_TIMEOUT:-30}   # same knob, same default, as safe-write.mjs
 lockAge() { local m; m=$(stat -f %m "$LOCK" 2>/dev/null) || return 1; echo $(( $(date +%s) - m )); }
+# And the collector must stop MAKING the orphan it now knows how to break: every exit path releases
+# the lock, including the ones that leave from inside the critical section. HELD is load-bearing —
+# an unconditional cleanup here would delete a lock somebody ELSE holds on the LOCK-BUSY exit.
+HELD=0
+unlock() { [ "$HELD" = 1 ] || return 0; rm -rf "$LOCK"; HELD=0; }
+trap unlock EXIT; trap 'unlock; exit 1' INT TERM
 RUN=$(git -C "$SAFE" rev-parse --abbrev-ref HEAD)
 [ -d "$C" ] || git -C "$REPO" worktree add -q --detach "$C" "$RUN" || exit 1
 git -C "$C" merge --abort 2>/dev/null; git -C "$C" reset -q --hard 2>/dev/null
@@ -50,7 +56,7 @@ for attempt in 1 2 3; do
       echo "  a live writer holds it. Wait, raise LOCK_TIMEOUT, or find that writer — do NOT remove it by hand."; exit 6; }
     sleep 0.3
   done
-  echo "$$ $(date -u +%FT%TZ) orchestrator-collect $BR" > "$LOCK/owner"
+  HELD=1; echo "$$ $(date -u +%FT%TZ) orchestrator-collect $BR" > "$LOCK/owner"
   now=$(git -C "$REPO" rev-parse "$RUN")
   ok=0
   if [ "$now" = "$tip" ]; then ok=1
@@ -58,16 +64,16 @@ for attempt in 1 2 3; do
     echo "  tip moved ${tip:0:7} → ${now:0:7}, record-only — re-merging under the lock (gate still valid)"
     mergeOnto "$now" && ok=1
   else
-    echo "  tip moved and CODE changed — releasing and re-gating"; rm -rf "$LOCK"; continue
+    echo "  tip moved and CODE changed — releasing and re-gating"; unlock; continue
   fi
   if [ $ok -eq 1 ] && [ "$(git -C "$SAFE" rev-parse HEAD)" = "$now" ]; then
     sha=$(git -C "$C" rev-parse HEAD)
     git -C "$SAFE" merge -q --ff-only "$sha"; rc2=$?
-    rm -rf "$LOCK"
+    unlock
     [ $rc2 -eq 0 ] || { echo "FF-FAILED ($rc2)"; exit 4; }
     git -C "$REPO" merge-base --is-ancestor "$BR" "$RUN" && echo "PROVENANCE ok: $BR is an ancestor of $RUN"
     echo "COLLECTED $BR -> $(git -C "$REPO" rev-parse --short "$RUN")"; exit 0
   fi
-  rm -rf "$LOCK"; echo "  _safe moved under us — retry $attempt"
+  unlock; echo "  _safe moved under us — retry $attempt"
 done
 echo "FF-LOST after 3 attempts"; exit 4
