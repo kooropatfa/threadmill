@@ -252,9 +252,13 @@ function clockAgeFixture(ok) {
 // changes that answer forever, without failing anything. Hence: a canonical half whose tail is a
 // truncated fragment, merged with an older legacy half, comes out with the fragment STILL LAST.
 //
-// NON-VACUOUS: restore `let ts = 0; try { ts = Date.parse(JSON.parse(l).ts) || 0 } catch {}` and the
-// concatenation to canon-first, and the two assertions below fail — the fragment surfaces as line 1
-// and the four intact beats shift down behind it.
+// NON-VACUOUS, and measured rather than assumed — the first version of this note claimed the carry
+// AND the legacy-first concatenation were both pinned here, and only the carry was:
+//   · restore `let ts = 0; try { ts = Date.parse(JSON.parse(l).ts) || 0 } catch {}`  -> 2 FAILs, exit 3
+//   · restore the canon-first concatenation, keeping the carry                        -> 1 FAIL, exit 3
+// The second one fails only because of the `wholly-damaged` dir below. Without it the concatenation
+// order is load-bearing and unpinned: the tail case above passes either way, because the carry alone
+// already keeps the fragment beside the beat it followed.
 function truncatedTailFixture(ok) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "migrate-legacy-orch-tail-"));
   try {
@@ -270,7 +274,24 @@ function truncatedTailFixture(ok) {
       JSON.stringify({ ts: "2026-02-01T00:00:00Z", step: "canon first" }) + "\n" +
       JSON.stringify({ ts: "2026-02-02T00:00:00Z", step: "the last thing it was doing" }) + "\n" + TAIL);
 
+    // A canonical half with NOTHING parseable in it — an unclean shutdown that zero-filled the tail
+    // block, say. This is what pins the legacy-first concatenation: the damaged half has no timestamp
+    // of its own to carry, so it can only be placed by knowing which half is the older one. Concatenate
+    // canon-first and every one of these lines carries 0 and hoists above the entire legacy history,
+    // which is the very defect this lane removes, just reached by a different route.
+    const wrecked = path.join(tmp, "wholly-damaged"); fs.mkdirSync(wrecked);
+    fs.writeFileSync(path.join(wrecked, `${ORCH_LEGACY}.jsonl`),
+      JSON.stringify({ ts: "2026-01-01T00:00:00Z", step: "the legacy history" }) + "\n" +
+      JSON.stringify({ ts: "2026-01-02T00:00:00Z", step: "still the legacy history" }) + "\n");
+    fs.writeFileSync(path.join(wrecked, `${ORCH}.jsonl`), "    not json\n  nor this\n");
+
     for (const a of plan([tmp], 8)) apply(a);
+
+    const wreckedOut = fs.readFileSync(path.join(wrecked, `${ORCH}.jsonl`), "utf8").trim().split("\n");
+    ok(wreckedOut.length === 4 && wreckedOut[0].includes("the legacy history") && wreckedOut[2].startsWith(" "),
+      "a wholly unparseable canonical half stays BEHIND the legacy history it followed, never above it",
+      wreckedOut);
+
     const out = fs.readFileSync(path.join(beats, `${ORCH}.jsonl`), "utf8").trim().split("\n");
 
     // Total, because this fixture's whole subject is a line that will not parse: a regression must
