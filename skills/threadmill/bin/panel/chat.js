@@ -185,7 +185,18 @@
   function migrateViewed() {
     try {
       var ls = window.localStorage;
-      if (ls.getItem(LS_KEY) !== null) { ls.removeItem(LS_KEY_LEGACY); return false; } // canonical wins
+      var canonical = ls.getItem(LS_KEY);
+      if (canonical !== null) {                                                        // canonical wins
+        ls.removeItem(LS_KEY_LEGACY);
+        // …but WINNING IS NOT THE SAME AS BEING RIGHT. The intermediate build moved the blob under
+        // this key and dropped the legacy key WITHOUT re-keying the entries, so a blob already here
+        // can still be filed under the legacy target — and that operator has nothing left to adopt.
+        // Re-key in place. Entries on any other target pass straight through, so once there is
+        // nothing left to move migrateTargets() returns its input and we write nothing at all.
+        var repaired = migrateTargets(canonical);
+        if (repaired !== canonical) ls.setItem(LS_KEY, repaired);
+        return false;                                                    // no legacy blob was ADOPTED
+      }
       var legacy = ls.getItem(LS_KEY_LEGACY);
       if (legacy === null) return false;                                               // nothing to adopt
       ls.setItem(LS_KEY, migrateTargets(legacy));
@@ -195,7 +206,13 @@
   }
   function loadViewed() {
     migrateViewed(); // the ONE read path, so the adoption happens before any caller sees {}
-    try { return JSON.parse(window.localStorage.getItem(LS_KEY) || "{}") || {}; } catch { return {}; }
+    // A MAP OR NOTHING. migrateTargets carries a JSON-but-not-an-object blob across on purpose, but
+    // handing that value out is worse than dropping it: markViewed() would set a composite key on an
+    // array and JSON.stringify would drop it again, so read state could never be written back.
+    try {
+      var v = JSON.parse(window.localStorage.getItem(LS_KEY) || "{}");
+      return (v && typeof v === "object" && !Array.isArray(v)) ? v : {};
+    } catch { return {}; }
   }
   function markViewed(runKey, to) {
     try {
