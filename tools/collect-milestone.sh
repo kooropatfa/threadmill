@@ -59,7 +59,7 @@ RUN=$(git -C "$SAFE" rev-parse --abbrev-ref HEAD)
 # in $REPO then resolves the MAIN CHECKOUT's HEAD. The collector gates, merges and fast-forwards
 # against a branch nobody asked for and reports COLLECTED — verified: work that was meant for the
 # run branch landed nowhere and the run exited 0. There is no safe way to guess what was meant.
-[ "$RUN" != HEAD ] || { echo "$SAFE is detached — it must have the run branch checked out, or \"$RUN\" resolves to this checkout's HEAD"; exit 1; }
+{ [ -n "$RUN" ] && [ "$RUN" != HEAD ]; } || { echo "$SAFE is not on a branch (rev-parse said \"$RUN\") — it must have the run branch checked out, or every later lookup resolves this checkout's HEAD"; exit 1; }
 [ -d "$C" ] || git -C "$REPO" worktree add -q --detach "$C" "$RUN" || exit 1
 # Say the obvious thing early, by name, rather than three minutes later as a phantom merge conflict.
 git -C "$REPO" rev-parse --verify -q "$BR^{commit}" >/dev/null || { echo "no such branch or commit: $BR"; exit 1; }
