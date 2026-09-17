@@ -340,11 +340,13 @@ A roadmap is "safe-ready" when each milestone can be picked up by a single agent
    predicate is testable and whether this milestone can make it true. This asks a narrower question
    that sits between them: does the gate's reach INCLUDE the artifact its falsifying mutation
    touches? Reach means the runner's include globs, its file-type filter, and the diagnostics its
-   configuration keeps rather than discards. Two shapes, both measured in one run: a type constraint
+   configuration keeps rather than discards. Three shapes, all measured in ONE run: a type constraint
    written at a definition while the test runner sets `ignoreSourceErrors: true`, so the very error
-   the guard exists for is discarded by the gate invoking it; and a repo-wide scanner listed as a
-   gate for a `.sql` migration while the scanner walks `src/**` for `.ts`/`.tsx`/`.astro` and has
-   never read a `.sql` file. In both the mutation lands on disk, the gate runs, and it is green -
+   the guard exists for is discarded by the gate invoking it; a repo-wide scanner listed as a gate
+   for a `.sql` migration while the scanner walks `src/**` for `.ts`/`.tsx`/`.astro` and has never
+   read a `.sql` file; and `npm run lint` listed by a milestone whose files live in a Deno tree the
+   eslint config ignores outright. The last is the likeliest to recur, because "run the linter"
+   reads as universal coverage in a way a named scanner does not. In both the mutation lands on disk, the gate runs, and it is green -
    every step correct, the conclusion false. So: state the artifact each gate examines, put the
    mutation INSIDE that artifact, and refuse at planning time a gate whose named mutation touches a
    file the gate cannot read. A repo-wide guard listed for an artifact outside its scope is either

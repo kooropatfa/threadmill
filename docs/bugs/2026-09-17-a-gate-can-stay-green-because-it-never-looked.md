@@ -1,9 +1,10 @@
 # A mutation campaign proves nothing unless the gate's reach covers the mutated artifact
 
 **Reported:** 2026-09-17, from a 20-milestone Threadmill run on familyhub (invoicing through an
-external provider into the Polish e-invoice system). Two independent instances inside three hours,
-in unrelated parts of the plan, both caught only because a Peasant ran the mutation and then looked
-at the result instead of trusting it.
+external provider into the Polish e-invoice system). **Three independent instances inside one day**,
+in unrelated parts of the plan, each caught only because a Peasant ran the mutation and then looked
+at the result instead of trusting it. Three in one run is the reason this is a contract problem and
+not an anecdote.
 **Severity:** a milestone ships with a guard that cannot fail. Worse than no guard, because the plan,
 the PR and the orchestrator all record it as verified. The next person to touch that contract gets a
 green run and no warning.
@@ -66,11 +67,30 @@ the right scope. The defect is in the **milestone**: it listed a gate for an art
 not cover, and named a mutation that could never fail. Without the campaign, that milestone would
 have shipped claiming a guard it did not have.
 
+## Instance C: the linter does not read the tree the milestone lives in
+
+A third milestone owned five files, four of them under `supabase/functions/` - a Deno tree. Its gate
+list included `npm run lint` and named an unused import as the falsifying mutation. The mutation left
+lint green.
+
+The Peasant took three runs to separate the readings, and the three are worth copying as a method:
+the unused import in the Deno tree produced a run that **did not mention the file at all**, because
+`eslint.config.mjs` ignores `supabase/functions/**` outright with the comment *"Deno runtime,
+separate toolchain"*; the same import in a `src/` file **was** reported, but only as a warning under
+a documented warn-baseline, so still exit 0; and a `@ts-ignore` in that same `src/` file exited 1.
+So the gate is alive, the configuration is deliberate, and the guard simply does not reach four
+fifths of what this milestone changed. The neither-typecheck-nor-tsc half matters too: an unused
+import is invisible to both, so nothing else was covering it either.
+
+This is the same shape as instance B with a different cause - there a file-type filter, here an
+ignore list - and it is the one most likely to recur, because "run the linter" reads as universal
+coverage in a way "run the emoji scanner" does not.
+
 ## Why the existing rules do not catch it
 
-- **Point 5 (testable)** asks whether the predicate can be evaluated. Both gates evaluate fine.
+- **Point 5 (testable)** asks whether the predicate can be evaluated. All three gates evaluate fine.
 - **Point 9 (attainable)** asks whether the milestone's own authority can make the predicate true.
-  Both were attainable; the agent held every file involved.
+  All three were attainable; the agent held every file involved.
 - **The house mutation rule** asks for a change after which the gate must fail. Both milestones named
   one, and in instance B the named mutation was the one that could not fail. Threadmill has no such
   rule at all today, so a run that does not import the house convention has neither the weaker form
@@ -104,7 +124,8 @@ minute; instance A was diagnosed by reading the runner's configuration after the
 
 ## What this does not claim
 
-This is not an argument for widening every guard. Instance B's scanner is probably right to stay on
-`src/**`. It is an argument that a milestone may not *claim* a guard whose reach it never checked,
+This is not an argument for widening every guard. Instance C's linter is right to skip a Deno tree it
+has no toolchain for, and instance B's scanner was widened only after measuring that the new scope
+was already clean - a gate that starts red is a gate everybody learns to ignore. It is an argument that a milestone may not *claim* a guard whose reach it never checked,
 and that "the mutation was applied" is the wrong stopping point for a campaign — the right one is
 "the mutation was applied **and** the gate was in a position to notice".
