@@ -32,34 +32,52 @@ const USAGE = "usage: node tools/agent-budget.mjs [--tasks <dir>] [--session <fi
   + "[--window <tokens>] [--json] [--selftest]";
 
 // ── arguments ─────────────────────────────────────────────────────────────────────────────────
-// A flag that TAKES a value and is GIVEN none is a usage error: this exits non-zero and names the
-// flag. It is never a silent fallback and never a silent number — decision 1404, an unknown renders
-// as UNKNOWN, never as an arithmetic result that looks like an answer.
-//
-// All three value-taking flags had the same shape and the same silence. `--window` as the final
-// argument returned `undefined`, so WINDOW was `NaN` and every `fill`/`left` column printed `NaN%`
-// against a `NaNM` window, at exit 0. `--tasks` and `--session` as the final argument fell back to
-// their defaults and reported on nothing at all, just as quietly. ONE reader for all three, so the
-// refusal cannot be present on one flag and missing from another.
+// Decision 1404: an unknown renders as UNKNOWN, never as arithmetic that looks like an answer. For
+// a CLI that means argv itself is the choke point, not three named flags — anything this tool does
+// not understand is a usage error, exit 2, naming the token. It ignored them before, and an ignored
+// argument is the same silence as the `NaN%` this lane exists to remove: `--window` as the final
+// token printed `NaN%` in every column at exit 0, and `--window=500000`, `--windo 500000` and a bare
+// path were all discarded just as quietly, reporting a fill against a 1M window nobody asked for.
 class UsageError extends Error {}
 
-const valueOf = (argv, k, d) => {
-  const i = argv.indexOf(k);
-  if (i === -1) return d;
-  const v = argv[i + 1];
-  // a missing token, or the next flag: either way this flag was handed no value of its own
-  if (v === undefined || v.startsWith("--")) throw new UsageError(k + " takes a value and was given none");
-  return v;
+// every token argv may carry: flag → [field, kind]. The single place a flag is named.
+const FLAGS = {
+  "--tasks":    ["tasks",    "string"],
+  "--session":  ["session",  "string"],
+  "--window":   ["window",   "number"],
+  "--json":     ["json",     "boolean"],
+  "--selftest": ["selftest", "boolean"],
 };
 
-const numberOf = (argv, k, d) => {
-  const raw = valueOf(argv, k, null);
-  if (raw === null) return d;
-  const n = Number(raw);
-  // a zero or negative window divides every fill by zero or flips its sign — refuse, don't render
-  if (!Number.isFinite(n) || n <= 0)
-    throw new UsageError(k + " takes a positive number of tokens, got " + JSON.stringify(raw));
-  return n;
+const unknownToken = (tok) => {
+  const eq = tok.indexOf("=");
+  const head = eq > 0 ? tok.slice(0, eq) : "";
+  if (FLAGS[head])                                   // `--window=500000`, the likelier typo of the two
+    return head + " takes its value as the next argument, not with `=`: " + head + " " + tok.slice(eq + 1);
+  return (tok.startsWith("-") ? "unknown flag " : "unexpected argument ") + JSON.stringify(tok);
+};
+
+// ONE reader, used by the real run AND by the drill, so a case cannot pin a parse the run does not do.
+const readArgs = (argv, env = {}) => {
+  const out = { tasks: env.CLAUDE_TASKS_DIR || "", session: "", window: 1_000_000, json: false,
+                selftest: false, supplied: new Set() };
+  for (let i = 0; i < argv.length; i++) {
+    const tok = argv[i];
+    if (!FLAGS[tok]) throw new UsageError(unknownToken(tok));
+    const [key, kind] = FLAGS[tok];
+    out.supplied.add(tok);
+    if (kind === "boolean") { out[key] = true; continue; }
+    const raw = argv[++i];
+    // a missing token, or the next flag: either way this flag was handed no value of its own
+    if (raw === undefined || raw.startsWith("--")) throw new UsageError(tok + " takes a value and was given none");
+    if (kind !== "number") { out[key] = raw; continue; }
+    const n = Number(raw);
+    // a zero or negative window divides every fill by zero or flips its sign — refuse, don't render
+    if (!Number.isFinite(n) || n <= 0)
+      throw new UsageError(tok + " takes a positive number of tokens, got " + JSON.stringify(raw));
+    out[key] = n;
+  }
+  return out;
 };
 
 // ONE reader for a rejection's `resetsAt`, because the guard lived on the JSON surface and not on
@@ -78,21 +96,17 @@ const resetsAtIso = (q) => {
   return new Date(n * 1000).toISOString();
 };
 
-if (process.argv.includes("--selftest")) selftest();   // exits; never falls through to a real run
-
-let WINDOW, tasksDir, sessionFile;
-try {
-  WINDOW = numberOf(process.argv, "--window", 1_000_000);
-  tasksDir = valueOf(process.argv, "--tasks", process.env.CLAUDE_TASKS_DIR || "");
-  sessionFile = valueOf(process.argv, "--session", "");
-} catch (e) {
+let ARGS;
+try { ARGS = readArgs(process.argv.slice(2), process.env); }
+catch (e) {
   if (!(e instanceof UsageError)) throw e;
   console.error("agent-budget: " + e.message);
   console.error("  " + USAGE);
   process.exit(2);
 }
 
-const JSON_OUT = process.argv.includes("--json");
+if (ARGS.selftest) selftest();   // exits; never falls through to a real run
+const { window: WINDOW, tasks: tasksDir, session: sessionFile, json: JSON_OUT } = ARGS;
 const FIVE_H = 5 * 3600 * 1000;
 
 function scan(file) {
@@ -186,24 +200,28 @@ function selftest() {
     if (good) { pass++; console.log("  PASS  " + what); } else { fail++; console.log("  FAIL  " + what + why); }
   };
 
-  // exactly the parse a real run does, so a case cannot drift from the code path it claims to pin
-  const parse = (argv) => ({
-    window: numberOf(argv, "--window", 1_000_000),
-    tasks: valueOf(argv, "--tasks", ""),
-    session: valueOf(argv, "--session", ""),
-  });
-  const refusal = (argv) => { try { parse(argv); return null; } catch (e) { return e instanceof UsageError ? e.message : null; } };
+  // the very reader the real run uses — not a copy of it, so a case cannot pin a parse that is not
+  // the code path. `env` defaults to {} so the drill never inherits an ambient CLAUDE_TASKS_DIR.
+  const parse = (argv, env) => readArgs(argv, env);
+  const refusal = (argv) => { try { parse(argv); return ""; } catch (e) { return e instanceof UsageError ? e.message : ""; } };
 
   console.log("a value-taking flag given no value is a usage error, not a silent number");
-  ok((refusal(["--window"]) || "").includes("--window"), "--window as the last argument refuses, naming the flag");
-  ok((refusal(["--window", "--json"]) || "").includes("--window"), "--window followed by another flag refuses, naming the flag");
-  ok((refusal(["--window", "banana"]) || "").includes("--window"), "--window with a non-number refuses, naming the flag");
-  ok((refusal(["--window", "0"]) || "").includes("--window"), "--window 0 refuses — a zero window divides every fill by zero");
-  ok((refusal(["--tasks"]) || "").includes("--tasks"), "--tasks as the last argument refuses — same shape, same answer");
-  ok((refusal(["--session"]) || "").includes("--session"), "--session as the last argument refuses — same shape, same answer");
+  ok(refusal(["--window"]).includes("--window"), "--window as the last argument refuses, naming the flag");
+  ok(refusal(["--window", "--json"]).includes("--window"), "--window followed by another flag refuses, naming the flag");
+  ok(refusal(["--window", "banana"]).includes("--window"), "--window with a non-number refuses, naming the flag");
+  ok(refusal(["--window", "0"]).includes("--window"), "--window 0 refuses — a zero window divides every fill by zero");
+  ok(refusal(["--tasks"]).includes("--tasks"), "--tasks as the last argument refuses — same shape, same answer");
+  ok(refusal(["--session"]).includes("--session"), "--session as the last argument refuses — same shape, same answer");
   ok(parse(["--window", "500000"]).window === 500_000, "a well-formed --window still parses");
   ok(parse([]).window === 1_000_000, "an absent --window still defaults to a 1M window");
   ok(parse(["--tasks", "/a/b"]).tasks === "/a/b", "a well-formed --tasks still parses");
+  ok(refusal(["--windo", "500000"]).includes("--windo"), "an unknown flag refuses, naming the token it did not understand");
+  ok(refusal(["--window=500000"]).includes("--window"), "the `=` form refuses and shows the space form, instead of being discarded");
+  ok(refusal(["mysession.jsonl"]).includes("mysession.jsonl"), "a bare positional refuses — a forgotten --session is not an empty report");
+  ok(parse(["--json"]).json === true && parse([]).json === false, "--json is still read, now through the one reader");
+  ok(parse(["--selftest"]).selftest === true, "--selftest is still read, now through the one reader");
+  ok(parse([], { CLAUDE_TASKS_DIR: "/from/env" }).tasks === "/from/env", "CLAUDE_TASKS_DIR still supplies the default");
+  ok(!parse([], { CLAUDE_TASKS_DIR: "/from/env" }).supplied.has("--tasks"), "…and an env default is not \"the operator supplied it\"");
 
   // end to end, because the exit code and the absence of `NaN` on the real surface are the contract
   const SELF = fileURLToPath(import.meta.url);
