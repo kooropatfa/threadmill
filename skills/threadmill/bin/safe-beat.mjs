@@ -27,25 +27,32 @@
 //
 // WHAT THIS NOTE USED TO CLAIM BESIDE THAT WAS FALSE, and a cost-note that overstates the safety net
 // is worse than no note: it said the git tier "still refuses that id outright, so such a session can
-// write no record at all". It does not. `safe-write.mjs`'s `isOrchestrator` gates exactly two entry
-// points — `--run` and `--broadcast-save`, the single-writer surfaces. What the rest of the tier does
-// with such an id, checked one by one rather than asserted in a lump:
-//   --stage   ungated entirely. The id goes straight into `safe(<id>):`, so a pre-rebrand session
-//             lands commits in the record under a name the toolchain no longer knows. This is the
-//             whole of the residual.
-//   --beacon  refused — it requires an `agents/<id>-*.json`, and no such file exists for that id.
-//   --reply   refused on a targeted thread (the permission set is opener / addressee /
-//             redirected_to / the orchestrator), but ALLOWED on a `broadcast` one, which grants any
-//             sender.
+// write no record at all". It does not. The first correction of that sentence then UNDERSTATED it a
+// second time, naming `--stage` and calling that "the whole of the residual" — so what follows is
+// the RULE, and deliberately not a third list of modes. Two lists have now rotted against this one
+// paragraph, for the same reason each time: a list has to be re-checked against the tier whenever a
+// mode is added, and nothing makes it fail when it isn't.
+//
+//   `safe-write.mjs` HAS NO MEMBERSHIP GATE. `isOrchestrator` is a single-WRITER gate on the two
+//   modes that own one file apiece — `--run` and `--broadcast-save` — not an identity check. Every
+//   other mutating mode takes the resolved id AS GIVEN and interpolates it into `safe(<id>): …`.
+//
+// So the residual is EVERY ungated mutation — staging, messaging, the lock modes, the one-time
+// migrate — and the only mode that turns such a session away does so INCIDENTALLY rather than by
+// name: `--beacon` must read an `agents/<id>-*.json`, and none was ever written for that id. The one
+// case worth spelling out is `--reply`, because it looks uniformly gated and is only half gated: its
+// permission set (opener / addressee / redirected_to / the orchestrator) refuses a pre-rebrand sender
+// on a TARGETED thread and grants it on a `broadcast` one, which admits any sender by design.
 //
 // THE COMMENT MOVED, NOT THE CODE, and the reason is the same distinction this milestone turns on.
 // A by-name refusal is a PERMANENT second thing the code knows the old name for — the compat-alias
 // shape the R5 split killed — unlike a one-way migration read, which converts legacy state once and
 // ends it (`claude-md.mjs`, `tools/migrate-legacy-orch-artifacts.mjs`). And it could not live here
 // in any case: the sentence is about the GIT tier, and this bin never touches git. The residual is
-// small and now visible — a mis-attributed `by:` on commits the record otherwise accepts. If it ever
-// needs closing, close it where ids are resolved, as a membership gate in `safe-write.mjs`; not by
-// teaching a heartbeat writer a name nothing else remembers.
+// small in blast radius and now visible — a mis-attributed `by:` on commits the record otherwise
+// accepts, on whichever modes the tier happens to have. If it ever needs closing, close it where ids
+// are resolved, as a membership gate in `safe-write.mjs`; not by teaching a heartbeat writer a name
+// nothing else remembers.
 //
 // --check-threadmill: reads threadmill.jsonl in the beats dir; when its newest signal is older than
 // T_threadmill_dead (SAFE_THREADMILL_DEAD_MIN, default 15m) it appends an
