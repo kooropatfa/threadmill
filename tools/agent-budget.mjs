@@ -168,7 +168,11 @@ function scan(file) {
     billed += b;
     if (j.timestamp) { stamped.push([Date.parse(j.timestamp), b]); last = j.timestamp; }
   }
-  if (!turns) return null;
+  // A transcript with no usage turn but a rejection on it is still a transcript that was READ, and
+  // its rejection is the exact rate-limit signal this tool exists to surface — a session rejected on
+  // its first request has precisely that shape. Dropping it lost the signal AND made the "nothing
+  // was scanned" line below assert something untrue about a file we had just parsed.
+  if (!turns && !quotas.length) return null;
   return { file: path.basename(file), desc, peak, billed, turns, last, stamped, quotas };
 }
 
@@ -180,6 +184,7 @@ if (tasksDir && fs.existsSync(tasksDir))
 const session = sessionFile ? scan(sessionFile) : null;
 if (session) { session.desc = "THE ORCHESTRATOR (this session)"; rows.push(session); }
 rows.sort((a, b) => b.peak - a.peak);
+const measured = rows.filter((r) => r.turns);   // only a transcript with usage turns has a fill to show
 
 // the rolling five-hour window is what `five_hour` counts — across every agent, not just one
 const now = Date.now();
@@ -202,7 +207,7 @@ const newest = rejections.reduce((best, q) => (best === null || writtenAt(q) >= 
 if (JSON_OUT) {
   console.log(JSON.stringify({
     window_tokens: WINDOW,
-    agents: rows.map(({ file, desc, peak, billed, turns, last }) => ({
+    agents: measured.map(({ file, desc, peak, billed, turns, last }) => ({
       file, desc, peak_context: peak, fill_pct: +(peak / WINDOW * 100).toFixed(1),
       measured: true, billed_total: billed, turns, last_turn: last })),
     five_hour: { billed_last_5h: windowTokens, estimate: true, scanned_agents: rows.length,
@@ -211,7 +216,7 @@ if (JSON_OUT) {
   }, null, 2));
 } else {
   console.log("  agent                                 peak ctx   fill    left      billed  turns");
-  for (const r of rows) {
+  for (const r of measured) {
     const pct = r.peak / WINDOW * 100;
     console.log("  " + (r.desc || r.file).padEnd(36).slice(0, 36)
       + ((r.peak / 1000).toFixed(0) + "k").padStart(9) + (pct.toFixed(0) + "%").padStart(7)
@@ -322,6 +327,14 @@ function selftest() {
     ok(bad.stdout === "", "…and prints no table at all — it refused before it read anything");
 
     console.log("\nnothing scanned is UNKNOWN, not a reassuring zero (decision 1404)");
+    const onlyRejection = path.join(tmp, "only-rejection.jsonl");
+    fs.writeFileSync(onlyRejection, rej("2026-09-17T10:05:00.000Z", { rateLimitType: "five_hour", resetsAt: 1_800_000_000 }) + "\n");
+    const or_ = run("--session", onlyRejection);
+    ok(/resets 2027-01-15T08:00:00.000Z — EXACT/.test(or_.stdout),
+      "a transcript carrying ONLY a rejection still surfaces it — the rate-limit signal is half this tool's job");
+    ok(!/no transcript was scanned/.test(or_.stdout), "…and the five-hour line stops claiming nothing was scanned when something was");
+    ok(!/no rejection recorded/.test(or_.stdout), "…and stops claiming no rejection is recorded while printing one");
+
     const empty = run();                       // no --tasks, no --session: nothing to read at all
     ok(empty.status === 0, "a run with nothing to scan is not an error (got " + empty.status + ")");
     ok(/UNKNOWN/.test(empty.stdout) && !/0\.0M/.test(empty.stdout), "…but its five-hour total is UNKNOWN, never 0.0M");
