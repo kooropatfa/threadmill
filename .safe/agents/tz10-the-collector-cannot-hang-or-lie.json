@@ -6,7 +6,8 @@
   "branch": "tz10/the-collector-cannot-hang-or-lie",
   "scope": "`tools/collect-milestone.sh` is **added by this run** — it does not exist in `main`. Its two defects",
   "owns": [
-    "tools/collect-milestone.sh"
+    "tools/collect-milestone.sh",
+    "README.md"
   ],
   "depends_on": [],
   "done_when": "An orphaned lock no longer hangs the collector — it is broken on the SAME staleness rule `safe-write.mjs` already implements, read from one place so the two cannot drift, and the break says which lock and how old; a bounded wait ends in a diagnosis rather than an indefinite spin; and a conflicting under-lock re-merge is reported AS a conflict, against the tip it was actually attempted onto, never as `_safe moved under us` — with `merge --abort` running inside the loop so every iteration starts clean. Both paths exercised, not reasoned about.",
@@ -19,7 +20,7 @@
   "open_threads": [],
   "last_heartbeat": null,
   "last_commit_on_branch": null,
-  "notes_for_other_agents": null,
+  "notes_for_other_agents": "owns extended by the orchestrator 2026-09-18 to README.md — ONLY the collector's exit-code line (:295), which this lane's change made stale. No other live lane owns README.",
   "beacon": {
     "phase": "working",
     "step": "dispatched as a background subagent — this lane writes NO beats; liveness comes from the orchestrator's task notifications only (backlog 20260917-2155)",

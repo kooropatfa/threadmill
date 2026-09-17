@@ -57,3 +57,33 @@ Decide, in order:
 `tools/agent-budget.mjs` — 77 cases. Plus whatever `tz10`, `tz11` and `tz12` produced; their reports
 carry the exact invocation and pass count of each, recorded so this ticket can be executed without
 rediscovering them.
+
+## CORRECTION 2026-09-18 — tz10: an "optional" verdict does NOT solve this
+
+The fix proposed above is wrong, and the reason matters. `runHarness`
+(`skills/threadmill/bin/selftest.mjs:174-178`) resolves **every entry against `BIN`**
+(`skills/threadmill/bin`). A `tools/` harness would have to escape that with `../../..` to be found
+at all — and README's `tools/` section states plainly that these are *operator tools, not part of the
+installed skill: no installer links them*.
+
+So in an installed copy the entry is not merely "absent and reported wrongly" — it is **permanently
+unresolvable**. That is not a reporting state the runner can paper over with a third verdict. The
+harness genuinely is not there, and no amount of vocabulary in the runner changes it.
+
+**tz10's proposal, which is the better shape:** a separate runner that lives beside the tools in
+`tools/`, never wired into the shipped aggregate. The installed test command then keeps meaning
+exactly what it means today, and the operator tools get a gate of their own that is honest about
+being an operator gate.
+
+Also corrected: **tz10 wrote no committed drill**, so only tz11 and tz12 are in the collision
+position. Its verification of `collect-milestone.sh` used deliberately uncommitted scratch fixtures —
+which means **nothing currently pins that script's behaviour**, including the seven exit codes it now
+produces. That gap is real and is called out here rather than left implicit.
+
+## Also filed by tz10: `README.md:295` is stale
+
+It documents the collector's exit codes as `0 ok · 2 conflict · 3 gate red · 4 lost`. The script now
+documents and produces `0 ok · 1 cannot start · 2 conflict · 3 gate red · 4 lost · 5 code moved ·
+6 write-lock busy`, all seven verified. **Assigned to tz10 in-run** (orchestrator extended its `owns`
+to that line): its change made the line stale, no other live lane owns README, and a run does not ship
+its own defects.
