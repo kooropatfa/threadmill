@@ -107,7 +107,7 @@ Modes: `--check <path>` (exit 0 present / 3 absent; `--json` → `{path,exists,p
 detects + replaces a legacy `TRAKTOR-META v1` block;
 clears decline; creates file+dir) · `--uninstall <path>` (remove block + decline sentinel;
 idempotent) · `--decline <path>` (record the don't-re-ask sentinel). Atomic temp-file-then-rename;
-install→uninstall round-trips byte-for-byte. Exit: 0 ok/present · 1 usage/IO · 3 absent.
+install→uninstall round-trips byte-for-byte (any leading blank lines the file already had are normalized away by `--install`, and do not come back). Exit: 0 ok/present · 1 usage/IO · 3 absent.
 
 ### `selftest.mjs` — THE test command: every self-test this repo ships, in one run
 `node selftest.mjs` · `--list` (name them, run nothing) · `--verbose` (stream their output) ·

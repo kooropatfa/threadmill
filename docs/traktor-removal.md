@@ -603,18 +603,27 @@ survives. So this table — *the* enumeration of every survivor — was a docume
 wrong. A list that cannot fail is not an allowlist, it is a memoir.
 
 S90 gained a **fourth half**: walk every file under `skills/`, and each one the needle hits must
-appear in a named `FILE_SURVIVORS` map **with the reason it stays**. It is a SUBSET assertion on
-purpose — a survivor that vanishes is the removal working, and a sibling lane that deletes one must
-not turn another lane red — so what it forbids is the only thing worth forbidding: a file learning
-the old name with nobody writing down why.
+appear in a named `FILE_SURVIVORS` map **with the reason it stays**.
 
 It runs in **both directions**, the way this suite already polices its `agent-id:` exemptions: a file
 carrying the word must be listed, and **a listed file must still carry it** — because the failure
 this half exists for is a survivor deleted on thin evidence with its row left rotting, which is
 `tz3`'s exactly. A ceiling-only list would have caught that for no file but the one this run happened
-to care about. And a third assertion reads THIS PAGE: every name in the map must appear in the table
-above, so the code half of the list cannot be the only half that fails. Deleting a survivor therefore
-costs the deleting lane two one-line edits, here and there, in the commit that deletes it.
+to care about. (An earlier draft of this page argued the opposite here — that the list had to be a
+SUBSET so a lane deleting a survivor could not turn a sibling red. That paragraph described a version
+of the half that no longer exists, and it is gone: deleting a survivor is *meant* to cost you the
+rows that describe it.)
 
-Two drills prove it is not vacuous: a stray file carrying the word fails it by name, and removing the
-migration read fails it too. The code and this table now move together, or the suite goes red.
+And a third assertion reads THIS PAGE: every name in the map must appear in a **table row** above.
+Not merely somewhere on the page — that was the first version, and it could not fail for the case it
+was written for, since every survivor's basename already appears two to seven times in the prose and
+history here. Deleting a row left it green. It is anchored on the row now.
+
+**What deleting a survivor actually costs**, since an earlier wording said "two one-line edits" and a
+lane that budgets by it gets a red suite: its `FILE_SURVIVORS` row, its row in the tables above, and
+— for the three survivors that are also quoted line-by-line in S90's `ALLOWED` list — that literal
+too. The failure messages name all three places.
+
+Three drills prove it is not vacuous: a stray file carrying the word fails it by name, removing the
+migration read fails it too, and deleting a survivor's table row now fails the doc half that used to
+sleep through it. The code and this table move together, or the suite goes red.

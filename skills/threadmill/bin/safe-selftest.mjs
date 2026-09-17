@@ -6309,30 +6309,32 @@ await check("S90 prose + typed surface: SKILL.md bodies and references teach Thr
   // stops a new carrier appearing unexplained. The second is the one that matters here, because the
   // failure this half exists for is a survivor DELETED on thin evidence with its row left rotting —
   // `tz3`'s exactly. A ceiling-only list would have let that happen again for every file but the one
-  // this run happened to care about. Deleting a survivor therefore costs the deleting lane one row
-  // edit, which is the coupling you want and is what the message says.
-  const FILE_SURVIVORS = {
-    "threadmill/bin/claude-md.mjs":
+  // this run happened to care about. Deleting a survivor costs the deleting lane its row HERE and its
+  // row in docs/traktor-removal.md — and, for a file that also appears in ALLOWED above, that literal
+  // too. Three of the seven are in that case; the failure messages name all three places, because an
+  // earlier wording promised "one row edit" and a lane that budgets by it gets a red suite.
+  const FILE_SURVIVORS = new Map([
+    ["threadmill/bin/claude-md.mjs",
       "tz8 — a ONE-WAY MIGRATION READ of the pre-rebrand CLAUDE.md marker stem. NOT a compat alias: " +
       "the stem is detected so the block can be REPLACED by the canonical one and is never written, " +
       "so one --install ends it. Restored because tz3 retired it on an inventory of ONE machine while " +
-      "the skill ships to others, where the loss corrupted a file the USER owns. Pinned by S54b.",
-    "threadmill/bin/safe-selftest.mjs":
+      "the skill ships to others, where the loss corrupted a file the USER owns. Pinned by S54b."],
+    ["threadmill/bin/safe-selftest.mjs",
       "the assertions that pin the survivors: S91 builds a pre-rename field.yml and proves the " +
       "spelling resolves to nothing, S54b builds a pre-rebrand CLAUDE.md, and S90 must name the " +
-      "NEEDLE and this very list — an absence assertion cannot be written without the word.",
-    "_aliases/farm-guard-selftest.mjs":
-      "the same needle, for the two installers' farm guard (C17).",
-    "threadmill/references/agent-runtime-adapters.md":
-      "the one line whose SUBJECT is the old path — entry 11's class; also carried in ALLOWED above.",
-    "threadmill/references/field-yml-schema.md":
-      "the warning that a pre-rebrand key now silently runs the default; also carried in ALLOWED above.",
-    "threadmill/bin/panel/chat.js":
+      "NEEDLE and this very list — an absence assertion cannot be written without the word."],
+    ["_aliases/farm-guard-selftest.mjs",
+      "the same needle, for the two installers' farm guard (C17)."],
+    ["threadmill/references/agent-runtime-adapters.md",
+      "the one line whose SUBJECT is the old path — entry 11's class; also carried in ALLOWED above."],
+    ["threadmill/references/field-yml-schema.md",
+      "the warning that a pre-rebrand key now silently runs the default; also carried in ALLOWED above."],
+    ["threadmill/bin/panel/chat.js",
       "tz2's ONE-TIME localStorage migration of the operator's read state — adopts the old key once " +
-      "and drops it, in both branches, which is what makes it a migration and not a second read.",
-    "threadmill/bin/panel-selftest.mjs":
-      "the assertions for that one-time migration.",
-  };
+      "and drops it, in both branches, which is what makes it a migration and not a second read."],
+    ["threadmill/bin/panel-selftest.mjs",
+      "the assertions for that one-time migration."],
+  ]);
   // withFileTypes like the other eight walks in this file: one syscall per entry, and a symlink is
   // neither isDirectory() nor isFile(), so it is skipped without an lstat. NOTHING here is wrapped in
   // try/catch — an unreadable file in an audit whose whole point is not being vacuous must be a loud
@@ -6351,7 +6353,7 @@ await check("S90 prose + typed surface: SKILL.md bodies and references teach Thr
     .map((f) => path.relative(SKILLS, f).split(path.sep).join("/"));
 
   // direction 1 — every carrier is named, with the reason it stays.
-  const unlisted = carriers.filter((rel) => !(rel in FILE_SURVIVORS));
+  const unlisted = carriers.filter((rel) => !FILE_SURVIVORS.has(rel));
   eq(unlisted.length, 0,
     "these files carry the pre-rebrand name and are in NO survivor list. Add each to FILE_SURVIVORS " +
     "here AND to the table in docs/traktor-removal.md, with the reason it stays — or remove the word:\n  " +
@@ -6359,25 +6361,41 @@ await check("S90 prose + typed surface: SKILL.md bodies and references teach Thr
 
   // direction 2 — every named survivor is still a survivor. This is also the non-vacuity gate: an
   // empty or bin/-blind walk makes direction 1 pass over nothing, and fails every row here.
-  for (const rel of Object.keys(FILE_SURVIVORS))
-    ok(carriers.includes(rel),
-      `${rel} is listed as a survivor but no longer carries the pre-rebrand name. If that removal was ` +
-      `intended, delete its FILE_SURVIVORS row and its row in docs/traktor-removal.md in the same ` +
-      `commit — a list that outlives what it describes is a memoir, not an allowlist.`);
+  // filter+eq, like its two neighbours: `ok` throws on the first row, so a lane that legitimately
+  // removes three survivors would otherwise be told about one per run — three edit/run cycles.
+  const stale = [...FILE_SURVIVORS.keys()].filter((rel) => !carriers.includes(rel));
+  eq(stale.length, 0,
+    "these are listed as survivors but no longer carry the pre-rebrand name. If that removal was " +
+    "intended, delete each one's FILE_SURVIVORS row AND its row in docs/traktor-removal.md in the " +
+    "same commit (and its ALLOWED literal above, if it has one) — a list that outlives what it " +
+    "describes is a memoir, not an allowlist:\n  " + stale.join("\n  "));
 
   // …and the DOC half of the same list, which is the one a human reads before deciding to remove
-  // something. Presence of the basename only: asserting the prose would pin wording, and the point is
-  // that the row exists at all. Guarded on existsSync because this suite can run from an installed
-  // skill farm, where the repo's docs/ is not shipped.
+  // something.
+  //
+  // IT MUST MATCH A TABLE ROW, not the page. The first version of this asked `doc.includes(basename)`
+  // over the whole 620-line document, and that assertion could not fail for the case it was written
+  // for: every survivor's basename already appears 2-7 times in the page's PROSE and history, so
+  // deleting a survivor's table row — `tz3`'s exact failure — left it green. 22 of the 73 files under
+  // skills/ are in the same position, so it would not have fired for a future carrier either.
+  // Anchoring on a line that starts with the table delimiter costs one character of regex and makes
+  // the assertion mean what it said.
+  //
+  // NOT GUARDED on existsSync, deliberately. The guard it used to carry imagined a farm install with
+  // no repo docs/, but this suite already hard-requires the repo's docs/ tree — S47d asserts
+  // docs/confer/fixtures/*.json exist with a bare `ok`, so a docs-less checkout is red long before
+  // here. All the guard could still do is turn this half into a silent no-op the day someone renames
+  // the file: the memoir hole, recreated one level down in the thing built to close it.
   const REMOVAL_DOC = path.resolve(SKILLS, "..", "docs", "traktor-removal.md");
-  if (fs.existsSync(REMOVAL_DOC)) {
-    const doc = fs.readFileSync(REMOVAL_DOC, "utf8");
-    const undocumented = Object.keys(FILE_SURVIVORS).filter((rel) => !doc.includes(rel.split("/").pop()));
-    eq(undocumented.length, 0,
-      "these survivors are named in FILE_SURVIVORS but nowhere in docs/traktor-removal.md, the table a " +
-      "human reads before deciding to delete one. The code half of the list cannot be the only half " +
-      "that fails:\n  " + undocumented.join("\n  "));
-  }
+  ok(fs.existsSync(REMOVAL_DOC), `the survivor table is committed at ${path.relative(path.resolve(SKILLS, ".."), REMOVAL_DOC)}`);
+  const docLines = fs.readFileSync(REMOVAL_DOC, "utf8").split("\n").filter((l) => l.trimStart().startsWith("|"));
+  const undocumented = [...FILE_SURVIVORS.keys()]
+    .filter((rel) => !docLines.some((l) => l.includes(rel.split("/").pop())));
+  eq(undocumented.length, 0,
+    "these survivors are named in FILE_SURVIVORS but have no ROW in docs/traktor-removal.md's tables, " +
+    "which is what a human reads before deciding to delete one. Being mentioned in the page's prose " +
+    "is not a row — the code half of the list cannot be the only half that fails:\n  " +
+    undocumented.join("\n  "));
 });
 
 // ════════════════════════════════════════════════════════════════════════════════════════════
