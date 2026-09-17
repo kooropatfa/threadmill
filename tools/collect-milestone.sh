@@ -52,13 +52,14 @@ for attempt in 1 2 3; do
   # --- critical section: lock, then reconcile with whatever landed during the gate ---
   deadline=$(( $(date +%s) + WAIT_S ))
   until mkdir "$LOCK" 2>/dev/null; do
-    age=$(lockAge) || continue                                  # vanished between mkdir and stat — just retry
-    if [ "$age" -gt "$STALE_S" ]; then
+    age=$(lockAge) || age=                                      # unreadable → unknown; never a guessed age
+    shown="age unknown"; [ -n "$age" ] && shown="age ${age}s"
+    if [ -n "$age" ] && [ "$age" -gt "$STALE_S" ]; then
       echo "  BROKE the write-lock: $LOCK is ${age}s old (> ${STALE_S}s), presumed orphaned; it said: $(cat "$LOCK/owner" 2>/dev/null)"
       rm -rf "$LOCK"; continue
     fi
     [ "$(date +%s)" -le "$deadline" ] || {
-      echo "LOCK-BUSY: $LOCK is ${age}s old — not stale — and still held after ${WAIT_S}s; it says: $(cat "$LOCK/owner" 2>/dev/null)"
+      echo "LOCK-BUSY: $LOCK still held after ${WAIT_S}s — $shown, not stale; it says: $(cat "$LOCK/owner" 2>/dev/null)"
       echo "  a live writer holds it. Wait, raise LOCK_TIMEOUT, or find that writer — do NOT remove it by hand."; exit 6; }
     sleep 0.3
   done
