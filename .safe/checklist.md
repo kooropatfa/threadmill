@@ -97,7 +97,7 @@ cap ("full parallel"); six lanes run concurrently against a recorded cap of four
 - [ ] `tz10` the-collector-cannot-hang-or-lie — orphaned-lock spin + conflict misdiagnosed as a moved tip (20260916-1900, -1901)
 - [ ] `tz11` the-watcher-earns-the-word-stale — tick-1 non-transitions, `Infinity min ago`, R4 violated by the sentence stating it (20260916-1902)
 - [ ] `tz12` the-migration-keeps-the-order-it-promises — unparseable lines hoisted to the top against the comment's promise (20260916-1903)
-- [ ] `tz13` a-malformed-flag-refuses-instead-of-printing-nan — `NaN%` on a valueless flag, in the prototype tz5/tz6 are built on (20260916-1904)
+- [x] `tz13` a-malformed-flag-refuses-instead-of-printing-nan — 14 commits, 77/77 cases, aggregate exit 0, `8cb6533`. Defect 2 was worse than ticketed (`.toISOString()` THROWS, not `Invalid Date`). Found the same shape in `--tasks`/`--session`, plus silently-discarded `--windo`/`--window=500000`/`--jsonn`/bare positionals, and `0.0M — an ESTIMATE` with nothing scanned (1404 broken on the reassuring side). Caught a prototype-chain hole **it had just introduced**. Drill reachable by no command → `20260918-0030`
 
 **DO NOT RUN `/threadmill-resume` AGAINST THIS RECORD WHILE WAVE 4/5 IS IN FLIGHT.** Filed as
 `20260917-2155` (high): lanes dispatched as plain subagents never run `safe-beat.mjs`, so the beat
