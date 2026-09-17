@@ -172,10 +172,16 @@ function apply(a) {
     const mtimeOf = (f) => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
     const stamp = Math.max(mtimeOf(a.file), mtimeOf(a.canon));
     const merged = mergeSeries(a.file, a.canon);
-    if (merged === null) {   // Two blank halves are not a clock. Writing one would CREATE an
-      fs.unlinkSync(a.file); // orchestrator tier where the machine had none, fresh by mtime, and
-      return "both halves were blank - removed the legacy file without inventing a clock";
-    }                        // every peasant would read a live orchestrator that does not exist.
+    // Two blank halves are not a clock. Writing one would CREATE an orchestrator tier where the
+    // machine had none — a file with no beat in it to contradict its own mtime, so every peasant
+    // reads a live orchestrator that does not exist. The merge takes BOTH halves and leaves one
+    // result, so when the result is empty the result is no file: a blank canonical half goes too,
+    // or the lie just survives under the canonical name. Nothing is lost — `merged === null` means
+    // neither file held a single non-blank line.
+    if (merged === null) {
+      for (const f of [a.file, a.canon]) if (fs.existsSync(f)) fs.unlinkSync(f);
+      return "both halves were blank - removed them without inventing a clock";
+    }
     // Write-then-rename: writing straight onto `a.canon` truncates the canonical half BEFORE the
     // merged content lands, so a crash mid-write destroyed the very beats this tool exists to
     // preserve. The rename is atomic within the directory, so the canonical file is either the old
@@ -228,6 +234,12 @@ function clockAgeFixture(ok) {
     const blank = path.join(tmp, "blank"); fs.mkdirSync(blank);
     fs.writeFileSync(path.join(blank, `${ORCH_LEGACY}.jsonl`), "");
 
+    // ...and the same accident on the CANONICAL side, which is the case that survives a merge under
+    // the canonical name. Leaving it is not neutral: `safe-beat` then reports a live orchestrator.
+    const blankBoth = path.join(tmp, "blank-both"); fs.mkdirSync(blankBoth);
+    fs.writeFileSync(path.join(blankBoth, `${ORCH_LEGACY}.jsonl`), "");
+    fs.writeFileSync(path.join(blankBoth, `${ORCH}.jsonl`), "\n");
+
     for (const a of plan([tmp], 8)) apply(a);
 
     const ageMin = Math.round((Date.now() - fs.statSync(cf).mtimeMs) / 60000);
@@ -237,6 +249,9 @@ function clockAgeFixture(ok) {
       "two blank halves migrate to NO clock - the merge never invents a live orchestrator");
     ok(!fs.existsSync(path.join(blank, `${ORCH_LEGACY}.jsonl`)),
       "...and the blank legacy file is still cleaned up, so the scan stays idempotent");
+    ok(!fs.existsSync(path.join(blankBoth, `${ORCH}.jsonl`)) && !fs.existsSync(path.join(blankBoth, `${ORCH_LEGACY}.jsonl`)),
+      "a blank CANONICAL half goes too - an empty merge leaves no file to read as a live orchestrator",
+      fs.readdirSync(blankBoth));
     ok(!fs.readdirSync(beats).some((f) => f.endsWith(".migrating")),
       "the atomic write leaves no temp file behind", fs.readdirSync(beats));
   } finally {
