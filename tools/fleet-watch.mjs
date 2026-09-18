@@ -548,7 +548,11 @@ function tick() {
       // seconds forever, so an undecidable entry gets a bounded number of ticks to settle and is then
       // let go. Three: enough for any write to land, short enough that nothing is polled for the life
       // of the run.
-      const named = /-asks-(threadmill|user)-/.test(f);
+      // `broadcast` belongs here too: the content test emits on it, so leaving it out of the name
+      // fast-path made a `…-asks-broadcast-….md` — the fleet-wide announcement shape — undecidable
+      // from its name, and a broadcast whose head stayed unreadable for three ticks was retired with
+      // no line at all. The two tests have to agree on who counts.
+      const named = /-asks-(threadmill|broadcast|user)-/.test(f);
       const decidable = named || (head != null && /addressed_to:/.test(head));
       if (!decidable && (threadTries.get(f) || 0) < 3) { threadTries.set(f, (threadTries.get(f) || 0) + 1); continue; }
       threadTries.delete(f);
