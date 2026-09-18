@@ -248,8 +248,15 @@ for attempt in 1 2 3; do
     # would exit 7 claiming something landed, having moved nothing at all.
     sha=$(git -C "$C" rev-parse --verify -q HEAD) || { echo "cannot read HEAD in $C — the collection worktree is broken"; unlock; exit 1; }
     git -C "$SAFE" merge -q --ff-only "$sha"; rc2=$?
+    afterFF=$(git -C "$SAFE" rev-parse --verify -q HEAD) || afterFF=
     unlock
     [ $rc2 -eq 0 ] || { echo "FF-FAILED ($rc2)"; exit 4; }
+    # `merge --no-ff` creates NO commit when the branch is already an ancestor — "Already up to
+    # date", exit 0 — so a re-run on a collected branch reaches here with _safe unmoved and used to
+    # print COLLECTED over a no-op. The run branch either moved or it did not; that is the fact.
+    if [ -n "$afterFF" ] && [ "$afterFF" = "$safeHead" ]; then
+      echo "NOTHING TO COLLECT: $BR (${brSha:0:7}) is already in $RUN — nothing merged, $RUN did not move"; exit 0
+    fi
     # A check whose failure looks exactly like no check is not a check. This is the one assertion
     # that says the Peasant's work is actually IN the run branch, so it speaks either way.
     git -C "$REPO" merge-base --is-ancestor "$brSha" "$RUNREF"; rcAnc=$?
