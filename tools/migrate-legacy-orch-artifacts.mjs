@@ -94,8 +94,20 @@ function usage(code) {
 // (the artifact landed) but they are not nothing either — see the catch in `apply`.
 const mtimeWarnings = [];
 
+// Write through a sibling temp file and rename, so the destination is either its old contents or the
+// whole new file and never half of either. Shared by every write this tool makes: the series merge
+// had it and the record path did not, which left `.safe/run.json` — the record that gates every later
+// write through the base gate, and the most valuable thing here — as the one artifact a crash
+// mid-write could truncate. Scoped honestly: this survives THIS PROCESS dying, not a power loss;
+// there is no fsync, deliberately (see the series branch in `apply`).
+function writeFileAtomic(file, data) {
+  const tmp = `${file}.migrating.${process.pid}`;
+  try { fs.writeFileSync(tmp, data); fs.renameSync(tmp, file); }
+  catch (e) { fs.rmSync(tmp, { force: true }); throw e; }   // no half-written sibling left behind
+}
+
 const readJSON = (f) => JSON.parse(fs.readFileSync(f, "utf8"));
-const writeJSON = (f, o) => fs.writeFileSync(f, JSON.stringify(o, null, 2) + "\n");
+const writeJSON = (f, o) => writeFileAtomic(f, JSON.stringify(o, null, 2) + "\n");
 
 // Rename the orchestrator key IN PLACE — same slot, same values. `updated` is deliberately left
 // alone (see the header): a migrated record must still say when the run last wrote it.
@@ -274,14 +286,7 @@ function apply(a) {
     // canonical file that already contains it, duplicating those beats. The ordering is still the
     // right one — the reverse loses the legacy half outright, and duplicated beats after a reported
     // failure are visible where a silent non-merge is not.
-    const tmp = `${a.canon}.migrating.${process.pid}`;
-    try {
-      fs.writeFileSync(tmp, merged);
-      fs.renameSync(tmp, a.canon);
-    } catch (e) {
-      fs.rmSync(tmp, { force: true });   // no half-written sibling left in the beat tier
-      throw e;
-    }
+    writeFileAtomic(a.canon, merged);
     // Best-effort, and it MUST NOT throw. Everything below this line runs after the merge has
     // already landed, so an exception here would abort before the unlink and leave the legacy file
     // on disk — the operator re-runs, the legacy half is merged into a file that already contains
@@ -406,6 +411,25 @@ function clockAgeFixture(ok) {
     ok(!enforced || (threw && survived && noStray),
       "a merge that CANNOT write leaves the canonical half byte-for-byte as it was, and no temp file",
       { permissionsEnforced: enforced, threw, survived, noStray });
+
+    // The same guarantee for the RECORD path, which was the last plain truncating write in the file.
+    // `.safe/run.json` gates every later write through the base gate, so a truncated one is worse
+    // than a truncated beat tier - and it was the artifact with no protection.
+    const roRec = path.join(tmp, "unwritable-record"); fs.mkdirSync(roRec);
+    const recPath = path.join(roRec, "run.json");
+    writeJSON(recPath, { run_id: "r1", [ORCH_LEGACY]: { session_label: "L" }, updated: "2026-01-01T00:00:00Z" });
+    const RECORD_BEFORE = fs.readFileSync(recPath, "utf8");
+    fs.chmodSync(roRec, 0o500);
+    let recEnforced = true;
+    try { fs.writeFileSync(path.join(roRec, ".probe"), "x"); fs.rmSync(path.join(roRec, ".probe"), { force: true }); recEnforced = false; } catch { /* enforced */ }
+    let recThrew = false;
+    try { for (const a of plan([roRec], 8)) apply(a); } catch { recThrew = true; }
+    const recSurvived = fs.readFileSync(recPath, "utf8") === RECORD_BEFORE;
+    const recNoStray = !fs.readdirSync(roRec).some((f) => f.includes(".migrating"));
+    fs.chmodSync(roRec, 0o700);
+    ok(!recEnforced || (recThrew && recSurvived && recNoStray),
+      "a record rekey that CANNOT write leaves run.json byte-for-byte as it was, and no temp file",
+      { permissionsEnforced: recEnforced, threw: recThrew, survived: recSurvived, noStray: recNoStray });
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
