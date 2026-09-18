@@ -46,10 +46,13 @@ lockAge() {
 # this repo — is one safe-write.mjs may legitimately break and take over. So we stamp a token in and
 # release only what still carries it, and we say so out loud when it does not, because a lock taken
 # out from under us means another writer was inside _safe while we were.
-# HELD flips the instant `mkdir` wins, because from that instant the directory IS ours and a signal
-# must clean it up. STAMPED says whether our token reached the owner file yet — that is the only way
-# to read an EMPTY owner correctly: before stamping it can only be our own half-made lock, after
-# stamping it can only be somebody else's.
+# HELD is set as early as it can be — the statement after the `mkdir` that wins — because from that
+# moment the directory IS ours and any exit must clean it up. It is NOT atomic with the mkdir, and
+# shell offers no way to make it so: a signal landing in between leaves a lock we own but have not
+# recorded. That window is one statement wide and self-heals, since the next writer breaks it after
+# STALE_LOCK_MS; it is stated rather than papered over. STAMPED says whether our token reached the
+# owner file yet — the only way to read an EMPTY owner: before stamping it can only be our own
+# half-made lock, after stamping it can only be somebody else's.
 HELD=0; STAMPED=0; TOKEN="tz-$$-$(date +%s)-${RANDOM}"
 intruded() { echo "  WARNING: $1 — another writer was inside $SAFE during our critical section.${2:+ $2}"; }
 unlock() {
@@ -171,7 +174,7 @@ for attempt in 1 2 3; do
     fi
     sleep 0.3
   done
-  HELD=1                                      # ours from this instant: a signal here must not orphan it
+  HELD=1                                      # earliest possible; see the note on the flags above
   echo "$$ $(date -u +%FT%TZ) orchestrator-collect $BR $TOKEN" > "$LOCK/owner" || {
     HELD=0; rm -rf "$LOCK"; echo "cannot write $LOCK/owner — releasing the lock we just took"; exit 1; }
   STAMPED=1
