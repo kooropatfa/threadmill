@@ -47,3 +47,30 @@ cannot currently be observed.
 
 The document is corrected. What remains is code — a selftest and a writer decision — in files no live
 lane owns. It is a genuine follow-up, not a defect this run introduced.
+
+## tz11 — the watcher is already correct, and it fails SAFE. This narrows the ticket.
+
+Checked against the park-detection work rather than assumed. `fleet-watch.mjs` names six values and
+nothing else: `done`/`merged`/`abandoned` (terminal, never judged), `waiting_for_human` and
+`blocked` (the park test), `idle` (skipped as never dispatched). **Everything else — including
+`working`, `waiting_for_agent`, `blocked_on_lock`, `broadcasting_help`, and the two writerless values —
+falls through to `judged` by default.**
+
+That default is the safe direction, and it is worth stating as a property rather than an accident:
+**an unrecognised status leaves the member a liveness question.** A new value, or a misspelled one,
+can never silently exempt a member from being watched; the only way out is to appear in one of the two
+explicit lists.
+
+Two consequences that shrink this ticket:
+
+- **`pr_open` needs no watcher change.** The panel counting it LIVE and the watcher judging it AGREE,
+  which is the answer you want: a member with a PR open is still a member whose death matters.
+- **If `dispatched` or `pr_open` acquire writers later, `fleet-watch.mjs` needs no edit.** The
+  writer decision above is therefore about the panel and the schema, not about liveness.
+
+So the remaining work is exactly the selftest, and tz11 supplies the sharpest argument for it: the
+unenforced enum is **precisely** how a reviewer came to argue its live `blocked` branch was dead code.
+It read the schema, saw no `blocked`, and concluded the branch could not run. It runs — tz8 and tz9
+carry that value, with the free-text `blocked_on` the code reads. **A selftest pinning the documented
+enum to what `scanAgents` actually reads would have settled that in one line instead of costing a
+round of review.**
