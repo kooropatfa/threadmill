@@ -57,7 +57,13 @@ const T_LIVENESS_MS = 10 * 60 * 1000;
 // safe-table.mjs, which liveness-judges a blocked row and paints it GREEN + [!]. So `blocked` parks
 // only when `blocked_on` names a human. The typed form is authoritative (`{type:"human"}`,
 // safe-protocol.md); records in the field also carry it as free text — "operator — paused cleanly
-// after the live boot; awaiting the go" — so that spelling is honoured too.
+// after the live boot; awaiting the go"), so that spelling is honoured too — but ANCHORED, because
+// an unanchored search of free prose is not a test of who the clock is on, it is a word hunt. A
+// member "waiting on tz3 to land the user-facing doc", or "blocked on m2: user story 4 is not
+// merged", or "waiting on the human-readable report from tz9" would all have parked on a passing
+// noun, and a parked member is never STALE and never NO-CLOCK — its death would be invisible, which
+// is the precise failure the paragraph above says must not happen. The human has to be the SUBJECT
+// of the sentence, as it is in every record written so far.
 //
 // `status` is read here ONLY to decide whether a verdict is owed at all. It is the orchestrator's
 // last declaration of intent, not the member's own report, and in some dispatch modes no live member
@@ -69,7 +75,7 @@ const parkedOnAHuman = (a) => {
   if (a.status !== "blocked" || !a.blocked_on) return false;
   return typeof a.blocked_on === "object"
     ? a.blocked_on.type === "human"
-    : /\b(operator|human|user)\b/i.test(String(a.blocked_on));
+    : /^\s*(the\s+)?(operator|human|user)\b/i.test(String(a.blocked_on));
 };
 
 // ── the two clocks ──────────────────────────────────────────────────────────────────────────────
