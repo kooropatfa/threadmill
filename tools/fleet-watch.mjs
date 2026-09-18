@@ -14,9 +14,12 @@
 // tick could not read the record at all, so it fires whenever it happens.
 //
 // NOT PORTABLE: REPO, BEATS and SAFE below are this machine's absolute paths. They are DEFAULTS, each
-// overridable by the matching FLEET_WATCH_* environment variable — which is what lets the watcher be
-// pointed at a FIXTURE fleet and actually proven, instead of only read. Read-only — it never writes
-// to the record.
+// overridable by the matching FLEET_WATCH_* environment variable, so the watcher can be aimed at a
+// throwaway record and a throwaway repo and its output WATCHED rather than reasoned about — which is
+// how every claim in the comments below was settled. No such fixture SHIPS here: `tools/` is
+// deliberately not installed with the skill (README → `tools/`), nothing in this tree registers a
+// harness for it, and the aggregate runner has no entry for one. The overrides are the hook; the
+// fixture fleet is the operator's to stand up. Read-only — it never writes to the record.
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
