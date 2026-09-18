@@ -208,9 +208,10 @@ function tick() {
     // that this whole lane was opened over. Clearing R4's conjunct does retract a STALE the watcher
     // printed, and that retraction is worth saying; it just may not be said under a word that claims
     // the member is beating. It gets its own, weaker one, and the text names whose evidence it is.
-    if (prev.stale && judged && beat.state === "fresh")
+    const retracting = prev.stale === true && judged && (beat.state === "fresh" || commit.state === "fresh");
+    if (retracting && beat.state === "fresh")
       out.push(`FRESH ${a.id}: ${beat.text}, ${commit.text}`);
-    else if (prev.stale && judged && commit.state === "fresh")
+    else if (retracting)
       out.push(`COMMITTING ${a.id}: ${commit.text} — retracting STALE, but ${beat.text}, and a commit on the branch is not necessarily the member's own`);
     // NO-CLOCK is debounced by one tick, and re-stated when the evidence around it changes.
     //
@@ -239,9 +240,14 @@ function tick() {
     // it, and the same never-recovered corpse crossed into STALE again on the next good tick.
     // Repeated STALE for one death is the "trains its reader to skim" failure this file argues
     // against; an unreadable clock now leaves the standing verdict exactly where it was.
+    // …but a retraction that was PUBLISHED clears it outright. Otherwise the two rules fight: a
+    // member leaving STALE while its other clock is unreadable is not evaluable, so the latch stayed
+    // set, and the retraction was re-announced on every tick for as long as that clock stayed down —
+    // `FRESH x: last beat 1 min ago, branch b unreadable`, then the same line a minute later, and a
+    // minute after that. The verdict has been withdrawn once; it does not need withdrawing again.
     const evaluable = beat.state !== "unknown" && commit.state !== "unknown";
     state.set(a.id, { status: a.status, attention: att, unclocked,
-      stale: evaluable ? stale : (prev.stale || false),
+      stale: retracting ? false : (evaluable ? stale : (prev.stale || false)),
       noClockShape: shape == null ? null : (sayNoClock ? shape : (prev.noClockShape ?? null)) });
   }
   for (const [dir, seen, tag] of [["threads", seenThreads, "THREAD"], ["human-escalations", seenEsc, "ESCALATION"]]) {
