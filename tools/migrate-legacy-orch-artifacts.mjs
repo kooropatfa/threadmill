@@ -174,15 +174,24 @@ function apply(a) {
     const mtimeOf = (f) => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
     const stamp = Math.max(mtimeOf(a.file), mtimeOf(a.canon));
     const merged = mergeSeries(a.file, a.canon);
-    // Two blank halves are not a clock. Writing one would CREATE an orchestrator tier where the
-    // machine had none — a file with no beat in it to contradict its own mtime, so every peasant
-    // reads a live orchestrator that does not exist. The merge takes BOTH halves and leaves one
-    // result, so when the result is empty the result is no file: a blank canonical half goes too,
-    // or the lie just survives under the canonical name. Nothing is lost — `merged === null` means
-    // neither file held a single non-blank line.
+    // Nothing to merge. The rule here is NEITHER "write the empty result" NOR "clean the directory
+    // up" — it is the same rule as everywhere else in this file: leave the beat tier reading exactly
+    // as it read before. That cuts both ways, and both edges were learned the hard way.
+    //
+    // Do not CREATE a clock. Writing the empty merge produced a one-byte canonical file with no beat
+    // in it to contradict its own fresh mtime, so a machine that had no orchestrator tier suddenly
+    // reported a live orchestrator. That is why this branch exists.
+    //
+    // Do not REMOVE one either. An earlier version of this branch also unlinked a blank CANONICAL
+    // half, on the theory that an empty merge should leave no file. Measured before and after with
+    // `safe-beat --check-threadmill`, that was strictly worse: a blank canonical file with an OLD
+    // mtime reports THREADMILL-STALE, which is true and is an escalation someone acts on, and
+    // deleting it turned exit 5 into exit 0. The blank file was never this tool's doing — it reads
+    // fresh only when it is itself fresh, before any migration runs — so this tool does not get to
+    // have an opinion about it. Only the legacy half, which IS this tool's business, is removed.
     if (merged === null) {
-      for (const f of [a.file, a.canon]) if (fs.existsSync(f)) fs.unlinkSync(f);
-      return "both halves were blank - removed them without inventing a clock";
+      fs.unlinkSync(a.file);
+      return "both halves were blank - removed the legacy file, wrote no clock";
     }
     // Write-then-rename: writing straight onto `a.canon` truncates the canonical half BEFORE the
     // merged content lands, so a crash mid-write destroyed the very beats this tool exists to
@@ -254,24 +263,32 @@ function clockAgeFixture(ok) {
     const blank = path.join(tmp, "blank"); fs.mkdirSync(blank);
     fs.writeFileSync(path.join(blank, `${ORCH_LEGACY}.jsonl`), "");
 
-    // ...and the same accident on the CANONICAL side, which is the case that survives a merge under
-    // the canonical name. Leaving it is not neutral: `safe-beat` then reports a live orchestrator.
+    // ...and the same accident on BOTH sides, with an OLD mtime. This is the one that pins the
+    // second edge: a blank canonical half with an old mtime makes `safe-beat --check-threadmill`
+    // report THREADMILL-STALE, which is true and is an escalation someone acts on. A version of this
+    // branch deleted that file, turning exit 5 into exit 0 and dropping the escalation. The file
+    // must survive, with its mtime untouched, because it was never this tool's to judge.
     const blankBoth = path.join(tmp, "blank-both"); fs.mkdirSync(blankBoth);
-    fs.writeFileSync(path.join(blankBoth, `${ORCH_LEGACY}.jsonl`), "");
-    fs.writeFileSync(path.join(blankBoth, `${ORCH}.jsonl`), "\n");
+    const bbLegacy = path.join(blankBoth, `${ORCH_LEGACY}.jsonl`), bbCanon = path.join(blankBoth, `${ORCH}.jsonl`);
+    fs.writeFileSync(bbLegacy, "");
+    fs.writeFileSync(bbCanon, "\n");
+    for (const f of [bbLegacy, bbCanon]) fs.utimesSync(f, old / 1000, old / 1000);
 
     for (const a of plan([tmp], 8)) apply(a);
 
     const ageMin = Math.round((Date.now() - fs.statSync(cf).mtimeMs) / 60000);
     ok(ageMin > 60, "the merged clock KEEPS THE AGE of its sources - an orchestrator that died days ago still reads dead",
       `${ageMin}m old`);
+    // Labelled for the fixture it actually has: ONE blank half, no canonical file beside it.
     ok(!fs.existsSync(path.join(blank, `${ORCH}.jsonl`)),
-      "two blank halves migrate to NO clock - the merge never invents a live orchestrator");
+      "a blank legacy half migrates to NO clock - the merge never invents a live orchestrator");
     ok(!fs.existsSync(path.join(blank, `${ORCH_LEGACY}.jsonl`)),
       "...and the blank legacy file is still cleaned up, so the scan stays idempotent");
-    ok(!fs.existsSync(path.join(blankBoth, `${ORCH}.jsonl`)) && !fs.existsSync(path.join(blankBoth, `${ORCH_LEGACY}.jsonl`)),
-      "a blank CANONICAL half goes too - an empty merge leaves no file to read as a live orchestrator",
-      fs.readdirSync(blankBoth));
+    // The other edge: what the merge must NOT remove.
+    ok(fs.existsSync(bbCanon) && Math.abs(fs.statSync(bbCanon).mtimeMs - old) < 2000,
+      "a blank CANONICAL half SURVIVES with its mtime - deleting it would drop a THREADMILL-STALE escalation",
+      fs.existsSync(bbCanon) ? `${Math.round((Date.now() - fs.statSync(bbCanon).mtimeMs) / 60000)}m old` : "deleted");
+    ok(!fs.existsSync(bbLegacy), "...while the legacy half beside it is still removed, because that one IS this tool's business");
     ok(!fs.readdirSync(beats).some((f) => f.endsWith(".migrating")),
       "the atomic write leaves no temp file behind", fs.readdirSync(beats));
   } finally {
