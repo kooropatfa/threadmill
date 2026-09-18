@@ -223,8 +223,14 @@ function apply(a) {
     let note = "";
     if (stamp) {
       try { fs.utimesSync(a.canon, stamp / 1000, stamp / 1000); }
-      catch (e) { note = ` (WARNING: could not carry the source mtime - ${e.code || e.message}; ` +
-        `${path.basename(a.canon)} now reads as fresh, so judge orchestrator liveness from .safe/run.json)`; }
+      catch (e) {
+        // The liveness half of this advice applies ONLY to the beat clock. `--check-threadmill`
+        // stats `threadmill.jsonl` and nothing else, so telling an operator that a metrics file
+        // "now reads as fresh" sends them chasing a file no liveness check ever opens.
+        const isBeatClock = path.basename(a.canon) === `${ORCH}.jsonl`;
+        note = ` (WARNING: could not carry the source mtime - ${e.code || e.message}` +
+          (isBeatClock ? `; ${path.basename(a.canon)} now reads as fresh, so judge orchestrator liveness from .safe/run.json` : "") + ")";
+      }
     }
     fs.unlinkSync(a.file);
     return `merged into ${path.basename(a.canon)}${note}`;
