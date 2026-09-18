@@ -4970,6 +4970,60 @@ await check("S52b claude-md: a decline sentinel above a block never swallows the
   ok(fs.readFileSync(c, "utf8").includes("keep me"), "the same guard holds for a canonical block");
 });
 
+// S52c — AN ORPHANED FENCE IS DEBRIS, and the tool must be able to clean what it can see.
+//
+// Detection needs only an OPENER; removal only ever matched a PAIR. So a block whose closing fence
+// had been hand-deleted sat in a state the tool could see but not clean: `--check` PRESENT,
+// `--uninstall` "nothing to remove" exit 0, and the follow-up `--check` STILL PRESENT — which is the
+// read-back assertion threadmill-uninstall's runbook tells the agent to make, so the uninstall
+// reported success and failed its own verification. `--install` left the orphan beside the new
+// canonical block (a second block beside the first) and rewrote the user's file on every boot.
+//
+// That half-done edit is exactly what the RETIRED runbook asked users to perform by hand, so it is
+// the state a pre-rebrand machine is most likely to actually be in. Found by /code-review (`tz8`).
+//
+// Only the fence LINE is removed. Where an orphaned opener's prose ends is unknowable, and deleting
+// a span the tool cannot attribute is how it would eat a file the user owns.
+await check("S52c claude-md: an orphaned fence is removed, the prose it framed is not", () => {
+  const orphaned = "# Notes\n\n<!-- TRAKTOR-META v1 — managed by the traktor skill -->\n> legacy meta prose.\n\nBody.\n";
+
+  const u = path.join(cmDir, "orphan-uninstall.md");
+  fs.writeFileSync(u, orphaned);
+  eq(cm(["--uninstall", u]).code, 0, "--uninstall over an unpaired opener exits 0");
+  eq(cm(["--check", u]).code, 3,
+    "…and the READ-BACK the uninstall runbook asserts now agrees: ABSENT (exit 3). It used to still " +
+    "say PRESENT, so the tool reported a success its own verification contradicted");
+  const ua = fs.readFileSync(u, "utf8");
+  ok(!/TRAKTOR-META/.test(ua), "the orphaned fence line is gone: " + ua);
+  ok(ua.includes("# Notes") && ua.includes("legacy meta prose.") && ua.includes("Body."),
+    "…and every line the tool could not attribute is still there, prose included: " + ua);
+
+  const i = path.join(cmDir, "orphan-install.md");
+  fs.writeFileSync(i, orphaned);
+  eq(cm(["--install", i]).code, 0, "--install over an unpaired opener exits 0");
+  const first = fs.readFileSync(i, "utf8");
+  eq(countMark(i), 1, "exactly one managed block — not a canonical one beside the orphan");
+  ok(!/TRAKTOR-META/.test(first), "the orphan did not survive alongside it: " + first);
+  cm(["--install", i]);
+  eq(fs.readFileSync(i, "utf8"), first,
+    "a second --install is IDEMPOTENT. While the orphan survived, `legacy` stayed true forever and " +
+    "every boot rewrote the user's file");
+
+  // A lone CLOSER is debris on the same terms.
+  const c = path.join(cmDir, "orphan-closer.md");
+  fs.writeFileSync(c, "# N\n\nkeep\n\n<!-- /TRAKTOR-META -->\n\ntail\n");
+  cm(["--uninstall", c]);
+  const ca = fs.readFileSync(c, "utf8");
+  ok(!/TRAKTOR-META/.test(ca) && ca.includes("keep") && ca.includes("tail"), "a lone closer goes, its neighbours stay: " + ca);
+
+  // The orphan pass must never eat a decline sentinel — that is stripDecline's job and it carries
+  // meaning (`don't re-ask`), so a --check must still report it.
+  const d = path.join(cmDir, "orphan-decline.md");
+  fs.writeFileSync(d, "<!-- THREADMILL-META v1 declined-by-user — x -->\n\n# N\n\nkeep\n");
+  eq(cm(["--check", d]).code, 3, "a decline sentinel still reads ABSENT…");
+  eq(JSON.parse(cm(["--check", d, "--json"]).out).declined, true, "…and is still reported as DECLINED, not swallowed as debris");
+});
+
 // S53 — uninstall is idempotent (a second uninstall, or one on a clean file, is a harmless no-op).
 await check("S53 claude-md --uninstall idempotent", () => {
   const f = path.join(cmDir, "clean.md");

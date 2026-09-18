@@ -107,12 +107,33 @@ function stripBlock(text) {
   // carried a pre-rebrand block wrote the canonical sentinel ABOVE the block (the detection-less
   // version could not see the block, so `present` was false). A later --install then matched sentinel
   // → …user's H1 and prose… → `<!-- /TRAKTOR-META -->` and threw the middle away. Pinned by S52b.
-  const notDecline = "(?!" + escapeRe(DECLINE_STEM.slice(OPEN_STEM.length)) + ")";
   const re = new RegExp(
-    "\\n*" + alt(OPEN_STEM, LEGACY_OPEN_STEM) + notDecline + "[^\\n]*?-->[\\s\\S]*?" + alt(CLOSE_MARKER, LEGACY_CLOSE_MARKER) + "\\n*",
+    "\\n*" + alt(OPEN_STEM, LEGACY_OPEN_STEM) + NOT_DECLINE + "[^\\n]*?-->[\\s\\S]*?" + alt(CLOSE_MARKER, LEGACY_CLOSE_MARKER) + "\\n*",
     "g",
   );
   return text.replace(re, "\n\n");
+}
+
+// A managed fence line with NO PARTNER. `stripBlock` only ever removes a matched pair, and detection
+// (`hasOpenStem`) only ever needs an opener — so a file whose block was half-deleted by hand sat in a
+// state the tool could see but not clean: `--check` said PRESENT, `--uninstall` said "nothing to
+// remove" and exited 0, and the next `--check` STILL said PRESENT. That last step is the read-back
+// assertion threadmill-uninstall's runbook tells the agent to make, so the uninstall reported success
+// and failed its own verification. `--install` was worse: it left the orphan sitting beside the newly
+// written canonical block — a second block beside the first, which is the corruption this milestone
+// exists to prevent — and, because `legacy` stayed true forever, rewrote the user's file on every
+// boot instead of being idempotent.
+//
+// The half-done hand edit is not hypothetical: it is what the retired runbook ASKED users to do
+// ("the two fence lines are plain Markdown and the user deletes them by hand").
+//
+// ONLY THE FENCE LINE GOES. Where an orphaned opener's prose ends is unknowable — the closing fence
+// was the only thing that said so — and deleting a span we cannot attribute is exactly how a tool
+// eats a file its user owns. The orphaned meta-prose is left as the plain Markdown it now is.
+function stripOrphanFences(text) {
+  const opener = new RegExp("\\n*" + alt(OPEN_STEM, LEGACY_OPEN_STEM) + NOT_DECLINE + "[^\\n]*?-->\\n*", "g");
+  const closer = new RegExp("\\n*" + alt(CLOSE_MARKER, LEGACY_CLOSE_MARKER) + "\\n*", "g");
+  return text.replace(opener, "\n\n").replace(closer, "\n\n");
 }
 
 function stripDecline(text) {
@@ -122,6 +143,9 @@ function stripDecline(text) {
 }
 
 function escapeRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+// The discriminator that tells a decline sentinel from a block opener, as a negative lookahead. Built
+// from the constants themselves, so renaming it moves every stripper at once.
+const NOT_DECLINE = "(?!" + escapeRe(DECLINE_STEM.slice(OPEN_STEM.length)) + ")";
 // One escaped alternation of literals — the canonical marker and the pre-rebrand one it migrates.
 const alt = (...lits) => "(?:" + lits.map(escapeRe).join("|") + ")";
 
@@ -213,7 +237,7 @@ if (opt.mode === "install") {
   // REPLACED, not left in place: strip every marker flavour, then insert the canonical block. Doing
   // it in that order is also the repair for a file that already carries BOTH, which is exactly the
   // damage a run of the detection-less version did to a machine that had a pre-rebrand block.
-  const base = existing == null ? "" : stripDecline(stripBlock(existing));
+  const base = existing == null ? "" : stripOrphanFences(stripDecline(stripBlock(existing)));
   const next = tidy(insertAtTop(base, META_BLOCK));
   writeAtomic(file, next);
   emit({ action: legacy ? "migrated" : "installed" });
@@ -236,6 +260,7 @@ if (opt.mode === "uninstall") {
   if (existing == null) { emit({ action: "noop-absent-file" }); if (!opt.json) console.log("nothing to remove (no file)"); process.exit(0); }
   let next = stripBlock(existing);
   next = stripDecline(next);
+  next = stripOrphanFences(next);
   next = tidy(next);
   if (next === tidy(existing)) { emit({ action: "noop-absent" }); if (!opt.json) console.log("nothing to remove"); process.exit(0); }
   // if the file is now effectively empty, leave a single newline rather than a stray blank file
