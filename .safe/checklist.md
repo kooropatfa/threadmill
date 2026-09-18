@@ -199,13 +199,32 @@ remote, the truncated-tail fixture present, its harness at `20/20 PASS`, and the
 the collected tree. Blocking the run on a report that may never come would have been worse than
 collecting with the gaps named.
 
-**Two things are NOT verified and must not be read as met:**
+**RESOLVED 2026-09-18 — the report arrived 20 hours late** (its reviewer ran that long) and closed both gaps: the reviewer used the right tree, its measurements match the lane's exactly, and four further commits followed. Collected again as `94755b7`. The two items below stood only until then:
+
+**Two things were NOT verified at first collection:**
 
 1. The **redone verification of its finding 1** — the one it died mid-sentence calling something that
    *"implicates the commit I made two steps ago"*. Its conclusion exists in no commit, no record, and
    no message. If that premise was true, its own change is implicated and nobody has established
    either way.
 2. Whether its `/code-review` ran at all, and with what declared scope.
+
+
+### The fifth vacuous check, and this one indicted the lane's own premise (2026-09-18)
+
+`tz12`'s late reviewer deleted `keyed.sort()` outright and the harness passed **20/20, exit 0** —
+after seventeen commits of fixtures written to pin precisely that sort. Every fixture happened to have
+all legacy timestamps older than all canonical ones, so **concatenation alone produced the right
+answer** and two labels reading *"in time order, oldest first"* passed with no time-ordering
+happening. The atomic write was unpinned the same way.
+
+Then the lane turned the lesson on itself: its **first** mutation matrix reported one mutation green,
+and the cause was a wrong **mutation string**, not the code. *A mutation test can be vacuous the same
+way an assertion can.*
+
+Running total for this run: tz9's legacy-key blob · tz13's `0.0M` estimate · tz8's S52c orphan-alone
+fixture · tz14's pre-flight grep · tz12's unpinned sort and its own mutation string. **Six.** Every
+one caught by an adversarial pass; **none by the aggregate gate, which was green throughout.**
 
 ## Run end
 - [x] `.safe/` prose swept by the orchestrator through safe-write (never by a member from a worktree) — `c20d574`: 273 occurrences across 86 files MEASURED first; under this run's own rule 271 were already correct (data, and bodies whose subject IS the removal). Two real hits fixed: an OPEN ticket pointing at the path tz1 renamed, and a present-tense orchestrator role in the v8 archive
