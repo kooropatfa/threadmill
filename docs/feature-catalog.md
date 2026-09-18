@@ -105,9 +105,9 @@ Modes: `--open` · `--append` · `--wait` · `--sync` (manual reconciler) · `--
 Modes: `--check <path>` (exit 0 present / 3 absent; `--json` → `{path,exists,present,declined}`) ·
 `--install <path>` (insert the `THREADMILL-META v1` block at top, under a leading H1; idempotent;
 detects + replaces a legacy `TRAKTOR-META v1` block;
-clears decline; creates file+dir) · `--uninstall <path>` (remove block + decline sentinel;
+clears decline; creates file+dir) · `--uninstall <path>` (remove block + decline sentinel + any orphaned managed fence line;
 idempotent) · `--decline <path>` (record the don't-re-ask sentinel). Atomic temp-file-then-rename;
-install→uninstall round-trips byte-for-byte (any leading blank lines the file already had are normalized away by `--install`, and do not come back). Exit: 0 ok/present · 1 usage/IO · 3 absent.
+a managed write normalizes the file's blank-line **edges** — leading NEWLINES go (a first line of spaces or tabs is the user's and is kept), a run of two or more blank lines collapses to one, trailing whitespace becomes exactly one final newline (`threadmill` SKILL.md → *Self-install*). So install→uninstall is byte-for-byte for a file already in that shape and not for one that is not, and `--uninstall` normalizes on its own — it is not an install artifact. Exit: 0 ok/present · 1 usage/IO · 3 absent.
 
 ### `selftest.mjs` — THE test command: every self-test this repo ships, in one run
 `node selftest.mjs` · `--list` (name them, run nothing) · `--verbose` (stream their output) ·
