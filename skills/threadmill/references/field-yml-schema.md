@@ -417,7 +417,30 @@ Field meanings (the ones that matter for coordination):
   fold compares its local epoch against the committed one; **mismatch → stop and escalate instead
   of committing.** This is what makes a zombie predecessor's folds bounce (machine wakes, the old
   session resumes next to its replacement) and closes the double-claim race.
-- **`status`** — `idle | working | waiting_for_agent | waiting_for_human | broadcasting_help | blocked_on_lock | done`.
+- **`status`** — grouped by what the readers actually do with it:
+  - **live — but only while beating:** `working` · `blocked` · `pr_open`. `threadmill-panel.mjs:1227`
+    counts these as working *iff* the agent has a fresh beat, and as dead if it doesn't.
+  - **terminal:** `done` · `merged` · `abandoned` · `idle` — `safe-write.mjs`'s `TERMINAL_STATUS`
+    (`idle` is pre-start: never began, so nothing to shed). The panel counts `done`/`merged` as
+    finished and tracks `merged` separately; `safe-table.mjs:497` gives `idle` its own `IDLE` band.
+  - **pre-start / transitional:** `booting` (written by `safe-write.mjs --claim`) · `dispatched`.
+    A beacon fold only ever ADVANCES out of these two (and out of `idle`/`working`), so it can never
+    clobber a deliberate blocked/waiting status — `ADVANCEABLE`, `safe-write.mjs:1616`.
+  - **waiting:** `waiting_for_agent` (written by `--send`) · `broadcasting_help` (`--send --to
+    broadcast`) · `waiting_for_human` · `blocked_on_lock`. `safe-table.mjs:504` reads
+    `waiting_for_human` and `broadcasting_help` for the help column. `waiting_for_human` and
+    `blocked_on_lock` are **protocol vocabulary that no bin writes today**
+    (`peasant-comms.md` R6 and deadlock B2/B3, `safe-protocol.md` → Deadlock) — listed because the
+    protocol reasons in them, not because a tool produces them.
+
+  **This list is load-bearing in BOTH directions, and it is the panel that makes it so:** every value
+  it does not recognize is classified **dead**. A status missing from here is therefore not merely
+  undocumented — a reader who trusts the list concludes that live code is unreachable. That has
+  already happened. This entry omitted `blocked`, which `SKILL.md` tells every Peasant to write ("a
+  peasant stays `working`/`blocked`, never `done`") and which the panel reads by name, and a reviewer
+  used the omission to argue that the panel's park-detection branch was dead code. The code was right
+  and this line was wrong. Verify against the writers and readers before trusting it — never the
+  other way round.
 - **`owns`** — glob patterns; other agents read this to figure out who to ask, and the Threadmill reads it for `owns`-collision checks in self-remediation. Be generous but honest.
 - **`depends_on`** — agent ids whose `done` is required before this one starts; used to compute waves.
 - **`blocked_on`** — `null` or `{ "type": "agent"|"lock"|"human", "ref": "<thread-id>|<lock-name>|<escalation-id>" }`. A ready-to-build-gate block uses `{ "type": "human", "ref": "approval:<id>" }` — resolved by the approvals record flipping `ready`, no `human-escalations/` entry needed.
