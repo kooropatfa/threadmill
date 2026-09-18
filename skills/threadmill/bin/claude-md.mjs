@@ -160,7 +160,14 @@ const alt = (...lits) => "(?:" + lits.map(escapeRe).join("|") + ")";
 // an opener ever drifted apart, a fence would be visible to one and invisible to the other — which is
 // exactly the defect S52c exists for, wearing a different costume. Sharing the definition makes that
 // divergence unexpressible rather than merely unlikely.
-const OPEN_FENCE = alt(OPEN_STEM, LEGACY_OPEN_STEM) + NOT_DECLINE + "[^\\n]*?-->";
+// The `-->` terminator is NOT required, and that is the point. Requiring it made this a THIRD
+// definition of an opener, looser in detection (`hasOpenStem` is a bare substring test) than in
+// removal — so a fence line that lost its terminator in the same hand edit this guard is about
+// (`<!-- TRAKTOR-META v1 — managed by the traktor skill`, no `-->`) was PRESENT to --check and
+// invisible to both strippers: --uninstall printed "nothing to remove", exit 0, and the read-back
+// --check the uninstall runbook mandates still said PRESENT. The sibling costume, one level over.
+// An opener is now the stem plus the REST OF ITS LINE, which is what detection already believed.
+const OPEN_FENCE = alt(OPEN_STEM, LEGACY_OPEN_STEM) + NOT_DECLINE + "[^\\n]*";
 const CLOSE_FENCE = alt(CLOSE_MARKER, LEGACY_CLOSE_MARKER);
 
 // Insert `block` at the TOP of `text` — after a single leading H1 line if the file opens with one
@@ -240,19 +247,21 @@ if (opt.mode === "check") {
 }
 
 if (opt.mode === "install") {
-  if (present && !legacy) {
-    // idempotent: block already there — only ensure no stale decline sentinel lingers
-    if (declined) writeAtomic(file, tidy(stripDecline(existing)));
-    emit({ action: "noop-present" });
-    if (!opt.json) console.log("already installed" + (declined ? " (cleared decline)" : ""));
-    process.exit(0);
-  }
-  // Either there is no block at all, or there is a PRE-REBRAND one — and the pre-rebrand case is
-  // REPLACED, not left in place: strip every marker flavour, then insert the canonical block. Doing
-  // it in that order is also the repair for a file that already carries BOTH, which is exactly the
-  // damage a run of the detection-less version did to a machine that had a pre-rebrand block.
+  // Strip every marker flavour, then insert the canonical block. That ORDER is the repair for a file
+  // carrying both flavours at once — the damage a run of the detection-less version did to a machine
+  // that had a pre-rebrand block.
   const base = existing == null ? "" : stripOrphanFences(stripDecline(stripBlock(existing)));
   const next = tidy(insertAtTop(base, META_BLOCK));
+  // IDEMPOTENCE BY CONSTRUCTION: compute the canonical form first, write only if it differs. The old
+  // guard asked `present && !legacy` and returned early on ANY active canonical block, so debris
+  // sitting BESIDE a correct block was never repaired — and the debris a future install can actually
+  // produce is canonical-stemmed, since canonical is now the only stem this tool writes. Comparing
+  // the canonical form cannot miss a case the way a hand-listed condition can.
+  if (existing != null && next === tidy(existing)) {
+    emit({ action: "noop-present" });
+    if (!opt.json) console.log("already installed");
+    process.exit(0);
+  }
   writeAtomic(file, next);
   emit({ action: legacy ? "migrated" : "installed" });
   // Which pre-rebrand shape was actually here: a managed BLOCK (replaced) or a lone decline sentinel
@@ -265,8 +274,10 @@ if (opt.mode === "install") {
   // CLAUDE.md had been declined before the rebrand: its `stripDecline` did not know the old stem, so
   // --install added a canonical block and left the sentinel sitting there.
   const legacyBlock = existing != null && hasLegacyStem(stripDecline(existing));
-  if (!opt.json) console.log(!legacy ? "installed"
-    : legacyBlock ? "installed (replaced a pre-rebrand block)" : "installed (cleared a pre-rebrand marker)");
+  if (!opt.json) console.log(
+    legacy ? (legacyBlock ? "installed (replaced a pre-rebrand block)" : "installed (cleared a pre-rebrand marker)")
+    : present ? ("already installed" + (declined ? " (cleared decline)" : " (repaired stray markers)"))
+    : "installed");
   process.exit(0);
 }
 
