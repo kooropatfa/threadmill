@@ -8,7 +8,8 @@
   "owns": [
     "skills/threadmill-uninstall/SKILL.md",
     "skills/threadmill/SKILL.md",
-    "skills/threadmill/references/safe-protocol.md"
+    "skills/threadmill/references/safe-protocol.md",
+    "skills/threadmill/references/field-yml-schema.md"
   ],
   "depends_on": [
     "tz8"
@@ -23,7 +24,7 @@
   "open_threads": [],
   "last_heartbeat": null,
   "last_commit_on_branch": null,
-  "notes_for_other_agents": null,
+  "notes_for_other_agents": "owns extended by the orchestrator 2026-09-18 to references/field-yml-schema.md — its agent-status enum (~:420) omits `blocked`, which the live record carries and threadmill-panel.mjs:1227 reads. A reviewer used the stale schema to argue tz11's park-detection branch was dead code; the code is right, the schema is stale.",
   "beacon": {
     "phase": "working",
     "step": "dispatched as a background subagent — writes NO beats (20260917-2155)",

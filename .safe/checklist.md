@@ -124,6 +124,16 @@ one open, because the name removal is not the live skill until this run merges. 
 must be RESCUED from `planning/milestones/` before `--run --open` archives them with the rest.
 
 
+**FOUR bad review ranges, and tz11 found the root cause (2026-09-18).** `gh/main...` was 102 commits
+off; `d7cf127..` carried nine of my own record files; `merge-base..HEAD` resolved the RIGHT side
+against the **session root's** checkout, because `HEAD` is cwd-dependent and the reviewer forks from
+the session root, not the lane's worktree. tz11 ran it and got **eleven confident findings about files
+it had never touched**. The working form pins both sides to refs that cannot drift:
+`<merge-base sha>..gh/<lane-branch>`, with the merge-base computed against the BRANCH NAME, not
+`HEAD`. The durable lesson is not a better string: **the reviewer must declare its resolved scope,
+and the lane must check it against `owns` before acting.** That read-back is the only thing that
+caught any of the four.
+
 ## Wave 6 — the documents tz8's fix falsified (2026-09-18)
 
 tz8 restored the pre-rebrand detection and, in doing so, made three SHIPPED documents wrong. It found
