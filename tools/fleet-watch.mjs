@@ -100,8 +100,12 @@ const commitClock = (branch) => {
     stamp = execFileSync("git", ["-C", REPO, "log", "-1", "--format=%ct", branch],
       { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
   } catch { return noClock(`branch ${branch} unreadable`); }
-  if (!stamp) return noClock(`branch ${branch} carries no commit`);
-  return clockAt(Number(stamp) * 1000, "last commit");
+  // Unguarded, a non-numeric stamp makes `age` NaN; `NaN > T_LIVENESS_MS` is false, so the clock
+  // would read FRESH and print `last commit NaN min ago` — a fabricated liveness reading in the one
+  // file whose whole claim is that it prints only measurements it took.
+  const secs = Number(stamp);
+  if (!stamp || !Number.isFinite(secs)) return noClock(`branch ${branch} has no readable commit stamp`);
+  return clockAt(secs * 1000, "last commit");
 };
 
 const state = new Map();           // id -> {status, attention, stale, unclocked}
@@ -173,7 +177,15 @@ function tick() {
       const read = [beat, commit].filter((c) => c.state !== "unknown").map((c) => c.text).join(", ");
       out.push(`NO-CLOCK ${a.id}: ${missing} — no staleness verdict is possible (status ${a.status}${read ? `, ${read}` : ""})`);
     }
-    state.set(a.id, { status: a.status, attention: att, stale, unclocked });
+    // The latch is cleared only by a verdict that could be EVALUATED. `stale` is false whenever
+    // either clock is unknown, so one unreadable tick — a torn beat tail, a transient `git log`
+    // failure while a ref is locked or a branch is recreated as a worktree is retired — used to reset
+    // it, and the same never-recovered corpse crossed into STALE again on the next good tick.
+    // Repeated STALE for one death is the "trains its reader to skim" failure this file argues
+    // against; an unreadable clock now leaves the standing verdict exactly where it was.
+    const evaluable = beat.state !== "unknown" && commit.state !== "unknown";
+    state.set(a.id, { status: a.status, attention: att, unclocked,
+      stale: evaluable ? stale : (prev.stale || false) });
   }
   for (const [dir, seen, tag] of [["threads", seenThreads, "THREAD"], ["human-escalations", seenEsc, "ESCALATION"]]) {
     let files = [];
