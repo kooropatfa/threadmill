@@ -292,7 +292,9 @@ derivation; below is one line each and the command that runs it.
   collector.
 
   ```bash
-  bash tools/collect-milestone.sh <peasant-branch>   # 0 ok · 2 conflict · 3 gate red · 4 lost
+  bash tools/collect-milestone.sh <peasant-branch>
+  # exit: 0 ok · 1 cannot proceed · 2 conflict · 3 gate red · 4 lost · 5 code moved · 6 write-lock busy
+  #       7 collected but UNPROVEN — the run branch moved and provenance could not be shown
   ```
 
 - **`fleet-watch.mjs`** — the orchestrator's watcher. One stdout line per *transition* and nothing
