@@ -124,3 +124,47 @@ before choosing, rather than inheriting one of them by accident.
 Note the collision worth remembering: `2` is simultaneously a usage code for these harnesses AND the
 runner's COULD-NOT-RUN verdict, so a genuinely missing file and a genuine usage error are
 indistinguishable by exit code alone.
+
+## tz11 — the cost of NOT having this, now measured
+
+Three lanes have now reported an unreachable harness. tz11 supplies the price.
+
+**Round five of its review found six more defects, and TWO were regressions it had introduced in
+round four while fixing round three.** Both ran in the dangerous direction — the exact direction the
+milestone exists to close:
+
+1. It moved the launch grace off the beat clock onto the member, and applied it to the refusal but
+   not to the verdict. The base version's `max(beat, dispatch)` baseline had been the only thing
+   preventing that. Net effect: **`/threadmill-resume` re-dispatching a dead Peasant** — old beat
+   file, old branch tip, `waves.launched` rewritten to now — **got `STALE` one second after it was
+   born.** A false death verdict against live work, reintroduced by the commit that tidied up the
+   guard against false death verdicts.
+2. It made a member seed silently if its agent file had ever failed to parse. Any file caught
+   mid-write lands in that set — routine while `_safe` is checked out under the write-lock — and such
+   a member was seeded with its latch already set, so **no `STALE` and no `COMMITTING` could ever be
+   said about it again for the life of the process.** A permanent blind spot, bought to suppress one
+   phantom line.
+
+**Neither was visible by reading the diff.** Both needed a fixture in one specific state.
+
+## The pattern, which is the real argument
+
+Every fix to a liveness rule **moved a boundary, and each moved boundary opened a new hole one state
+over.** tz11 now holds **thirteen fixture scenarios that must all pass simultaneously** — three of
+them only began passing together after the last correction, and two earlier shapes passed some while
+**silently breaking others**.
+
+So this file now has a real behavioural specification. **It lives in a throwaway directory and in
+commit messages.** The next person to touch a threshold here has no way to find out what they broke.
+
+The cost of not resolving this ticket is therefore no longer hypothetical: **two self-inflicted
+regressions in one lane, both caught only because a reviewer stood the fixture up independently** —
+and one of them was precisely the false-death verdict that `20260917-2155` says would make a resume
+relaunch live agents.
+
+## Orchestrator's recommendation
+
+Resolve it, in the next run, as a milestone rather than a cleanup. Three lanes independently reached
+the same diagnosis and two different remedies (tz10/tz13: a separate runner beside the tools;
+tz12: an absent-by-design verdict in the repo's gate). Whoever executes it should read all three
+positions above and choose; none of them is binding, and no lane was asked to implement it.
