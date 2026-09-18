@@ -63,6 +63,11 @@ const MIRROR_CANON = `.${ORCH}-run.local.json`;
 const MIRROR_LEGACY = `.${ORCH_LEGACY}-run.local.json`;
 const SKIP_DIRS = new Set([".git", "node_modules", ".venv", "venv", "__pycache__"]);
 
+// Split out so a fixture can assert it: the arg loop ends in `process.exit`, which no in-process
+// assertion can catch, so the rule itself has to be reachable separately or it goes untested — and an
+// untested guard against a silent failure is most of a missing guard.
+const badDepth = (raw) => { const n = Number(raw); return raw === undefined || raw === "" || !Number.isInteger(n) || n < 0; };
+
 const argv = process.argv.slice(2);
 const opt = { apply: false, selfTest: false, depth: 8, roots: [] };
 for (let i = 0; i < argv.length; i++) {
@@ -74,9 +79,9 @@ for (let i = 0; i < argv.length; i++) {
   // NaN forever, so a typo did not narrow the walk, it REMOVED the limit. On `--apply` over a home
   // directory that migrates artifacts the operator deliberately scoped out, reporting success.
   else if (a === "--depth") {
-    const n = Number(argv[++i]);
-    if (!Number.isInteger(n) || n < 0) { console.error(`--depth needs a non-negative integer, got: ${argv[i] ?? "(nothing)"}`); usage(2); }
-    opt.depth = n;
+    const raw = argv[++i];
+    if (badDepth(raw)) { console.error(`--depth needs a non-negative integer, got: ${raw ?? "(nothing)"}`); usage(2); }
+    opt.depth = Number(raw);
   }
   else if (a === "-h" || a === "--help") usage(0);
   else if (a.startsWith("-")) { console.error(`unknown arg: ${a}`); usage(2); }
@@ -94,22 +99,63 @@ function usage(code) {
 // (the artifact landed) but they are not nothing either — see the catch in `apply`.
 const mtimeWarnings = [];
 
+// Write through a sibling temp file and rename, so the destination is either its old contents or the
+// whole new file and never half of either. Shared by every write this tool makes: the series merge
+// had it and the record path did not, which left `.safe/run.json` — the record that gates every later
+// write through the base gate, and the most valuable thing here — as the one artifact a crash
+// mid-write could truncate. Scoped honestly: this survives THIS PROCESS dying, not a power loss;
+// there is no fsync, deliberately (see the series branch in `apply`).
+function writeFileAtomic(file, data) {
+  const tmp = `${file}.migrating.${process.pid}`;
+  try { fs.writeFileSync(tmp, data); fs.renameSync(tmp, file); }
+  catch (e) { fs.rmSync(tmp, { force: true }); throw e; }   // no half-written sibling left behind
+}
+
 const readJSON = (f) => JSON.parse(fs.readFileSync(f, "utf8"));
-const writeJSON = (f, o) => fs.writeFileSync(f, JSON.stringify(o, null, 2) + "\n");
+const writeJSON = (f, o) => writeFileAtomic(f, JSON.stringify(o, null, 2) + "\n");
 
 // Rename the orchestrator key IN PLACE — same slot, same values. `updated` is deliberately left
 // alone (see the header): a migrated record must still say when the run last wrote it.
+// A canonical KEY is not a canonical BLOCK. `threadmill: null` — or `threadmill: {}` — is the
+// canonical name with nothing under it, which is exactly what a half-finished migration or a hand-edit
+// leaves behind, and half-migrated records are the population this tool exists to meet.
+//
+// Treating that as "already canonical" was destructive in the worst possible way. `Boolean(null)` is
+// false, so the legacy block was written into `out[ORCH]`, and then the record's own literal
+// `threadmill` key came round in the same loop and overwrote it with `null`:
+//
+//   {"run_id":"r1","traktor":{"session_label":"L","takeover_at":"x"},"threadmill":null}
+//     -> reported: renamed 'traktor:' -> 'threadmill:'   exit 0
+//     -> actual:   {"run_id":"r1","threadmill":null}
+//
+// The session label and the takeover audit were gone and the run said it had succeeded. The follow-on
+// is worse than the loss: `safe-write --run` then finds no orchestrator block and no stray shape, so
+// `isMine` and `committedLabel` are both empty and the NEXT FOLD ADOPTS THE RUN WITH NO CAS — the
+// precise failure the dual-key window existed to prevent.
+//
+// So the block with something in it wins, whichever key it sits under, and an empty canonical
+// placeholder is dropped rather than allowed to outrank real data.
+const isOrchBlock = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length > 0;
+
 function rekeyOrch(obj) {
-  const hasCanonical = Boolean(obj[ORCH]);
+  const hasCanonical = isOrchBlock(obj[ORCH]);
+  const emptyCanonical = ORCH in obj && !hasCanonical;
   const out = {};
-  // Every other key is copied in the order it already has — a canonical block included, which is why
-  // it is the one that survives. The legacy block is renamed in its own slot, or dropped outright when
-  // the record already carries the canonical one.
+  // Every other key is copied in the order it already has — a real canonical block included, which is
+  // why it is the one that survives. The legacy block is renamed in its own slot, or dropped outright
+  // when the record already carries a real canonical one. An EMPTY canonical key is skipped, so it
+  // cannot land on top of the block that just took its name.
   for (const [k, v] of Object.entries(obj)) {
-    if (k !== ORCH_LEGACY) out[k] = v;
-    else if (!hasCanonical) out[ORCH] = v;
+    if (k === ORCH_LEGACY) { if (!hasCanonical) out[ORCH] = v; }
+    else if (k === ORCH && emptyCanonical) { /* dropped: the legacy block is taking this name */ }
+    else out[k] = v;
   }
-  return { out, what: hasCanonical ? `dropped the dead '${ORCH_LEGACY}:' alias` : `renamed '${ORCH_LEGACY}:' -> '${ORCH}:'` };
+  return {
+    out,
+    what: hasCanonical ? `dropped the dead '${ORCH_LEGACY}:' alias`
+      : emptyCanonical ? `renamed '${ORCH_LEGACY}:' -> '${ORCH}:' over an EMPTY '${ORCH}:' placeholder`
+      : `renamed '${ORCH_LEGACY}:' -> '${ORCH}:'`,
+  };
 }
 
 // Two halves of one clock. The legacy half is the older one by construction — it stopped being
@@ -157,6 +203,12 @@ function* walk(root, depth) {
   }
 }
 
+// A root that is not there is an OPERATOR ERROR, not an empty result. `walk` swallows the statSync
+// failure, so a typo'd beat-tier path produced "NOTHING TO MIGRATE ... exit 0" — this tool's whole
+// job is finding artifacts, and it reported a clean tier for a path that does not exist. Same reason
+// `--depth` is validated: a mistake in the invocation must not read as a fact about the disk.
+const missingRoots = (roots) => roots.filter((r) => !fs.existsSync(r));
+
 // Everything the migration knows how to find, as a list of planned actions.
 function plan(roots, depth) {
   const actions = [];
@@ -184,7 +236,16 @@ function describe(a) {
   // the plan may not promise a write that will not happen. A pair with no parseable line between them
   // merges to nothing, and saying "merge into X" there overstates --apply.
   if (a.kind === "series") {
-    if (mergeSeries(a.file, a.canon) !== null) {
+    // The probe READS both halves, so it can fail on what a walk turns up — an unreadable file, a
+    // directory sitting where a `.jsonl` should be (EISDIR). The dry run is this tool's safety
+    // contract and must never crash: it exists so an operator can look before touching anything, and
+    // a plan that dies takes that away exactly when the tier is already strange. On a failed probe,
+    // describe the merge, because attempting it IS what `--apply` will do — and `--apply` reports a
+    // per-artifact failure rather than dying. (This guard is here because describing the blank case
+    // honestly is what first made `describe` read the disk at all.)
+    let empty = false;
+    try { empty = mergeSeries(a.file, a.canon) === null; } catch { empty = false; }
+    if (!empty) {
       return `series  ${a.file}\n            -> merge into ${a.canon}, then remove the legacy file`;
     }
     // "Blank" and "absent" are different states, and not confusing the two is this tool's whole job.
@@ -192,7 +253,13 @@ function describe(a) {
       ? "both halves are blank: remove the legacy file, write no clock"
       : "the legacy half is blank and there is no canonical half: remove it, write no clock");
   }
-  if (a.kind === "mirror") return `mirror  ${a.file}\n            -> re-key and rename to ${a.canon}`;
+  // The dry run must predict the refusal, not promise the write. `apply` throws rather than clobber a
+  // canonical mirror that already exists, and `fs.existsSync(a.canon)` is the same test it uses.
+  if (a.kind === "mirror") {
+    return `mirror  ${a.file}\n            -> ` + (fs.existsSync(a.canon)
+      ? `REFUSED: ${a.canon} already exists - a canonical mirror is never clobbered; merge by hand`
+      : `re-key and rename to ${a.canon}`);
+  }
   return `record  ${a.file}\n            -> rename the '${ORCH_LEGACY}:' orchestrator key to '${ORCH}:' in place`;
 }
 
@@ -245,14 +312,7 @@ function apply(a) {
     // canonical file that already contains it, duplicating those beats. The ordering is still the
     // right one — the reverse loses the legacy half outright, and duplicated beats after a reported
     // failure are visible where a silent non-merge is not.
-    const tmp = `${a.canon}.migrating.${process.pid}`;
-    try {
-      fs.writeFileSync(tmp, merged);
-      fs.renameSync(tmp, a.canon);
-    } catch (e) {
-      fs.rmSync(tmp, { force: true });   // no half-written sibling left in the beat tier
-      throw e;
-    }
+    writeFileAtomic(a.canon, merged);
     // Best-effort, and it MUST NOT throw. Everything below this line runs after the merge has
     // already landed, so an exception here would abort before the unlink and leave the legacy file
     // on disk — the operator re-runs, the legacy half is merged into a file that already contains
@@ -377,6 +437,25 @@ function clockAgeFixture(ok) {
     ok(!enforced || (threw && survived && noStray),
       "a merge that CANNOT write leaves the canonical half byte-for-byte as it was, and no temp file",
       { permissionsEnforced: enforced, threw, survived, noStray });
+
+    // The same guarantee for the RECORD path, which was the last plain truncating write in the file.
+    // `.safe/run.json` gates every later write through the base gate, so a truncated one is worse
+    // than a truncated beat tier - and it was the artifact with no protection.
+    const roRec = path.join(tmp, "unwritable-record"); fs.mkdirSync(roRec);
+    const recPath = path.join(roRec, "run.json");
+    writeJSON(recPath, { run_id: "r1", [ORCH_LEGACY]: { session_label: "L" }, updated: "2026-01-01T00:00:00Z" });
+    const RECORD_BEFORE = fs.readFileSync(recPath, "utf8");
+    fs.chmodSync(roRec, 0o500);
+    let recEnforced = true;
+    try { fs.writeFileSync(path.join(roRec, ".probe"), "x"); fs.rmSync(path.join(roRec, ".probe"), { force: true }); recEnforced = false; } catch { /* enforced */ }
+    let recThrew = false;
+    try { for (const a of plan([roRec], 8)) apply(a); } catch { recThrew = true; }
+    const recSurvived = fs.readFileSync(recPath, "utf8") === RECORD_BEFORE;
+    const recNoStray = !fs.readdirSync(roRec).some((f) => f.includes(".migrating"));
+    fs.chmodSync(roRec, 0o700);
+    ok(!recEnforced || (recThrew && recSurvived && recNoStray),
+      "a record rekey that CANNOT write leaves run.json byte-for-byte as it was, and no temp file",
+      { permissionsEnforced: recEnforced, threw: recThrew, survived: recSurvived, noStray: recNoStray });
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -552,6 +631,70 @@ function selfTest() {
     ok(!!mir[ORCH] && !fs.existsSync(path.join(tmp, "repo", MIRROR_LEGACY)),
       "the run mirror is re-keyed and renamed, and the legacy filename is gone");
 
+    // A record carrying the canonical NAME with nothing under it — the half-migrated shape this tool
+    // is pointed at. The legacy block holds the only real orchestrator data in the file, so it must
+    // survive; the empty placeholder must not overwrite it after taking its name.
+    for (const [label, empty] of [["null", null], ["an empty object", {}]]) {
+      const half = path.join(tmp, `half-${label.replace(/\W+/g, "-")}`); fs.mkdirSync(half, { recursive: true });
+      writeJSON(path.join(half, "run.json"), {
+        run_id: "r1",
+        [ORCH_LEGACY]: { session_label: "L", takeover_at: "2026-01-01T00:00:00Z" },
+        [ORCH]: empty,
+      });
+      for (const a of plan([half], 8)) apply(a);
+      const r = readJSON(path.join(half, "run.json"));
+      ok(r[ORCH] && r[ORCH].session_label === "L" && r[ORCH].takeover_at === "2026-01-01T00:00:00Z",
+        `a '${ORCH}: ${label}' placeholder does NOT outrank the legacy block - the session label and takeover audit survive`,
+        r);
+    }
+
+    // NaN would not narrow the walk, it would REMOVE the limit, so the rejection is load-bearing.
+    ok([undefined, "", "abc", "-1", "2.5"].every(badDepth) && !badDepth("8") && !badDepth("0"),
+      "a --depth that is not a non-negative integer is REJECTED - NaN would silently remove the walk limit",
+      { rejected: [undefined, "", "abc", "-1", "2.5"].map(badDepth), accepted8: !badDepth("8"), accepted0: !badDepth("0") });
+
+    // The dry run must survive whatever the walk turns up. A directory where a `.jsonl` should be is
+    // the cheapest way to make the probe throw EISDIR; before this was guarded, `describe` crashed the
+    // whole plan, which is the one thing a look-before-you-touch mode may never do.
+    // In its own tree: this half cannot be migrated at all, so it would keep reappearing in the
+    // idempotence scan below — correctly, which is why it must not sit inside the tree claiming it.
+    const odd = fs.mkdtempSync(path.join(os.tmpdir(), "migrate-legacy-orch-odd-"));
+    try {
+      fs.writeFileSync(path.join(odd, `${ORCH_LEGACY}.jsonl`), JSON.stringify({ ts: "2026-01-01T00:00:00Z", step: "x" }) + "\n");
+      fs.mkdirSync(path.join(odd, `${ORCH}.jsonl`));
+      let planSurvived = true, planText = "";
+      try { planText = plan([odd], 8).map(describe).join("\n"); } catch { planSurvived = false; }
+      ok(planSurvived && planText.includes("merge into"),
+        "the DRY RUN never throws on an unreadable half - a plan that dies takes away the look-before-you-touch",
+        { survived: planSurvived, plan: planText.split("\n").pop() });
+    } finally {
+      fs.rmSync(odd, { recursive: true, force: true });
+    }
+
+    // A path that is not there must never read as a clean tier.
+    ok(missingRoots([tmp, path.join(tmp, "no-such-dir")]).join() === path.join(tmp, "no-such-dir"),
+      "a <root> that does not exist is detected as an operator error, not reported as nothing to migrate",
+      missingRoots([tmp, path.join(tmp, "no-such-dir")]));
+
+    // The dry run must predict the mirror refusal instead of promising a write. In ITS OWN tree: a
+    // refused mirror is deliberately left on disk, so it would keep showing up in the idempotence
+    // scan below - correctly, which is exactly why it must not sit inside the tree making that claim.
+    const mir2 = fs.mkdtempSync(path.join(os.tmpdir(), "migrate-legacy-orch-mirror-"));
+    try {
+      writeJSON(path.join(mir2, MIRROR_LEGACY), { run_id: "r1", [ORCH_LEGACY]: { session_label: "L" } });
+      writeJSON(path.join(mir2, MIRROR_CANON), { run_id: "r1", [ORCH]: { session_label: "L" } });
+      const mirPlan = plan([mir2], 8).map(describe).join("\n");
+      let mirThrew = false;
+      try { for (const a of plan([mir2], 8)) apply(a); } catch { mirThrew = true; }
+      ok(mirThrew && /REFUSED/.test(mirPlan),
+        "the dry run PREDICTS the mirror refusal that --apply performs, instead of promising a write",
+        { applyRefused: mirThrew, plan: mirPlan.split("\n").pop() });
+      ok(fs.existsSync(path.join(mir2, MIRROR_LEGACY)),
+        "...and the refused legacy mirror is left on disk untouched, so nothing is lost to the refusal");
+    } finally {
+      fs.rmSync(mir2, { recursive: true, force: true });
+    }
+
     ok(plan([tmp], 8).length === 0, "a second run finds nothing to do - the migration is idempotent");
   } catch (e) {
     threw++;
@@ -585,6 +728,13 @@ function selfTest() {
 
 if (opt.selfTest) process.exit(selfTest());
 if (!opt.roots.length) usage(2);
+
+const missing = missingRoots(opt.roots);
+if (missing.length) {
+  console.error(`no such path: ${missing.join(", ")}`);
+  console.error("Refusing to report a clean tier for a path that is not there - check the spelling.");
+  process.exit(2);
+}
 
 const actions = plan(opt.roots, opt.depth);
 if (!actions.length) {
