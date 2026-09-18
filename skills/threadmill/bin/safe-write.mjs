@@ -2038,7 +2038,8 @@ function mutRun() {
     // VALIDATED, because an unvalidated read here does not fall back to the default — it disables the
     // gate. `Number("15m")` is NaN, every comparison against NaN is false, so the refusal below never
     // fires and `--run --takeover` proceeds against a predecessor that beat one second ago: the
-    // --force-only path, taken without --force, from one mistyped export. `0` and a negative are
+    // --force-only path, taken without --force, from one mistyped export.
+    //
     // A negative is degenerate the same way. ZERO IS NOT: it means "treat any predecessor as dead",
     // which is a real setting the suite itself exports to exercise the takeover path, so rejecting it
     // would be validation breaking a documented use. This branch validates numeric input everywhere
