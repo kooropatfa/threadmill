@@ -107,7 +107,17 @@ function stripBlock(text) {
   // carried a pre-rebrand block wrote the canonical sentinel ABOVE the block (the detection-less
   // version could not see the block, so `present` was false). A later --install then matched sentinel
   // → …user's H1 and prose… → `<!-- /TRAKTOR-META -->` and threw the middle away. Pinned by S52b.
-  return text.replace(new RegExp("\\n*" + OPEN_FENCE + "[\\s\\S]*?" + CLOSE_FENCE + "\\n*", "g"), "\n\n");
+  // THE BODY MUST REFUSE A NESTED OPENER. Lazy is not enough: `[\s\S]*?` will happily run PAST another
+  // opening fence to reach the first closer it can find. So an ORPHANED opener (one whose own closer
+  // was deleted) paired with the NEXT block's closing fence and deleted everything in between — the
+  // user's own prose included, silently, exit 0, on both write paths.
+  //
+  // This is the sibling of the decline-sentinel bug above, and it is the same shape the retired
+  // runbook produced: "delete the two fence lines by hand", done imperfectly so one survives, then a
+  // re-install. The tempered body below cannot cross an opener, so an orphan never reaches a foreign
+  // closer; it falls through to `stripOrphanFences`, which removes the LINE and nothing else.
+  const body = "(?:(?!" + OPEN_FENCE + ")[\\s\\S])*?";
+  return text.replace(new RegExp("\\n*" + OPEN_FENCE + body + CLOSE_FENCE + "\\n*", "g"), "\n\n");
 }
 
 // A managed fence line with NO PARTNER. `stripBlock` only ever removes a matched pair, and detection
