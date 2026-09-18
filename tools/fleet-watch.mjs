@@ -333,7 +333,12 @@ function tick() {
     runError = e.message;
   }
   for (const a of agents) {
-    if (a.status === "idle") continue;                     // not dispatched yet
+    // `idle` is the SEED status, so skipping it is right — but only while nothing else says the
+    // member ran. Dispatch writes the agent file and run.json separately (and in some modes no live
+    // member updates `status` at all), so a member with a stamp in `waves.launched` and a lagging
+    // `idle` file was skipped entirely and forever: no STATUS, no STALE, no NO-CLOCK, invisible. The
+    // launch record outranks the seed.
+    if (a.status === "idle" && !launched[a.id]) continue;  // not dispatched, and nothing says it was
     // Seeding is PER MEMBER, because `first` is one bit for the whole watcher and a member can come
     // into view on any tick. An agent file that failed to parse — routine while the record is merged
     // under the write-lock, and the case the per-file catch exists for — is skipped, so no state is
