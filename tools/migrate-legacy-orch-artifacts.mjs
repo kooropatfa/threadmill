@@ -321,8 +321,11 @@ function clockAgeFixture(ok) {
 //
 // NON-VACUOUS, and measured rather than assumed — the first version of this note claimed the carry
 // AND the legacy-first concatenation were both pinned here, and only the carry was:
-//   · restore `let ts = 0; try { ts = Date.parse(JSON.parse(l).ts) || 0 } catch {}`  -> 2 FAILs, exit 3
+//   · restore `let ts = 0; try { ts = Date.parse(JSON.parse(l).ts) || 0 } catch {}`  -> 3 FAILs, exit 3
 //   · restore the canon-first concatenation, keeping the carry                        -> 1 FAIL, exit 3
+// (The first number was recorded as 2 and was stale from the moment it was written: the same commit
+// added the `wholly-damaged` assertion below, which the ts=0 mutation also fails. A note whose whole
+// job is to carry a measurement has to be re-measured when the thing it measures changes.)
 // The second one fails only because of the `wholly-damaged` dir below. Without it the concatenation
 // order is load-bearing and unpinned: the tail case above passes either way, because the carry alone
 // already keeps the fragment beside the beat it followed.
