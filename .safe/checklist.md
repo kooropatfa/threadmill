@@ -134,6 +134,13 @@ it had never touched**. The working form pins both sides to refs that cannot dri
 and the lane must check it against `owns` before acting.** That read-back is the only thing that
 caught any of the four.
 
+**THE GATE WAS GREEN OVER A DATA-LOSS BUG (2026-09-18).** tz14 reproduced an unpaired-fence bug in
+`claude-md.mjs` that deletes the user's prose on both write paths, silently, exit 0 — and
+`safe-selftest` stayed **153/153** over it, because S52c tests an orphan fence ALONE in a file where
+no foreign closer exists. That is the **third vacuous fixture this run has found**, after tz9's
+legacy-key blob and tz13's `0.0M` estimate. Filed `20260918-0225` (high); tz8 REOPENED to fix both
+the regex and the fixture. **A green aggregate is not evidence that a shape was tested.**
+
 ## Wave 6 — the documents tz8's fix falsified (2026-09-18)
 
 tz8 restored the pre-rebrand detection and, in doing so, made three SHIPPED documents wrong. It found
