@@ -31,7 +31,11 @@ STALE_S=$(( STALE_MS / 1000 )); WAIT_S=${LOCK_TIMEOUT:-30}   # same knob, same d
 # `abc` aborts the shell with "unbound variable" and exit 127, outside this table entirely, AFTER
 # the gate has run. Verified on bash 3.2.57, which is what `#!/bin/bash` resolves to here.
 case $WAIT_S in ''|*[!0-9]*) echo "LOCK_TIMEOUT=\"$WAIT_S\" is not a whole number of seconds"; exit 1 ;; esac
-[ "$WAIT_S" -ge 1 ] || { echo "LOCK_TIMEOUT=$WAIT_S — the wait must be at least a second"; exit 1; }
+# 10# because bash arithmetic reads a leading zero as OCTAL while `test` reads base 10: `08` passes
+# both guards above and then kills the shell at `$(( ))`, and `010` would silently become an
+# 8-second wait. Zero is allowed — safe-write.mjs takes LOCK_TIMEOUT=0 to mean "do not wait", and
+# the comment above promises the same knob, so refusing it here would break that promise.
+WAIT_S=$((10#$WAIT_S))
 # BSD wants -f %m, GNU wants -c %Y, and each prints something for the other's flag: GNU's -f is
 # --file-system, so `stat -f %m` there treats %m as a FILE and still writes a filesystem block to
 # stdout. Chaining them with || therefore concatenates garbage onto the answer. So we try both and
