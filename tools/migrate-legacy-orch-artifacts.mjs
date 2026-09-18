@@ -45,6 +45,9 @@
 //
 // Exit: 0 nothing to do / migration applied; 1 something could not be migrated (named on stderr);
 // 2 usage; 3 --self-test failed.
+// A migrated file whose source MTIME could not be carried is a WARNING on stderr and a note in the
+// closing summary, NOT an exit code: the artifact did land, so exit 1 ("could not be migrated") would
+// be false. Read stderr, not just the status, before trusting a beat tier this tool just touched.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -74,6 +77,10 @@ function usage(code) {
 }
 
 // ---- the three conversions ----------------------------------------------------------------------
+
+// Carried-mtime failures: collected rather than returned, because they are not migration failures
+// (the artifact landed) but they are not nothing either — see the catch in `apply`.
+const mtimeWarnings = [];
 
 const readJSON = (f) => JSON.parse(fs.readFileSync(f, "utf8"));
 const writeJSON = (f, o) => fs.writeFileSync(f, JSON.stringify(o, null, 2) + "\n");
@@ -239,6 +246,14 @@ function apply(a) {
         const isBeatClock = path.basename(a.canon) === `${ORCH}.jsonl`;
         note = ` (WARNING: could not carry the source mtime - ${e.code || e.message}` +
           (isBeatClock ? `; ${path.basename(a.canon)} now reads as fresh, so judge orchestrator liveness from .safe/run.json` : "") + ")";
+        // ...and on STDERR too, where every other failure in this tool goes. Printed only inside the
+        // success line, this warning went to stdout and the run still closed with "All artifacts
+        // migrated." and exit 0 — a scripted caller was told the migration was clean at the exact
+        // moment the liveness tier had started lying. The exit code stays 0 on purpose: the artifact
+        // WAS migrated, and exit 1 means "could not be migrated", which would be false. Loud on
+        // stderr and named in the closing summary is the honest middle.
+        mtimeWarnings.push(`${a.canon}: could not carry the source mtime (${e.code || e.message})` +
+          (isBeatClock ? " - this beat clock now reads as FRESH regardless of how long ago the orchestrator died" : ""));
       }
     }
     fs.unlinkSync(a.file);
@@ -510,5 +525,8 @@ for (const a of actions) {
   try { console.log(`  MIGRATED ${a.file}\n            ${apply(a)}`); }
   catch (e) { failures++; console.error(`  COULD NOT MIGRATE ${a.file}: ${e.message}`); }
 }
-console.log(failures ? `\n${failures} artifact(s) could not be migrated (above).` : "\nAll artifacts migrated.");
+for (const w of mtimeWarnings) console.error(`  WARNING ${w}`);
+const aged = mtimeWarnings.length
+  ? ` ${mtimeWarnings.length} file(s) did NOT keep the age of their sources - see the WARNING line(s) above.` : "";
+console.log((failures ? `\n${failures} artifact(s) could not be migrated (above).` : "\nAll artifacts migrated.") + aged);
 process.exit(failures ? 1 : 0);
