@@ -191,6 +191,22 @@ a schema that predates tz14's correction. **Second instance in one night** of a 
 reporting its own fork as though it were the run branch. The check belongs to the orchestrator, every
 time, before acting.
 
+
+### tz12 collected WITHOUT a completion report (2026-09-18)
+
+Collected as `97218ec` on evidence the orchestrator gathered directly — clean tree, local equal to
+remote, the truncated-tail fixture present, its harness at `20/20 PASS`, and the aggregate green on
+the collected tree. Blocking the run on a report that may never come would have been worse than
+collecting with the gaps named.
+
+**Two things are NOT verified and must not be read as met:**
+
+1. The **redone verification of its finding 1** — the one it died mid-sentence calling something that
+   *"implicates the commit I made two steps ago"*. Its conclusion exists in no commit, no record, and
+   no message. If that premise was true, its own change is implicated and nobody has established
+   either way.
+2. Whether its `/code-review` ran at all, and with what declared scope.
+
 ## Run end
 - [x] `.safe/` prose swept by the orchestrator through safe-write (never by a member from a worktree) — `c20d574`: 273 occurrences across 86 files MEASURED first; under this run's own rule 271 were already correct (data, and bodies whose subject IS the removal). Two real hits fixed: an OPEN ticket pointing at the path tz1 renamed, and a present-tense orchestrator role in the v8 archive
 - [x] aggregate selftest exit 0 + a LIVE panel boot on the run branch — 5/5 harnesses, 125.8s (safe-selftest 150/150, panel-selftest 102/102, scr-audit 61, farm-guard 43/43, panel-config PASS); live boot from the run tree: `/` 200 7473B, `/styles.css` 200 51606B, `/app.js` `/chat.js` `/api/runs` 200, ZERO `traktor` in the served page AND the served CSS
