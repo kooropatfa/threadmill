@@ -177,6 +177,7 @@ const seenEsc = new Set();
 let first = true;
 let dirError = null;               // last agents-dir read error, so it is reported once, not per tick
 const badAgentFiles = new Set();   // agent files that would not parse, likewise
+const threadTries = new Map();     // thread files seen but not yet decidable, and how many ticks ago
 const unreadAtStart = new Set();   // …and of those, the ones already present on the watcher's FIRST
                                    // tick: they belong to the baseline, not to the stream of events
 
@@ -471,9 +472,20 @@ function tick() {
       if (tag === "ESCALATION") { seen.add(f); out.push(`ESCALATION new: ${f}`); continue; }
       let head = null;
       try { head = fs.readFileSync(path.join(SAFE, dir, f), "utf8").slice(0, 600); } catch { /* mid-write */ }
-      if (head == null || head.trim() === "") continue;
+      // A file is settled when the watcher can DECIDE about it: the name already answers the
+      // question, or the front matter has reached `addressed_to:`. Keying "seen" on mere
+      // non-emptiness only moved the loss one step later — a file caught after its first byte but
+      // before that line was retired just as permanently as an empty one. And a file that can never
+      // be read (a `.gitkeep`, a subdirectory returning EISDIR) must not be reopened every sixty
+      // seconds forever, so an undecidable entry gets a bounded number of ticks to settle and is then
+      // let go. Three: enough for any write to land, short enough that nothing is polled for the life
+      // of the run.
+      const named = /-asks-(threadmill|user)-/.test(f);
+      const decidable = named || (head != null && /addressed_to:/.test(head));
+      if (!decidable && (threadTries.get(f) || 0) < 3) { threadTries.set(f, (threadTries.get(f) || 0) + 1); continue; }
+      threadTries.delete(f);
       seen.add(f);
-      if (/addressed_to:\s*(threadmill|broadcast|user)/.test(head) || /-asks-(threadmill|user)-/.test(f))
+      if (named || (head != null && /addressed_to:\s*(threadmill|broadcast|user)/.test(head)))
         out.push(`THREAD for orchestrator: ${f}`);
     }
   }
