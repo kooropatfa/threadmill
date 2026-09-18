@@ -358,7 +358,7 @@ function tick() {
       && commit.state === "fresh" && prev.announcedStale === true && prev.committingSaid !== true;
     if (beatBack) out.push(`FRESH ${a.id}: ${beat.text}, ${commit.text}`);
     else if (branchBack)
-      out.push(`COMMITTING ${a.id}: ${commit.text} — retracting STALE, but ${beat.text}, and a commit on the branch is not necessarily the member's own`);
+      out.push(`COMMITTING ${a.id}: ${commit.text} — the branch is moving, but ${beat.text}, and a commit on the branch is not necessarily the member's own, so the STALE stands`);
     // NO-CLOCK is debounced by one tick, and re-stated when the evidence around it changes.
     //
     // Debounced because dispatch writes the agent file and run.json's `waves.launched` as two
