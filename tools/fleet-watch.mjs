@@ -520,7 +520,14 @@ function tick() {
     // every tick during collection, was never refused about at all — the watcher silently withholding
     // the only line it would ever have said about it, on the strength of somebody else's work.
     const memberIsBeating = beat.state === "fresh";
-    const shape = unclocked && !memberIsBeating ? `${beat.state}+${commit.state}` : null;
+    // A fresh beat no longer SUPPRESSES the line, only changes what it says. A member beating
+    // normally whose worktree or branch was destroyed has beat=fresh and commit=unknown, and
+    // suppressing that meant the D6 case commitClock's own comment promises "earns a line of its own"
+    // got none: the conjunct is unsatisfiable, the refusal was withheld, and nothing was ever said
+    // about a live member whose work has nowhere to land. The original objection was to a line
+    // reading "no staleness verdict is possible" about a member that beat two minutes ago — true and
+    // useless — and that was a complaint about the WORDING, which is now conditional.
+    const shape = unclocked ? `${beat.state}+${commit.state}` : null;
     // Remembering only the LAST shape announced was not a memory, it was a comparison: an A→B→A→B
     // alternation differs from its predecessor every single time, so it re-announced on every
     // crossing — five lines in five ticks for one permanently-unclocked member whose branch was being
@@ -534,7 +541,9 @@ function tick() {
     if (sayNoClock) {
       const missing = [beat, commit].filter((c) => c.state === "unknown").map((c) => c.text).join("; ");
       const read = [beat, commit].filter((c) => c.state !== "unknown").map((c) => c.text).join(", ");
-      out.push(`NO-CLOCK ${a.id}: ${missing} — no staleness verdict is possible (status ${a.status}${read ? `, ${read}` : ""})`);
+      out.push(`NO-CLOCK ${a.id}: ${missing} — ${memberIsBeating
+        ? "the member is beating, but that clock is gone"
+        : "no staleness verdict is possible"} (status ${a.status}${read ? `, ${read}` : ""})`);
     }
     // One rule for the latch, and it is about EVIDENCE, not about arithmetic. Once the verdict is
     // set, only the member's own beat takes it back — never a clock that merely became unreadable (a
