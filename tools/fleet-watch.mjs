@@ -131,10 +131,15 @@ let first = true;
 // A beat file that EXISTS is proof the member has reported, whatever shape its tail is in — and a
 // torn or half-written last line is a real, expected shape in these files (backlog 20260916-1903).
 // Parsing only the final line and returning null on any failure made the watcher state that a member
-// had NEVER reported about one whose beats it had read a tick earlier. So: scan back for the newest
-// line that parses, and if none does, fall back to the file's mtime — the same stand-in safe-beat.mjs
-// reaches for in this exact case, for the reason it gives there: a truncated or garbled tail must not
-// fake staleness.
+// had NEVER reported about one whose beats it had read a tick earlier.
+//
+// So it scans back for the newest line that parses, and takes the NEWER of that line's stamp and the
+// file's mtime — which is what safe-beat.mjs does (`newest = Math.max(newest, lastTs, mtimeMs)`), and
+// taking mtime only as a last resort is strictly weaker than the rule it cites. The gap is not
+// theoretical: the tail being written RIGHT NOW is the documented shape, so a file appended five
+// seconds ago whose newest parseable line is eleven minutes old would have been read as an
+// eleven-minute-old beat clock, and over a stale commit clock that is a STALE verdict against a
+// member that is beating as you read it — the exact false verdict this file exists to remove.
 const lastBeat = (id) => {
   const file = path.join(BEATS, `${id}.jsonl`);
   let text, mtimeMs;
@@ -142,7 +147,14 @@ const lastBeat = (id) => {
   const lines = text.split("\n");
   for (let i = lines.length - 1; i >= 0; i--) {
     if (!lines[i].trim()) continue;
-    try { const line = JSON.parse(lines[i]); if (line && line.ts) return line; } catch { /* torn; keep looking */ }
+    try {
+      const line = JSON.parse(lines[i]);
+      if (!line || !line.ts) continue;
+      const parsed = Date.parse(line.ts);
+      if (Number.isFinite(parsed) && mtimeMs > parsed)
+        return { ...line, ts: new Date(mtimeMs).toISOString(), torn: true };   // written since that line
+      return line;
+    } catch { /* torn line; keep looking back */ }
   }
   return { ts: new Date(mtimeMs).toISOString(), torn: true };
 };
