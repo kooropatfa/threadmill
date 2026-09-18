@@ -23,12 +23,13 @@ because removing files the user installed is a filesystem action they own).
    node ~/.claude/skills/threadmill/bin/claude-md.mjs --uninstall ~/.claude/CLAUDE.md
    ```
    This strips the managed fenced block — canonical **or** pre-rebrand, and either fence left orphaned
-   by a half-finished hand edit — **and** any `declined-by-user` sentinel of either vintage. It never
-   rewrites a line of the user's own text, but it does normalize the file's blank-line **edges**:
-   leading blank lines go, a run of two or more blank lines collapses to one, and trailing whitespace
-   becomes exactly one final newline. So install→uninstall is byte-for-byte for a file already in that
-   shape and **not** for one that is not — don't promise the user an exact round trip. Already gone →
-   it prints `nothing to remove` and exits 0.
+   by a half-finished hand edit — **and** any `declined-by-user` sentinel of either vintage. Apart from
+   the file's blank-line **edges** — leading blank lines go, a run of two or more blank lines collapses
+   to one, trailing whitespace becomes exactly one final newline — it leaves the user's own text alone,
+   with **one known exception: the unpaired-fence case in the edge cases below. Read it before running
+   this on a file you have not looked at.** So install→uninstall is byte-for-byte for a file already in
+   that shape and **not** for one that is not — don't promise the user an exact round trip. Already
+   gone → it prints `nothing to remove` and exits 0.
 
 3. **Remove it from the CURRENT PROJECT's CLAUDE.md**, if one exists:
    ```sh
@@ -73,6 +74,14 @@ because removing files the user installed is a filesystem action they own).
   on an inventory of a single machine — this skill ships to others, where its loss left the old block
   behind and let a re-install append a second one beside it. It is back as a one-way migration read:
   the old stem is *read* so the block can be removed or replaced, and is never written.)
+- **An UNPAIRED fence sitting above another block** — **check for this before step 2.** The shape is a
+  hand edit that removed one fence line and stopped, followed by a re-install that added a block below
+  it. `claude-md.mjs` pairs that orphaned opener with the **next block's closing fence** and deletes
+  everything in between, the user's own paragraphs included — printing `uninstalled` and exiting 0
+  while it does, so nothing in the output warns you. Reproduced on a fixture; it is a `claude-md.mjs`
+  defect, routed to the run rather than patched here (this skill owns no bin). **Until it is fixed:**
+  `grep -c 'THREADMILL-META\|/THREADMILL-META' <file>` — if the openers and closers don't pair up, copy
+  the file aside first, or have the user delete the stray fence line, and only then run step 2.
 - **Mid-run safe present** (`.safe/` with live agents) → uninstalling the *instruction* doesn't
   touch a running safe; warn that removing the skill symlinks would strip the `bin/` tools the run
   depends on, and suggest finishing or `/threadmill-resume`-ing the run first.
