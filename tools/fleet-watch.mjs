@@ -27,7 +27,15 @@ import { execFileSync } from "node:child_process";
 const REPO = process.env.FLEET_WATCH_REPO || "/Users/m/projects/threadmill";
 const BEATS = process.env.FLEET_WATCH_BEATS || "/tmp/claude/safe/threadmill";
 const SAFE = process.env.FLEET_WATCH_SAFE || "/Users/m/projects/threadmill-worktrees/_safe/.safe";
-const T_LIVENESS_MS = 10 * 60 * 1000;      // field.yml → multi_agent.timeouts.T_liveness
+// field.yml → multi_agent.timeouts.T_liveness. NOT CALIBRATED against how often members actually
+// commit, and on this run the two collide: the lanes commit every ten to eleven minutes against a
+// ten-minute threshold, so a healthy member's commit clock crosses in BOTH directions nearly every
+// cycle. Every crossing is a real transition, so no amount of transition-filtering quiets it — the
+// number itself is sitting on the workload's cadence. Hysteresis (a longer threshold to leave
+// staleness than to enter it) or a minimum dwell would fix it, and both mean choosing a number,
+// which is the operator's call and not this file's. Recorded here so the next reader knows the
+// constant was never measured against the fleet it judges.
+const T_LIVENESS_MS = 10 * 60 * 1000;
 
 // Members that are not a liveness question at all, and so are never judged stale.
 //
@@ -223,11 +231,22 @@ function tick() {
     // Re-stated because refusing once and then falling silent forever is its own blindness. For a
     // fleet dispatched as background subagents NOTHING ever beats, so every member sits permanently
     // unclocked, and a single line at the start would be the last word this watcher ever said about
-    // any of them. When the shape of the evidence changes — above all when the one remaining readable
-    // clock goes stale — the refusal is repeated with that reading in it. The orchestrator hears that
-    // the last evidence has run out, and is still never handed a death verdict R4 cannot support.
-    // Whether those members should be beating at all is backlog 20260917-2155, not this file's call.
-    const shape = unclocked ? `${beat.state}+${commit.state}` : null;
+    // any of them. So the refusal is repeated, ONCE, when the one clock that could still be read runs
+    // out. The orchestrator hears that the last evidence is gone, and is still never handed a death
+    // verdict R4 cannot support. Whether those members should be beating at all is backlog
+    // 20260917-2155, not this file's call.
+    //
+    // Two guards keep that from becoming noise. A member with a clock that reads FRESH needs no
+    // refusal at all — it is demonstrably alive, so no verdict is owed and none is withheld; saying
+    // "no staleness verdict is possible" about a member that beat two minutes ago is true and
+    // useless. And the re-statement fires only on the way INTO staleness. Keying it on any change of
+    // shape made it flap: the members this watcher actually watches commit every ten or eleven
+    // minutes against a ten-minute threshold, so their readable clock crosses in BOTH directions
+    // almost every cycle, and each crossing is technically a transition. Announcing only the losing
+    // direction halves that; the threshold sitting on the workload's own cadence is the rest of it,
+    // and recalibrating it is the operator's call, not this file's (see T_LIVENESS_MS).
+    const anyFresh = beat.state === "fresh" || commit.state === "fresh";
+    const shape = unclocked && !anyFresh ? `${beat.state}+${commit.state}` : null;
     const sayNoClock = shape != null && prev.unclocked === true && shape !== prev.noClockShape;
     if (sayNoClock) {
       const missing = [beat, commit].filter((c) => c.state === "unknown").map((c) => c.text).join("; ");
