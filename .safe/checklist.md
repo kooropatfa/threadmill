@@ -88,6 +88,14 @@ the range I prescribed spanned ~125 files of other lanes' work; tz9 had to hand-
 that were never its code. The rule was right and I misapplied it. All five live lanes were sent
 `d7cf127..HEAD` — the run tip every wave-4/5 worktree forked from.
 
+**THE CAP WAS RIGHT. 2026-09-18, ~22:40Z: all four remaining lanes died together on the session
+limit**, mid-work, after running SIX concurrent Opus members against `run.json`'s recorded cap of
+four. That cap was learned from three session-limit deaths in run `clear-the-shelf`; this is the
+fourth, fifth, sixth and seventh. The override was the operator's and is recorded as such — but the
+evidence now runs one way only, and the next run should treat four as a hard limit rather than a
+suggestion. Every lane's work survived: two trees were dirty and were saved verbatim, two were
+already clean, and all four remotes were in sync.
+
 ## Wave 5 — the tools this run ADDS, repaired before it ships them (2026-09-17)
 
 All four files are `A` in `gh/main...run/traktor-zero` and absent from `main`: this run introduces
