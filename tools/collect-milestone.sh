@@ -54,13 +54,17 @@ HELD=0; STAMPED=0; TOKEN="tz-$$-$(date +%s)-${RANDOM}"
 intruded() { echo "  WARNING: $1 — another writer was inside $SAFE during our critical section.${2:+ $2}"; }
 unlock() {
   [ "$HELD" = 1 ] || return 0
-  HELD=0; STAMPED=0                           # both are per-acquisition; the loop may take the lock again
+  # Snapshot BEFORE clearing. Both flags are per-acquisition and must be cleared here — the loop can
+  # take the lock again — but the decision below depends on whether WE had stamped, so reading them
+  # after the reset makes the empty-owner test constant and its warning unreachable.
+  local wasStamped=$STAMPED
+  HELD=0; STAMPED=0
   # A lock that VANISHED is not a quiet non-event: the only way it goes missing while we hold it is
   # that somebody broke it, which is the very thing worth saying out loud.
   [ -d "$LOCK" ] || { intruded "our write-lock is GONE — it was broken and removed while we held it"; return 0; }
   case "$(cat "$LOCK/owner" 2>/dev/null)" in
     *" $TOKEN") rm -rf "$LOCK" ;;
-    "") if [ "$STAMPED" = 0 ]; then rm -rf "$LOCK"      # ours: taken, not yet stamped, nobody else can have written it
+    "") if [ "$wasStamped" = 0 ]; then rm -rf "$LOCK"   # ours: taken, not yet stamped, nobody else can have written it
         else intruded "our write-lock was replaced by an unstamped one" "Leaving it alone."; fi ;;
     *) intruded "the write-lock is no longer ours" "Leaving their lock alone." ;;
   esac
