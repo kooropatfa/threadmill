@@ -331,16 +331,23 @@ function truncatedTailFixture(ok) {
     // of its own to carry, so it can only be placed by knowing which half is the older one. Concatenate
     // canon-first and every one of these lines carries 0 and hoists above the entire legacy history,
     // which is the very defect this lane removes, just reached by a different route.
+    // Built at runtime, never written raw into this source. A literal NUL byte in a .mjs file makes
+    // grep and ripgrep classify it as binary and skip it ENTIRELY AND SILENTLY - the file stops
+    // existing for every search anyone runs, with no error to notice. This run already carries a
+    // ticket for that exact damage (20260911-0730), and the first draft of this fixture reintroduced
+    // it, putting five raw NULs into the file and hiding it from `rg` until a grep that found
+    // nothing gave it away.
+    const NUL = String.fromCharCode(0);
     const wrecked = path.join(tmp, "wholly-damaged"); fs.mkdirSync(wrecked);
     fs.writeFileSync(path.join(wrecked, `${ORCH_LEGACY}.jsonl`),
       JSON.stringify({ ts: "2026-01-01T00:00:00Z", step: "the legacy history" }) + "\n" +
       JSON.stringify({ ts: "2026-01-02T00:00:00Z", step: "still the legacy history" }) + "\n");
-    fs.writeFileSync(path.join(wrecked, `${ORCH}.jsonl`), "    not json\n  nor this\n");
+    fs.writeFileSync(path.join(wrecked, `${ORCH}.jsonl`), NUL.repeat(3) + " not json\n" + NUL + " nor this\n");
 
     for (const a of plan([tmp], 8)) apply(a);
 
     const wreckedOut = fs.readFileSync(path.join(wrecked, `${ORCH}.jsonl`), "utf8").trim().split("\n");
-    ok(wreckedOut.length === 4 && wreckedOut[0].includes("the legacy history") && wreckedOut[2].startsWith(" "),
+    ok(wreckedOut.length === 4 && wreckedOut[0].includes("the legacy history") && wreckedOut[2].startsWith(NUL),
       "a wholly unparseable canonical half stays BEHIND the legacy history it followed, never above it",
       wreckedOut);
 
