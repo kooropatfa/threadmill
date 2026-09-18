@@ -330,9 +330,17 @@ function tick() {
     // on the newest line. Falling back to the tail's own flag keeps the first read of a file honest;
     // an unparseable file carries nothing and holds the previous value, since writing that absence
     // into state made an unchanged, still-raised flag re-emit on the next good read.
+    // A hand found among the lines this watcher has not yet accounted for is the answer when there is
+    // one. Otherwise a READABLE file has told us what it knows — the member beat without raising
+    // anything — and the flag clears, so that the same text raised again later is reported again. It
+    // has to: an answered question re-asked is a new question, and holding the old value forever
+    // would swallow the second ask silently, which is the failure class this file exists to remove.
+    // Only a file with nothing parseable in it, or no file at all, holds the previous value, because
+    // there the watcher has learned nothing and writing that absence into state would re-raise an
+    // unchanged flag on the next good read.
     const readable = b != null && !b.unparsed;
     const att = b && b.raised != null ? b.raised
-      : readable ? (b.attention ? String(b.attention) : (prev.attention ?? null)) : (prev.attention ?? null);
+      : readable ? (b.attention ? String(b.attention) : null) : (prev.attention ?? null);
     if (prev.status !== a.status) out.push(`STATUS ${a.id}: ${prev.status || "?"} -> ${a.status}`);
     if (!seeding && att && att !== prev.attention)
       out.push(`ATTENTION ${a.id}: ${att} (step: ${(b && b.raised === att ? b.raisedStep : null) || (b && b.step) || "-"})`);
