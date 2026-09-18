@@ -19,11 +19,40 @@
 // one, taking the newest signal across both, so a run whose history began before the rename did not
 // read as suddenly dead. tz3 removed that after merging the machine's last such file into the
 // canonical one (tools/migrate-legacy-orch-artifacts.mjs) — a read-both with nothing left to read is
-// a shape, not a safety net. THE COST, NAMED: a session still exporting the pre-rebrand id writes
-// its beats under that id like any other agent, and this bin no longer refuses it by name. It is
-// not silently counted as the orchestrator either — the canonical file stays absent, which
-// `--check-threadmill` reports honestly — and the git tier still refuses that id outright, so such
-// a session can write no record at all.
+// a shape, not a safety net. THE COST, NAMED — correctly on the second attempt (`tz8`, 2026-09-16,
+// from a /code-review of the very run that wrote the first version): a session still exporting the
+// pre-rebrand id writes its beats under that id like any other agent, and this bin no longer refuses
+// it by name. It is not silently counted as the orchestrator either — the canonical file stays
+// absent, which `--check-threadmill` reports honestly.
+//
+// WHAT THIS NOTE USED TO CLAIM BESIDE THAT WAS FALSE, and a cost-note that overstates the safety net
+// is worse than no note: it said the git tier "still refuses that id outright, so such a session can
+// write no record at all". It does not. The first correction of that sentence then UNDERSTATED it a
+// second time, naming `--stage` and calling that "the whole of the residual" — so what follows is
+// the RULE, and deliberately not a third list of modes. Two lists have now rotted against this one
+// paragraph, for the same reason each time: a list has to be re-checked against the tier whenever a
+// mode is added, and nothing makes it fail when it isn't.
+//
+//   `safe-write.mjs` HAS NO MEMBERSHIP GATE. `isOrchestrator` is a single-WRITER gate on the two
+//   modes that own one file apiece — `--run` and `--broadcast-save` — not an identity check. Every
+//   other mutating mode takes the resolved id AS GIVEN and interpolates it into `safe(<id>): …`.
+//
+// So the residual is EVERY ungated mutation — staging, messaging, the lock modes, the one-time
+// migrate — and the only mode that turns such a session away does so INCIDENTALLY rather than by
+// name: `--beacon` must read an `agents/<id>-*.json`, and none was ever written for that id. The one
+// case worth spelling out is `--reply`, because it looks uniformly gated and is only half gated: its
+// permission set (opener / addressee / redirected_to / the orchestrator) refuses a pre-rebrand sender
+// on a TARGETED thread and grants it on a `broadcast` one, which admits any sender by design.
+//
+// THE COMMENT MOVED, NOT THE CODE, and the reason is the same distinction this milestone turns on.
+// A by-name refusal is a PERMANENT second thing the code knows the old name for — the compat-alias
+// shape the R5 split killed — unlike a one-way migration read, which converts legacy state once and
+// ends it (`claude-md.mjs`, `tools/migrate-legacy-orch-artifacts.mjs`). And it could not live here
+// in any case: the sentence is about the GIT tier, and this bin never touches git. The residual is
+// small in blast radius and now visible — a mis-attributed `by:` on commits the record otherwise
+// accepts, on whichever modes the tier happens to have. If it ever needs closing, close it where ids
+// are resolved, as a membership gate in `safe-write.mjs`; not by teaching a heartbeat writer a name
+// nothing else remembers.
 //
 // --check-threadmill: reads threadmill.jsonl in the beats dir; when its newest signal is older than
 // T_threadmill_dead (SAFE_THREADMILL_DEAD_MIN, default 15m) it appends an
@@ -100,9 +129,16 @@ for (let i = 0; i < a.length; i++) {
 }
 const id = pos[0] || process.env.AGENT_ID;
 if (!id) die('usage: safe-beat.mjs <id> "<step>" [--phase p] [--cmd c --exit N] [--attention r] [--ack hash] | <id> --check-threadmill');
-// BOTH sources, before anything is written: the positional id and the AGENT_ID fallback. A beat is
-// the cheapest call in the fleet and runs at every step boundary, so this is where a member on the
-// dead spelling finds out — in one second, not after its first git-tier write dies.
+// BOTH sources, before anything is written: the positional id and the AGENT_ID fallback. The only
+// thing refused here is the ABSENCE of an id — whatever name arrives is written as given.
+//
+// This comment used to end "so this is where a member on the dead spelling finds out — in one
+// second, not after its first git-tier write dies", describing the by-name refusal `tz3` removed
+// three commits above its own line. Nothing here has told anyone that since. It is left recorded
+// rather than silently deleted because it is the third false claim about the pre-rebrand id found in
+// THIS file (see the header), and all three had the same shape: a comment that survived the check it
+// described. A pre-rebrand id finds out nothing, here or later — the header says what it can still
+// write.
 const step = pos[1] ?? null;
 if (!opt.checkOrch && step === null) die("a beat needs a step label (what are you doing right now?)");
 
