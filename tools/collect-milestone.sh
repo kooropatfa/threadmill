@@ -101,8 +101,8 @@ recordOnly() {   # $1..$2 — true when the delta touches nothing the gate measu
   # that as "record-only" would re-merge onto a tip whose CODE changed and fast-forward _safe to it
   # — the gate silently skipped, reported as COLLECTED. A check that cannot run is not a pass.
   local out
-  out=$(git -C "$REPO" diff --name-only "$1" "$2" -- . ':!.safe' ':!docs/handoffs') || return 1
-  [ -z "$out" ]
+  out=$(git -C "$REPO" diff --name-only "$1" "$2" -- . ':!.safe' ':!docs/handoffs') || return 2
+  [ -z "$out" ]                                # 0 record-only · 1 code changed · 2 could not tell
 }
 mergeOnto() {    # $1 = tip → leaves _collect at the merge commit; merges $brSha, never the branch NAME
   git -C "$C" checkout -q --detach "$1" || return 1
@@ -191,14 +191,18 @@ for attempt in 1 2 3; do
   STAMPED=1
   now=$(git -C "$REPO" rev-parse --verify -q "$RUNREF") || { echo "the run branch $RUN stopped resolving inside the critical section"; exit 1; }
   if [ "$now" != "$tip" ]; then
-    if recordOnly "$tip" "$now"; then
-      echo "  tip moved ${tip:0:7} → ${now:0:7}, record-only — re-merging under the lock (gate still valid)"
-      mergeOnto "$now" || conflict "$now"   # a conflict is NOT a race: diagnose it here, on the tip it happened on
-    else
-      echo "  tip moved and CODE changed — releasing and re-gating"; unlock; moved=1; movedN=$((movedN+1)); continue
-    fi
+    recordOnly "$tip" "$now"; rcRec=$?
+    case $rcRec in
+      0) echo "  tip moved ${tip:0:7} → ${now:0:7}, record-only — re-merging under the lock (gate still valid)"
+         mergeOnto "$now" || conflict "$now" ;;   # a conflict is NOT a race: diagnose it on the tip it happened on
+      1) echo "  tip moved and CODE changed — releasing and re-gating"; unlock; moved=1; movedN=$((movedN+1)); continue ;;
+      # Failing closed was right; saying "CODE changed" about it was not. That claim would burn all
+      # three attempts and end at CODE-MOVED, telling the operator the fleet is busy and a retry will
+      # work, when the repository is broken.
+      *) echo "  cannot tell what moved: git diff ${tip:0:7}..${now:0:7} failed (rc $rcRec) — this is the repository, not the fleet"; unlock; exit 1 ;;
+    esac
   fi
-  safeHead=$(git -C "$SAFE" rev-parse HEAD)
+  safeHead=$(git -C "$SAFE" rev-parse --verify -q HEAD) || { echo "cannot read HEAD in $SAFE"; unlock; exit 1; }
   if [ "$safeHead" = "$now" ]; then
     sha=$(git -C "$C" rev-parse HEAD)
     git -C "$SAFE" merge -q --ff-only "$sha"; rc2=$?
@@ -206,8 +210,13 @@ for attempt in 1 2 3; do
     [ $rc2 -eq 0 ] || { echo "FF-FAILED ($rc2)"; exit 4; }
     # A check whose failure looks exactly like no check is not a check. This is the one assertion
     # that says the Peasant's work is actually IN the run branch, so it speaks either way.
-    if git -C "$REPO" merge-base --is-ancestor "$brSha" "$RUNREF"; then
+    git -C "$REPO" merge-base --is-ancestor "$brSha" "$RUNREF"; rcAnc=$?
+    # --is-ancestor answers 1 for "no" and MORE than 1 for "I could not tell". Both leave the work
+    # unproven — so both exit 7 — but they are different things and must not share a sentence.
+    if [ $rcAnc -eq 0 ]; then
       echo "PROVENANCE ok: $BR (${brSha:0:7}) is an ancestor of $RUN"
+    elif [ $rcAnc -gt 1 ]; then
+      echo "PROVENANCE UNCHECKED: the fast-forward succeeded and $RUN has MOVED, but merge-base could not run (rc $rcAnc), so nothing is proven either way. Do not retry; inspect $RUN."; exit 7
     else
       # NOT exit 4. The fast-forward above SUCCEEDED, so the run branch has moved; "lost" would tell
       # a caller the opposite of what happened and invite a retry on top of work that landed.
