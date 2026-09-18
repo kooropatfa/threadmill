@@ -26,20 +26,32 @@ const BEATS = process.env.FLEET_WATCH_BEATS || "/tmp/claude/safe/threadmill";
 const SAFE = process.env.FLEET_WATCH_SAFE || "/Users/m/projects/threadmill-worktrees/_safe/.safe";
 const T_LIVENESS_MS = 10 * 60 * 1000;      // field.yml → multi_agent.timeouts.T_liveness
 
-// Statuses that are not a liveness question at all, and so are never judged stale.
-//   TERMINAL — the member is finished; there is nothing left for it to beat for.
-//   PARKED   — the member was deliberately stopped and the clock is on a HUMAN, not on it
-//              (peasant-comms.md R2: waiting_for_human is answered by the user, never by a nudge or
-//              a restart). A parked agent is not a dying one, and a watcher that reports one as
-//              dying is teaching its reader to skip the word the next time it is true.
-// `status` is read here ONLY to decide whether a verdict is owed at all — it is the orchestrator's
+// Members that are not a liveness question at all, and so are never judged stale.
+//
+// TERMINAL is finished: there is nothing left for it to beat for.
+//
+// A PARK is defined by WHO the clock is on, never by the word `blocked` alone. `waiting_for_human`
+// is always R2 — answered by the user, never by a nudge or a restart. Bare `blocked` is not: it is
+// equally B1/B2, waiting on another agent or on a lock, and that member must stay judged, because
+// "the counterparty is presumed dead" is exactly the input R7 waits for. Excluding every `blocked`
+// member would hide the death the rest of the tree is built to notice — and it would contradict
+// safe-table.mjs, which liveness-judges a blocked row and paints it GREEN + [!]. So `blocked` parks
+// only when `blocked_on` names a human. The typed form is authoritative (`{type:"human"}`,
+// safe-protocol.md); records in the field also carry it as free text — "operator — paused cleanly
+// after the live boot; awaiting the go" — so that spelling is honoured too.
+//
+// `status` is read here ONLY to decide whether a verdict is owed at all. It is the orchestrator's
 // last declaration of intent, not the member's own report, and in some dispatch modes no live member
-// ever updates it. Declaring a member alive off it would be exactly the guess this file refuses;
-// declining to judge something the operator deliberately parked is not.
-// Everything else stays judged — including waiting_for_agent / blocked_on_lock / broadcasting_help,
-// where a member blocked on a counterparty that has itself died is exactly what R7 needs to hear.
+// ever updates it. Declaring a member ALIVE off it would be exactly the guess this file refuses;
+// declining to judge one a human deliberately parked is not.
 const TERMINAL = new Set(["done", "merged", "abandoned"]);
-const PARKED = new Set(["blocked", "waiting_for_human"]);
+const parkedOnAHuman = (a) => {
+  if (a.status === "waiting_for_human") return true;
+  if (a.status !== "blocked" || !a.blocked_on) return false;
+  return typeof a.blocked_on === "object"
+    ? a.blocked_on.type === "human"
+    : /\b(operator|human|user)\b/i.test(String(a.blocked_on));
+};
 
 // ── the two clocks ──────────────────────────────────────────────────────────────────────────────
 // R4 (peasant-comms): a member is never called stale on the beat alone — the branch commit clock is
@@ -148,7 +160,7 @@ function tick() {
     const b = lastBeat(a.id);
     const beat = beatClock(b, launched[a.id]);
     const commit = commitClock(a.branch);
-    const judged = !TERMINAL.has(a.status) && !PARKED.has(a.status);
+    const judged = !TERMINAL.has(a.status) && !parkedOnAHuman(a);
     // R4's conjunct, unchanged: BOTH clocks past T_liveness. What is new is that both must have
     // been READ to get there. This is the only path to the word "stale" in this program.
     const stale = judged && beat.state === "stale" && commit.state === "stale";
