@@ -193,7 +193,23 @@ function tick() {
       out.push(`FRESH ${a.id}: ${beat.text}, ${commit.text}`);
     else if (prev.stale && judged && commit.state === "fresh")
       out.push(`COMMITTING ${a.id}: ${commit.text} — retracting STALE, but ${beat.text}, and a commit on the branch is not necessarily the member's own`);
-    if (unclocked && !prev.unclocked) {
+    // NO-CLOCK is debounced by one tick, and re-stated when the evidence around it changes.
+    //
+    // Debounced because dispatch writes the agent file and run.json's `waves.launched` as two
+    // separate writes: a tick landing between them sees a dispatched member with no stamp — the very
+    // moment the floor exists to cover — and in Manual mode the stamp may never arrive at all. Only
+    // an absence that survives a second look is worth a line.
+    //
+    // Re-stated because refusing once and then falling silent forever is its own blindness. For a
+    // fleet dispatched as background subagents NOTHING ever beats, so every member sits permanently
+    // unclocked, and a single line at the start would be the last word this watcher ever said about
+    // any of them. When the shape of the evidence changes — above all when the one remaining readable
+    // clock goes stale — the refusal is repeated with that reading in it. The orchestrator hears that
+    // the last evidence has run out, and is still never handed a death verdict R4 cannot support.
+    // Whether those members should be beating at all is backlog 20260917-2155, not this file's call.
+    const shape = unclocked ? `${beat.state}+${commit.state}` : null;
+    const sayNoClock = shape != null && prev.unclocked === true && shape !== prev.noClockShape;
+    if (sayNoClock) {
       const missing = [beat, commit].filter((c) => c.state === "unknown").map((c) => c.text).join("; ");
       const read = [beat, commit].filter((c) => c.state !== "unknown").map((c) => c.text).join(", ");
       out.push(`NO-CLOCK ${a.id}: ${missing} — no staleness verdict is possible (status ${a.status}${read ? `, ${read}` : ""})`);
@@ -206,7 +222,8 @@ function tick() {
     // against; an unreadable clock now leaves the standing verdict exactly where it was.
     const evaluable = beat.state !== "unknown" && commit.state !== "unknown";
     state.set(a.id, { status: a.status, attention: att, unclocked,
-      stale: evaluable ? stale : (prev.stale || false) });
+      stale: evaluable ? stale : (prev.stale || false),
+      noClockShape: shape == null ? null : (sayNoClock ? shape : (prev.noClockShape ?? null)) });
   }
   for (const [dir, seen, tag] of [["threads", seenThreads, "THREAD"], ["human-escalations", seenEsc, "ESCALATION"]]) {
     let files = [];
