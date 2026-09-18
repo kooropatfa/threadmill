@@ -21,7 +21,10 @@ C=$R/_collect; SAFE=$R/_safe; LOCK=$SAFE/.safe/.write-lock
 # The regex demands the WHOLE literal — digits, then `;`. A partial read is the dangerous failure,
 # not a missing one: `120_000` would yield 120, integer-divide to 0 seconds, and turn the breaker
 # into a lock thief that deletes any lock a second old. Anything we cannot read whole, we refuse.
-SW=$REPO/skills/threadmill/bin/safe-write.mjs
+# From $SAFE, not $REPO. _safe is on the run branch — the code this run's writers actually are —
+# while $REPO's working tree is whatever branch the orchestrator's checkout happens to sit on, and
+# has nothing to do with the run. The same reasoning produced RUNREF below.
+SW=$SAFE/skills/threadmill/bin/safe-write.mjs
 STALE_MS=$(sed -n 's/^const STALE_LOCK_MS *= *\([0-9][0-9]*\) *;.*/\1/p' "$SW" | head -1)
 [ -n "$STALE_MS" ] || { echo "cannot read STALE_LOCK_MS from $SW as a whole integer literal — refusing to guess a staleness"; exit 1; }
 STALE_S=$(( STALE_MS / 1000 )); WAIT_S=${LOCK_TIMEOUT:-30}   # same knob, same default, as safe-write.mjs
@@ -198,7 +201,7 @@ for attempt in 1 2 3; do
     # hang. `-e`, not `-d`: a regular FILE at the lock path fails mkdir with EEXIST forever and is
     # not a directory. And a mkdir that fails with the path FREE (out of space, quota) will never
     # start working either, so it gets its own diagnosis rather than an eternal sleep.
-    if [ "$(date +%s)" -gt "$deadline" ]; then
+    if [ "$(date +%s)" -ge "$deadline" ]; then   # -ge, so LOCK_TIMEOUT=0 really is "do not wait"
       if [ -e "$LOCK" ]; then
         a=$(lockAge) || a=; o=$(cat "$LOCK/owner" 2>/dev/null)
         if [ -n "$a" ] && [ "$a" -gt "$STALE_S" ]; then
