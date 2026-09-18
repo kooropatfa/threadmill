@@ -43,14 +43,23 @@ lockAge() {
 # this repo — is one safe-write.mjs may legitimately break and take over. So we stamp a token in and
 # release only what still carries it, and we say so out loud when it does not, because a lock taken
 # out from under us means another writer was inside _safe while we were.
-HELD=0; TOKEN="tz-$$-$(date +%s)-${RANDOM}"
+# HELD flips the instant `mkdir` wins, because from that instant the directory IS ours and a signal
+# must clean it up. STAMPED says whether our token reached the owner file yet — that is the only way
+# to read an EMPTY owner correctly: before stamping it can only be our own half-made lock, after
+# stamping it can only be somebody else's.
+HELD=0; STAMPED=0; TOKEN="tz-$$-$(date +%s)-${RANDOM}"
+intruded() { echo "  WARNING: $1 — another writer was inside $SAFE during our critical section.${2:+ $2}"; }
 unlock() {
   [ "$HELD" = 1 ] || return 0
   HELD=0
-  [ -d "$LOCK" ] || return 0                  # already gone: nothing to release and nothing to report
+  # A lock that VANISHED is not a quiet non-event: the only way it goes missing while we hold it is
+  # that somebody broke it, which is the very thing worth saying out loud.
+  [ -d "$LOCK" ] || { intruded "our write-lock is GONE — it was broken and removed while we held it"; return 0; }
   case "$(cat "$LOCK/owner" 2>/dev/null)" in
     *" $TOKEN") rm -rf "$LOCK" ;;
-    *) echo "  WARNING: the write-lock is no longer ours — it was broken while we held it, so another writer was in $SAFE during our critical section. Leaving their lock alone." ;;
+    "") if [ "$STAMPED" = 0 ]; then rm -rf "$LOCK"      # ours: taken, not yet stamped, nobody else can have written it
+        else intruded "our write-lock was replaced by an unstamped one" "Leaving it alone."; fi ;;
+    *) intruded "the write-lock is no longer ours" "Leaving their lock alone." ;;
   esac
 }
 trap unlock EXIT; trap 'unlock; exit 1' INT TERM
@@ -134,12 +143,10 @@ for attempt in 1 2 3; do
     fi
     sleep 0.3
   done
-  # Take ownership only once the token is actually on disk. HELD=1 before a failed write would mean
-  # refusing to remove a lock we made ourselves — a self-inflicted orphan, announced as somebody
-  # else's intrusion.
+  HELD=1                                      # ours from this instant: a signal here must not orphan it
   echo "$$ $(date -u +%FT%TZ) orchestrator-collect $BR $TOKEN" > "$LOCK/owner" || {
-    rm -rf "$LOCK"; echo "cannot write $LOCK/owner — releasing the lock we just took"; exit 1; }
-  HELD=1
+    HELD=0; rm -rf "$LOCK"; echo "cannot write $LOCK/owner — releasing the lock we just took"; exit 1; }
+  STAMPED=1
   now=$(git -C "$REPO" rev-parse "$RUN")
   if [ "$now" != "$tip" ]; then
     if recordOnly "$tip" "$now"; then
