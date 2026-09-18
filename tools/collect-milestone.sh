@@ -128,21 +128,29 @@ for attempt in 1 2 3; do
       # Break BEFORE the bound is consulted: a lock we are allowed to remove is never a reason to
       # give up, however late we found it. Announce once per DISTINCT orphan, not once per poll.
       [ "$owner" = "$announced" ] || echo "  BROKE the write-lock: $LOCK is ${age}s old (> ${STALE_S}s), presumed orphaned; it said: $owner"
-      announced=$owner; rm -rf "$LOCK" 2>/dev/null              # if this worked, the next mkdir wins
-    fi
-    # Give up only when the bound has passed AND something is STILL holding the path — and describe
-    # that something from a fresh reading, because it may not be what we measured a moment ago.
-    if [ "$(date +%s)" -gt "$deadline" ] && [ -d "$LOCK" ]; then
-      a=$(lockAge) || a=; o=$(cat "$LOCK/owner" 2>/dev/null)
-      if [ -n "$a" ] && [ "$a" -gt "$STALE_S" ]; then
-        echo "LOCK-BUSY: $LOCK still there after ${WAIT_S}s — age ${a}s, stale but NOT REMOVABLE; it says: $o"
-        echo "  it is orphaned and will not delete — fix the permissions or flags on $LOCK by hand."
-      else
-        if [ -n "$a" ]; then st="age ${a}s, not stale"; else st="age unknown"; fi
-        echo "LOCK-BUSY: $LOCK still there after ${WAIT_S}s — $st; it says: $o"
-        echo "  a live writer holds it. Wait, raise LOCK_TIMEOUT, or find that writer — do NOT remove it by hand."
+      announced=$owner; rm -rf "$LOCK" 2>/dev/null
+      mkdir "$LOCK" 2>/dev/null && break     # we freed it: take it HERE, so the bound below never
+    fi                                       # has to make an exception for a break that worked
+    # THE BOUND, and nothing gates it. Every earlier shape of this loop had some branch that could
+    # slip past it — a `continue`, then a `[ -d "$LOCK" ]` — and every one of them was a silent
+    # hang. `-e`, not `-d`: a regular FILE at the lock path fails mkdir with EEXIST forever and is
+    # not a directory. And a mkdir that fails with the path FREE (out of space, quota) will never
+    # start working either, so it gets its own diagnosis rather than an eternal sleep.
+    if [ "$(date +%s)" -gt "$deadline" ]; then
+      if [ -e "$LOCK" ]; then
+        a=$(lockAge) || a=; o=$(cat "$LOCK/owner" 2>/dev/null)
+        if [ -n "$a" ] && [ "$a" -gt "$STALE_S" ]; then
+          echo "LOCK-BUSY: $LOCK still there after ${WAIT_S}s — age ${a}s, stale but NOT REMOVABLE; it says: $o"
+          echo "  it is orphaned and will not delete — fix the permissions or flags on $LOCK by hand."
+        else
+          if [ -n "$a" ]; then st="age ${a}s, not stale"; else st="age unknown"; fi
+          echo "LOCK-BUSY: $LOCK still there after ${WAIT_S}s — $st; it says: $o"
+          echo "  a live writer holds it. Wait, raise LOCK_TIMEOUT, or find that writer — do NOT remove it by hand."
+        fi
+        exit 6
       fi
-      exit 6
+      echo "cannot create $LOCK after ${WAIT_S}s with NOTHING in the way — mkdir keeps failing; out of space or quota?"
+      exit 1
     fi
     sleep 0.3
   done
