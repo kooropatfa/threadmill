@@ -50,7 +50,7 @@ If you are a Peasant in a multi-agent run, your identity is in `.agent-session.m
 
 A core property of this skill: **Threadmill forces both its own installation and its own use**, by managing a small meta-instruction in CLAUDE.md files. It does not rely on a SessionStart hook — the instruction surface *is* CLAUDE.md, which every session reads.
 
-**The marker block** (one source of truth, written/removed only by `bin/claude-md.mjs`; installs write the substring `THREADMILL-META v1`, which is also the stem detection and uninstall match on — so editing the human-readable prose after it never makes an installed block undetectable):
+**The marker block** (one source of truth, written/removed only by `bin/claude-md.mjs`; installs write the substring `THREADMILL-META v1` and only ever that one, and detection and the uninstall match on that **stem**, not on the human-readable prose after it — so editing the prose never makes an installed block undetectable. They match one stem more: the pre-rebrand one, which is read and never written, so `--install` replaces such a block with the canonical one instead of appending a second beside it, and `--uninstall` removes it):
 
 ```
 <!-- THREADMILL-META v1 — managed by the threadmill skill; edit via /threadmill or /threadmill-uninstall -->
