@@ -8,12 +8,12 @@
   "local_beats_dir": "/tmp/claude/safe/threadmill",
   "predecessor_runs": "open-pr-repair (PR #44) -> finish-the-class (PR #47) -> close-the-books (PR #48) -> clear-the-shelf (archived as .safe/planning/archive/v12-clear-the-shelf)",
   "opened": "2026-09-11T22:22:55Z",
-  "updated": "2026-09-17T21:43:33Z",
+  "updated": "2026-09-18T01:51:46Z",
   "launch_mode": "auto",
-  "milestone_count": 13,
+  "milestone_count": 14,
   "waves": {
-    "current": 5,
-    "total": 5,
+    "current": 6,
+    "total": 6,
     "members": {
       "1": [
         "tz1",
@@ -37,6 +37,9 @@
         "tz11",
         "tz12",
         "tz13"
+      ],
+      "6": [
+        "tz14"
       ]
     },
     "launched": {
@@ -50,7 +53,8 @@
       "tz10": "2026-09-17T21:43:32Z",
       "tz11": "2026-09-17T21:43:32Z",
       "tz12": "2026-09-17T21:43:32Z",
-      "tz13": "2026-09-17T21:43:32Z"
+      "tz13": "2026-09-17T21:43:32Z",
+      "tz14": "2026-09-18T01:51:45Z"
     }
   },
   "collection_note": "throwaway worktree + ff into _safe under the write-lock (backlog 20260911-0010)",
@@ -58,7 +62,7 @@
   "concurrency_note": "Recorded cap: max four concurrent Opus members (three session-limit deaths in run clear-the-shelf taught it). OVERRIDDEN by the operator on 2026-09-17 (\"full parallel\") — wave 4 and 5 ran SIX concurrently. If a session-limit death appears in this run, this is the first thing to read.",
   "threadmill": {
     "session_label": "traktor-zero-orchestrator-2026-09-15",
-    "last_monitor_pass": "2026-09-17T21:43:32Z",
+    "last_monitor_pass": "2026-09-18T01:51:45Z",
     "predecessor": "traktor-zero-orchestrator-2026-09-11",
     "takeover_at": "2026-09-15T20:13:54Z"
   },
