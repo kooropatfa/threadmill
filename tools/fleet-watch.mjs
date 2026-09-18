@@ -675,13 +675,23 @@ function tick() {
 // the one failure its own contract cannot express: silence means nothing changed, and a watcher that
 // has exited is silent forever. So the tick body is wrapped — anything that escapes it is reported
 // like any other read failure, deduped, and the next tick still happens.
-let tickError = null;
+let tickError = null, tickFails = 0;
 const safeTick = () => {
-  try { tick(); tickError = null; }
+  try { tick(); tickError = null; tickFails = 0; }
   catch (e) {
-    if (tickError !== e.message) emit(`WATCHER-ERROR tick failed: ${e.message}`);
+    // `first` STAYS true. A tick that threw did not finish seeding — `state`, `seenThreads` and
+    // `seenEsc` are part-written at best — and clearing the flag anyway turned the entire
+    // pre-existing backlog into tick-2 transitions: every thread announced, every standing hand
+    // raised, every member already past both clocks convicted. Exactly the replay the header promises
+    // never happens.
+    //
+    // And it is repeated. Reporting a persistent failure once and then falling silent is the shape
+    // this whole file argues against, and here it is worst: silence is this program's word for
+    // "nothing changed", so a watcher stuck failing would look like a quiet fleet forever.
+    tickFails++;
+    if (e.message !== tickError || tickFails % 10 === 0)
+      emit(`WATCHER-ERROR tick failed (${tickFails}x): ${e.message}`);
     tickError = e.message;
-    first = false;                     // a tick that got far enough to throw is not the first any more
   }
 };
 safeTick();
