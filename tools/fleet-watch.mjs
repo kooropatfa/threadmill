@@ -1,7 +1,15 @@
-// Orchestrator watcher (written for run clear-the-shelf): emits ONE stdout line per transition
-// only — status change, attention raised, BOTH liveness clocks going stale (once per crossing), a
-// clock that cannot be read at all, a new thread addressed to threadmill/broadcast, a new
-// human-escalation. Silence = nothing changed.
+// Orchestrator watcher (written for run clear-the-shelf): emits ONE stdout line per transition only.
+// Silence = nothing changed. Every line it can print, and what each one is claiming:
+//
+//   STATUS       the git-tier `status` field changed
+//   ATTENTION    a beat raised a flag (once per distinct flag, from a beat that actually parsed)
+//   STALE        BOTH liveness clocks were READ and both are past T_liveness — the only verdict
+//   FRESH        a STALE is withdrawn because the member itself beat again
+//   COMMITTING   a STALE is withdrawn because the BRANCH moved — which may be someone else's commit
+//   NO-CLOCK     a clock could not be read, so no verdict is possible; never a death verdict
+//   THREAD       a new thread addressed to threadmill/broadcast/user
+//   ESCALATION   a new human-escalation
+//   WATCHER-ERROR  this tick could not read the record at all (the one line tick 1 may print)
 //
 //   usage: node tools/fleet-watch.mjs        # first tick seeds state and is silent by design;
 //                                            # ticks every 60s and runs until you stop it
