@@ -99,7 +99,10 @@ for attempt in 1 2 3; do
   # spans the gate — minutes. Re-resolving it later means the under-lock re-merge can merge code the
   # gate never ran on, and the provenance assertion can measure a commit that was never merged.
   # A branch that advances is picked up by the NEXT attempt, which re-gates, as it must be.
-  brSha=$(git -C "$REPO" rev-parse "$BR")
+  # --verify, because a bare `rev-parse` ECHOES ITS ARGUMENT on failure: a branch deleted between
+  # attempts (workspaces are retired when their PR lands) would pin brSha to the branch NAME and
+  # die later as a phantom MERGE-FAILED.
+  brSha=$(git -C "$REPO" rev-parse --verify -q "$BR^{commit}") || { echo "$BR no longer resolves to a commit — it was deleted or rewritten mid-collection"; exit 1; }
   tip=$(git -C "$REPO" rev-parse "$RUN")
   mergeOnto "$tip" || conflict "$tip"
   echo "GATE on $(git -C "$C" rev-parse --short HEAD) (tip ${tip:0:7})"
