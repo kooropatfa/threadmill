@@ -197,14 +197,17 @@ const lastBeat = (id, sinceMs) => {
   let text, mtimeMs;
   try { text = fs.readFileSync(file, "utf8"); mtimeMs = fs.statSync(file).mtimeMs; } catch { return null; }
   const lines = text.split("\n");
-  let raised = null, raisedStep = null, tail = null;
+  let raised = null, raisedStep = null, tail = null, lineMs = null;
   for (let i = lines.length - 1; i >= 0; i--) {
     if (!lines[i].trim()) continue;
     try {
       const line = JSON.parse(lines[i]);
       if (!line || !line.ts) continue;
       const parsed = Date.parse(line.ts);
-      const newer = sinceMs == null || !Number.isFinite(parsed) || parsed > sinceMs;
+      // The hand-scan only makes sense as a CATCH-UP: lines newer than the last one this watcher
+      // accounted for. With no cutoff there is nothing to catch up on, and scanning the whole file
+      // would surface a flag raised an hour ago and long since answered as if it were new.
+      const newer = sinceMs != null && (!Number.isFinite(parsed) || parsed > sinceMs);
       if (raised == null && newer && line.attention != null) {
         raised = String(line.attention);
         raisedStep = line.step ?? null;    // the step it was raised ON, not whatever the tail says now
@@ -220,13 +223,19 @@ const lastBeat = (id, sinceMs) => {
       // the one claim the paragraph above says must never be made about a file that exists — while
       // discarding both the older good line below it and the perfectly usable mtime.
       if (!Number.isFinite(parsed)) continue;
+      lineMs = parsed;                     // the LINE's own stamp, whatever the clock ends up being
       tail = mtimeMs - parsed > 1000
         ? { ...line, ts: new Date(mtimeMs).toISOString(), torn: true }         // written since that line
         : line;
       if (raised != null) break;
     } catch { /* torn line; keep looking back */ }
   }
-  if (tail != null) return { ...tail, raised, raisedStep };
+  // `lineMs` is returned separately from `ts` because on a torn tail `ts` IS the mtime, and using the
+  // mtime as the next tick's cutoff excludes every line stamped at or before it — which is precisely
+  // the line that was being written at that instant. The hand raised in the half-written line would
+  // then be skipped on the one tick that could have caught it, and buried by the next ordinary beat:
+  // the scan failing in exactly the case it was added for.
+  if (tail != null) return { ...tail, raised, raisedStep, lineMs };
   // NOTHING parsed — the only case where the file's fields are genuinely unavailable. `torn` says the
   // TIMESTAMP came from the file rather than a line; `unparsed` says there was no line at all. They
   // are different facts and the caller needs the second one, not the first: a beat that DID parse
@@ -295,7 +304,7 @@ function tick() {
     // is honest about there being no prior state.
     const seeding = !state.has(a.id) && recovered.has(a.id);
     const prev = state.get(a.id) || {};
-    const b = lastBeat(a.id, prev.beatMs ?? null);
+    const b = lastBeat(a.id, prev.lineMs ?? null);
     const beat = beatClock(b, launched[a.id]);
     const commit = commitClock(a.branch);
     const judged = !TERMINAL.has(a.status) && !parkedOnAHuman(a);
@@ -419,9 +428,8 @@ function tick() {
     // of the two it is retracting.
     const saidStale = !seeding && stale && !prev.stale && !first;
     const staleLatch = !judged ? false : (beatBack ? false : (prev.stale === true ? true : stale));
-    const beatMs = b && b.ts ? Date.parse(b.ts) : NaN;
     state.set(a.id, { status: a.status, attention: att, unclocked, stale: staleLatch,
-      beatMs: Number.isFinite(beatMs) ? beatMs : (prev.beatMs ?? null),   // the hand-scan's cutoff
+      lineMs: b && Number.isFinite(b.lineMs) ? b.lineMs : (prev.lineMs ?? null),   // hand-scan cutoff
       announcedStale: staleLatch ? (prev.announcedStale === true || saidStale) : false,
       committingSaid: staleLatch ? (prev.committingSaid === true || branchBack) : false,
       saidShapes: unclocked ? (sayNoClock ? new Set([...saidShapes, shape]) : saidShapes) : null });
