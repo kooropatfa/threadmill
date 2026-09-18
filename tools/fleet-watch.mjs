@@ -604,8 +604,9 @@ function tick() {
       // orchestrator, lost to the millisecond it was caught in. Nothing is marked seen until it has
       // actually been read; an unreadable or still-empty file is simply left for the next tick.
       if (tag === "ESCALATION") { seen.add(sig); out.push(`ESCALATION new: ${f}`); continue; }
-      let head = null;
-      try { head = fs.readFileSync(path.join(SAFE, dir, f), "utf8").slice(0, 600); } catch { /* mid-write */ }
+      let text = null;
+      try { text = fs.readFileSync(path.join(SAFE, dir, f), "utf8").slice(0, 65536); } catch { /* mid-write */ }
+      const head = text == null ? null : text.slice(0, 600);
       // A file is settled when the watcher can DECIDE about it: the name already answers the
       // question, or the front matter has reached `addressed_to:`. Keying "seen" on mere
       // non-emptiness only moved the loss one step later — a file caught after its first byte but
@@ -623,7 +624,18 @@ function tick() {
       if (!decidable && (threadTries.get(sig) || 0) < 3) { threadTries.set(sig, (threadTries.get(sig) || 0) + 1); continue; }
       threadTries.delete(sig);
       seen.add(sig);
-      if (named || (head != null && /addressed_to:\s*(threadmill|broadcast|user)/.test(head)))
+      // Keying on content caught the follow-up question, and caught the ANSWER with it: safe-write's
+      // reply, resolve, redirect and reopen all rewrite the thread in place, so the moment the
+      // orchestrator answered a thread the next tick announced it straight back as new — a
+      // false positive on the path where the record is working correctly, and one that repeats on
+      // every subsequent touch. So a thread that has been handled is not re-announced: `resolved` or
+      // `abandoned` in the front matter settles it, and so does the newest `## <author> @ <ts>`
+      // section being the orchestrator's own. Only a section somebody ELSE wrote is a question.
+      const sections = [...(text || "").matchAll(/^## (\S+) @ /gm)];
+      const lastAuthor = sections.length ? sections[sections.length - 1][1] : null;
+      const handled = (head != null && /^status:\s*(resolved|abandoned)\b/m.test(head))
+        || lastAuthor === "threadmill";
+      if (!handled && (named || (head != null && /addressed_to:\s*(threadmill|broadcast|user)/.test(head))))
         out.push(`THREAD for orchestrator: ${f}`);
     }
   }
