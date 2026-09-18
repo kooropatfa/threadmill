@@ -218,7 +218,8 @@ const lastBeat = (id, sinceMs) => {
   let text, mtimeMs;
   try { text = fs.readFileSync(file, "utf8"); mtimeMs = fs.statSync(file).mtimeMs; } catch { return null; }
   const lines = text.split("\n");
-  let raised = null, raisedStep = null, tail = null, lineMs = null;
+  let tail = null, lineMs = null;
+  const hands = [];                        // newest-first; deduped and reversed by the caller
   for (let i = lines.length - 1; i >= 0; i--) {
     if (!lines[i].trim()) continue;
     try {
@@ -229,11 +230,13 @@ const lastBeat = (id, sinceMs) => {
       // accounted for. With no cutoff there is nothing to catch up on, and scanning the whole file
       // would surface a flag raised an hour ago and long since answered as if it were new.
       const newer = sinceMs != null && (!Number.isFinite(parsed) || parsed > sinceMs);
-      if (raised == null && newer && line.attention != null) {
-        raised = String(line.attention);
-        raisedStep = line.step ?? null;    // the step it was raised ON, not whatever the tail says now
-      }
-      if (tail != null) { if (!newer) break; continue; }     // tail already fixed; only hunting a hand
+      // EVERY hand in the interval, not just the newest. A member can raise "blocked on cs3 for the
+      // schema" and then, twenty seconds later, "disk full"; reporting only the second loses the
+      // first for good, because the next tick's cutoff has already moved past it. They are collected
+      // newest-first here and reported oldest-first, so the operator reads them in the order they
+      // were raised. The step of each is the step it was raised ON.
+      if (newer && line.attention != null) hands.push({ at: String(line.attention), step: line.step ?? null });
+      if (tail != null) { if (!newer) break; continue; }     // tail already fixed; only hunting hands
       // The tolerance keeps the COMMON path honest. safe-beat.mjs appends a line stamped now and the
       // write lands a millisecond later, so a bare `mtime > ts` is true of every healthy beat ever
       // written, and every one of them would be labelled as recovered-from-a-torn-file. One second is
@@ -248,7 +251,6 @@ const lastBeat = (id, sinceMs) => {
       tail = mtimeMs - parsed > 1000
         ? { ...line, ts: new Date(mtimeMs).toISOString(), torn: true }         // written since that line
         : line;
-      if (raised != null) break;
     } catch { /* torn line; keep looking back */ }
   }
   // `lineMs` is returned separately from `ts` because on a torn tail `ts` IS the mtime, and using the
@@ -256,7 +258,7 @@ const lastBeat = (id, sinceMs) => {
   // the line that was being written at that instant. The hand raised in the half-written line would
   // then be skipped on the one tick that could have caught it, and buried by the next ordinary beat:
   // the scan failing in exactly the case it was added for.
-  if (tail != null) return { ...tail, raised, raisedStep, lineMs };
+  if (tail != null) return { ...tail, hands, lineMs };
   // NOTHING parsed — the only case where the file's fields are genuinely unavailable. `torn` says the
   // TIMESTAMP came from the file rather than a line; `unparsed` says there was no line at all. They
   // are different facts and the caller needs the second one, not the first: a beat that DID parse
@@ -360,11 +362,22 @@ function tick() {
     // there the watcher has learned nothing and writing that absence into state would re-raise an
     // unchanged flag on the next good read.
     const readable = b != null && !b.unparsed;
-    const att = b && b.raised != null ? b.raised
+    // Oldest-first, deduped: several distinct hands can be raised inside one tick interval and each
+    // is its own question. `att` keeps the newest for the state comparison.
+    const hands = [];
+    for (const h of (b && b.hands ? [...b.hands].reverse() : []))
+      if (!hands.some((x) => x.at === h.at)) hands.push(h);
+    const att = hands.length ? hands[hands.length - 1].at
       : readable ? (b.attention ? String(b.attention) : null) : (prev.attention ?? null);
     if (prev.status !== a.status) out.push(`STATUS ${a.id}: ${prev.status || "?"} -> ${a.status}`);
-    if (!seeding && att && att !== prev.attention)
-      out.push(`ATTENTION ${a.id}: ${att} (step: ${(b && b.raised === att ? b.raisedStep : null) || (b && b.step) || "-"})`);
+    if (!seeding) {
+      if (hands.length) {
+        for (const h of hands)
+          if (h.at !== prev.attention) out.push(`ATTENTION ${a.id}: ${h.at} (step: ${h.step || (b && b.step) || "-"})`);
+      } else if (att && att !== prev.attention) {
+        out.push(`ATTENTION ${a.id}: ${att} (step: ${(b && b.step) || "-"})`);
+      }
+    }
     if (!seeding && stale && !prev.stale)
       out.push(`STALE ${a.id}: both clocks stale — ${beat.text}, ${commit.text} (status ${a.status})`);
     // FRESH is a liveness event, so only a CLOCK may produce one. Leaving the stale state is not
