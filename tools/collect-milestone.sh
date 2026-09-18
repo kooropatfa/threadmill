@@ -212,7 +212,10 @@ for attempt in 1 2 3; do
   fi
   safeHead=$(git -C "$SAFE" rev-parse --verify -q HEAD) || { echo "cannot read HEAD in $SAFE"; unlock; exit 1; }
   if [ "$safeHead" = "$now" ]; then
-    sha=$(git -C "$C" rev-parse HEAD)
+    # --verify, because a bare rev-parse ECHOES "HEAD" on failure and `merge --ff-only HEAD` then
+    # returns 0 ("Already up to date"): the fast-forward would be reported as SUCCEEDED and the run
+    # would exit 7 claiming something landed, having moved nothing at all.
+    sha=$(git -C "$C" rev-parse --verify -q HEAD) || { echo "cannot read HEAD in $C — the collection worktree is broken"; unlock; exit 1; }
     git -C "$SAFE" merge -q --ff-only "$sha"; rc2=$?
     unlock
     [ $rc2 -eq 0 ] || { echo "FF-FAILED ($rc2)"; exit 4; }
