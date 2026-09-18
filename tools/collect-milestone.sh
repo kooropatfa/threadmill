@@ -70,17 +70,25 @@ unlock() {
   esac
 }
 trap unlock EXIT; trap 'unlock; exit 1' INT TERM
-RUN=$(git -C "$SAFE" rev-parse --abbrev-ref HEAD)
-# A detached _safe answers that with the literal string "HEAD", and every later `rev-parse "$RUN"`
-# in $REPO then resolves the MAIN CHECKOUT's HEAD. The collector gates, merges and fast-forwards
-# against a branch nobody asked for and reports COLLECTED — verified: work that was meant for the
-# run branch landed nowhere and the run exited 0. There is no safe way to guess what was meant.
-{ [ -n "$RUN" ] && [ "$RUN" != HEAD ]; } || { echo "$SAFE is not on a branch (rev-parse said \"$RUN\") — it must have the run branch checked out, or every later lookup resolves this checkout's HEAD"; exit 1; }
-[ -d "$C" ] || git -C "$REPO" worktree add -q --detach "$C" "$RUN" || exit 1
+# symbolic-ref, not `rev-parse --abbrev-ref HEAD`, and the FULL ref is what we then resolve with.
+# --abbrev-ref answers "HEAD" for a detached _safe, and every later lookup in $REPO would resolve
+# the MAIN CHECKOUT's HEAD: verified, the collector gated, merged and fast-forwarded against a
+# branch nobody asked for and reported COLLECTED while the work landed nowhere. It also answers
+# "heads/run/x" when a TAG shares the branch's name, and a bare rev-parse of a name prefers the
+# tag — so we carry refs/heads/... and never a name that git has to guess at. symbolic-ref simply
+# fails when HEAD is not a branch, which is the guard and the value in one step.
+RUNREF=$(git -C "$SAFE" symbolic-ref -q HEAD) || { echo "$SAFE is not on a branch — it must have the run branch checked out"; exit 1; }
+RUN=${RUNREF#refs/heads/}                   # the readable name, for messages only
+[ -d "$C" ] || git -C "$REPO" worktree add -q --detach "$C" "$RUNREF" || exit 1
 # Say the obvious thing early, by name, rather than three minutes later as a phantom merge conflict.
 git -C "$REPO" rev-parse --verify -q "$BR^{commit}" >/dev/null || { echo "no such branch or commit: $BR"; exit 1; }
 recordOnly() {   # $1..$2 — true when the delta touches nothing the gate measures
-  [ -z "$(git -C "$REPO" diff --name-only "$1" "$2" -- . ':!.safe' ':!docs/handoffs')" ]
+  # The STATUS matters as much as the output. A failed `git diff` also prints nothing, and reading
+  # that as "record-only" would re-merge onto a tip whose CODE changed and fast-forward _safe to it
+  # — the gate silently skipped, reported as COLLECTED. A check that cannot run is not a pass.
+  local out
+  out=$(git -C "$REPO" diff --name-only "$1" "$2" -- . ':!.safe' ':!docs/handoffs') || return 1
+  [ -z "$out" ]
 }
 mergeOnto() {    # $1 = tip → leaves _collect at the merge commit; merges $brSha, never the branch NAME
   git -C "$C" checkout -q --detach "$1" || return 1
@@ -110,7 +118,10 @@ for attempt in 1 2 3; do
   # attempts (workspaces are retired when their PR lands) would pin brSha to the branch NAME and
   # die later as a phantom MERGE-FAILED.
   brSha=$(git -C "$REPO" rev-parse --verify -q "$BR^{commit}") || { echo "$BR no longer resolves to a commit — it was deleted or rewritten mid-collection"; exit 1; }
-  tip=$(git -C "$REPO" rev-parse "$RUN")
+  # --verify and refs/heads/, for the same reason as brSha above, plus one of its own: a bare
+  # rev-parse prefers refs/tags/<name> over refs/heads/<name>, so a tag sharing the run branch's
+  # name would make safeHead differ from now on every attempt and report FF-LOST with nothing lost.
+  tip=$(git -C "$REPO" rev-parse --verify -q "$RUNREF") || { echo "the run branch $RUN no longer resolves — deleted or rewritten mid-collection"; exit 1; }
   mergeOnto "$tip" || conflict "$tip"
   echo "GATE on $(git -C "$C" rev-parse --short HEAD) (tip ${tip:0:7})"
   out=$(cd "$C" && node skills/threadmill/bin/selftest.mjs 2>&1); rc=$?
@@ -164,7 +175,7 @@ for attempt in 1 2 3; do
   echo "$$ $(date -u +%FT%TZ) orchestrator-collect $BR $TOKEN" > "$LOCK/owner" || {
     HELD=0; rm -rf "$LOCK"; echo "cannot write $LOCK/owner — releasing the lock we just took"; exit 1; }
   STAMPED=1
-  now=$(git -C "$REPO" rev-parse "$RUN")
+  now=$(git -C "$REPO" rev-parse --verify -q "$RUNREF") || { echo "the run branch $RUN stopped resolving inside the critical section"; exit 1; }
   if [ "$now" != "$tip" ]; then
     if recordOnly "$tip" "$now"; then
       echo "  tip moved ${tip:0:7} → ${now:0:7}, record-only — re-merging under the lock (gate still valid)"
@@ -181,14 +192,14 @@ for attempt in 1 2 3; do
     [ $rc2 -eq 0 ] || { echo "FF-FAILED ($rc2)"; exit 4; }
     # A check whose failure looks exactly like no check is not a check. This is the one assertion
     # that says the Peasant's work is actually IN the run branch, so it speaks either way.
-    if git -C "$REPO" merge-base --is-ancestor "$brSha" "$RUN"; then
+    if git -C "$REPO" merge-base --is-ancestor "$brSha" "$RUNREF"; then
       echo "PROVENANCE ok: $BR (${brSha:0:7}) is an ancestor of $RUN"
     else
       # NOT exit 4. The fast-forward above SUCCEEDED, so the run branch has moved; "lost" would tell
       # a caller the opposite of what happened and invite a retry on top of work that landed.
       echo "PROVENANCE UNPROVEN: the fast-forward succeeded and $RUN has MOVED, but ${brSha:0:7} — the commit this run merged — is not an ancestor of it. Do not retry; inspect $RUN."; exit 7
     fi
-    echo "COLLECTED $BR -> $(git -C "$REPO" rev-parse --short "$RUN")"; exit 0
+    echo "COLLECTED $BR -> $(git -C "$REPO" rev-parse --short "$RUNREF")"; exit 0
   fi
   unlock; echo "  _safe moved under us (_safe at ${safeHead:0:7}, run tip ${now:0:7}) — retry $attempt"
 done
