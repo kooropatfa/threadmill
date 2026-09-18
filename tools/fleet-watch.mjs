@@ -240,6 +240,18 @@ function tick() {
   try { launched = JSON.parse(fs.readFileSync(path.join(SAFE, "run.json"), "utf8")).waves.launched || {}; } catch {}
   for (const a of agents) {
     if (a.status === "idle") continue;                     // not dispatched yet
+    // Seeding is PER MEMBER, because `first` is one bit for the whole watcher and a member can be
+    // seen for the first time on any tick. An agent file that failed to parse on tick 1 — routine
+    // while the record is being merged under the write-lock — is skipped, so no state is written for
+    // it; on tick 2 it parses, `first` is already false, and everything about it was published as a
+    // transition. A member already past both clocks then had its STALE announced as if it had just
+    // crossed, which is exactly the replay the header promises the first tick will not print, and
+    // `announcedStale` was set off it, making the phantom eligible for a retraction too.
+    //
+    // So the rule is stated where it belongs: the tick on which a member is first READ establishes
+    // its baseline and reports nothing about it. `STATUS <id>: ? -> <status>` still prints, because
+    // the `?` is honest — it says there was no prior state — and a member appearing mid-run is news.
+    const seeding = !state.has(a.id);
     const prev = state.get(a.id) || {};
     const b = lastBeat(a.id);
     const beat = beatClock(b, launched[a.id]);
@@ -260,8 +272,8 @@ function tick() {
     const readable = b != null && !b.unparsed;
     const att = readable ? (b.attention ? String(b.attention) : null) : (prev.attention ?? null);
     if (prev.status !== a.status) out.push(`STATUS ${a.id}: ${prev.status || "?"} -> ${a.status}`);
-    if (att && att !== prev.attention) out.push(`ATTENTION ${a.id}: ${att} (step: ${b.step || "-"})`);
-    if (stale && !prev.stale)
+    if (!seeding && att && att !== prev.attention) out.push(`ATTENTION ${a.id}: ${att} (step: ${b.step || "-"})`);
+    if (!seeding && stale && !prev.stale)
       out.push(`STALE ${a.id}: both clocks stale — ${beat.text}, ${commit.text} (status ${a.status})`);
     // FRESH is a liveness event, so only a CLOCK may produce one. Leaving the stale state is not
     // itself evidence of life: a member stops being stale when it reaches a terminal status, when
@@ -291,7 +303,7 @@ function tick() {
     // its recovery announced as "retracting STALE" for a STALE no operator ever saw. FRESH claims
     // nothing about a prior line — it is just the two readings — so it stands on its own; COMMITTING
     // says the word, and waits until there is something to take back.
-    const beatBack = judged && prev.stale === true && beat.state === "fresh";
+    const beatBack = !seeding && judged && prev.stale === true && beat.state === "fresh";
     const branchBack = judged && prev.stale === true && !beatBack
       && commit.state === "fresh" && prev.announcedStale === true && prev.committingSaid !== true;
     if (beatBack) out.push(`FRESH ${a.id}: ${beat.text}, ${commit.text}`);
@@ -342,7 +354,7 @@ function tick() {
     // `announcedStale` is the latch's shadow: whether the operator was actually TOLD. It is not the
     // same bit, because tick 1 sets the latch and prints nothing, and a retraction must know which
     // of the two it is retracting.
-    const saidStale = stale && !prev.stale && !first;
+    const saidStale = !seeding && stale && !prev.stale && !first;
     const staleLatch = !judged ? false : (beatBack ? false : (prev.stale === true ? true : stale));
     state.set(a.id, { status: a.status, attention: att, unclocked, stale: staleLatch,
       announcedStale: staleLatch ? (prev.announcedStale === true || saidStale) : false,
