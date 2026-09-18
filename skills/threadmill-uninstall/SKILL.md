@@ -17,19 +17,17 @@ because removing files the user installed is a filesystem action they own).
 1. **Confirm intent, briefly.** One line in the user's language, e.g. (PL) *"No dobra — odpinam się. Na pewno? Mogę zostawić samą mechanikę, a wyłączyć tylko wymuszanie."* / (EN) *"Alright. Sure? I can keep the skills and only drop the forced instruction."* If the
    user only wants to stop the *forcing* (not remove the skills), do steps 2–3 and skip step 4.
 
-2. **Remove the meta-instruction from the GLOBAL CLAUDE.md.** Idempotent, via the same tested helper
-   that installed it:
+2. **Remove the meta-instruction from the GLOBAL CLAUDE.md.** Copy the file aside first — one cheap
+   command, and until backlog `20260918-0225` closes it is the only thing standing between a malformed
+   file and the user losing prose they wrote (Edge cases → *unpaired fence*):
    ```sh
+   cp ~/.claude/CLAUDE.md{,.pre-uninstall}
    node ~/.claude/skills/threadmill/bin/claude-md.mjs --uninstall ~/.claude/CLAUDE.md
    ```
-   This strips the managed fenced block — canonical **or** pre-rebrand, and either fence left orphaned
-   by a half-finished hand edit — **and** any `declined-by-user` sentinel of either vintage. Apart from
-   the file's blank-line **edges** — leading blank lines go, a run of two or more blank lines collapses
-   to one, trailing whitespace becomes exactly one final newline — it leaves the user's own text alone,
-   with **one known exception: the unpaired-fence case in the edge cases below. Read it before running
-   this on a file you have not looked at.** So install→uninstall is byte-for-byte for a file already in
-   that shape and **not** for one that is not — don't promise the user an exact round trip. Already
-   gone → it prints `nothing to remove` and exits 0.
+   Strips the managed block — canonical **or** pre-rebrand — and any `declined-by-user` sentinel of
+   either vintage. It rewrites none of the user's own words, but it does normalize the file's
+   blank-line edges (`threadmill` SKILL.md → *Self-install*), so **don't promise an exact round trip**.
+   Already gone → prints `nothing to remove`, exits 0.
 
 3. **Remove it from the CURRENT PROJECT's CLAUDE.md**, if one exists:
    ```sh
@@ -51,8 +49,10 @@ because removing files the user installed is a filesystem action they own).
    Note that this is the symlink-install layout from the repo `README.md`; if the user installed a
    subset, only those symlinks exist. The source repo is untouched — re-symlink any time to reinstall.
 
-5. **Read back + confirm.** Re-run `claude-md.mjs --check` on both files (expect exit 3 / `ABSENT`)
-   and report what was removed, in the user's language.
+5. **Read back + confirm.** Re-run `claude-md.mjs --check` on both files (expect exit 3 / `ABSENT`),
+   then `diff ~/.claude/CLAUDE.md{.pre-uninstall,}` and read it: every removed line must be a fence, a
+   sentinel, or meta-prose. **Anything of the user's in that diff is data loss — restore from the copy
+   and stop.** Report what was removed, in the user's language, then delete the `.pre-uninstall` copy.
 
 ## Edge cases
 
@@ -67,21 +67,17 @@ because removing files the user installed is a filesystem action they own).
   quoted prose is left as the plain Markdown it now is (where an orphan's prose ends is unknowable), so
   say that the `>` lines still need deleting by hand.
 - **A block from a pre-rebrand install** (its stem is the old orchestrator name, not `THREADMILL-META`)
-  → **step 2 already removed it — there is nothing to tell the user to do by hand.** `claude-md.mjs`
-  reads the pre-rebrand stem as well as the canonical one, so `--uninstall` strips that block, and a
-  pre-rebrand `declined-by-user` sentinel with it; the step-5 read-back then reports `ABSENT` / exit 3
-  like any other. Report it as removed, in the user's language. (The detection was retired for a month
-  on an inventory of a single machine — this skill ships to others, where its loss left the old block
-  behind and let a re-install append a second one beside it. It is back as a one-way migration read:
-  the old stem is *read* so the block can be removed or replaced, and is never written.)
-- **An UNPAIRED fence sitting above another block** — **check for this before step 2.** The shape is a
-  hand edit that removed one fence line and stopped, followed by a re-install that added a block below
-  it. `claude-md.mjs` pairs that orphaned opener with the **next block's closing fence** and deletes
-  everything in between, the user's own paragraphs included — printing `uninstalled` and exiting 0
-  while it does, so nothing in the output warns you. Reproduced on a fixture; it is a `claude-md.mjs`
-  defect, routed to the run rather than patched here (this skill owns no bin). **Until it is fixed:**
-  `grep -c 'THREADMILL-META\|/THREADMILL-META' <file>` — if the openers and closers don't pair up, copy
-  the file aside first, or have the user delete the stray fence line, and only then run step 2.
+  → step 2 already removed it, its `declined-by-user` sentinel included, and step 5 reports `ABSENT`
+  like any other. Nothing for the user to do by hand — report it as removed. The old stem is *read* so
+  such a block can be removed or replaced, and is never written back (`threadmill` SKILL.md →
+  *Self-install*).
+- **An UNPAIRED fence above another block** — backlog `20260918-0225`, open. Step 2's `cp` is the
+  guard; step 5's `diff` is how you find out. The shape is a hand edit that deleted one fence line and
+  stopped, plus a later re-install that added a block below it. `claude-md.mjs` then pairs the orphan
+  opener with the **next block's closing fence** and deletes everything between — the user's own
+  paragraphs included — while printing `uninstalled` and exiting 0, so the output never warns you.
+  A `claude-md.mjs` defect, filed rather than patched here: this skill owns no bin. **When that backlog
+  entry closes, `grep -n 20260918-0225` finds every line to delete** — here and in step 2.
 - **Mid-run safe present** (`.safe/` with live agents) → uninstalling the *instruction* doesn't
   touch a running safe; warn that removing the skill symlinks would strip the `bin/` tools the run
   depends on, and suggest finishing or `/threadmill-resume`-ing the run first.
