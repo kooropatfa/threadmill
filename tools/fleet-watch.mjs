@@ -184,7 +184,13 @@ const lastBeat = (id) => {
       // write lands a millisecond later, so a bare `mtime > ts` is true of every healthy beat ever
       // written, and every one of them would be labelled as recovered-from-a-torn-file. One second is
       // far below the ten-minute threshold this clock is judged against and far above that jitter.
-      if (Number.isFinite(parsed) && mtimeMs - parsed > 1000)
+      // A `ts` that is present but is not a TIME is no ts at all, and must be stepped over exactly
+      // like a missing one. Returning such a line handed beatClock a NaN, which fell through to the
+      // dispatch branch and announced "has never reported a beat" about a file written seconds ago —
+      // the one claim the paragraph above says must never be made about a file that exists — while
+      // discarding both the older good line below it and the perfectly usable mtime.
+      if (!Number.isFinite(parsed)) continue;
+      if (mtimeMs - parsed > 1000)
         return { ...line, ts: new Date(mtimeMs).toISOString(), torn: true };   // written since that line
       return line;
     } catch { /* torn line; keep looking back */ }
