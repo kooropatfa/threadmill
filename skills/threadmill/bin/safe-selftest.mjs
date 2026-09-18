@@ -4923,6 +4923,53 @@ await check("S52 claude-md install→uninstall round-trips byte-for-byte", () =>
   });
 });
 
+// S52b — A DECLINE SENTINEL IS NOT A BLOCK OPENER, and stripping must never eat what lies between.
+//
+// The sentinel's stem IS the block opener's stem plus a discriminator, so an unanchored opener in
+// `stripBlock` matches a sentinel as well — and its `[\s\S]*?` body then runs from that sentinel to
+// the next close marker, deleting every line in between. `tz8`'s /code-review caught it; the repro
+// destroyed a user's H1 and prose.
+//
+// The triggering file is one the SHIPPED tool produced, on exactly the population this milestone
+// exists to protect: --decline on a CLAUDE.md that already carried a pre-rebrand block wrote the
+// canonical sentinel ABOVE the block, because the detection-less version could not see the block and
+// so believed nothing was present. Anything the user had written between the two was then thrown
+// away by the next --install.
+await check("S52b claude-md: a decline sentinel above a block never swallows the user's content", () => {
+  const original =
+    "<!-- THREADMILL-META v1 declined-by-user — threadmill will not re-ask; run /threadmill to enable -->\n\n" +
+    "# My Global Notes\n\nImportant user content.\n\n" +
+    "<!-- TRAKTOR-META v1 — managed by the traktor skill -->\n> legacy meta prose.\n<!-- /TRAKTOR-META -->\n\nTail.\n";
+
+  const i = path.join(cmDir, "sentinel-above-block.md");
+  fs.writeFileSync(i, original);
+  eq(cm(["--install", i]).code, 0, "--install over a sentinel-above-a-block exits 0");
+  const after = fs.readFileSync(i, "utf8");
+  ok(after.includes("# My Global Notes"), "the user's H1 survived — it sat BETWEEN the sentinel and the block: " + after);
+  ok(after.includes("Important user content."), "…and so did the prose between them: " + after);
+  ok(after.includes("Tail."), "…and the tail after the block");
+  eq(countMark(i), 1, "exactly one canonical block afterwards");
+  ok(!/TRAKTOR-META/.test(after), "the pre-rebrand block is gone");
+  ok(!/declined-by-user/.test(after), "…and so is the sentinel it was hiding behind");
+
+  // --uninstall walks the same two strippers, so it takes the same shape and must also keep the file.
+  const u = path.join(cmDir, "sentinel-above-block-uninstall.md");
+  fs.writeFileSync(u, original);
+  eq(cm(["--uninstall", u]).code, 0, "--uninstall over the same shape exits 0");
+  const ua = fs.readFileSync(u, "utf8");
+  ok(ua.includes("# My Global Notes") && ua.includes("Important user content.") && ua.includes("Tail."),
+    "uninstall removed the markers and kept every line the user wrote: " + ua);
+  ok(!/TRAKTOR-META|THREADMILL-META/.test(ua), "…and left no marker of either flavour behind");
+
+  // The canonical-on-canonical shape walks the same code and must behave the same way.
+  const c = path.join(cmDir, "sentinel-above-canonical.md");
+  fs.writeFileSync(c,
+    "<!-- THREADMILL-META v1 declined-by-user — x -->\n\n# Title\n\nkeep me\n\n" +
+    "<!-- THREADMILL-META v1 — managed -->\n> prose\n<!-- /THREADMILL-META -->\n");
+  cm(["--install", c]);
+  ok(fs.readFileSync(c, "utf8").includes("keep me"), "the same guard holds for a canonical block");
+});
+
 // S53 — uninstall is idempotent (a second uninstall, or one on a clean file, is a harmless no-op).
 await check("S53 claude-md --uninstall idempotent", () => {
   const f = path.join(cmDir, "clean.md");

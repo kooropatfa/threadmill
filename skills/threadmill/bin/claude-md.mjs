@@ -97,8 +97,19 @@ function stripBlock(text) {
   // stem-anchored: <!-- (THREADMILL|TRAKTOR)-META v1 … --> … <!-- /(THREADMILL|TRAKTOR)-META -->
   // (any prose in the opener). Matches a canonical block, a pre-rebrand one, or a cross-mix — the
   // legacy alternation is the removal half of the migration read.
+  //
+  // THE OPENER MUST REFUSE A DECLINE SENTINEL, and this is not a nicety — it is the difference
+  // between stripping a block and eating the user's file. The sentinel's stem IS the block opener's
+  // stem plus a discriminator, so an unanchored opener matches a SENTINEL too, and `[\s\S]*?` then
+  // runs from that sentinel to the next close marker, deleting every line in between.
+  //
+  // The file that triggers it is one the SHIPPED tool produced: --decline on a CLAUDE.md that already
+  // carried a pre-rebrand block wrote the canonical sentinel ABOVE the block (the detection-less
+  // version could not see the block, so `present` was false). A later --install then matched sentinel
+  // → …user's H1 and prose… → `<!-- /TRAKTOR-META -->` and threw the middle away. Pinned by S52b.
+  const notDecline = "(?!" + escapeRe(DECLINE_STEM.slice(OPEN_STEM.length)) + ")";
   const re = new RegExp(
-    "\\n*" + alt(OPEN_STEM, LEGACY_OPEN_STEM) + "[^\\n]*?-->[\\s\\S]*?" + alt(CLOSE_MARKER, LEGACY_CLOSE_MARKER) + "\\n*",
+    "\\n*" + alt(OPEN_STEM, LEGACY_OPEN_STEM) + notDecline + "[^\\n]*?-->[\\s\\S]*?" + alt(CLOSE_MARKER, LEGACY_CLOSE_MARKER) + "\\n*",
     "g",
   );
   return text.replace(re, "\n\n");
