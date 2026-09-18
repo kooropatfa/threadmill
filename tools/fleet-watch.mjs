@@ -120,8 +120,13 @@ const commitClock = (branch) => {
   if (!branch) return noClock("no branch recorded on the agent");
   let stamp = "";
   try {
+    // The timeout is not decoration: this watcher is single-threaded and every member is serialized
+    // behind this call, so one `git log` blocked on a ref or index lock — routine while the
+    // orchestrator is rebasing and cherry-picking onto peasant branches during collection — would
+    // freeze the whole fleet's monitoring silently. The catch below covers a non-zero exit; only this
+    // covers a hang, and a hang reads as what it is: a clock that could not be read.
     stamp = execFileSync("git", ["-C", REPO, "log", "-1", "--format=%ct", branch],
-      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000 }).trim();
   } catch { return noClock(`branch ${branch} unreadable`); }
   // Unguarded, a non-numeric stamp makes `age` NaN; `NaN > T_LIVENESS_MS` is false, so the clock
   // would read FRESH and print `last commit NaN min ago` — a fabricated liveness reading in the one
