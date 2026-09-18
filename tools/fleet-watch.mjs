@@ -576,7 +576,18 @@ function tick() {
     let files = [];
     try { files = fs.readdirSync(path.join(SAFE, dir)); } catch { continue; }
     for (const f of files) {
-      if (seen.has(f)) continue;
+      // A thread is keyed on its CONTENT, not just its name. safe-write.mjs appends a follow-up into
+      // the existing open thread on the same from/to/topic rather than opening a new file, and a
+      // reply rewrites it in place — so a member's second and later questions to the orchestrator
+      // landed in a file already marked seen and produced no line at all. The same "a question for
+      // the orchestrator, lost" this scan was just hardened against, arriving by the other door. An
+      // escalation is still decided by its name alone, so that side stays name-keyed.
+      let sig = f;
+      if (tag === "THREAD") {
+        try { const st = fs.statSync(path.join(SAFE, dir, f)); sig = `${f}:${st.size}:${st.mtimeMs}`; }
+        catch { continue; }                                // unreadable right now; look again next tick
+      }
+      if (seen.has(sig)) continue;
       // An ESCALATION is decided by its NAME, so seeing the entry is the whole read and it is settled
       // here. A THREAD is decided by its CONTENT, and safe-write.mjs writes these with a plain
       // writeFileSync — no tmp-and-rename — so an empty or half-written file is observable. Marking
@@ -584,7 +595,7 @@ function tick() {
       // `addressed_to:` line yet, no THREAD was emitted, and none ever would be. A question for the
       // orchestrator, lost to the millisecond it was caught in. Nothing is marked seen until it has
       // actually been read; an unreadable or still-empty file is simply left for the next tick.
-      if (tag === "ESCALATION") { seen.add(f); out.push(`ESCALATION new: ${f}`); continue; }
+      if (tag === "ESCALATION") { seen.add(sig); out.push(`ESCALATION new: ${f}`); continue; }
       let head = null;
       try { head = fs.readFileSync(path.join(SAFE, dir, f), "utf8").slice(0, 600); } catch { /* mid-write */ }
       // A file is settled when the watcher can DECIDE about it: the name already answers the
@@ -601,9 +612,9 @@ function tick() {
       // no line at all. The two tests have to agree on who counts.
       const named = /-asks-(threadmill|broadcast|user)-/.test(f);
       const decidable = named || (head != null && /addressed_to:/.test(head));
-      if (!decidable && (threadTries.get(f) || 0) < 3) { threadTries.set(f, (threadTries.get(f) || 0) + 1); continue; }
-      threadTries.delete(f);
-      seen.add(f);
+      if (!decidable && (threadTries.get(sig) || 0) < 3) { threadTries.set(sig, (threadTries.get(sig) || 0) + 1); continue; }
+      threadTries.delete(sig);
+      seen.add(sig);
       if (named || (head != null && /addressed_to:\s*(threadmill|broadcast|user)/.test(head)))
         out.push(`THREAD for orchestrator: ${f}`);
     }
