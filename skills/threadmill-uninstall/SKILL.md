@@ -57,8 +57,13 @@ because removing files the user installed is a filesystem action they own).
   fenced by `<!-- THREADMILL-META v1 … -->` / `<!-- /THREADMILL-META -->`; tell the user they can delete
   those lines by hand, or re-symlink the `threadmill` skill first and re-run this.
 - **A block from a pre-rebrand install** (its stem is the old orchestrator name, not `THREADMILL-META`)
-  → this tool no longer detects it; the two fence lines are plain Markdown and the user deletes them
-  by hand. None existed on the machine when the detection was retired.
+  → **step 2 already removed it — there is nothing to tell the user to do by hand.** `claude-md.mjs`
+  reads the pre-rebrand stem as well as the canonical one, so `--uninstall` strips that block, and a
+  pre-rebrand `declined-by-user` sentinel with it; the step-5 read-back then reports `ABSENT` / exit 3
+  like any other. Report it as removed, in the user's language. (The detection was retired for a month
+  on an inventory of a single machine — this skill ships to others, where its loss left the old block
+  behind and let a re-install append a second one beside it. It is back as a one-way migration read:
+  the old stem is *read* so the block can be removed or replaced, and is never written.)
 - **Mid-run safe present** (`.safe/` with live agents) → uninstalling the *instruction* doesn't
   touch a running safe; warn that removing the skill symlinks would strip the `bin/` tools the run
   depends on, and suggest finishing or `/threadmill-resume`-ing the run first.
