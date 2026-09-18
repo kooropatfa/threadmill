@@ -226,6 +226,32 @@ Running total for this run: tz9's legacy-key blob · tz13's `0.0M` estimate · t
 fixture · tz14's pre-flight grep · tz12's unpinned sort and its own mutation string. **Six.** Every
 one caught by an adversarial pass; **none by the aggregate gate, which was green throughout.**
 
+
+### tz11 — eight rounds of HARDENING, and the milestone was met in round 2 (2026-09-18)
+
+`tz11` disclosed this unprompted, and it is the most useful sentence in its report: **its `done_when`
+was met around round 2.** The captured tz9 misfire is dead, proven against a read-only copy of the
+real record — tz1–tz9 produce STATUS lines and nothing else, no `Infinity`, no false STALE, the
+parked pair silent. **Everything after round 2 is hardening a program that was already correct about
+the thing it was sent to fix.** Worth doing; priced as hardening, not as the milestone. A future
+reader must not mistake eight rounds for what this milestone required.
+
+**Approved: at most two further rounds**, on the lane's own criterion — the last round is the last
+when it produces no correctness finding **in code this lane introduced or changed**; pre-existing
+defects are filed, never fixed, because fixing them is unbounded scope in a program that was already
+shipping.
+
+Why not stop it at round 8 instead: three of round 8's findings were **regressions from its own fixes
+in rounds 5, 6 and 7**. Its work is still settling, and stopping mid-instability banks the regressions
+along with the fixes.
+
+**The convergence signal worth reusing.** Findings per round were 9, 6, 6, 4, 6, 5, 6, 7 — flat and
+rising at the end; the lane said plainly that by count alone it had no case for stopping. What moved
+was **composition**: round 8 was four findings in code the lane wrote and three in behaviours the file
+has always had and it never touched. **When a reviewer starts finding the ORIGINAL program's defects
+instead of the lane's, the lane has converged and the rest is a different ticket.** That is a stopping
+rule with a principle under it, not a threshold chosen to justify stopping.
+
 ## Run end
 - [x] `.safe/` prose swept by the orchestrator through safe-write (never by a member from a worktree) — `c20d574`: 273 occurrences across 86 files MEASURED first; under this run's own rule 271 were already correct (data, and bodies whose subject IS the removal). Two real hits fixed: an OPEN ticket pointing at the path tz1 renamed, and a present-tense orchestrator role in the v8 archive
 - [x] aggregate selftest exit 0 + a LIVE panel boot on the run branch — 5/5 harnesses, 125.8s (safe-selftest 150/150, panel-selftest 102/102, scr-audit 61, farm-guard 43/43, panel-config PASS); live boot from the run tree: `/` 200 7473B, `/styles.css` 200 51606B, `/app.js` `/chat.js` `/api/runs` 200, ZERO `traktor` in the served page AND the served CSS
