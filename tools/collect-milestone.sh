@@ -100,12 +100,13 @@ RUN=${RUNREF#refs/heads/}                   # the readable name, for messages on
 resolveBr() { git -C "$REPO" rev-parse --verify -q "refs/heads/$BR^{commit}" || git -C "$REPO" rev-parse --verify -q "$BR^{commit}"; }
 # Say the obvious thing early, by name, rather than three minutes later as a phantom merge conflict.
 resolveBr >/dev/null || { echo "no such branch or commit: $BR"; exit 1; }
+recRc=0          # git's OWN status from the last recordOnly, so the diagnosis quotes git, not our sentinel
 recordOnly() {   # $1..$2 — true when the delta touches nothing the gate measures
   # The STATUS matters as much as the output. A failed `git diff` also prints nothing, and reading
   # that as "record-only" would re-merge onto a tip whose CODE changed and fast-forward _safe to it
   # — the gate silently skipped, reported as COLLECTED. A check that cannot run is not a pass.
   local out
-  out=$(git -C "$REPO" diff --name-only "$1" "$2" -- . ':!.safe' ':!docs/handoffs') || return 2
+  out=$(git -C "$REPO" diff --name-only "$1" "$2" -- . ':!.safe' ':!docs/handoffs') || { recRc=$?; return 2; }
   [ -z "$out" ]                                # 0 record-only · 1 code changed · 2 could not tell
 }
 mergeOnto() {    # $1 = tip → leaves _collect at the merge commit; merges $brSha, never the branch NAME
@@ -164,8 +165,12 @@ for attempt in 1 2 3; do
       # give up, however late we found it. But announce it only once it is actually GONE — the rm
       # can fail, and a tool whose thesis is that it never reports what did not happen must not say
       # "BROKE" and then contradict itself with NOT REMOVABLE a timeout later.
-      rm -rf "$LOCK" 2>/dev/null
-      if [ ! -e "$LOCK" ]; then
+      # RENAME, not remove-then-look. `rm` followed by `[ ! -e ]` cannot tell "we removed it" from
+      # "we removed it and a competitor recreated it" — which under-reports a break that really
+      # happened — nor from "somebody else removed it". rename(2) is atomic: if the mv succeeds, we
+      # moved THAT directory, and only one racer can. So the announcement is exact either way.
+      if mv "$LOCK" "$LOCK.stale.$$" 2>/dev/null; then
+        rm -rf "$LOCK.stale.$$" 2>/dev/null
         [ "$owner" = "$announced" ] || echo "  BROKE the write-lock: it was ${age}s old (> ${STALE_S}s), presumed orphaned; it said: $owner"
         announced=$owner                     # once per DISTINCT orphan, not once per poll
         mkdir "$LOCK" 2>/dev/null && break   # we freed it: take it HERE, so the bound below never
@@ -196,10 +201,12 @@ for attempt in 1 2 3; do
   done
   HELD=1                                      # earliest possible; see the note on the flags above
   # If this fails the directory we just made is gone, which means somebody broke it — so what sits
-  # there now may be THEIR replacement. `unlock` is the one place that knows how to tell; going
-  # around it with a bare rm is the single path that could delete a lock we do not own.
+  # there now may be THEIR replacement, and a bare rm here would be the one release path in the file
+  # that never checks. `unlock` applies the usual rules; it cannot be certain in the empty-owner
+  # case either, but it is the best reading available and the only one used anywhere else. The
+  # message says we are giving the section up, not what unlock decided — unlock says that itself.
   echo "$$ $(date -u +%FT%TZ) orchestrator-collect $BR $TOKEN" > "$LOCK/owner" || {
-    echo "cannot write $LOCK/owner — releasing the lock we just took"; unlock; exit 1; }
+    echo "cannot write $LOCK/owner — giving up the critical section"; unlock; exit 1; }
   STAMPED=1
   now=$(git -C "$REPO" rev-parse --verify -q "$RUNREF") || { echo "the run branch $RUN stopped resolving inside the critical section"; exit 1; }
   if [ "$now" != "$tip" ]; then
@@ -211,7 +218,7 @@ for attempt in 1 2 3; do
       # Failing closed was right; saying "CODE changed" about it was not. That claim would burn all
       # three attempts and end at CODE-MOVED, telling the operator the fleet is busy and a retry will
       # work, when the repository is broken.
-      *) echo "  cannot tell what moved: git diff ${tip:0:7}..${now:0:7} failed (rc $rcRec) — this is the repository, not the fleet"; unlock; exit 1 ;;
+      *) echo "  cannot tell what moved: git diff ${tip:0:7}..${now:0:7} exited $recRc — this is the repository, not the fleet"; unlock; exit 1 ;;
     esac
   fi
   safeHead=$(git -C "$SAFE" rev-parse --verify -q HEAD) || { echo "cannot read HEAD in $SAFE"; unlock; exit 1; }
