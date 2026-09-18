@@ -1,7 +1,7 @@
 ---
 id: 20260916-1901-collect-milestone-misdiagnoses-a-conflict-as-a-moved-tip
 title: "`tools/collect-milestone.sh` reports a merge CONFLICT as `_safe moved under us`, then names a tip the conflict did not happen on"
-status: open
+status: fixed
 tracked_by: "unassigned"
 type: defect
 priority: medium
@@ -30,3 +30,14 @@ wrong commit. Someone debugging it starts from a false premise twice.
   different states and must not share an exit path.
 - Abort inside the loop, not before it, so every iteration starts from a clean tree.
 - Report the tip the merge was actually attempted onto, captured at attempt time.
+
+## Fixed — tz10, run traktor-zero (2026-09-18T06:48:09Z), collected `e6d0e03`
+
+Reproduced before and verified after, not reasoned about. The orphaned lock hung forever with no
+output; it now breaks the lock loudly or ends in a bounded `LOCK-BUSY`. The conflict misdiagnosis
+printed `_safe moved under us` and then named a commit the merge never touched; it is now diagnosed
+on the tip it actually happened on, exit 2, no cascade.
+
+**Nothing pins either fix.** tz10's fixtures were deliberately uncommitted and are gone — see
+`20260918-0030`, and tz10's own recommendation that a drill IS warranted and must live beside the
+tools rather than in the shipped aggregate.

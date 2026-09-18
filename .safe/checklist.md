@@ -178,6 +178,19 @@ Worth keeping for the shape of it: the run-branch version of that runbook now wa
 one fence and stopping leaves an orphan that `--check` still reads as PRESENT"* — `tz14` documented
 the exact failure mode that `tz8` independently fixed in code, neither knowing about the other.
 
+
+### My own schema violation, and the fork-stale report that found it (2026-09-18)
+
+`blocked_on` must be `null` or `{type, ref}` (`field-yml-schema.md:443`). **I wrote free text into it**
+every time I parked a lane — so for the whole interval the table and panel rendered `—` where the
+reason should have been. The values are gone now (cleared when lanes resumed), but the defect was
+real while it existed, and it was mine.
+
+The other half of the same report was **fork-stale**: tz10 called `status: "blocked"` illegal, reading
+a schema that predates tz14's correction. **Second instance in one night** of a lane accurately
+reporting its own fork as though it were the run branch. The check belongs to the orchestrator, every
+time, before acting.
+
 ## Run end
 - [x] `.safe/` prose swept by the orchestrator through safe-write (never by a member from a worktree) — `c20d574`: 273 occurrences across 86 files MEASURED first; under this run's own rule 271 were already correct (data, and bodies whose subject IS the removal). Two real hits fixed: an OPEN ticket pointing at the path tz1 renamed, and a present-tense orchestrator role in the v8 archive
 - [x] aggregate selftest exit 0 + a LIVE panel boot on the run branch — 5/5 harnesses, 125.8s (safe-selftest 150/150, panel-selftest 102/102, scr-audit 61, farm-guard 43/43, panel-config PASS); live boot from the run tree: `/` 200 7473B, `/styles.css` 200 51606B, `/app.js` `/chat.js` `/api/runs` 200, ZERO `traktor` in the served page AND the served CSS
