@@ -51,7 +51,7 @@ HELD=0; STAMPED=0; TOKEN="tz-$$-$(date +%s)-${RANDOM}"
 intruded() { echo "  WARNING: $1 — another writer was inside $SAFE during our critical section.${2:+ $2}"; }
 unlock() {
   [ "$HELD" = 1 ] || return 0
-  HELD=0
+  HELD=0; STAMPED=0                           # both are per-acquisition; the loop may take the lock again
   # A lock that VANISHED is not a quiet non-event: the only way it goes missing while we hold it is
   # that somebody broke it, which is the very thing worth saying out loud.
   [ -d "$LOCK" ] || { intruded "our write-lock is GONE — it was broken and removed while we held it"; return 0; }
