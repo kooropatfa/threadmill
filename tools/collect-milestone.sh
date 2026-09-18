@@ -168,13 +168,30 @@ for attempt in 1 2 3; do
       # RENAME, not remove-then-look. `rm` followed by `[ ! -e ]` cannot tell "we removed it" from
       # "we removed it and a competitor recreated it" — which under-reports a break that really
       # happened — nor from "somebody else removed it". rename(2) is atomic: if the mv succeeds, we
-      # moved THAT directory, and only one racer can. So the announcement is exact either way.
-      if mv "$LOCK" "$LOCK.stale.$$" 2>/dev/null; then
-        rm -rf "$LOCK.stale.$$" 2>/dev/null
-        [ "$owner" = "$announced" ] || echo "  BROKE the write-lock: it was ${age}s old (> ${STALE_S}s), presumed orphaned; it said: $owner"
-        announced=$owner                     # once per DISTINCT orphan, not once per poll
-        mkdir "$LOCK" 2>/dev/null && break   # we freed it: take it HERE, so the bound below never
-      fi                                     # has to make an exception for a break that worked
+      # moved THAT directory, and only one racer can.
+      # The stash goes OUTSIDE the record directory. Inside it, `.safe/.write-lock.stale.<pid>` is
+      # matched by none of the write-lock guards — .gitignore covers `.safe/.write-lock/**` exactly,
+      # and safe-write.mjs's underWriteLock() is path-identity — so a removal that failed would
+      # leave an untracked directory in the record for the next coarse `git add .safe` to commit.
+      # That is backlog 20260909-2200 reintroduced under a name every guard was written to miss.
+      # $R is the worktrees parent: same filesystem (so rename works, and so does moving it back),
+      # no repository.
+      stash=$R/.collect-stale-lock.$$
+      if mv "$LOCK" "$stash" 2>/dev/null; then
+        # Atomicity tells us WHICH directory we moved, not that it was still the stale one: the
+        # holder may have released and a fresh writer acquired between the stat and the mv. Measure
+        # what we are actually holding; if it is live, put it back — taking it would put two writers
+        # inside _safe, the single thing this lock exists to prevent.
+        sm=$(stat -f %m "$stash" 2>/dev/null || stat -c %Y "$stash" 2>/dev/null); case $sm in ''|*[!0-9]*) sm=0 ;; esac
+        if [ $(( $(date +%s) - sm )) -gt "$STALE_S" ]; then
+          rm -rf "$stash" 2>/dev/null || echo "  NOTE: broke the orphaned lock but could not remove $stash — delete it by hand"
+          [ "$owner" = "$announced" ] || echo "  BROKE the write-lock: it was ${age}s old (> ${STALE_S}s), presumed orphaned; it said: $owner"
+          announced=$owner                   # once per DISTINCT orphan, not once per poll
+          mkdir "$LOCK" 2>/dev/null && break # we freed it: take it HERE, so the bound below never
+        elif ! mv "$stash" "$LOCK" 2>/dev/null; then                            # has to make an
+          echo "  WARNING: a live lock was taken while breaking an orphan and could NOT be put back; it is at $stash"  # exception for
+        fi                                                                      # a break that worked
+      fi
     fi
     # THE BOUND, and nothing gates it. Every earlier shape of this loop had some branch that could
     # slip past it — a `continue`, then a `[ -d "$LOCK" ]` — and every one of them was a silent
