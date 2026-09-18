@@ -237,10 +237,24 @@ function tick() {
     // that this whole lane was opened over. Clearing R4's conjunct does retract a STALE the watcher
     // printed, and that retraction is worth saying; it just may not be said under a word that claims
     // the member is beating. It gets its own, weaker one, and the text names whose evidence it is.
-    const retracting = prev.stale === true && judged && (beat.state === "fresh" || commit.state === "fresh");
-    if (retracting && beat.state === "fresh")
-      out.push(`FRESH ${a.id}: ${beat.text}, ${commit.text}`);
-    else if (retracting)
+    // Only a BEAT ends the suspicion. A commit does not: saying in one breath that the commit may be
+    // someone else's and then clearing the death latch with it gave the branch the last word anyway.
+    // At this fleet's cadence that was a STALE/COMMITTING pair every cycle, forever, about one
+    // already-dead member — the latch cleared, the commit aged past T, STALE re-armed, the next
+    // commit landed. So COMMITTING now prints and leaves the verdict standing, and it prints ONCE per
+    // episode: the operator has been told the branch is moving under a silent member, and repeating
+    // it every ten minutes is the skimming this file exists to avoid.
+    //
+    // It is also only a RETRACTION if a verdict was published. Tick 1 seeds the latch and discards
+    // its lines by design, so a member already past both clocks when the watcher started could have
+    // its recovery announced as "retracting STALE" for a STALE no operator ever saw. FRESH claims
+    // nothing about a prior line — it is just the two readings — so it stands on its own; COMMITTING
+    // says the word, and waits until there is something to take back.
+    const beatBack = judged && prev.stale === true && beat.state === "fresh";
+    const branchBack = judged && prev.stale === true && !beatBack
+      && commit.state === "fresh" && prev.announcedStale === true && prev.committingSaid !== true;
+    if (beatBack) out.push(`FRESH ${a.id}: ${beat.text}, ${commit.text}`);
+    else if (branchBack)
       out.push(`COMMITTING ${a.id}: ${commit.text} — retracting STALE, but ${beat.text}, and a commit on the branch is not necessarily the member's own`);
     // NO-CLOCK is debounced by one tick, and re-stated when the evidence around it changes.
     //
@@ -274,20 +288,22 @@ function tick() {
       const read = [beat, commit].filter((c) => c.state !== "unknown").map((c) => c.text).join(", ");
       out.push(`NO-CLOCK ${a.id}: ${missing} — no staleness verdict is possible (status ${a.status}${read ? `, ${read}` : ""})`);
     }
-    // The latch is cleared only by a verdict that could be EVALUATED. `stale` is false whenever
-    // either clock is unknown, so one unreadable tick — a torn beat tail, a transient `git log`
-    // failure while a ref is locked or a branch is recreated as a worktree is retired — used to reset
-    // it, and the same never-recovered corpse crossed into STALE again on the next good tick.
-    // Repeated STALE for one death is the "trains its reader to skim" failure this file argues
-    // against; an unreadable clock now leaves the standing verdict exactly where it was.
-    // …but a retraction that was PUBLISHED clears it outright. Otherwise the two rules fight: a
-    // member leaving STALE while its other clock is unreadable is not evaluable, so the latch stayed
-    // set, and the retraction was re-announced on every tick for as long as that clock stayed down —
-    // `FRESH x: last beat 1 min ago, branch b unreadable`, then the same line a minute later, and a
-    // minute after that. The verdict has been withdrawn once; it does not need withdrawing again.
-    const evaluable = beat.state !== "unknown" && commit.state !== "unknown";
-    state.set(a.id, { status: a.status, attention: att, unclocked,
-      stale: retracting ? false : (evaluable ? stale : (prev.stale || false)),
+    // One rule for the latch, and it is about EVIDENCE, not about arithmetic. Once the verdict is
+    // set, only the member's own beat takes it back — never a clock that merely became unreadable (a
+    // torn tail, or a `git log` failing while a ref is locked or a branch is recreated as a worktree
+    // is retired), which used to reset it and let the same never-recovered corpse cross into STALE
+    // again on the next good tick; and never a commit, which may not be the member's. Leaving the
+    // judged set clears it silently — a member marked done or parked by a human is not a death
+    // withdrawn, it is a question no longer asked.
+    //
+    // `announcedStale` is the latch's shadow: whether the operator was actually TOLD. It is not the
+    // same bit, because tick 1 sets the latch and prints nothing, and a retraction must know which
+    // of the two it is retracting.
+    const saidStale = stale && !prev.stale && !first;
+    const staleLatch = !judged ? false : (beatBack ? false : (prev.stale === true ? true : stale));
+    state.set(a.id, { status: a.status, attention: att, unclocked, stale: staleLatch,
+      announcedStale: staleLatch ? (prev.announcedStale === true || saidStale) : false,
+      committingSaid: staleLatch ? (prev.committingSaid === true || branchBack) : false,
       noClockShape: shape == null ? null : (sayNoClock ? shape : (prev.noClockShape ?? null)) });
   }
   for (const [dir, seen, tag] of [["threads", seenThreads, "THREAD"], ["human-escalations", seenEsc, "ESCALATION"]]) {
