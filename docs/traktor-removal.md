@@ -538,14 +538,14 @@ says the same in its header.
 `git grep -l -i -a traktor -- skills/` = **6 files, 28 lines**, down from 24 files at `tz1`. Every
 one, and why:
 
-| Where | Lines | Why it stays |
-|---|---|---|
-| `threadmill/references/agent-runtime-adapters.md` | 1 | "`~/.claude/skills/traktor` is pre-rebrand syntax and must not enter new handoffs" — entry 11's class: a sentence whose SUBJECT is the old name. Rewriting it to not name the thing makes it useless |
-| `threadmill/references/field-yml-schema.md` | 1 | the warning that a pre-rebrand `T_traktor_dead:` now silently runs the default. A warning cannot be written without quoting what it warns about |
-| `threadmill/bin/safe-selftest.mjs` S91 | 9 | the executable half of that warning: it builds a pre-rename profile and proves the spelling resolves to nothing. Paired with the doc line above, it moves when that line moves |
-| `threadmill/bin/safe-selftest.mjs` S90 | 6 | the audit's own `NEEDLE` (an absence assertion must name what must be absent), its two remaining ALLOWED literals — the two doc lines above — and two comments recording what was removed from the list and why |
-| `_aliases/farm-guard-selftest.mjs` C17 | 1 | the same needle, for the two installers |
-| `threadmill/bin/panel/chat.js` + `threadmill/bin/panel-selftest.mjs` | 2 + 8 | `tz2`'s ONE-TIME localStorage migration of the operator's read state (entry 8). Not a read-both: it adopts the old key once and drops it, and dropping it in both branches is what makes it a migration rather than a permanent second read |
+| Where | Why it stays |
+|---|---|
+| `threadmill/references/agent-runtime-adapters.md` | "`~/.claude/skills/traktor` is pre-rebrand syntax and must not enter new handoffs" — entry 11's class: a sentence whose SUBJECT is the old name. Rewriting it to not name the thing makes it useless |
+| `threadmill/references/field-yml-schema.md` | the warning that a pre-rebrand `T_traktor_dead:` now silently runs the default. A warning cannot be written without quoting what it warns about |
+| `threadmill/bin/safe-selftest.mjs` S91 | the executable half of that warning: it builds a pre-rename profile and proves the spelling resolves to nothing. Paired with the doc line above, it moves when that line moves |
+| `threadmill/bin/safe-selftest.mjs` S90 | the audit's own `NEEDLE` (an absence assertion must name what must be absent), its two remaining ALLOWED literals — the two doc lines above — and two comments recording what was removed from the list and why |
+| `_aliases/farm-guard-selftest.mjs` C17 | the same needle, for the two installers |
+| `threadmill/bin/panel/chat.js` + `threadmill/bin/panel-selftest.mjs` | `tz2`'s ONE-TIME localStorage migration of the operator's read state (entry 8). Not a read-both: it adopts the old key once and drops it, and dropping it in both branches is what makes it a migration rather than a permanent second read |
 
 The rule those six obey: **the word survives only where the subject of the sentence IS the removed
 name, or where a test must name a string in order to assert it is absent — plus one one-time data
@@ -586,13 +586,22 @@ carries the retired stem, which is the line between a migration and an alias.
 
 ### The seventh survivor
 
-| Where | Lines | Why it stays |
-|---|---|---|
-| `threadmill/bin/claude-md.mjs` | 3 | the one-way migration read of the pre-rebrand CLAUDE.md marker: detected so the block can be **replaced**, never written, gone after one `--install`. Pinned by S54b |
+| Where | Why it stays |
+|---|---|
+| `threadmill/bin/claude-md.mjs` | the one-way migration read of the pre-rebrand CLAUDE.md marker: detected so the block can be **replaced**, never written, gone after one `--install`. Pinned by S54b |
 
-Re-measured at `tz8` (2026-09-16): `git grep -l -i -a traktor -- skills/` = **7 files, 40 lines**
-(from 6 files / 28 lines at `tz3`). The growth is `claude-md.mjs` (+3) and `safe-selftest.mjs` (+9:
-S54b's fixture, and S90's new fourth half below).
+**These tables carry no line counts, and that is deliberate** (`tz8`, from a /code-review). They used
+to: "7 files, 40 lines", with a per-row count beside each entry. Nothing asserted those numbers, and
+by the time the commit that wrote them was reviewed they were already wrong — the true figure on that
+same branch was 52 lines, and two of the per-row counts were out by more than they were in by. That
+is this page's own thesis ("a list that cannot fail is a memoir") recurring inside the fix meant to
+close it. **What survives is membership, which S90 half 4 DOES assert.** For a count, run the
+measurement rather than reading a number somebody froze:
+
+```
+git grep -l -i -a traktor -- skills/      # which files
+git grep -i -a -c traktor -- skills/      # how many lines in each
+```
 
 ### And the audit that should have caught it
 
