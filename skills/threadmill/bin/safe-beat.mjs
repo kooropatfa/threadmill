@@ -300,7 +300,11 @@ if (opt.checkOrch) {
   // permanent THREADMILL-STALE against an orchestrator that is alive and beating. One mistyped export,
   // two failures pointing in opposite directions — which is exactly why neither may guess.
   const deadRaw = process.env.SAFE_THREADMILL_DEAD_MIN;
-  const deadMin = deadRaw === undefined || deadRaw === "" ? 15 : Number(deadRaw);
+  // `.trim()`, because `Number(" ")` is 0 — finite, non-negative, and therefore a value this guard
+  // would have ACCEPTED as a deliberate "treat anything as dead" threshold. A templated export or a
+  // command substitution that resolved to blank is the ordinary way that happens, and it reopens
+  // exactly the hole the guard was added to close.
+  const deadMin = deadRaw === undefined || deadRaw.trim() === "" ? 15 : Number(deadRaw);
   if (!Number.isFinite(deadMin) || deadMin < 0)
     die(`SAFE_THREADMILL_DEAD_MIN='${deadRaw}' is not a non-negative number of MINUTES (got ${deadMin}). ` +
         `Refusing rather than guessing: an unusable value here would declare a LIVE orchestrator stale ` +
