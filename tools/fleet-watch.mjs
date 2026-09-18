@@ -303,8 +303,15 @@ function tick() {
   for (const f of files) {
     try {
       const ag = JSON.parse(fs.readFileSync(path.join(SAFE, "agents", f), "utf8"));
+      // `JSON.parse` succeeding is not the same as the file being an agent. A file holding `null`
+      // would throw on `a.status` further down — inside the setInterval callback, so the process
+      // dies on an uncaught exception, and a watcher that has EXITED is indistinguishable from one
+      // with nothing to report under this file's own silence contract. `{}` is the quieter variant:
+      // an undefined id keys a phantom member and reads `undefined.jsonl`. Both are the same
+      // unreadable-file case and get the same loud, deduped line.
+      if (!ag || typeof ag !== "object" || !ag.id) throw new Error("not an agent object (no id)");
       badAgentFiles.delete(f);
-      if (unreadAtStart.delete(f) && ag && ag.id) recovered.add(ag.id);
+      if (unreadAtStart.delete(f)) recovered.add(ag.id);
       agents.push(ag);
     }
     catch (e) {
@@ -587,5 +594,18 @@ function tick() {
   if (!first) for (const line of out) emit(line);       // the one gate: tick 1 seeds, and is silent
   first = false;
 }
-tick();
-setInterval(tick, 60 * 1000);
+// A tick that throws inside the interval callback is an UNCAUGHT exception, and this process dying is
+// the one failure its own contract cannot express: silence means nothing changed, and a watcher that
+// has exited is silent forever. So the tick body is wrapped — anything that escapes it is reported
+// like any other read failure, deduped, and the next tick still happens.
+let tickError = null;
+const safeTick = () => {
+  try { tick(); tickError = null; }
+  catch (e) {
+    if (tickError !== e.message) emit(`WATCHER-ERROR tick failed: ${e.message}`);
+    tickError = e.message;
+    first = false;                     // a tick that got far enough to throw is not the first any more
+  }
+};
+safeTick();
+setInterval(safeTick, 60 * 1000);
