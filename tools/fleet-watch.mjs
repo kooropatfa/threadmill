@@ -80,7 +80,7 @@ const noClock = (text) => ({ state: "unknown", age: null, text });
 // never be announced as leaving it either.
 const beatClock = (beat, dispatchedAt) => {
   const beatMs = beat && beat.ts ? Date.parse(beat.ts) : NaN;
-  if (Number.isFinite(beatMs)) return clockAt(beatMs, "last beat");
+  if (Number.isFinite(beatMs)) return clockAt(beatMs, beat.torn ? "beat file last written" : "last beat");
   const dispMs = dispatchedAt ? Date.parse(dispatchedAt) : NaN;
   if (!Number.isFinite(dispMs)) return noClock("has never reported a beat, and run.json records no dispatch stamp for it");
   const sinceLaunch = Date.now() - dispMs;
@@ -109,11 +109,23 @@ const seenThreads = new Set();
 const seenEsc = new Set();
 let first = true;
 
+// A beat file that EXISTS is proof the member has reported, whatever shape its tail is in — and a
+// torn or half-written last line is a real, expected shape in these files (backlog 20260916-1903).
+// Parsing only the final line and returning null on any failure made the watcher state that a member
+// had NEVER reported about one whose beats it had read a tick earlier. So: scan back for the newest
+// line that parses, and if none does, fall back to the file's mtime — the same stand-in safe-beat.mjs
+// reaches for in this exact case, for the reason it gives there: a truncated or garbled tail must not
+// fake staleness.
 const lastBeat = (id) => {
-  try {
-    const lines = fs.readFileSync(path.join(BEATS, `${id}.jsonl`), "utf8").trim().split("\n");
-    return JSON.parse(lines[lines.length - 1]);
-  } catch { return null; }
+  const file = path.join(BEATS, `${id}.jsonl`);
+  let text, mtimeMs;
+  try { text = fs.readFileSync(file, "utf8"); mtimeMs = fs.statSync(file).mtimeMs; } catch { return null; }
+  const lines = text.split("\n");
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (!lines[i].trim()) continue;
+    try { const line = JSON.parse(lines[i]); if (line && line.ts) return line; } catch { /* torn; keep looking */ }
+  }
+  return { ts: new Date(mtimeMs).toISOString(), torn: true };
 };
 const emit = (s) => process.stdout.write(`${new Date().toISOString().slice(11, 19)}Z ${s}\n`);
 
@@ -137,7 +149,11 @@ function tick() {
     // been READ to get there. This is the only path to the word "stale" in this program.
     const stale = judged && beat.state === "stale" && commit.state === "stale";
     const unclocked = judged && [beat, commit].some((c) => c.state === "unknown" && !c.withinGrace);
-    const att = b && b.attention ? String(b.attention) : null;
+    // Attention latches on a beat that was actually PARSED. A missing file or a torn tail carries no
+    // flag, and writing that absence into state made an unchanged, still-raised flag re-emit on the
+    // next good read — a second alarm for one raised hand.
+    const readable = b != null && !b.torn;
+    const att = readable ? (b.attention ? String(b.attention) : null) : (prev.attention ?? null);
     if (prev.status !== a.status) out.push(`STATUS ${a.id}: ${prev.status || "?"} -> ${a.status}`);
     if (att && att !== prev.attention) out.push(`ATTENTION ${a.id}: ${att} (step: ${b.step || "-"})`);
     if (stale && !prev.stale)
