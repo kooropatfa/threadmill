@@ -274,12 +274,14 @@ function tick() {
     // Two guards keep that from becoming noise. A member with a clock that reads FRESH needs no
     // refusal at all — it is demonstrably alive, so no verdict is owed and none is withheld; saying
     // "no staleness verdict is possible" about a member that beat two minutes ago is true and
-    // useless. And the re-statement fires only on the way INTO staleness. Keying it on any change of
-    // shape made it flap: the members this watcher actually watches commit every ten or eleven
-    // minutes against a ten-minute threshold, so their readable clock crosses in BOTH directions
-    // almost every cycle, and each crossing is technically a transition. Announcing only the losing
-    // direction halves that; the threshold sitting on the workload's own cadence is the rest of it,
-    // and recalibrating it is the operator's call, not this file's (see T_LIVENESS_MS).
+    // useless. And ONCE means once per EPISODE, not once per crossing. The shape is remembered across
+    // the ticks where a clock reads fresh, so the refusal survives the flapping rather than being
+    // re-issued by it: the members this watcher actually watches commit every ten or eleven minutes
+    // against a ten-minute threshold, so their readable clock crosses in BOTH directions almost every
+    // cycle, and forgetting between crossings printed the identical line once per cycle, forever. The
+    // memory is cleared only when the member genuinely stops being unclocked — a clock came back, and
+    // there is a real verdict to be had again. The threshold sitting on the workload's own cadence is
+    // the rest of it, and recalibrating it is the operator's call (see T_LIVENESS_MS).
     const anyFresh = beat.state === "fresh" || commit.state === "fresh";
     const shape = unclocked && !anyFresh ? `${beat.state}+${commit.state}` : null;
     const sayNoClock = shape != null && prev.unclocked === true && shape !== prev.noClockShape;
@@ -304,7 +306,7 @@ function tick() {
     state.set(a.id, { status: a.status, attention: att, unclocked, stale: staleLatch,
       announcedStale: staleLatch ? (prev.announcedStale === true || saidStale) : false,
       committingSaid: staleLatch ? (prev.committingSaid === true || branchBack) : false,
-      noClockShape: shape == null ? null : (sayNoClock ? shape : (prev.noClockShape ?? null)) });
+      noClockShape: unclocked ? (sayNoClock ? shape : (prev.noClockShape ?? null)) : null });
   }
   for (const [dir, seen, tag] of [["threads", seenThreads, "THREAD"], ["human-escalations", seenEsc, "ESCALATION"]]) {
     let files = [];
