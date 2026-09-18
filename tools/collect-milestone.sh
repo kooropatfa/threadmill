@@ -157,11 +157,16 @@ for attempt in 1 2 3; do
     owner=$(cat "$LOCK/owner" 2>/dev/null)
     if [ -n "$age" ] && [ "$age" -gt "$STALE_S" ]; then
       # Break BEFORE the bound is consulted: a lock we are allowed to remove is never a reason to
-      # give up, however late we found it. Announce once per DISTINCT orphan, not once per poll.
-      [ "$owner" = "$announced" ] || echo "  BROKE the write-lock: $LOCK is ${age}s old (> ${STALE_S}s), presumed orphaned; it said: $owner"
-      announced=$owner; rm -rf "$LOCK" 2>/dev/null
-      mkdir "$LOCK" 2>/dev/null && break     # we freed it: take it HERE, so the bound below never
-    fi                                       # has to make an exception for a break that worked
+      # give up, however late we found it. But announce it only once it is actually GONE — the rm
+      # can fail, and a tool whose thesis is that it never reports what did not happen must not say
+      # "BROKE" and then contradict itself with NOT REMOVABLE a timeout later.
+      rm -rf "$LOCK" 2>/dev/null
+      if [ ! -e "$LOCK" ]; then
+        [ "$owner" = "$announced" ] || echo "  BROKE the write-lock: it was ${age}s old (> ${STALE_S}s), presumed orphaned; it said: $owner"
+        announced=$owner                     # once per DISTINCT orphan, not once per poll
+        mkdir "$LOCK" 2>/dev/null && break   # we freed it: take it HERE, so the bound below never
+      fi                                     # has to make an exception for a break that worked
+    fi
     # THE BOUND, and nothing gates it. Every earlier shape of this loop had some branch that could
     # slip past it — a `continue`, then a `[ -d "$LOCK" ]` — and every one of them was a silent
     # hang. `-e`, not `-d`: a regular FILE at the lock path fails mkdir with EEXIST forever and is
@@ -186,8 +191,11 @@ for attempt in 1 2 3; do
     sleep 0.3
   done
   HELD=1                                      # earliest possible; see the note on the flags above
+  # If this fails the directory we just made is gone, which means somebody broke it — so what sits
+  # there now may be THEIR replacement. `unlock` is the one place that knows how to tell; going
+  # around it with a bare rm is the single path that could delete a lock we do not own.
   echo "$$ $(date -u +%FT%TZ) orchestrator-collect $BR $TOKEN" > "$LOCK/owner" || {
-    HELD=0; rm -rf "$LOCK"; echo "cannot write $LOCK/owner — releasing the lock we just took"; exit 1; }
+    echo "cannot write $LOCK/owner — releasing the lock we just took"; unlock; exit 1; }
   STAMPED=1
   now=$(git -C "$REPO" rev-parse --verify -q "$RUNREF") || { echo "the run branch $RUN stopped resolving inside the critical section"; exit 1; }
   if [ "$now" != "$tip" ]; then
