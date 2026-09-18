@@ -104,11 +104,22 @@ const parkedOnAHuman = (a) => {
 // half of the conjunct: a clock nobody could read cannot convict. Every number in an emitted line is
 // a measurement that was actually taken, and where there is no measurement the watcher refuses
 // rather than guesses.
+const noClock = (text) => ({ state: "unknown", age: null, text });
 const clockAt = (ms, label) => {
   const age = Date.now() - ms;
-  return { state: age > T_LIVENESS_MS ? "stale" : "fresh", age, text: `${label} ${Math.round(age / 60000)} min ago` };
+  // A stamp in the FUTURE is not an observation of the past, and reading it as one is the quietest
+  // failure this file has. `age > T_LIVENESS_MS` is false for a negative age, so such a clock reads
+  // FRESH forever: R4's conjunct becomes unsatisfiable, so the member can never be STALE, and because
+  // both clocks were technically "read" it can never be NO-CLOCK either — a permanent, silent blind
+  // spot, which is the expensive direction by this file's own standard. It would also print
+  // `last commit -47 min ago`, the same fabricated reading the NaN guards were added for. Two live
+  // paths reach it: `%ct` is a RECORDED committer date, so a peer machine with a skewed clock lands
+  // commits in the future, and an NTP step backwards does the same to a locally written beat. One
+  // second of tolerance for ordinary jitter; past that the clock is refused like any other unreadable
+  // one, which is loud.
+  if (age < -1000) return noClock(`${label} is stamped ${Math.round(-age / 60000)} min in the FUTURE — clock skew`);
+  return { state: age > T_LIVENESS_MS ? "stale" : "fresh", age, text: `${label} ${Math.round(Math.max(age, 0) / 60000)} min ago` };
 };
-const noClock = (text) => ({ state: "unknown", age: null, text });
 
 // "Has never reported" is a distinct state from "reported long ago", and the difference is the whole
 // point: only one of them is a reading. A member with no beat file has NO beat clock — not an old
