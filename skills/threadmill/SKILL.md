@@ -50,7 +50,7 @@ If you are a Peasant in a multi-agent run, your identity is in `.agent-session.m
 
 A core property of this skill: **Threadmill forces both its own installation and its own use**, by managing a small meta-instruction in CLAUDE.md files. It does not rely on a SessionStart hook — the instruction surface *is* CLAUDE.md, which every session reads.
 
-**The marker block** (one source of truth, written/removed only by `bin/claude-md.mjs`; installs write the substring `THREADMILL-META v1`, which is also the stem detection and uninstall match on — so editing the human-readable prose after it never makes an installed block undetectable):
+**The marker block** (one source of truth, written/removed only by `bin/claude-md.mjs`; detection and the uninstall match the **stem** `THREADMILL-META v1`, never the human-readable prose after it — so editing that prose never makes an installed block undetectable. The pre-rebrand stem is matched too, read and never written, so `--install` replaces such a block with the canonical one instead of appending a second beside it, and `--uninstall` removes it):
 
 ```
 <!-- THREADMILL-META v1 — managed by the threadmill skill; edit via /threadmill or /threadmill-uninstall -->
@@ -61,7 +61,7 @@ A core property of this skill: **Threadmill forces both its own installation and
 
 - **Global (Phase 0, ask once).** On the boot ritual, if `~/.claude/CLAUDE.md` lacks the marker *and* carries no decline sentinel, **ask the user once** whether to install it at the top, then act: `node ~/.claude/skills/threadmill/bin/claude-md.mjs --install ~/.claude/CLAUDE.md` on yes, or `--decline …` on no (so we never re-ask). The full step is in `references/safe-protocol.md` (Phase 0, step 1a).
 - **Per-project (Phase 1, ask once).** When the project's `.claude/CLAUDE.md` lacks the marker, ask once whether to add it there too (`--install <repo>/.claude/CLAUDE.md`, creating the file if absent). Reason: a local project CLAUDE.md must not be able to silently override or displace Threadmill's instruction — if the project runs on Threadmill, the project file carries it.
-- **Idempotent + safe.** Installing twice leaves one block; the block goes under a leading `# H1` if present; user content is never reordered; install→uninstall round-trips byte-for-byte. All via the tested helper — never hand-edit the block.
+- **Idempotent + safe.** Installing twice leaves one block; the block goes under a leading `# H1` if present; user content is never reordered or rewritten. What a managed write *does* touch is the file's blank-line **edges** — leading blank lines go, a run of two or more blank lines collapses to one, trailing whitespace becomes exactly one final newline — so install→uninstall is byte-for-byte for a file already in that shape and not for one that is not. All via the tested helper — never hand-edit the block.
 - **Decline → respect it.** If the user declines, acknowledge it plainly in their language, note that `/threadmill-uninstall` removes the skills entirely if they want, record the decline, and do not ask again.
 - **Reverse it** with the `threadmill-uninstall` skill (`/threadmill-uninstall`): removes the block + sentinel from global and project CLAUDE.md and prints the symlink-teardown.
 

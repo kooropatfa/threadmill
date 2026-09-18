@@ -417,7 +417,27 @@ Field meanings (the ones that matter for coordination):
   fold compares its local epoch against the committed one; **mismatch → stop and escalate instead
   of committing.** This is what makes a zombie predecessor's folds bounce (machine wakes, the old
   session resumes next to its replacement) and closes the double-claim race.
-- **`status`** — `idle | working | waiting_for_agent | waiting_for_human | broadcasting_help | blocked_on_lock | done`.
+- **`status`** — `idle | booting | dispatched | working | blocked | pr_open | waiting_for_agent |
+  waiting_for_human | broadcasting_help | blocked_on_lock | done | merged | abandoned`.
+  **Never prune this list.** The panel's `scanAgents` classifies any value it does not recognize as
+  **dead**, so a missing status does not read as a gap — it reads as a corpse, and a reader who trusts
+  an incomplete list concludes that live code is unreachable. This entry once omitted `blocked` and a
+  reviewer did exactly that.
+  - *live — but only while beating* (the panel counts them working iff the beat is fresh): `working`
+    · `blocked` · `pr_open` · *terminal* (`TERMINAL_STATUS`): `done` · `merged` · `abandoned` · `idle`
+    (pre-start — never began, so nothing to shed; `safe-table.mjs` gives it its own `IDLE` band)
+    · *pre-start/transitional*: `booting` (`--claim`) · `dispatched` · *waiting*: `waiting_for_agent`
+    and `broadcasting_help` (both written by `--send`) · `waiting_for_human` · `blocked_on_lock`.
+  - A beacon fold only ever ADVANCES out of `ADVANCEABLE` — `idle`/`booting`/`dispatched`/`working` —
+    so it can never clobber a deliberate blocked/waiting status.
+  - **Written by an agent following the protocol, not by any bin:** `blocked` (`SKILL.md`: "a peasant
+    stays `working`/`blocked`, never `done`"), `waiting_for_human` and `blocked_on_lock`
+    (`peasant-comms.md` R6, `safe-protocol.md` → Deadlock). Read-only in `bin/` is not unused — do
+    not prune them for lack of a writer.
+  - **No writer found anywhere, bin or protocol — suspect, not contract:** `dispatched` (it exists
+    only inside `ADVANCEABLE`; the dispatch stamp writes `working`) and `pr_open` (the panel counts it
+    as live and nothing stamps it). Listed so the panel keeps reading them as live, flagged so the
+    drift gets fixed rather than inherited.
 - **`owns`** — glob patterns; other agents read this to figure out who to ask, and the Threadmill reads it for `owns`-collision checks in self-remediation. Be generous but honest.
 - **`depends_on`** — agent ids whose `done` is required before this one starts; used to compute waves.
 - **`blocked_on`** — `null` or `{ "type": "agent"|"lock"|"human", "ref": "<thread-id>|<lock-name>|<escalation-id>" }`. A ready-to-build-gate block uses `{ "type": "human", "ref": "approval:<id>" }` — resolved by the approvals record flipping `ready`, no `human-escalations/` entry needed.
