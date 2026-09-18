@@ -356,7 +356,8 @@ function tick() {
     // phantom. `unreadAtStart` is narrowed to files unreadable on the FIRST tick, which is exactly
     // the set the baseline argument covers. `STATUS <id>: ? -> <status>` prints either way: the `?`
     // is honest about there being no prior state.
-    const seeding = !state.has(a.id) && recovered.has(a.id);
+    const firstSight = !state.has(a.id);
+    const seeding = firstSight && recovered.has(a.id);
     const prev = state.get(a.id) || {};
     const b = lastBeat(a.id, prev.lineMs ?? null);
     const beat = beatClock(b, launched[a.id]);
@@ -385,8 +386,16 @@ function tick() {
     // tick for confirmation does not suppress the verdict, it postpones it to a tick that DOES print
     // — turning the replay both suppressions were built to prevent into a published STALE one minute
     // later. The debounce is for transitions. Baselines are not transitions.
+    // The second look is owed by a member the watcher has only JUST met, because that is the whole
+    // window the debounce was for: dispatch writes the agent file and run.json separately, so a
+    // just-re-dispatched member can appear with two old clocks before its new stamp lands. A member
+    // already being tracked has no such excuse, and making IT wait was a real loss — one whose branch
+    // tip refreshes every ten or eleven minutes against a ten-minute threshold is commit-stale for
+    // only half a minute per cycle, never two consecutive ticks, so it would never have been
+    // convicted at all. That is this file's own cadence collision turned from noise into silence,
+    // which is the trade in the wrong direction.
     const baseline = first || seeding;
-    const stale = staleNow && (baseline || prev.staleNow === true);
+    const stale = staleNow && (baseline || !firstSight);
     const unclocked = judged && !newborn && [beat, commit].some((c) => c.state === "unknown");
     // The EPISODE is "this member has a clock nobody can read", and it ends when both clocks are read
     // again — not when something merely suppresses the reporting of it. Clearing the memory whenever
@@ -532,7 +541,6 @@ function tick() {
       lineMs: b && Number.isFinite(b.lineMs) ? b.lineMs : (prev.lineMs ?? null),   // hand-scan cutoff
       announcedStale: staleLatch ? (prev.announcedStale === true || saidStale) : false,
       committingSaid: staleLatch ? (prev.committingSaid === true || branchBack) : false,
-      staleNow,
       saidShapes: hasUnknownClock ? (sayNoClock ? new Set([...saidShapes, shape]) : saidShapes) : null });
   }
   for (const [dir, seen, tag] of [["threads", seenThreads, "THREAD"], ["human-escalations", seenEsc, "ESCALATION"]]) {
