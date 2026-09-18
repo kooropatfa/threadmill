@@ -378,6 +378,13 @@ function tick() {
     const baseline = first || seeding;
     const stale = staleNow && (baseline || prev.staleNow === true);
     const unclocked = judged && !newborn && [beat, commit].some((c) => c.state === "unknown");
+    // The EPISODE is "this member has a clock nobody can read", and it ends when both clocks are read
+    // again — not when something merely suppresses the reporting of it. Clearing the memory whenever
+    // `unclocked` went false wiped it on any tick where the member was newborn or beating, and the
+    // orchestrator rewriting `waves.launched` in a run.json fold makes the WHOLE fleet newborn for one
+    // tick: one fold and every already-spoken shape was eligible to be said again, for every member.
+    // The metronome the once-per-episode rule exists to stop, re-entered through the side door.
+    const hasUnknownClock = beat.state === "unknown" || commit.state === "unknown";
     // Attention latches on a beat that was actually PARSED — which is not the same as an untorn one.
     // safe-beat.mjs writes the flag on exactly one line, so a raised hand exists in one place; when
     // the timestamp came from the file's mtime but a LINE was still read, that line's flag is in hand
@@ -516,7 +523,7 @@ function tick() {
       announcedStale: staleLatch ? (prev.announcedStale === true || saidStale) : false,
       committingSaid: staleLatch ? (prev.committingSaid === true || branchBack) : false,
       staleNow,
-      saidShapes: unclocked ? (sayNoClock ? new Set([...saidShapes, shape]) : saidShapes) : null });
+      saidShapes: hasUnknownClock ? (sayNoClock ? new Set([...saidShapes, shape]) : saidShapes) : null });
   }
   for (const [dir, seen, tag] of [["threads", seenThreads, "THREAD"], ["human-escalations", seenEsc, "ESCALATION"]]) {
     let files = [];
