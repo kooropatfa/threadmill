@@ -227,8 +227,13 @@ function tick() {
   }
   dirError = null;
   const agents = [];
+  const recovered = new Set();     // ids whose file was unreadable last tick and parses now
   for (const f of files) {
-    try { agents.push(JSON.parse(fs.readFileSync(path.join(SAFE, "agents", f), "utf8"))); badAgentFiles.delete(f); }
+    try {
+      const ag = JSON.parse(fs.readFileSync(path.join(SAFE, "agents", f), "utf8"));
+      if (badAgentFiles.delete(f) && ag && ag.id) recovered.add(ag.id);
+      agents.push(ag);
+    }
     catch (e) {
       // Once per file per episode: a transient half-write recovers next tick and says nothing more;
       // a permanently broken file is named once, because a member nobody can read is a member nobody
@@ -240,18 +245,21 @@ function tick() {
   try { launched = JSON.parse(fs.readFileSync(path.join(SAFE, "run.json"), "utf8")).waves.launched || {}; } catch {}
   for (const a of agents) {
     if (a.status === "idle") continue;                     // not dispatched yet
-    // Seeding is PER MEMBER, because `first` is one bit for the whole watcher and a member can be
-    // seen for the first time on any tick. An agent file that failed to parse on tick 1 — routine
-    // while the record is being merged under the write-lock — is skipped, so no state is written for
-    // it; on tick 2 it parses, `first` is already false, and everything about it was published as a
-    // transition. A member already past both clocks then had its STALE announced as if it had just
-    // crossed, which is exactly the replay the header promises the first tick will not print, and
+    // Seeding is PER MEMBER, because `first` is one bit for the whole watcher and a member can come
+    // into view on any tick. An agent file that failed to parse — routine while the record is merged
+    // under the write-lock, and the case the per-file catch exists for — is skipped, so no state is
+    // written; when it parses a tick later, `first` is already false and everything about the member
+    // was published as a transition. One already past both clocks had its STALE announced as if it
+    // had just crossed, which is the replay the header promises the first tick will not print, and
     // `announcedStale` was set off it, making the phantom eligible for a retraction too.
     //
-    // So the rule is stated where it belongs: the tick on which a member is first READ establishes
-    // its baseline and reports nothing about it. `STATUS <id>: ? -> <status>` still prints, because
-    // the `?` is honest — it says there was no prior state — and a member appearing mid-run is news.
-    const seeding = !state.has(a.id);
+    // The distinction is whether the member was IN VIEW. A file the watcher could see but not read
+    // is a member it was already watching: its first successful read is a baseline, not news. A file
+    // that did not exist before is a member that did not exist before — if it arrives already past
+    // both clocks, that is a real thing to say and the STALE is not a replay of anything. So only a
+    // RECOVERED id seeds silently. `STATUS <id>: ? -> <status>` prints either way: the `?` is honest
+    // about there being no prior state.
+    const seeding = !state.has(a.id) && recovered.has(a.id);
     const prev = state.get(a.id) || {};
     const b = lastBeat(a.id);
     const beat = beatClock(b, launched[a.id]);
