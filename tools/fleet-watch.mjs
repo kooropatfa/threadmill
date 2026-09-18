@@ -431,10 +431,18 @@ function tick() {
     try { files = fs.readdirSync(path.join(SAFE, dir)); } catch { continue; }
     for (const f of files) {
       if (seen.has(f)) continue;
+      // An ESCALATION is decided by its NAME, so seeing the entry is the whole read and it is settled
+      // here. A THREAD is decided by its CONTENT, and safe-write.mjs writes these with a plain
+      // writeFileSync — no tmp-and-rename — so an empty or half-written file is observable. Marking
+      // it seen before reading it retired the file permanently on that glimpse: the head had no
+      // `addressed_to:` line yet, no THREAD was emitted, and none ever would be. A question for the
+      // orchestrator, lost to the millisecond it was caught in. Nothing is marked seen until it has
+      // actually been read; an unreadable or still-empty file is simply left for the next tick.
+      if (tag === "ESCALATION") { seen.add(f); out.push(`ESCALATION new: ${f}`); continue; }
+      let head = null;
+      try { head = fs.readFileSync(path.join(SAFE, dir, f), "utf8").slice(0, 600); } catch { /* mid-write */ }
+      if (head == null || head.trim() === "") continue;
       seen.add(f);
-      if (tag === "ESCALATION") { out.push(`ESCALATION new: ${f}`); continue; }
-      let head = "";
-      try { head = fs.readFileSync(path.join(SAFE, dir, f), "utf8").slice(0, 600); } catch {}
       if (/addressed_to:\s*(threadmill|broadcast|user)/.test(head) || /-asks-(threadmill|user)-/.test(f))
         out.push(`THREAD for orchestrator: ${f}`);
     }
