@@ -377,7 +377,29 @@ function truncatedTailFixture(ok) {
       JSON.stringify({ ts: "2026-01-02T00:00:00Z", step: "still the legacy history" }) + "\n");
     fs.writeFileSync(path.join(wrecked, `${ORCH}.jsonl`), NUL.repeat(3) + " not json\n" + NUL + " nor this\n");
 
+    // THE SORT ITSELF, which nothing else in these fixtures exercised. Every other dir here is built
+    // so that legacy-first concatenation ALONE already yields the right order — so all of them passed
+    // with `keyed.sort(...)` deleted outright, 20/20, including the two assertions whose labels say
+    // "in time order". The merge's central mechanism was unpinned by the fixtures written to pin it.
+    //
+    // Interleaving is what forces a real merge, and it is reachable: a legacy half whose last beat
+    // lands AFTER the canonical half's first one — an agent still writing under the old name past the
+    // rename. The canonical beat then belongs BETWEEN the two legacy ones, and no concatenation order
+    // can put it there. Only the sort can.
+    const woven = path.join(tmp, "interleaved"); fs.mkdirSync(woven);
+    fs.writeFileSync(path.join(woven, `${ORCH_LEGACY}.jsonl`),
+      JSON.stringify({ ts: "2026-01-01T00:00:00Z", step: "legacy Jan" }) + "\n" +
+      JSON.stringify({ ts: "2026-03-01T00:00:00Z", step: "legacy Mar - ran past the rename" }) + "\n");
+    fs.writeFileSync(path.join(woven, `${ORCH}.jsonl`),
+      JSON.stringify({ ts: "2026-02-01T00:00:00Z", step: "canon Feb" }) + "\n");
+
     for (const a of plan([tmp], 8)) apply(a);
+
+    const wovenOut = fs.readFileSync(path.join(woven, `${ORCH}.jsonl`), "utf8").trim().split("\n")
+      .map((l) => { try { return JSON.parse(l).step; } catch { return "<unparseable>"; } });
+    ok(wovenOut.join(" | ") === "legacy Jan | canon Feb | legacy Mar - ran past the rename",
+      "a canonical beat BETWEEN two legacy ones is INTERLEAVED by the sort - concatenation alone cannot do this",
+      wovenOut);
 
     const wreckedOut = fs.readFileSync(path.join(wrecked, `${ORCH}.jsonl`), "utf8").trim().split("\n");
     ok(wreckedOut.length === 4 && wreckedOut[0].includes("the legacy history") && wreckedOut[2].startsWith(NUL),
