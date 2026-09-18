@@ -438,16 +438,24 @@ function tick() {
     const readable = b != null && !b.unparsed;
     // Oldest-first, deduped: several distinct hands can be raised inside one tick interval and each
     // is its own question. `att` keeps the newest for the state comparison.
+    // Deduped CONSECUTIVELY, not globally, and walked from the flag that was standing. A member that
+    // repeats one flag across several beats in the interval still gets one line; a member that raises
+    // A, then B, then A again has genuinely asked three times about two things, and the second A is a
+    // re-ask that a global dedupe against a single previous value would have swallowed — against the
+    // rule that an answered question asked again is a new question.
     const hands = [];
-    for (const h of (b && b.hands ? [...b.hands].reverse() : []))
-      if (!hands.some((x) => x.at === h.at)) hands.push(h);
-    const att = hands.length ? hands[hands.length - 1].at
+    let standing = prev.attention ?? null;
+    for (const h of (b && b.hands ? [...b.hands].reverse() : [])) {
+      if (h.at === standing) continue;
+      hands.push(h);
+      standing = h.at;
+    }
+    const att = hands.length ? standing
       : readable ? (b.attention ? String(b.attention) : null) : (prev.attention ?? null);
     if (prev.status !== a.status) out.push(`STATUS ${a.id}: ${prev.status || "?"} -> ${a.status}`);
     if (!seeding) {
       if (hands.length) {
-        for (const h of hands)
-          if (h.at !== prev.attention) out.push(`ATTENTION ${a.id}: ${h.at} (step: ${h.step || (b && b.step) || "-"})`);
+        for (const h of hands) out.push(`ATTENTION ${a.id}: ${h.at} (step: ${h.step || (b && b.step) || "-"})`);
       } else if (att && att !== prev.attention) {
         out.push(`ATTENTION ${a.id}: ${att} (step: ${(b && b.step) || "-"})`);
       }
