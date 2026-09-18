@@ -25,6 +25,10 @@ C=$R/_collect; SAFE=$R/_safe; LOCK=$SAFE/.safe/.write-lock
 # while $REPO's working tree is whatever branch the orchestrator's checkout happens to sit on, and
 # has nothing to do with the run. The same reasoning produced RUNREF below.
 SW=$SAFE/skills/threadmill/bin/safe-write.mjs
+# Say "the worktree is missing" as that, not as "the constant is unreadable". This script creates
+# $C when it is absent but never $SAFE, and without this the next line's refusal would point an
+# operator at a parsing problem in a file that is not there.
+[ -r "$SW" ] || { echo "cannot read $SW — is the $SAFE worktree present and on the run branch?"; exit 1; }
 STALE_MS=$(sed -n 's/^const STALE_LOCK_MS *= *\([0-9][0-9]*\) *;.*/\1/p' "$SW" | head -1)
 [ -n "$STALE_MS" ] || { echo "cannot read STALE_LOCK_MS from $SW as a whole integer literal — refusing to guess a staleness"; exit 1; }
 STALE_S=$(( STALE_MS / 1000 )); WAIT_S=${LOCK_TIMEOUT:-30}   # same knob, same default, as safe-write.mjs
@@ -165,36 +169,28 @@ for attempt in 1 2 3; do
     owner=$(cat "$LOCK/owner" 2>/dev/null)
     if [ -n "$age" ] && [ "$age" -gt "$STALE_S" ]; then
       # Break BEFORE the bound is consulted: a lock we are allowed to remove is never a reason to
-      # give up, however late we found it. But announce it only once it is actually GONE — the rm
-      # can fail, and a tool whose thesis is that it never reports what did not happen must not say
-      # "BROKE" and then contradict itself with NOT REMOVABLE a timeout later.
-      # RENAME, not remove-then-look. `rm` followed by `[ ! -e ]` cannot tell "we removed it" from
-      # "we removed it and a competitor recreated it" — which under-reports a break that really
-      # happened — nor from "somebody else removed it". rename(2) is atomic: if the mv succeeds, we
-      # moved THAT directory, and only one racer can.
-      # The stash goes OUTSIDE the record directory. Inside it, `.safe/.write-lock.stale.<pid>` is
-      # matched by none of the write-lock guards — .gitignore covers `.safe/.write-lock/**` exactly,
-      # and safe-write.mjs's underWriteLock() is path-identity — so a removal that failed would
-      # leave an untracked directory in the record for the next coarse `git add .safe` to commit.
-      # That is backlog 20260909-2200 reintroduced under a name every guard was written to miss.
-      # $R is the worktrees parent: same filesystem (so rename works, and so does moving it back),
-      # no repository.
-      stash=$R/.collect-stale-lock.$$
-      if mv "$LOCK" "$stash" 2>/dev/null; then
-        # Atomicity tells us WHICH directory we moved, not that it was still the stale one: the
-        # holder may have released and a fresh writer acquired between the stat and the mv. Measure
-        # what we are actually holding; if it is live, put it back — taking it would put two writers
-        # inside _safe, the single thing this lock exists to prevent.
-        sm=$(stat -f %m "$stash" 2>/dev/null || stat -c %Y "$stash" 2>/dev/null); case $sm in ''|*[!0-9]*) sm=0 ;; esac
-        if [ $(( $(date +%s) - sm )) -gt "$STALE_S" ]; then
-          rm -rf "$stash" 2>/dev/null || echo "  NOTE: broke the orphaned lock but could not remove $stash — delete it by hand"
-          [ "$owner" = "$announced" ] || echo "  BROKE the write-lock: it was ${age}s old (> ${STALE_S}s), presumed orphaned; it said: $owner"
-          announced=$owner                   # once per DISTINCT orphan, not once per poll
-          mkdir "$LOCK" 2>/dev/null && break # we freed it: take it HERE, so the bound below never
-        elif ! mv "$stash" "$LOCK" 2>/dev/null; then                            # has to make an
-          echo "  WARNING: a live lock was taken while breaking an orphan and could NOT be put back; it is at $stash"  # exception for
-        fi                                                                      # a break that worked
-      fi
+      # give up, however late we found it. Remove IN PLACE, the way safe-write.mjs does — this is
+      # the shared discipline, and the ticket asked for it rather than a new protocol of our own.
+      #
+      # A rename-to-a-stash was tried here and reverted. It read better — rename(2) is atomic, so a
+      # successful mv proves WHICH directory moved — but `mv dir existing-dir` does not replace,
+      # it NESTS, and returns 0 (verified). A leftover stash therefore turned the break into
+      # `.write-lock/.write-lock/owner` with a fresh mtime and no owner file: the orphan hidden, the
+      # age reset, and every breaker including safe-write.mjs's locked out for another two minutes.
+      # The put-back had the same flaw in reverse, silently nesting into a new holder's lock. The
+      # trap knew nothing about the stash, and the second stat re-introduced the `-f || -c` chain
+      # lockAge exists to avoid, failing OPEN onto a live lock. Four ways to corrupt the thing we
+      # were protecting, to buy one log line.
+      #
+      # So: remove, then look. That cannot tell "we freed it" from "we freed it and a competitor
+      # took it", so a break is occasionally not announced — a missing line, never a wrong action,
+      # and the LOCK-BUSY verdict below still describes whatever is actually there.
+      rm -rf "$LOCK" 2>/dev/null
+      if [ ! -e "$LOCK" ]; then
+        [ "$owner" = "$announced" ] || echo "  BROKE the write-lock: it was ${age}s old (> ${STALE_S}s), presumed orphaned; it said: $owner"
+        announced=$owner                     # once per DISTINCT orphan, not once per poll
+        mkdir "$LOCK" 2>/dev/null && break   # we freed it: take it HERE, so the bound below never
+      fi                                     # has to make an exception for a break that worked
     fi
     # THE BOUND, and nothing gates it. Every earlier shape of this loop had some branch that could
     # slip past it — a `continue`, then a `[ -d "$LOCK" ]` — and every one of them was a silent
