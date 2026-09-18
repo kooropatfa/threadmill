@@ -393,7 +393,7 @@ function truncatedTailFixture(ok) {
 // survive, in time order) and the record's key is renamed IN PLACE (position, values and `updated`
 // all unchanged). Then runs the scan a second time and asserts it is a no-op.
 function selfTest() {
-  let failed = 0, ran = 0;
+  let failed = 0, ran = 0, threw = 0;
   const ok = (cond, msg, got) => {
     ran++;
     if (cond) { console.log(`  ok   ${msg}`); return; }
@@ -404,15 +404,21 @@ function selfTest() {
   // false condition — and an escaping exception exits 1 with a stack trace, which this file's own
   // header documents as "something could not be migrated", not as a failed self-test. Guarding every
   // readFileSync individually is the version of this that rots; guarding the fixture is not.
+  // `threw` is counted SEPARATELY from `ran`. Folding it into the assertion count invented an
+  // assertion that never ran, which corrupts the very number the summary exists to make honest.
   const fixture = (label, body) => {
     try { body(); }
     catch (e) {
-      ran++; failed++;
+      threw++;
       console.error(`  FAIL ${label} THREW ${e && (e.code || e.message)} - a fixture must report, not crash`);
     }
   };
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "migrate-legacy-orch-"));
+  // Declared out here, CREATED inside the try: mkdtemp itself can fail (ENOSPC, EACCES), and out
+  // here that exception escaped selfTest entirely - exit 1 with a stack trace, the outcome the
+  // fixture guard exists to remove - after which `finally` called rmSync(undefined) and threw again.
+  let tmp;
   try {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), "migrate-legacy-orch-"));
     const beats = path.join(tmp, "beats"); fs.mkdirSync(beats);
     fs.writeFileSync(path.join(beats, `${ORCH_LEGACY}.jsonl`),
       JSON.stringify({ ts: "2026-01-01T00:00:00Z", id: ORCH_LEGACY, step: "before the rename" }) + "\n");
@@ -455,10 +461,10 @@ function selfTest() {
 
     ok(plan([tmp], 8).length === 0, "a second run finds nothing to do - the migration is idempotent");
   } catch (e) {
-    ran++; failed++;
+    threw++;
     console.error(`  FAIL the starts-legacy-ends-canonical fixture THREW ${e && (e.code || e.message)} - a fixture must report, not crash`);
   } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
+    if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
   }
   fixture("the truncated-tail fixture", () => truncatedTailFixture(ok));  // own temp tree: a damaged half must not perturb the clean one
   fixture("the clock-age fixture", () => clockAgeFixture(ok));            // the other half of newest-of(last ts, mtime)
@@ -475,8 +481,11 @@ function selfTest() {
     console.error("migrate-legacy-orch: 0 assertions RAN - that is a failure, not a pass");
     return 3;
   }
-  console.log(`migrate-legacy-orch: ${ran - failed}/${ran} PASS` + (failed ? `, ${failed} FAIL` : ""));
-  return failed ? 3 : 0;
+  // A thrown fixture is named on its own, never folded into the assertion count: those assertions did
+  // not run, and pretending they did is the vacuity this summary exists to prevent.
+  console.log(`migrate-legacy-orch: ${ran - failed}/${ran} PASS` + (failed ? `, ${failed} FAIL` : "") +
+    (threw ? `, ${threw} FIXTURE(S) THREW` : ""));
+  return failed || threw ? 3 : 0;
 }
 
 // ---- main -----------------------------------------------------------------------------------------
