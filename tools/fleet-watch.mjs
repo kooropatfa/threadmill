@@ -177,17 +177,33 @@ const badAgentFiles = new Set();   // agent files that would not parse, likewise
 // seconds ago whose newest parseable line is eleven minutes old would have been read as an
 // eleven-minute-old beat clock, and over a stale commit clock that is a STALE verdict against a
 // member that is beating as you read it — the exact false verdict this file exists to remove.
-const lastBeat = (id) => {
+//
+// It also reads PAST the tail, for one thing only: a raised hand. safe-beat.mjs writes `attention` on
+// every beat — `opt.attention ?? null` — so a raised hand lives on exactly one line, and the member's
+// next ordinary beat buries it. A working member emits several between two sixty-second ticks, so
+// reading the newest line alone loses the flag outright whenever the member keeps working after
+// raising it. That is the normal case, and the one the loss costs most: a member waiting on an answer
+// nobody was ever told it needed. The scan is bounded by what this watcher has already accounted for
+// — only lines NEWER than the last tail it processed — so a flag already seen and acted on is not
+// resurrected, while one raised and buried between two ticks is still caught.
+const lastBeat = (id, sinceMs) => {
   const file = path.join(BEATS, `${id}.jsonl`);
   let text, mtimeMs;
   try { text = fs.readFileSync(file, "utf8"); mtimeMs = fs.statSync(file).mtimeMs; } catch { return null; }
   const lines = text.split("\n");
+  let raised = null, raisedStep = null, tail = null;
   for (let i = lines.length - 1; i >= 0; i--) {
     if (!lines[i].trim()) continue;
     try {
       const line = JSON.parse(lines[i]);
       if (!line || !line.ts) continue;
       const parsed = Date.parse(line.ts);
+      const newer = sinceMs == null || !Number.isFinite(parsed) || parsed > sinceMs;
+      if (raised == null && newer && line.attention != null) {
+        raised = String(line.attention);
+        raisedStep = line.step ?? null;    // the step it was raised ON, not whatever the tail says now
+      }
+      if (tail != null) { if (!newer) break; continue; }     // tail already fixed; only hunting a hand
       // The tolerance keeps the COMMON path honest. safe-beat.mjs appends a line stamped now and the
       // write lands a millisecond later, so a bare `mtime > ts` is true of every healthy beat ever
       // written, and every one of them would be labelled as recovered-from-a-torn-file. One second is
@@ -198,11 +214,13 @@ const lastBeat = (id) => {
       // the one claim the paragraph above says must never be made about a file that exists — while
       // discarding both the older good line below it and the perfectly usable mtime.
       if (!Number.isFinite(parsed)) continue;
-      if (mtimeMs - parsed > 1000)
-        return { ...line, ts: new Date(mtimeMs).toISOString(), torn: true };   // written since that line
-      return line;
+      tail = mtimeMs - parsed > 1000
+        ? { ...line, ts: new Date(mtimeMs).toISOString(), torn: true }         // written since that line
+        : line;
+      if (raised != null) break;
     } catch { /* torn line; keep looking back */ }
   }
+  if (tail != null) return { ...tail, raised, raisedStep };
   // NOTHING parsed — the only case where the file's fields are genuinely unavailable. `torn` says the
   // TIMESTAMP came from the file rather than a line; `unparsed` says there was no line at all. They
   // are different facts and the caller needs the second one, not the first: a beat that DID parse
@@ -261,7 +279,7 @@ function tick() {
     // about there being no prior state.
     const seeding = !state.has(a.id) && recovered.has(a.id);
     const prev = state.get(a.id) || {};
-    const b = lastBeat(a.id);
+    const b = lastBeat(a.id, prev.beatMs ?? null);
     const beat = beatClock(b, launched[a.id]);
     const commit = commitClock(a.branch);
     const judged = !TERMINAL.has(a.status) && !parkedOnAHuman(a);
@@ -283,10 +301,16 @@ function tick() {
     // no parseable line at all (or no file) carries nothing — and there the previous value is held,
     // because writing that absence into state made an unchanged, still-raised flag re-emit on the
     // next good read: a second alarm for one raised hand.
+    // A hand found anywhere newer than the last tail we processed counts, whether or not it is still
+    // on the newest line. Falling back to the tail's own flag keeps the first read of a file honest;
+    // an unparseable file carries nothing and holds the previous value, since writing that absence
+    // into state made an unchanged, still-raised flag re-emit on the next good read.
     const readable = b != null && !b.unparsed;
-    const att = readable ? (b.attention ? String(b.attention) : null) : (prev.attention ?? null);
+    const att = b && b.raised != null ? b.raised
+      : readable ? (b.attention ? String(b.attention) : (prev.attention ?? null)) : (prev.attention ?? null);
     if (prev.status !== a.status) out.push(`STATUS ${a.id}: ${prev.status || "?"} -> ${a.status}`);
-    if (!seeding && att && att !== prev.attention) out.push(`ATTENTION ${a.id}: ${att} (step: ${b.step || "-"})`);
+    if (!seeding && att && att !== prev.attention)
+      out.push(`ATTENTION ${a.id}: ${att} (step: ${(b && b.raised === att ? b.raisedStep : null) || (b && b.step) || "-"})`);
     if (!seeding && stale && !prev.stale)
       out.push(`STALE ${a.id}: both clocks stale — ${beat.text}, ${commit.text} (status ${a.status})`);
     // FRESH is a liveness event, so only a CLOCK may produce one. Leaving the stale state is not
@@ -379,7 +403,9 @@ function tick() {
     // of the two it is retracting.
     const saidStale = !seeding && stale && !prev.stale && !first;
     const staleLatch = !judged ? false : (beatBack ? false : (prev.stale === true ? true : stale));
+    const beatMs = b && b.ts ? Date.parse(b.ts) : NaN;
     state.set(a.id, { status: a.status, attention: att, unclocked, stale: staleLatch,
+      beatMs: Number.isFinite(beatMs) ? beatMs : (prev.beatMs ?? null),   // the hand-scan's cutoff
       announcedStale: staleLatch ? (prev.announcedStale === true || saidStale) : false,
       committingSaid: staleLatch ? (prev.committingSaid === true || branchBack) : false,
       saidShapes: unclocked ? (sayNoClock ? new Set([...saidShapes, shape]) : saidShapes) : null });
