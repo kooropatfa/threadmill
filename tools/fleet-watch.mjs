@@ -267,9 +267,15 @@ function tick() {
     const judged = !TERMINAL.has(a.status) && !parkedOnAHuman(a);
     // R4's conjunct, unchanged: BOTH clocks past T_liveness. What is new is that both must have
     // been READ to get there. This is the only path to the word "stale" in this program.
-    const stale = judged && beat.state === "stale" && commit.state === "stale";
-    const unclocked = judged && !withinLaunchGrace(launched[a.id])
-      && [beat, commit].some((c) => c.state === "unknown");
+    // The floor applies to EVERY verdict, not just the refusal. Moving it off the beat clock and on
+    // to the member left `stale` reading the raw clocks, and the base version's
+    // `max(beat, dispatch)` baseline had been the only thing stopping this: a Peasant re-dispatched
+    // by /threadmill-resume keeps its old beat file and its old branch tip, so both clocks are
+    // already stale the instant `waves.launched` is rewritten, and the watcher convicted it of death
+    // one second after it was born. That is the exact false verdict this lane exists to remove.
+    const newborn = withinLaunchGrace(launched[a.id]);
+    const stale = judged && !newborn && beat.state === "stale" && commit.state === "stale";
+    const unclocked = judged && !newborn && [beat, commit].some((c) => c.state === "unknown");
     // Attention latches on a beat that was actually PARSED — which is not the same as an untorn one.
     // safe-beat.mjs writes the flag on exactly one line, so a raised hand exists in one place; when
     // the timestamp came from the file's mtime but a LINE was still read, that line's flag is in hand
