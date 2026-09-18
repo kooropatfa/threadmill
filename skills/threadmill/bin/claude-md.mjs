@@ -263,7 +263,9 @@ if (opt.mode === "install") {
     process.exit(0);
   }
   writeAtomic(file, next);
-  emit({ action: legacy ? "migrated" : "installed" });
+  // The JSON surface says the same thing as the line above it: `repaired` when the block was already
+  // here and something beside it changed, `installed` when the block is new.
+  emit({ action: legacy ? "migrated" : (existing != null && stripBlock(existing) !== existing) ? "repaired" : "installed" });
   // Which pre-rebrand shape was actually here: a managed BLOCK (replaced) or a lone decline sentinel
   // (merely cleared)? Ask about the LEGACY stem, with the sentinels removed so only a block answers.
   //
@@ -274,9 +276,16 @@ if (opt.mode === "install") {
   // CLAUDE.md had been declined before the rebrand: its `stripDecline` did not know the old stem, so
   // --install added a canonical block and left the sentinel sitting there.
   const legacyBlock = existing != null && hasLegacyStem(stripDecline(existing));
+  // "already installed" must mean a BLOCK was already here, and `present` does not mean that: it is
+  // `hasOpenStem`, true of a bare orphaned opener with no closer. So a file carrying only an orphan
+  // got a block genuinely written, while stdout said "already installed (repaired stray markers)" and
+  // `--json` said `action: "installed"` — a human reading the line and a script reading the JSON drew
+  // opposite conclusions from the same call. Ask whether a matched PAIR was there, which is what the
+  // sentence claims. (Inside this branch `legacy` is false, so any pair found is canonical.)
+  const hadBlock = existing != null && stripBlock(existing) !== existing;
   if (!opt.json) console.log(
     legacy ? (legacyBlock ? "installed (replaced a pre-rebrand block)" : "installed (cleared a pre-rebrand marker)")
-    : present ? ("already installed" + (declined ? " (cleared decline)" : " (repaired stray markers)"))
+    : hadBlock ? ("already installed" + (declined ? " (cleared decline)" : " (repaired stray markers)"))
     : "installed");
   process.exit(0);
 }
