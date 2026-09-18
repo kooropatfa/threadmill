@@ -14,13 +14,15 @@
 set -u
 BR="$1"; REPO=/Users/m/projects/threadmill; R=/Users/m/projects/threadmill-worktrees
 C=$R/_collect; SAFE=$R/_safe
-# The record directory is DISCOVERED, not assumed. safe-write.mjs resolves it (resolveWriteRecordDirName)
-# and a legacy run's is `.ledger`; hardcoding `.safe` would make our mkdir succeed instantly on a path
-# no writer uses, and the whole critical section would then run with NO mutual exclusion. Its resolver
-# cannot be re-implemented here without becoming the second drifting copy this lane exists to avoid —
-# so we look at what is actually on disk, which is the same question asked a cheaper way.
-REC=; for d in .safe .ledger; do [ -d "$SAFE/$d" ] && { REC=$d; break; }; done
-[ -n "$REC" ] || { echo "no record directory (.safe or .ledger) in $SAFE"; exit 1; }
+[ -d "$SAFE" ] || { echo "$SAFE does not exist — the coordination worktree is missing"; exit 1; }
+# `.safe` and NOTHING else. An earlier revision fell back to `.ledger` for "legacy compat" and that
+# was worse than the hardcoding it replaced: record-location.mjs:38 says write intent NEVER resolves
+# a legacy-only record (it hard-errors), so no writer ever locks `.ledger/.write-lock` — we would
+# have taken a lock nobody contends and run the critical section with no mutual exclusion at all.
+# `.gitignore` covers only `.safe/.write-lock/**`, so it would also drop an untracked owner file
+# into a tracked record dir. A legacy record is a refusal, not a fallback.
+REC=.safe
+[ -d "$SAFE/$REC" ] || { echo "no $REC record directory in $SAFE$( [ -d "$SAFE/.ledger" ] || [ -d "$SAFE/.agents-hub" ] && printf ' (a legacy record is present; writers refuse those, so collection cannot be serialised — migrate it first)' )"; exit 1; }
 LOCK=$SAFE/$REC/.write-lock
 # An orphaned .write-lock is an EXPECTED state here, not an anomaly — a die() mid-section, a killed
 # agent, an operator who stopped a session. safe-write.mjs therefore breaks a lock older than its
@@ -162,7 +164,7 @@ for attempt in 1 2 3; do
   # would blame $BR for a broken environment — the last hole in the could-not-run rule the rest of
   # this file now follows.
   command -v node >/dev/null 2>&1 || { echo "cannot run the gate: node is not on PATH"; exit 1; }
-  [ -f "$C/skills/threadmill/bin/selftest.mjs" ] || { echo "cannot run the gate: skills/threadmill/bin/selftest.mjs is missing from $BR"; exit 1; }
+  [ -f "$C/skills/threadmill/bin/selftest.mjs" ] || { echo "cannot run the gate: skills/threadmill/bin/selftest.mjs is missing from the merge of $BR onto ${tip:0:7} — it may be the run branch that moved it"; exit 1; }
   out=$(cd "$C" && node skills/threadmill/bin/selftest.mjs 2>&1); rc=$?
   echo "$out" | tail -2
   case $rc in
@@ -236,7 +238,14 @@ for attempt in 1 2 3; do
         else
           if [ -n "$a" ]; then st="age ${a}s, not stale"; else st="age unknown"; fi
           echo "LOCK-BUSY: $LOCK still there after ${WAIT_S}s — $st; it says: $o"
-          echo "  a live writer holds it. Wait, raise LOCK_TIMEOUT, or find that writer — do NOT remove it by hand."
+          # The bound tests -e, not -d, so this arm is also reached when a plain FILE sits at the
+          # lock path. No writer can hold a file, and removing it by hand IS the fix — the opposite
+          # of the advice a real holder needs.
+          if [ -d "$LOCK" ]; then
+            echo "  a live writer holds it. Wait, raise LOCK_TIMEOUT, or find that writer — do NOT remove it by hand."
+          else
+            echo "  it is NOT a directory, so no writer holds it — remove $LOCK by hand."
+          fi
         fi
         exit 6
       fi
@@ -297,7 +306,9 @@ for attempt in 1 2 3; do
       # a caller the opposite of what happened and invite a retry on top of work that landed.
       echo "PROVENANCE UNPROVEN: the fast-forward succeeded and $RUN has MOVED, but ${brSha:0:7} — the commit this run merged — is not an ancestor of it. Do not retry; inspect $RUN."; exit 7
     fi
-    echo "COLLECTED $BR -> $(git -C "$REPO" rev-parse --short "$RUNREF")"; exit 0
+    # ${sha} is what THIS run produced. Re-reading $RUNREF here would name whatever landed after
+    # `unlock` — a beacon commit from any writer — as the commit we collected to.
+    echo "COLLECTED $BR -> ${sha:0:7}"; exit 0
   fi
   unlock; echo "  _safe moved under us (_safe at ${safeHead:0:7}, run tip ${now:0:7}) — retry $attempt"
 done
