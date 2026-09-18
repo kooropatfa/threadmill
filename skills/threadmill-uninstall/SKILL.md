@@ -18,8 +18,7 @@ because removing files the user installed is a filesystem action they own).
    user only wants to stop the *forcing* (not remove the skills), do steps 2–3 and skip step 4.
 
 2. **Remove the meta-instruction from the GLOBAL CLAUDE.md.** Copy the file aside first — one cheap
-   command, and until backlog `20260918-0225` closes it is the only thing standing between a malformed
-   file and the user losing prose they wrote (Edge cases → *unpaired fence*):
+   command before mutating a file the user owns, and what step 5 compares against:
    ```sh
    cp ~/.claude/CLAUDE.md{,.pre-uninstall}
    node ~/.claude/skills/threadmill/bin/claude-md.mjs --uninstall ~/.claude/CLAUDE.md
@@ -50,9 +49,13 @@ because removing files the user installed is a filesystem action they own).
    subset, only those symlinks exist. The source repo is untouched — re-symlink any time to reinstall.
 
 5. **Read back + confirm.** Re-run `claude-md.mjs --check` on both files (expect exit 3 / `ABSENT`),
-   then `diff ~/.claude/CLAUDE.md{.pre-uninstall,}` and read it: every removed line must be a fence, a
-   sentinel, or meta-prose. **Anything of the user's in that diff is data loss — restore from the copy
-   and stop.** Report what was removed, in the user's language, then delete the `.pre-uninstall` copy.
+   then `diff -B ~/.claude/CLAUDE.md{.pre-uninstall,}` and read it. Every removed line must be one of
+   exactly four things: **blank**, a **fence** line, a **`declined-by-user` sentinel**, or a **`>` line**
+   — those four are all the tool ever writes, plus the blank-line normalization step 2 describes.
+   **Any other removed line is the user's, and that is data loss — restore from the copy and stop.**
+   Judge lines by that list, never by "it sat between two fences": the failure this catches put the
+   user's own paragraph between an opening and a closing fence. Then report what was removed, in the
+   user's language, and delete the `.pre-uninstall` copy.
 
 ## Edge cases
 
@@ -71,13 +74,11 @@ because removing files the user installed is a filesystem action they own).
   like any other. Nothing for the user to do by hand — report it as removed. The old stem is *read* so
   such a block can be removed or replaced, and is never written back (`threadmill` SKILL.md →
   *Self-install*).
-- **An UNPAIRED fence above another block** — backlog `20260918-0225`, open. Step 2's `cp` is the
-  guard; step 5's `diff` is how you find out. The shape is a hand edit that deleted one fence line and
-  stopped, plus a later re-install that added a block below it. `claude-md.mjs` then pairs the orphan
-  opener with the **next block's closing fence** and deletes everything between — the user's own
-  paragraphs included — while printing `uninstalled` and exiting 0, so the output never warns you.
-  A `claude-md.mjs` defect, filed rather than patched here: this skill owns no bin. **When that backlog
-  entry closes, `grep -n 20260918-0225` finds every line to delete** — here and in step 2.
+- **An UNPAIRED fence** (a hand edit deleted one fence line and stopped) → handled: `--uninstall`
+  removes the lone fence, and an orphan opener is no longer paired with the **next** block's closing
+  fence, so a second block and the user's prose between them both survive. The orphan's quoted `>`
+  lines stay, as the plain Markdown they now are — where an orphan's prose ends is unknowable — so
+  tell the user those lines still need deleting by hand.
 - **Mid-run safe present** (`.safe/` with live agents) → uninstalling the *instruction* doesn't
   touch a running safe; warn that removing the skill symlinks would strip the `bin/` tools the run
   depends on, and suggest finishing or `/threadmill-resume`-ing the run first.
