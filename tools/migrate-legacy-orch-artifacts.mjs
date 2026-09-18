@@ -99,17 +99,46 @@ const writeJSON = (f, o) => fs.writeFileSync(f, JSON.stringify(o, null, 2) + "\n
 
 // Rename the orchestrator key IN PLACE — same slot, same values. `updated` is deliberately left
 // alone (see the header): a migrated record must still say when the run last wrote it.
+// A canonical KEY is not a canonical BLOCK. `threadmill: null` — or `threadmill: {}` — is the
+// canonical name with nothing under it, which is exactly what a half-finished migration or a hand-edit
+// leaves behind, and half-migrated records are the population this tool exists to meet.
+//
+// Treating that as "already canonical" was destructive in the worst possible way. `Boolean(null)` is
+// false, so the legacy block was written into `out[ORCH]`, and then the record's own literal
+// `threadmill` key came round in the same loop and overwrote it with `null`:
+//
+//   {"run_id":"r1","traktor":{"session_label":"L","takeover_at":"x"},"threadmill":null}
+//     -> reported: renamed 'traktor:' -> 'threadmill:'   exit 0
+//     -> actual:   {"run_id":"r1","threadmill":null}
+//
+// The session label and the takeover audit were gone and the run said it had succeeded. The follow-on
+// is worse than the loss: `safe-write --run` then finds no orchestrator block and no stray shape, so
+// `isMine` and `committedLabel` are both empty and the NEXT FOLD ADOPTS THE RUN WITH NO CAS — the
+// precise failure the dual-key window existed to prevent.
+//
+// So the block with something in it wins, whichever key it sits under, and an empty canonical
+// placeholder is dropped rather than allowed to outrank real data.
+const isOrchBlock = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length > 0;
+
 function rekeyOrch(obj) {
-  const hasCanonical = Boolean(obj[ORCH]);
+  const hasCanonical = isOrchBlock(obj[ORCH]);
+  const emptyCanonical = ORCH in obj && !hasCanonical;
   const out = {};
-  // Every other key is copied in the order it already has — a canonical block included, which is why
-  // it is the one that survives. The legacy block is renamed in its own slot, or dropped outright when
-  // the record already carries the canonical one.
+  // Every other key is copied in the order it already has — a real canonical block included, which is
+  // why it is the one that survives. The legacy block is renamed in its own slot, or dropped outright
+  // when the record already carries a real canonical one. An EMPTY canonical key is skipped, so it
+  // cannot land on top of the block that just took its name.
   for (const [k, v] of Object.entries(obj)) {
-    if (k !== ORCH_LEGACY) out[k] = v;
-    else if (!hasCanonical) out[ORCH] = v;
+    if (k === ORCH_LEGACY) { if (!hasCanonical) out[ORCH] = v; }
+    else if (k === ORCH && emptyCanonical) { /* dropped: the legacy block is taking this name */ }
+    else out[k] = v;
   }
-  return { out, what: hasCanonical ? `dropped the dead '${ORCH_LEGACY}:' alias` : `renamed '${ORCH_LEGACY}:' -> '${ORCH}:'` };
+  return {
+    out,
+    what: hasCanonical ? `dropped the dead '${ORCH_LEGACY}:' alias`
+      : emptyCanonical ? `renamed '${ORCH_LEGACY}:' -> '${ORCH}:' over an EMPTY '${ORCH}:' placeholder`
+      : `renamed '${ORCH_LEGACY}:' -> '${ORCH}:'`,
+  };
 }
 
 // Two halves of one clock. The legacy half is the older one by construction — it stopped being
@@ -551,6 +580,23 @@ function selfTest() {
     const mir = readJSON(path.join(tmp, "repo", MIRROR_CANON));
     ok(!!mir[ORCH] && !fs.existsSync(path.join(tmp, "repo", MIRROR_LEGACY)),
       "the run mirror is re-keyed and renamed, and the legacy filename is gone");
+
+    // A record carrying the canonical NAME with nothing under it — the half-migrated shape this tool
+    // is pointed at. The legacy block holds the only real orchestrator data in the file, so it must
+    // survive; the empty placeholder must not overwrite it after taking its name.
+    for (const [label, empty] of [["null", null], ["an empty object", {}]]) {
+      const half = path.join(tmp, `half-${label.replace(/\W+/g, "-")}`); fs.mkdirSync(half, { recursive: true });
+      writeJSON(path.join(half, "run.json"), {
+        run_id: "r1",
+        [ORCH_LEGACY]: { session_label: "L", takeover_at: "2026-01-01T00:00:00Z" },
+        [ORCH]: empty,
+      });
+      for (const a of plan([half], 8)) apply(a);
+      const r = readJSON(path.join(half, "run.json"));
+      ok(r[ORCH] && r[ORCH].session_label === "L" && r[ORCH].takeover_at === "2026-01-01T00:00:00Z",
+        `a '${ORCH}: ${label}' placeholder does NOT outrank the legacy block - the session label and takeover audit survive`,
+        r);
+    }
 
     ok(plan([tmp], 8).length === 0, "a second run finds nothing to do - the migration is idempotent");
   } catch (e) {
