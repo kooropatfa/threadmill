@@ -319,8 +319,39 @@ function clockAgeFixture(ok) {
       "a blank CANONICAL half SURVIVES with its mtime - deleting it would drop a THREADMILL-STALE escalation",
       fs.existsSync(bbCanon) ? `${Math.round((Date.now() - fs.statSync(bbCanon).mtimeMs) / 60000)}m old` : "deleted");
     ok(!fs.existsSync(bbLegacy), "...while the legacy half beside it is still removed, because that one IS this tool's business");
+    // Label narrowed to what it actually pins. It used to say "the atomic write leaves no temp file
+    // behind" and was the ONLY assertion naming the atomic write, so a reader counted it as coverage
+    // for the temp-then-rename mechanism — but replacing that mechanism with a plain truncating
+    // `fs.writeFileSync(a.canon, merged)` passed it, and the whole suite, 20/20. A clean write leaves
+    // no temp file either. This pins cleanup; the assertion below pins the atomicity.
     ok(!fs.readdirSync(beats).some((f) => f.includes(".migrating")),
-      "the atomic write leaves no temp file behind", fs.readdirSync(beats));
+      "a successful merge leaves no temp file behind", fs.readdirSync(beats));
+
+    // What temp-then-rename actually buys: a merge that CANNOT write must leave the canonical half
+    // exactly as it found it. A directory the process may read and traverse but not create files in
+    // (r-x) is the realistic shape of this — a read-only mount, a restored volume — and it separates
+    // the two implementations cleanly. Writing to a temp file fails outright, so the old canonical
+    // half is never opened. Writing straight onto the canonical file SUCCEEDS, because an existing
+    // file stays writable in an unwritable directory, and truncates the clock this tool exists to
+    // preserve.
+    const ro = path.join(tmp, "unwritable"); fs.mkdirSync(ro);
+    const roCanon = path.join(ro, `${ORCH}.jsonl`);
+    const ORIGINAL = JSON.stringify({ ts: "2026-05-01T00:00:00Z", step: "the canonical half as it was" }) + "\n";
+    fs.writeFileSync(path.join(ro, `${ORCH_LEGACY}.jsonl`), JSON.stringify({ ts: "2026-04-01T00:00:00Z", step: "legacy" }) + "\n");
+    fs.writeFileSync(roCanon, ORIGINAL);
+    fs.chmodSync(ro, 0o500);
+    // ...unless this user bypasses file permissions entirely (root). Then the setup proves nothing,
+    // and the assertion says so in its own output rather than passing as if it had.
+    let enforced = true;
+    try { fs.writeFileSync(path.join(ro, ".probe"), "x"); fs.rmSync(path.join(ro, ".probe"), { force: true }); enforced = false; } catch { /* enforced */ }
+    let threw = false;
+    try { for (const a of plan([ro], 8)) apply(a); } catch { threw = true; }
+    const survived = fs.readFileSync(roCanon, "utf8") === ORIGINAL;
+    const noStray = !fs.readdirSync(ro).some((f) => f.includes(".migrating"));
+    fs.chmodSync(ro, 0o700);
+    ok(!enforced || (threw && survived && noStray),
+      "a merge that CANNOT write leaves the canonical half byte-for-byte as it was, and no temp file",
+      { permissionsEnforced: enforced, threw, survived, noStray });
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
