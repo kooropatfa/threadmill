@@ -22,9 +22,13 @@ because removing files the user installed is a filesystem action they own).
    ```sh
    node ~/.claude/skills/threadmill/bin/claude-md.mjs --uninstall ~/.claude/CLAUDE.md
    ```
-   This strips the `THREADMILL-META` fenced block **and** any `declined-by-user` sentinel, leaving the
-   rest of the file byte-for-byte intact (install→uninstall round-trips exactly). Already gone → it
-   prints `nothing to remove` and exits 0.
+   This strips the managed fenced block — canonical **or** pre-rebrand, and either fence left orphaned
+   by a half-finished hand edit — **and** any `declined-by-user` sentinel of either vintage. It never
+   rewrites a line of the user's own text, but it does normalize the file's blank-line **edges**:
+   leading blank lines go, a run of two or more blank lines collapses to one, and trailing whitespace
+   becomes exactly one final newline. So install→uninstall is byte-for-byte for a file already in that
+   shape and **not** for one that is not — don't promise the user an exact round trip. Already gone →
+   it prints `nothing to remove` and exits 0.
 
 3. **Remove it from the CURRENT PROJECT's CLAUDE.md**, if one exists:
    ```sh
