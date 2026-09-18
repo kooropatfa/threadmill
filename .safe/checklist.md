@@ -102,9 +102,9 @@ All four files are `A` in `gh/main...run/traktor-zero` and absent from `main`: t
 them, so their defects are this run's, exactly as tz8's and tz9's were. Operator lifted the two-lane
 cap ("full parallel"); six lanes run concurrently against a recorded cap of four.
 
-- [ ] `tz10` the-collector-cannot-hang-or-lie — orphaned-lock spin + conflict misdiagnosed as a moved tip (20260916-1900, -1901)
-- [ ] `tz11` the-watcher-earns-the-word-stale — tick-1 non-transitions, `Infinity min ago`, R4 violated by the sentence stating it (20260916-1902)
-- [ ] `tz12` the-migration-keeps-the-order-it-promises — unparseable lines hoisted to the top against the comment's promise (20260916-1903)
+- [x] `tz10` the-collector-cannot-hang-or-lie — orphaned-lock spin + conflict misdiagnosed as a moved tip (20260916-1900, -1901)
+- [x] `tz11` the-watcher-earns-the-word-stale — tick-1 non-transitions, `Infinity min ago`, R4 violated by the sentence stating it (20260916-1902)
+- [x] `tz12` the-migration-keeps-the-order-it-promises — unparseable lines hoisted to the top against the comment's promise (20260916-1903)
 - [x] `tz13` a-malformed-flag-refuses-instead-of-printing-nan — 14 commits, 77/77 cases, aggregate exit 0, `8cb6533`. Defect 2 was worse than ticketed (`.toISOString()` THROWS, not `Invalid Date`). Found the same shape in `--tasks`/`--session`, plus silently-discarded `--windo`/`--window=500000`/`--jsonn`/bare positionals, and `0.0M — an ESTIMATE` with nothing scanned (1404 broken on the reassuring side). Caught a prototype-chain hole **it had just introduced**. Drill reachable by no command → `20260918-0030`
 
 **DO NOT RUN `/threadmill-resume` AGAINST THIS RECORD WHILE WAVE 4/5 IS IN FLIGHT.** Filed as
@@ -147,7 +147,7 @@ tz8 restored the pre-rebrand detection and, in doing so, made three SHIPPED docu
 them, refused to touch them as outside its owns, and routed them out. Same rule as every wave before:
 a run does not ship its own contradictions.
 
-- [ ] `tz14` the-runbook-catches-up-with-the-tool — `threadmill-uninstall/SKILL.md:59` tells users the tool "no longer detects" a pre-rebrand block and to delete the fences **by hand**; it detects and removes them again. Plus `threadmill/SKILL.md:53` and `references/safe-protocol.md:284`, which describe detection as canonical-stem-only. Carries the mirror-regeneration and S90 interlocks.
+- [x] `tz14` the-runbook-catches-up-with-the-tool — `threadmill-uninstall/SKILL.md:59` tells users the tool "no longer detects" a pre-rebrand block and to delete the fences **by hand**; it detects and removes them again. Plus `threadmill/SKILL.md:53` and `references/safe-protocol.md:284`, which describe detection as canonical-stem-only. Carries the mirror-regeneration and S90 interlocks.
 
 
 ## COLLECTED 2026-09-18 — and nothing had been, until now
@@ -251,6 +251,25 @@ was **composition**: round 8 was four findings in code the lane wrote and three 
 has always had and it never touched. **When a reviewer starts finding the ORIGINAL program's defects
 instead of the lane's, the lane has converged and the rest is a different ticket.** That is a stopping
 rule with a principle under it, not a threshold chosen to justify stopping.
+
+
+### ALL SEVEN LANES COLLECTED — `9fa4a05` (2026-09-18)
+
+`tz8` (two rounds) · `tz9` · `tz10` · `tz11` · `tz12` (two rounds) · `tz13` · `tz14`. Aggregate
+exit 0 after every single merge, zero conflicts across all nine collections.
+
+**Live panel boot re-verified on the collected tree** (`e3ab493`, after six merges — the earlier tick
+was on a tree six merges old): `/` `/styles.css` `/app.js` `/chat.js` `/api/runs` all 200, zero
+occurrences in the served page and CSS. `chat.js` serves five, all in `tz9`'s one-time localStorage
+migration — **enumerated as survivor entry 8** in `docs/traktor-removal.md`, on the reasoning that
+*dropping the old key in both branches is what makes it a migration rather than a permanent second
+read*. That is the same principle `tz8` reached independently for `claude-md.mjs`. Two lanes, two
+files, one rule, neither aware of the other.
+
+**tz11's formulation of what was actually broken is the run's best sentence**, and it generalises
+past its own file: R4's conjunct was correct all along; what was broken is that **either input could
+be fabricated**, because a missing beat file was read as `Infinity` minutes — so **absence of evidence
+scored as the strongest evidence of death**. Every clock now refuses rather than guesses.
 
 ## Run end
 - [x] `.safe/` prose swept by the orchestrator through safe-write (never by a member from a worktree) — `c20d574`: 273 occurrences across 86 files MEASURED first; under this run's own rule 271 were already correct (data, and bodies whose subject IS the removal). Two real hits fixed: an OPEN ticket pointing at the path tz1 renamed, and a present-tense orchestrator role in the v8 archive
