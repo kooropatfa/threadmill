@@ -195,8 +195,15 @@ function apply(a) {
     }
     // Write-then-rename: writing straight onto `a.canon` truncates the canonical half BEFORE the
     // merged content lands, so a crash mid-write destroyed the very beats this tool exists to
-    // preserve. The rename is atomic within the directory, so the canonical file is either the old
-    // one or the whole merge, never half of either.
+    // preserve. The rename is atomic, so against THIS PROCESS DYING the canonical file is either the
+    // old one or the whole merge, never half of either.
+    //
+    // Scoped deliberately, because the stronger claim would be false: there is no fsync on the temp
+    // file or the directory, so a power loss or kernel panic can still leave a zero-length file
+    // behind. Durability against hardware is not worth an fsync round-trip in a one-shot operator
+    // tool that an operator is watching, and claiming it without paying for it is the defect this
+    // lane exists to remove. The PID in the temp name keeps two concurrent invocations over the same
+    // root from renaming each other's half-written files into place.
     //
     // RESIDUAL, stated rather than implied — the lesson of this lane is that a comment promising
     // more than the code delivers is the defect. The unlink below is a SECOND step: a crash between
@@ -204,7 +211,7 @@ function apply(a) {
     // canonical file that already contains it, duplicating those beats. The ordering is still the
     // right one — the reverse loses the legacy half outright, and duplicated beats after a reported
     // failure are visible where a silent non-merge is not.
-    const tmp = a.canon + ".migrating";
+    const tmp = `${a.canon}.migrating.${process.pid}`;
     try {
       fs.writeFileSync(tmp, merged);
       fs.renameSync(tmp, a.canon);
@@ -295,7 +302,7 @@ function clockAgeFixture(ok) {
       "a blank CANONICAL half SURVIVES with its mtime - deleting it would drop a THREADMILL-STALE escalation",
       fs.existsSync(bbCanon) ? `${Math.round((Date.now() - fs.statSync(bbCanon).mtimeMs) / 60000)}m old` : "deleted");
     ok(!fs.existsSync(bbLegacy), "...while the legacy half beside it is still removed, because that one IS this tool's business");
-    ok(!fs.readdirSync(beats).some((f) => f.endsWith(".migrating")),
+    ok(!fs.readdirSync(beats).some((f) => f.includes(".migrating")),
       "the atomic write leaves no temp file behind", fs.readdirSync(beats));
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
