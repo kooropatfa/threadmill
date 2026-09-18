@@ -57,9 +57,14 @@ because removing files the user installed is a filesystem action they own).
 
 - **Block already absent / never installed** → say so plainly; nothing to undo. Still offer the
   symlink teardown if the user wants the skills gone too.
-- **`bin/claude-md.mjs` missing** (skills already partly removed) → the meta-block is plain Markdown
-  fenced by `<!-- THREADMILL-META v1 … -->` / `<!-- /THREADMILL-META -->`; tell the user they can delete
-  those lines by hand, or re-symlink the `threadmill` skill first and re-run this.
+- **`bin/claude-md.mjs` missing** (skills already partly removed) → this is the one case with no tool
+  to run. **Prefer re-symlinking the `threadmill` skill and re-running this**; offer the hand edit only
+  if they'd rather not. The meta-block is plain Markdown fenced by `<!-- THREADMILL-META v1 … -->` /
+  `<!-- /THREADMILL-META -->`, and the edit is **both fence lines and every `>` line between them, in
+  one go** — deleting one fence and stopping leaves an orphan that `--check` still reads as `PRESENT`.
+  If that already happened, re-symlink and run `--uninstall`: it does remove a lone fence, but the
+  quoted prose is left as the plain Markdown it now is (where an orphan's prose ends is unknowable), so
+  say that the `>` lines still need deleting by hand.
 - **A block from a pre-rebrand install** (its stem is the old orchestrator name, not `THREADMILL-META`)
   → **step 2 already removed it — there is nothing to tell the user to do by hand.** `claude-md.mjs`
   reads the pre-rebrand stem as well as the canonical one, so `--uninstall` strips that block, and a
