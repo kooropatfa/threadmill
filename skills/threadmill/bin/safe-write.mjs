@@ -2035,7 +2035,25 @@ function mutRun() {
     // none was exported anywhere on the machine, and a fallback naming a retired orchestrator is a
     // read path like any other. An old export now silently runs the default 15 — the same trade rr5
     // made for the field.yml key aliases, documented at references/field-yml-schema.md.
-    const deadMin = Number(process.env.SAFE_THREADMILL_DEAD_MIN || 15);
+    // VALIDATED, because an unvalidated read here does not fall back to the default — it disables the
+    // gate. `Number("15m")` is NaN, every comparison against NaN is false, so the refusal below never
+    // fires and `--run --takeover` proceeds against a predecessor that beat one second ago: the
+    // --force-only path, taken without --force, from one mistyped export.
+    //
+    // A negative is degenerate the same way. ZERO IS NOT: it means "treat any predecessor as dead",
+    // which is a real setting the suite itself exports to exercise the takeover path, so rejecting it
+    // would be validation breaking a documented use. This branch validates numeric input everywhere
+    // else it touched; this read is where being wrong costs the most.
+    const deadRaw = process.env.SAFE_THREADMILL_DEAD_MIN;
+    // `.trim()`, because `Number(" ")` is 0 — finite, non-negative, and therefore a value this guard
+  // would have ACCEPTED as a deliberate "treat anything as dead" threshold. A templated export or a
+  // command substitution that resolved to blank is the ordinary way that happens, and it reopens
+  // exactly the hole the guard was added to close.
+  const deadMin = deadRaw === undefined || deadRaw.trim() === "" ? 15 : Number(deadRaw);
+    if (!Number.isFinite(deadMin) || deadMin < 0)
+      die(`SAFE_THREADMILL_DEAD_MIN='${deadRaw}' is not a non-negative number of MINUTES (got ${deadMin}). ` +
+          `Refusing rather than guessing: an unusable value here would silently pass the deadness check ` +
+          `below and take over a predecessor that may be alive. Unset it for the default of 15.`);
     const freshest = Math.max(
       Date.parse(committedBlock.last_monitor_pass || "") || 0,
       Date.parse(committedBlock.takeover_at || "") || 0,

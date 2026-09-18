@@ -294,8 +294,21 @@ if (opt.checkOrch) {
     newest = Math.max(newest, lastTs, fs.statSync(tf).mtimeMs);
   }
   const ageMs = Date.now() - newest;
-  // ONE env name (tz3) — see the note beside safe-write.mjs's copy of this read.
-  const deadMin = Number(process.env.SAFE_THREADMILL_DEAD_MIN || 15);
+  // ONE env name (tz3) — see the note beside safe-write.mjs's copy of this read, which is also
+  // validated, and for the OPPOSITE catastrophe. There, a NaN opens a gate that should refuse; here,
+  // `ageMs <= NaN` is false, so the fresh-orchestrator branch never fires and this bin escalates a
+  // permanent THREADMILL-STALE against an orchestrator that is alive and beating. One mistyped export,
+  // two failures pointing in opposite directions — which is exactly why neither may guess.
+  const deadRaw = process.env.SAFE_THREADMILL_DEAD_MIN;
+  // `.trim()`, because `Number(" ")` is 0 — finite, non-negative, and therefore a value this guard
+  // would have ACCEPTED as a deliberate "treat anything as dead" threshold. A templated export or a
+  // command substitution that resolved to blank is the ordinary way that happens, and it reopens
+  // exactly the hole the guard was added to close.
+  const deadMin = deadRaw === undefined || deadRaw.trim() === "" ? 15 : Number(deadRaw);
+  if (!Number.isFinite(deadMin) || deadMin < 0)
+    die(`SAFE_THREADMILL_DEAD_MIN='${deadRaw}' is not a non-negative number of MINUTES (got ${deadMin}). ` +
+        `Refusing rather than guessing: an unusable value here would declare a LIVE orchestrator stale ` +
+        `on every beat. Unset it for the default of 15.`);
   if (ageMs <= deadMin * 60000) {
     console.log(`orchestrator beats fresh (${Math.round(ageMs / 1000)}s old, T_threadmill_dead ${deadMin}m)`);
     process.exit(0);
