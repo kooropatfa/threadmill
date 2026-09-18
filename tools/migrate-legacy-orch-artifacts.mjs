@@ -374,6 +374,18 @@ function selfTest() {
     if (cond) { console.log(`  ok   ${msg}`); return; }
     failed++; console.error(`  FAIL ${msg}` + (got === undefined ? "" : ` - got ${JSON.stringify(got)}`));
   };
+  // A fixture that THROWS must still report. Assertions here read files the code under test was
+  // supposed to write, so the natural shape of a regression is ENOENT inside the assertion, not a
+  // false condition — and an escaping exception exits 1 with a stack trace, which this file's own
+  // header documents as "something could not be migrated", not as a failed self-test. Guarding every
+  // readFileSync individually is the version of this that rots; guarding the fixture is not.
+  const fixture = (label, body) => {
+    try { body(); }
+    catch (e) {
+      ran++; failed++;
+      console.error(`  FAIL ${label} THREW ${e && (e.code || e.message)} - a fixture must report, not crash`);
+    }
+  };
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "migrate-legacy-orch-"));
   try {
     const beats = path.join(tmp, "beats"); fs.mkdirSync(beats);
@@ -417,16 +429,23 @@ function selfTest() {
       "the run mirror is re-keyed and renamed, and the legacy filename is gone");
 
     ok(plan([tmp], 8).length === 0, "a second run finds nothing to do - the migration is idempotent");
+  } catch (e) {
+    ran++; failed++;
+    console.error(`  FAIL the starts-legacy-ends-canonical fixture THREW ${e && (e.code || e.message)} - a fixture must report, not crash`);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
-  truncatedTailFixture(ok);   // its own temp tree: a damaged half must not perturb the clean one
-  clockAgeFixture(ok);        // the other half of newest-of(last ts, mtime)
+  fixture("the truncated-tail fixture", () => truncatedTailFixture(ok));  // own temp tree: a damaged half must not perturb the clean one
+  fixture("the clock-age fixture", () => clockAgeFixture(ok));            // the other half of newest-of(last ts, mtime)
   // The summary CARRIES THE COUNT, because `SELF-TEST PASS` printed identically whether nineteen
   // assertions passed or none ran at all — and "nothing ran" is the failure this file exists to
   // argue against. A fixture that asserts nothing is the same defect as a comment that promises an
   // ordering the code does not keep: it reports success it did not earn. So zero assertions is an
   // explicit FAILURE here, not a vacuous pass, and every other run says how many it actually made.
+  //
+  // This zero check is a BACKSTOP, not the main defence — `fixture()` above turns a thrown fixture
+  // into a counted FAIL, so the realistic way to lose assertions now reports itself with a count
+  // rather than falling through to here.
   if (!ran) {
     console.error("migrate-legacy-orch: 0 assertions RAN - that is a failure, not a pass");
     return 3;
