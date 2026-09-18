@@ -31,9 +31,13 @@ LOCK=$SAFE/$REC/.write-lock
 # The regex demands the WHOLE literal — digits, then `;`. A partial read is the dangerous failure,
 # not a missing one: `120_000` would yield 120, integer-divide to 0 seconds, and turn the breaker
 # into a lock thief that deletes any lock a second old. Anything we cannot read whole, we refuse.
-# From $SAFE, not $REPO. _safe is on the run branch — the code this run's writers actually are —
-# while $REPO's working tree is whatever branch the orchestrator's checkout happens to sit on, and
-# has nothing to do with the run. The same reasoning produced RUNREF below.
+# From $SAFE, not $REPO: _safe is on the run branch, while $REPO's working tree is whatever branch
+# the orchestrator's checkout happens to sit on and has nothing to do with the run. The same
+# reasoning produced RUNREF below.
+# What this does NOT do is guarantee one value fleet-wide: agents run safe-write.mjs from their own
+# worktrees, and confer.mjs:186 already keeps a third copy of the constant. Reading the run branch's
+# value removes OUR copy and picks the version the run is defined by; a single shared module is what
+# would close the rest, and that is not this file's to build.
 SW=$SAFE/skills/threadmill/bin/safe-write.mjs
 # Say "the worktree is missing" as that, not as "the constant is unreadable". This script creates
 # $C when it is absent but never $SAFE, and without this the next line's refusal would point an
@@ -81,7 +85,8 @@ lockAge() {
 # owner file yet — the only way to read an EMPTY owner: before stamping it can only be our own
 # half-made lock, after stamping it can only be somebody else's.
 HELD=0; STAMPED=0; TOKEN="tz-$$-$(date +%s)-${RANDOM}"
-intruded() { echo "  WARNING: $1 — another writer was inside $SAFE during our critical section.${2:+ $2}"; }
+INTRUDED=0   # set when our lock was broken while we held it — the exit code has to carry that
+intruded() { INTRUDED=1; echo "  WARNING: $1 — another writer was inside $SAFE during our critical section.${2:+ $2}"; }
 unlock() {
   [ "$HELD" = 1 ] || return 0
   # Snapshot BEFORE clearing. Both flags are per-acquisition and must be cleared here — the loop can
@@ -109,7 +114,14 @@ trap unlock EXIT; trap 'unlock; exit 1' INT TERM
 # fails when HEAD is not a branch, which is the guard and the value in one step.
 RUNREF=$(git -C "$SAFE" symbolic-ref -q HEAD) || { echo "$SAFE is not on a branch — it must have the run branch checked out"; exit 1; }
 RUN=${RUNREF#refs/heads/}                   # the readable name, for messages only
-[ -d "$C" ] || git -C "$REPO" worktree add -q --detach "$C" "$RUNREF" || exit 1
+# A $C that was deleted but is still REGISTERED makes `worktree add` fail forever with git's raw
+# "missing but already registered" until a human prunes. Every other refusal here names its cause
+# and its fix, so this one prunes the stale registration and retries before giving up.
+if [ ! -d "$C" ]; then
+  git -C "$REPO" worktree add -q --detach "$C" "$RUNREF" 2>/dev/null \
+    || { git -C "$REPO" worktree prune; git -C "$REPO" worktree add -q --detach "$C" "$RUNREF"; } \
+    || { echo "cannot create the collection worktree at $C — see 'git -C $REPO worktree list'"; exit 1; }
+fi
 # The BRANCH wins over a same-named tag, for the reason spelled out at RUNREF above: a bare
 # rev-parse prefers refs/tags/, so a release tag or a leftover from a rename would make the
 # collector gate and merge the TAG's commit and then report COLLECTED for the branch. $BR is
@@ -242,7 +254,10 @@ for attempt in 1 2 3; do
           # lock path. No writer can hold a file, and removing it by hand IS the fix — the opposite
           # of the advice a real holder needs.
           if [ -d "$LOCK" ]; then
-            echo "  a live writer holds it. Wait, raise LOCK_TIMEOUT, or find that writer — do NOT remove it by hand."
+            # Age alone cannot tell a live holder from an orphan younger than the threshold — and a
+            # Peasant killed seconds ago is this milestone's own scenario. Say what is known.
+            echo "  it is younger than the ${STALE_S}s staleness threshold, so it cannot be broken yet: either a live writer holds it, or it was orphaned moments ago."
+            echo "  Wait for it to age past ${STALE_S}s and re-run, or raise LOCK_TIMEOUT — do NOT remove it by hand while it may still be live."
           else
             echo "  it is NOT a directory, so no writer holds it — remove $LOCK by hand."
           fi
@@ -308,6 +323,10 @@ for attempt in 1 2 3; do
     fi
     # ${sha} is what THIS run produced. Re-reading $RUNREF here would name whatever landed after
     # `unlock` — a beacon commit from any writer — as the commit we collected to.
+    # An intrusion is not a footnote on a success. `unlock` printed a WARNING, but the exit code is
+    # what a caller keys on, and 0 would read as "collected, nothing to see". 7 is the right shape:
+    # something DID land, and we cannot vouch for the conditions it landed under.
+    [ $INTRUDED -eq 0 ] || { echo "COLLECTED-UNPROVEN: $BR -> ${sha:0:7} landed, but our write-lock was broken during the critical section, so the fast-forward ran without mutual exclusion. Inspect $RUN."; exit 7; }
     echo "COLLECTED $BR -> ${sha:0:7}"; exit 0
   fi
   unlock; echo "  _safe moved under us (_safe at ${safeHead:0:7}, run tip ${now:0:7}) — retry $attempt"
