@@ -17,13 +17,17 @@
 //      Merge, never overwrite: the two files are one clock split by the rename, so the lines are
 //      concatenated (legacy half first — it is the older one by construction) and re-sorted by `ts`.
 //      A line whose `ts` will not parse KEEPS ITS PLACE: it carries the last timestamp seen ahead of
-//      it rather than sorting to 0, so a truncated tail stays a tail (see `mergeSeries`).
+//      it rather than sorting to 0, so a truncated tail stays a tail — PROVIDED the legacy half is
+//      the older one, which is this tool's premise and is not verified. A legacy half still being
+//      written past the rename can carry a beat newer than the canonical tail, and then the merged
+//      file's last line is that legacy beat, not the fragment (see `mergeSeries`).
 //      The merged file also keeps the newest MTIME of its two sources, and a merge with nothing in
 //      it writes no file rather than an empty one: `safe-beat --check-threadmill` reads
 //      newest-of(last ts, mtime), so a file stamped `now` reports a long-dead orchestrator as fresh.
 //      What the tool does NOT do is delete a canonical file it did not create, blank or not — that
 //      file is the machine's, and removing it drops whatever `safe-beat` was reading from it (`apply`).
-//      The legacy file is removed only after the merged file is renamed into place.
+//      The legacy file is removed only after the merged file is renamed into place — except when
+//      there is nothing to merge, where it is removed and no file is written at all.
 //   2. run mirrors             <dir>/.traktor-run.local.json  -> <dir>/.threadmill-run.local.json
 //      Machine-local, untracked. Re-keyed and renamed. A canonical mirror already beside it is NEVER
 //      clobbered — that case is reported and skipped.
@@ -65,7 +69,15 @@ for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   if (a === "--apply") opt.apply = true;
   else if (a === "--self-test") opt.selfTest = true;
-  else if (a === "--depth") opt.depth = Number(argv[++i]);
+  // Validated, because the failure is silent and unbounded. `Number(undefined)` — `--depth` as the
+  // last argument — and `Number("abc")` both give NaN, and `walk`'s `depth < 0` guard is false for
+  // NaN forever, so a typo did not narrow the walk, it REMOVED the limit. On `--apply` over a home
+  // directory that migrates artifacts the operator deliberately scoped out, reporting success.
+  else if (a === "--depth") {
+    const n = Number(argv[++i]);
+    if (!Number.isInteger(n) || n < 0) { console.error(`--depth needs a non-negative integer, got: ${argv[i] ?? "(nothing)"}`); usage(2); }
+    opt.depth = n;
+  }
   else if (a === "-h" || a === "--help") usage(0);
   else if (a.startsWith("-")) { console.error(`unknown arg: ${a}`); usage(2); }
   else opt.roots.push(a);
@@ -168,7 +180,18 @@ function plan(roots, depth) {
 }
 
 function describe(a) {
-  if (a.kind === "series") return `series  ${a.file}\n            -> merge into ${a.canon}, then remove the legacy file`;
+  // The dry run is this tool's contract - it prints the plan and changes nothing until --apply - so
+  // the plan may not promise a write that will not happen. A pair with no parseable line between them
+  // merges to nothing, and saying "merge into X" there overstates --apply.
+  if (a.kind === "series") {
+    if (mergeSeries(a.file, a.canon) !== null) {
+      return `series  ${a.file}\n            -> merge into ${a.canon}, then remove the legacy file`;
+    }
+    // "Blank" and "absent" are different states, and not confusing the two is this tool's whole job.
+    return `series  ${a.file}\n            -> ` + (fs.existsSync(a.canon)
+      ? "both halves are blank: remove the legacy file, write no clock"
+      : "the legacy half is blank and there is no canonical half: remove it, write no clock");
+  }
   if (a.kind === "mirror") return `mirror  ${a.file}\n            -> re-key and rename to ${a.canon}`;
   return `record  ${a.file}\n            -> rename the '${ORCH_LEGACY}:' orchestrator key to '${ORCH}:' in place`;
 }
@@ -200,7 +223,9 @@ function apply(a) {
     // have an opinion about it. Only the legacy half, which IS this tool's business, is removed.
     if (merged === null) {
       fs.unlinkSync(a.file);
-      return "both halves were blank - removed the legacy file, wrote no clock";
+      return fs.existsSync(a.canon)
+        ? "both halves were blank - removed the legacy file, wrote no clock"
+        : "the legacy half was blank and there was no canonical half - removed it, wrote no clock";
     }
     // Write-then-rename: writing straight onto `a.canon` truncates the canonical half BEFORE the
     // merged content lands, so a crash mid-write destroyed the very beats this tool exists to
@@ -319,8 +344,39 @@ function clockAgeFixture(ok) {
       "a blank CANONICAL half SURVIVES with its mtime - deleting it would drop a THREADMILL-STALE escalation",
       fs.existsSync(bbCanon) ? `${Math.round((Date.now() - fs.statSync(bbCanon).mtimeMs) / 60000)}m old` : "deleted");
     ok(!fs.existsSync(bbLegacy), "...while the legacy half beside it is still removed, because that one IS this tool's business");
+    // Label narrowed to what it actually pins. It used to say "the atomic write leaves no temp file
+    // behind" and was the ONLY assertion naming the atomic write, so a reader counted it as coverage
+    // for the temp-then-rename mechanism — but replacing that mechanism with a plain truncating
+    // `fs.writeFileSync(a.canon, merged)` passed it, and the whole suite, 20/20. A clean write leaves
+    // no temp file either. This pins cleanup; the assertion below pins the atomicity.
     ok(!fs.readdirSync(beats).some((f) => f.includes(".migrating")),
-      "the atomic write leaves no temp file behind", fs.readdirSync(beats));
+      "a successful merge leaves no temp file behind", fs.readdirSync(beats));
+
+    // What temp-then-rename actually buys: a merge that CANNOT write must leave the canonical half
+    // exactly as it found it. A directory the process may read and traverse but not create files in
+    // (r-x) is the realistic shape of this — a read-only mount, a restored volume — and it separates
+    // the two implementations cleanly. Writing to a temp file fails outright, so the old canonical
+    // half is never opened. Writing straight onto the canonical file SUCCEEDS, because an existing
+    // file stays writable in an unwritable directory, and truncates the clock this tool exists to
+    // preserve.
+    const ro = path.join(tmp, "unwritable"); fs.mkdirSync(ro);
+    const roCanon = path.join(ro, `${ORCH}.jsonl`);
+    const ORIGINAL = JSON.stringify({ ts: "2026-05-01T00:00:00Z", step: "the canonical half as it was" }) + "\n";
+    fs.writeFileSync(path.join(ro, `${ORCH_LEGACY}.jsonl`), JSON.stringify({ ts: "2026-04-01T00:00:00Z", step: "legacy" }) + "\n");
+    fs.writeFileSync(roCanon, ORIGINAL);
+    fs.chmodSync(ro, 0o500);
+    // ...unless this user bypasses file permissions entirely (root). Then the setup proves nothing,
+    // and the assertion says so in its own output rather than passing as if it had.
+    let enforced = true;
+    try { fs.writeFileSync(path.join(ro, ".probe"), "x"); fs.rmSync(path.join(ro, ".probe"), { force: true }); enforced = false; } catch { /* enforced */ }
+    let threw = false;
+    try { for (const a of plan([ro], 8)) apply(a); } catch { threw = true; }
+    const survived = fs.readFileSync(roCanon, "utf8") === ORIGINAL;
+    const noStray = !fs.readdirSync(ro).some((f) => f.includes(".migrating"));
+    fs.chmodSync(ro, 0o700);
+    ok(!enforced || (threw && survived && noStray),
+      "a merge that CANNOT write leaves the canonical half byte-for-byte as it was, and no temp file",
+      { permissionsEnforced: enforced, threw, survived, noStray });
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -377,7 +433,29 @@ function truncatedTailFixture(ok) {
       JSON.stringify({ ts: "2026-01-02T00:00:00Z", step: "still the legacy history" }) + "\n");
     fs.writeFileSync(path.join(wrecked, `${ORCH}.jsonl`), NUL.repeat(3) + " not json\n" + NUL + " nor this\n");
 
+    // THE SORT ITSELF, which nothing else in these fixtures exercised. Every other dir here is built
+    // so that legacy-first concatenation ALONE already yields the right order — so all of them passed
+    // with `keyed.sort(...)` deleted outright, 20/20, including the two assertions whose labels say
+    // "in time order". The merge's central mechanism was unpinned by the fixtures written to pin it.
+    //
+    // Interleaving is what forces a real merge, and it is reachable: a legacy half whose last beat
+    // lands AFTER the canonical half's first one — an agent still writing under the old name past the
+    // rename. The canonical beat then belongs BETWEEN the two legacy ones, and no concatenation order
+    // can put it there. Only the sort can.
+    const woven = path.join(tmp, "interleaved"); fs.mkdirSync(woven);
+    fs.writeFileSync(path.join(woven, `${ORCH_LEGACY}.jsonl`),
+      JSON.stringify({ ts: "2026-01-01T00:00:00Z", step: "legacy Jan" }) + "\n" +
+      JSON.stringify({ ts: "2026-03-01T00:00:00Z", step: "legacy Mar - ran past the rename" }) + "\n");
+    fs.writeFileSync(path.join(woven, `${ORCH}.jsonl`),
+      JSON.stringify({ ts: "2026-02-01T00:00:00Z", step: "canon Feb" }) + "\n");
+
     for (const a of plan([tmp], 8)) apply(a);
+
+    const wovenOut = fs.readFileSync(path.join(woven, `${ORCH}.jsonl`), "utf8").trim().split("\n")
+      .map((l) => { try { return JSON.parse(l).step; } catch { return "<unparseable>"; } });
+    ok(wovenOut.join(" | ") === "legacy Jan | canon Feb | legacy Mar - ran past the rename",
+      "a canonical beat BETWEEN two legacy ones is INTERLEAVED by the sort - concatenation alone cannot do this",
+      wovenOut);
 
     const wreckedOut = fs.readFileSync(path.join(wrecked, `${ORCH}.jsonl`), "utf8").trim().split("\n");
     ok(wreckedOut.length === 4 && wreckedOut[0].includes("the legacy history") && wreckedOut[2].startsWith(NUL),
