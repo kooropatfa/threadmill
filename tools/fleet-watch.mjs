@@ -145,8 +145,8 @@ function tick() {
     // FRESH is a liveness event, so only a CLOCK may produce one. Leaving the stale state is not
     // itself evidence of life: a member stops being stale when it reaches a terminal status, when
     // the operator parks it, or when a baseline moves under it — and the watcher used to announce
-    // `FRESH <id>: beating again` for all three. Both were caught in the field, neither with a beat
-    // anywhere near it: the orchestrator rewriting `waves.launched` in a run.json fold, and the
+    // `FRESH <id>: beating again` for all three. Two of them were caught in the field, neither with
+    // a beat anywhere near it: the orchestrator rewriting `waves.launched` in a run.json fold, and the
     // orchestrator marking a member `done`, which falsified the old `status !== "done"` conjunct and
     // reported that a FINISHED agent had started beating again. The STATUS line already says what
     // actually changed in those cases; this one now speaks only when a clock does.
