@@ -245,14 +245,22 @@ const lastBeat = (id, sinceMs) => {
       // The hand-scan only makes sense as a CATCH-UP: lines newer than the last one this watcher
       // accounted for. With no cutoff there is nothing to catch up on, and scanning the whole file
       // would surface a flag raised an hour ago and long since answered as if it were new.
-      const newer = sinceMs != null && (!Number.isFinite(parsed) || parsed > sinceMs);
+      // A line whose `ts` is not a time has no POSITION in time, so it cannot be placed relative to
+      // the cutoff — and treating it as unconditionally newer made it immortal: `lineMs` only ever
+      // advances to a line that parsed, so the cutoff could never pass it, and the same hand was
+      // re-collected on every tick for the life of the run. The consecutive dedupe then oscillated
+      // against it — reported, cleared, reported — turning one garbled line into an ATTENTION
+      // metronome every other tick. It is stepped over for the hand hunt exactly as it already is for
+      // the tail, and a garbled line in the middle must not end the scan either.
+      const timed = Number.isFinite(parsed);
+      const newer = sinceMs != null && timed && parsed > sinceMs;
       // EVERY hand in the interval, not just the newest. A member can raise "blocked on cs3 for the
       // schema" and then, twenty seconds later, "disk full"; reporting only the second loses the
       // first for good, because the next tick's cutoff has already moved past it. They are collected
       // newest-first here and reported oldest-first, so the operator reads them in the order they
       // were raised. The step of each is the step it was raised ON.
       if (newer && line.attention != null) hands.push({ at: String(line.attention), step: line.step ?? null });
-      if (tail != null) { if (!newer) break; continue; }     // tail already fixed; only hunting hands
+      if (tail != null) { if (timed && !newer) break; continue; }   // tail fixed; only hunting hands
       // The tolerance keeps the COMMON path honest. safe-beat.mjs appends a line stamped now and the
       // write lands a millisecond later, so a bare `mtime > ts` is true of every healthy beat ever
       // written, and every one of them would be labelled as recovered-from-a-torn-file. One second is
@@ -262,7 +270,7 @@ const lastBeat = (id, sinceMs) => {
       // dispatch branch and announced "has never reported a beat" about a file written seconds ago —
       // the one claim the paragraph above says must never be made about a file that exists — while
       // discarding both the older good line below it and the perfectly usable mtime.
-      if (!Number.isFinite(parsed)) continue;
+      if (!timed) continue;
       lineMs = parsed;                     // the LINE's own stamp, whatever the clock ends up being
       tail = mtimeMs - parsed > 1000
         ? { ...line, ts: new Date(mtimeMs).toISOString(), torn: true }         // written since that line
