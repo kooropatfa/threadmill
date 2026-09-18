@@ -293,6 +293,26 @@ tz8, tz12 and tz14 are reopened in their own files; nothing overlaps.
   branch validates numbers everywhere else it touched — these two are the exception, in the two
   places where being wrong costs most.
 
+
+### The eighth one, caught before it shipped, by its author (2026-09-18)
+
+`tz14`'s FIRST attempt at repairing the abort rule read *"blank, or inside a removed fence span"*.
+Run against the real-loss fixture it returned **PROCEED** — because the destructive deletion **is**
+an opener-to-closer span with the user's paragraph inside it. It would have traded a false abort for
+a **false all-clear**, which is the worse direction.
+
+The shipped rule judges by four explicit classes and states outright that it is **never** decided by
+*"it sat between two fences"*. Eight instances of this family now, and this is the first caught
+**before shipping, by its own author, on their own work**.
+
+**It also corrected me, and the correction mattered.** I told it `cc8a2b2` was an ancestor of the
+tip. It is an ancestor of the **run's** tip — not of that lane's branch, which still carried the
+untempered regex. Removing the workaround there would have shipped a runbook **silent about a
+data-loss bug live in its own `claude-md.mjs`**: the exact inverse of the defect class the lane
+exists to close. It merged tz8's fix, verified on the fixture, and only then deleted the warning.
+That is the fork-isolation lesson — recorded twice already after tz8 and tz10 — applied by a lane,
+against the orchestrator's own imprecision.
+
 ## Run end
 - [x] `.safe/` prose swept by the orchestrator through safe-write (never by a member from a worktree) — `c20d574`: 273 occurrences across 86 files MEASURED first; under this run's own rule 271 were already correct (data, and bodies whose subject IS the removal). Two real hits fixed: an OPEN ticket pointing at the path tz1 renamed, and a present-tense orchestrator role in the v8 archive
 - [x] aggregate selftest exit 0 + a LIVE panel boot on the run branch — 5/5 harnesses, 125.8s (safe-selftest 150/150, panel-selftest 102/102, scr-audit 61, farm-guard 43/43, panel-config PASS); live boot from the run tree: `/` 200 7473B, `/styles.css` 200 51606B, `/app.js` `/chat.js` `/api/runs` 200, ZERO `traktor` in the served page AND the served CSS
