@@ -65,7 +65,15 @@ for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   if (a === "--apply") opt.apply = true;
   else if (a === "--self-test") opt.selfTest = true;
-  else if (a === "--depth") opt.depth = Number(argv[++i]);
+  // Validated, because the failure is silent and unbounded. `Number(undefined)` — `--depth` as the
+  // last argument — and `Number("abc")` both give NaN, and `walk`'s `depth < 0` guard is false for
+  // NaN forever, so a typo did not narrow the walk, it REMOVED the limit. On `--apply` over a home
+  // directory that migrates artifacts the operator deliberately scoped out, reporting success.
+  else if (a === "--depth") {
+    const n = Number(argv[++i]);
+    if (!Number.isInteger(n) || n < 0) { console.error(`--depth needs a non-negative integer, got: ${argv[i] ?? "(nothing)"}`); usage(2); }
+    opt.depth = n;
+  }
   else if (a === "-h" || a === "--help") usage(0);
   else if (a.startsWith("-")) { console.error(`unknown arg: ${a}`); usage(2); }
   else opt.roots.push(a);
