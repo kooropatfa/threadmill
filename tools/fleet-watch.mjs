@@ -361,7 +361,22 @@ function tick() {
     // already stale the instant `waves.launched` is rewritten, and the watcher convicted it of death
     // one second after it was born. That is the exact false verdict this lane exists to remove.
     const newborn = withinLaunchGrace(launched[a.id]);
-    const stale = judged && !newborn && beat.state === "stale" && commit.state === "stale";
+    // A death verdict takes the same second look the refusal already takes, and for the same reason.
+    // The floor depends entirely on `launched[a.id]`, dispatch writes the agent file and run.json as
+    // two separate writes, and a torn run.json drops every stamp at once — so a single tick can show
+    // a member that was re-born a second ago with two old clocks and no launch record, which is
+    // exactly the shape `/threadmill-resume` creates (old beat file, old branch tip, fresh stamp).
+    // NO-CLOCK was debounced against precisely this window and the verdict was not, which is backwards:
+    // of the two, the verdict is the one that costs something to get wrong. Two consecutive ticks of
+    // the conjunct, or nothing.
+    const staleNow = judged && !newborn && beat.state === "stale" && commit.state === "stale";
+    // …but a BASELINE tick takes the verdict immediately. The first tick, and the tick a member is
+    // first read on, exist to establish what is already true and print nothing; making them wait a
+    // tick for confirmation does not suppress the verdict, it postpones it to a tick that DOES print
+    // — turning the replay both suppressions were built to prevent into a published STALE one minute
+    // later. The debounce is for transitions. Baselines are not transitions.
+    const baseline = first || seeding;
+    const stale = staleNow && (baseline || prev.staleNow === true);
     const unclocked = judged && !newborn && [beat, commit].some((c) => c.state === "unknown");
     // Attention latches on a beat that was actually PARSED — which is not the same as an untorn one.
     // safe-beat.mjs writes the flag on exactly one line, so a raised hand exists in one place; when
@@ -500,6 +515,7 @@ function tick() {
       lineMs: b && Number.isFinite(b.lineMs) ? b.lineMs : (prev.lineMs ?? null),   // hand-scan cutoff
       announcedStale: staleLatch ? (prev.announcedStale === true || saidStale) : false,
       committingSaid: staleLatch ? (prev.committingSaid === true || branchBack) : false,
+      staleNow,
       saidShapes: unclocked ? (sayNoClock ? new Set([...saidShapes, shape]) : saidShapes) : null });
   }
   for (const [dir, seen, tag] of [["threads", seenThreads, "THREAD"], ["human-escalations", seenEsc, "ESCALATION"]]) {
