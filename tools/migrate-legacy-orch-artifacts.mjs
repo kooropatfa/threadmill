@@ -15,8 +15,15 @@
 //   1. beat / metrics series   <dir>/traktor.jsonl            -> merged into <dir>/threadmill.jsonl
 //                              <dir>/traktor.metrics.jsonl    -> merged into <dir>/threadmill.metrics.jsonl
 //      Merge, never overwrite: the two files are one clock split by the rename, so the lines are
-//      concatenated and re-sorted by `ts` (lines without a parseable ts keep their relative order).
-//      The legacy file is removed only after the merged file is written.
+//      concatenated (legacy half first — it is the older one by construction) and re-sorted by `ts`.
+//      A line whose `ts` will not parse KEEPS ITS PLACE: it carries the last timestamp seen ahead of
+//      it rather than sorting to 0, so a truncated tail stays a tail (see `mergeSeries`).
+//      The merged file also keeps the newest MTIME of its two sources, and a merge with nothing in
+//      it writes no file rather than an empty one: `safe-beat --check-threadmill` reads
+//      newest-of(last ts, mtime), so a file stamped `now` reports a long-dead orchestrator as fresh.
+//      What the tool does NOT do is delete a canonical file it did not create, blank or not — that
+//      file is the machine's, and removing it drops whatever `safe-beat` was reading from it (`apply`).
+//      The legacy file is removed only after the merged file is renamed into place.
 //   2. run mirrors             <dir>/.traktor-run.local.json  -> <dir>/.threadmill-run.local.json
 //      Machine-local, untracked. Re-keyed and renamed. A canonical mirror already beside it is NEVER
 //      clobbered — that case is reported and skipped.
@@ -38,6 +45,9 @@
 //
 // Exit: 0 nothing to do / migration applied; 1 something could not be migrated (named on stderr);
 // 2 usage; 3 --self-test failed.
+// A migrated file whose source MTIME could not be carried is a WARNING on stderr and a note in the
+// closing summary, NOT an exit code: the artifact did land, so exit 1 ("could not be migrated") would
+// be false. Read stderr, not just the status, before trusting a beat tier this tool just touched.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -68,6 +78,10 @@ function usage(code) {
 
 // ---- the three conversions ----------------------------------------------------------------------
 
+// Carried-mtime failures: collected rather than returned, because they are not migration failures
+// (the artifact landed) but they are not nothing either — see the catch in `apply`.
+const mtimeWarnings = [];
+
 const readJSON = (f) => JSON.parse(fs.readFileSync(f, "utf8"));
 const writeJSON = (f, o) => fs.writeFileSync(f, JSON.stringify(o, null, 2) + "\n");
 
@@ -76,23 +90,39 @@ const writeJSON = (f, o) => fs.writeFileSync(f, JSON.stringify(o, null, 2) + "\n
 function rekeyOrch(obj) {
   const hasCanonical = Boolean(obj[ORCH]);
   const out = {};
+  // Every other key is copied in the order it already has — a canonical block included, which is why
+  // it is the one that survives. The legacy block is renamed in its own slot, or dropped outright when
+  // the record already carries the canonical one.
   for (const [k, v] of Object.entries(obj)) {
-    if (k === ORCH_LEGACY) { if (!hasCanonical) out[ORCH] = v; }   // rename in place...
-    else out[k] = v;                                               // ...or drop, canonical already set
+    if (k !== ORCH_LEGACY) out[k] = v;
+    else if (!hasCanonical) out[ORCH] = v;
   }
-  if (hasCanonical) out[ORCH] = obj[ORCH];
   return { out, what: hasCanonical ? `dropped the dead '${ORCH_LEGACY}:' alias` : `renamed '${ORCH_LEGACY}:' -> '${ORCH}:'` };
 }
 
-// Two halves of one clock. Concatenate, then sort by `ts` ascending — a stable sort, so lines that
-// share a timestamp (or carry none) keep the order they were written in.
+// Two halves of one clock. The legacy half is the older one by construction — it stopped being
+// written at the rename, which is when the canonical one started — so it is concatenated FIRST and
+// the sort only has to fix up any interleaving: `ts` ascending, stable, so lines sharing a timestamp
+// keep the order they were written in.
+//
+// An unparseable line KEEPS ITS PLACE, and that is load-bearing rather than politeness. The line this
+// tolerance actually hits is a truncated tail — exactly the damage `safe-beat`'s newest-of(last ts,
+// mtime) rule was written to survive — and a beat tier is read FROM THE TAIL to answer "what was this
+// agent doing when it died". Keying such a line to 0 would hoist every one of them above all the
+// timestamped beats, silently and permanently changing that answer at the one point the format
+// expects damage. So instead of 0 it carries the last timestamp seen ahead of it: a damaged tail
+// sorts with the beat it followed and stays a tail, a damaged line mid-file stays between its
+// neighbours, and a half with nothing parseable in it stays behind the half that came before. Only a
+// damaged line ahead of the first parseable line of all — the head of the older half — has nothing to
+// carry, and the head is where it already was.
 function mergeSeries(legacyFile, canonFile) {
   const read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, "utf8").split("\n").filter((l) => l.trim()) : []);
-  const lines = [...read(canonFile), ...read(legacyFile)];
+  const lines = [...read(legacyFile), ...read(canonFile)];
+  if (!lines.length) return null;                    // no clock on either side — see the caller
+  let carry = 0;                                     // 0 = nothing parseable seen yet (real beats are epoch-positive)
   const keyed = lines.map((l, i) => {
-    let ts = 0;
-    try { ts = Date.parse(JSON.parse(l).ts) || 0; } catch { /* unparseable line - keeps its place */ }
-    return { l, ts, i };
+    try { carry = Date.parse(JSON.parse(l).ts) || carry; } catch { /* unparseable — keeps the carried ts, so keeps its place */ }
+    return { l, ts: carry, i };
   });
   keyed.sort((a, b) => (a.ts - b.ts) || (a.i - b.i));
   return keyed.map((k) => k.l).join("\n") + "\n";
@@ -145,9 +175,89 @@ function describe(a) {
 
 function apply(a) {
   if (a.kind === "series") {
-    fs.writeFileSync(a.canon, mergeSeries(a.file, a.canon));
+    // Carry the clock's AGE across the merge, not only its lines. `safe-beat --check-threadmill`
+    // answers "is the orchestrator alive" with newest-of(last ts, mtime), so a merged file stamped
+    // `now` reports an orchestrator that died days ago as FRESH for a whole T_threadmill_dead window
+    // — and this tool is run exactly when a machine is coming back up. Measured BEFORE the write,
+    // because the write is what moves it.
+    const mtimeOf = (f) => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
+    const stamp = Math.max(mtimeOf(a.file), mtimeOf(a.canon));
+    const merged = mergeSeries(a.file, a.canon);
+    // Nothing to merge. The rule here is NEITHER "write the empty result" NOR "clean the directory
+    // up" — it is the same rule as everywhere else in this file: leave the beat tier reading exactly
+    // as it read before. That cuts both ways, and both edges were learned the hard way.
+    //
+    // Do not CREATE a clock. Writing the empty merge produced a one-byte canonical file with no beat
+    // in it to contradict its own fresh mtime, so a machine that had no orchestrator tier suddenly
+    // reported a live orchestrator. That is why this branch exists.
+    //
+    // Do not REMOVE one either. An earlier version of this branch also unlinked a blank CANONICAL
+    // half, on the theory that an empty merge should leave no file. Measured before and after with
+    // `safe-beat --check-threadmill`, that was strictly worse: a blank canonical file with an OLD
+    // mtime reports THREADMILL-STALE, which is true and is an escalation someone acts on, and
+    // deleting it turned exit 5 into exit 0. The blank file was never this tool's doing — it reads
+    // fresh only when it is itself fresh, before any migration runs — so this tool does not get to
+    // have an opinion about it. Only the legacy half, which IS this tool's business, is removed.
+    if (merged === null) {
+      fs.unlinkSync(a.file);
+      return "both halves were blank - removed the legacy file, wrote no clock";
+    }
+    // Write-then-rename: writing straight onto `a.canon` truncates the canonical half BEFORE the
+    // merged content lands, so a crash mid-write destroyed the very beats this tool exists to
+    // preserve. The rename is atomic, so against THIS PROCESS DYING the canonical file is either the
+    // old one or the whole merge, never half of either.
+    //
+    // Scoped deliberately, because the stronger claim would be false: there is no fsync on the temp
+    // file or the directory, so a power loss or kernel panic can still leave a zero-length file
+    // behind. Durability against hardware is not worth an fsync round-trip in a one-shot operator
+    // tool that an operator is watching, and claiming it without paying for it is the defect this
+    // lane exists to remove. The PID in the temp name keeps two concurrent invocations over the same
+    // root from renaming each other's half-written files into place.
+    //
+    // RESIDUAL, stated rather than implied — the lesson of this lane is that a comment promising
+    // more than the code delivers is the defect. The unlink below is a SECOND step: a crash between
+    // the rename and the unlink leaves the legacy file on disk, and a re-run merges it into a
+    // canonical file that already contains it, duplicating those beats. The ordering is still the
+    // right one — the reverse loses the legacy half outright, and duplicated beats after a reported
+    // failure are visible where a silent non-merge is not.
+    const tmp = `${a.canon}.migrating.${process.pid}`;
+    try {
+      fs.writeFileSync(tmp, merged);
+      fs.renameSync(tmp, a.canon);
+    } catch (e) {
+      fs.rmSync(tmp, { force: true });   // no half-written sibling left in the beat tier
+      throw e;
+    }
+    // Best-effort, and it MUST NOT throw. Everything below this line runs after the merge has
+    // already landed, so an exception here would abort before the unlink and leave the legacy file
+    // on disk — the operator re-runs, the legacy half is merged into a file that already contains
+    // it, and the beats duplicate. `utimes` with explicit times needs ownership rather than mere
+    // write permission and is unsupported on some network mounts, so EPERM/ENOTSUP is reachable on
+    // exactly the restored volumes and shared temp dirs this tool gets pointed at. A failure is
+    // reported in the line the operator reads, because it means the merged file is stamped `now`
+    // and the beat tier will read fresh no matter how long ago the orchestrator died.
+    let note = "";
+    if (stamp) {
+      try { fs.utimesSync(a.canon, stamp / 1000, stamp / 1000); }
+      catch (e) {
+        // The liveness half of this advice applies ONLY to the beat clock. `--check-threadmill`
+        // stats `threadmill.jsonl` and nothing else, so telling an operator that a metrics file
+        // "now reads as fresh" sends them chasing a file no liveness check ever opens.
+        const isBeatClock = path.basename(a.canon) === `${ORCH}.jsonl`;
+        note = ` (WARNING: could not carry the source mtime - ${e.code || e.message}` +
+          (isBeatClock ? `; ${path.basename(a.canon)} now reads as fresh, so judge orchestrator liveness from .safe/run.json` : "") + ")";
+        // ...and on STDERR too, where every other failure in this tool goes. Printed only inside the
+        // success line, this warning went to stdout and the run still closed with "All artifacts
+        // migrated." and exit 0 — a scripted caller was told the migration was clean at the exact
+        // moment the liveness tier had started lying. The exit code stays 0 on purpose: the artifact
+        // WAS migrated, and exit 1 means "could not be migrated", which would be false. Loud on
+        // stderr and named in the closing summary is the honest middle.
+        mtimeWarnings.push(`${a.canon}: could not carry the source mtime (${e.code || e.message})` +
+          (isBeatClock ? " - this beat clock now reads as FRESH regardless of how long ago the orchestrator died" : ""));
+      }
+    }
     fs.unlinkSync(a.file);
-    return `merged into ${path.basename(a.canon)}`;
+    return `merged into ${path.basename(a.canon)}${note}`;
   }
   if (a.kind === "mirror") {
     if (fs.existsSync(a.canon)) throw new Error(`${a.canon} already exists - refusing to clobber a canonical mirror; merge by hand`);
@@ -163,19 +273,167 @@ function apply(a) {
   return what;
 }
 
+// ---- the fixture: the merge carries the clock's age, and never invents one ------------------------
+// The OTHER half of the rule the truncated-tail fixture pins. `safe-beat --check-threadmill` reads
+// newest-of(last ts, mtime), so the tail fixture covers only one of its two inputs; these cover the
+// other. Both properties are about the same thing the milestone is about — a migration must hand back
+// the beat tier it was given, and must not change the answer to "is this orchestrator alive".
+function clockAgeFixture(ok) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "migrate-legacy-orch-age-"));
+  try {
+    const beats = path.join(tmp, "beats"); fs.mkdirSync(beats);
+    const old = Date.now() - 3 * 86400000;
+    const lf = path.join(beats, `${ORCH_LEGACY}.jsonl`), cf = path.join(beats, `${ORCH}.jsonl`);
+    fs.writeFileSync(lf, JSON.stringify({ ts: new Date(old).toISOString(), step: "old legacy half" }) + "\n");
+    fs.writeFileSync(cf, JSON.stringify({ ts: new Date(old).toISOString(), step: "old canonical half" }) + "\n");
+    for (const f of [lf, cf]) fs.utimesSync(f, old / 1000, old / 1000);
+
+    // A legacy half that was created and never written to - the migration must not turn it into a
+    // canonical clock, because an empty merged file reads as FRESH by mtime with no beat to contradict it.
+    const blank = path.join(tmp, "blank"); fs.mkdirSync(blank);
+    fs.writeFileSync(path.join(blank, `${ORCH_LEGACY}.jsonl`), "");
+
+    // ...and the same accident on BOTH sides, with an OLD mtime. This is the one that pins the
+    // second edge: a blank canonical half with an old mtime makes `safe-beat --check-threadmill`
+    // report THREADMILL-STALE, which is true and is an escalation someone acts on. A version of this
+    // branch deleted that file, turning exit 5 into exit 0 and dropping the escalation. The file
+    // must survive, with its mtime untouched, because it was never this tool's to judge.
+    const blankBoth = path.join(tmp, "blank-both"); fs.mkdirSync(blankBoth);
+    const bbLegacy = path.join(blankBoth, `${ORCH_LEGACY}.jsonl`), bbCanon = path.join(blankBoth, `${ORCH}.jsonl`);
+    fs.writeFileSync(bbLegacy, "");
+    fs.writeFileSync(bbCanon, "\n");
+    for (const f of [bbLegacy, bbCanon]) fs.utimesSync(f, old / 1000, old / 1000);
+
+    for (const a of plan([tmp], 8)) apply(a);
+
+    const ageMin = Math.round((Date.now() - fs.statSync(cf).mtimeMs) / 60000);
+    ok(ageMin > 60, "the merged clock KEEPS THE AGE of its sources - an orchestrator that died days ago still reads dead",
+      `${ageMin}m old`);
+    // Labelled for the fixture it actually has: ONE blank half, no canonical file beside it.
+    ok(!fs.existsSync(path.join(blank, `${ORCH}.jsonl`)),
+      "a blank legacy half migrates to NO clock - the merge never invents a live orchestrator");
+    ok(!fs.existsSync(path.join(blank, `${ORCH_LEGACY}.jsonl`)),
+      "...and the blank legacy file is still cleaned up, so the scan stays idempotent");
+    // The other edge: what the merge must NOT remove.
+    ok(fs.existsSync(bbCanon) && Math.abs(fs.statSync(bbCanon).mtimeMs - old) < 2000,
+      "a blank CANONICAL half SURVIVES with its mtime - deleting it would drop a THREADMILL-STALE escalation",
+      fs.existsSync(bbCanon) ? `${Math.round((Date.now() - fs.statSync(bbCanon).mtimeMs) / 60000)}m old` : "deleted");
+    ok(!fs.existsSync(bbLegacy), "...while the legacy half beside it is still removed, because that one IS this tool's business");
+    ok(!fs.readdirSync(beats).some((f) => f.includes(".migrating")),
+      "the atomic write leaves no temp file behind", fs.readdirSync(beats));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+// ---- the fixture: a truncated tail is still a tail ------------------------------------------------
+// The one line the `ts` tolerance in `mergeSeries` actually exists for, pinned. `safe-beat
+// --check-threadmill` reads `lines[lines.length - 1]` of the beat file to answer "what was this agent
+// doing when it died", falling back to mtime when that line will not parse — so the tail is BOTH
+// where the damage lands and where the answer is read from. A merge that relocates the damaged line
+// changes that answer forever, without failing anything. Hence: a canonical half whose tail is a
+// truncated fragment, merged with an older legacy half, comes out with the fragment STILL LAST.
+//
+// NON-VACUOUS, and measured rather than assumed — the first version of this note claimed the carry
+// AND the legacy-first concatenation were both pinned here, and only the carry was:
+//   · restore `let ts = 0; try { ts = Date.parse(JSON.parse(l).ts) || 0 } catch {}`  -> 3 FAILs, exit 3
+//   · restore the canon-first concatenation, keeping the carry                        -> 1 FAIL, exit 3
+// (The first number was recorded as 2 and was stale from the moment it was written: the same commit
+// added the `wholly-damaged` assertion below, which the ts=0 mutation also fails. A note whose whole
+// job is to carry a measurement has to be re-measured when the thing it measures changes.)
+// The second one fails only because of the `wholly-damaged` dir below. Without it the concatenation
+// order is load-bearing and unpinned: the tail case above passes either way, because the carry alone
+// already keeps the fragment beside the beat it followed.
+function truncatedTailFixture(ok) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "migrate-legacy-orch-tail-"));
+  try {
+    const beats = path.join(tmp, "beats"); fs.mkdirSync(beats);
+    fs.writeFileSync(path.join(beats, `${ORCH_LEGACY}.jsonl`),
+      JSON.stringify({ ts: "2026-01-01T00:00:00Z", step: "legacy first" }) + "\n" +
+      JSON.stringify({ ts: "2026-01-02T00:00:00Z", step: "legacy last" }) + "\n");
+    // A real truncated tail: the process died mid-append, so the last line has no closing brace and
+    // no newline. Its `ts` text is the NEWEST in the file and is still unreachable - JSON.parse
+    // throws on the whole line - which is the trap that made keying it to 0 look harmless.
+    const TAIL = '{"ts":"2026-02-03T00:00:00Z","step":"died mid-w';
+    fs.writeFileSync(path.join(beats, `${ORCH}.jsonl`),
+      JSON.stringify({ ts: "2026-02-01T00:00:00Z", step: "canon first" }) + "\n" +
+      JSON.stringify({ ts: "2026-02-02T00:00:00Z", step: "the last thing it was doing" }) + "\n" + TAIL);
+
+    // A canonical half with NOTHING parseable in it — an unclean shutdown that zero-filled the tail
+    // block, say. This is what pins the legacy-first concatenation: the damaged half has no timestamp
+    // of its own to carry, so it can only be placed by knowing which half is the older one. Concatenate
+    // canon-first and every one of these lines carries 0 and hoists above the entire legacy history,
+    // which is the very defect this lane removes, just reached by a different route.
+    // Built at runtime, never written raw into this source. A literal NUL byte in a .mjs file makes
+    // grep and ripgrep classify it as binary and skip it ENTIRELY AND SILENTLY - the file stops
+    // existing for every search anyone runs, with no error to notice. This run already carries a
+    // ticket for that exact damage (20260911-0730), and the first draft of this fixture reintroduced
+    // it, putting five raw NULs into the file and hiding it from `rg` until a grep that found
+    // nothing gave it away.
+    const NUL = String.fromCharCode(0);
+    const wrecked = path.join(tmp, "wholly-damaged"); fs.mkdirSync(wrecked);
+    fs.writeFileSync(path.join(wrecked, `${ORCH_LEGACY}.jsonl`),
+      JSON.stringify({ ts: "2026-01-01T00:00:00Z", step: "the legacy history" }) + "\n" +
+      JSON.stringify({ ts: "2026-01-02T00:00:00Z", step: "still the legacy history" }) + "\n");
+    fs.writeFileSync(path.join(wrecked, `${ORCH}.jsonl`), NUL.repeat(3) + " not json\n" + NUL + " nor this\n");
+
+    for (const a of plan([tmp], 8)) apply(a);
+
+    const wreckedOut = fs.readFileSync(path.join(wrecked, `${ORCH}.jsonl`), "utf8").trim().split("\n");
+    ok(wreckedOut.length === 4 && wreckedOut[0].includes("the legacy history") && wreckedOut[2].startsWith(NUL),
+      "a wholly unparseable canonical half stays BEHIND the legacy history it followed, never above it",
+      wreckedOut);
+
+    const out = fs.readFileSync(path.join(beats, `${ORCH}.jsonl`), "utf8").trim().split("\n");
+
+    // Total, because this fixture's whole subject is a line that will not parse: a regression must
+    // arrive as a reported FAIL and exit 3, not as a stack trace out of the assertion itself.
+    const stepOf = (l) => { try { return JSON.parse(l).step; } catch { return "<the truncated tail>"; } };
+
+    ok(out.length === 5, "a damaged half loses no line in the merge", out.length);
+    ok(out[out.length - 1] === TAIL,
+      "the TRUNCATED TAIL is still the LAST line - safe-beat reads the damage where it happened", out[out.length - 1]);
+    ok(out.slice(0, 4).map(stepOf).join(" | ")
+        === "legacy first | legacy last | canon first | the last thing it was doing",
+      "...and the intact beats around it are in time order, oldest first, with none of them displaced",
+      out.map(stepOf));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
 // ---- the fixture: starts legacy, ends canonical --------------------------------------------------
 // Builds one of each artifact class in a temp tree, runs the migration over it, and asserts the end
 // state - including the two properties that are easiest to lose: the series is MERGED (both clocks
 // survive, in time order) and the record's key is renamed IN PLACE (position, values and `updated`
 // all unchanged). Then runs the scan a second time and asserts it is a no-op.
 function selfTest() {
-  let failed = 0;
+  let failed = 0, ran = 0, threw = 0;
   const ok = (cond, msg, got) => {
+    ran++;
     if (cond) { console.log(`  ok   ${msg}`); return; }
     failed++; console.error(`  FAIL ${msg}` + (got === undefined ? "" : ` - got ${JSON.stringify(got)}`));
   };
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "migrate-legacy-orch-"));
+  // A fixture that THROWS must still report. Assertions here read files the code under test was
+  // supposed to write, so the natural shape of a regression is ENOENT inside the assertion, not a
+  // false condition — and an escaping exception exits 1 with a stack trace, which this file's own
+  // header documents as "something could not be migrated", not as a failed self-test. Guarding every
+  // readFileSync individually is the version of this that rots; guarding the fixture is not.
+  // `threw` is counted SEPARATELY from `ran`. Folding it into the assertion count invented an
+  // assertion that never ran, which corrupts the very number the summary exists to make honest.
+  const fixture = (label, body) => {
+    try { body(); }
+    catch (e) {
+      threw++;
+      console.error(`  FAIL ${label} THREW ${e && (e.code || e.message)} - a fixture must report, not crash`);
+    }
+  };
+  // Declared out here, CREATED inside the try: mkdtemp itself can fail (ENOSPC, EACCES), and out
+  // here that exception escaped selfTest entirely - exit 1 with a stack trace, the outcome the
+  // fixture guard exists to remove - after which `finally` called rmSync(undefined) and threw again.
+  let tmp;
   try {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), "migrate-legacy-orch-"));
     const beats = path.join(tmp, "beats"); fs.mkdirSync(beats);
     fs.writeFileSync(path.join(beats, `${ORCH_LEGACY}.jsonl`),
       JSON.stringify({ ts: "2026-01-01T00:00:00Z", id: ORCH_LEGACY, step: "before the rename" }) + "\n");
@@ -217,11 +475,32 @@ function selfTest() {
       "the run mirror is re-keyed and renamed, and the legacy filename is gone");
 
     ok(plan([tmp], 8).length === 0, "a second run finds nothing to do - the migration is idempotent");
+  } catch (e) {
+    threw++;
+    console.error(`  FAIL the starts-legacy-ends-canonical fixture THREW ${e && (e.code || e.message)} - a fixture must report, not crash`);
   } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
+    if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
   }
-  console.log(failed ? `SELF-TEST FAILED (${failed})` : "SELF-TEST PASS");
-  return failed ? 3 : 0;
+  fixture("the truncated-tail fixture", () => truncatedTailFixture(ok));  // own temp tree: a damaged half must not perturb the clean one
+  fixture("the clock-age fixture", () => clockAgeFixture(ok));            // the other half of newest-of(last ts, mtime)
+  // The summary CARRIES THE COUNT, because `SELF-TEST PASS` printed identically whether nineteen
+  // assertions passed or none ran at all — and "nothing ran" is the failure this file exists to
+  // argue against. A fixture that asserts nothing is the same defect as a comment that promises an
+  // ordering the code does not keep: it reports success it did not earn. So zero assertions is an
+  // explicit FAILURE here, not a vacuous pass, and every other run says how many it actually made.
+  //
+  // This zero check is a BACKSTOP, not the main defence — `fixture()` above turns a thrown fixture
+  // into a counted FAIL, so the realistic way to lose assertions now reports itself with a count
+  // rather than falling through to here.
+  if (!ran) {
+    console.error("migrate-legacy-orch: 0 assertions RAN - that is a failure, not a pass");
+    return 3;
+  }
+  // A thrown fixture is named on its own, never folded into the assertion count: those assertions did
+  // not run, and pretending they did is the vacuity this summary exists to prevent.
+  console.log(`migrate-legacy-orch: ${ran - failed}/${ran} PASS` + (failed ? `, ${failed} FAIL` : "") +
+    (threw ? `, ${threw} FIXTURE(S) THREW` : ""));
+  return failed || threw ? 3 : 0;
 }
 
 // ---- main -----------------------------------------------------------------------------------------
@@ -246,5 +525,8 @@ for (const a of actions) {
   try { console.log(`  MIGRATED ${a.file}\n            ${apply(a)}`); }
   catch (e) { failures++; console.error(`  COULD NOT MIGRATE ${a.file}: ${e.message}`); }
 }
-console.log(failures ? `\n${failures} artifact(s) could not be migrated (above).` : "\nAll artifacts migrated.");
+for (const w of mtimeWarnings) console.error(`  WARNING ${w}`);
+const aged = mtimeWarnings.length
+  ? ` ${mtimeWarnings.length} file(s) did NOT keep the age of their sources - see the WARNING line(s) above.` : "";
+console.log((failures ? `\n${failures} artifact(s) could not be migrated (above).` : "\nAll artifacts migrated.") + aged);
 process.exit(failures ? 1 : 0);
