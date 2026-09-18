@@ -391,7 +391,25 @@ function tick() {
     // by /threadmill-resume keeps its old beat file and its old branch tip, so both clocks are
     // already stale the instant `waves.launched` is rewritten, and the watcher convicted it of death
     // one second after it was born. That is the exact false verdict this lane exists to remove.
-    const newborn = withinLaunchGrace(launched[a.id]);
+    // The floor is anchored to the FIRST stamp seen for this member, not to whatever `waves.launched`
+    // currently says. The orchestrator rewrites those stamps in a run.json fold — this file already
+    // records that a record write is not a heartbeat, and applied the rule to FRESH but not here — so
+    // keying the floor on the live value made every member newborn after every fold. `newborn` gates
+    // both the verdict and the refusal, so the whole fleet was unjudgeable for TEN REAL MINUTES after
+    // each fold, and a member that died inside that window was silent until the grace ran out. The
+    // comment that called it "one tick" was wrong by a factor of ten.
+    //
+    // Only a changed `epoch` re-anchors it: that is the protocol's own re-dispatch marker, written by
+    // the thing that actually re-births a member, rather than a timestamp anybody may rewrite.
+    // It FREEZES on the third sight, not the first. Dispatch writes the agent file and run.json
+    // separately, so a member first met inside that window is anchored to the stamp of its PREVIOUS
+    // life; freezing there would convict a member re-dispatched one tick earlier. Two sights is long
+    // enough for the second write to land and far shorter than anything the floor measures.
+    const epoch = a.epoch ?? null;
+    const seenCount = (prev.seenCount ?? 0) + 1;
+    const floorStamp = (seenCount <= 2 || epoch !== prev.epoch)
+      ? (launched[a.id] ?? null) : prev.floorStamp;
+    const newborn = withinLaunchGrace(floorStamp);
     // A death verdict takes the same second look the refusal already takes, and for the same reason.
     // The floor depends entirely on `launched[a.id]`, dispatch writes the agent file and run.json as
     // two separate writes, and a torn run.json drops every stamp at once — so a single tick can show
@@ -575,6 +593,7 @@ function tick() {
     const saidStale = !seeding && stale && !prev.stale && !first;
     const staleLatch = !judged ? false : (beatBack ? false : (prev.stale === true ? true : stale));
     state.set(a.id, { status: a.status, attention: att, unclocked, stale: staleLatch,
+      epoch, floorStamp, seenCount,
       lineMs: b && Number.isFinite(b.lineMs) ? b.lineMs : (prev.lineMs ?? null),   // hand-scan cutoff
       announcedStale: staleLatch ? (prev.announcedStale === true || saidStale) : false,
       committingSaid: staleLatch ? (prev.committingSaid === true || branchBack) : false,
