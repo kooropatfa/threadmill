@@ -107,11 +107,7 @@ function stripBlock(text) {
   // carried a pre-rebrand block wrote the canonical sentinel ABOVE the block (the detection-less
   // version could not see the block, so `present` was false). A later --install then matched sentinel
   // → …user's H1 and prose… → `<!-- /TRAKTOR-META -->` and threw the middle away. Pinned by S52b.
-  const re = new RegExp(
-    "\\n*" + alt(OPEN_STEM, LEGACY_OPEN_STEM) + NOT_DECLINE + "[^\\n]*?-->[\\s\\S]*?" + alt(CLOSE_MARKER, LEGACY_CLOSE_MARKER) + "\\n*",
-    "g",
-  );
-  return text.replace(re, "\n\n");
+  return text.replace(new RegExp("\\n*" + OPEN_FENCE + "[\\s\\S]*?" + CLOSE_FENCE + "\\n*", "g"), "\n\n");
 }
 
 // A managed fence line with NO PARTNER. `stripBlock` only ever removes a matched pair, and detection
@@ -131,9 +127,9 @@ function stripBlock(text) {
 // was the only thing that said so — and deleting a span we cannot attribute is exactly how a tool
 // eats a file its user owns. The orphaned meta-prose is left as the plain Markdown it now is.
 function stripOrphanFences(text) {
-  const opener = new RegExp("\\n*" + alt(OPEN_STEM, LEGACY_OPEN_STEM) + NOT_DECLINE + "[^\\n]*?-->\\n*", "g");
-  const closer = new RegExp("\\n*" + alt(CLOSE_MARKER, LEGACY_CLOSE_MARKER) + "\\n*", "g");
-  return text.replace(opener, "\n\n").replace(closer, "\n\n");
+  return text
+    .replace(new RegExp("\\n*" + OPEN_FENCE + "\\n*", "g"), "\n\n")
+    .replace(new RegExp("\\n*" + CLOSE_FENCE + "\\n*", "g"), "\n\n");
 }
 
 function stripDecline(text) {
@@ -148,6 +144,14 @@ function escapeRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
 const NOT_DECLINE = "(?!" + escapeRe(DECLINE_STEM.slice(OPEN_STEM.length)) + ")";
 // One escaped alternation of literals — the canonical marker and the pre-rebrand one it migrates.
 const alt = (...lits) => "(?:" + lits.map(escapeRe).join("|") + ")";
+
+// WHAT A MANAGED FENCE IS, defined once because TWO strippers have to agree on it: `stripBlock`
+// removes a matched pair, `stripOrphanFences` removes whichever half is left over. If their idea of
+// an opener ever drifted apart, a fence would be visible to one and invisible to the other — which is
+// exactly the defect S52c exists for, wearing a different costume. Sharing the definition makes that
+// divergence unexpressible rather than merely unlikely.
+const OPEN_FENCE = alt(OPEN_STEM, LEGACY_OPEN_STEM) + NOT_DECLINE + "[^\\n]*?-->";
+const CLOSE_FENCE = alt(CLOSE_MARKER, LEGACY_CLOSE_MARKER);
 
 // Insert `block` at the TOP of `text` — after a single leading H1 line if the file opens with one
 // (so the block sits under the document title), else at the very top.
