@@ -151,7 +151,11 @@ const lastBeat = (id) => {
       const line = JSON.parse(lines[i]);
       if (!line || !line.ts) continue;
       const parsed = Date.parse(line.ts);
-      if (Number.isFinite(parsed) && mtimeMs > parsed)
+      // The tolerance keeps the COMMON path honest. safe-beat.mjs appends a line stamped now and the
+      // write lands a millisecond later, so a bare `mtime > ts` is true of every healthy beat ever
+      // written, and every one of them would be labelled as recovered-from-a-torn-file. One second is
+      // far below the ten-minute threshold this clock is judged against and far above that jitter.
+      if (Number.isFinite(parsed) && mtimeMs - parsed > 1000)
         return { ...line, ts: new Date(mtimeMs).toISOString(), torn: true };   // written since that line
       return line;
     } catch { /* torn line; keep looking back */ }
