@@ -101,7 +101,10 @@ for attempt in 1 2 3; do
   # ONE path through this loop, and it always ends at the deadline check and the sleep. A branch that
   # `continue`s past them is a hang: a stale lock whose `rm` cannot succeed (an immutable flag, a
   # read-only mount) announced a break 1218 times in 15 seconds here and never stopped.
-  deadline=$(( $(date +%s) + WAIT_S )); DIR=${LOCK%/*}; announced=
+  # NONE is a sentinel no owner file can produce. An ownerless lock reads as "" — both writers mkdir
+  # first and write owner second, so a kill in that window leaves exactly that — and an empty
+  # sentinel would match it and swallow the break announcement for the commonest orphan shape.
+  deadline=$(( $(date +%s) + WAIT_S )); DIR=${LOCK%/*}; NONE=$'\001none'; announced=$NONE
   until mkdir "$LOCK" 2>/dev/null; do
     # Only "it is already there" is something waiting can cure, and the thing to test is the PARENT.
     # Testing $LOCK here would be wrong: a holder that released in that microsecond is an ordinary
@@ -109,25 +112,26 @@ for attempt in 1 2 3; do
     { [ -d "$DIR" ] && [ -w "$DIR" ]; } || { echo "cannot create $LOCK — $DIR is missing or not writable"; exit 1; }
     age=$(lockAge) || age=                                      # unreadable → unknown; never a guessed age
     owner=$(cat "$LOCK/owner" 2>/dev/null)
-    stale=0; [ -n "$age" ] && [ "$age" -gt "$STALE_S" ] && stale=1
-    if [ $stale -eq 1 ]; then
-      # Announce once per orphan, not once per poll — and once per DISTINCT orphan, so a second
-      # lock broken in the same wait is still reported.
+    if [ -n "$age" ] && [ "$age" -gt "$STALE_S" ]; then
+      # Break BEFORE the bound is consulted: a lock we are allowed to remove is never a reason to
+      # give up, however late we found it. Announce once per DISTINCT orphan, not once per poll.
       [ "$owner" = "$announced" ] || echo "  BROKE the write-lock: $LOCK is ${age}s old (> ${STALE_S}s), presumed orphaned; it said: $owner"
       announced=$owner; rm -rf "$LOCK" 2>/dev/null              # if this worked, the next mkdir wins
     fi
-    # The verdict describes the lock as it is RIGHT NOW. Deciding it from "we broke one earlier"
-    # would tell an operator to hand-delete the live lock that replaced the orphan we broke.
-    [ "$(date +%s)" -le "$deadline" ] || {
-      if [ $stale -eq 1 ]; then
-        echo "LOCK-BUSY: $LOCK still there after ${WAIT_S}s — age ${age}s, stale but NOT REMOVABLE; it says: $owner"
+    # Give up only when the bound has passed AND something is STILL holding the path — and describe
+    # that something from a fresh reading, because it may not be what we measured a moment ago.
+    if [ "$(date +%s)" -gt "$deadline" ] && [ -d "$LOCK" ]; then
+      a=$(lockAge) || a=; o=$(cat "$LOCK/owner" 2>/dev/null)
+      if [ -n "$a" ] && [ "$a" -gt "$STALE_S" ]; then
+        echo "LOCK-BUSY: $LOCK still there after ${WAIT_S}s — age ${a}s, stale but NOT REMOVABLE; it says: $o"
         echo "  it is orphaned and will not delete — fix the permissions or flags on $LOCK by hand."
       else
-        if [ -n "$age" ]; then st="age ${age}s, not stale"; else st="age unknown"; fi
-        echo "LOCK-BUSY: $LOCK still there after ${WAIT_S}s — $st; it says: $owner"
+        if [ -n "$a" ]; then st="age ${a}s, not stale"; else st="age unknown"; fi
+        echo "LOCK-BUSY: $LOCK still there after ${WAIT_S}s — $st; it says: $o"
         echo "  a live writer holds it. Wait, raise LOCK_TIMEOUT, or find that writer — do NOT remove it by hand."
       fi
-      exit 6; }
+      exit 6
+    fi
     sleep 0.3
   done
   # Take ownership only once the token is actually on disk. HELD=1 before a failed write would mean
