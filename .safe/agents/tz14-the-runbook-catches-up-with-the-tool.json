@@ -1,0 +1,39 @@
+{
+  "id": "tz14",
+  "name": "tz14-the-runbook-catches-up-with-the-tool",
+  "milestone": "the-runbook-catches-up-with-the-tool",
+  "worktree": "/Users/m/projects/threadmill-worktrees/the-runbook-catches-up-with-the-tool",
+  "branch": "tz14/the-runbook-catches-up-with-the-tool",
+  "scope": "`tz8` restored `claude-md.mjs`'s ability to detect, replace and remove a **pre-rebrand** managed",
+  "owns": [
+    "skills/threadmill-uninstall/SKILL.md",
+    "skills/threadmill/SKILL.md",
+    "skills/threadmill/references/safe-protocol.md"
+  ],
+  "depends_on": [
+    "tz8"
+  ],
+  "done_when": "No shipped document tells a user to hand-delete a pre-rebrand managed block that the tool now removes for them; no document describes detection or the uninstall match as canonical-stem-only; every claim is verified by RUNNING the tool against a fixture carrying a real pre-rebrand block rather than by reading the code; any generated mirror of an edited canonical file is regenerated and proven byte-identical on a second run; and the aggregate selftest is exit 0 — including S90, whose survivor accounting these edits may touch.",
+  "epoch": 0,
+  "resume": null,
+  "status": "working",
+  "current_task": "dispatched 2026-09-18; three shipped documents falsified by tz8's restored detection",
+  "blocked_on": null,
+  "blocked_since": null,
+  "open_threads": [],
+  "last_heartbeat": null,
+  "last_commit_on_branch": null,
+  "notes_for_other_agents": null,
+  "beacon": {
+    "phase": "working",
+    "step": "dispatched as a background subagent — writes NO beats (20260917-2155)",
+    "last_tool": null,
+    "last_cmd": null,
+    "last_exit_code": null,
+    "last_step_started": "2026-09-18T01:50:50Z",
+    "expected_done_by": null,
+    "quiet_until": null,
+    "progress_counter": 0,
+    "subagents": null
+  }
+}

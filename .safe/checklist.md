@@ -54,9 +54,9 @@ backlog tickets for the next run. Two are regressions THIS run introduced and ar
 
 ### tz8 — the-legacy-marker-is-still-removable
 - [x] worktree + branch created by the orchestrator BEFORE the brief
-- [ ] the legacy managed block is DETECTED, REPLACED and REMOVED again — never written
-- [ ] the S90 interlock moved in the same commit (survivor enumerated, docs/traktor-removal.md updated)
-- [ ] non-vacuity proven by deleting the restored detection and watching the case fail
+- [x] the legacy managed block is DETECTED, REPLACED and REMOVED again — never written — verified BY EXECUTION against a real pre-rebrand fixture, not by reading the code
+- [x] the S90 interlock moved in the same commit (survivor enumerated, docs/traktor-removal.md updated)
+- [x] non-vacuity proven by deleting the restored detection and watching the case fail — SIX drills re-proven on the FINAL head, incl. an untracked stray correctly ignored at 153/153
 - [ ] collected into the run branch
 
 ### tz9 — the-read-state-really-survives
@@ -122,6 +122,15 @@ true liveness signal for this run.
 The operator confirmed both must still be done. They move to the NEXT run rather than holding this
 one open, because the name removal is not the live skill until this run merges. Their milestone docs
 must be RESCUED from `planning/milestones/` before `--run --open` archives them with the rest.
+
+
+## Wave 6 — the documents tz8's fix falsified (2026-09-18)
+
+tz8 restored the pre-rebrand detection and, in doing so, made three SHIPPED documents wrong. It found
+them, refused to touch them as outside its owns, and routed them out. Same rule as every wave before:
+a run does not ship its own contradictions.
+
+- [ ] `tz14` the-runbook-catches-up-with-the-tool — `threadmill-uninstall/SKILL.md:59` tells users the tool "no longer detects" a pre-rebrand block and to delete the fences **by hand**; it detects and removes them again. Plus `threadmill/SKILL.md:53` and `references/safe-protocol.md:284`, which describe detection as canonical-stem-only. Carries the mirror-regeneration and S90 interlocks.
 
 ## Run end
 - [x] `.safe/` prose swept by the orchestrator through safe-write (never by a member from a worktree) — `c20d574`: 273 occurrences across 86 files MEASURED first; under this run's own rule 271 were already correct (data, and bodies whose subject IS the removal). Two real hits fixed: an OPEN ticket pointing at the path tz1 renamed, and a present-tense orchestrator role in the v8 archive
