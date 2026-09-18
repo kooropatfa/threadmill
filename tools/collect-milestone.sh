@@ -113,9 +113,8 @@ for attempt in 1 2 3; do
   echo "$out" | tail -2
   [ $rc -eq 0 ] || { echo "GATE-RED ($rc)"; exit 3; }
   # --- critical section: lock, then reconcile with whatever landed during the gate ---
-  # ONE path through this loop, and it always ends at the deadline check and the sleep. A branch that
-  # `continue`s past them is a hang: a stale lock whose `rm` cannot succeed (an immutable flag, a
-  # read-only mount) announced a break 1218 times in 15 seconds here and never stopped.
+  # The loop leaves in exactly two ways: holding the lock, or through the bound below. Nothing else
+  # may skip that bound — three separate hangs in this loop's history were branches that did.
   # NONE is a sentinel no owner file can produce. An ownerless lock reads as "" — both writers mkdir
   # first and write owner second, so a kill in that window leaves exactly that — and an empty
   # sentinel would match it and swallow the break announcement for the commonest orphan shape.
