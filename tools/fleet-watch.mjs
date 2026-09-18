@@ -164,6 +164,8 @@ const seenEsc = new Set();
 let first = true;
 let dirError = null;               // last agents-dir read error, so it is reported once, not per tick
 const badAgentFiles = new Set();   // agent files that would not parse, likewise
+const unreadAtStart = new Set();   // …and of those, the ones already present on the watcher's FIRST
+                                   // tick: they belong to the baseline, not to the stream of events
 
 // A beat file that EXISTS is proof the member has reported, whatever shape its tail is in — and a
 // torn or half-written last line is a real, expected shape in these files (backlog 20260916-1903).
@@ -249,7 +251,8 @@ function tick() {
   for (const f of files) {
     try {
       const ag = JSON.parse(fs.readFileSync(path.join(SAFE, "agents", f), "utf8"));
-      if (badAgentFiles.delete(f) && ag && ag.id) recovered.add(ag.id);
+      badAgentFiles.delete(f);
+      if (unreadAtStart.delete(f) && ag && ag.id) recovered.add(ag.id);
       agents.push(ag);
     }
     catch (e) {
@@ -257,6 +260,7 @@ function tick() {
       // a permanently broken file is named once, because a member nobody can read is a member nobody
       // is judging, and silence there is the same lie this whole file is about.
       if (!badAgentFiles.has(f)) { emit(`WATCHER-ERROR unreadable agent file ${f}: ${e.message}`); badAgentFiles.add(f); }
+      if (first) unreadAtStart.add(f);
     }
   }
   let launched = {};
@@ -271,12 +275,20 @@ function tick() {
     // had just crossed, which is the replay the header promises the first tick will not print, and
     // `announcedStale` was set off it, making the phantom eligible for a retraction too.
     //
-    // The distinction is whether the member was IN VIEW. A file the watcher could see but not read
-    // is a member it was already watching: its first successful read is a baseline, not news. A file
-    // that did not exist before is a member that did not exist before — if it arrives already past
-    // both clocks, that is a real thing to say and the STALE is not a replay of anything. So only a
-    // RECOVERED id seeds silently. `STATUS <id>: ? -> <status>` prints either way: the `?` is honest
-    // about there being no prior state.
+    // The distinction is whether the member belongs to the BASELINE. A file that was already there on
+    // the watcher's first tick — merely unreadable at that moment — is part of the state the first
+    // tick exists to seed, and its first successful read is a baseline, not news. A file that arrives
+    // later did not exist before, and if it arrives already past both clocks that is a real thing to
+    // say: the STALE is a replay of nothing.
+    //
+    // Keying this on `badAgentFiles` alone was wrong in the dangerous direction. Any file caught
+    // mid-write lands there, including one whose very FIRST appearance was a partial write — routine
+    // while _safe is checked out under the write-lock — and such a member was then seeded silently
+    // with its latch already set, so `stale && !prev.stale` was false forever and no STALE and no
+    // COMMITTING could ever be emitted about it again. A permanent blind spot, bought to suppress one
+    // phantom. `unreadAtStart` is narrowed to files unreadable on the FIRST tick, which is exactly
+    // the set the baseline argument covers. `STATUS <id>: ? -> <status>` prints either way: the `?`
+    // is honest about there being no prior state.
     const seeding = !state.has(a.id) && recovered.has(a.id);
     const prev = state.get(a.id) || {};
     const b = lastBeat(a.id, prev.beatMs ?? null);
