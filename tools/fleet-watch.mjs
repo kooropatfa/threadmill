@@ -406,8 +406,13 @@ function tick() {
     // memory is cleared only when the member genuinely stops being unclocked — a clock came back, and
     // there is a real verdict to be had again. The threshold sitting on the workload's own cadence is
     // the rest of it, and recalibrating it is the operator's call (see T_LIVENESS_MS).
-    const anyFresh = beat.state === "fresh" || commit.state === "fresh";
-    const shape = unclocked && !anyFresh ? `${beat.state}+${commit.state}` : null;
+    // Only the BEAT counts as the member proving itself here, for the same reason COMMITTING refuses
+    // to let a branch clear a verdict: a commit may be the orchestrator's. Accepting one as proof of
+    // life meant a member that has never beaten and is dead, whose branch is being cherry-picked onto
+    // every tick during collection, was never refused about at all — the watcher silently withholding
+    // the only line it would ever have said about it, on the strength of somebody else's work.
+    const memberIsBeating = beat.state === "fresh";
+    const shape = unclocked && !memberIsBeating ? `${beat.state}+${commit.state}` : null;
     // Remembering only the LAST shape announced was not a memory, it was a comparison: an A→B→A→B
     // alternation differs from its predecessor every single time, so it re-announced on every
     // crossing — five lines in five ticks for one permanently-unclocked member whose branch was being
