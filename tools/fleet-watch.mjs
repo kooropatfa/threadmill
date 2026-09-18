@@ -154,6 +154,8 @@ const state = new Map();           // id -> {status, attention, stale, unclocked
 const seenThreads = new Set();
 const seenEsc = new Set();
 let first = true;
+let dirError = null;               // last agents-dir read error, so it is reported once, not per tick
+const badAgentFiles = new Set();   // agent files that would not parse, likewise
 
 // A beat file that EXISTS is proof the member has reported, whatever shape its tail is in — and a
 // torn or half-written last line is a real, expected shape in these files (backlog 20260916-1903).
@@ -197,11 +199,29 @@ const emit = (s) => process.stdout.write(`${new Date().toISOString().slice(11, 1
 
 function tick() {
   const out = [];                  // this tick's transitions; flushed in ONE gated place below
-  let agents = [];
-  try {
-    agents = fs.readdirSync(path.join(SAFE, "agents")).filter((f) => f.endsWith(".json"))
-      .map((f) => JSON.parse(fs.readFileSync(path.join(SAFE, "agents", f), "utf8")));
-  } catch (e) { emit(`WATCHER-ERROR reading agents: ${e.message}`); return; }
+  // One unreadable agent file must not blind the tick. These are read while the _safe worktree is
+  // being checked out and merged under the write-lock, so catching a half-written one is routine —
+  // and a single `try` around the whole read meant that one such file skipped EVERY member and the
+  // threads and escalations scan with them, then printed the identical error every sixty seconds for
+  // as long as it lasted. The directory failing is different: there is nothing to judge at all, so
+  // that still returns, and it is deduped so a missing record does not become a metronome.
+  let files = [];
+  try { files = fs.readdirSync(path.join(SAFE, "agents")).filter((f) => f.endsWith(".json")); }
+  catch (e) {
+    if (dirError !== e.message) emit(`WATCHER-ERROR reading agents: ${e.message}`);
+    dirError = e.message; return;
+  }
+  dirError = null;
+  const agents = [];
+  for (const f of files) {
+    try { agents.push(JSON.parse(fs.readFileSync(path.join(SAFE, "agents", f), "utf8"))); badAgentFiles.delete(f); }
+    catch (e) {
+      // Once per file per episode: a transient half-write recovers next tick and says nothing more;
+      // a permanently broken file is named once, because a member nobody can read is a member nobody
+      // is judging, and silence there is the same lie this whole file is about.
+      if (!badAgentFiles.has(f)) { emit(`WATCHER-ERROR unreadable agent file ${f}: ${e.message}`); badAgentFiles.add(f); }
+    }
+  }
   let launched = {};
   try { launched = JSON.parse(fs.readFileSync(path.join(SAFE, "run.json"), "utf8")).waves.launched || {}; } catch {}
   for (const a of agents) {
