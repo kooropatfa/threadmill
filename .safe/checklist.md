@@ -163,6 +163,21 @@ declared `depends_on` itself, its worktree would have shipped the pre-tz8 tool a
 corrected would have been false at the moment it wrote it.** Marking a lane done is not collecting it;
 the two must not be allowed to drift again.
 
+
+### A lane's out-of-owns report describes ITS FORK, not the run branch (2026-09-18)
+
+`tz8` flagged `threadmill-uninstall/SKILL.md:59` as unowned **three times**. `tz14` had already fixed
+it, and the fix was collected — but `tz8`'s worktree is frozen at its fork point and cannot see a
+sibling's landed work. Nobody was wrong; the isolation that prevents lanes colliding also prevents
+them seeing each other finish.
+
+**The orchestrator must check the run branch before turning a routed flag into a milestone.** I nearly
+opened a lane for work that was already merged.
+
+Worth keeping for the shape of it: the run-branch version of that runbook now warns that *"deleting
+one fence and stopping leaves an orphan that `--check` still reads as PRESENT"* — `tz14` documented
+the exact failure mode that `tz8` independently fixed in code, neither knowing about the other.
+
 ## Run end
 - [x] `.safe/` prose swept by the orchestrator through safe-write (never by a member from a worktree) — `c20d574`: 273 occurrences across 86 files MEASURED first; under this run's own rule 271 were already correct (data, and bodies whose subject IS the removal). Two real hits fixed: an OPEN ticket pointing at the path tz1 renamed, and a present-tense orchestrator role in the v8 archive
 - [x] aggregate selftest exit 0 + a LIVE panel boot on the run branch — 5/5 harnesses, 125.8s (safe-selftest 150/150, panel-selftest 102/102, scr-audit 61, farm-guard 43/43, panel-config PASS); live boot from the run tree: `/` 200 7473B, `/styles.css` 200 51606B, `/app.js` `/chat.js` `/api/runs` 200, ZERO `traktor` in the served page AND the served CSS
