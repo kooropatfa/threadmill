@@ -146,7 +146,10 @@ const beatClock = (beat, dispatchedAt) => {
   if (!Number.isFinite(dispMs)) return noClock(launchedKnown
     ? "has never reported a beat, and run.json records no dispatch stamp for it"
     : "has never reported a beat, and run.json could not be read for a dispatch stamp");
-  return noClock(`has never reported a beat (dispatched ${Math.round((Date.now() - dispMs) / 60000)} min ago)`);
+  const since = Date.now() - dispMs;
+  if (since < -1000)     // …and it must not be printed as a negative age either
+    return noClock(`has never reported a beat, and its dispatch stamp is ${Math.round(-since / 60000)} min in the FUTURE — clock skew`);
+  return noClock(`has never reported a beat (dispatched ${Math.round(since / 60000)} min ago)`);
 };
 
 // The launch floor belongs to the MEMBER, not to one of its clocks. Hanging it on the beat clock
@@ -155,9 +158,16 @@ const beatClock = (beat, dispatchedAt) => {
 // thing the watcher said about it was that no verdict was possible — printing, in one line, the
 // contradiction of the rule the floor exists to enforce. Neither absence is worth a word while the
 // member is still being born.
+// A stamp in the FUTURE is not evidence of a recent birth, and `Date.now() - dispMs <= T_LIVENESS_MS`
+// is true for every one of them. A skewed or NTP-stepped stamp would hold the member newborn for the
+// skew PLUS ten minutes, and a newborn is neither judged nor refused about — so the watcher would say
+// nothing at all about it for as long as that lasted. The same silent blind spot clockAt refuses, via
+// the one clock input that was left unguarded.
 const withinLaunchGrace = (dispatchedAt) => {
   const dispMs = dispatchedAt ? Date.parse(dispatchedAt) : NaN;
-  return Number.isFinite(dispMs) && Date.now() - dispMs <= T_LIVENESS_MS;
+  if (!Number.isFinite(dispMs)) return false;
+  const since = Date.now() - dispMs;
+  return since >= -1000 && since <= T_LIVENESS_MS;
 };
 
 // R4's second input. A branch whose ref cannot be read has no commit clock either — an anomaly that
