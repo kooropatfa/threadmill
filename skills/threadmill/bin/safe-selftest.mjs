@@ -6382,19 +6382,21 @@ await check("S90 prose + typed surface: SKILL.md bodies and references teach Thr
     ["threadmill/bin/panel-selftest.mjs",
       "the assertions for that one-time migration."],
   ]);
-  // withFileTypes like the other eight walks in this file: one syscall per entry, and a symlink is
-  // neither isDirectory() nor isFile(), so it is skipped without an lstat. NOTHING here is wrapped in
-  // try/catch — an unreadable file in an audit whose whole point is not being vacuous must be a loud
-  // failure, never a silently-clean row.
-  const walk = (dir, out = []) => {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      const f = path.join(dir, e.name);
-      if (e.isDirectory()) walk(f, out); else if (e.isFile()) out.push(f);
-    }
-    return out;
-  };
-  const allFiles = walk(SKILLS);
-  ok(allFiles.length >= 50, `the census is NOT vacuous — walked ${allFiles.length} files under skills/`);
+  // THE TRACKED TREE, not the working tree, because that is what this audit claims to measure: the
+  // survivor count on the page beside it is `git grep -l -i -a traktor -- skills/`. A bare directory
+  // walk also censuses whatever happens to be lying there — a gitignored `.DS_Store` (which caches
+  // stale directory entries, and this tree once held `skills/traktor*/`), an editor backup, a `.orig`
+  // from a half-finished merge — and the failure then orders a lane to document a file it must not
+  // even commit. Tracked binaries stay IN scope: the five panel `.woff2` files are tracked and are
+  // read like everything else, because S105-cs8 records that skipping binaries is exactly how a
+  // stray copy stayed unfound.
+  //
+  // No try/catch anywhere below: an unreadable file, in an audit whose whole point is not being
+  // vacuous, must be a loud failure and never a silently-clean row.
+  const lsFiles = git(["ls-files", "-z", "--", "."], SKILLS);
+  eq(lsFiles.code, 0, "git ls-files must work under skills/ — this audit censuses the TRACKED tree: " + lsFiles.err);
+  const allFiles = lsFiles.out.split("\0").filter(Boolean).map((rel) => path.join(SKILLS, rel));
+  ok(allFiles.length >= 50, `the census is NOT vacuous — ${allFiles.length} tracked files under skills/`);
   const carriers = allFiles
     .filter((f) => NEEDLE.test(fs.readFileSync(f, "utf8")))
     .map((f) => path.relative(SKILLS, f).split(path.sep).join("/"));
@@ -6436,8 +6438,10 @@ await check("S90 prose + typed surface: SKILL.md bodies and references teach Thr
   const REMOVAL_DOC = path.resolve(SKILLS, "..", "docs", "traktor-removal.md");
   ok(fs.existsSync(REMOVAL_DOC), `the survivor table is committed at ${path.relative(path.resolve(SKILLS, ".."), REMOVAL_DOC)}`);
   const docLines = fs.readFileSync(REMOVAL_DOC, "utf8").split("\n").filter((l) => l.trimStart().startsWith("|"));
-  const undocumented = [...FILE_SURVIVORS.keys()]
-    .filter((rel) => !docLines.some((l) => l.includes(rel.split("/").pop())));
+  // The FULL relative path, not the basename. Basename matching was still weak for two entries:
+  // `chat.js` also names a row in the rr5 table hundreds of lines above, so deleting its real
+  // survivor row left this green. The doc's "Where" cells now spell the same key this map does.
+  const undocumented = [...FILE_SURVIVORS.keys()].filter((rel) => !docLines.some((l) => l.includes(rel)));
   eq(undocumented.length, 0,
     "these survivors are named in FILE_SURVIVORS but have no ROW in docs/traktor-removal.md's tables, " +
     "which is what a human reads before deciding to delete one. Being mentioned in the page's prose " +

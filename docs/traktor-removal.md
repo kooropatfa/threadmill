@@ -540,12 +540,12 @@ one, and why:
 
 | Where | Lines | Why it stays |
 |---|---|---|
-| `references/agent-runtime-adapters.md` | 1 | "`~/.claude/skills/traktor` is pre-rebrand syntax and must not enter new handoffs" — entry 11's class: a sentence whose SUBJECT is the old name. Rewriting it to not name the thing makes it useless |
-| `references/field-yml-schema.md` | 1 | the warning that a pre-rebrand `T_traktor_dead:` now silently runs the default. A warning cannot be written without quoting what it warns about |
-| `safe-selftest.mjs` S91 | 9 | the executable half of that warning: it builds a pre-rename profile and proves the spelling resolves to nothing. Paired with the doc line above, it moves when that line moves |
-| `safe-selftest.mjs` S90 | 6 | the audit's own `NEEDLE` (an absence assertion must name what must be absent), its two remaining ALLOWED literals — the two doc lines above — and two comments recording what was removed from the list and why |
-| `farm-guard-selftest.mjs` C17 | 1 | the same needle, for the two installers |
-| `panel/chat.js` + `panel-selftest.mjs` | 2 + 8 | `tz2`'s ONE-TIME localStorage migration of the operator's read state (entry 8). Not a read-both: it adopts the old key once and drops it, and dropping it in both branches is what makes it a migration rather than a permanent second read |
+| `threadmill/references/agent-runtime-adapters.md` | 1 | "`~/.claude/skills/traktor` is pre-rebrand syntax and must not enter new handoffs" — entry 11's class: a sentence whose SUBJECT is the old name. Rewriting it to not name the thing makes it useless |
+| `threadmill/references/field-yml-schema.md` | 1 | the warning that a pre-rebrand `T_traktor_dead:` now silently runs the default. A warning cannot be written without quoting what it warns about |
+| `threadmill/bin/safe-selftest.mjs` S91 | 9 | the executable half of that warning: it builds a pre-rename profile and proves the spelling resolves to nothing. Paired with the doc line above, it moves when that line moves |
+| `threadmill/bin/safe-selftest.mjs` S90 | 6 | the audit's own `NEEDLE` (an absence assertion must name what must be absent), its two remaining ALLOWED literals — the two doc lines above — and two comments recording what was removed from the list and why |
+| `_aliases/farm-guard-selftest.mjs` C17 | 1 | the same needle, for the two installers |
+| `threadmill/bin/panel/chat.js` + `threadmill/bin/panel-selftest.mjs` | 2 + 8 | `tz2`'s ONE-TIME localStorage migration of the operator's read state (entry 8). Not a read-both: it adopts the old key once and drops it, and dropping it in both branches is what makes it a migration rather than a permanent second read |
 
 The rule those six obey: **the word survives only where the subject of the sentence IS the removed
 name, or where a test must name a string in order to assert it is absent — plus one one-time data
@@ -588,7 +588,7 @@ carries the retired stem, which is the line between a migration and an alias.
 
 | Where | Lines | Why it stays |
 |---|---|---|
-| `claude-md.mjs` | 3 | the one-way migration read of the pre-rebrand CLAUDE.md marker: detected so the block can be **replaced**, never written, gone after one `--install`. Pinned by S54b |
+| `threadmill/bin/claude-md.mjs` | 3 | the one-way migration read of the pre-rebrand CLAUDE.md marker: detected so the block can be **replaced**, never written, gone after one `--install`. Pinned by S54b |
 
 Re-measured at `tz8` (2026-09-16): `git grep -l -i -a traktor -- skills/` = **7 files, 40 lines**
 (from 6 files / 28 lines at `tz3`). The growth is `claude-md.mjs` (+3) and `safe-selftest.mjs` (+9:
@@ -618,6 +618,11 @@ And a third assertion reads THIS PAGE: every name in the map must appear in a **
 Not merely somewhere on the page — that was the first version, and it could not fail for the case it
 was written for, since every survivor's basename already appears two to seven times in the prose and
 history here. Deleting a row left it green. It is anchored on the row now.
+
+The "Where" cells carry the **full skills-relative path**, the same string S90 half 4 uses as its map
+key. That is not tidiness: the doc assertion matched on the basename until a /code-review pointed out
+that `chat.js` also appears in the rr5 table far above, so deleting its real survivor row left the
+check green — the very failure the half exists to catch. One vocabulary, one exact match.
 
 **What deleting a survivor actually costs**, since an earlier wording said "two one-line edits" and a
 lane that budgets by it gets a red suite: its `FILE_SURVIVORS` row, its row in the tables above, and
