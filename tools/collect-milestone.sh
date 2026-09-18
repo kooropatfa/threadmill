@@ -26,6 +26,12 @@ STALE_MS=$(sed -n 's/^const STALE_LOCK_MS *= *\([0-9][0-9]*\) *;.*/\1/p' "$SW" |
 [ -n "$STALE_MS" ] || { echo "cannot read STALE_LOCK_MS from $SW as a whole integer literal — refusing to guess a staleness"; exit 1; }
 STALE_S=$(( STALE_MS / 1000 )); WAIT_S=${LOCK_TIMEOUT:-30}   # same knob, same default, as safe-write.mjs
 [ "$STALE_S" -ge 1 ] || { echo "STALE_LOCK_MS=$STALE_MS in $SW is under one second — that would make every live lock look orphaned"; exit 1; }
+# LOCK_TIMEOUT comes from a human, and the LOCK-BUSY message below tells that human to raise it — so
+# a typo is on the tool's own happy path. Unvalidated it reaches `$(( ))` under `set -u`, where
+# `abc` aborts the shell with "unbound variable" and exit 127, outside this table entirely, AFTER
+# the gate has run. Verified on bash 3.2.57, which is what `#!/bin/bash` resolves to here.
+case $WAIT_S in ''|*[!0-9]*) echo "LOCK_TIMEOUT=\"$WAIT_S\" is not a whole number of seconds"; exit 1 ;; esac
+[ "$WAIT_S" -ge 1 ] || { echo "LOCK_TIMEOUT=$WAIT_S — the wait must be at least a second"; exit 1; }
 # BSD wants -f %m, GNU wants -c %Y, and each prints something for the other's flag: GNU's -f is
 # --file-system, so `stat -f %m` there treats %m as a FILE and still writes a filesystem block to
 # stdout. Chaining them with || therefore concatenates garbage onto the answer. So we try both and
@@ -83,8 +89,13 @@ trap unlock EXIT; trap 'unlock; exit 1' INT TERM
 RUNREF=$(git -C "$SAFE" symbolic-ref -q HEAD) || { echo "$SAFE is not on a branch — it must have the run branch checked out"; exit 1; }
 RUN=${RUNREF#refs/heads/}                   # the readable name, for messages only
 [ -d "$C" ] || git -C "$REPO" worktree add -q --detach "$C" "$RUNREF" || exit 1
+# The BRANCH wins over a same-named tag, for the reason spelled out at RUNREF above: a bare
+# rev-parse prefers refs/tags/, so a release tag or a leftover from a rename would make the
+# collector gate and merge the TAG's commit and then report COLLECTED for the branch. $BR is
+# documented as "branch or commit", so this is a preference with a fallback, not a blind prefix.
+resolveBr() { git -C "$REPO" rev-parse --verify -q "refs/heads/$BR^{commit}" || git -C "$REPO" rev-parse --verify -q "$BR^{commit}"; }
 # Say the obvious thing early, by name, rather than three minutes later as a phantom merge conflict.
-git -C "$REPO" rev-parse --verify -q "$BR^{commit}" >/dev/null || { echo "no such branch or commit: $BR"; exit 1; }
+resolveBr >/dev/null || { echo "no such branch or commit: $BR"; exit 1; }
 recordOnly() {   # $1..$2 — true when the delta touches nothing the gate measures
   # The STATUS matters as much as the output. A failed `git diff` also prints nothing, and reading
   # that as "record-only" would re-merge onto a tip whose CODE changed and fast-forward _safe to it
@@ -120,7 +131,7 @@ for attempt in 1 2 3; do
   # --verify, because a bare `rev-parse` ECHOES ITS ARGUMENT on failure: a branch deleted between
   # attempts (workspaces are retired when their PR lands) would pin brSha to the branch NAME and
   # die later as a phantom MERGE-FAILED.
-  brSha=$(git -C "$REPO" rev-parse --verify -q "$BR^{commit}") || { echo "$BR no longer resolves to a commit — it was deleted or rewritten mid-collection"; exit 1; }
+  brSha=$(resolveBr) || { echo "$BR no longer resolves to a commit — it was deleted or rewritten mid-collection"; exit 1; }
   # --verify and refs/heads/, for the same reason as brSha above, plus one of its own: a bare
   # rev-parse prefers refs/tags/<name> over refs/heads/<name>, so a tag sharing the run branch's
   # name would make safeHead differ from now on every attempt and report FF-LOST with nothing lost.
