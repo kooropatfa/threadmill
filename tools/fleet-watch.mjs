@@ -75,7 +75,11 @@ const parkedOnAHuman = (a) => {
   if (a.status !== "blocked" || !a.blocked_on) return false;
   return typeof a.blocked_on === "object"
     ? a.blocked_on.type === "human"
-    : /^\s*(the\s+)?(operator|human|user)\b/i.test(String(a.blocked_on));
+    // Anchoring alone was not enough: it only helps when the noun is NOT first, and "user story 4 is
+    // not merged" and "operator-facing docs from tz3" both lead with one. The human must be the whole
+    // subject — the noun and then a separator, which is the shape every record actually written uses
+    // ("operator — paused cleanly after the live boot").
+    : /^\s*(the\s+)?(operator|human|user)\s*(:|\s[—–-]\s|$)/i.test(String(a.blocked_on));
 };
 
 // ── the two clocks ──────────────────────────────────────────────────────────────────────────────
