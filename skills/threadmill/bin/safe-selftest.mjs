@@ -5009,6 +5009,67 @@ await check("S52c claude-md: an orphaned fence is removed, the prose it framed i
     "a second --install is IDEMPOTENT. While the orphan survived, `legacy` stayed true forever and " +
     "every boot rewrote the user's file");
 
+  // THE MIXED SHAPE — an orphaned opener ABOVE AN INTACT BLOCK. This is the leg that matters, and its
+  // absence is why this suite sat at 153/153 over a bug that ate user data (`tz14`, backlog
+  // 20260918-0225). Everything above tests an orphan ALONE in a file, where there is no foreign
+  // closer for it to pair with: the safe shape, never the dangerous one. A fixture that exercises
+  // only the harmless case is not a test of this function, and "the gate is green" was not evidence.
+  //
+  // `stripBlock`'s body is lazy, but lazy does not mean it will not CROSS another opener to reach the
+  // first closer it can find. So the orphan below paired with the canonical block's closing fence and
+  // deleted every line between them, silently and exit 0, on --install and --uninstall alike.
+  const mixed =
+    "# My Notes\n\n" +
+    "<!-- TRAKTOR-META v1 — managed by the traktor skill -->\n> leftover legacy prose.\n\n" +
+    "IMPORTANT USER CONTENT THE TOOL MUST NEVER TOUCH.\n\n" +
+    "<!-- THREADMILL-META v1 — managed by the threadmill skill -->\n> canonical prose.\n<!-- /THREADMILL-META -->\n\n" +
+    "Tail.\n";
+  for (const mode of ["--install", "--uninstall"]) {
+    const f = path.join(cmDir, `orphan-above-block${mode}.md`);
+    fs.writeFileSync(f, mixed);
+    eq(cm([mode, f]).code, 0, `${mode} over an orphan above an intact block exits 0`);
+    const t = fs.readFileSync(f, "utf8");
+    ok(t.includes("IMPORTANT USER CONTENT THE TOOL MUST NEVER TOUCH."),
+      `${mode}: the user's own prose sat BETWEEN the orphaned opener and the next block's closer, and ` +
+      `an untempered body deletes exactly that span: ` + t);
+    ok(t.includes("# My Notes") && t.includes("Tail."), `${mode}: the lines around it survived too: ` + t);
+    ok(!/TRAKTOR-META/.test(t), `${mode}: the orphaned fence line itself is gone: ` + t);
+  }
+  eq(countMark(path.join(cmDir, "orphan-above-block--install.md")), 1,
+    "--install left exactly one managed block");
+  ok(!/THREADMILL-META/.test(fs.readFileSync(path.join(cmDir, "orphan-above-block--uninstall.md"), "utf8")),
+    "--uninstall left no managed block at all");
+
+  // A FENCE LINE THAT ALSO LOST ITS `-->`. Detection is a substring test on the stem; the strippers
+  // used to additionally require the terminator, which made three definitions of "opener" where the
+  // comment claimed two. A line that lost both its closer and its terminator — the same hand edit,
+  // one keystroke further — was PRESENT to --check and invisible to both strippers, so --uninstall
+  // said "nothing to remove" and the mandated read-back still said PRESENT. Found by /code-review as
+  // the sibling costume of the bug directly above it.
+  const tailless = path.join(cmDir, "orphan-no-terminator.md");
+  fs.writeFileSync(tailless, "# N\n\n<!-- TRAKTOR-META v1 — managed by the traktor skill\n> prose.\n\nkeep\n");
+  eq(cm(["--uninstall", tailless]).code, 0, "--uninstall over a terminator-less fence exits 0");
+  eq(cm(["--check", tailless]).code, 3,
+    "…and the read-back agrees: ABSENT. Detection and removal must share ONE idea of an opener, or " +
+    "the tool reports a success its own verification contradicts");
+  ok(fs.readFileSync(tailless, "utf8").includes("keep"), "…without taking the user's line with it");
+
+  // THE ORPHAN A FUTURE INSTALL WILL ACTUALLY PRODUCE is canonical-stemmed, because canonical is the
+  // only stem this tool writes. --install used to return early on any active canonical block
+  // (`present && !legacy`), so debris sitting BESIDE a correct block was never repaired. Install now
+  // computes the canonical form and writes when it differs, which cannot miss a case the way a
+  // hand-listed condition can.
+  const canonOrphan = path.join(cmDir, "orphan-canonical.md");
+  fs.writeFileSync(canonOrphan,
+    "# N\n\n<!-- THREADMILL-META v1 — orphan with no closer -->\n\nkeep\n\n" +
+    "<!-- THREADMILL-META v1 — managed -->\n> p\n<!-- /THREADMILL-META -->\n");
+  eq(cm(["--install", canonOrphan]).code, 0, "--install over a canonical orphan beside a real block exits 0");
+  eq(countMark(canonOrphan), 1, "the canonical orphan is repaired, not left beside the block");
+  ok(fs.readFileSync(canonOrphan, "utf8").includes("keep"), "…and the user's line between them survives");
+  const settled = fs.readFileSync(canonOrphan, "utf8");
+  cm(["--install", canonOrphan]);
+  eq(fs.readFileSync(canonOrphan, "utf8"), settled, "…and a second --install is a true no-op");
+
   // A lone CLOSER is debris on the same terms.
   const c = path.join(cmDir, "orphan-closer.md");
   fs.writeFileSync(c, "# N\n\nkeep\n\n<!-- /TRAKTOR-META -->\n\ntail\n");
