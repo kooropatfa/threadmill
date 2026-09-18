@@ -337,7 +337,16 @@ function tick() {
     // the rest of it, and recalibrating it is the operator's call (see T_LIVENESS_MS).
     const anyFresh = beat.state === "fresh" || commit.state === "fresh";
     const shape = unclocked && !anyFresh ? `${beat.state}+${commit.state}` : null;
-    const sayNoClock = shape != null && prev.unclocked === true && shape !== prev.noClockShape;
+    // Remembering only the LAST shape announced was not a memory, it was a comparison: an A→B→A→B
+    // alternation differs from its predecessor every single time, so it re-announced on every
+    // crossing — five lines in five ticks for one permanently-unclocked member whose branch was being
+    // deleted and recreated, which is exactly what happens while the orchestrator retires worktrees
+    // during collection. The episode now remembers EVERY shape it has already spoken about. Distinct
+    // shapes still each get their line, because "the branch is unreadable" and "the last commit is 40
+    // minutes old" are different facts an operator would act on differently; a shape already said is
+    // never said twice.
+    const saidShapes = prev.saidShapes instanceof Set ? prev.saidShapes : new Set();
+    const sayNoClock = shape != null && prev.unclocked === true && !saidShapes.has(shape);
     if (sayNoClock) {
       const missing = [beat, commit].filter((c) => c.state === "unknown").map((c) => c.text).join("; ");
       const read = [beat, commit].filter((c) => c.state !== "unknown").map((c) => c.text).join(", ");
@@ -359,7 +368,7 @@ function tick() {
     state.set(a.id, { status: a.status, attention: att, unclocked, stale: staleLatch,
       announcedStale: staleLatch ? (prev.announcedStale === true || saidStale) : false,
       committingSaid: staleLatch ? (prev.committingSaid === true || branchBack) : false,
-      noClockShape: unclocked ? (sayNoClock ? shape : (prev.noClockShape ?? null)) : null });
+      saidShapes: unclocked ? (sayNoClock ? new Set([...saidShapes, shape]) : saidShapes) : null });
   }
   for (const [dir, seen, tag] of [["threads", seenThreads, "THREAD"], ["human-escalations", seenEsc, "ESCALATION"]]) {
     let files = [];
