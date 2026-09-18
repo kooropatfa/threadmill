@@ -17,13 +17,17 @@
 //      Merge, never overwrite: the two files are one clock split by the rename, so the lines are
 //      concatenated (legacy half first — it is the older one by construction) and re-sorted by `ts`.
 //      A line whose `ts` will not parse KEEPS ITS PLACE: it carries the last timestamp seen ahead of
-//      it rather than sorting to 0, so a truncated tail stays a tail (see `mergeSeries`).
+//      it rather than sorting to 0, so a truncated tail stays a tail — PROVIDED the legacy half is
+//      the older one, which is this tool's premise and is not verified. A legacy half still being
+//      written past the rename can carry a beat newer than the canonical tail, and then the merged
+//      file's last line is that legacy beat, not the fragment (see `mergeSeries`).
 //      The merged file also keeps the newest MTIME of its two sources, and a merge with nothing in
 //      it writes no file rather than an empty one: `safe-beat --check-threadmill` reads
 //      newest-of(last ts, mtime), so a file stamped `now` reports a long-dead orchestrator as fresh.
 //      What the tool does NOT do is delete a canonical file it did not create, blank or not — that
 //      file is the machine's, and removing it drops whatever `safe-beat` was reading from it (`apply`).
-//      The legacy file is removed only after the merged file is renamed into place.
+//      The legacy file is removed only after the merged file is renamed into place — except when
+//      there is nothing to merge, where it is removed and no file is written at all.
 //   2. run mirrors             <dir>/.traktor-run.local.json  -> <dir>/.threadmill-run.local.json
 //      Machine-local, untracked. Re-keyed and renamed. A canonical mirror already beside it is NEVER
 //      clobbered — that case is reported and skipped.
@@ -176,7 +180,18 @@ function plan(roots, depth) {
 }
 
 function describe(a) {
-  if (a.kind === "series") return `series  ${a.file}\n            -> merge into ${a.canon}, then remove the legacy file`;
+  // The dry run is this tool's contract - it prints the plan and changes nothing until --apply - so
+  // the plan may not promise a write that will not happen. A pair with no parseable line between them
+  // merges to nothing, and saying "merge into X" there overstates --apply.
+  if (a.kind === "series") {
+    if (mergeSeries(a.file, a.canon) !== null) {
+      return `series  ${a.file}\n            -> merge into ${a.canon}, then remove the legacy file`;
+    }
+    // "Blank" and "absent" are different states, and not confusing the two is this tool's whole job.
+    return `series  ${a.file}\n            -> ` + (fs.existsSync(a.canon)
+      ? "both halves are blank: remove the legacy file, write no clock"
+      : "the legacy half is blank and there is no canonical half: remove it, write no clock");
+  }
   if (a.kind === "mirror") return `mirror  ${a.file}\n            -> re-key and rename to ${a.canon}`;
   return `record  ${a.file}\n            -> rename the '${ORCH_LEGACY}:' orchestrator key to '${ORCH}:' in place`;
 }
@@ -208,7 +223,9 @@ function apply(a) {
     // have an opinion about it. Only the legacy half, which IS this tool's business, is removed.
     if (merged === null) {
       fs.unlinkSync(a.file);
-      return "both halves were blank - removed the legacy file, wrote no clock";
+      return fs.existsSync(a.canon)
+        ? "both halves were blank - removed the legacy file, wrote no clock"
+        : "the legacy half was blank and there was no canonical half - removed it, wrote no clock";
     }
     // Write-then-rename: writing straight onto `a.canon` truncates the canonical half BEFORE the
     // merged content lands, so a crash mid-write destroyed the very beats this tool exists to
