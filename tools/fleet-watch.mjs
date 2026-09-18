@@ -78,8 +78,17 @@ const parkedOnAHuman = (a) => {
     // Anchoring alone was not enough: it only helps when the noun is NOT first, and "user story 4 is
     // not merged" and "operator-facing docs from tz3" both lead with one. The human must be the whole
     // subject — the noun and then a separator, which is the shape every record actually written uses
-    // ("operator — paused cleanly after the live boot").
-    : /^\s*(the\s+)?(operator|human|user)\s*(:|\s[—–-]\s|$)/i.test(String(a.blocked_on));
+    // ("operator — paused cleanly after the live boot", "operator (Marek) — awaiting the go", "the
+    // human, awaiting a decision").
+    //
+    // This does not read English and does not try to. A free-text block phrased some other way — "human
+    // decision on the naming" — is NOT parked, and that is the direction to fail in: an unrecognised
+    // block leaves the member judged, which costs at worst a STALE line about someone deliberately
+    // stopped. Parking it wrongly would make a real death invisible instead, and this watcher takes no
+    // action on a verdict, so noise is the cheap error and silence is the expensive one. The typed
+    // `{type:"human"}` form and `status: waiting_for_human` are the contract; this is a courtesy for
+    // the prose the record actually carries.
+    : /^\s*(the\s+)?(operator|human|user)\s*([:,(]|\s[—–-]\s|$)/i.test(String(a.blocked_on));
 };
 
 // ── the two clocks ──────────────────────────────────────────────────────────────────────────────
