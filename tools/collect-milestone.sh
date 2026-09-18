@@ -13,7 +13,15 @@
 # run it from another checkout. With no argument it exits 1 on the unbound $1 before touching git.
 set -u
 BR="$1"; REPO=/Users/m/projects/threadmill; R=/Users/m/projects/threadmill-worktrees
-C=$R/_collect; SAFE=$R/_safe; LOCK=$SAFE/.safe/.write-lock
+C=$R/_collect; SAFE=$R/_safe
+# The record directory is DISCOVERED, not assumed. safe-write.mjs resolves it (resolveWriteRecordDirName)
+# and a legacy run's is `.ledger`; hardcoding `.safe` would make our mkdir succeed instantly on a path
+# no writer uses, and the whole critical section would then run with NO mutual exclusion. Its resolver
+# cannot be re-implemented here without becoming the second drifting copy this lane exists to avoid —
+# so we look at what is actually on disk, which is the same question asked a cheaper way.
+REC=; for d in .safe .ledger; do [ -d "$SAFE/$d" ] && { REC=$d; break; }; done
+[ -n "$REC" ] || { echo "no record directory (.safe or .ledger) in $SAFE"; exit 1; }
+LOCK=$SAFE/$REC/.write-lock
 # An orphaned .write-lock is an EXPECTED state here, not an anomaly — a die() mid-section, a killed
 # agent, an operator who stopped a session. safe-write.mjs therefore breaks a lock older than its
 # STALE_LOCK_MS, and so must we; we READ that constant instead of re-declaring it, because a second
@@ -113,7 +121,7 @@ recordOnly() {   # $1..$2 — true when the delta touches nothing the gate measu
   # that as "record-only" would re-merge onto a tip whose CODE changed and fast-forward _safe to it
   # — the gate silently skipped, reported as COLLECTED. A check that cannot run is not a pass.
   local out
-  out=$(git -C "$REPO" diff --name-only "$1" "$2" -- . ':!.safe' ':!docs/handoffs') || { recRc=$?; return 2; }
+  out=$(git -C "$REPO" diff --name-only "$1" "$2" -- . ":!$REC" ':!docs/handoffs') || { recRc=$?; return 2; }
   [ -z "$out" ]                                # 0 record-only · 1 code changed · 2 could not tell
 }
 mergeOnto() {    # $1 = tip → leaves _collect at the merge commit; merges $brSha, never the branch NAME
@@ -150,16 +158,25 @@ for attempt in 1 2 3; do
   tip=$(git -C "$REPO" rev-parse --verify -q "$RUNREF") || { echo "the run branch $RUN no longer resolves — deleted or rewritten mid-collection"; exit 1; }
   mergeOnto "$tip" || conflict "$tip"
   echo "GATE on $(git -C "$C" rev-parse --short HEAD) (tip ${tip:0:7})"
+  # Exit 3 means the Peasant's CODE is bad. A gate that could not START is not that, and saying so
+  # would blame $BR for a broken environment — the last hole in the could-not-run rule the rest of
+  # this file now follows.
+  command -v node >/dev/null 2>&1 || { echo "cannot run the gate: node is not on PATH"; exit 1; }
+  [ -f "$C/skills/threadmill/bin/selftest.mjs" ] || { echo "cannot run the gate: skills/threadmill/bin/selftest.mjs is missing from $BR"; exit 1; }
   out=$(cd "$C" && node skills/threadmill/bin/selftest.mjs 2>&1); rc=$?
   echo "$out" | tail -2
-  [ $rc -eq 0 ] || { echo "GATE-RED ($rc)"; exit 3; }
+  case $rc in
+    0) ;;
+    2) echo "GATE-COULD-NOT-RUN ($rc): the aggregate reserves exit 2 for a harness that could not start — the environment, not $BR"; exit 1 ;;
+    *) echo "GATE-RED ($rc)"; exit 3 ;;
+  esac
   # --- critical section: lock, then reconcile with whatever landed during the gate ---
   # The loop leaves in exactly two ways: holding the lock, or through the bound below. Nothing else
   # may skip that bound — three separate hangs in this loop's history were branches that did.
   # NONE is a sentinel no owner file can produce. An ownerless lock reads as "" — both writers mkdir
   # first and write owner second, so a kill in that window leaves exactly that — and an empty
   # sentinel would match it and swallow the break announcement for the commonest orphan shape.
-  deadline=$(( $(date +%s) + WAIT_S )); DIR=${LOCK%/*}; NONE=$'\001none'; announced=$NONE
+  deadline=$(( $(date +%s) + WAIT_S )); DIR=${LOCK%/*}; NONE=$'\001none'; announced=$NONE; tried=0
   until mkdir "$LOCK" 2>/dev/null; do
     # Only "it is already there" is something waiting can cure, and the thing to test is the PARENT.
     # Testing $LOCK here would be wrong: a holder that released in that microsecond is an ordinary
@@ -185,12 +202,20 @@ for attempt in 1 2 3; do
       # So: remove, then look. That cannot tell "we freed it" from "we freed it and a competitor
       # took it", so a break is occasionally not announced — a missing line, never a wrong action,
       # and the LOCK-BUSY verdict below still describes whatever is actually there.
-      rm -rf "$LOCK" 2>/dev/null
-      if [ ! -e "$LOCK" ]; then
-        [ "$owner" = "$announced" ] || echo "  BROKE the write-lock: it was ${age}s old (> ${STALE_S}s), presumed orphaned; it said: $owner"
-        announced=$owner                     # once per DISTINCT orphan, not once per poll
-        mkdir "$LOCK" 2>/dev/null && break   # we freed it: take it HERE, so the bound below never
-      fi                                     # has to make an exception for a break that worked
+      # Re-measure immediately before removing. Four subprocesses ran between the first stat and
+      # here (two stats, a date, a cat); safe-write.mjs's statSync→rmSync window is sub-millisecond
+      # and ours is not. If the holder released and a fresh writer took the path in that gap,
+      # deleting it would put two writers inside _safe.
+      age2=$(lockAge) || age2=
+      if [ -n "$age2" ] && [ "$age2" -gt "$STALE_S" ]; then
+        tried=1                              # a removal was ATTEMPTED — the NOT REMOVABLE verdict
+        rm -rf "$LOCK" 2>/dev/null           # below may only be claimed once this is true
+        if [ ! -e "$LOCK" ]; then
+          [ "$owner" = "$announced" ] || echo "  BROKE the write-lock: it was ${age2}s old (> ${STALE_S}s), presumed orphaned; it said: $owner"
+          announced=$owner                   # once per DISTINCT orphan, not once per poll
+          mkdir "$LOCK" 2>/dev/null && break # we freed it: take it HERE, so the bound below never
+        fi                                   # has to make an exception for a break that worked
+      fi
     fi
     # THE BOUND, and nothing gates it. Every earlier shape of this loop had some branch that could
     # slip past it — a `continue`, then a `[ -d "$LOCK" ]` — and every one of them was a silent
@@ -200,9 +225,14 @@ for attempt in 1 2 3; do
     if [ "$(date +%s)" -ge "$deadline" ]; then   # -ge, so LOCK_TIMEOUT=0 really is "do not wait"
       if [ -e "$LOCK" ]; then
         a=$(lockAge) || a=; o=$(cat "$LOCK/owner" 2>/dev/null)
-        if [ -n "$a" ] && [ "$a" -gt "$STALE_S" ]; then
+        if [ -n "$a" ] && [ "$a" -gt "$STALE_S" ] && [ $tried -eq 1 ]; then
           echo "LOCK-BUSY: $LOCK still there after ${WAIT_S}s — age ${a}s, stale but NOT REMOVABLE; it says: $o"
           echo "  it is orphaned and will not delete — fix the permissions or flags on $LOCK by hand."
+        elif [ -n "$a" ] && [ "$a" -gt "$STALE_S" ]; then
+          # Stale NOW, but no removal was ever attempted — its age was unreadable while we waited.
+          # Accusing it of refusing to delete would name a failure that never happened.
+          echo "LOCK-BUSY: $LOCK still there after ${WAIT_S}s — age ${a}s, stale, but its age was unreadable while we waited so no break was attempted; it says: $o"
+          echo "  re-run; if it persists, inspect $LOCK by hand."
         else
           if [ -n "$a" ]; then st="age ${a}s, not stale"; else st="age unknown"; fi
           echo "LOCK-BUSY: $LOCK still there after ${WAIT_S}s — $st; it says: $o"
