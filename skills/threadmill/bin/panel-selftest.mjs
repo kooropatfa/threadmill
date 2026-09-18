@@ -875,7 +875,8 @@ async function main() {
 
   // ---- THE CHAT TAB'S VIEWED-STATE KEY, AND ITS ONE-TIME MIGRATION (tz2) -------------------------
   // chat.js remembers, per (run, target), when the operator last VIEWED that conversation — in
-  // localStorage, so the unread dots survive a reload. The rebrand renamed that key
+  // localStorage, so the read state survives a reload (the dot that state is FOR is still seeded
+  // only by live SSE updates — see chat.js's note above `hasNew`). The rebrand renamed that key
   // `traktor-chat-viewed` -> `threadmill-chat-viewed`, and a BARE rename is silently destructive:
   // every operator's read state resets and every conversation lights up unread, with nothing in any
   // log to say why. So the rename ships with migrateViewed(), and this block is what keeps it
@@ -908,10 +909,36 @@ async function main() {
         + "; return { LS_KEY, LS_KEY_LEGACY, migrateViewed, loadViewed, markViewed };")({ localStorage: storage });
     } catch (e) { return fail("chat.js's CHAT-VIEWED-LS region does not evaluate in bare Node", (e && e.message) || String(e)); }
   };
-  const LEGACY_VALUE = JSON.stringify({ "runA\u001fthreadmill": "2026-09-01T10:00:00.000Z" });
+  // THE FIXTURE IS KEYED THE WAY REAL PRE-RENAME STATE WAS KEYED, and that is the whole point of it.
+  // Inside the blob every entry is tgKey(runKey, to) = "<runKey>\x1f<to>", and before tz2 the
+  // orchestrator conversation's `to` was the LEGACY id `traktor`: the rename moved the localStorage
+  // key and the target id in the SAME commit. A fixture whose composite key already reads
+  // \x1fthreadmill could never have been written by the pre-rename code, so it proves the migration
+  // against data that never existed and passes however broken the migration is. This block used to
+  // be exactly that, which is how the entry-key defect shipped with a green suite over it.
+  const TS_ORCH = "2026-09-01T10:00:00.000Z";     // the orchestrator conversation — the renamed target
+  const TS_PEASANT = "2026-09-01T11:00:00.000Z";  // a Peasant id — the rename does not touch it
+  const TS_BCAST = "2026-09-01T12:00:00.000Z";    // "broadcast" — the rename does not touch it either
+  const TS_ODD = "2026-09-01T13:00:00.000Z";      // no \x1f separator at all — an unparseable key
+  // The entries the rename must NOT touch are written ONCE and spread into both blobs: the only
+  // hand-written difference between before and after is the one key that is supposed to differ,
+  // which is the whole claim the fixture makes. (Two copy-pasted literals would let a later edit
+  // change one and not the other, and the assertion would go quietly slack — the failure mode this
+  // very block exists to close.)
+  const UNTOUCHED = { "runA\u001ftz4": TS_PEASANT, "runA\u001fbroadcast": TS_BCAST, "runA": TS_ODD };
+  const LEGACY_VALUE = JSON.stringify({ "runA\u001ftraktor": TS_ORCH, ...UNTOUCHED });
+  const MIGRATED_VALUE = JSON.stringify({ "runA\u001fthreadmill": TS_ORCH, ...UNTOUCHED });
+  // Compare blobs by CONTENT, not by byte order — the migration is not promised to preserve key
+  // order. Sort on the KEY explicitly; a bare .sort() would compare "<key>,<value>" strings and be
+  // right here only by accident of these fixtures carrying no commas.
+  const sameBlob = (a, b) => {
+    const entries = (raw) => Object.entries(JSON.parse(raw)).sort((x, y) => (x[0] < y[0] ? -1 : 1));
+    return JSON.stringify(entries(a)) === JSON.stringify(entries(b));
+  };
 
   // 1. THE CASE THAT MATTERS: only the legacy key exists. Its value is ADOPTED, not discarded, and
-  //    the operator's already-read state comes back intact under the canonical key.
+  //    the operator's already-read state comes back intact under the canonical key — every ENTRY of
+  //    it, re-keyed to the target the panel will actually look up.
   let lsStore = fakeStorage();
   lsStore.map.set("traktor-chat-viewed", LEGACY_VALUE);
   let viewed = viewedMod(lsStore);
@@ -919,17 +946,94 @@ async function main() {
     "chat.js reads the canonical `threadmill-chat-viewed` key and knows the legacy one by name",
     { key: viewed.LS_KEY, legacy: viewed.LS_KEY_LEGACY });
   const adopted = viewed.loadViewed();
-  assert(JSON.stringify(adopted) === LEGACY_VALUE,
-    "a first read with ONLY the legacy key returns the operator's existing viewed-state — the rename does not reset it",
+  assert(adopted["runA\u001fthreadmill"] === TS_ORCH && !("runA\u001ftraktor" in adopted),
+    "the operator's READ orchestrator conversation is still read after the upgrade — its entry is re-keyed "
+    + "to the canonical target the panel looks up, and the legacy-target entry nothing would ever read is gone",
     adopted);
-  assert(lsStore.map.get("threadmill-chat-viewed") === LEGACY_VALUE && !lsStore.map.has("traktor-chat-viewed"),
-    "…and the value has MOVED: it now lives under the canonical key, and the legacy key is gone",
+  assert(adopted["runA\u001ftz4"] === TS_PEASANT && adopted["runA\u001fbroadcast"] === TS_BCAST,
+    "entries whose target the rename never touched (a Peasant id, `broadcast`) cross unchanged",
+    adopted);
+  assert(adopted["runA"] === TS_ODD && Object.keys(adopted).length === 4,
+    "a key the migration cannot parse (no \\x1f separator) is CARRIED UNCHANGED, never silently dropped — "
+    + "the migration loses no entry and invents none",
+    adopted);
+  assert(sameBlob(lsStore.map.get("threadmill-chat-viewed"), MIGRATED_VALUE) && !lsStore.map.has("traktor-chat-viewed"),
+    "…and the migrated value has MOVED: it lives under the canonical key, and the legacy key is gone",
     { canonical: lsStore.map.get("threadmill-chat-viewed"), legacy_present: lsStore.map.has("traktor-chat-viewed") });
 
+  // 1b. The canonical-key rule, one level down: within ONE blob a renamed entry must not clobber an
+  //     entry already keyed with the canonical target (a Peasant literally id'd `threadmill` is the
+  //     only way to get there, but overwriting it would be a silent loss). The loser is carried
+  //     under its old key — unread at worst, never destroyed.
+  const collideStore = fakeStorage();
+  collideStore.map.set("traktor-chat-viewed", JSON.stringify({
+    "runA\u001fthreadmill": TS_PEASANT, "runA\u001ftraktor": TS_ORCH,
+  }));
+  const collided = viewedMod(collideStore).loadViewed();
+  assert(collided["runA\u001fthreadmill"] === TS_PEASANT && collided["runA\u001ftraktor"] === TS_ORCH,
+    "a renamed entry never overwrites one already keyed with the canonical target — the collision is carried, not lost",
+    collided);
+
+  // 1c. A legacy value that is not JSON at all (a truncated write, a hand-edited key, another tab's
+  //     junk) is MOVED verbatim rather than parsed, re-keyed or discarded: loadViewed()'s own parse
+  //     guard already degrades it to {}, and deleting it would be the one outcome the migration is
+  //     supposed to prevent.
+  const junkStore = fakeStorage();
+  junkStore.map.set("traktor-chat-viewed", "{not json at all");
+  const junkViewed = viewedMod(junkStore);
+  assert(JSON.stringify(junkViewed.loadViewed()) === "{}"
+    && junkStore.map.get("threadmill-chat-viewed") === "{not json at all"
+    && !junkStore.map.has("traktor-chat-viewed"),
+    "an unparseable legacy VALUE still moves to the canonical key verbatim, and reads as {} instead of throwing",
+    { canonical: junkStore.map.get("threadmill-chat-viewed") });
+
+  // 1d. THE OPERATOR WHO IS ALREADY HALF-MIGRATED — the likeliest real population, and the one the
+  //     blob-move path can never reach. The intermediate build (the rename shipped, the entry re-key
+  //     not yet) MOVED the blob under the canonical key and DROPPED the legacy key, leaving entries
+  //     still filed under the legacy target. For that operator there is no legacy key left to adopt,
+  //     so migrateViewed() returns at its canonical-wins guard and the entries stay stranded for
+  //     good. Re-keying has to run over the canonical value too, not only over an adopted one.
+  const halfStore = fakeStorage();
+  halfStore.map.set("threadmill-chat-viewed", JSON.stringify({
+    "runAtraktor": TS_ORCH, ...UNTOUCHED,
+  }));
+  const halfViewed = viewedMod(halfStore).loadViewed();
+  assert(halfViewed["runAthreadmill"] === TS_ORCH && !("runAtraktor" in halfViewed)
+    && halfViewed["runAtz4"] === TS_PEASANT && halfViewed["runA"] === TS_ODD,
+    "an operator stranded by the intermediate build is repaired too — entries already under the "
+    + "canonical KEY but still on the legacy TARGET are re-keyed, with no legacy key left to adopt",
+    halfViewed);
+  // …and that repair is itself one-way: a second pass finds nothing left to move and rewrites nothing.
+  const halfAgain = halfStore.map.get("threadmill-chat-viewed");
+  viewedMod(halfStore).loadViewed();
+  assert(halfStore.map.get("threadmill-chat-viewed") === halfAgain,
+    "repairing the canonical blob is idempotent — a second pass over an already-repaired blob writes nothing",
+    { value: halfStore.map.get("threadmill-chat-viewed") });
+
+  // 1e. A value that IS valid JSON but is not an object map (an array, a bare number) is carried by
+  //     the migration on purpose — but it must never reach a CALLER as itself. markViewed() would
+  //     set a composite key on it and JSON.stringify would silently drop that key again, so the
+  //     operator's read state could never be written back. loadViewed() hands out a map or nothing.
+  const arrStore = fakeStorage();
+  arrStore.map.set("traktor-chat-viewed", "[1,2]");
+  const arrViewed = viewedMod(arrStore);
+  const arrLoaded = arrViewed.loadViewed();
+  assert(!Array.isArray(arrLoaded) && JSON.stringify(arrLoaded) === "{}",
+    "a JSON value that is not an object map reads back as {} — never as the array itself",
+    arrLoaded);
+  arrViewed.markViewed("runA", "threadmill");
+  assert(JSON.parse(arrStore.map.get("threadmill-chat-viewed"))["runAthreadmill"],
+    "…and a viewed-state write after one lands and persists, instead of vanishing into a stringified array",
+    { stored: arrStore.map.get("threadmill-chat-viewed") });
+
   // 2. It is a migration, not a permanent two-key read: run twice, the second call moves nothing.
-  assert(viewed.migrateViewed() === false && lsStore.map.get("threadmill-chat-viewed") === LEGACY_VALUE,
+  //    The second call is made ONCE and held: an assert's detail argument is evaluated eagerly, so
+  //    calling migrateViewed() again inside it would both report a THIRD call's answer and mutate
+  //    the very state this case is pinning — a diagnostic that lies precisely when it is needed.
+  const secondCall = viewed.migrateViewed();
+  assert(secondCall === false && sameBlob(lsStore.map.get("threadmill-chat-viewed"), MIGRATED_VALUE),
     "the migration is idempotent — a second call adopts nothing and leaves the migrated value alone",
-    { second_call_adopted: viewed.migrateViewed(), value: lsStore.map.get("threadmill-chat-viewed") });
+    { second_call_adopted: secondCall, value: lsStore.map.get("threadmill-chat-viewed") });
 
   // 3. The canonical key WINS. Staler legacy state must never clobber a value already written under
   //    the new key (the operator has used the renamed panel since; that read state is the fresh one).

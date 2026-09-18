@@ -88,8 +88,15 @@
 
   // m-b5: per-target unread state. We remember (in localStorage) the last timestamp the user VIEWED a
   // (run, to) conversation; a thread-update newer than that lights a has-new dot until the user opens
-  // it. Client-side only (the server stays read-only, zero-dep) and survives reloads. Keyed by
-  // run.key+to so it works unchanged for a future origin:"remote" run.
+  // it. Client-side only (the server stays read-only, zero-dep). Keyed by run.key+to so it works
+  // unchanged for a future origin:"remote" run.
+  //
+  // WHAT IS TRUE TODAY, because the two halves are not joined yet: the TIMESTAMPS persist (markViewed
+  // writes them, migrateViewed carries them across the rebrand), but nothing reads them back to seed
+  // a dot. `hasNew` starts empty on every load and is filled ONLY by live SSE thread-updates, so a
+  // dot survives an SSE burst, not a reload. Comparing a thread's newest update against these
+  // timestamps on load is the missing half — and keeping the stored state correct is what makes
+  // writing that half possible at all, which is why the migration below has to be right.
   var hasNew = Object.create(null);            // "<runKey>\x1f<to>" -> true (a live update arrived unseen)
   function tgKey(runKey, to) { return runKey + "\x1f" + to; }
 
@@ -131,33 +138,81 @@
     return g.key || g.repo || "run";
   }
   // >>> CHAT-VIEWED-LS BEGIN  (sliced by panel-selftest — keep these markers)
-  // Per-target "already viewed" timestamps, persisted in localStorage. The key was renamed
-  // `traktor-chat-viewed` -> `threadmill-chat-viewed` with the run-wide rebrand, and a BARE rename
-  // would silently reset every operator's read state (every conversation lights up unread again).
-  // So migrateViewed() adopts the legacy key's value ONCE, on the first read, and drops it.
+  // Per-target "already viewed" timestamps, persisted in localStorage. The rebrand renamed TWO
+  // things in one commit, and a migration that carries only the first is no migration at all:
+  //   - the storage KEY: `traktor-chat-viewed` -> `threadmill-chat-viewed`;
+  //   - the orchestrator conversation's TARGET: `to: "traktor"` -> `to: "threadmill"` — and `to` is
+  //     the tail of every entry key INSIDE the blob (tgKey = runKey + "\x1f" + to).
+  // A bare rename of the storage key silently resets every operator's read state. Moving the blob
+  // but not its entry keys is the same bug one level down: the orchestrator's timestamp lands under
+  // `<run>\x1ftraktor`, the panel only ever looks up `<run>\x1fthreadmill`, and the one conversation
+  // the migration exists for comes back unread. So migrateViewed() adopts the legacy value ONCE, on
+  // the first read, re-keying its entries as they move, and drops the legacy key.
   //
-  // Two invariants it holds, and both matter:
+  // Three invariants, each load-bearing:
   //   - the canonical key WINS. We adopt only when it is absent, so a value already written under
-  //     the new key is never clobbered by staler legacy state.
+  //     the new key is never clobbered by staler legacy state. migrateTargets() applies that same
+  //     rule per ENTRY: a re-keyed entry never overwrites one the blob already holds.
   //   - the legacy key does not survive a call. Dropping it in BOTH branches is what makes this a
   //     one-time migration rather than a read that consults two keys forever; it also makes the
   //     function idempotent — a second call finds nothing to move and changes nothing.
+  //   - nothing is DROPPED. A blob that is not a JSON object, and a key whose target segment cannot
+  //     be found, are carried across unchanged. State we cannot re-key costs at most one stale
+  //     unread dot; deleting an operator's read state because we could not parse it is not a
+  //     migration, it is the data loss the migration exists to prevent.
   var LS_KEY = "threadmill-chat-viewed";
   var LS_KEY_LEGACY = "traktor-chat-viewed";
+  var TO_LEGACY = "traktor", TO_CANON = "threadmill"; // the orchestrator target, renamed with the key
+  // The two sides of a key are NOT symmetric, and the asymmetry is deliberate. Reading splits on a
+  // literal "\x1f" because that is the separator the OLD code actually wrote into this blob — frozen
+  // history, not today's format. Writing goes through tgKey(), because what we produce has to be what
+  // the panel will look up. (Same rename, same rule as tools/migrate-legacy-orch-artifacts.mjs's
+  // rekeyOrch(), which does this for the machine-side artifacts a browser can never reach — except
+  // that one may DROP a legacy entry the canonical key already covers, because there both spellings
+  // name one agent. Here they could name two different conversations, so the loser is kept.)
+  function migrateTargets(raw) {
+    var blob; try { blob = JSON.parse(raw); } catch { return raw; }  // not JSON — carry it verbatim
+    if (!blob || typeof blob !== "object" || Array.isArray(blob)) return raw;
+    var out = {}, moved = false;
+    Object.keys(blob).forEach(function (k) {
+      var i = k.lastIndexOf("\x1f"); // `to` is what follows the LAST separator, so read from the end
+      var canon = (i < 0 || k.slice(i + 1) !== TO_LEGACY) ? null : tgKey(k.slice(0, i), TO_CANON);
+      if (canon === null || Object.prototype.hasOwnProperty.call(blob, canon)) { out[k] = blob[k]; return; }
+      out[canon] = blob[k]; moved = true;
+    });
+    return moved ? JSON.stringify(out) : raw;
+  }
   function migrateViewed() {
     try {
       var ls = window.localStorage;
-      if (ls.getItem(LS_KEY) !== null) { ls.removeItem(LS_KEY_LEGACY); return false; } // canonical wins
+      var canonical = ls.getItem(LS_KEY);
+      if (canonical !== null) {                                                        // canonical wins
+        ls.removeItem(LS_KEY_LEGACY);
+        // …but WINNING IS NOT THE SAME AS BEING RIGHT. The intermediate build moved the blob under
+        // this key and dropped the legacy key WITHOUT re-keying the entries, so a blob already here
+        // can still be filed under the legacy target — and that operator has nothing left to adopt.
+        // Re-key in place. Entries on any other target pass straight through, so once there is
+        // nothing left to move migrateTargets() returns its input and we write nothing at all.
+        var repaired = migrateTargets(canonical);
+        if (repaired !== canonical) ls.setItem(LS_KEY, repaired);
+        return false;                                                    // no legacy blob was ADOPTED
+      }
       var legacy = ls.getItem(LS_KEY_LEGACY);
       if (legacy === null) return false;                                               // nothing to adopt
-      ls.setItem(LS_KEY, legacy);
+      ls.setItem(LS_KEY, migrateTargets(legacy));
       ls.removeItem(LS_KEY_LEGACY);
       return true;
     } catch { return false; } // private mode / quota — unread just won't persist, harmless
   }
   function loadViewed() {
     migrateViewed(); // the ONE read path, so the adoption happens before any caller sees {}
-    try { return JSON.parse(window.localStorage.getItem(LS_KEY) || "{}") || {}; } catch { return {}; }
+    // A MAP OR NOTHING. migrateTargets carries a JSON-but-not-an-object blob across on purpose, but
+    // handing that value out is worse than dropping it: markViewed() would set a composite key on an
+    // array and JSON.stringify would drop it again, so read state could never be written back.
+    try {
+      var v = JSON.parse(window.localStorage.getItem(LS_KEY) || "{}");
+      return (v && typeof v === "object" && !Array.isArray(v)) ? v : {};
+    } catch { return {}; }
   }
   function markViewed(runKey, to) {
     try {
