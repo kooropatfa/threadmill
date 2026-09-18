@@ -143,7 +143,9 @@ const beatClock = (beat, dispatchedAt) => {
   const beatMs = beat && beat.ts ? Date.parse(beat.ts) : NaN;
   if (Number.isFinite(beatMs)) return clockAt(beatMs, beat.torn ? "beat file last written" : "last beat");
   const dispMs = dispatchedAt ? Date.parse(dispatchedAt) : NaN;
-  if (!Number.isFinite(dispMs)) return noClock("has never reported a beat, and run.json records no dispatch stamp for it");
+  if (!Number.isFinite(dispMs)) return noClock(launchedKnown
+    ? "has never reported a beat, and run.json records no dispatch stamp for it"
+    : "has never reported a beat, and run.json could not be read for a dispatch stamp");
   return noClock(`has never reported a beat (dispatched ${Math.round((Date.now() - dispMs) / 60000)} min ago)`);
 };
 
@@ -189,6 +191,10 @@ let first = true;
 let dirError = null;               // last agents-dir read error, so it is reported once, not per tick
 const badAgentFiles = new Set();   // agent files that would not parse, likewise
 const threadTries = new Map();     // thread files seen but not yet decidable, and how many ticks ago
+let lastLaunched = null;           // the newest waves.launched that was actually read
+let launchedKnown = false;         // …and whether run.json has EVER been read, which changes what
+                                   // beatClock may claim about a missing stamp
+let runError = null;               // last run.json read error, reported once rather than every tick
 const unreadAtStart = new Set();   // …and of those, the ones already present on the watcher's FIRST
                                    // tick: they belong to the baseline, not to the stream of events
 
@@ -299,8 +305,23 @@ function tick() {
       if (first) unreadAtStart.add(f);
     }
   }
-  let launched = {};
-  try { launched = JSON.parse(fs.readFileSync(path.join(SAFE, "run.json"), "utf8")).waves.launched || {}; } catch {}
+  // The one read whose failure used to be silent, and it is fleet-wide. `git checkout` truncates in
+  // place rather than tmp-and-rename, so a torn or momentarily absent run.json is routine while the
+  // _safe worktree is merged under the write-lock — and dropping `launched` to `{}` takes the launch
+  // floor away from every member at once, then says "run.json records no dispatch stamp for it",
+  // which is a statement about run.json that is false: the stamp is there, the file could not be
+  // read. So the last map that WAS read is carried forward — the stamps do not change often, and a
+  // stale stamp is a far better answer than no stamp — and the failure names itself, once.
+  let launched = lastLaunched || {};
+  try {
+    const waves = JSON.parse(fs.readFileSync(path.join(SAFE, "run.json"), "utf8")).waves;
+    launched = (waves && typeof waves.launched === "object" && waves.launched && !Array.isArray(waves.launched))
+      ? waves.launched : {};
+    lastLaunched = launched; launchedKnown = true; runError = null;
+  } catch (e) {
+    if (runError !== e.message) emit(`WATCHER-ERROR reading run.json: ${e.message}`);
+    runError = e.message;
+  }
   for (const a of agents) {
     if (a.status === "idle") continue;                     // not dispatched yet
     // Seeding is PER MEMBER, because `first` is one bit for the whole watcher and a member can come
