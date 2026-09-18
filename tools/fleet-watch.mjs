@@ -207,6 +207,7 @@ let launchedKnown = false;         // …and whether run.json has EVER been read
 let runError = null;               // last run.json read error, reported once rather than every tick
 const unreadAtStart = new Set();   // …and of those, the ones already present on the watcher's FIRST
                                    // tick: they belong to the baseline, not to the stream of events
+let tickNo = 0;                    // …but only for a few ticks — see where this is cleared
 
 // A beat file that EXISTS is proof the member has reported, whatever shape its tail is in — and a
 // torn or half-written last line is a real, expected shape in these files (backlog 20260916-1903).
@@ -293,6 +294,15 @@ const emit = (s) => process.stdout.write(`${new Date().toISOString().slice(11, 1
 
 function tick() {
   const out = [];                  // this tick's transitions; flushed in ONE gated place below
+  // The baseline is a MOMENT, not a standing exemption. `unreadAtStart` was populated on tick 1 and
+  // never emptied, so a file that stayed corrupt for twenty minutes was still treated as "part of
+  // what was already true" when it finally parsed — seeded silently with its verdict latched and
+  // `announcedStale` false, which makes STALE and COMMITTING unsayable about that member for the rest
+  // of the run. One WATCHER-ERROR line and then silence forever, about a member that may have died at
+  // minute five. The argument only ever covered a file that recovers within a tick or two, so that is
+  // now all it covers.
+  tickNo++;
+  if (tickNo > 3) unreadAtStart.clear();
   // One unreadable agent file must not blind the tick. These are read while the _safe worktree is
   // being checked out and merged under the write-lock, so catching a half-written one is routine —
   // and a single `try` around the whole read meant that one such file skipped EVERY member and the
