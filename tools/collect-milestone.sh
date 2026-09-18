@@ -4,7 +4,10 @@
 # is REDONE onto whatever the tip is now when the delta since the gated tip is record-only. That is
 # what makes it survive a fleet that commits its beacons while the gate runs.
 #   usage: bash tools/collect-milestone.sh <peasant-branch>
-#   exit:  0 ok · 1 cannot start · 2 conflict · 3 gate red · 4 lost · 5 code moved · 6 write-lock busy
+#   exit:  0 ok · 1 cannot proceed · 2 conflict · 3 gate red · 4 lost · 5 code moved · 6 write-lock busy
+#          7 collected but UNPROVEN — the run branch moved and provenance could not be shown
+#   1 means nothing landed and a retry needs a fixed cause; 7 means something DID land. Never
+#   treat 7 as 4: on 4 the run branch is untouched, on 7 it has already moved.
 # NOT PORTABLE: REPO and R below are this machine's absolute paths, and the collector is the
 # ORCHESTRATOR's tool — it merges into the run branch and fast-forwards _safe. Edit them, or do not
 # run it from another checkout. With no argument it exits 1 on the unbound $1 before touching git.
@@ -178,7 +181,9 @@ for attempt in 1 2 3; do
     if git -C "$REPO" merge-base --is-ancestor "$brSha" "$RUN"; then
       echo "PROVENANCE ok: $BR (${brSha:0:7}) is an ancestor of $RUN"
     else
-      echo "PROVENANCE FAILED: ${brSha:0:7}, the commit this run merged, is NOT an ancestor of $RUN after the fast-forward"; exit 4
+      # NOT exit 4. The fast-forward above SUCCEEDED, so the run branch has moved; "lost" would tell
+      # a caller the opposite of what happened and invite a retry on top of work that landed.
+      echo "PROVENANCE UNPROVEN: the fast-forward succeeded and $RUN has MOVED, but ${brSha:0:7} — the commit this run merged — is not an ancestor of it. Do not retry; inspect $RUN."; exit 7
     fi
     echo "COLLECTED $BR -> $(git -C "$REPO" rev-parse --short "$RUN")"; exit 0
   fi
