@@ -271,6 +271,28 @@ past its own file: R4's conjunct was correct all along; what was broken is that 
 be fabricated**, because a missing beat file was read as `Infinity` minutes — so **absence of evidence
 scored as the strongest evidence of death**. Every clock now refuses rather than guesses.
 
+
+### The run finisher — 1 HIGH, 4 MEDIUM, 4 LOW, and the PR is held (2026-09-18)
+
+`/code-review high gh/main...gh/run/traktor-zero` over 151 files. The reviewer ran the shipped
+drills on a branch export rather than trusting them: `agent-budget` 77/77, `migrate-legacy-orch`
+22/22.
+
+**Almost every finding is in code THIS RUN ADDS**, so the standing rule applies and the PR waits.
+tz8, tz12 and tz14 are reopened in their own files; nothing overlaps.
+
+- **HIGH** `rekeyOrch` destroys the orchestrator block on `{legacy, canonical: null}` and reports
+  success — and the follow-on is worse: the next `--run` fold then adopts the run **with no CAS at
+  all**, the exact failure the dual-key window existed to prevent.
+- **MEDIUM** the uninstall runbook's abort rule fires on the normalization the same document calls
+  expected, so **a correct uninstall is rolled back, on every retry**.
+- **MEDIUM** that runbook still warns about a bug this branch already fixed, and the ticket stayed
+  open — **my omission**; closing it is what unblocks the cleanup tz14 had already written.
+- **MEDIUM** one unvalidated env read in each of `safe-write` and `safe-beat`: the same bad value
+  gives a takeover that should have been refused, and a death declared about something alive. This
+  branch validates numbers everywhere else it touched — these two are the exception, in the two
+  places where being wrong costs most.
+
 ## Run end
 - [x] `.safe/` prose swept by the orchestrator through safe-write (never by a member from a worktree) — `c20d574`: 273 occurrences across 86 files MEASURED first; under this run's own rule 271 were already correct (data, and bodies whose subject IS the removal). Two real hits fixed: an OPEN ticket pointing at the path tz1 renamed, and a present-tense orchestrator role in the v8 archive
 - [x] aggregate selftest exit 0 + a LIVE panel boot on the run branch — 5/5 harnesses, 125.8s (safe-selftest 150/150, panel-selftest 102/102, scr-audit 61, farm-guard 43/43, panel-config PASS); live boot from the run tree: `/` 200 7473B, `/styles.css` 200 51606B, `/app.js` `/chat.js` `/api/runs` 200, ZERO `traktor` in the served page AND the served CSS

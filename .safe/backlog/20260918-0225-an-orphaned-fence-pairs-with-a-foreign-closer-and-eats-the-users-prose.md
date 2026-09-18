@@ -1,7 +1,7 @@
 ---
 id: 20260918-0225-an-orphaned-fence-pairs-with-a-foreign-closer-and-eats-the-users-prose
 title: "`stripBlock`'s lazy body does not refuse a nested opener, so an UNPAIRED fence above an intact block pairs with THAT block's closer and deletes the user's own prose between them — silently, exit 0, on both write paths"
-status: open
+status: fixed
 tracked_by: "tz8 — queued, dispatch when a lane slot frees"
 type: defect
 priority: high
@@ -83,3 +83,17 @@ It touched neither file. It **bounded** its own step-2 sentence, which asserted 
 rewrites a line of the user's own text" — falsified by this bug — and added a pre-flight grep to the
 uninstall runbook's edge cases so an agent can detect the unpaired-fence shape before pointing
 `--uninstall` at a file it has not read. The warning is written to be deletable once the bin is fixed.
+
+## Fixed — tz8, collected `1ad150b`; VERIFIED INDEPENDENTLY by the run finisher (2026-09-18T09:21:10Z)
+
+`cc8a2b2` gave `stripBlock` the tempered body `(?:(?!OPEN_FENCE)[\s\S])*?` and is an ancestor of
+the run tip. The run-level review reproduced this ticket's exact fixture — orphan opener, user
+paragraph, intact block — on a branch export and confirmed **both** `--install` and `--uninstall`
+preserve the user's paragraph.
+
+**This ticket staying open was itself a defect.** `skills/threadmill-uninstall/SKILL.md` warns about
+the bug as current behaviour and mandates a `cp`/`diff` workaround *"until backlog 20260918-0225
+closes"*. tz14 wrote the removal instruction into the doc — `grep -n 20260918-0225` finds every line
+— and nobody ran it, so the run was shipping a document describing behaviour its own branch had
+already fixed: the exact defect class tz14 exists to close. **Closing this is what unblocks that
+cleanup**, now assigned back to tz14.
