@@ -182,8 +182,17 @@ function tick() {
     // orchestrator marking a member `done`, which falsified the old `status !== "done"` conjunct and
     // reported that a FINISHED agent had started beating again. The STATUS line already says what
     // actually changed in those cases; this one now speaks only when a clock does.
-    if (prev.stale && judged && (beat.state === "fresh" || commit.state === "fresh"))
+    // And only the BEAT is the member's own report. A commit on its branch is not: during collection
+    // the orchestrator cherry-picks, rebases and merges onto a peasant's branch, so a fresh commit
+    // clock can be the ORCHESTRATOR's work acquitting a member that has been silent for an hour —
+    // `FRESH a1: last beat 90 min ago, last commit 0 min ago`, the same sentence contradicting itself
+    // that this whole lane was opened over. Clearing R4's conjunct does retract a STALE the watcher
+    // printed, and that retraction is worth saying; it just may not be said under a word that claims
+    // the member is beating. It gets its own, weaker one, and the text names whose evidence it is.
+    if (prev.stale && judged && beat.state === "fresh")
       out.push(`FRESH ${a.id}: ${beat.text}, ${commit.text}`);
+    else if (prev.stale && judged && commit.state === "fresh")
+      out.push(`COMMITTING ${a.id}: ${commit.text} — retracting STALE, but ${beat.text}, and a commit on the branch is not necessarily the member's own`);
     if (unclocked && !prev.unclocked) {
       const missing = [beat, commit].filter((c) => c.state === "unknown").map((c) => c.text).join("; ");
       const read = [beat, commit].filter((c) => c.state !== "unknown").map((c) => c.text).join(", ");
