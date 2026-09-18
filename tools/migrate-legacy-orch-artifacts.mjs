@@ -18,9 +18,11 @@
 //      concatenated (legacy half first — it is the older one by construction) and re-sorted by `ts`.
 //      A line whose `ts` will not parse KEEPS ITS PLACE: it carries the last timestamp seen ahead of
 //      it rather than sorting to 0, so a truncated tail stays a tail (see `mergeSeries`).
-//      The merged file also keeps the newest MTIME of its two sources, and two blank halves produce
-//      no file at all: `safe-beat --check-threadmill` reads newest-of(last ts, mtime), so a merge
-//      stamped `now` would report a long-dead orchestrator as fresh (see `apply`).
+//      The merged file also keeps the newest MTIME of its two sources, and a merge with nothing in
+//      it writes no file rather than an empty one: `safe-beat --check-threadmill` reads
+//      newest-of(last ts, mtime), so a file stamped `now` reports a long-dead orchestrator as fresh.
+//      What the tool does NOT do is delete a canonical file it did not create, blank or not — that
+//      file is the machine's, and removing it drops whatever `safe-beat` was reading from it (`apply`).
 //      The legacy file is removed only after the merged file is renamed into place.
 //   2. run mirrors             <dir>/.traktor-run.local.json  -> <dir>/.threadmill-run.local.json
 //      Machine-local, untracked. Re-keyed and renamed. A canonical mirror already beside it is NEVER
