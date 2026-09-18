@@ -120,10 +120,18 @@ const beatClock = (beat, dispatchedAt) => {
   if (Number.isFinite(beatMs)) return clockAt(beatMs, beat.torn ? "beat file last written" : "last beat");
   const dispMs = dispatchedAt ? Date.parse(dispatchedAt) : NaN;
   if (!Number.isFinite(dispMs)) return noClock("has never reported a beat, and run.json records no dispatch stamp for it");
-  const sinceLaunch = Date.now() - dispMs;
-  // The floor, doing its one job: inside T_liveness of launch the absence is not yet worth a line.
-  return { ...noClock(`has never reported a beat (dispatched ${Math.round(sinceLaunch / 60000)} min ago)`),
-    withinGrace: sinceLaunch <= T_LIVENESS_MS };
+  return noClock(`has never reported a beat (dispatched ${Math.round((Date.now() - dispMs) / 60000)} min ago)`);
+};
+
+// The launch floor belongs to the MEMBER, not to one of its clocks. Hanging it on the beat clock
+// covered only half the newborn: a member dispatched seconds ago has not created its worktree or
+// branch yet either, so the COMMIT clock came back unknown with no grace at all, and the very first
+// thing the watcher said about it was that no verdict was possible — printing, in one line, the
+// contradiction of the rule the floor exists to enforce. Neither absence is worth a word while the
+// member is still being born.
+const withinLaunchGrace = (dispatchedAt) => {
+  const dispMs = dispatchedAt ? Date.parse(dispatchedAt) : NaN;
+  return Number.isFinite(dispMs) && Date.now() - dispMs <= T_LIVENESS_MS;
 };
 
 // R4's second input. A branch whose ref cannot be read has no commit clock either — an anomaly that
@@ -240,7 +248,8 @@ function tick() {
     // R4's conjunct, unchanged: BOTH clocks past T_liveness. What is new is that both must have
     // been READ to get there. This is the only path to the word "stale" in this program.
     const stale = judged && beat.state === "stale" && commit.state === "stale";
-    const unclocked = judged && [beat, commit].some((c) => c.state === "unknown" && !c.withinGrace);
+    const unclocked = judged && !withinLaunchGrace(launched[a.id])
+      && [beat, commit].some((c) => c.state === "unknown");
     // Attention latches on a beat that was actually PARSED — which is not the same as an untorn one.
     // safe-beat.mjs writes the flag on exactly one line, so a raised hand exists in one place; when
     // the timestamp came from the file's mtime but a LINE was still read, that line's flag is in hand
