@@ -181,7 +181,11 @@ const lastBeat = (id) => {
       return line;
     } catch { /* torn line; keep looking back */ }
   }
-  return { ts: new Date(mtimeMs).toISOString(), torn: true };
+  // NOTHING parsed — the only case where the file's fields are genuinely unavailable. `torn` says the
+  // TIMESTAMP came from the file rather than a line; `unparsed` says there was no line at all. They
+  // are different facts and the caller needs the second one, not the first: a beat that DID parse
+  // still carries its `attention` even when the file has been appended to since.
+  return { ts: new Date(mtimeMs).toISOString(), torn: true, unparsed: true };
 };
 const emit = (s) => process.stdout.write(`${new Date().toISOString().slice(11, 19)}Z ${s}\n`);
 
@@ -205,10 +209,14 @@ function tick() {
     // been READ to get there. This is the only path to the word "stale" in this program.
     const stale = judged && beat.state === "stale" && commit.state === "stale";
     const unclocked = judged && [beat, commit].some((c) => c.state === "unknown" && !c.withinGrace);
-    // Attention latches on a beat that was actually PARSED. A missing file or a torn tail carries no
-    // flag, and writing that absence into state made an unchanged, still-raised flag re-emit on the
-    // next good read — a second alarm for one raised hand.
-    const readable = b != null && !b.torn;
+    // Attention latches on a beat that was actually PARSED — which is not the same as an untorn one.
+    // safe-beat.mjs writes the flag on exactly one line, so a raised hand exists in one place; when
+    // the timestamp came from the file's mtime but a LINE was still read, that line's flag is in hand
+    // and dropping it loses the hand for good, silently, on the tick that mattered. Only a file with
+    // no parseable line at all (or no file) carries nothing — and there the previous value is held,
+    // because writing that absence into state made an unchanged, still-raised flag re-emit on the
+    // next good read: a second alarm for one raised hand.
+    const readable = b != null && !b.unparsed;
     const att = readable ? (b.attention ? String(b.attention) : null) : (prev.attention ?? null);
     if (prev.status !== a.status) out.push(`STATUS ${a.id}: ${prev.status || "?"} -> ${a.status}`);
     if (att && att !== prev.attention) out.push(`ATTENTION ${a.id}: ${att} (step: ${b.step || "-"})`);
