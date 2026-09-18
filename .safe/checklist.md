@@ -57,7 +57,7 @@ backlog tickets for the next run. Two are regressions THIS run introduced and ar
 - [x] the legacy managed block is DETECTED, REPLACED and REMOVED again — never written — verified BY EXECUTION against a real pre-rebrand fixture, not by reading the code
 - [x] the S90 interlock moved in the same commit (survivor enumerated, docs/traktor-removal.md updated)
 - [x] non-vacuity proven by deleting the restored detection and watching the case fail — SIX drills re-proven on the FINAL head, incl. an untracked stray correctly ignored at 153/153
-- [ ] collected into the run branch
+- [x] collected into the run branch — `0c84f21`
 
 ### tz9 — the-read-state-really-survives
 - [x] worktree + branch created by the orchestrator BEFORE the brief
@@ -148,6 +148,20 @@ them, refused to touch them as outside its owns, and routed them out. Same rule 
 a run does not ship its own contradictions.
 
 - [ ] `tz14` the-runbook-catches-up-with-the-tool — `threadmill-uninstall/SKILL.md:59` tells users the tool "no longer detects" a pre-rebrand block and to delete the fences **by hand**; it detects and removes them again. Plus `threadmill/SKILL.md:53` and `references/safe-protocol.md:284`, which describe detection as canonical-stem-only. Carries the mirror-regeneration and S90 interlocks.
+
+
+## COLLECTED 2026-09-18 — and nothing had been, until now
+
+`tz8` `0c84f21` · `tz9` `68dbd6b` · `tz13` `18d304b` · `tz14` `a8a7159`. Aggregate on the collected
+tree: **exit 0, 5/5, 121.6s**. 12 files outside `.safe/`, +1218/−130.
+
+**The orchestrator's own miss, recorded because it nearly shipped a lie.** Three lanes were marked
+`done` in the record and **none of their branches had ever been merged into the run branch**. It
+surfaced only because `tz14` reported that its brief was false: I had told it tz8's work was "on this
+run's branch", and it was not — it lived unmerged on tz8's branch alone. Had tz14 not merged its
+declared `depends_on` itself, its worktree would have shipped the pre-tz8 tool and **every sentence it
+corrected would have been false at the moment it wrote it.** Marking a lane done is not collecting it;
+the two must not be allowed to drift again.
 
 ## Run end
 - [x] `.safe/` prose swept by the orchestrator through safe-write (never by a member from a worktree) — `c20d574`: 273 occurrences across 86 files MEASURED first; under this run's own rule 271 were already correct (data, and bodies whose subject IS the removal). Two real hits fixed: an OPEN ticket pointing at the path tz1 renamed, and a present-tense orchestrator role in the v8 archive
