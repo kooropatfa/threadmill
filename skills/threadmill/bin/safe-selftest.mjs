@@ -1026,6 +1026,20 @@ await check("S25 --run fold + label guard + I1 CAS takeover", () => {
   const fresh = lw(["--run", "--takeover", "--predecessor", "alpha"], { cwd: trk, agent: "threadmill" });
   ok(fresh.code !== 0, "fresh predecessor refused");
   ok(fresh.err.includes("T_threadmill_dead"), "deadness gate named: " + fresh.err);
+  // AN UNUSABLE THRESHOLD MUST REFUSE THE TAKEOVER, not wave it through (`tz8`). `Number("15m")` is
+  // NaN and every comparison against NaN is false, so before validation the deadness refusal below
+  // simply never fired: `--run --takeover` proceeded against a predecessor that had beaten a second
+  // ago — the --force-only path, taken without --force. `alpha` is still FRESH here, so a takeover
+  // that lands is the bug. Whitespace is the same hole one step further: `Number(" ")` is 0, which is
+  // finite and non-negative and would have passed as a deliberate "treat anything as dead".
+  for (const bad of ["15m", "fifteen", "-5"]) {
+    const r = lw(["--run", "--takeover", "--predecessor", "alpha"], { cwd: trk, agent: "threadmill", env: { SAFE_THREADMILL_DEAD_MIN: bad } });
+    ok(r.code !== 0, `SAFE_THREADMILL_DEAD_MIN='${bad}' must REFUSE the takeover, not disable the gate that guards it`);
+    ok(/SAFE_THREADMILL_DEAD_MIN/.test(r.err), `…and name the variable: ${r.err}`);
+  }
+  const blank = lw(["--run", "--takeover", "--predecessor", "alpha"], { cwd: trk, agent: "threadmill", env: { SAFE_THREADMILL_DEAD_MIN: " " } });
+  ok(blank.code !== 0, "a whitespace-only threshold falls back to the default and the FRESH predecessor is still refused");
+  ok(/T_threadmill_dead/.test(blank.err), "…by the deadness gate, not by a validation error: " + blank.err);
   // dead predecessor (threshold 0 for determinism) → takeover lands, stamped
   const take = lw(["--run", "--takeover", "--predecessor", "alpha"], { cwd: trk, agent: "threadmill", env: { SAFE_THREADMILL_DEAD_MIN: "0" } });
   eq(take.code, 0, "takeover: " + take.err);
@@ -5087,6 +5101,24 @@ await check("S52c claude-md: an orphaned fence is removed, the prose it framed i
   const settled = fs.readFileSync(canonOrphan, "utf8");
   cm(["--install", canonOrphan]);
   eq(fs.readFileSync(canonOrphan, "utf8"), settled, "…and a second --install is a true no-op");
+
+  // --check MUST NOT CALL A BARE ORPHAN AN INSTALLED BLOCK. `present` was `hasOpenStem`, a substring
+  // test, so a file carrying only a half-deleted fence reported PRESENT and exit 0 — which the boot
+  // step (references/safe-protocol.md Phase 0 step 1a) reads as "already installed, do nothing". The
+  // user never got the meta-block back, and --install, the path that repairs precisely that file, was
+  // never reached: the repair existed and was unreachable. Only a matched pair is a block.
+  const probe = path.join(cmDir, "check-orphan-only.md");
+  fs.writeFileSync(probe, "# N\n\n<!-- THREADMILL-META v1 — orphan, no closer -->\n\nkeep\n");
+  eq(cm(["--check", probe]).code, 3,
+    "a file with only an orphaned fence is ABSENT (exit 3), so the boot step installs and the repair runs");
+  eq(JSON.parse(cm(["--check", probe, "--json"]).out).present, false, "…and --json says present:false");
+  // …while a real block, of either vintage, is still PRESENT.
+  const realBlk = path.join(cmDir, "check-real-block.md");
+  fs.writeFileSync(realBlk, "# N\n\n<!-- THREADMILL-META v1 — managed -->\n> p\n<!-- /THREADMILL-META -->\n");
+  eq(cm(["--check", realBlk]).code, 0, "a matched canonical block is PRESENT");
+  const legacyBlk = path.join(cmDir, "check-legacy-block.md");
+  fs.writeFileSync(legacyBlk, "# N\n\n<!-- TRAKTOR-META v1 — x -->\n> p\n<!-- /TRAKTOR-META -->\n");
+  eq(cm(["--check", legacyBlk]).code, 0, "…and so is a matched pre-rebrand one — the migration read still detects it");
 
   // THE TWO SURFACES MUST AGREE (`tz8`, run-level review). "already installed" has to mean a BLOCK was
   // already here, and the discriminator was `present` — `hasOpenStem`, true of a bare orphaned opener

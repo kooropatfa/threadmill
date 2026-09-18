@@ -232,7 +232,17 @@ const existing = readOrEmpty(file);
 // the block's stem, so to test for an ACTIVE block we look for a stem in the text with all decline
 // sentinels removed.
 const declined = existing != null && hasDeclineStem(existing);
-const present = existing != null && hasOpenStem(stripDecline(existing));
+// PRESENT MEANS A MATCHED BLOCK, not a stem. `hasOpenStem` is a bare substring test, so it was true
+// of a bare orphaned opener with no closer — and `--check` therefore reported PRESENT (exit 0) for a
+// file carrying only debris. The boot step reads exit 0 as "already installed, do nothing"
+// (references/safe-protocol.md Phase 0 step 1a), so a user whose CLAUDE.md had a half-deleted fence
+// never got the meta-block back, and `--install` — the path that now REPAIRS exactly that file — was
+// never reached. The repair existed and was unreachable.
+//
+// A matched pair is the only thing `--uninstall` can remove and the only thing that makes "already
+// installed" true, so it is what every surface here now means by present. This is also the single
+// definition the install branch reports on, rather than a second copy of the same predicate.
+const present = existing != null && stripBlock(existing) !== existing;
 // Is there anything pre-rebrand here at all — block or sentinel — for --install to convert?
 const legacy = existing != null && hasLegacyStem(existing);
 
@@ -263,9 +273,10 @@ if (opt.mode === "install") {
     process.exit(0);
   }
   writeAtomic(file, next);
-  // The JSON surface says the same thing as the line above it: `repaired` when the block was already
-  // here and something beside it changed, `installed` when the block is new.
-  emit({ action: legacy ? "migrated" : (existing != null && stripBlock(existing) !== existing) ? "repaired" : "installed" });
+  // The JSON surface says the same thing as the line below it: `repaired` when the block was already
+  // here and something beside it changed, `installed` when the block is new. ONE predicate, `present`,
+  // because two copies of it is precisely how two surfaces drift apart.
+  emit({ action: legacy ? "migrated" : present ? "repaired" : "installed" });
   // Which pre-rebrand shape was actually here: a managed BLOCK (replaced) or a lone decline sentinel
   // (merely cleared)? Ask about the LEGACY stem, with the sentinels removed so only a block answers.
   //
@@ -276,16 +287,15 @@ if (opt.mode === "install") {
   // CLAUDE.md had been declined before the rebrand: its `stripDecline` did not know the old stem, so
   // --install added a canonical block and left the sentinel sitting there.
   const legacyBlock = existing != null && hasLegacyStem(stripDecline(existing));
-  // "already installed" must mean a BLOCK was already here, and `present` does not mean that: it is
-  // `hasOpenStem`, true of a bare orphaned opener with no closer. So a file carrying only an orphan
-  // got a block genuinely written, while stdout said "already installed (repaired stray markers)" and
-  // `--json` said `action: "installed"` — a human reading the line and a script reading the JSON drew
-  // opposite conclusions from the same call. Ask whether a matched PAIR was there, which is what the
-  // sentence claims. (Inside this branch `legacy` is false, so any pair found is canonical.)
-  const hadBlock = existing != null && stripBlock(existing) !== existing;
+  // "already installed" means a BLOCK was already here — `present`, which is now the matched-pair
+  // predicate defined once above and shared with `emit()`. It used to be `hasOpenStem`, true of a bare
+  // orphaned opener, so a file carrying only an orphan got a block genuinely written while stdout said
+  // "already installed" and `--json` said `installed`: a human reading the line and a script reading
+  // the JSON drew opposite conclusions from the same call. (Inside this branch `legacy` is false, so
+  // any pair found is canonical.)
   if (!opt.json) console.log(
     legacy ? (legacyBlock ? "installed (replaced a pre-rebrand block)" : "installed (cleared a pre-rebrand marker)")
-    : hadBlock ? ("already installed" + (declined ? " (cleared decline)" : " (repaired stray markers)"))
+    : present ? ("already installed" + (declined ? " (cleared decline)" : " (repaired stray markers)"))
     : "installed");
   process.exit(0);
 }
