@@ -63,6 +63,13 @@ member):
 - **One writer per file.** Each planner owns its `areas/<area>/` subtree and its own decision
   files; the orchestrator owns `index.md` and the final `milestones/`. Cross-area needs go through
   a git thread, never by editing another planner's files.
+- **The orchestrator's own writes go through the write path too — no raw git while a planner is
+  alive.** The lock only protects the writers that go through it, and a run has already lost a
+  commit message this way: a plain `git commit --amend`, meant to fix the orchestrator's own
+  wording, rewrote the commit a planner had just landed in between. `--amend` operates on HEAD,
+  not on "your" commit. Raw git in the record worktree belongs to the moments when nobody else is
+  writing — before the first dispatch, or after the last planner reports
+  (`references/planning-safe.md` → *The lock only protects the writers that go through it*).
 
 ## Phase overview
 
