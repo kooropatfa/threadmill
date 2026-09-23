@@ -57,6 +57,27 @@ parallel planners safe without any new locking:
 - **`index.md`** and the final **`milestones/`** — sole writer is the orchestrator (exactly the
   `run.json` single-writer rule, but for planning).
 
+### The lock only protects the writers that go through it
+
+**The orchestrator's own writes go through the same lock as everyone else's.** This is the rule the
+list above implies and never states, and a run has already paid for the gap: while four area
+planners were committing into the shared record worktree, the orchestrator ran a plain `git rm`
+plus `git commit`, then a plain `git commit --amend` to correct that commit's message. A planner's
+`--stage` landed between the two. The amend rewrote **the planner's** commit — the run ended up
+with one commit carrying the orchestrator's message and the planner's diff (152 lines in a file
+the message never mentions). Nothing was lost; the record simply started lying about what happened,
+which is the one property a coordination record exists to have.
+
+So: an orchestrator that needs to touch the record uses `safe-write.mjs --stage` (or whatever
+committer the run is using) exactly as a planner does. Raw git in the record worktree is for the
+moment **no planner is alive** — before the first dispatch, or after the last one reports.
+
+**`--amend` deserves its own line, because it reads as safer than it is.** It looks like an
+operation on *your* commit; it is an operation on **HEAD**, whoever HEAD happens to belong to right
+now. Under a plain `git commit` a race ends with two commits and someone notices. Under `--amend`
+it ends with one commit that is wrong, and nothing points at it. When a message needs fixing mid-run,
+add a follow-up commit saying so and rewrite history later, if at all.
+
 All writes go through `safe-write.mjs --stage`, so each is one atomic commit on the run's
 coordination branch under the cross-OS `mkdir` write-lock — identical to how Peasants write today
 (which branch that is, and when a commit is also mirrored to the remote: `safe-protocol.md` →
