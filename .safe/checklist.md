@@ -316,6 +316,20 @@ against the orchestrator's own imprecision.
 ## Run end
 - [x] `.safe/` prose swept by the orchestrator through safe-write (never by a member from a worktree) — `c20d574`: 273 occurrences across 86 files MEASURED first; under this run's own rule 271 were already correct (data, and bodies whose subject IS the removal). Two real hits fixed: an OPEN ticket pointing at the path tz1 renamed, and a present-tense orchestrator role in the v8 archive
 - [x] aggregate selftest exit 0 + a LIVE panel boot on the run branch — 5/5 harnesses, 125.8s (safe-selftest 150/150, panel-selftest 102/102, scr-audit 61, farm-guard 43/43, panel-config PASS); live boot from the run tree: `/` 200 7473B, `/styles.css` 200 51606B, `/app.js` `/chat.js` `/api/runs` 200, ZERO `traktor` in the served page AND the served CSS
-- [ ] `/simplify` → `/code-review` finisher over the run's diff
-- [ ] final handoff passes `scr-audit --fs-context`
+- [x] `/simplify` → `/code-review` finisher over the run's diff — 1 HIGH / 4 MEDIUM / 4 LOW, **all fixed in-run**, none filed, because almost all were in code this run adds
+- [x] final handoff passes `scr-audit --fs-context` — `docs/handoffs/2026-09-28-traktor-zero-all-lanes-collected.md`
 - [ ] run PR opened, definition of done stated, merged; main checkout synced
+
+## END OF SESSION — 2026-09-28
+
+All seven lanes collected and gated at `aee3d69`; twelve collections, aggregate exit 0 after every
+one, zero conflicts. **The PR is NOT open and nothing here is the live skill.** PR body drafted at
+derived from that handoff; an earlier draft was lost with a previous session scratchpad.
+
+**The orchestrator cleaned up after itself:** this run's seven lane worktrees and `_collect` were
+removed, **every branch preserved and verified an ancestor of `run/traktor-zero` first**. The fleet
+watcher and the panel were stopped. Worktrees from earlier runs were left untouched — they are not
+this run's to remove.
+
+**Ten checks that could not fail** were found across seven files, every one by an adversarial pass
+and none by the aggregate. That, not the name removal, is what this run is worth reading for.
