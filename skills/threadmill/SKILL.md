@@ -42,6 +42,15 @@ If you are a Peasant in a multi-agent run, your identity is in `.agent-session.m
 - **All safe writes go through `node bin/safe-write.mjs`** (cross-OS write-lock; the local commit lands first, the optional `safe.push` mirror strictly after). Never `cd` into `_safe` and push manually. Never edit another agent's `agents/*.json` — open a thread instead.
 - **You are the sole writer of your own `agents/<id>.json`** (and threads where `opened_by == <you>`; replying in a thread you're addressed in is the one exception).
 - Re-read `.agent-session.md` more often than feels necessary — at minimum before any commit, push, or merge decision — and treat it as the rules of correct work.
+- **Measure where it is necessary. Never on spec.** A gate is run because it covers what you
+  just touched, not because it exists. While iterating, run ONLY that gate; the full suite runs
+  ONCE, before the push. Build the tree once and point every browser gate at that build - do not
+  rebuild the world per gate. When a deploy script re-runs the whole of CI and the exact SHA has
+  already passed those gates locally, use its skip flag; that is what it is for. Do not re-run a
+  green gate "to check whether it is flaky" unless it actually flaked. The cost is not
+  theoretical: on one run these were 2-4 minutes when aimed and 10-15 when not, repeated four
+  times over, and the user is the one who waits. Aiming is not cutting corners - the gate that
+  covers the change still runs, and it still has to be red on a mutation.
 - **The ONE write outside the repo and its worktrees** is the self-install of the meta-instruction into the user's global `~/.claude/CLAUDE.md` — idempotent, via `bin/claude-md.mjs`, and **only with the user's consent** (see "Self-install" below). This is the sole carve-out; Threadmill keeps **no other state in `~/home`** — beats, beacons, handoffs, locks all live in the repo or the local beat tier, never in the home dir.
 
 ---
