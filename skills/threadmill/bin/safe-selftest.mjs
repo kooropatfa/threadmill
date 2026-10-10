@@ -1203,6 +1203,30 @@ await check("S27b coarse --stage of the whole record dir cannot capture the held
      "no revision in the fixture's history carries a lock — one commit poisons every later checkout");
 });
 
+// S27d — a SINGLE NEW FILE named by its exact path lands. Measured 2026-10-10 on git 2.45.2: with
+// the `:(exclude)<lock>` pathspec beside it, `git add <new-file>` staged nothing and the bin printed
+// "nothing to commit" while the file sat untracked in the record (familyhub planning run
+// lejek-sprzedazowy). A directory path masked it (S27b stages the whole record dir), which is why
+// the coarse case stayed green and the precise one - the pattern every planner brief prescribes -
+// silently dropped every milestone draft. The lock must STILL be absent from the commit.
+await check("S27d --stage of one new file by its exact path commits it (and still no lock)", () => {
+  const fx = lockFixture();
+  const st = lockWrite(fx, ["--stage", ".safe/planning/index.md", "--edit-cmd", nodeEval(
+    "const fs=require('fs');fs.mkdirSync('.safe/planning',{recursive:true});" +
+    "fs.writeFileSync('.safe/planning/index.md','# plan\n');" +
+    "fs.writeFileSync('.safe/stray.txt','not named, must not land\n');"),
+    "--message", "safe(L1): stage one new file by name"]);
+  eq(st.code, 0, "the single-file stage commits: " + st.err);
+  ok(!/nothing to commit/.test(st.out), "the bin did not report 'nothing to commit' for a real new file: " + st.out);
+  const tree = mustGit(["ls-tree", "-r", "--name-only", "HEAD"], fx.wt).split("\n").filter(Boolean);
+  ok(tree.includes(".safe/planning/index.md"), "the named new file landed: " + tree.join(" "));
+  ok(!tree.includes(".safe/stray.txt"), "an unnamed file did NOT ride along (stage by name, never -A)");
+  eq(tree.filter((p) => p.includes(".write-lock")).join(","), "",
+     "and nothing under .write-lock reached the commit: " + tree.join(" "));
+  fs.rmSync(path.join(fx.wt, ".safe", "stray.txt"));
+  eq(mustGit(["status", "--porcelain"], fx.wt), "", "the tree is clean once the stray file is gone");
+});
+
 // S27c — naming it explicitly is refused, in every form a caller can write it, and the refusal
 // says WHY. The screen runs BEFORE the edit-cmd, so a refused call leaves neither commit nor debris.
 await check("S27c naming the write-lock is refused in every path form, before the edit-cmd runs", () => {
