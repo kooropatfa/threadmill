@@ -1318,11 +1318,19 @@ function stageAndCommit(paths, message) {
   // never -A" invariant this bin states in its header. Resetting first makes the invariant true
   // by construction instead of by everyone-else's-good-behaviour.
   git(["reset", "-q"], safeWt);
-  const add = git(["add", ...paths, ...writeLockExclude()], safeWt);
+  // `git add <file> ':(exclude)<lock>'` stages NOTHING for an untracked file named by its exact
+  // path (git 2.45.2, measured 2026-10-10 - the exclude magic turns the whole pathspec set into a
+  // match over tracked-and-directory entries, and a lone new file matches no directory). The
+  // caller got "nothing to commit" with its file sitting untracked in the record. So: a plain
+  // `git add -- <paths>`, and the lock is kept out by unstageWriteLock() below, which was the belt
+  // and is now the only strap. A write that NAMES the lock is still refused above, before the
+  // edit-cmd, by refuseWriteLockPaths().
+  const add = git(["add", "--", ...paths], safeWt);
   if (add.code !== 0) die("git add failed: " + add.err);
   unstageWriteLock();                          // BEFORE the emptiness test: a stage whose only
                                                // content was the lock is "nothing to commit", not a
-                                               // commit of the lock.
+                                               // commit of the lock - and the ONLY thing keeping a
+                                               // held lock out of a coarse stage (S27b).
   if (git(["diff", "--cached", "--quiet"], safeWt).code === 0) return false;  // genuinely nothing staged
   const ci = git(commitArgs(message), safeWt);
   if (ci.code !== 0) die("git commit failed: " + (ci.err || ci.out));
