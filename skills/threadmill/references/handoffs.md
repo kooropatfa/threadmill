@@ -273,19 +273,24 @@ End-of-run ritual — the handoff removal is its own commit inside that ritual, 
 
 A handoff is worthless in proportion to what it silently omits. Incompleteness at handover is the
 one failure this whole subsystem exists to prevent. Three hard rules, enforced (not aspirational).
-Origin: real losses on 2026-07-11 — empty-skeleton records, untracked briefs vanishing on `/clear`,
-deliverables left as TODO prose, local commits never pushed and therefore invisible to a successor
-on another machine.
 
-### Rule 1 — a handoff is REAL, COMMITTED, and PUSHED files. Always.
+### Rule 1 — a handoff is REAL, COMMITTED files. Always.
 
 No deliverable of a run may exist as a "TODO after clear", a skeleton, a placeholder, or an
 instruction-to-be-executed-later. Backlog tickets, coordination notes, startup prompts, decisions,
-findings — **each is a file**, committed AND **pushed to the remote**, before any `/clear`. A local
-commit is not durable: a successor on another machine, account, or worktree reads only the remote. If
-you promised a deliverable this session, it is a file on the remote before you clear — or you have
-not finished the save. (This is the write side of the `/threadmill-save` contract; the gate in
-Rule 3 enforces it.)
+findings — **each is a file, committed before any `/clear`**, on the branch a successor reads:
+
+- **Multi-agent run:** committed on the run's **coordination branch** through `safe-write`. That
+  branch is local-first and never pushed unless `safe.push` is on (`references/safe-protocol.md` →
+  *Where the safe lives*).
+- **Single-agent run:** committed on the **feature branch** with normal atomic commits.
+
+**Pushed** is required on top of committed only where pushing is the configured policy: with the
+`safe.push` mirror ON (safe-write pushes each fold for you), or on a single-agent feature branch whose
+`workflow.push` policy pushes. A successor on another machine or account reads only the remote, so a
+run meant to cross machines turns the mirror on (`field-yml-schema.md` → `safe:`). If you promised a
+deliverable this session, it is a committed file before you clear, or you have not finished the save.
+(This is the write side of the `/threadmill-save` contract; the gate in Rule 3 enforces it.)
 
 ### Rule 2 — every field is FILLED, verbatim; nothing captured only in context survives by luck.
 
@@ -303,33 +308,30 @@ Before declaring a handoff done, re-read it as a stranger and confirm each is co
   path, command, or literal, so even a low-effort model executes without guessing. Recommended
   pattern: a strong agent picks the handoff up, verifies it, and (for large work) splits it into
   cheaper Peasants — never hand parallel planning or a migration to the weakest model.
-- **Per-CLI adaptation (action→tool mapping).** A handoff that may be picked up by more than one
-  harness (Claude / Codex / Antigravity / any Threadmill- or Brain-integrated agent) carries a small
-  action→tool mapping so the same steps execute everywhere — e.g. Antigravity has no `Skill` tool: it
-  loads a skill by `view_file` on SKILL.md, edits via `write_to_file` / `replace_file_content`, and
-  spawns subagents via `invoke_subagent`. The task content never changes; only the tool names do.
-  **Verify the mapping with the target CLI itself — do not guess it.** A cross-model check
-  (2026-07-11) caught that Codex has no `run_command` and no generic "edit tools" but
-  `exec_command` / `apply_patch` / `view_image` / `update_plan` / `rg`; a guessed table would have
-  misled the picker-upper. When you can, ask the foreign CLI to dry-run the handoff's first task and
-  report what blocks *it* specifically, then fold the answer back in.
-- **Ingestion method per model — ask the model how IT reads best.** Different harnesses absorb a long
-  handoff differently; shape the document for its intended reader, and prefer the reader's own stated
-  method over a guess. Confirmed method for **Antigravity** (agy stated it itself, 2026-07-11): read
-  the WHOLE handoff in one `view_file` (it ingests ~800 lines per call, so a ~300-line handoff is one
-  shot → full context before acting); then execute ONE task block at a time and verify before moving
-  on (do NOT parallelize the `↳ DETAIL:` sub-bullets — it loses focus); treat `- [ ]` checkboxes as
-  state; for a long workflow create a markdown artifact to track plan and progress (it stabilizes its
-  context); treat each `↳ DETAIL:` as a verifiable acceptance criterion. That is why this standard
-  mandates anchor-first + STATUS-first + checkbox task blocks + verifiable sub-bullets: it is exactly
-  the shape a real foreign model asked for.
+- **Per-CLI adaptation.** A handoff meant to be picked up by more than one harness carries a small
+  action→tool mapping so the same steps execute everywhere; the task content never changes, only the
+  tool names do. **Verify the mapping with the target CLI itself, don't guess it** — when you can,
+  ask the foreign CLI to dry-run the first task and report what blocks IT, then fold the answer back
+  in. The observed per-CLI tool names and per-model ingestion methods live in
+  `references/cli-handoff-mapping.md`; they change with every CLI release, so they are kept out of
+  this normative standard.
+- **Shape the doc for the intended reader.** The reader's own stated method beats a guess (again:
+  `references/cli-handoff-mapping.md`). What is normative here is the shape those methods all need:
+  anchor first, STATUS second, checkbox task blocks, verifiable `↳ DETAIL:` sub-bullets.
 
 ### Rule 3 — verify before `/clear` (the gate).
 
-Do not print "type /clear" until: `git status` is clean (nothing uncommitted or untracked from this
-run), the branch is **not ahead of its remote** (everything pushed), and a completeness audit passes
-(no skeleton markers `_Fill from` / `TODO` / `_(…)_`; every Rule-2 field non-empty and
-placeholder-free). This is machine-checkable — `bin/scr-audit.mjs` — and that is the point:
+Do not print "type /clear" for the operator until all three hold:
+
+1. `git status` is clean — nothing uncommitted or untracked from this run.
+2. The handoff and every deliverable are **committed on the record branch** (multi-agent: the
+   coordination branch, via `safe-write`) **or the feature branch** (single-agent). "Not ahead of its
+   remote" is checked **only** when the `safe.push` mirror is on, or for a single-agent feature
+   branch whose `workflow.push` policy pushes; otherwise a local commit satisfies the gate.
+3. A completeness audit passes: no skeleton markers `_Fill from` / `TODO` / `_(…)_`; every Rule-2
+   field non-empty and placeholder-free.
+
+The audit is machine-checkable — `$THREADMILL_SKILL_ROOT/bin/scr-audit.mjs` — and that is the point:
 completeness moves from "the agent remembered" to "the tool refused to clear without it."
 
 ## Obligation to escalate suspicions (STOP-and-document)
