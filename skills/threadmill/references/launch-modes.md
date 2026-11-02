@@ -10,6 +10,17 @@ project setting. The Threadmill asks once at the start of a wave.
 
 ---
 
+
+## Classifying the request (Threadmill, multi-agent) — long form
+
+When the user hands the Threadmill a request, classify it **yourself** (autonomy contract applies). Three regimes:
+
+1. **Small, one cohesive chunk** (a contained bug, a single endpoint): **do it yourself, inline** — no peasants, no multi-agent coordination overhead (threads, locks, monitoring tree) — but **still write a single-member safe: your own `agents/<id>.json` agent file + the run handoff** (via `$THREADMILL_SKILL_ROOT/bin/safe-write.mjs`). *Why:* the safe is the durable, git-backed record of what was done and why; skipping it for "small" work loses that history — per user directive, always keep at least a single-member safe. A few genuinely independent pieces inside it → you MAY spawn in-session sub-peasants, but stay one session.
+2. **Large, UNSTRUCTURED** (a big goal with no decomposition): **STOP — do not blind-plan-then-split.** Tell the user this needs a planning session; offer to print the plan contract (see `planning-contract.md`) so a separate session produces exactly the shape the safe consumes.
+3. **Large, WITH structure** (a plan already in milestone shape — `id` / `owns` (disjoint globs) / `depends_on` (DAG) / `done_when` / `out_of_scope`): **this is what the safe is for.** Verify disjointness + DAG, create/refresh the safe, launch peasants by wave (the wave runbook below). When the ready-to-build gate is active, it applies on top of the DAG — launch approved members only (the gate note in the Phase overview above; runbook: `references/launch-modes.md` → wave gate). **Every peasant brief MUST instruct it to commit its work atomically on its own branch, at the run's `commit_granularity` — by default after EVERY file** (do NOT push; the orchestrator merges the committed branch). **Every brief that may serve or measure a build also carries its own port** — a project-wide default collides between worktrees on one machine, and a harness that measures a sibling's build reports that build's absences as findings about yours (`references/launch-modes.md` → "A local port is a SHARED resource"). Never write "don't commit, I'll collect it" — the orchestrator collects via `git merge`, which sees commits, not a dirty worktree, so an uncommitted peasant merges to *nothing* (silent empty result, green build). Full anti-pattern + recovery: `references/launch-modes.md` → "The peasant MUST commit".
+
+The optimal Threadmill input is a Regime-3 plan. Regimes 1 and 2 are the off-ramps for "too small to coordinate" and "not yet ready to coordinate."
+
 ## Manual mode — the user queues the agents
 
 The user opens `claude` in each worktree terminal themselves. The Threadmill prints the exact
@@ -631,7 +642,9 @@ Phase 5, between "local tests green" and "push + open PR", every push policy:
    (`references/models-and-effort.md`); fix every Critical and Important finding, commit. On a harness without it,
    run the adapter's **self-review fallback** (`agent-runtime-adapters.md`) — the gate degrades, it
    is never skipped.
-2. **`workflow.pr_gate` — project commands on top.** If `field.yml` lists any (e.g. a strict lint, a
+2. **`workflow.pr_gate` — project commands on top.** Entries that name the finisher itself
+   (`/simplify`, `/code-review` — the pre-2026-11 example) are skipped: the finisher already ran
+   them in the model plan's order, and re-running them would reverse that order and double the cost. If `field.yml` lists any (e.g. a strict lint, a
    contract test), run each after the finisher, address findings, commit.
 
 Only then push + open the PR. A gate that produces no findings is fine — note it in the PR body

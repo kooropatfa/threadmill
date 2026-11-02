@@ -12,7 +12,7 @@ workflow:
   promote_command: null
   worktree: always
   ci_monitoring: true
-  pr_gate: ["/simplify", "/code-review"] # user requirement: run these before PR is done
+  pr_gate: []                            # the [cap:slash_review] finisher (/simplify + /code-review) is built in; list extra project commands only
   profile_committed: true
 
 project:
