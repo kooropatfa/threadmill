@@ -360,7 +360,7 @@ that "passes" on obviously broken input, or any "oho, something is off here" —
 3. **Open the most detailed possible PR** to the repo that owns the defect: `kooropatfa/threadmill`
    for engine and mechanism issues, `kooropatfa/brain` for the Brain engine or knowledge pipeline. Do
    not fix-in-place-and-move-on, and never hand-edit the installed skill copy; the fix must be
-   reviewable and land through a human (`references/remediation.md` → *Self-improvement route*).
+   reviewable and land through a human (`references/remediation.md` → *The self-improvement route*).
 4. **Tell the human** plainly what was observed and that a PR was opened — never bury it in a commit
    message.
 
