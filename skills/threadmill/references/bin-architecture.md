@@ -1,7 +1,8 @@
 # Bin architecture — copy versus import for `skills/threadmill/bin/`
 
 Every bin under `skills/threadmill/bin/` is a standalone entrypoint. Operators and agents invoke it
-by path through the `~/.claude/skills` symlink farm, one process at a time, with no package manifest,
+by path through the installed skill root (`$THREADMILL_SKILL_ROOT/bin/…` — on Claude Code the
+`~/.claude/skills` symlink farm), one process at a time, with no package manifest,
 no bundler and no install step. That is the constraint every rule below is protecting.
 
 This document answers one question that had a precedent on each side and no policy: **when a second
@@ -369,13 +370,9 @@ Answerable from this document alone. No PR, no precedent hunt.
 
 ### 4.4 Landed dispositions — the outcome record
 
-`rl6` executed §4.2 and §4.3 and produced the rows below. It could not write them here: this
-document is `wc3`'s file and §4.0 forbids a non-owner from marking a site settled. `wc3` had
-already been collected when `rl6` finished, so the **orchestrator transcribed them verbatim at
-collection time** — the same hand-off shape the `/code-review` finisher assigned for `pn2`'s
-assertions. That was transcription, not judgement: every `settled` `rl6` wrote is a file `rl6` owns,
-and every peer-owned site was left `open` exactly as `rl6` left it. Source of record:
-`.safe/threads/2026-09-09-2146-rl6-asks-wc3-beats-dir-dispositions.md`.
+`rl6` executed §4.2 and §4.3 and produced the rows below; the orchestrator transcribed them verbatim
+at collection (every `settled` is a file `rl6` owned; peer-owned sites stayed `open`). Source of
+record: `.safe/threads/2026-09-09-2146-rl6-asks-wc3-beats-dir-dispositions.md`.
 
 **Rows below carry a `cb4` correction note where the tree moved after `rl6` wrote them.** `rl6`
 described each site honestly against the tree it had; `fc2` and `ca1` then changed two of those
