@@ -72,7 +72,7 @@ reads:
 1. **The handoff story** — `docs/handoffs/<YYYY-MM-DD>-<slug>.md`, **`## Filesystem context` FIRST,
    `## STATUS` second**, in the canonical shape (`threadmill` skill, `$THREADMILL_SKILL_ROOT/references/handoffs.md`):
    `## Filesystem context`, `## STATUS` (last-updated, phase/wave, Orchestra line, blocked-on,
-   **Next step**, plus the four work-in-public lines below), `## The ask`, `## Task list`,
+   **Next step**), `## Work in public` (the five lines below), `## The ask`, `## Task list`,
    `## Decisions made`, `## Notes for a successor`, `## Outbox`, `## Run distillate`. The single most
    important line is **Next step** — write the one concrete action you'd take next, not a vague
    summary. Update the existing handoff if one already exists for this run/slug; do not spawn a second.
@@ -85,6 +85,7 @@ reads:
    - **Origin:** <slack:<channel>/<thread_ts> | issue:<url> | pr:<url> | chat (no external origin)>
    - **Stakeholders:** <@handle (role) · @handle (role) | none>
    - **Contract tier:** full | lite
+   - **Model plan:** threadmill <m>/<effort> · peasants <m>/<effort> · finisher <m>/<effort> · order <simplify→review | review→simplify>
    ```
 
    Copy them from the run's existing handoff or `.agent-session.md`; never invent a stakeholder. A
@@ -339,7 +340,7 @@ action. **Resume, never re-plan:** a run with a handoff is never re-planned.
 | The story | `docs/handoffs/<date>-<slug>.md` — STATUS + Next step (1) | newest `docs/handoffs/*.md`, FIRST |
 | The action | `agents/<id>.json` `resume.next_step` (+ `resume.*`, opening with `cd <ABS_REPO_ROOT>`) (2) | `resume.next_step` / `resume.*` |
 | The boxes | `.safe/checklist.md` your section (3) | your `checklist.md` section |
-| Work in public | `- **Work item:**` / `- **Origin:**` / `- **Stakeholders:**` / `- **Contract tier:**` in STATUS (1) | the same four lines — carried into its brief |
+| Work in public | `- **Work item:**` / `- **Origin:**` / `- **Stakeholders:**` / `- **Contract tier:**` / `- **Model plan:**` under `## Work in public` (1) | the same five lines — carried into its brief |
 | Pending messages | `## Outbox` — signed, with destination, or `- none` (1) | `## Outbox` — surfaced to the operator FIRST when non-empty |
 | Who/where | unchanged `.agent-session.md`; `git log` on your branch | `.agent-session.md`, `git log` |
 

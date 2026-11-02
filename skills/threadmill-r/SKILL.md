@@ -304,6 +304,7 @@ You are Peasant <id>, epoch <n+1> to CAS-claim (committed epoch: <n>). Resume; d
   DDL/release; locks_held is your fence source whenever .agent-session.md is absent>
 - Assumptions: <resume.assumptions | none>
 - Work item: <from the handoff>   Origin: <from the handoff>   Contract tier: <full | lite>
+- Model: <the milestone's model:/effort: override, else run.json.models / the handoff's Model plan peasant entry>
 - Stakeholders: <from the handoff | none>   (you never post outward; surface transitions via the safe)
 First action: run the merged Phase 0 boot ritual (threadmill skill, $THREADMILL_SKILL_ROOT/references/safe-protocol.md)
 — it claims your epoch, salvages any dirty worktree, re-validates locks — then continue from
@@ -315,13 +316,14 @@ next_step.
   Code). **Without `task_control`** you cannot prove the old session is gone: do not re-dispatch;
   write a `human-escalations/` entry naming the agent, its worktree and the exact restart command,
   and let the operator restart it. Then re-dispatch the brief as a background
-  agent in the existing worktree. Restart-once rule: a second death on the same milestone →
+  agent in the existing worktree, **with the model plan's Peasant model + effort** (the milestone's
+  `model:`/`effort:` frontmatter wins; `[cap:model_select]`/`[cap:effort_select]`). Restart-once rule: a second death on the same milestone →
   escalate to the user, don't loop.
 - **Manual**: print one paste-block per dead Peasant and stop — never launch terminals:
 
 ```
 # m3 — dead 22m (beat tail: step "running tests", last_cmd "npm test", exit 1)
-cd ../<project>-worktrees/m3-chat-api && claude     # or this host's CLI: codex, opencode
+cd ../<project>-worktrees/m3-chat-api && claude --model <m> --effort <level>   # model plan / milestone override; or codex -m <m> -c model_reasoning_effort=<level>
 # then type: /threadmill-resume     (it detects the worktree and resumes as m3)
 ```
 
