@@ -101,7 +101,7 @@ this never triggers.)
 
 Escalate / open a thread instead of acting when the fix requires:
 - a **product decision** or a change to a feature's **behavior**;
-- an **irreversible act** (the autonomy-contract stop-and-ask list in `SKILL.md`);
+- an **irreversible act** (the autonomy-contract stop-and-ask list in `SKILL.md`, long form in `references/phases.md`);
 - changing the **shared skill** (that goes through the self-improvement route above — a PR a human
   lands, never an edit in place) or **`field.yml`** knobs (a `quirks` entry is the one sanctioned
   self-edit; anything else is proposed via `human-escalation`);

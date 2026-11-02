@@ -4,7 +4,7 @@ This is the one new mechanic `/threadmill-parallel-planning` owns. Everything el
 write path, git threads, the boot ritual, the milestone contract, the sanity gate, end-of-run
 cleanup) is cited from the `threadmill` skill's `references/` and `SKILL.md`. The planning tier is
 durable git-tier state: it lives in the record dir on the run's coordination branch (the
-`threadmill` skill's `references/safe-protocol.md` → *Where the safe lives*), is committed from the
+`threadmill` skill's `$THREADMILL_SKILL_ROOT/references/safe-protocol.md` → *Where the safe lives*), is committed from the
 first moment via `bin/safe-write.mjs --stage`, and survives restart/sleep/crash/branch-switch —
 durable across sessions through local git, reaching another machine only with the `safe.push`
 mirror ON. It is **not** the beat tier — nothing about planning lives in `/tmp` or in a session's
@@ -201,8 +201,8 @@ Sits beside `confer_id` and follows the exact same scalar + graceful-empty patte
   badge, treated identically to the field being absent (pre-anchoring plans stay valid unchanged).
 - **One scalar, latest binding only** — no history/list of source docs; a re-anchor overwrites the
   value (the `confer_id` single-latest precedent).
-- **Non-empty switches on the anchoring discipline** (defined in the threadmill SKILL.md
-  "For planners" contract — cited, not restated here): `cites:` becomes required on milestone
+- **Non-empty switches on the anchoring discipline** (defined in the threadmill "For planners" contract,
+  `skills/threadmill/references/planning-contract.md` — cited, not restated here): `cites:` becomes required on milestone
   drafts, the out-of-doc defer-to-backlog rule and the `UNVERIFIED:` no-guess clause apply, and
   the sanity gate spot-checks citation coverage. See "Anchoring" below.
 
@@ -331,7 +331,7 @@ graceful under a dangling or empty link in either direction.
 
 These rules apply **iff the plan is anchored** (`index.md` frontmatter `source_of_truth`
 non-empty, above). An unanchored plan (`""` or the field absent) skips this whole section —
-today's behavior, unchanged. The rules themselves are **defined in the threadmill SKILL.md
+today's behavior, unchanged. The rules themselves are **defined in the threadmill
 "For planners" contract** (`skills/threadmill/references/planning-contract.md`); this section documents only how they
 land in the planning tier's files.
 
@@ -382,7 +382,7 @@ state, and branch-switch/sleep/crash lose nothing. This is the *planning* resume
 ## Lifecycle
 
 `<SAFE>/planning/` survives on its own: the `threadmill` end-of-run ritual
-(`references/safe-protocol.md`) deletes `agents/*`, `threads/*`, `checklist.md`, `run.json`, and
+(`$THREADMILL_SKILL_ROOT/references/safe-protocol.md`) deletes `agents/*`, `threads/*`, `checklist.md`, `run.json`, and
 resolved escalations — but NOT `backlog/` and NOT `planning/`. The planning tier is the audit
 trail of *why* the plan looks the way it does (decisions, rejected options, sketches), so it
 persists like `backlog/`. Delete it deliberately when it's no longer useful; git history keeps the

@@ -2,7 +2,7 @@
 
 The multi-agent coordination layer. Loaded on demand when a run has more than one agent (a
 `.safe/` record exists on the run's coordination branch). The per-agent isolation/autonomy layer
-(Phases 0–6) and the three status clocks are in `references/phases.md` and `peasant-comms.md`; this file is the
+(Phases 0–6) are in `references/phases.md`, the status clocks in `peasant-comms.md`; this file is the
 **social** layer: how agents present state, talk, share serialized resources, and how the Threadmill
 detects + recovers from deadlocks and dead-held locks.
 
@@ -515,7 +515,7 @@ the durable `save` thread.
 ### Bounded-block wait + no-ack fallback (caller side)
 
 The wire **fans and records**; the **wait loop belongs to the caller** (the going-down instruction,
-SKILL.md). After `--broadcast-save` returns the record id and target set, the orchestrator:
+summarised in `SKILL.md` → Going down; this section is its full form). After `--broadcast-save` returns the record id and target set, the orchestrator:
 
 - **Bounded-block:** polls acks for **one beat window (~60–90s)** — a target is acked when its
   `save` thread is `resolved` (durable), its beat carries `ack: <its inbox_hash>` (fast), or —
@@ -533,7 +533,7 @@ native-first — it replied to the save message. It does
 
 ### Cross-area wiring (who calls this)
 
-- **SKILL.md** owns the going-down INSTRUCTION: it invokes `--broadcast-save`, runs the
+- **This section** (summarised in `SKILL.md` → Going down) owns the going-down INSTRUCTION: it invokes `--broadcast-save`, runs the
   bounded-block ack-poll, and on timeout records the unacked set + escalates (the loop above).
 - **The panel fleet baton** owns the UI trigger that fires the broadcast for the whole fleet at
   once — the multi-id analogue of the per-agent `/api/compact` button.

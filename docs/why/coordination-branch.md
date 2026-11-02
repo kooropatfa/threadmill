@@ -1,7 +1,7 @@
 # Why the safe lives on a local, resolved coordination branch
 
 **Rules** (`skills/threadmill/SKILL.md` → The safe, briefly; full text in
-`skills/threadmill/references/phases.md` → The safe, in one breath, and `references/safe-protocol.md`
+`skills/threadmill/references/safe-protocol.md`
 → *Where the safe lives*):
 
 - the git tier is written on a dedicated **local** coordination branch through a `_safe` worktree,

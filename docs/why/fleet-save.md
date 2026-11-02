@@ -1,7 +1,7 @@
 # Why the going-down Threadmill waits a bounded time, then clears anyway
 
 **Rule** (`skills/threadmill/SKILL.md` → Going down; full text in
-`skills/threadmill/references/phases.md` → Going down — broadcast-save the fleet, and
+`skills/threadmill/SKILL.md` → Going down (summary), and
 `references/safe-protocol.md` → Broadcast-save): before the Threadmill clears its own context it fans
 a save signal to every live Peasant, waits one beat window for acks, and on timeout records the miss
 and clears regardless.

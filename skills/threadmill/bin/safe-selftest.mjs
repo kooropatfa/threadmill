@@ -5536,15 +5536,19 @@ await check("S87f-cs7 fill report: a beat with no off-model signal appends NO se
   // tier-2 instruction, which is the whole alerting surface and must never quietly disappear.
   const SKILLS = path.resolve(BIN, "..", "..");
   const FALSE_PROMISE = /on EVERY beat so the panel's series grows|grows on your normal beat cadence by itself|every few beats \(and immediately|grows both `threadmill\.jsonl` and `threadmill\.metrics\.jsonl`/;
-  // The context-fill prose moved out of SKILL.md (now a router) into references/phases.md verbatim;
-  // the promise is judged where the text lives. SKILL.md is still checked for the false promise.
-  for (const rel of ["threadmill/bin/safe-beat.mjs", "threadmill/references/phases.md"]) {
-    const text = fs.readFileSync(path.join(SKILLS, rel), "utf8");
+  // Judged across the DOC SET, not one file, so a reorganisation of where prose lives cannot break
+  // the test: the false promise appears NOWHERE (SKILL.md + every reference + safe-beat.mjs), and
+  // the no-signal case is stated SOMEWHERE in the docs and in safe-beat.mjs itself.
+  const refDir = path.join(SKILLS, "threadmill", "references");
+  const docSet = ["threadmill/SKILL.md", "threadmill/bin/safe-beat.mjs",
+    ...fs.readdirSync(refDir).filter((f) => f.endsWith(".md")).map((f) => `threadmill/references/${f}`)];
+  const texts = docSet.map((rel) => [rel, fs.readFileSync(path.join(SKILLS, rel), "utf8")]);
+  for (const [rel, text] of texts)
     ok(!FALSE_PROMISE.test(text), `${rel} still promises that every beat grows the series — the gate says otherwise`);
-    ok(/appends nothing/.test(text), `${rel} does not state the no-signal case (a beat with no signal appends nothing)`);
-  }
-  ok(!FALSE_PROMISE.test(fs.readFileSync(path.join(SKILLS, "threadmill", "SKILL.md"), "utf8")),
-    "threadmill/SKILL.md promises that every beat grows the series — the gate says otherwise");
+  ok(texts.some(([rel, t]) => rel.endsWith(".md") && /appends nothing/.test(t)),
+    "no doc states the no-signal case (a beat with no signal appends nothing)");
+  ok(/appends nothing/.test(texts.find(([rel]) => rel.endsWith("safe-beat.mjs"))[1]),
+    "safe-beat.mjs does not state the no-signal case (a beat with no signal appends nothing)");
   const comms = fs.readFileSync(path.join(SKILLS, "threadmill", "references", "peasant-comms.md"), "utf8");
   ok(/--fill <0\.\.1>/.test(comms), "peasant-comms.md still teaches the explicit tier — --fill is the alerting surface");
 });

@@ -1,7 +1,7 @@
 # Why liveness is never judged on one clock
 
 **Rules** (`skills/threadmill/SKILL.md` → Monitoring and Deadlock; full text in
-`skills/threadmill/references/phases.md` → Three status clocks; `references/peasant-comms.md`):
+`skills/threadmill/references/peasant-comms.md`):
 
 - beats come from the agent's own loop, never from a detached toucher;
 - the git tier is written at material transitions plus a ≥10-minute safety fold, never on a minute
