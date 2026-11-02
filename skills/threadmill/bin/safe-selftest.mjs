@@ -5536,11 +5536,15 @@ await check("S87f-cs7 fill report: a beat with no off-model signal appends NO se
   // tier-2 instruction, which is the whole alerting surface and must never quietly disappear.
   const SKILLS = path.resolve(BIN, "..", "..");
   const FALSE_PROMISE = /on EVERY beat so the panel's series grows|grows on your normal beat cadence by itself|every few beats \(and immediately|grows both `threadmill\.jsonl` and `threadmill\.metrics\.jsonl`/;
-  for (const rel of ["threadmill/bin/safe-beat.mjs", "threadmill/SKILL.md"]) {
+  // The context-fill prose moved out of SKILL.md (now a router) into references/phases.md verbatim;
+  // the promise is judged where the text lives. SKILL.md is still checked for the false promise.
+  for (const rel of ["threadmill/bin/safe-beat.mjs", "threadmill/references/phases.md"]) {
     const text = fs.readFileSync(path.join(SKILLS, rel), "utf8");
     ok(!FALSE_PROMISE.test(text), `${rel} still promises that every beat grows the series — the gate says otherwise`);
     ok(/appends nothing/.test(text), `${rel} does not state the no-signal case (a beat with no signal appends nothing)`);
   }
+  ok(!FALSE_PROMISE.test(fs.readFileSync(path.join(SKILLS, "threadmill", "SKILL.md"), "utf8")),
+    "threadmill/SKILL.md promises that every beat grows the series — the gate says otherwise");
   const comms = fs.readFileSync(path.join(SKILLS, "threadmill", "references", "peasant-comms.md"), "utf8");
   ok(/--fill <0\.\.1>/.test(comms), "peasant-comms.md still teaches the explicit tier — --fill is the alerting surface");
 });
@@ -6086,14 +6090,15 @@ await check("S90 rr2 prose/trigger split: SKILL.md bodies + references teach Thr
     "these canonical skills lost their legacy activation phrases — the R5 split says they are permanent: " + noTrigger.join(", "));
 
   // ---- half 3: the marker-block quote is not paraphrased ----
-  // threadmill/SKILL.md renders the CLAUDE.md block verbatim; a rename applied to the doc but not to
+  // threadmill/references/phases.md (→ Self-install; moved verbatim from SKILL.md when SKILL.md became a
+  // router) renders the CLAUDE.md block verbatim; a rename applied to the doc but not to
   // claude-md.mjs (rr3's file) would desync the two and make the runbook describe a block that is
   // never written. Pin them to the same literal.
   const quote = "(legacy /traktor* still works)";
-  const skillText = fs.readFileSync(path.join(SKILLS, "threadmill", "SKILL.md"), "utf8");
+  const skillText = fs.readFileSync(path.join(SKILLS, "threadmill", "references", "phases.md"), "utf8");
   const cmText = fs.readFileSync(path.join(BIN, "claude-md.mjs"), "utf8");
-  ok(skillText.includes(quote), "threadmill/SKILL.md no longer quotes the marker block verbatim");
-  ok(cmText.includes(quote), "claude-md.mjs's OPEN_MARKER changed — re-sync the SKILL.md rendering of it");
+  ok(skillText.includes(quote), "threadmill/references/phases.md no longer quotes the marker block verbatim");
+  ok(cmText.includes(quote), "claude-md.mjs's OPEN_MARKER changed — re-sync the phases.md rendering of it");
 });
 
 // ════════════════════════════════════════════════════════════════════════════════════════════
