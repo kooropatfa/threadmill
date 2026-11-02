@@ -5,9 +5,9 @@ description: Use to revive a Threadmill run after a machine restart, sleep, cras
 
 # Threadmill resume
 
-**Runtime preflight:** read the core Threadmill reference
+**Runtime preflight:** read the `threadmill` skill's
 `references/agent-runtime-adapters.md`, map vendor tool names and resolve the installed skill root
-before any command. Resume semantics do not change across Claude Code, Codex or fallback runtimes.
+(`$THREADMILL_SKILL_ROOT`, §1 there) before any command. Resume semantics do not change across Claude Code, Codex or fallback runtimes.
 
 One command that brings a fallen run back. It reads the **safe** — the record dir (`.safe/` by
 default) on the run's **coordination branch**, per the `threadmill` skill's
