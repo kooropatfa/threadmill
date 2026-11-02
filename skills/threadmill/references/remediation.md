@@ -15,20 +15,21 @@ a flaky check. On any of these, walk the decision below in order.
 
 A workflow flaw is the agent's own *way of working* failing, not the product. Examples:
 - ran an interactive command in the foreground (hung on a prompt — catalogue C3);
-- skipped `bin/safe-run.mjs` and so didn't notice a command failed (C1);
+- skipped `safe-run.mjs` and so didn't notice a command failed (C1);
 - blocked on a thread while holding a lock (a deadlock contributor — `safe-protocol.md` 4a prevention);
 - forgot `quiet_until` before a long build (caused a false dead-peasant alarm);
 - skipped the fence re-check before DDL (4b);
 - a branch-switch / stray-branch mishap mid-session (verify the branch before *every* commit, not after).
 
 If yes:
-1. **Root-cause** with `superpowers:systematic-debugging` — the actual cause, not the symptom.
+1. **Root-cause** — the actual cause, not the symptom (`superpowers:systematic-debugging` where
+   `[cap:superpowers]` is present; otherwise reproduce, bisect, and state the cause in one sentence
+   before fixing).
 2. **Fix it now**, within the autonomy contract and worktree isolation.
 3. **Persist so it can't recur**, by durability:
    - repo-specific gotcha → a `quirks` entry in `field.yml` (the next session reads it);
-   - a gap in a contract rule → **propose** a SKILL.md/`references/` change as a `human-escalation`
-     ("proposing a workflow fix") — **do not edit the shared skill yourself** (it's user-facing; pairs
-     with `superpowers:writing-skills`);
+   - a gap in a contract rule or a bug in the tooling → **the self-improvement route** below: a PR
+     against the tool's own repo;
    - a cross-session pattern worth remembering → project memory;
    - durable knowledge / "why" → the Brain (section 4 below).
 4. **Log** the self-fix (section 4).
@@ -38,8 +39,30 @@ e.g. minute-cadence commits landing on the record branch (`safe-protocol.md` →
 lives*), a monitor that wakes only on events (and so never notices silence), bin tooling silently
 assumed to exist in the consumer repo — is a category-1 workflow flaw like any other. Fix forward
 via the safe protocol: move minute-grade telemetry to the beat tier, run the tooling preflight
-before relying on bin scripts (`safe-protocol.md`), and file the skill-gap escalation as usual
-("proposing a workflow fix", step 3 above).
+before relying on bin scripts (`safe-protocol.md`), and take the self-improvement route below for the
+skill-side fix.
+
+### The self-improvement route — one route, a PR against the tool's own repo
+
+A defect in the tooling itself — a Threadmill bin, a reference rule that contradicts the code, a
+skill instruction that misleads, a Brain pipeline step — is fixed **in the tool's own repository**,
+never in place:
+
+1. **Open a PR against the repo that owns the tool** (`kooropatfa/threadmill` for the engine and its
+   skills, `kooropatfa/brain` for the Brain engine or knowledge pipeline). The PR carries all three:
+   the **writeup** (what was observed, exact file / line / command, the reproduction, why it is
+   wrong), the **fix**, and a **regression test** that fails without the fix.
+2. **The agent opens it; a human lands it.** Never merge or approve your own tooling PR.
+3. **Never hand-edit the INSTALLED skill copy** (`$THREADMILL_SKILL_ROOT`, e.g.
+   `~/.claude/skills/threadmill`). An in-place edit is unreviewed, untested, invisible to every other
+   machine, and silently overwritten by the next update. Work around the defect in your own run if you
+   must, and say so in the PR.
+4. **Record the event as well.** A `human-escalations/` entry (`type: self-improvement`, section 4)
+   records *that* it happened and links the PR; the PR carries the fix. The escalation is the audit
+   trail, never a substitute for the PR.
+
+This is the same obligation `references/handoffs.md` → *Obligation to escalate suspicions* states from
+the handover side; there is one route, not two.
 
 ---
 
@@ -79,7 +102,9 @@ this never triggers.)
 Escalate / open a thread instead of acting when the fix requires:
 - a **product decision** or a change to a feature's **behavior**;
 - an **irreversible act** (the autonomy-contract stop-and-ask list in `SKILL.md`);
-- editing the **shared skill or `field.yml`** (propose via `human-escalation`, don't self-edit);
+- changing the **shared skill** (that goes through the self-improvement route above — a PR a human
+  lands, never an edit in place) or **`field.yml`** knobs (a `quirks` entry is the one sanctioned
+  self-edit; anything else is proposed via `human-escalation`);
 - touching **another agent's `owns`** glob in a colliding way.
 
 Everything else: fix it. This *extends* the autonomy contract's default-to-acting — it does not loosen
@@ -115,7 +140,7 @@ Every remediation leaves a trail, sized by durability:
   # Root cause
   <the actual cause, not the symptom>
   # What I did
-  <fixed now in shared task | filed ticket | proposed skill fix | opened Brain PR>
+  <fixed now in shared task | filed ticket | opened tool-repo PR (link) | opened Brain PR>
   # Persisted where
   <quirks / memory / Brain PR link / ticket path>
   ```
