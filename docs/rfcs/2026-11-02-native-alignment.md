@@ -55,6 +55,7 @@ On top of that, many forced behaviours silently assume Claude Code capabilities:
 | B2 | Capability matrix plus lite/full model tiers. The `/simplify`+`/code-review` gate becomes `[cap:slash_review]` with a self-review fallback. `superpowers:*` gets inline fallbacks. Drift fixed across AGENT_INTEGRATIONS and cli-handoff-mapping. | agent-runtime-adapters.md, AGENT_INTEGRATIONS.md, cli-handoff-mapping.md |
 | B3 | Reference free fixes (see below), plus Auto mode becomes native-first. | references/* |
 | B4 | Work-in-public contract: `visibility:` schema, handoff fields (work item, origin, stakeholders, Outbox), wired into the entry ritual and Phase 5/6. | work-in-public.md, field-yml-schema.md, handoffs.md, SKILL.md |
+| B6 | **Model plan per role** (operator request 2026-11-02): asked once per run, presets Balanced/Max/Fast/Custom, per-milestone `model:`/`effort:` override, finisher model and order (simplify → review recommended); `models.*` + `workflow.finisher_order` knobs; `model_select`/`effort_select` capabilities. | references/models-and-effort.md, SKILL.md, phases.md, launch-modes.md, planning-contract.md, config bins |
 | B5 | Satellite fixes: the operator runs `/clear` (not the agent), confer's Copilot drift, alias mirrors regenerated so they no longer cite missing reference files. | skills/threadmill-*/, skills/_aliases, skills/t-* |
 
 Free fixes in B3:
@@ -74,6 +75,8 @@ channels for in-session Peasants. Beats remain for Manual mode and for the cross
 stale beat on an in-session agent is never acted on alone.
 
 ## 4. Batch 2 — decision queue (recommended option, to confirm)
+
+**Operator answers (2026-11-02):** D1, D2, D3 approved, on the condition that running sessions are not disturbed. Live sessions load the skill from the `/Users/m/projects/threadmill` checkout, which sits on its own branch, so merging to main touches nothing live. Bins that live sessions call keep their CLI; anything removed becomes a deprecation stub for one release; the live checkout is switched only when no run is mid-flight. D4 and D5 were explained and await a go.
 
 | # | Decision | Recommendation |
 |---|---|---|
