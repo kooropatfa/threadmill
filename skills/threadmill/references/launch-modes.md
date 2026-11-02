@@ -522,39 +522,37 @@ the same obligation — why an unstamped closed ticket is a **resume hazard** �
 
 A nudge is a message into the peasant's input asking it to re-evaluate, **with the specific evidence
 attached** (the failed `last_cmd` + code, or the frozen `step` + age). It is escalation-shaped: nudge
-first, restart only if the nudge doesn't move the needle (decision-tree R8→R9). The mechanism differs
-by who owns the process.
+first, restart only if the nudge doesn't move the needle (native-first N5→N6, beat-driven R8→R9). The
+mechanism differs by who owns the process.
 
-**Manual mode (user owns the process).** The Threadmill can't inject input into a peasant it didn't spawn
-and can't restart it. A nudge therefore is:
+**Auto mode, native-first (Threadmill owns the task; `[cap:message]` + `[cap:task_control]`).**
+- **Nudge (N5):** send the evidence verbatim into the running agent with the harness's messaging
+  (`SendMessage` on Claude Code). This is the steering channel for in-session Peasants; there is no
+  inbox line and no safe-thread nudge for them.
+- **Stop / restart (N2, N6):** stop the task with task control (`TaskStop`), then re-dispatch the
+  resume brief in the *same* worktree/branch. The restarted peasant re-runs Phase 0 and resumes from
+  branch + safe. Restart-once: dies/hangs again → raise it to the user (`[cap:push]`) +
+  `human-escalations/`, no loop-restart.
+- An in-session peasant's own push or message reaches only the Threadmill, so the Threadmill relays
+  its distress to the user.
+
+**Auto mode, degraded (any of the four native-first capabilities missing).** Steer through the
+safe-thread nudge and the inbox fast lane exactly like Manual below, and wait one grace window; stop
+via task control where present. Mitigation: instruct Auto peasants (in their brief) to **commit
+before any long/suspect step**, so a stop + restart loses nothing.
+
+**Manual mode (user owns the process).** The Threadmill can't inject input into a peasant it didn't
+spawn and can't restart it. A nudge therefore is:
 - A safe-thread one-liner — `safe-write.mjs --send m3 --topic nudge --message "nudge: your last
   command exited 1, are you still waiting on it?"` — durable and cross-machine; the live peasant's
   thread scan picks it up within ~5 min.
 - Same machine, faster: append the same line to `inbox-m3.md` in `local_beats_dir` — the local fast
-  lane. Manual peasants poll their inbox at EVERY beat (≤60s) and ack in their beat file, so this is
-  the ≤1 min channel.
-- Simultaneously raise an attention signal to the **user** (who owns the terminal): the Threadmill (the
-  user's session in Manual mode) fires `PushNotification` + a light `human-escalations/` note "m3 looks
-  stuck on a failed `<cmd>`; nudged via thread; if it doesn't move, restart window m3."
-- Past R9 (confirmed hung/dead): the Threadmill cannot resurrect → escalate "restart window m3" with the
-  paste-block from "Reviving a fallen run" below.
-
-**Auto mode (Threadmill owns the task).** The Threadmill has the task handle and acts directly:
-- **Soft nudge (R3, R8):** deliver the nudge text into the running task via the same channel used to
-  brief it, evidence included verbatim. **If the harness does not support steering a live background
-  task** (the open technical question in the plan, A8), fall back to the safe-thread nudge like Manual
-  and wait one grace window.
-- **Hard nudge / restart (R9, R4 dead, R0):** `TaskStop` the task, then re-dispatch the *same* brief in
-  the *same* worktree/branch. The restarted peasant re-runs Phase 0 and resumes from branch + safe.
-  Restart-once: dies/hangs again → `PushNotification` + `human-escalations/`, no loop-restart.
-- Arm a **Monitor** over the safe (`agents/*.json` staleness + `last_exit_code` flips) so the Threadmill
-  reacts to a peasant going non-zero-and-frozen in seconds, not only on its ~60s monitor pass. Because an Auto
-  peasant's own push only reaches the Threadmill, this Monitor + re-emit is what gets its distress to the
-  phone.
-
-**Mitigation for the steering unknown:** if steering a live Auto task isn't available, instruct Auto
-peasants (in their brief) to **commit before any long/suspect step**, so a `TaskStop` + restart loses
-nothing. This makes the whole design robust to the open question either way.
+  lane. Manual peasants poll their inbox at EVERY beat (≤60s) and ack in their beat file.
+- Simultaneously raise an attention signal to the **user** (who owns the terminal) — `[cap:push]` +
+  a light `human-escalations/` note "m3 looks stuck on a failed `<cmd>`; nudged via thread; if it
+  doesn't move, restart window m3."
+- Past R9 (confirmed hung/dead): the Threadmill cannot resurrect → escalate "restart window m3" with
+  the paste-block from "Reviving a fallen run" below.
 
 ---
 
@@ -566,7 +564,7 @@ last step, last_cmd, exit code, `attention`), build the successor **from commit 
 resume brief comes from the safe — see the `threadmill-resume` skill), and **never wipe a worktree**:
 uncommitted work in it is salvage, not garbage.
 
-- **Auto:** `TaskStop` the old task handle FIRST (no zombie next to its replacement), then
+- **Auto:** stop the old task FIRST (`[cap:task_control]`; no zombie next to its replacement), then
   re-dispatch the resume brief built from the safe into the *same* worktree/branch.
 - **Manual:** print one paste-block per dead peasant — `cd <worktree> && claude`, then type
   `/threadmill-resume` — the command rebuilds identity, epoch claim, and next step from the safe.
@@ -586,27 +584,28 @@ external launcher present:
 
 When such a launcher is present the Threadmill **delegates Manual-mode launching and mobile to it** instead
 of printing paste-commands: the user spawns worktree sessions from the launcher's UI, each loads this
-skill and runs Phase 0, and the launcher's mobile view replaces/augments the Threadmill's `PushNotification`
-channel. Detect from the environment or just ask once: *"Launching through paseo/conductor, or should I
+skill and runs Phase 0, and the launcher's mobile view replaces/augments the Threadmill's push
+(`[cap:push]`) channel. Detect from the environment or just ask once: *"Launching through paseo/conductor, or should I
 print paste-commands (Manual) / spawn them myself (Auto)?"* Nothing else in the protocol changes.
 
 ---
 
 ## Relationship to Claude Code Agent Teams
 
-Claude Code ships a native **Agent Teams** feature (experimental). It overlaps this safe: a team lead,
-teammates as independent sessions, a shared task list with dependency tracking + file-lock claiming, a
-mailbox for direct messaging. Where each fits:
+Claude Code ships a native **Agent Teams** feature. It is **experimental and off by default**, it
+gives teammates **no worktree isolation** (they share one checkout and can overwrite each other), and
+a team has **no resume** — it does not survive the lead session ending. It overlaps this safe: a team
+lead, teammates as independent sessions, a shared task list with dependency tracking, a mailbox for
+direct messaging. Where each fits:
 
-- **Prefer Agent Teams** for short, in-session parallel work that finishes in one sitting — research,
-  multi-angle review, competing-hypothesis debugging, a feature split across a few files for an hour.
-  Lighter to start, messaging built in.
+- **Prefer Agent Teams** (where the operator has enabled it) for short, in-session parallel work that
+  finishes in one sitting and touches disjoint files — research, multi-angle review,
+  competing-hypothesis debugging. Lighter to start, messaging built in.
 - **Prefer this git-backed safe** when the work spans **days/weeks** (peasants restart, sessions die,
   context compacts — the safe survives because state is in commits); needs an **audit trail** (every
-  status change is a commit); needs **true worktree isolation** (Agent Teams teammates share one
-  workspace and can overwrite each other); touches a **shared DB / serialized resource** (Agent Teams
-  has no migration lock — this safe does, with liveness-based recovery); or must be **driven from a
-  phone over time**.
+  status change is a commit); needs **true worktree isolation**; touches a **shared DB / serialized
+  resource** (Agent Teams has no migration lock — this safe does, with liveness-based recovery); or
+  must be **driven from a phone over time**.
 
 Not mutually exclusive: a Threadmill running this safe can let an individual peasant use Agent Teams (or
 in-session sub-peasants) *inside* its own worktree for a short burst of parallel exploration. The safe
@@ -615,9 +614,16 @@ peasant.
 
 ---
 
-## Optional pre-PR gate
+## The pre-PR gate (required)
 
-If `field.yml` defines `workflow.pr_gate` (e.g. `["/simplify", "/code-review"]`), then in Phase 5,
-between "local tests green" and "push + open PR", run each gate command in this session, address
-findings, commit, and only then push + open the PR. A gate that produces no findings is fine — note it
-in the PR body ("ran the pre-PR gate clean").
+Phase 5, between "local tests green" and "push + open PR", every push policy:
+
+1. **The finisher — required.** `[cap:slash_review]`: `/simplify`, then `/code-review` at standard
+   (non-billed) effort; fix every Critical and Important finding, commit. On a harness without it,
+   run the adapter's **self-review fallback** (`agent-runtime-adapters.md`) — the gate degrades, it
+   is never skipped.
+2. **`workflow.pr_gate` — project commands on top.** If `field.yml` lists any (e.g. a strict lint, a
+   contract test), run each after the finisher, address findings, commit.
+
+Only then push + open the PR. A gate that produces no findings is fine — note it in the PR body
+("ran the pre-PR gate clean").
