@@ -15,13 +15,14 @@
 - [x] Integrated: 3 branches merged; pointers, confer safe-run signature and handoff placement fixed; visibility.* + models.* knobs registered on both config surfaces
 - [x] Added B6 model plan (operator request mid-run)
 - [x] Full selftest green: safe 150/150, panel-config, scr-audit, farm-guard; panel-selftest 93/93 (run outside sandbox)
-- [ ] Finisher: /simplify (4 reviewers running) → /code-review → PR
+- [x] /simplify: 4 reviewers; ~25 fixes applied (phases.md dedup to one home per rule, finisher follows model plan, model plan in Phase 1 + dispatch, Peasant/Threadmill posting split, satellite citations via $THREADMILL_SKILL_ROOT, config knobs from one table, alias drift check in selftest); 11 deferred → .safe/backlog/20261102-1800-simplify-deferred-native-alignment.md. Selftest green (6 harnesses; panel needs a bindable port)
+- [ ] /code-review high (running) → fix Critical/Important → push → PR
 - [ ] Wave 2 (after batch 1 merges): D1 aliases 11→5, D2 legacy compat removal, D3 panel → optional plugin — APPROVED, condition: don't disturb live sessions
 - [ ] D4/D5: explained, awaiting operator go
 - Baseline selftest at 098b481: safe-selftest PASS, panel-selftest COULD-NOT-RUN (sandbox port bind), others PASS
 
 ## Next step
-Finish /simplify fixes, run /code-review, push, open PR. Then wave 2. (Old note:) Wait for the 3 Peasant reports; merge na/* into learned-law (ids: core-router, refs-fixes, caps-satellites); reconcile SKILL.md pointers; run selftest; finisher; PR. If /tmp worktrees are gone after a reboot, the commits survive on the na/* branches.
+Apply /code-review Critical/Important fixes, re-run selftest, push learned-law to gh, open PR (work item: none; origin: chat). Then wave 2. (Old note:) Wait for the 3 Peasant reports; merge na/* into learned-law (ids: core-router, refs-fixes, caps-satellites); reconcile SKILL.md pointers; run selftest; finisher; PR. If /tmp worktrees are gone after a reboot, the commits survive on the na/* branches.
 
 ## Outbox
 (none)
