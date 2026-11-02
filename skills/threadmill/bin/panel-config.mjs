@@ -344,6 +344,15 @@ const BASIC = new Set([
   "multi_agent.confer.default_mode", "threadmill.user_language",
 ]);
 
+// Model-plan knobs: one effort scale, one shape per role (mirrors field-config.mjs; parity-gated).
+const EFFORTS = ["", "low", "medium", "high", "xhigh", "max"];
+const MODEL_ROLES = [
+  ["threadmill", "the orchestrating session (advice only — it cannot switch itself)"],
+  ["planner", "parallel-planning subagents"],
+  ["peasant", "every Peasant (a milestone's model:/effort: frontmatter overrides)"],
+  ["finisher", "the simplify + review finisher subagent"],
+];
+
 function k(path, type, def, help, group, reader, extra = {}) {
   const entry = { path, type, default: def, help, group, reader, basic: BASIC.has(path) };
   if (extra.enum) entry.enum = extra.enum;
@@ -639,37 +648,14 @@ function buildSchema() {
       "Ask the model plan once per run (presets + finisher order) | never (use the pins, else inherit).",
       "models", "agent",
       { enum: ["once_per_run", "never"] }),
-    k("models.threadmill", "string", "",
-      "Model id for the orchestrating session (advice only — it cannot switch itself); blank → ask / inherit.",
-      "models", "agent"),
-    k("models.threadmill_effort", "enum", "",
-      "Effort for the orchestrating session (advice only — it cannot switch itself); blank → ask / inherit.",
-      "models", "agent",
-      { enum: ["", "low", "medium", "high", "xhigh", "max"] }),
-    k("models.planner", "string", "",
-      "Model id for parallel-planning subagents; blank → ask / inherit.",
-      "models", "agent"),
-    k("models.planner_effort", "enum", "",
-      "Effort for parallel-planning subagents; blank → ask / inherit.",
-      "models", "agent",
-      { enum: ["", "low", "medium", "high", "xhigh", "max"] }),
-    k("models.peasant", "string", "",
-      "Model id for every Peasant (a milestone's model:/effort: frontmatter overrides); blank → ask / inherit.",
-      "models", "agent"),
-    k("models.peasant_effort", "enum", "",
-      "Effort for every Peasant (a milestone's model:/effort: frontmatter overrides); blank → ask / inherit.",
-      "models", "agent",
-      { enum: ["", "low", "medium", "high", "xhigh", "max"] }),
-    k("models.finisher", "string", "",
-      "Model id for the simplify + review finisher subagent; blank → ask / inherit.",
-      "models", "agent"),
-    k("models.finisher_effort", "enum", "",
-      "Effort for the simplify + review finisher subagent; blank → ask / inherit.",
-      "models", "agent",
-      { enum: ["", "low", "medium", "high", "xhigh", "max"] }),
+    ...MODEL_ROLES.flatMap(([role, who]) => [
+      k(`models.${role}`, "string", "", `Model id for ${who}; blank → ask / inherit.`, "models", "agent"),
+      k(`models.${role}_effort`, "enum", "", `Effort for ${who}; blank → ask / inherit.`, "models", "agent",
+        { enum: EFFORTS }),
+    ]),
     k("workflow.finisher_order", "enum", "simplify-then-review",
       "Finisher order; review-then-simplify adds a quick re-review of the simplify diff.",
-      "models", "agent",
+      "workflow", "agent",
       { enum: ["simplify-then-review", "review-then-simplify"] }),
 
     // ── panel ──
@@ -910,17 +896,9 @@ function selftest() {
 
   // schema sanity
   const sch = buildSchema();
-  // Window widened 55..58 → 65..69 by cb3, deliberately: the parity reconciliation registered the
-  // nine knobs only field-config carried (multi_agent.local_beats_dir / status_cadence /
-  // safety_fold, timeouts.T_threadmill_dead, confer.default_participants /
-  // ask_models_on_implement / live_summary / live_summary_detail, brain.choice) plus safe.push,
-  // which was documented and live and registered on NEITHER surface — 57 → 67. The window stays
-  // ±2 around the real count on purpose: it catches an accidental deletion or a duplicated block
-  // without turning every deliberate addition red. It is NOT the parity gate — schemaParityFailures below
-  // is what makes a one-sided addition fail, and this bound only notices gross damage.
-  // Re-centred 65..69 → 66..70 by cs9 for the one knob it registers on both surfaces
-  // (multi_agent.context_fill_nudge, 67 → 68), keeping the ±2 the paragraph above promises.
-  ok(sch.knobs.length >= 80 && sch.knobs.length <= 84, "schema has ~82 knobs (" + sch.knobs.length + ")");
+  // A floor, not a window: it catches gross damage (a deleted block) without turning every
+  // deliberate addition red. A one-sided addition is schemaParityFailures' job, below.
+  ok(sch.knobs.length >= 83, "schema lost knobs (" + sch.knobs.length + " < 83)");
   ok(sch.knobs.every((kn) => kn.path && kn.type && "default" in kn && kn.help && kn.group && kn.reader && "basic" in kn),
      "every knob has the required fields");
   ok(sch.knobs.filter((kn) => kn.basic).length === 18, "exactly 18 basic knobs (" + sch.knobs.filter((kn) => kn.basic).length + ")");

@@ -250,6 +250,15 @@ function getKey(obj, dottedPath) {
 // ───────────────────────── the config schema (single source for the panel UI) ─────────────────
 // Every field.yml knob: path, type, default, enum/min/max, help, group, reader (bin|agent).
 // The Control Panel renders its controls from this list. Keep it in sync with field-yml-schema.md.
+// Model-plan knobs share one effort scale and one shape per role (references/models-and-effort.md).
+const EFFORTS = ["", "low", "medium", "high", "xhigh", "max"];
+const MODEL_ROLES = [
+  ["threadmill", "the orchestrating session (advice only — it cannot switch itself)"],
+  ["planner", "parallel-planning subagents"],
+  ["peasant", "every Peasant (a milestone's model:/effort: frontmatter overrides)"],
+  ["finisher", "the simplify + review finisher subagent"],
+];
+
 const SCHEMA = [
   // meta
   { path: "schema_version", type: "number", default: 1, group: "meta", reader: "bin", help: "Profile schema version (bump on breaking field changes)." },
@@ -343,15 +352,11 @@ const SCHEMA = [
   { path: "visibility.sign_off", type: "string", default: "{first_name}'s Claude", group: "visibility", reader: "agent", help: "Signature on every outward message sent on the operator's behalf." },
   // models — the run's model plan per role (references/models-and-effort.md). Asked once per run.
   { path: "models.ask", type: "enum", default: "once_per_run", enum: ["once_per_run", "never"], group: "models", reader: "agent", help: "Ask the model plan once per run (presets + finisher order) | never (use the pins, else inherit)." },
-  { path: "models.threadmill", type: "string", default: "", group: "models", reader: "agent", help: "Model id for the orchestrating session (advice only — it cannot switch itself); blank → ask / inherit." },
-  { path: "models.threadmill_effort", type: "enum", default: "", enum: ["", "low", "medium", "high", "xhigh", "max"], group: "models", reader: "agent", help: "Effort for the orchestrating session (advice only — it cannot switch itself); blank → ask / inherit." },
-  { path: "models.planner", type: "string", default: "", group: "models", reader: "agent", help: "Model id for parallel-planning subagents; blank → ask / inherit." },
-  { path: "models.planner_effort", type: "enum", default: "", enum: ["", "low", "medium", "high", "xhigh", "max"], group: "models", reader: "agent", help: "Effort for parallel-planning subagents; blank → ask / inherit." },
-  { path: "models.peasant", type: "string", default: "", group: "models", reader: "agent", help: "Model id for every Peasant (a milestone's model:/effort: frontmatter overrides); blank → ask / inherit." },
-  { path: "models.peasant_effort", type: "enum", default: "", enum: ["", "low", "medium", "high", "xhigh", "max"], group: "models", reader: "agent", help: "Effort for every Peasant (a milestone's model:/effort: frontmatter overrides); blank → ask / inherit." },
-  { path: "models.finisher", type: "string", default: "", group: "models", reader: "agent", help: "Model id for the simplify + review finisher subagent; blank → ask / inherit." },
-  { path: "models.finisher_effort", type: "enum", default: "", enum: ["", "low", "medium", "high", "xhigh", "max"], group: "models", reader: "agent", help: "Effort for the simplify + review finisher subagent; blank → ask / inherit." },
-  { path: "workflow.finisher_order", type: "enum", default: "simplify-then-review", enum: ["simplify-then-review", "review-then-simplify"], group: "models", reader: "agent", help: "Finisher order; review-then-simplify adds a quick re-review of the simplify diff." },
+  ...MODEL_ROLES.flatMap(([role, who]) => [
+    { path: `models.${role}`, type: "string", default: "", group: "models", reader: "agent", help: `Model id for ${who}; blank → ask / inherit.` },
+    { path: `models.${role}_effort`, type: "enum", default: "", enum: EFFORTS, group: "models", reader: "agent", help: `Effort for ${who}; blank → ask / inherit.` },
+  ]),
+  { path: "workflow.finisher_order", type: "enum", default: "simplify-then-review", enum: ["simplify-then-review", "review-then-simplify"], group: "workflow", reader: "agent", help: "Finisher order; review-then-simplify adds a quick re-review of the simplify diff." },
   // panel
   { path: "panel.discovery_roots", type: "array", default: [], group: "panel", reader: "bin", help: "Extra filesystem roots the Control Panel scans for records (empty = the built-in defaults)." },
   // quirks
