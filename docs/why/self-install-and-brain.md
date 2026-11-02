@@ -9,9 +9,10 @@
 
 ## Why CLAUDE.md and not a SessionStart hook
 
-Every Claude Code session reads `CLAUDE.md`, so a marker block there is the one instruction surface
-that is always present. A SessionStart hook is a second moving part that can be missing, disabled or
-version-skewed, and it says nothing to a session that loaded the skill some other way.
+Every Claude Code session reads `CLAUDE.md`, so a marker block there is an instruction surface that
+is always present, with no extra hook to install or keep working. The audit
+`docs/audits/2026-11-02-native-alignment/01-core-mechanics.md` lists skill triggers or a
+SessionStart hook as possible future replacements.
 
 ## Why the project file too
 
