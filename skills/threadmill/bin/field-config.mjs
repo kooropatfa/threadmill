@@ -335,6 +335,23 @@ const SCHEMA = [
   // brain — the once-asked Brain bootstrap choice (0301). Scalar: "solo" or a bound Brain name.
   // <name> is free-form (a Brain clone basename), so this is a string, not a fixed enum.
   { path: "brain.choice", type: "string", default: "solo", group: "brain", reader: "agent", help: "Once-asked Brain choice: solo (no Brain) | <name> (bound Brain). Seeded as solo in the template." },
+  // visibility — work in public (references/work-in-public.md): work item, status at the origin, pings, sign-off.
+  { path: "visibility.work_item", type: "enum", default: "ask", enum: ["ask", "require", "off"], group: "visibility", reader: "agent", help: "Resolve the work item at entry: ask once if not found | require one | off." },
+  { path: "visibility.tracker", type: "enum", default: "auto", enum: ["auto", "github", "linear", "jira", "none"], group: "visibility", reader: "agent", help: "Where work items live (auto = detect from the link)." },
+  { path: "visibility.report_to_origin", type: "boolean", default: true, group: "visibility", reader: "agent", help: "Post status on material transitions back to where the request came from (e.g. the Slack thread)." },
+  { path: "visibility.ping_stakeholders", type: "boolean", default: true, group: "visibility", reader: "agent", help: "@-mention waiting people when work is ready for review, use or takeover." },
+  { path: "visibility.sign_off", type: "string", default: "{first_name}'s Claude", group: "visibility", reader: "agent", help: "Signature on every outward message sent on the operator's behalf." },
+  // models — the run's model plan per role (references/models-and-effort.md). Asked once per run.
+  { path: "models.ask", type: "enum", default: "once_per_run", enum: ["once_per_run", "never"], group: "models", reader: "agent", help: "Ask the model plan once per run (presets + finisher order) | never (use the pins, else inherit)." },
+  { path: "models.threadmill", type: "string", default: "", group: "models", reader: "agent", help: "Model id for the orchestrating session (advice only — it cannot switch itself); blank → ask / inherit." },
+  { path: "models.threadmill_effort", type: "enum", default: "", enum: ["", "low", "medium", "high", "xhigh", "max"], group: "models", reader: "agent", help: "Effort for the orchestrating session (advice only — it cannot switch itself); blank → ask / inherit." },
+  { path: "models.planner", type: "string", default: "", group: "models", reader: "agent", help: "Model id for parallel-planning subagents; blank → ask / inherit." },
+  { path: "models.planner_effort", type: "enum", default: "", enum: ["", "low", "medium", "high", "xhigh", "max"], group: "models", reader: "agent", help: "Effort for parallel-planning subagents; blank → ask / inherit." },
+  { path: "models.peasant", type: "string", default: "", group: "models", reader: "agent", help: "Model id for every Peasant (a milestone's model:/effort: frontmatter overrides); blank → ask / inherit." },
+  { path: "models.peasant_effort", type: "enum", default: "", enum: ["", "low", "medium", "high", "xhigh", "max"], group: "models", reader: "agent", help: "Effort for every Peasant (a milestone's model:/effort: frontmatter overrides); blank → ask / inherit." },
+  { path: "models.finisher", type: "string", default: "", group: "models", reader: "agent", help: "Model id for the simplify + review finisher subagent; blank → ask / inherit." },
+  { path: "models.finisher_effort", type: "enum", default: "", enum: ["", "low", "medium", "high", "xhigh", "max"], group: "models", reader: "agent", help: "Effort for the simplify + review finisher subagent; blank → ask / inherit." },
+  { path: "workflow.finisher_order", type: "enum", default: "simplify-then-review", enum: ["simplify-then-review", "review-then-simplify"], group: "models", reader: "agent", help: "Finisher order; review-then-simplify adds a quick re-review of the simplify diff." },
   // panel
   { path: "panel.discovery_roots", type: "array", default: [], group: "panel", reader: "bin", help: "Extra filesystem roots the Control Panel scans for records (empty = the built-in defaults)." },
   // quirks
