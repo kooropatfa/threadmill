@@ -22,22 +22,31 @@ cd ../<project>-worktrees/m3-<slug> && claude
 ```
 
 Each peasant is a FULL independent session with its **own remote-control endpoint** → the user can
-talk to it directly from a phone, and its own `PushNotification` reaches the phone directly. The
+talk to it directly from a phone, and its own push (`[cap:push]`) reaches the phone directly. The
 Threadmill coordinates through the safe but **cannot resurrect** a dead peasant (it's the user's process) —
 it escalates "restart window m3".
 
 ## Auto mode — the Threadmill queues the agents
 
-The Threadmill launches peasants itself as background sessions (`Agent` tool, `run_in_background: true`)
-into worktrees **it created itself before dispatch** — never via the harness's own isolation
-parameter (the ban below is mandatory). **Verified limit:** a background session does NOT get its own mobile
-remote-control — it's a task owned by the Threadmill; the user sees only the Threadmill on the phone and
-reaches peasants only through the safe. So a peasant's `PushNotification` surfaces under the Threadmill,
-which re-emits to the user. Upside: the Threadmill can `TaskStop` + re-dispatch a hung peasant. Trade-off:
-lazier, less interactive (no direct phone-to-peasant chat).
+The Threadmill launches peasants itself as background in-session agents (`[cap:background]` — on
+Claude Code the `Agent` tool with `run_in_background: true`) into worktrees **it created itself before
+dispatch** — never via the harness's own isolation parameter (the ban below is mandatory). A
+background agent does NOT get its own mobile remote-control — it's a task owned by the Threadmill, so
+its push surfaces under the Threadmill, which re-emits to the user. Trade-off: less interactive (no
+direct phone-to-peasant chat).
+
+**Auto mode is native-first.** On a harness with `[cap:background]` + `[cap:notify]` +
+`[cap:message]` + `[cap:task_control]`, the Threadmill watches each in-session Peasant through the
+harness's completion and failure notifications, steers it with the harness's messaging (`SendMessage`
+on Claude Code) and stops it with task control (`TaskStop`). Those replace the inbox fast lane and the
+beat-driven nudge rows for in-session agents; beats stay for the cross-session view, and a stale beat
+on an in-session agent is never acted on alone (`peasant-comms.md` → "Which machinery watches a
+Peasant"). On a harness missing any of the four, Auto falls back to the beat-driven machinery Manual
+mode uses.
 
 Whichever mode: the Threadmill never becomes a peasant, and **no peasant ever launches another peasant**
-(in-session sub-peasants via `superpowers:subagent-driven-development` don't count — not safe members).
+(in-session sub-peasants — `superpowers:subagent-driven-development` where `[cap:superpowers]` is
+present, any subagent otherwise — don't count: they are not safe members).
 A launched agent **verifies its pre-created worktree** (path, branch, base — it never creates one),
 then comes up through the rest of Phases 2–2.5 (DB scope, env) and runs the Phase-0 boot ritual
 (`safe-protocol.md`).
@@ -47,10 +56,8 @@ then comes up through the rest of Phases 2–2.5 (DB scope, env) and runs the Ph
 **Do not pass `isolation: "worktree"` to the `Agent` tool when dispatching a peasant.** The harness
 creates that worktree from the **repo's default branch**, not from `run.json.base_branch`, so every
 peasant lands on a branch that does not grow out of the run branch: its commits are unmergeable into
-the run, and a `TaskStop` deletes the harness worktree with the uncommitted work still inside it.
-This is a reported production failure, not a hypothetical — familyhub / two-rooms-calendar,
-2026-07-10: six W0 peasants detached, one peasant's work destroyed at `TaskStop`, no PR collectable.
-Full record: `docs/bugs/2026-07-10-isolation-worktree-detaches-peasants.md`.
+the run, and stopping the task (`[cap:task_control]`) deletes the harness worktree with the uncommitted
+work still inside it. Record: `docs/bugs/2026-07-10-isolation-worktree-detaches-peasants.md`.
 
 **The mandatory pattern.** Before dispatch, the Threadmill fetches, then creates the worktree itself:
 
@@ -66,9 +73,10 @@ handed — `pwd` equals the handed path, `git branch --show-current` equals `<id
 `git merge-base --is-ancestor <base_branch> HEAD` proves the branch grows out of the run's base.
 Any mismatch ⇒ stop and escalate; never "repair" it by creating a second worktree.
 
-Scope of the ban: **dispatched peasants.** A single-agent run that provisions its own workspace still
-delegates to `superpowers:using-git-worktrees` (SKILL.md Phase 2) — there is no orchestrator to hand
-it a worktree, and it bases itself off the freshly-fetched base branch itself.
+Scope of the ban: **dispatched peasants.** A single-agent run provisions its own workspace (SKILL.md
+Phase 2 — `superpowers:using-git-worktrees` where `[cap:superpowers]` is present, a plain
+`git worktree add` otherwise) — there is no orchestrator to hand it a worktree, and it bases itself
+off the freshly-fetched base branch itself.
 
 ### The peasant MUST commit — never tell it not to (anti-pattern)
 
@@ -104,10 +112,7 @@ planning intake) and inherited by every brief in the run.
 
 The default is `per-file` because the loss it insures against is invisible and total. A peasant
 killed mid-milestone by a usage limit, a crash, or machine sleep leaves an uncommitted worktree —
-and the section above is exactly why that merges to nothing, greenly. Measured on 2026-08-23: two
-peasants died seconds apart on an account session limit; the one that had already committed a
-236-line module resumed by writing only its missing test, while a per-unit brief would have left
-that module at zero with a successful-looking merge.
+and the section above is exactly why that merges to nothing, greenly.
 
 Put the mandate in the brief in the imperative, with the reason attached — a peasant that
 understands *why* commits early even on work it considers unfinished:
@@ -121,10 +126,9 @@ understands *why* commits early even on work it considers unfinished:
 
 Dispatching a Peasant is **two writes and then the launch**, and both writes happen in the *same
 dispatch step*, **before** the Peasant's session exists — in Auto before the `Agent` spawn, in
-Manual before the paste-block is printed. Skipping either half is the recorded peasant-invisibility
-failure (`docs/handoffs/2026-07-01-confer-plan-panel.md`): the run reads dead, the panel never
-attaches to its threads, and user↔peasant chat degrades to durable-commit-only delivery with no
-live render.
+Manual before the paste-block is printed. Skipping either half makes the Peasant invisible: the run
+reads dead, the panel never attaches to its threads, and user↔peasant chat degrades to
+durable-commit-only delivery.
 
 ### A local port is a SHARED resource — the peasant that assumes it owns one measures someone else (anti-pattern)
 
@@ -132,16 +136,9 @@ live render.
 bytes are its own before it trusts a number.** This is the same class of rule as the migration
 lock: N agents, one machine, one unmanaged resource.
 
-**The failure, measured.** A repo with a dozen parallel worktrees of the same project. A
-measurement runner defaulted to a well-known port. A sibling worktree already held it, serving its
-own `dist/client`. The runner loaded that build, found the control it was looking for absent —
-because that build predates it — and filed the absence as a **finding about the page**. Exit 0 on
-the parts it could still read. Three peasants in one run hit this independently, and each
-re-derived the same tell by hand: the served bytes did not match the file on disk. One of them
-lost a full measurement round to it before noticing.
-
-The failure is worse than a crash because it is **plausible**. "The picker never announced itself"
-reads like a real regression. Nothing in the output says "you are looking at another checkout".
+A sibling worktree already serving a shared default port answers for you, and its build — missing
+the thing you look for — reads as a plausible **finding about your page**, not as "you are looking at
+another checkout".
 
 **Two rules, and the second is the one that actually saves you.**
 
@@ -163,8 +160,7 @@ served !== on disk  ->  exit 2, naming both hashes and the likely cause
 
 **Exit codes carry the distinction or nothing does.** `1` means the page regressed. `2` means
 nothing was learned either way. Collapsing them turns "I could not open the thing I measure" into
-"the thing I measure is broken", and a green run into evidence. The overflow guards in that repo
-already kept this split; the newer runner did not, and inherited a whole day of false confidence.
+"the thing I measure is broken", and a green run into evidence.
 
 **Peasants: this is also yours.** If your brief did not name a port, do not fall back to a
 familiar one — allocate an unused one and say which in your report. Before you trust any number
