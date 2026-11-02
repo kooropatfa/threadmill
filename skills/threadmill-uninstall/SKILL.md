@@ -12,7 +12,7 @@ because removing files the user installed is a filesystem action they own).
 
 **All messages in the user's language** (PL when they write Polish). The user asked; respect it.
 
-Resolve `THREADMILL_SKILL_ROOT` first (the `threadmill` skill's `references/agent-runtime-adapters.md`
+Resolve `THREADMILL_SKILL_ROOT` first (the `threadmill` skill's `$THREADMILL_SKILL_ROOT/references/agent-runtime-adapters.md`
 §1). The meta-instruction exists only where `[cap:instruction_file_install]` applies — Claude Code's
 `CLAUDE.md` files. On Codex, OpenCode or another host nothing was ever written there: skip steps 2–3
 and say so.
@@ -78,5 +78,5 @@ and say so.
 ## Cite, don't re-derive
 
 The marker shape, the install behavior, and the home-write exception are defined in the `threadmill`
-skill's "Self-install" section and `references/safe-protocol.md` (Phase 0, step 1a). This skill
+skill's "Self-install" section and `$THREADMILL_SKILL_ROOT/references/safe-protocol.md` (Phase 0, step 1a). This skill
 only reverses them via `bin/claude-md.mjs --uninstall`; it duplicates no mechanics.

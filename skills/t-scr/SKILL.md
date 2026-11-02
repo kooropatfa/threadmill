@@ -20,7 +20,7 @@ usage-limit stop, a machine restart or an account switch, and handing the run to
 those can bite, and whenever you are about to hand off. A bloated context is still a valid reason,
 just no longer the main one.
 
-**Harness note** (`[cap:context_clear]`, `threadmill` skill `references/agent-runtime-adapters.md`):
+**Harness note** (`[cap:context_clear]`, `threadmill` skill `$THREADMILL_SKILL_ROOT/references/agent-runtime-adapters.md`):
 `/clear` is Claude Code's name. Codex's equivalent is `/new`; on a harness with neither, the operator
 restarts the session. In every case the operator does it, and the save below is identical.
 
@@ -28,7 +28,7 @@ This is a **hard contract**, not a suggestion. Run the three steps in order. Ski
 clearing first is the one unrecoverable mistake — `/clear` is irreversible, so the handoff MUST
 land first. (The safe is the run record; on disk it is the record dir — `.safe/` by default — on the
 run's **coordination branch**. That model is stated once, in the `threadmill` skill's
-`references/safe-protocol.md` → *Where the safe lives*; resolve it, never retype it
+`$THREADMILL_SKILL_ROOT/references/safe-protocol.md` → *Where the safe lives*; resolve it, never retype it
 (`safe-resolve.mjs --print dir` / `--print branch`). The rename
 is done, and a legacy record dir is no longer read: it is a hard error carrying a one-command
 migrate hint. The writer bin is `bin/safe-write.mjs`.)
@@ -52,7 +52,7 @@ part you need.
 Write everything `/threadmill-resume` will look for, so the next start needs **zero re-analysis**.
 All safe writes go through the install-path helper — `node "$THREADMILL_SKILL_ROOT/bin/safe-write.mjs" …`
 (never assumed to exist in the project repo; resolve `THREADMILL_SKILL_ROOT` per the `threadmill`
-skill's `references/agent-runtime-adapters.md` §1, and write the resolved absolute path into the
+skill's `$THREADMILL_SKILL_ROOT/references/agent-runtime-adapters.md` §1, and write the resolved absolute path into the
 handoff). Three writes, exactly the files the resume runbook
 reads:
 
@@ -62,22 +62,22 @@ reads:
 2. **Resolve every path you will mention to an ABSOLUTE path** — `git rev-parse --show-toplevel`, then build every path from that; no `../<slug>`, no `~`.
 3. **`ls` your scratchpad / `$TMPDIR`** — identify every artifact that lives only in your local temp dir; fold any needed content verbatim into the handoff before clearing.
 4. **Dump per-PR review verdicts + open backlog** — what was found, fixed, or deferred; which items are blocking vs non-blocking. A successor who re-reviews wastes a full wave.
-5. **Enumerate every deliverable you PROMISED this session** — backlog tickets, coordination notes, startup prompts, decisions, findings. Each one MUST become a **real committed + pushed file**, not a handoff line saying "to do". A promise left as prose is an **incomplete save**, not a nit: `/clear` deletes the only place that promise existed. (Cross-ref `references/handoffs.md` → "Completeness is MANDATORY", Rule 1 — a handoff is REAL, COMMITTED, and PUSHED files.)
-6. **Write down the per-CLI + external-access facts a successor needs.** If the handoff may be picked up by a *different* harness (Codex, Antigravity, another CLI), include the **action→tool mapping** — which local tool name performs each action there (`references/handoffs.md` Rule 2). And **flag every source that lives OUTSIDE the repo** (e.g. `~/Downloads` assets, a sibling checkout, a mounted share) as **requiring read access**: a sandboxed successor that cannot read it is blocked before it starts. Both were confirmed real blockers by a cross-model reviewer (2026-07-11).
+5. **Enumerate every deliverable you PROMISED this session** — backlog tickets, coordination notes, startup prompts, decisions, findings. Each one MUST become a **real committed + pushed file**, not a handoff line saying "to do". A promise left as prose is an **incomplete save**, not a nit: `/clear` deletes the only place that promise existed. (Cross-ref `$THREADMILL_SKILL_ROOT/references/handoffs.md` → "Completeness is MANDATORY", Rule 1 — a handoff is REAL, COMMITTED, and PUSHED files.)
+6. **Write down the per-CLI + external-access facts a successor needs.** If the handoff may be picked up by a *different* harness (Codex, Antigravity, another CLI), include the **action→tool mapping** — which local tool name performs each action there (`$THREADMILL_SKILL_ROOT/references/handoffs.md` Rule 2). And **flag every source that lives OUTSIDE the repo** (e.g. `~/Downloads` assets, a sibling checkout, a mounted share) as **requiring read access**: a sandboxed successor that cannot read it is blocked before it starts. Both were confirmed real blockers by a cross-model reviewer (2026-07-11).
 
 **Verify before moving to the three writes:** Re-read your handoff as if you have zero memory of this session — could you name every worktree, every PR, the scratchpad, the exact next action, **and is every deliverable you promised a real pushed file rather than a "todo"?** If not, it's not done.
 
 ---
 
 1. **The handoff story** — `docs/handoffs/<YYYY-MM-DD>-<slug>.md`, **`## Filesystem context` FIRST,
-   `## STATUS` second**, in the canonical shape (`threadmill` skill, `references/handoffs.md`):
+   `## STATUS` second**, in the canonical shape (`threadmill` skill, `$THREADMILL_SKILL_ROOT/references/handoffs.md`):
    `## Filesystem context`, `## STATUS` (last-updated, phase/wave, Orchestra line, blocked-on,
    **Next step**, plus the four work-in-public lines below), `## The ask`, `## Task list`,
    `## Decisions made`, `## Notes for a successor`, `## Outbox`, `## Run distillate`. The single most
    important line is **Next step** — write the one concrete action you'd take next, not a vague
    summary. Update the existing handoff if one already exists for this run/slug; do not spawn a second.
 
-   **Work-in-public fields — write these exactly** (`threadmill` skill, `references/work-in-public.md`;
+   **Work-in-public fields — write these exactly** (`threadmill` skill, `$THREADMILL_SKILL_ROOT/references/work-in-public.md`;
    under their own `## Work in public` heading right after `## STATUS`, never above `## Filesystem context`):
 
    ```markdown
@@ -105,7 +105,7 @@ reads:
    ordering `/clear` makes load-bearing: `/clear` resets the shell to the session's *original* cwd,
    which is very often **not** the repo this run works on, and a successor that acts before it
    re-anchors writes real work into the wrong checkout. An anchor placed mid-file is read *after* the
-   damage. Copy the block verbatim from `references/handoffs.md` → "Filesystem context — MANDATORY,
+   damage. Copy the block verbatim from `$THREADMILL_SKILL_ROOT/references/handoffs.md` → "Filesystem context — MANDATORY,
    and it comes FIRST" and fill it; its three hard requirements are non-negotiable:
    1. **Repo (ABS) + HEAD + branch** — from `git rev-parse --show-toplevel`. **Absolute only:
       never `~`, never `../`, never "the same repo as before".** A tilde is not an absolute path —
@@ -117,7 +117,7 @@ reads:
 
    **Accumulate the `## Run distillate` section (every scr).** Append this scr's learnings to the
    handoff's `## Run distillate` (three buckets — What broke / How fixed / Not-yet-recorded; format
-   per `references/handoffs.md`). It is **clear-safe**: never reset it, only add to it, so it grows
+   per `$THREADMILL_SKILL_ROOT/references/handoffs.md`). It is **clear-safe**: never reset it, only add to it, so it grows
    across the whole run and survives each `/clear`. This is what later ships to the bound Brain
    **once at run end** (it does NOT ship per-scr) — see Step 1's "Run-end Brain ship" note below.
 
@@ -197,13 +197,15 @@ reads:
 ## Verify before clearing (the completeness gate — hard)
 
 **Do NOT print "type `/clear`" until ALL FIVE hold.** This is the gate, not a checklist to feel good
-about; `references/handoffs.md` Rule 3 states the same gate on the standard's side, and the two must
+about; `$THREADMILL_SKILL_ROOT/references/handoffs.md` Rule 3 states the same gate on the standard's side, and the two must
 never diverge.
 
 1. **`git status --porcelain` is empty.** An untracked deliverable — a brief, a note, a decision
    file — vanishes on `/clear`. That is a completeness failure, not a nit.
-2. **The branch is NOT ahead of its remote — everything is PUSHED — checked against the EXPLICIT
-   remote ref, not `@{u}`.** `git rev-parse HEAD` must equal `git rev-parse <remote>/<branch>`:
+2. **Everything is committed — and PUSHED wherever pushing applies** (`$THREADMILL_SKILL_ROOT/references/handoffs.md`
+   Rule 3 item 2: the `safe.push` mirror is on, or a single-agent feature branch whose
+   `workflow.push` policy pushes). Where it applies, check against the EXPLICIT remote ref, not
+   `@{u}`: `git rev-parse HEAD` must equal `git rev-parse <remote>/<branch>`:
 
    ```sh
    git fetch <remote> <branch> --quiet
@@ -214,10 +216,10 @@ never diverge.
    the command prints nothing, and empty output reads as a **FALSE PASS**. Real trap, hit 2026-07-11:
    `git push gh <branch>` succeeded but never set upstream, so the `@{u}` check silently lied.
    Local-only commits are invisible to a successor on another machine or account — **push is
-   mandatory, not just commit** (`references/handoffs.md` Rule 1). Safe writes are mirrored for you
+   mandatory, not just commit** (`$THREADMILL_SKILL_ROOT/references/handoffs.md` Rule 1). Safe writes are mirrored for you
    by the safe-write helper **only when the `safe.push` mirror is ON**; with it off (the default)
    the record never leaves this machine and the local commit IS the durable save — so this gate has
-   nothing to check on the record's own branch (`threadmill` skill, `references/safe-protocol.md` →
+   nothing to check on the record's own branch (`threadmill` skill, `$THREADMILL_SKILL_ROOT/references/safe-protocol.md` →
    *Where the safe lives*). A solo-run handoff on a feature branch you push explicitly, then confirm
    `HEAD == <remote>/<branch>` **by sha**.
 3. **Every promised deliverable is a real pushed file** (pre-write item 5). Grep the handoff for
@@ -321,7 +323,7 @@ its equivalent (`/new` in Codex) or restarts the session; the paste-block is the
 The same agent now re-reads its **own** fresh handoff from the safe and continues. This is exactly
 what `/threadmill-resume` does when invoked inside a Peasant worktree — so the cleanest move is to
 **run `/threadmill-resume` right after `/clear`**: it detects the worktree (`.agent-session.md`
-`agent-id`), runs the merged Phase 0 boot ritual (`threadmill` skill, `references/safe-protocol.md`)
+`agent-id`), runs the merged Phase 0 boot ritual (`threadmill` skill, `$THREADMILL_SKILL_ROOT/references/safe-protocol.md`)
 — fetch, load `agents/<id>.json` `resume.next_step` + your checklist section + `git log`, salvage
 any dirty worktree, re-validate locks, triage the inbox — and continues from `resume.next_step`.
 Read the newest `docs/handoffs/<date>-<slug>.md` first for the story, then `next_step` for the
@@ -357,7 +359,7 @@ is **not a hard dependency** — a `solo` run ships nothing and finishes exactly
 - **Ask once, default yes** (`This run's learnings — ship to <name> as a capture PR? [Y/n]`); on yes,
   open a `source: other` / `hint: automation_learnings` capture into the Brain's `_inbox/` (never a
   direct dimension write), body = the distillate verbatim. Threadmill **opens** the PR; a human lands it.
-- This fires inside the **run-end ritual** (`threadmill` skill `references/safe-protocol.md`), not
+- This fires inside the **run-end ritual** (`threadmill` skill `$THREADMILL_SKILL_ROOT/references/safe-protocol.md`), not
   here on each scr. Full mechanism (gate / ask / capture shape / invariants):
   `../threadmill-save/references/distillate-to-brain.md`.
 
@@ -374,5 +376,5 @@ is **not a hard dependency** — a `solo` run ships nothing and finishes exactly
   ask via a thread, don't write it.
 - Never launches a successor agent — the **same** agent resumes. Reviving a *different*, fallen
   agent is `/threadmill-resume`'s job.
-- Duplicates no protocol mechanics — the handoff shape lives in `references/handoffs.md`, the boot
-  ritual and the safe write helper in `references/safe-protocol.md`.
+- Duplicates no protocol mechanics — the handoff shape lives in `$THREADMILL_SKILL_ROOT/references/handoffs.md`, the boot
+  ritual and the safe write helper in `$THREADMILL_SKILL_ROOT/references/safe-protocol.md`.

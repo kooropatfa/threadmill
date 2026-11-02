@@ -7,17 +7,17 @@ description: Alias of /threadmill-resume — revive a Threadmill run after resta
 # Threadmill resume
 
 **Runtime preflight:** read the `threadmill` skill's
-`references/agent-runtime-adapters.md`, map vendor tool names and resolve the installed skill root
+`$THREADMILL_SKILL_ROOT/references/agent-runtime-adapters.md`, map vendor tool names and resolve the installed skill root
 (`$THREADMILL_SKILL_ROOT`, §1 there) before any command. Resume semantics do not change across Claude Code, Codex or fallback runtimes.
 
 One command that brings a fallen run back. It reads the **safe** — the record dir (`.safe/` by
 default) on the run's **coordination branch**, per the `threadmill` skill's
-`references/safe-protocol.md` → *Where the safe lives*, which states that model once so nobody has
+`$THREADMILL_SKILL_ROOT/references/safe-protocol.md` → *Where the safe lives*, which states that model once so nobody has
 to restate it; a run that predates the rename and still has only a legacy record dir is a hard error —
 plus the local beat tier and `docs/handoffs/` — never the memory of a dead session — and
 revives exactly what died. **Resume, never re-plan: a run with a handoff is never re-planned.**
 This file is the runbook only; all protocol mechanics (merged Phase 0 boot ritual, clocks, epoch
-CAS, locks, messaging) live in the `threadmill` skill - `references/safe-protocol.md`. Tools are
+CAS, locks, messaging) live in the `threadmill` skill - `$THREADMILL_SKILL_ROOT/references/safe-protocol.md`. Tools are
 invoked from the detected Threadmill skill root, never assumed to exist in the project repo.
 
 ## Locate the safe
@@ -29,7 +29,7 @@ invoked from the detected Threadmill skill root, never assumed to exist in the p
    read committed state — never a working tree.
 2. **The safe dir** (`safe.dir`, `.safe/` by default) **on the run's coordination branch** →
    continue; resolve both with `safe-resolve.mjs --print dir` / `--print branch` rather than
-   assuming either (`threadmill` skill, `references/safe-protocol.md` → *Where the safe lives*).
+   assuming either (`threadmill` skill, `$THREADMILL_SKILL_ROOT/references/safe-protocol.md` → *Where the safe lives*).
    A legacy `.ledger/` (or
    `.agents-hub/`) and no `.safe/` is a **HARD ERROR** — the toolchain no longer reads it. Do NOT
    auto-migrate: stop and print the one-command migrate hint verbatim, then let the user run it —
@@ -43,14 +43,14 @@ invoked from the detected Threadmill skill root, never assumed to exist in the p
    repo the run works on — a superset worktree, a sibling checkout, `~` — and the branch check in
    step 5 does not catch it, because the wrong checkout can sit on the right branch name. That is
    why every handoff carries `## Filesystem context` as its FIRST section (`threadmill` skill,
-   `references/handoffs.md`): it is the anchor, and this step is where you use it.
+   `$THREADMILL_SKILL_ROOT/references/handoffs.md`): it is the anchor, and this step is where you use it.
 
    1. **Find the newest handoff — from the freshest ref that actually CARRIES it, resolved, not
       assumed.** A multi-agent handoff is committed *with* the record (a `safe-write.mjs --stage`
       write lands in the `_safe` worktree), so the coordination branch is where it is; `<remote>/<base>`
       carries it too, but only with the `safe.push` mirror ON. Take the ref the way the read side
       does — the `_safe` worktree's own HEAD and, when the mirror is on, `<remote>/<base>`, whichever
-      is fresher (`threadmill` skill, `references/safe-protocol.md` → *Where the safe lives* →
+      is fresher (`threadmill` skill, `$THREADMILL_SKILL_ROOT/references/safe-protocol.md` → *Where the safe lives* →
       "Reading it — resolve a ref, never assume a branch"). Then
       `git ls-tree --name-only <ref> docs/handoffs/ | sort | tail -1`, read it with
       `git show <ref>:<path>`. Fall back to the working tree's
@@ -59,7 +59,7 @@ invoked from the detected Threadmill skill root, never assumed to exist in the p
       `<YYYY-MM-DD>` prefix; on a same-day tie take the one whose commit is newest
       (`git log -1 --format=%ct -- <path>`).
    2. **Read its repo ABS** — the `- **Repo (ABS):** <abs>` bullet of `## Filesystem context`.
-      That exact label is the canonical one (`threadmill` skill, `references/handoffs.md` →
+      That exact label is the canonical one (`threadmill` skill, `$THREADMILL_SKILL_ROOT/references/handoffs.md` →
       "Filesystem context — MANDATORY, and it comes FIRST"); match the label, not the prose around
       it. A handoff that names the repo some other way, or whose value starts with `~` or `../`
       (the template forbids both — it must be a literal `git rev-parse --show-toplevel`), counts as
@@ -187,7 +187,7 @@ invoked from the detected Threadmill skill root, never assumed to exist in the p
      names them and creates none.
    - **The remedy is the fork-time ritual, not a gitignore.** The safe stays *tracked* (the locked
      stance); leakage is prevented at write time and at fork time. The canonical ritual lives in the
-     `threadmill` skill, `references/safe-protocol.md` → "Forking off a run branch" — point the
+     `threadmill` skill, `$THREADMILL_SKILL_ROOT/references/safe-protocol.md` → "Forking off a run branch" — point the
      operator there rather than restating it, so it stays current in one place. Override only on
      explicit user confirmation that they really mean to drive `<run_id>` from here — and note that
      step 4's anchor guard has no such override.
@@ -197,7 +197,7 @@ invoked from the detected Threadmill skill root, never assumed to exist in the p
 ## Surface the handoff's public state FIRST (after the guards pass)
 
 Once steps 4–5 pass, and before any takeover, dispatch or work, read two things from the newest
-handoff (`threadmill` skill, `references/handoffs.md` and `references/work-in-public.md`):
+handoff (`threadmill` skill, `$THREADMILL_SKILL_ROOT/references/handoffs.md` and `$THREADMILL_SKILL_ROOT/references/work-in-public.md`):
 
 1. **`## Outbox`** — signed outward messages a previous session could not post. If it holds anything
    other than `- none` (or is missing entirely), **show every pending message to the operator first**,
@@ -205,13 +205,14 @@ handoff (`threadmill` skill, `references/handoffs.md` and `references/work-in-pu
    connect `<connector>` and I will"*. Then continue; do not block on the answer. Once a message is
    posted (by you, through a now-available `post_to_chat`/`tracker`, or by the operator), remove it
    from the Outbox in the next handoff write.
-2. **The work-in-public lines in `## STATUS`**, read exactly:
-   `- **Work item:**`, `- **Origin:**`, `- **Stakeholders:**`, `- **Contract tier:**`.
+2. **The `## Work in public` block** (older handoffs: inside `## STATUS`), read exactly:
+   `- **Work item:**`, `- **Origin:**`, `- **Stakeholders:**`, `- **Contract tier:**`,
+   `- **Model plan:**` (reuse it — never re-ask the model plan on resume).
    Carry them unchanged into `.agent-session.md`, every resume brief you generate, and the next
    handoff write: status still goes to the same origin, and the same people get pinged. A missing
    line is reported in one line (*"handoff carries no Work item — ask once at the next entry gate"*),
    never invented. A missing `Contract tier` defaults to re-running the selection rule
-   (`references/agent-runtime-adapters.md` §5) and recording the result.
+   (`$THREADMILL_SKILL_ROOT/references/agent-runtime-adapters.md` §5) and recording the result.
 
 In a multi-agent run the run handoff and its Outbox belong to the Threadmill: a Peasant resuming in
 its worktree reads the four lines for its brief, but leaves surfacing and posting to the Threadmill.
@@ -219,7 +220,7 @@ its worktree reads the four lines for its brief, but leaves surfacing and postin
 ## Detect who you are (first match wins)
 
 - `./.agent-session.md` with `agent-id: <id>` ≠ threadmill → **you are that Peasant.** Run the
-  **merged Phase 0** (`threadmill` skill, `references/safe-protocol.md`) — it already covers the
+  **merged Phase 0** (`threadmill` skill, `$THREADMILL_SKILL_ROOT/references/safe-protocol.md`) — it already covers the
   duplicate guard, the in-lock epoch CAS claim, dirty-worktree salvage, lock re-validation, and
   inbox catch-up. Done here.
 - cwd inside `../<project>-worktrees/<id>-<slug>` but no session file → infer `<id>` from the
@@ -240,13 +241,13 @@ with `status: done` are excluded. The Threadmill itself: same machine → `threa
 cross-machine → `run.json` `threadmill.last_monitor_pass` older than `T_threadmill_dead` → dead —
 **and a cross-machine clock exists at all only with the `safe.push` mirror ON**; with it off (the
 default) there is no remote view to read, so it is not a stale clock, it is no clock
-(`threadmill` skill, `references/safe-protocol.md` → *Where the safe lives*).
+(`threadmill` skill, `$THREADMILL_SKILL_ROOT/references/safe-protocol.md` → *Where the safe lives*).
 **Machine-sleep tell:** ALL beat tails stale at the same timestamp → everything died together,
 worktrees and branches intact → full takeover, no per-agent debugging.
 
 ## Successor-Threadmill takeover (Threadmill dead, or no live Threadmill)
 
-1. **Read the newest `docs/handoffs/*.md` FIRST** — STATUS (including the four work-in-public
+1. **Read the newest `docs/handoffs/*.md` FIRST** — STATUS (including the work-in-public
    lines), locked decisions, next step — and surface its `## Outbox` as above.
    Also surface the **`## Review & backlog`** section (per-PR verdicts + deferred tickets) so you
    do not re-review work already assessed or silently drop deferred items.
@@ -279,7 +280,7 @@ re-check its `<SAFE>/approvals/<id>-<slug>.json` fetch-first BEFORE re-dispatchi
 printing its paste-block (Manual): record not `ready` (missing, tier-incomplete, or sha-stale —
 e.g. the spec was edited while the Peasant was down) ⇒ do NOT relaunch; print the approval
 one-liner with the fresh sha and escalate instead (`threadmill` skill,
-`references/launch-modes.md` → wave gate; `references/field-yml-schema.md` → Approvals record).
+`$THREADMILL_SKILL_ROOT/references/launch-modes.md` → wave gate; `$THREADMILL_SKILL_ROOT/references/field-yml-schema.md` → Approvals record).
 A revived Peasant re-checks the same gate itself at boot step 8 — this pre-check just avoids
 launching a session that would immediately block.
 
@@ -304,7 +305,7 @@ You are Peasant <id>, epoch <n+1> to CAS-claim (committed epoch: <n>). Resume; d
 - Assumptions: <resume.assumptions | none>
 - Work item: <from the handoff>   Origin: <from the handoff>   Contract tier: <full | lite>
 - Stakeholders: <from the handoff | none>   (you never post outward; surface transitions via the safe)
-First action: run the merged Phase 0 boot ritual (threadmill skill, references/safe-protocol.md)
+First action: run the merged Phase 0 boot ritual (threadmill skill, $THREADMILL_SKILL_ROOT/references/safe-protocol.md)
 — it claims your epoch, salvages any dirty worktree, re-validates locks — then continue from
 next_step.
 ```

@@ -171,7 +171,7 @@ it from the foreign participant. Per turn:
 
    ```bash
    AGENT_ID=confer BEACON_CMD_TIMEOUT=300 \
-   AGENT_ID=confer node "$THREADMILL_SKILL_ROOT/bin/safe-run.mjs" "confer turn N → codex" -- \
+   node "$THREADMILL_SKILL_ROOT/bin/safe-run.mjs" "confer turn N → codex" -- \
      codex exec "$(cat <prompt-file>)" \
        --sandbox read-only \
        --skip-git-repo-check \
@@ -205,7 +205,7 @@ it from the foreign participant. Per turn:
 
    ```bash
    AGENT_ID=confer BEACON_CMD_TIMEOUT=300 \
-   AGENT_ID=confer node "$THREADMILL_SKILL_ROOT/bin/safe-run.mjs" "confer turn N → claude" -- \
+   node "$THREADMILL_SKILL_ROOT/bin/safe-run.mjs" "confer turn N → claude" -- \
      claude -p "$(cat <prompt-file>)" \
        --model <model> --effort <reasoning> \
        --safe-mode --permission-mode plan --tools "Read,Grep,Glob" --disallowedTools "mcp__*" \

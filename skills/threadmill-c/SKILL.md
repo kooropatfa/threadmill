@@ -11,10 +11,10 @@ supports) — and a foreign AI CLI talk through a plan or solution **in turn**, 
 **reach consensus on the best approach** — politely, fast, and without talking over each other. The
 rapid back-and-forth lives in the off-git beat tier; only the distilled outcome is committed, once.
 This file is the **runbook**; all formats, the handshake, the termination math, N-party discipline,
-and the durable record are in the `threadmill` skill — `references/confer-protocol.md`.
+and the durable record are in the `threadmill` skill — `$THREADMILL_SKILL_ROOT/references/confer-protocol.md`.
 
 Resolve `THREADMILL_SKILL_ROOT` from the **actual installed skill locator used by this host**: its
-sibling `threadmill` directory (rule and snippet: `references/agent-runtime-adapters.md` §1 —
+sibling `threadmill` directory (rule and snippet: `$THREADMILL_SKILL_ROOT/references/agent-runtime-adapters.md` §1 —
 normally `~/.claude/skills/threadmill` for Claude Code or `~/.codex/skills/threadmill` for Codex).
 Export it once and invoke every helper from
 `"$THREADMILL_SKILL_ROOT/bin"`. Never assume the helpers live in the project repo, and never select
@@ -38,7 +38,7 @@ in its paste-brief.
   "discuss X with Claude and Gemini") runs all of them
   as foreign participants in one round-robin thread. **Name mapping:** `gemini` → the `agy` adapter
   (agy is the working Gemini surface; there is no separate gemini adapter). **Resolve each adapter**
-  by merging `field.yml` adapters OVER the built-ins (shape: `references/confer-protocol.md` →
+  by merging `field.yml` adapters OVER the built-ins (shape: `$THREADMILL_SKILL_ROOT/references/confer-protocol.md` →
   Foreign-CLI adapters); the adapter gives `cmd`/`args`/`model_flag`/`reply`/`manual_only` — it makes
   the foreign call and lets a user add a CLI in YAML, not by editing this runbook. Any `manual_only`
   adapter forces THAT side into the Manual paste-flow (print its `brief`).
@@ -144,7 +144,7 @@ Run this loop **in this session** — never a detached process (the clock-1 rule
    **`reply: schema` (codex)** — `--output-schema` forces machine-exact JSON to `-o <file>`:
    ```sh
    AGENT_ID=confer BEACON_CMD_TIMEOUT=300 \
-   AGENT_ID=confer node "$THREADMILL_SKILL_ROOT/bin/safe-run.mjs" "confer → codex" -- \
+   node "$THREADMILL_SKILL_ROOT/bin/safe-run.mjs" "confer → codex" -- \
      codex exec "$(cat <prompt-file>)" --sandbox read-only --skip-git-repo-check \
        -m <model> -c model_reasoning_effort=<reasoning> \
        -C "$(git rev-parse --show-toplevel)" \
@@ -158,7 +158,7 @@ Run this loop **in this session** — never a detached process (the clock-1 rule
    outside that root. Keep the tool allowlist read-only:
    ```sh
    AGENT_ID=confer BEACON_CMD_TIMEOUT=300 \
-   AGENT_ID=confer node "$THREADMILL_SKILL_ROOT/bin/safe-run.mjs" "confer → claude" -- \
+   node "$THREADMILL_SKILL_ROOT/bin/safe-run.mjs" "confer → claude" -- \
      claude -p "$(cat <prompt-file>)" --model <model> --effort <reasoning> \
        --safe-mode --permission-mode plan --tools "Read,Grep,Glob" --disallowedTools "mcp__*" \
        --no-session-persistence --output-format json \
@@ -180,7 +180,7 @@ Run this loop **in this session** — never a detached process (the clock-1 rule
    reasoning into the model NAME (e.g. "Gemini 3.5 Flash (High)"), so there is no reasoning flag:
    ```sh
    AGENT_ID=confer BEACON_CMD_TIMEOUT=300 \
-   AGENT_ID=confer node "$THREADMILL_SKILL_ROOT/bin/safe-run.mjs" "confer → agy" -- \
+   node "$THREADMILL_SKILL_ROOT/bin/safe-run.mjs" "confer → agy" -- \
      agy -p "$(cat <prompt-file>)" --model "<model>" --sandbox \
      > "$SAFE_BEATS_DIR/confer/<confer-id>.agy-reply.txt"
    ```
@@ -315,5 +315,5 @@ The judge returned `ESCALATE` (looping past the grace window, two `diverging` tu
   invocation overrides it (gemini → the agy adapter).
 - **Never per-turn git.** The whole discussion is off-git; a 15-turn confer leaves **one** commit on
   the branch (the record). If you ever find yourself running `safe-write --send`/`--reply` per
-  turn, stop — that is the anti-pattern this design exists to avoid (`references/confer-protocol.md`).
+  turn, stop — that is the anti-pattern this design exists to avoid (`$THREADMILL_SKILL_ROOT/references/confer-protocol.md`).
 - **Idempotent.** Re-invoking on an existing `<confer-id>` resumes it; `--status` shows where it is.

@@ -7,7 +7,7 @@ description: Alias of /threadmill-parallel-planning — turn a large goal into a
 # Threadmill parallel planning
 
 **Runtime preflight:** read the `threadmill` skill's
-`references/agent-runtime-adapters.md`, map vendor tool names and resolve the installed skill root
+`$THREADMILL_SKILL_ROOT/references/agent-runtime-adapters.md`, map vendor tool names and resolve the installed skill root
 (`$THREADMILL_SKILL_ROOT`, §1 there) before P0. Parallel planners need `[cap:subagents]`; without
 it, planning degrades to one agent working the areas sequentially, writing the same committed files.
 On the `lite` contract tier (a small-context or weaker model) this skill does not run: plan with the
@@ -91,7 +91,7 @@ P7   Handoff to /threadmill   → bootstrap-agents.mjs <SAFE>/planning/milestone
 
 ### P0 — Preflight + boot
 
-Run the **merged Phase 0 boot ritual** (`threadmill` skill, `references/safe-protocol.md`):
+Run the **merged Phase 0 boot ritual** (`threadmill` skill, `$THREADMILL_SKILL_ROOT/references/safe-protocol.md`):
 keep-awake, set the tab title (`[plan] <goal-slug>`), tooling preflight (verify
 `$THREADMILL_SKILL_ROOT/bin/safe-write.mjs` is reachable), and `git fetch <remote> <base>`
 FIRST so you read committed state, not a stale feature branch — **the fetch only when the record
@@ -107,7 +107,7 @@ confer loop die with it. "Cited via the boot ritual" has proven too weak in prac
 skipped it), so it is spelled out here: BEFORE the fetch, start the keep-awake in the background
 and don't spawn a second one —
 ```sh
-# macOS (Linux: systemd-inhibit / gnome-session-inhibit per the threadmill `references/phases.md` → Phase 0)
+# macOS (Linux: systemd-inhibit / gnome-session-inhibit per the threadmill `$THREADMILL_SKILL_ROOT/references/phases.md` → Phase 0)
 pgrep -f "caffeinate -dims" >/dev/null && echo "caffeinate already running" \
   || { caffeinate -dims -t 28800 & echo "caffeinate started (pid $!, 8h cap)"; }
 ```
@@ -116,7 +116,7 @@ Phase 0).
 
 **Resume check.** If `<SAFE>/planning/index.md` already exists on the run's coordination branch —
 the branch the resolver above named, not the repository's default (`threadmill` skill,
-`references/safe-protocol.md` → *Where the safe lives*) — this is a
+`$THREADMILL_SKILL_ROOT/references/safe-protocol.md` → *Where the safe lives*) — this is a
 **planning resume — do NOT re-plan.** Jump to the resume logic (below): read `index.md` →
 `decisions/*.md` → each area's drafts, then continue where it stopped.
 

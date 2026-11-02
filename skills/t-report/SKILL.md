@@ -19,7 +19,7 @@ commit, never touch `run.json`, locks, threads, or agent files. Fetch, render, p
    With the mirror off — the default — nothing was ever pushed, so the local record already IS the
    freshest view and there is nothing to fetch. Where the record lives (dir · coordination branch ·
    base) is stated once, in the `threadmill` skill's
-   `references/safe-protocol.md` → *Where the safe lives* — including its
+   `$THREADMILL_SKILL_ROOT/references/safe-protocol.md` → *Where the safe lives* — including its
    "Reading it — resolve a ref, never assume a branch". Resolve it with
    `safe-resolve.mjs --print dir` / `--print branch` rather than restating it here. Never report
    from a stale view: a fetch that fails (auth/offline) → read what you have anyway and state the
@@ -29,7 +29,7 @@ commit, never touch `run.json`, locks, threads, or agent files. Fetch, render, p
    node "$THREADMILL_SKILL_ROOT/bin/safe-table.mjs"
    ```
    Bin tools live at the **skill install path** (`$THREADMILL_SKILL_ROOT`, resolved per the `threadmill`
-   skill's `references/agent-runtime-adapters.md` §1) — never assume they exist in the project repo.
+   skill's `$THREADMILL_SKILL_ROOT/references/agent-runtime-adapters.md` §1) — never assume they exist in the project repo.
    Any row's dot RED → run again with `--dead` and include the death-candidate list. `--json`
    exists for machine consumption. No model work to render — print what the tool emits.
 3. **Print, in order:**
@@ -73,6 +73,6 @@ commit, never touch `run.json`, locks, threads, or agent files. Fetch, render, p
 ## Classification semantics — cite, don't re-derive
 
 Dot colors, the three clocks (beat tail vs branch commits vs safety folds), and the R0–R10
-decision tree are defined ONCE in the `threadmill` skill's `references/peasant-comms.md`
-(clocks, table contract, decision tree) and `references/safe-protocol.md` (safe layout,
+decision tree are defined ONCE in the `threadmill` skill's `$THREADMILL_SKILL_ROOT/references/peasant-comms.md`
+(clocks, table contract, decision tree) and `$THREADMILL_SKILL_ROOT/references/safe-protocol.md` (safe layout,
 threads, escalations, locks). This skill cites them and duplicates nothing.

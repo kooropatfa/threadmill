@@ -1,7 +1,7 @@
 # Run distillate → Brain (run-end only)
 
 When a run **ends**, its accumulated `## Run distillate` (the handoff's three buckets — What broke /
-How fixed / Not-yet-recorded; see the `threadmill` skill `references/handoffs.md`) is shipped to the
+How fixed / Not-yet-recorded; see the `threadmill` skill `$THREADMILL_SKILL_ROOT/references/handoffs.md`) is shipped to the
 bound Brain as a single capture PR. This is the self-improvement loop: a run's learnings become
 durable team knowledge instead of dying with the run.
 
@@ -12,7 +12,7 @@ accumulated state. (Decision 0202 — run-finish-only.)
 ## When it fires
 
 At the **run-end ritual** only — the same moment the Threadmill asks the combined "run is green,
-clean the safe + remove the handoff?" question (`threadmill` skill `references/safe-protocol.md` →
+clean the safe + remove the handoff?" question (`threadmill` skill `$THREADMILL_SKILL_ROOT/references/safe-protocol.md` →
 End-of-run ritual). The distillate ship is one extra, gated step in that ritual. A run abandoned
 mid-way ships nothing (acceptable — abandoned runs rarely carry durable learnings, and the handoff
 still holds them).
