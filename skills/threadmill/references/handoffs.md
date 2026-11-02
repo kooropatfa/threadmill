@@ -23,7 +23,7 @@ has already acted. So the anchor goes above everything the reader could act on. 
 handoff, including every `/threadmill-scr` save.
 
 **The three hard requirements.** A handoff missing any of them is incomplete (see "Completeness is
-MANDATORY" below; `bin/scr-audit.mjs` refuses the save on a missing or empty section):
+MANDATORY" below; `$THREADMILL_SKILL_ROOT/bin/scr-audit.mjs` refuses the save on a missing or empty section):
 
 1. **Repo (ABS) + HEAD + branch.** The absolute path of the repo this run works on, with the current
    HEAD sha and the branch it sits on — resolved with `git rev-parse --show-toplevel`, never `~`,
@@ -58,9 +58,8 @@ because it does not exist, never because it was not looked up.
 
 **Worked example — the exact target shape:** `docs/handoffs/2026-07-01-confer-plan-panel.md`. Its
 first section is this block; its `Next step:` opens with `cd /Users/m/projects/threadmill` FIRST;
-and it names the superset worktree it was written from as a MUST-NOT-write sibling. It was written
-the day the bug bit — a `/clear` dropped that session into a superset worktree instead of the repo.
-Read it before writing your own.
+and it names the superset worktree it was written from as a MUST-NOT-write sibling. Read it before
+writing your own.
 
 ## Where it lives (hard rule)
 
@@ -77,12 +76,12 @@ Read it before writing your own.
   `docs/handoffs/` — all of it in or beside the repo, nothing in `~`. (When the threadmill skill repo is itself the project being worked on, the same rule
   puts its handoffs in its own `docs/handoffs/` — that is the rule applying, not an exception.)
 - **Multi-agent run:** the handoff is committed **with the rest of the record**, written via
-  `bin/safe-write.mjs`
+  `$THREADMILL_SKILL_ROOT/bin/safe-write.mjs`
   (`--stage docs/handoffs/<file> --edit-cmd … --message "safe(threadmill): handoff — <what changed>"`),
   same as every safe write — so it lands in `_safe` on the run's **coordination branch**, and a
   successor sees it regardless of any feature branch's state. Which branch that is — and why it is
   not the repository's default branch by rule — is stated once in `references/safe-protocol.md` →
-  *Where the safe lives* (canonical: decision 1304). Do not restate the model here; point at it.
+  *Where the safe lives*. Do not restate the model here; point at it.
 - **Single-agent run (single-member safe, no multi-agent protocol):** the handoff lives in the
   agent's worktree on the feature branch, committed with normal atomic commits (the agent created it,
   the agent owns it) — alongside the agent's own `agents/<id>.json`. The durable record is always
@@ -191,23 +190,19 @@ get the picture from the first screen:
   the Outbox fills is `references/work-in-public.md`.
 - Keep it under ~2 screens. A handoff that needs scrolling to find "next step" has failed its test.
 - **STATUS is a CLAIM about state, and an unstamped closed ticket makes it false — treat one as a
-  resume hazard.** A milestone that closed backlog tickets in code and left them reading
-  `status: open` in `<SAFE>/backlog/` has not merely lagged its bookkeeping: a successor's *first*
-  act is to triage from that file, so it re-plans work that is already merged. `finish-the-class`
-  merged as PR #47 with ten such tickets still `open`; they were stamped a run later, by hand, and
-  the run in between opened by nearly re-planning all ten. The stamp — `status: fixed` +
+  resume hazard.** A successor's *first* act is to triage from `<SAFE>/backlog/`, so a closed ticket
+  still reading `status: open` makes it re-plan merged work. The stamp — `status: fixed` +
   `fixed_by: <milestone-id>` + the evidence — belongs in the **same commit as that milestone's
   checklist tick** (`references/launch-modes.md` → "Collecting a milestone"), and
-  `Backlog stamped through:` is where a successor reads whether it actually happened. Behind the
-  Orchestra line, or blank on a run that has closed something: **verify before you triage.** The
-  cost here is not correctness — it is *truth about state*, which is the one thing this file
-  exists to carry.
+  `Backlog stamped through:` is where a successor reads whether it happened. Behind the Orchestra
+  line, or blank on a run that has closed something: **verify before you triage.** (Case:
+  `docs/handoffs/2026-09-10-finish-the-class-run-complete.md`.)
 
 ## Run distillate (the run's accumulated learnings)
 
 The `## Run distillate` section is the one part of the handoff that is **about the run as
 knowledge**, not as live state — the durable answer to *"what did this run teach us?"* Its three
-buckets are fixed (decision 0201):
+buckets are fixed:
 
 - **What broke** — failures, dead ends, surprises hit during the run; the thing a future run should
   not have to rediscover.
@@ -217,8 +212,7 @@ buckets are fixed (decision 0201):
 It is **clear-safe and accumulative**: every `/threadmill-scr` and every material transition
 appends to it (never resets it), so it survives each `/clear` and grows across the whole run. Keep
 it honest — an empty "Not-yet-recorded" is a stronger signal than a padded one. This section is the
-exact body that ships to the bound Brain **once, at run end** (decisions 0202 run-finish-only / 0203
-ask-once-default-yes) as a `source: other` `_inbox/` capture — gated on a Brain being bound
+exact body that ships to the bound Brain **once, at run end** as a `source: other` `_inbox/` capture — gated on a Brain being bound
 (`field.yml` `brain.choice` != `solo`), asked once, default yes. The full mechanism (gate, ask,
 capture shape) lives in the `threadmill-save` skill, `references/distillate-to-brain.md`, and fires
 inside the run-end ritual (`references/safe-protocol.md`). Until then it is just the run's growing
@@ -266,10 +260,10 @@ reader. Rules:
 
 **End-of-run: audit the final handoff's anchor BEFORE committing it.** The run-complete handoff is
 the first thing a cold successor reads, and it is written directly — not through `/threadmill-scr`
-— so the save audit never sees it: `close-the-books`' final handoff shipped with no
-`## Filesystem context`, and the next `/threadmill-resume` ran with its repo-anchor guard switched
-off. Run the anchor check alone on the exact file you are about to stage — it needs no agent id and
-no safe — and commit only on exit `0`:
+— so the save audit never sees it; without `## Filesystem context` the next `/threadmill-resume`
+runs with its repo-anchor guard off. Run the anchor check alone on the exact file you are about to
+stage — it needs no agent id and no safe — and commit only on exit `0` (on a non-Claude host,
+substitute `$THREADMILL_SKILL_ROOT` for the install path):
 
 ```sh
 node ~/.claude/skills/threadmill/bin/scr-audit.mjs --fs-context --handoff <abs path of the final handoff>
@@ -365,7 +359,8 @@ that "passes" on obviously broken input, or any "oho, something is off here" —
    violates this rule just as much as staying silent does.
 3. **Open the most detailed possible PR** to the repo that owns the defect: `kooropatfa/threadmill`
    for engine and mechanism issues, `kooropatfa/brain` for the Brain engine or knowledge pipeline. Do
-   not fix-in-place-and-move-on; the fix must be reviewable and land through a human.
+   not fix-in-place-and-move-on, and never hand-edit the installed skill copy; the fix must be
+   reviewable and land through a human (`references/remediation.md` → *Self-improvement route*).
 4. **Tell the human** plainly what was observed and that a PR was opened — never bury it in a commit
    message.
 
