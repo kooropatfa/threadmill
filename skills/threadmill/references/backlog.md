@@ -15,8 +15,8 @@ no-repro threshold) is `references/remediation.md`; **what a ticket is** — nam
 lifecycle, write/read contract — is this document, and this document only. Other references point
 here instead of restating the format.
 
-The living fixture: `<SAFE>/backlog/20260711-0200-defer-auto-nudge.md` (the §8.4 auto-nudge
-deferral, decision 1405) conforms to every rule below — read it side by side with this contract.
+The living fixture: `<SAFE>/backlog/20260711-0200-defer-auto-nudge.md` (the context-fill auto-nudge
+deferral) conforms to every rule below — read it side by side with this contract.
 
 ---
 
@@ -124,7 +124,7 @@ Every transition is a single-file edit: flip `status`, bump `updated`, one atomi
   write. There are **no dedicated backlog CLI modes**: a ticket is a plain `--stage` write.
 
   ```sh
-  AGENT_ID=<id> node ~/.claude/skills/threadmill/bin/safe-write.mjs \
+  AGENT_ID=<id> node $THREADMILL_SKILL_ROOT/bin/safe-write.mjs \
     --stage "<SAFE>/backlog/<YYYYMMDD-HHMM-slug>.md" \
     --edit-cmd "<shell that writes the full ticket file>" \
     --message "<id>: backlog — file <slug>"
@@ -135,7 +135,7 @@ Every transition is a single-file edit: flip `status`, bump `updated`, one atomi
   after creation (creator until claimed, then the claiming agent).
 - **What lands here:** deferred run items (out-of-spec work in an anchored plan is never silently
   built — it is deferred here); every **defer-to-backlog anchoring decision** seeds a ticket whose
-  `cites` anchor the deferral (the fixture anchors the §8.4 deferral locked by decision 1405);
+  `cites` anchor the deferral (the fixture anchors the auto-nudge deferral);
   discovered out-of-scope non-blocking bugs per `remediation.md` (`type: defect`, Repro mandatory).
   Below-threshold nitpicks (no repro) do NOT become tickets — `remediation.md` owns that boundary.
 - Updates (status flips, body edits) go through the same staged-write path; edit in place, bump
