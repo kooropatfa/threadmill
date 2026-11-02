@@ -7,7 +7,7 @@
 //   Usage:  node bootstrap-agents.mjs <milestones-dir> [--ready-gate <tier[,tier]>]
 //
 // Reads each milestone document's YAML frontmatter (id, slug, depends_on, owns, done_when) and the
-// first paragraph under "## Scope" (see the "For planners" shape in SKILL.md). Writes
+// first paragraph under "## Scope" (see the "For planners" shape in references/planning-contract.md). Writes
 // .safe/agents/<id>-<slug>.json with planning fields filled, runtime fields blank
 // (status=idle, beacon seeded). Does NOT push — review, then commit via safe-write.mjs.
 // A list (depends_on, owns, …) may be flow-style `[a, "b"]` or block-style `- a`; a list this

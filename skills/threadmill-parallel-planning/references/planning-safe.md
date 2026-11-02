@@ -4,7 +4,7 @@ This is the one new mechanic `/threadmill-parallel-planning` owns. Everything el
 write path, git threads, the boot ritual, the milestone contract, the sanity gate, end-of-run
 cleanup) is cited from the `threadmill` skill's `references/` and `SKILL.md`. The planning tier is
 durable git-tier state: it lives in the record dir on the run's coordination branch (the
-`threadmill` skill's `references/safe-protocol.md` → *Where the safe lives*), is committed from the
+`threadmill` skill's `$THREADMILL_SKILL_ROOT/references/safe-protocol.md` → *Where the safe lives*), is committed from the
 first moment via `bin/safe-write.mjs --stage`, and survives restart/sleep/crash/branch-switch —
 durable across sessions through local git, reaching another machine only with the `safe.push`
 mirror ON. It is **not** the beat tier — nothing about planning lives in `/tmp` or in a session's
@@ -117,10 +117,10 @@ Field notes:
 ### Confirming a decision (orchestrator, after batch review)
 
 ```sh
-SAFE=$(node ~/.claude/skills/threadmill/bin/safe-resolve.mjs --intent write --print dir) || exit 1
+SAFE=$(node "$THREADMILL_SKILL_ROOT/bin/safe-resolve.mjs" --intent write --print dir) || exit 1
 #   write intent: a legacy-only record exits 4 and prints no dir — the `|| exit 1` turns that into
 #   a stop instead of an empty $SAFE. Never re-derive the record dir with `test -d`.
-AGENT_ID=planner node ~/.claude/skills/threadmill/bin/safe-write.mjs \
+AGENT_ID=planner node "$THREADMILL_SKILL_ROOT/bin/safe-write.mjs" \
   --stage "$SAFE/planning/decisions/0007-auth-session-store.md" \
   --edit-cmd "sed -i '' -e 's/^status: to-confirm/status: confirmed/' -e 's/^chosen: null/chosen: redis/' $SAFE/planning/decisions/0007-auth-session-store.md" \
   --message "planning(planner): decision 0007 confirmed by user — Redis"
@@ -193,7 +193,7 @@ Sits beside `confer_id` and follows the exact same scalar + graceful-empty patte
   the sanity gate's citation spot-check) read it.
 - **Stamped at P1 intake** by the orchestrator (sole writer of `index.md`): the intake asks for
   the doc, offering the optional field.yml `project.source_of_truth` key as the default
-  (`skills/threadmill/references/field-yml-schema.md`). field.yml is only the long-lived intake
+  (`$THREADMILL_SKILL_ROOT/references/field-yml-schema.md`). field.yml is only the long-lived intake
   *default*; **this field is the binding** (decision **0601 plan-index**).
 - **Empty = unanchored, first-class.** "none" at intake — or no field.yml key and nothing named —
   ⇒ `source_of_truth: ""`, which is **exactly today's behavior**: no anchoring rule switches on,
@@ -201,8 +201,8 @@ Sits beside `confer_id` and follows the exact same scalar + graceful-empty patte
   badge, treated identically to the field being absent (pre-anchoring plans stay valid unchanged).
 - **One scalar, latest binding only** — no history/list of source docs; a re-anchor overwrites the
   value (the `confer_id` single-latest precedent).
-- **Non-empty switches on the anchoring discipline** (defined in the threadmill SKILL.md
-  "For planners" contract — cited, not restated here): `cites:` becomes required on milestone
+- **Non-empty switches on the anchoring discipline** (defined in the threadmill "For planners" contract,
+  `$THREADMILL_SKILL_ROOT/references/planning-contract.md` — cited, not restated here): `cites:` becomes required on milestone
   drafts, the out-of-doc defer-to-backlog rule and the `UNVERIFIED:` no-guess clause apply, and
   the sanity gate spot-checks citation coverage. See "Anchoring" below.
 
@@ -213,7 +213,7 @@ Third scalar beside `confer_id` and `source_of_truth`, same shape and the same g
 - **`commit_granularity`** is a **scalar**, one of **`per-file`** (default) or **`per-unit`**. It is
   the schema-doc knob `field.yml workflow.commit_granularity`, recorded at the planning tier so the
   whole run inherits ONE answer (full rationale + the empirical case for the default:
-  `skills/threadmill/references/field-yml-schema.md` → Commit granularity).
+  `$THREADMILL_SKILL_ROOT/references/field-yml-schema.md` → Commit granularity).
 - **Asked once, at P1 intake**, alongside the source-of-truth binding — never per planner and never
   per Peasant. The orchestrator is the sole writer of `index.md`, so it stamps it there.
 - **Read at dispatch.** `threadmill` reads this field when it writes Peasant briefs; every brief in
@@ -331,8 +331,8 @@ graceful under a dangling or empty link in either direction.
 
 These rules apply **iff the plan is anchored** (`index.md` frontmatter `source_of_truth`
 non-empty, above). An unanchored plan (`""` or the field absent) skips this whole section —
-today's behavior, unchanged. The rules themselves are **defined in the threadmill SKILL.md
-"For planners" contract** (`skills/threadmill/SKILL.md`); this section documents only how they
+today's behavior, unchanged. The rules themselves are **defined in the threadmill
+"For planners" contract** (`$THREADMILL_SKILL_ROOT/references/planning-contract.md`); this section documents only how they
 land in the planning tier's files.
 
 ### `cites:` — milestone provenance (draft and final frontmatter)
@@ -354,7 +354,7 @@ milestone**; the decision queue is the only add-path:
 - ONE decision file (schema above), `recommended: defer`, `status: to-confirm` — and planning
   proceeds **without** the out-of-doc work.
 - On confirm-defer, the finding becomes a `<SAFE>/backlog/` ticket in the existing
-  self-remediation shape (`skills/threadmill/references/remediation.md`) — never lost, never
+  self-remediation shape (`$THREADMILL_SKILL_ROOT/references/remediation.md`) — never lost, never
   silently built.
 - Claims about the source doc follow the no-guess rule (decision **0605 clause-marker**):
   verified-and-cited via `cites:`, or written `UNVERIFIED:` and queued as a decision. The
@@ -382,7 +382,7 @@ state, and branch-switch/sleep/crash lose nothing. This is the *planning* resume
 ## Lifecycle
 
 `<SAFE>/planning/` survives on its own: the `threadmill` end-of-run ritual
-(`references/safe-protocol.md`) deletes `agents/*`, `threads/*`, `checklist.md`, `run.json`, and
+(`$THREADMILL_SKILL_ROOT/references/safe-protocol.md`) deletes `agents/*`, `threads/*`, `checklist.md`, `run.json`, and
 resolved escalations — but NOT `backlog/` and NOT `planning/`. The planning tier is the audit
 trail of *why* the plan looks the way it does (decisions, rejected options, sketches), so it
 persists like `backlog/`. Delete it deliberately when it's no longer useful; git history keeps the

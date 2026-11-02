@@ -1,0 +1,13 @@
+{
+  "id": "native-alignment",
+  "status": "working",
+  "branch": "learned-law",
+  "worktree": "/Users/m/.superset/worktrees/threadmill/learned-law",
+  "owns": ["skills/**", "docs/rfcs/2026-11-02-native-alignment.md", "docs/handoffs/2026-11-02-native-alignment.md"],
+  "depends_on": [],
+  "resume": {
+    "work_item": "none (operator chat request 2026-11-02)",
+    "handoff": "docs/handoffs/2026-11-02-native-alignment.md",
+    "next_step": "Synthesize analyst reports into docs/rfcs/2026-11-02-native-alignment.md, then implement"
+  }
+}

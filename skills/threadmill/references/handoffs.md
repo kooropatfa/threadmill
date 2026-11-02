@@ -23,7 +23,7 @@ has already acted. So the anchor goes above everything the reader could act on. 
 handoff, including every `/threadmill-scr` save.
 
 **The three hard requirements.** A handoff missing any of them is incomplete (see "Completeness is
-MANDATORY" below; `bin/scr-audit.mjs` refuses the save on a missing or empty section):
+MANDATORY" below; `$THREADMILL_SKILL_ROOT/bin/scr-audit.mjs` refuses the save on a missing or empty section):
 
 1. **Repo (ABS) + HEAD + branch.** The absolute path of the repo this run works on, with the current
    HEAD sha and the branch it sits on — resolved with `git rev-parse --show-toplevel`, never `~`,
@@ -58,9 +58,8 @@ because it does not exist, never because it was not looked up.
 
 **Worked example — the exact target shape:** `docs/handoffs/2026-07-01-confer-plan-panel.md`. Its
 first section is this block; its `Next step:` opens with `cd /Users/m/projects/threadmill` FIRST;
-and it names the superset worktree it was written from as a MUST-NOT-write sibling. It was written
-the day the bug bit — a `/clear` dropped that session into a superset worktree instead of the repo.
-Read it before writing your own.
+and it names the superset worktree it was written from as a MUST-NOT-write sibling. Read it before
+writing your own.
 
 ## Where it lives (hard rule)
 
@@ -77,12 +76,12 @@ Read it before writing your own.
   `docs/handoffs/` — all of it in or beside the repo, nothing in `~`. (When the threadmill skill repo is itself the project being worked on, the same rule
   puts its handoffs in its own `docs/handoffs/` — that is the rule applying, not an exception.)
 - **Multi-agent run:** the handoff is committed **with the rest of the record**, written via
-  `bin/safe-write.mjs`
+  `$THREADMILL_SKILL_ROOT/bin/safe-write.mjs`
   (`--stage docs/handoffs/<file> --edit-cmd … --message "safe(threadmill): handoff — <what changed>"`),
   same as every safe write — so it lands in `_safe` on the run's **coordination branch**, and a
   successor sees it regardless of any feature branch's state. Which branch that is — and why it is
   not the repository's default branch by rule — is stated once in `references/safe-protocol.md` →
-  *Where the safe lives* (canonical: decision 1304). Do not restate the model here; point at it.
+  *Where the safe lives*. Do not restate the model here; point at it.
 - **Single-agent run (single-member safe, no multi-agent protocol):** the handoff lives in the
   agent's worktree on the feature branch, committed with normal atomic commits (the agent created it,
   the agent owns it) — alongside the agent's own `agents/<id>.json`. The durable record is always
@@ -115,6 +114,13 @@ get the picture from the first screen:
 - Blocked on / waiting for: <nothing | the concrete thing>
 - Backlog stamped through: <the last milestone whose closed tickets are stamped `fixed` in <SAFE>/backlog/ | "none closed yet">
 - Next step: `cd <repo-abs>` FIRST, then <the single next action a successor would take>
+
+## Work in public (references/work-in-public.md)
+- **Work item:** <url | none (reason)>
+- **Origin:** <slack:<channel>/<thread_ts> | issue:<url> | pr:<url> | chat>
+- **Stakeholders:** @who (role), …
+- **Contract tier:** full | lite
+- **Model plan:** threadmill <m>/<effort> · peasants <m>/<effort> · finisher <m>/<effort> · order <simplify→review | review→simplify>
 
 ## The ask (distilled intent)
 <what the user actually wants, including decisions already locked — so nobody re-litigates them>
@@ -166,6 +172,12 @@ get the picture from the first screen:
 <!-- the fix / workaround / decision that resolved each, with a link to the commit/PR/thread -->
 ### Not-yet-recorded
 <!-- loose ends, open questions, learnings worth capturing that haven't landed anywhere durable yet -->
+
+## Outbox
+<!-- Signed outward messages NOT yet posted, because [cap:post_to_chat] or [cap:tracker] is absent
+     (no Slack connector, tracker unreachable, gh not authenticated). One entry per message:
+     destination (origin thread / PR / ticket) + the exact text, already signed. Delete an entry
+     once it is posted. Empty is fine: write `- none`. -->
 ```
 
 - **`## Filesystem context` stays first — no section may be inserted above it.** Everything else in
@@ -173,25 +185,25 @@ get the picture from the first screen:
 - The **Orchestra** line duplicates nothing: it is the Threadmill's *distillation* (one line per
   milestone), not the raw table — the live table comes from the safe on demand.
 - Link, don't restate: threads, escalations, backlog tickets, `checklist.md` carry their own detail.
+- **The work-in-public fields** (`Work item`, `Origin`, `Stakeholders`, `Contract tier`, `Model plan`) under `## Work in public`, and the
+  `## Outbox` are spelled exactly as above: the resume and save skills read them by those labels.
+  `Work item: none (<reason>)` is a valid value; a blank one is not. What each field means and when
+  the Outbox fills is `references/work-in-public.md`.
 - Keep it under ~2 screens. A handoff that needs scrolling to find "next step" has failed its test.
 - **STATUS is a CLAIM about state, and an unstamped closed ticket makes it false — treat one as a
-  resume hazard.** A milestone that closed backlog tickets in code and left them reading
-  `status: open` in `<SAFE>/backlog/` has not merely lagged its bookkeeping: a successor's *first*
-  act is to triage from that file, so it re-plans work that is already merged. `finish-the-class`
-  merged as PR #47 with ten such tickets still `open`; they were stamped a run later, by hand, and
-  the run in between opened by nearly re-planning all ten. The stamp — `status: fixed` +
+  resume hazard.** A successor's *first* act is to triage from `<SAFE>/backlog/`, so a closed ticket
+  still reading `status: open` makes it re-plan merged work. The stamp — `status: fixed` +
   `fixed_by: <milestone-id>` + the evidence — belongs in the **same commit as that milestone's
   checklist tick** (`references/launch-modes.md` → "Collecting a milestone"), and
-  `Backlog stamped through:` is where a successor reads whether it actually happened. Behind the
-  Orchestra line, or blank on a run that has closed something: **verify before you triage.** The
-  cost here is not correctness — it is *truth about state*, which is the one thing this file
-  exists to carry.
+  `Backlog stamped through:` is where a successor reads whether it happened. Behind the Orchestra
+  line, or blank on a run that has closed something: **verify before you triage.** (Case:
+  `docs/handoffs/2026-09-10-finish-the-class-run-complete.md`.)
 
 ## Run distillate (the run's accumulated learnings)
 
 The `## Run distillate` section is the one part of the handoff that is **about the run as
 knowledge**, not as live state — the durable answer to *"what did this run teach us?"* Its three
-buckets are fixed (decision 0201):
+buckets are fixed:
 
 - **What broke** — failures, dead ends, surprises hit during the run; the thing a future run should
   not have to rediscover.
@@ -201,8 +213,7 @@ buckets are fixed (decision 0201):
 It is **clear-safe and accumulative**: every `/threadmill-scr` and every material transition
 appends to it (never resets it), so it survives each `/clear` and grows across the whole run. Keep
 it honest — an empty "Not-yet-recorded" is a stronger signal than a padded one. This section is the
-exact body that ships to the bound Brain **once, at run end** (decisions 0202 run-finish-only / 0203
-ask-once-default-yes) as a `source: other` `_inbox/` capture — gated on a Brain being bound
+exact body that ships to the bound Brain **once, at run end** as a `source: other` `_inbox/` capture — gated on a Brain being bound
 (`field.yml` `brain.choice` != `solo`), asked once, default yes. The full mechanism (gate, ask,
 capture shape) lives in the `threadmill-save` skill, `references/distillate-to-brain.md`, and fires
 inside the run-end ritual (`references/safe-protocol.md`). Until then it is just the run's growing
@@ -250,10 +261,10 @@ reader. Rules:
 
 **End-of-run: audit the final handoff's anchor BEFORE committing it.** The run-complete handoff is
 the first thing a cold successor reads, and it is written directly — not through `/threadmill-scr`
-— so the save audit never sees it: `close-the-books`' final handoff shipped with no
-`## Filesystem context`, and the next `/threadmill-resume` ran with its repo-anchor guard switched
-off. Run the anchor check alone on the exact file you are about to stage — it needs no agent id and
-no safe — and commit only on exit `0`:
+— so the save audit never sees it; without `## Filesystem context` the next `/threadmill-resume`
+runs with its repo-anchor guard off. Run the anchor check alone on the exact file you are about to
+stage — it needs no agent id and no safe — and commit only on exit `0` (on a non-Claude host,
+substitute `$THREADMILL_SKILL_ROOT` for the install path):
 
 ```sh
 node ~/.claude/skills/threadmill/bin/scr-audit.mjs --fs-context --handoff <abs path of the final handoff>
@@ -273,19 +284,24 @@ End-of-run ritual — the handoff removal is its own commit inside that ritual, 
 
 A handoff is worthless in proportion to what it silently omits. Incompleteness at handover is the
 one failure this whole subsystem exists to prevent. Three hard rules, enforced (not aspirational).
-Origin: real losses on 2026-07-11 — empty-skeleton records, untracked briefs vanishing on `/clear`,
-deliverables left as TODO prose, local commits never pushed and therefore invisible to a successor
-on another machine.
 
-### Rule 1 — a handoff is REAL, COMMITTED, and PUSHED files. Always.
+### Rule 1 — a handoff is REAL, COMMITTED files. Always.
 
 No deliverable of a run may exist as a "TODO after clear", a skeleton, a placeholder, or an
 instruction-to-be-executed-later. Backlog tickets, coordination notes, startup prompts, decisions,
-findings — **each is a file**, committed AND **pushed to the remote**, before any `/clear`. A local
-commit is not durable: a successor on another machine, account, or worktree reads only the remote. If
-you promised a deliverable this session, it is a file on the remote before you clear — or you have
-not finished the save. (This is the write side of the `/threadmill-save` contract; the gate in
-Rule 3 enforces it.)
+findings — **each is a file, committed before any `/clear`**, on the branch a successor reads:
+
+- **Multi-agent run:** committed on the run's **coordination branch** through `safe-write`. That
+  branch is local-first and never pushed unless `safe.push` is on (`references/safe-protocol.md` →
+  *Where the safe lives*).
+- **Single-agent run:** committed on the **feature branch** with normal atomic commits.
+
+**Pushed** is required on top of committed only where pushing is the configured policy: with the
+`safe.push` mirror ON (safe-write pushes each fold for you), or on a single-agent feature branch whose
+`workflow.push` policy pushes. A successor on another machine or account reads only the remote, so a
+run meant to cross machines turns the mirror on (`field-yml-schema.md` → `safe:`). If you promised a
+deliverable this session, it is a committed file before you clear, or you have not finished the save.
+(This is the write side of the `/threadmill-save` contract; the gate in Rule 3 enforces it.)
 
 ### Rule 2 — every field is FILLED, verbatim; nothing captured only in context survives by luck.
 
@@ -303,33 +319,30 @@ Before declaring a handoff done, re-read it as a stranger and confirm each is co
   path, command, or literal, so even a low-effort model executes without guessing. Recommended
   pattern: a strong agent picks the handoff up, verifies it, and (for large work) splits it into
   cheaper Peasants — never hand parallel planning or a migration to the weakest model.
-- **Per-CLI adaptation (action→tool mapping).** A handoff that may be picked up by more than one
-  harness (Claude / Codex / Antigravity / any Threadmill- or Brain-integrated agent) carries a small
-  action→tool mapping so the same steps execute everywhere — e.g. Antigravity has no `Skill` tool: it
-  loads a skill by `view_file` on SKILL.md, edits via `write_to_file` / `replace_file_content`, and
-  spawns subagents via `invoke_subagent`. The task content never changes; only the tool names do.
-  **Verify the mapping with the target CLI itself — do not guess it.** A cross-model check
-  (2026-07-11) caught that Codex has no `run_command` and no generic "edit tools" but
-  `exec_command` / `apply_patch` / `view_image` / `update_plan` / `rg`; a guessed table would have
-  misled the picker-upper. When you can, ask the foreign CLI to dry-run the handoff's first task and
-  report what blocks *it* specifically, then fold the answer back in.
-- **Ingestion method per model — ask the model how IT reads best.** Different harnesses absorb a long
-  handoff differently; shape the document for its intended reader, and prefer the reader's own stated
-  method over a guess. Confirmed method for **Antigravity** (agy stated it itself, 2026-07-11): read
-  the WHOLE handoff in one `view_file` (it ingests ~800 lines per call, so a ~300-line handoff is one
-  shot → full context before acting); then execute ONE task block at a time and verify before moving
-  on (do NOT parallelize the `↳ DETAIL:` sub-bullets — it loses focus); treat `- [ ]` checkboxes as
-  state; for a long workflow create a markdown artifact to track plan and progress (it stabilizes its
-  context); treat each `↳ DETAIL:` as a verifiable acceptance criterion. That is why this standard
-  mandates anchor-first + STATUS-first + checkbox task blocks + verifiable sub-bullets: it is exactly
-  the shape a real foreign model asked for.
+- **Per-CLI adaptation.** A handoff meant to be picked up by more than one harness carries a small
+  action→tool mapping so the same steps execute everywhere; the task content never changes, only the
+  tool names do. **Verify the mapping with the target CLI itself, don't guess it** — when you can,
+  ask the foreign CLI to dry-run the first task and report what blocks IT, then fold the answer back
+  in. The observed per-CLI tool names and per-model ingestion methods live in
+  `references/cli-handoff-mapping.md`; they change with every CLI release, so they are kept out of
+  this normative standard.
+- **Shape the doc for the intended reader.** The reader's own stated method beats a guess (again:
+  `references/cli-handoff-mapping.md`). What is normative here is the shape those methods all need:
+  anchor first, STATUS second, checkbox task blocks, verifiable `↳ DETAIL:` sub-bullets.
 
 ### Rule 3 — verify before `/clear` (the gate).
 
-Do not print "type /clear" until: `git status` is clean (nothing uncommitted or untracked from this
-run), the branch is **not ahead of its remote** (everything pushed), and a completeness audit passes
-(no skeleton markers `_Fill from` / `TODO` / `_(…)_`; every Rule-2 field non-empty and
-placeholder-free). This is machine-checkable — `bin/scr-audit.mjs` — and that is the point:
+Do not print "type /clear" for the operator until all three hold:
+
+1. `git status` is clean — nothing uncommitted or untracked from this run.
+2. The handoff and every deliverable are **committed on the record branch** (multi-agent: the
+   coordination branch, via `safe-write`) **or the feature branch** (single-agent). "Not ahead of its
+   remote" is checked **only** when the `safe.push` mirror is on, or for a single-agent feature
+   branch whose `workflow.push` policy pushes; otherwise a local commit satisfies the gate.
+3. A completeness audit passes: no skeleton markers `_Fill from` / `TODO` / `_(…)_`; every Rule-2
+   field non-empty and placeholder-free.
+
+The audit is machine-checkable — `$THREADMILL_SKILL_ROOT/bin/scr-audit.mjs` — and that is the point:
 completeness moves from "the agent remembered" to "the tool refused to clear without it."
 
 ## Obligation to escalate suspicions (STOP-and-document)
@@ -347,7 +360,8 @@ that "passes" on obviously broken input, or any "oho, something is off here" —
    violates this rule just as much as staying silent does.
 3. **Open the most detailed possible PR** to the repo that owns the defect: `kooropatfa/threadmill`
    for engine and mechanism issues, `kooropatfa/brain` for the Brain engine or knowledge pipeline. Do
-   not fix-in-place-and-move-on; the fix must be reviewable and land through a human.
+   not fix-in-place-and-move-on, and never hand-edit the installed skill copy; the fix must be
+   reviewable and land through a human (`references/remediation.md` → *The self-improvement route*).
 4. **Tell the human** plainly what was observed and that a PR was opened — never bury it in a commit
    message.
 
@@ -379,74 +393,3 @@ obligation; neither weakens the other.
 - **A handoff that names no absolute paths, no agent handles, and assumes the reader shares this session's
   memory — it does not. Write for a stranger.** No relative paths, no "the same worktree as before", no
   implied session state. If a fact lives only in your context window and not in the handoff, it is gone.
-
-## Completeness is MANDATORY — the foundation (not a suggestion)
-
-A handoff is worthless in proportion to what it silently omits. Incompleteness at handover is the
-one failure this whole subsystem exists to prevent. Three hard rules, enforced (not aspirational):
-
-### Rule 1 — a handoff is REAL, COMMITTED, and PUSHED files. Always.
-No deliverable of a run may exist as a "TODO after clear", a skeleton, a placeholder, or an
-instruction-to-be-executed-later. Backlog tickets, coordination notes, startup prompts, decisions,
-findings — **each is a file**, committed AND **pushed to the remote**, before any `/clear`. A local
-commit is not durable: a successor on another machine/account/worktree reads only the remote. If you
-promised a deliverable this session, it is a file on the remote before you clear — or you have not
-finished the save. (This is the write-side of the `/threadmill-save` contract; the audit in Rule 3
-enforces it.)
-
-### Rule 2 — every field is FILLED, verbatim; nothing captured only in context survives by luck.
-Before declaring a handoff done, re-read it as a stranger and confirm each is concrete, not a stub:
-- `## Filesystem context` — every path an ABSOLUTE path (`git rev-parse --show-toplevel` then build
-  from it). No `<placeholder>`, no `../`, no `~`, no empty field.
-- `## Dispatched agents` — every agent row carries **worktree abs-path → branch → PR** (agentId and
-  task-id are unreachable after `/clear`; the durable identity is worktree→branch→PR).
-- `## Ephemeral state folded in` — every artifact in scratchpad/`$TMPDIR`/off-git listed with
-  "recoverable elsewhere: yes/no"; if **no**, its content is pasted verbatim into the handoff.
-- **Dual-level detail (write for the dumbest reader who might pick this up).** The top level is
-  complete and precise for a capable agent; under any step whose exact command / string / line a
-  simpler agent could get wrong, add sub-bullets (a `↳ DETAIL:` convention works well) giving the
-  exact path, command, or literal — so even a low-effort model executes without guessing. Recommend
-  the pattern: a strong agent picks up the handoff, verifies, and (for large work) splits into
-  cheaper peasants — never hand parallel-planning or migrations to the weakest model.
-- **Per-CLI adaptation.** A handoff meant to be picked up by more than one harness carries a small
-  action→tool mapping so the same steps execute everywhere; the task content never changes, only the
-  tool names do. **Verify the mapping with the target CLI itself, don't guess it** — when you can,
-  ask the foreign CLI to dry-run the first task and report what blocks IT specifically, then fold the
-  answer back in. The observed per-CLI tool names and per-model ingestion methods live in
-  `references/cli-handoff-mapping.md` — they change with every CLI release, so they are kept out of
-  this normative standard and updated there.
-- **Shape the doc for the intended reader.** Different harnesses absorb a long handoff differently
-  and the reader's own stated method beats a guess (again: `references/cli-handoff-mapping.md`). What
-  is normative here is the shape those methods all need — STATUS first, numbered checkbox task
-  blocks, verifiable `↳ DETAIL` sub-bullets — which is exactly what a real foreign model asked for
-  when consulted.
-
-### Rule 3 — verify before `/clear` (the gate).
-Do not print "type /clear" until: `git status` is clean (nothing uncommitted/untracked from this
-run), the branch is **not ahead of its remote** (everything pushed), and a completeness audit passes
-(no skeleton markers `_Fill from`/`TODO`/`_(…)_`; every Rule-2 field non-empty and placeholder-free).
-This is machine-checkable — see `bin/scr-audit.mjs` (proposal) — and it is the point: completeness
-moves from "the agent remembered" to "the tool refused to clear without it."
-
-## Obligation to escalate suspicions (STOP-and-document)
-
-Handover quality also means **not silently swallowing a problem you noticed.** If at any point an
-agent (orchestrator, peasant, resumer, or a reviewer) hits something wrong, surprising, or
-suspicious — a tool that silently no-ops, a record that contradicts the code, a base-branch
-mismatch, an inherited/leaked safe, a `/t-scr` that looks like it dropped context, a lint/parser
-that "passes" on obviously-broken input, or any "oho, something is off here" — it has an
-**OBLIGATION**, not an option, to:
-
-1. **STOP** the risky action (do not clear, do not push over it, do not proceed as if fine).
-2. **Document the cause** as precisely as the completeness rules above demand — what was observed,
-   the exact file/line/command, the reproduction, why it looks wrong. Vague "seemed broken" is a
-   violation of this rule just as much as staying silent.
-3. **Open the most detailed possible PR** to the repo that owns the defect: `kooropatfa/threadmill`
-   for engine/mechanism issues, `kooropatfa/brain` for the Brain engine/knowledge pipeline. Do not
-   fix-in-place-and-move-on; the fix must be reviewable and land through a human.
-4. **Tell the human** plainly what was observed and that a PR was opened — do not bury it in a
-   commit message.
-
-Do NOT worry about duplication: if the same problem is already tracked or another agent is fixing
-it, the merging agent distills and unifies overlapping reports. Over-reporting a real defect is
-correct behavior; under-reporting it is the failure. Err on the side of too much detail.

@@ -1,22 +1,22 @@
 ---
 name: threadmill-resume
-description: Use to revive a Threadmill run after a machine restart, sleep, crash, or a usage-limit re-login — one command that reads the safe (the record dir on the run's coordination branch — `references/safe-protocol.md` → *Where the safe lives*; a legacy `.ledger/`/`.agents-hub/` is detected and reported, never read) plus the local beat tier, classifies every agent LIVE/SUSPECT/DEAD, and resumes whatever fell — a successor Threadmill takes over via the CAS takeover, dead Peasants are re-dispatched (Auto) or given paste-commands (Manual), and when invoked inside a Peasant worktree it resumes AS that Peasant. Triggers on "/threadmill-resume", "/traktor-resume", "/threadmill-r", "/t-resume", "/t-r", "resume the run", "resume from seif", "resume from ledger", "revive the agents", "the machine restarted", "I hit the usage limit", "continue the orchestra", or stale beats in a repo with .safe/ or .ledger/. Idempotent — when nothing is dead it just renders the status table.
+description: Use to revive a Threadmill run after a machine restart, sleep, crash, or a usage-limit re-login — one command that reads the safe (the record dir on the run's coordination branch — `$THREADMILL_SKILL_ROOT/references/safe-protocol.md` → *Where the safe lives*; a legacy `.ledger/`/`.agents-hub/` is detected and reported, never read) plus the local beat tier, classifies every agent LIVE/SUSPECT/DEAD, and resumes whatever fell — a successor Threadmill takes over via the CAS takeover, dead Peasants are re-dispatched (Auto) or given paste-commands (Manual), and when invoked inside a Peasant worktree it resumes AS that Peasant. Triggers on "/threadmill-resume", "/traktor-resume", "/threadmill-r", "/t-resume", "/t-r", "resume the run", "resume from seif", "resume from ledger", "revive the agents", "the machine restarted", "I hit the usage limit", "continue the orchestra", or stale beats in a repo with .safe/ or .ledger/. Idempotent — when nothing is dead it just renders the status table.
 ---
 
 # Threadmill resume
 
-**Runtime preflight:** read the core Threadmill reference
-`references/agent-runtime-adapters.md`, map vendor tool names and resolve the installed skill root
-before any command. Resume semantics do not change across Claude Code, Codex or fallback runtimes.
+**Runtime preflight:** read the `threadmill` skill's
+`$THREADMILL_SKILL_ROOT/references/agent-runtime-adapters.md`, map vendor tool names and resolve the installed skill root
+(`$THREADMILL_SKILL_ROOT`, §1 there) before any command. Resume semantics do not change across Claude Code, Codex or fallback runtimes.
 
 One command that brings a fallen run back. It reads the **safe** — the record dir (`.safe/` by
 default) on the run's **coordination branch**, per the `threadmill` skill's
-`references/safe-protocol.md` → *Where the safe lives*, which states that model once so nobody has
+`$THREADMILL_SKILL_ROOT/references/safe-protocol.md` → *Where the safe lives*, which states that model once so nobody has
 to restate it; a run that predates the rename and still has only a legacy record dir is a hard error —
 plus the local beat tier and `docs/handoffs/` — never the memory of a dead session — and
 revives exactly what died. **Resume, never re-plan: a run with a handoff is never re-planned.**
 This file is the runbook only; all protocol mechanics (merged Phase 0 boot ritual, clocks, epoch
-CAS, locks, messaging) live in the `threadmill` skill - `references/safe-protocol.md`. Tools are
+CAS, locks, messaging) live in the `threadmill` skill - `$THREADMILL_SKILL_ROOT/references/safe-protocol.md`. Tools are
 invoked from the detected Threadmill skill root, never assumed to exist in the project repo.
 
 ## Locate the safe
@@ -28,11 +28,11 @@ invoked from the detected Threadmill skill root, never assumed to exist in the p
    read committed state — never a working tree.
 2. **The safe dir** (`safe.dir`, `.safe/` by default) **on the run's coordination branch** →
    continue; resolve both with `safe-resolve.mjs --print dir` / `--print branch` rather than
-   assuming either (`threadmill` skill, `references/safe-protocol.md` → *Where the safe lives*).
+   assuming either (`threadmill` skill, `$THREADMILL_SKILL_ROOT/references/safe-protocol.md` → *Where the safe lives*).
    A legacy `.ledger/` (or
    `.agents-hub/`) and no `.safe/` is a **HARD ERROR** — the toolchain no longer reads it. Do NOT
    auto-migrate: stop and print the one-command migrate hint verbatim, then let the user run it —
-   `node ~/.claude/skills/threadmill/bin/safe-write.mjs --migrate-legacy` (one command for either
+   `node "$THREADMILL_SKILL_ROOT/bin/safe-write.mjs" --migrate-legacy` (one command for either
    legacy dir; `git mv`, so lock fences and thread history survive).
 3. None of `.safe/`/`.ledger/`/`.agents-hub/` → "no safe here — nothing to resume; to start a
    run, load the `threadmill` skill." Stop.
@@ -42,14 +42,14 @@ invoked from the detected Threadmill skill root, never assumed to exist in the p
    repo the run works on — a superset worktree, a sibling checkout, `~` — and the branch check in
    step 5 does not catch it, because the wrong checkout can sit on the right branch name. That is
    why every handoff carries `## Filesystem context` as its FIRST section (`threadmill` skill,
-   `references/handoffs.md`): it is the anchor, and this step is where you use it.
+   `$THREADMILL_SKILL_ROOT/references/handoffs.md`): it is the anchor, and this step is where you use it.
 
    1. **Find the newest handoff — from the freshest ref that actually CARRIES it, resolved, not
       assumed.** A multi-agent handoff is committed *with* the record (a `safe-write.mjs --stage`
       write lands in the `_safe` worktree), so the coordination branch is where it is; `<remote>/<base>`
       carries it too, but only with the `safe.push` mirror ON. Take the ref the way the read side
       does — the `_safe` worktree's own HEAD and, when the mirror is on, `<remote>/<base>`, whichever
-      is fresher (`threadmill` skill, `references/safe-protocol.md` → *Where the safe lives* →
+      is fresher (`threadmill` skill, `$THREADMILL_SKILL_ROOT/references/safe-protocol.md` → *Where the safe lives* →
       "Reading it — resolve a ref, never assume a branch"). Then
       `git ls-tree --name-only <ref> docs/handoffs/ | sort | tail -1`, read it with
       `git show <ref>:<path>`. Fall back to the working tree's
@@ -58,7 +58,7 @@ invoked from the detected Threadmill skill root, never assumed to exist in the p
       `<YYYY-MM-DD>` prefix; on a same-day tie take the one whose commit is newest
       (`git log -1 --format=%ct -- <path>`).
    2. **Read its repo ABS** — the `- **Repo (ABS):** <abs>` bullet of `## Filesystem context`.
-      That exact label is the canonical one (`threadmill` skill, `references/handoffs.md` →
+      That exact label is the canonical one (`threadmill` skill, `$THREADMILL_SKILL_ROOT/references/handoffs.md` →
       "Filesystem context — MANDATORY, and it comes FIRST"); match the label, not the prose around
       it. A handoff that names the repo some other way, or whose value starts with `~` or `../`
       (the template forbids both — it must be a literal `git rev-parse --show-toplevel`), counts as
@@ -114,7 +114,7 @@ invoked from the detected Threadmill skill root, never assumed to exist in the p
    guard, the panel and this runbook all consume that one bin. Run it; read the JSON:
 
    ```
-   node ~/.claude/skills/threadmill/bin/safe-ownership.mjs \
+   node "$THREADMILL_SKILL_ROOT/bin/safe-ownership.mjs" \
      --safe-root <abs path to the .safe/ you located> \
      --cwd "$(git rev-parse --show-toplevel)" --json
    ```
@@ -186,17 +186,40 @@ invoked from the detected Threadmill skill root, never assumed to exist in the p
      names them and creates none.
    - **The remedy is the fork-time ritual, not a gitignore.** The safe stays *tracked* (the locked
      stance); leakage is prevented at write time and at fork time. The canonical ritual lives in the
-     `threadmill` skill, `references/safe-protocol.md` → "Forking off a run branch" — point the
+     `threadmill` skill, `$THREADMILL_SKILL_ROOT/references/safe-protocol.md` → "Forking off a run branch" — point the
      operator there rather than restating it, so it stays current in one place. Override only on
      explicit user confirmation that they really mean to drive `<run_id>` from here — and note that
      step 4's anchor guard has no such override.
 6. `.safe/run.json` missing (run predates it) → reconstruct it once from the newest handoff +
    the agent files; ask the user only `launch_mode`.
 
+## Surface the handoff's public state FIRST (after the guards pass)
+
+Once steps 4–5 pass, and before any takeover, dispatch or work, read two things from the newest
+handoff (`threadmill` skill, `$THREADMILL_SKILL_ROOT/references/handoffs.md` and `$THREADMILL_SKILL_ROOT/references/work-in-public.md`):
+
+1. **`## Outbox`** — signed outward messages a previous session could not post. If it holds anything
+   other than `- none` (or is missing entirely), **show every pending message to the operator first**,
+   each with its destination, in one block: *"N messages are waiting to be posted — post them, or
+   connect `<connector>` and I will"*. Then continue; do not block on the answer. Once a message is
+   posted (by you, through a now-available `post_to_chat`/`tracker`, or by the operator), remove it
+   from the Outbox in the next handoff write.
+2. **The `## Work in public` block** (older handoffs: inside `## STATUS`), read exactly:
+   `- **Work item:**`, `- **Origin:**`, `- **Stakeholders:**`, `- **Contract tier:**`,
+   `- **Model plan:**` (reuse it — never re-ask the model plan on resume).
+   Carry them unchanged into `.agent-session.md`, every resume brief you generate, and the next
+   handoff write: status still goes to the same origin, and the same people get pinged. A missing
+   line is reported in one line (*"handoff carries no Work item — ask once at the next entry gate"*),
+   never invented. A missing `Contract tier` defaults to re-running the selection rule
+   (`$THREADMILL_SKILL_ROOT/references/agent-runtime-adapters.md` §5) and recording the result.
+
+In a multi-agent run the run handoff and its Outbox belong to the Threadmill: a Peasant resuming in
+its worktree reads the four lines for its brief, but leaves surfacing and posting to the Threadmill.
+
 ## Detect who you are (first match wins)
 
 - `./.agent-session.md` with `agent-id: <id>` ≠ threadmill → **you are that Peasant.** Run the
-  **merged Phase 0** (`threadmill` skill, `references/safe-protocol.md`) — it already covers the
+  **merged Phase 0** (`threadmill` skill, `$THREADMILL_SKILL_ROOT/references/safe-protocol.md`) — it already covers the
   duplicate guard, the in-lock epoch CAS claim, dirty-worktree salvage, lock re-validation, and
   inbox catch-up. Done here.
 - cwd inside `../<project>-worktrees/<id>-<slug>` but no session file → infer `<id>` from the
@@ -205,7 +228,7 @@ invoked from the detected Threadmill skill root, never assumed to exist in the p
 
 ## Classify every agent (read-only — write nothing yet)
 
-Run `node ~/.claude/skills/threadmill/bin/safe-table.mjs --dead` after the fetch. Per agent:
+Run `node "$THREADMILL_SKILL_ROOT/bin/safe-table.mjs" --dead` after the fetch. Per agent:
 
 - **Beat tail age** — `<local_beats_dir>/<id>.jsonl` (same machine, minute-grade).
 - **Branch commit age** — `git log -1 <branch>`.
@@ -217,18 +240,19 @@ with `status: done` are excluded. The Threadmill itself: same machine → `threa
 cross-machine → `run.json` `threadmill.last_monitor_pass` older than `T_threadmill_dead` → dead —
 **and a cross-machine clock exists at all only with the `safe.push` mirror ON**; with it off (the
 default) there is no remote view to read, so it is not a stale clock, it is no clock
-(`threadmill` skill, `references/safe-protocol.md` → *Where the safe lives*).
+(`threadmill` skill, `$THREADMILL_SKILL_ROOT/references/safe-protocol.md` → *Where the safe lives*).
 **Machine-sleep tell:** ALL beat tails stale at the same timestamp → everything died together,
 worktrees and branches intact → full takeover, no per-agent debugging.
 
 ## Successor-Threadmill takeover (Threadmill dead, or no live Threadmill)
 
-1. **Read the newest `docs/handoffs/*.md` FIRST** — STATUS, locked decisions, next step.
+1. **Read the newest `docs/handoffs/*.md` FIRST** — STATUS (including the work-in-public
+   lines), locked decisions, next step — and surface its `## Outbox` as above.
    Also surface the **`## Review & backlog`** section (per-PR verdicts + deferred tickets) so you
    do not re-review work already assessed or silently drop deferred items.
 2. Read `run.json` — launch mode, remote/base, wave state, worktrees root.
 3. **CAS takeover, as your FIRST git-safe write** (takeover IS the act of becoming Threadmill):
-   `AGENT_ID=threadmill node ~/.claude/skills/threadmill/bin/safe-write.mjs --run --takeover
+   `AGENT_ID=threadmill node "$THREADMILL_SKILL_ROOT/bin/safe-write.mjs" --run --takeover
    --predecessor "<old session_label>"` — it dies if the committed `session_label` ≠ the
    predecessor, or if the committed `last_monitor_pass`/`takeover_at` is fresher than
    `T_threadmill_dead` (deadness re-validated inside the write-lock); `--force` only with explicit
@@ -244,7 +268,8 @@ worktrees and branches intact → full takeover, no per-agent debugging.
 ## Revive dead Peasants
 
 **Diagnose first:** read the dead Peasant's beat tail (last step, `last_cmd`, exit code,
-`attention`) and, in Auto, the old task's `TaskOutput`. Died mid-test vs hung on a prompt vs
+`attention`) and, in Auto, the old task's output (`[cap:notify]` — `TaskOutput` in Claude Code;
+absent → the beat tail and the branch are all you have). Died mid-test vs hung on a prompt vs
 machine sleep changes the brief's first action. The successor is built EXCLUSIVELY from committed
 state — never blind-relaunch, never wipe or recreate an existing worktree.
 
@@ -254,7 +279,7 @@ re-check its `<SAFE>/approvals/<id>-<slug>.json` fetch-first BEFORE re-dispatchi
 printing its paste-block (Manual): record not `ready` (missing, tier-incomplete, or sha-stale —
 e.g. the spec was edited while the Peasant was down) ⇒ do NOT relaunch; print the approval
 one-liner with the fresh sha and escalate instead (`threadmill` skill,
-`references/launch-modes.md` → wave gate; `references/field-yml-schema.md` → Approvals record).
+`$THREADMILL_SKILL_ROOT/references/launch-modes.md` → wave gate; `$THREADMILL_SKILL_ROOT/references/field-yml-schema.md` → Approvals record).
 A revived Peasant re-checks the same gate itself at boot step 8 — this pre-check just avoids
 launching a session that would immediately block.
 
@@ -277,20 +302,27 @@ You are Peasant <id>, epoch <n+1> to CAS-claim (committed epoch: <n>). Resume; d
 - Locks: <none | locks_held: "<name>" fence=<n> — run --check-lock <name> --fence <n> before ANY
   DDL/release; locks_held is your fence source whenever .agent-session.md is absent>
 - Assumptions: <resume.assumptions | none>
-First action: run the merged Phase 0 boot ritual (threadmill skill, references/safe-protocol.md)
+- Work item: <from the handoff>   Origin: <from the handoff>   Contract tier: <full | lite>
+- Model: <the milestone's model:/effort: override, else run.json.models / the handoff's Model plan peasant entry>
+- Stakeholders: <from the handoff | none>   (you never post outward; surface transitions via the safe)
+First action: run the merged Phase 0 boot ritual (threadmill skill, $THREADMILL_SKILL_ROOT/references/safe-protocol.md)
 — it claims your epoch, salvages any dirty worktree, re-validates locks — then continue from
 next_step.
 ```
 
-- **Auto** (`run.json.launch_mode: auto`): `TaskStop` the dead agent's old task handle BEFORE
-  re-dispatching — never two sessions under one id. Then re-dispatch the brief as a background
-  agent in the existing worktree. Restart-once rule: a second death on the same milestone →
+- **Auto** (`run.json.launch_mode: auto`): stop the dead agent's old task handle BEFORE
+  re-dispatching — never two sessions under one id (`[cap:task_control]`, `TaskStop` in Claude
+  Code). **Without `task_control`** you cannot prove the old session is gone: do not re-dispatch;
+  write a `human-escalations/` entry naming the agent, its worktree and the exact restart command,
+  and let the operator restart it. Then re-dispatch the brief as a background
+  agent in the existing worktree, **with the model plan's Peasant model + effort** (the milestone's
+  `model:`/`effort:` frontmatter wins; `[cap:model_select]`/`[cap:effort_select]`). Restart-once rule: a second death on the same milestone →
   escalate to the user, don't loop.
 - **Manual**: print one paste-block per dead Peasant and stop — never launch terminals:
 
 ```
 # m3 — dead 22m (beat tail: step "running tests", last_cmd "npm test", exit 1)
-cd ../<project>-worktrees/m3-chat-api && claude
+cd ../<project>-worktrees/m3-chat-api && claude --model <m> --effort <level>   # model plan / milestone override; or codex -m <m> -c model_reasoning_effort=<level>
 # then type: /threadmill-resume     (it detects the worktree and resumes as m3)
 ```
 

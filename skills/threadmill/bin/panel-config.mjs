@@ -344,6 +344,15 @@ const BASIC = new Set([
   "multi_agent.confer.default_mode", "threadmill.user_language",
 ]);
 
+// Model-plan knobs: one effort scale, one shape per role (mirrors field-config.mjs; parity-gated).
+const EFFORTS = ["", "low", "medium", "high", "xhigh", "max"];
+const MODEL_ROLES = [
+  ["threadmill", "the orchestrating session (advice only — it cannot switch itself)"],
+  ["planner", "parallel-planning subagents"],
+  ["peasant", "every Peasant (a milestone's model:/effort: frontmatter overrides)"],
+  ["finisher", "the simplify + review finisher subagent"],
+];
+
 function k(path, type, def, help, group, reader, extra = {}) {
   const entry = { path, type, default: def, help, group, reader, basic: BASIC.has(path) };
   if (extra.enum) entry.enum = extra.enum;
@@ -615,6 +624,40 @@ function buildSchema() {
       "Once-asked Brain choice: solo (no Brain) | <name> (a bound Brain's clone basename under ~/.brain/).",
       "brain", "agent"),
 
+    // ── visibility — work in public (references/work-in-public.md) ──
+    k("visibility.work_item", "enum", "ask",
+      "Resolve the work item at entry: ask once if not found | require one | off.",
+      "visibility", "agent",
+      { enum: ["ask", "require", "off"] }),
+    k("visibility.tracker", "enum", "auto",
+      "Where work items live (auto = detect from the link).",
+      "visibility", "agent",
+      { enum: ["auto", "github", "linear", "jira", "none"] }),
+    k("visibility.report_to_origin", "boolean", true,
+      "Post status on material transitions back to where the request came from (e.g. the Slack thread).",
+      "visibility", "agent"),
+    k("visibility.ping_stakeholders", "boolean", true,
+      "@-mention waiting people when work is ready for review, use or takeover.",
+      "visibility", "agent"),
+    k("visibility.sign_off", "string", "{first_name}'s Claude",
+      "Signature on every outward message sent on the operator's behalf.",
+      "visibility", "agent"),
+
+    // ── models — the run's model plan per role (references/models-and-effort.md) ──
+    k("models.ask", "enum", "once_per_run",
+      "Ask the model plan once per run (presets + finisher order) | never (use the pins, else inherit).",
+      "models", "agent",
+      { enum: ["once_per_run", "never"] }),
+    ...MODEL_ROLES.flatMap(([role, who]) => [
+      k(`models.${role}`, "string", "", `Model id for ${who}; blank → ask / inherit.`, "models", "agent"),
+      k(`models.${role}_effort`, "enum", "", `Effort for ${who}; blank → ask / inherit.`, "models", "agent",
+        { enum: EFFORTS }),
+    ]),
+    k("workflow.finisher_order", "enum", "simplify-then-review",
+      "Finisher order; review-then-simplify adds a quick re-review of the simplify diff.",
+      "workflow", "agent",
+      { enum: ["simplify-then-review", "review-then-simplify"] }),
+
     // ── panel ──
     k("panel.discovery_roots", "array", [],
       "Extra filesystem roots the Control Panel scans for records (empty = the built-in defaults ~/projects + ~/.superset/worktrees).",
@@ -853,17 +896,9 @@ function selftest() {
 
   // schema sanity
   const sch = buildSchema();
-  // Window widened 55..58 → 65..69 by cb3, deliberately: the parity reconciliation registered the
-  // nine knobs only field-config carried (multi_agent.local_beats_dir / status_cadence /
-  // safety_fold, timeouts.T_threadmill_dead, confer.default_participants /
-  // ask_models_on_implement / live_summary / live_summary_detail, brain.choice) plus safe.push,
-  // which was documented and live and registered on NEITHER surface — 57 → 67. The window stays
-  // ±2 around the real count on purpose: it catches an accidental deletion or a duplicated block
-  // without turning every deliberate addition red. It is NOT the parity gate — schemaParityFailures below
-  // is what makes a one-sided addition fail, and this bound only notices gross damage.
-  // Re-centred 65..69 → 66..70 by cs9 for the one knob it registers on both surfaces
-  // (multi_agent.context_fill_nudge, 67 → 68), keeping the ±2 the paragraph above promises.
-  ok(sch.knobs.length >= 66 && sch.knobs.length <= 70, "schema has ~68 knobs (" + sch.knobs.length + ")");
+  // A floor, not a window: it catches gross damage (a deleted block) without turning every
+  // deliberate addition red. A one-sided addition is schemaParityFailures' job, below.
+  ok(sch.knobs.length >= 83, "schema lost knobs (" + sch.knobs.length + " < 83)");
   ok(sch.knobs.every((kn) => kn.path && kn.type && "default" in kn && kn.help && kn.group && kn.reader && "basic" in kn),
      "every knob has the required fields");
   ok(sch.knobs.filter((kn) => kn.basic).length === 18, "exactly 18 basic knobs (" + sch.knobs.filter((kn) => kn.basic).length + ")");

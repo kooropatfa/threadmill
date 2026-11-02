@@ -24,7 +24,12 @@ workflow:
   promote_command: null                  # exact command for platform-promote, e.g. "<deploy-cli> promote <target>"
   worktree: always
   ci_monitoring: true
-  pr_gate: []                            # optional pre-PR checks, e.g. ["/simplify", "/code-review"]
+  pr_gate: []                            # extra PROJECT pre-PR commands, run AFTER the required
+                                         #   [cap:slash_review] finisher (/simplify → /code-review,
+                                         #   self-review fallback) — never instead of it. e.g.
+                                         #   ["npm run lint:strict"]. See launch-modes.md → "The
+                                         #   pre-PR gate (required)"
+  finisher_order: simplify-then-review   # simplify-then-review | review-then-simplify (+ a quick re-review of the simplify diff)
   commit_granularity: per-file           # per-file | per-unit
                                          #   per-file (DEFAULT): a Peasant commits after EVERY
                                          #   file it creates or finishes, not when the milestone
@@ -47,7 +52,7 @@ project:
   branch_naming: "<type>/<kebab-desc>"   # inferred from history; ask if unclear; NEVER guess silently
                                          #   seen in the wild: "<initials>/<kebab>", "<type>/<kebab>", "<ticket>-<kebab>"
   source_of_truth: null                  # optional long-lived intake DEFAULT for the plan's
-                                         #   source-of-truth binding (decision 0601): a path/URL of
+                                         #   source-of-truth binding: a path/URL of
                                          #   the doc plans anchor to. It only SEEDS the per-plan
                                          #   `source_of_truth` frontmatter in the planning index —
                                          #   that frontmatter is THE binding. null (default) =
@@ -75,9 +80,33 @@ project:
                                          #   secrets_manager_cli | platform_env_pull | shell_export | script | none
     detail: ".env.example -> .env.local"
 
-# ── notifications: channels the user opted into (multi-select) ──
+# ── notifications: channels the user opted into (multi-select). Each channel needs its
+#    capability; a missing one degrades, never fails — see "Notification channels" below ──
 notifications:
   channels: [agent-session-file]         # slack | macos | push | agent-session-file | none
+                                         #   slack = [cap:post_to_chat] · push = [cap:push] ·
+                                         #   macos = a local OS notifier · agent-session-file =
+                                         #   always available (writes .agent-session.md)
+
+# ── visibility: the work-in-public contract — anchor the work to a work item, report status
+#    at the origin, ping the people waiting, sign outward messages. The whole contract, the
+#    events and the degraded mode are in references/work-in-public.md. Absent block = these
+#    defaults. Read by the agent, not by a bin. ──
+visibility:
+  work_item: ask            # ask | require | off
+                            #   ask: look first (prompt, branch, origin, PR, handoff), ask ONCE
+                            #   at the entry gate if nothing is found; "no ticket" is recorded
+                            #   as `none (<reason>)`. require: no work item → no Phase 2. off:
+                            #   never ask
+  tracker: auto             # auto | github | linear | jira | none — where a work item is opened
+                            #   when the operator asks for one ([cap:tracker]; auto = the
+                            #   connected tracker, else `gh issue create` on the repo)
+  report_to_origin: true    # post material transitions (started · PR opened · blocked · done)
+                            #   back to the origin thread ([cap:post_to_chat] for Slack)
+  ping_stakeholders: true   # @-mention reviewers / requester / blocked people on their event
+  sign_off: "{first_name}'s Claude"
+                            # signature line on every outward message sent through the
+                            #   operator's account; {first_name} = first word of git user.name
 
 # ── multi_agent: safe behavior. auto-on when the record (safe.dir, default .safe/) exists ──
 multi_agent:
@@ -96,9 +125,9 @@ multi_agent:
                                          #   cross-machine staleness of agents/<id>.json + run.json
                                          #   (cross-machine only when the safe.push mirror is ON —
                                          #   see the safe: block below)
-  context_fill_nudge: false              # false (default) | true — the §8.4 AUTO-NUDGE, read by
-                                         #   bin/panel-metrics.mjs. On: an agent whose REAL context
-                                         #   fill crosses the §8.2 alert (75%) gets ONE line in its
+  context_fill_nudge: false              # false (default) | true — the AUTO-NUDGE, read by
+                                         #   panel-metrics.mjs. On: an agent whose REAL context
+                                         #   fill crosses the 75% alert gets ONE line in its
                                          #   fast lane inbox-<id>.md; re-armed only by a real drop
                                          #   below it or an ack. Estimates never count. Off: nothing
                                          #   is written. See "Context-fill auto-nudge" below
@@ -151,23 +180,24 @@ multi_agent:
       #          reasoning_flag: null, reply: "fenced-json", args: ["--sandbox"] }  # Gemini surface (Antigravity)
       # myhttp:{ cmd: "mycli ask", positional_prompt: true, manual_only: false, model_flag: "-m",
       #          reply: "fenced-json", args: ["--quiet"] }
-  timeouts:                              # the silent-peasant decision tree thresholds (peasant-comms.md → A3)
+  timeouts:                              # the silent-peasant decision tree thresholds (peasant-comms.md →
+                                         #   the native-first N-tree and the beat-driven R-tree)
     T_step_suspect: 8m                   # step frozen this long → suspect
     T_step_hung: 15m                     # step frozen this long → confirmed hung
     T_liveness: 10m                      # no heartbeat this long (beats are ~1 min) → presumed not-alive
     T_block_window: 10m                  # a legitimate block older than this → escalate the thread/lock (not the peasant)
-    T_nudge_grace: 5m                    # after a nudge, wait this long for movement before escalating
+    T_nudge_grace: 5m                    # after a nudge (or a native-first message), wait this long
+                                         #   for movement before stopping / escalating
     T_threadmill_dead: 15m               # threadmill.jsonl tail (same-machine) / run.json last_monitor_pass
                                          #   (cross-machine) older than this → Threadmill presumed dead.
                                          #   This is the ONLY spelling. A pre-rebrand `T_traktor_dead:`
                                          #   line no longer configures this clock (the read-both alias
                                          #   closed with rr5) — such a file silently runs the 15m
                                          #   default until the line is renamed.
-  beacon_cmd_timeout: 900s               # default wall-clock cap on one foreground command (bin/safe-run.mjs)
+  beacon_cmd_timeout: 900s               # default wall-clock cap on one foreground command (safe-run.mjs)
 
 # ── safe: WHERE the record lives (`dir`), WHICH branch carries its git tier (`branch`), and
-#    whether that tier is mirrored to the remote (`push`). Keys: 1601 + 1902 (dir/branch),
-#    1302 for push (normative design:
+#    whether that tier is mirrored to the remote (`push`) (normative design for push:
 #    docs/rfcs/2026-07-11-safe-push-design.md). The safe's git tier is LOCAL-FIRST — commits on the
 #    dedicated local coordination branch via the `_safe` worktree — and this block opts a repo into
 #    mirroring it. THE BRANCH NAME IS A KNOB, NEVER A CONSTANT: `safe` is the DEFAULT, resolved
@@ -198,7 +228,21 @@ safe:
                                          #   Both keys: see "Record location — the declaration and its
                                          #   ladder" below. A DECLARATION IS NOT AN ASSERTION.
 
-# ── brain: the once-asked Brain bootstrap choice (decision 0301). Seeded into every new profile so
+# ── models: the run's model plan per role (references/models-and-effort.md). Asked ONCE per run before
+#    the first work (presets: Balanced · Max everywhere · Fast · Custom); a resumed run reuses
+#    run.json.models. Blank = ask / inherit. A milestone's model:/effort: frontmatter overrides peasant. ──
+models:
+  ask: once_per_run          # once_per_run | never
+  threadmill: ""             # advice only: the session cannot switch itself (operator: /model, /effort)
+  threadmill_effort: ""      # "" | low | medium | high | xhigh | max
+  planner: ""
+  planner_effort: ""
+  peasant: ""
+  peasant_effort: ""
+  finisher: ""               # the simplify + review finisher subagent
+  finisher_effort: ""
+
+# ── brain: the once-asked Brain bootstrap choice. Seeded into every new profile so
 #    `field-config.mjs --set brain.choice <name>` works thereafter (the helper won't invent a missing
 #    top-level parent). A legacy field.yml lacking this block is treated as "absent → ask once, then
 #    write the whole block as a normal in-repo edit." Read verbatim by the brain-bridge area. ──
@@ -232,13 +276,8 @@ collects nothing, the build is green because nothing changed, and the loss is in
 brief in the run inherits one answer). Never re-ask per Peasant; a multi-agent run inherits it
 from `.safe/field-defaults.yml` like the other workflow policies.
 
-**Why the default is `per-file`, empirically.** In a run on 2026-08-23 two Peasants died within
-seconds of each other on an account session limit. Both briefs carried the per-file mandate. One
-had already committed a 236-line module and lost nothing - it resumed by writing only the missing
-test. The other died before its first file and lost nothing either, because there was nothing yet.
-Had either brief said "commit when you are done", the first Peasant's module would have been
-zero, and the merge would have reported success. The cost of `per-file` is a longer commit log;
-the cost of `per-unit` under an unexpected death is the whole milestone.
+**Why the default is `per-file`:** the cost of `per-file` is a longer commit log; the cost of
+`per-unit` under an unexpected session death is the whole milestone, merged greenly as nothing.
 
 ### Record location — the declaration and its ladder
 
@@ -249,7 +288,7 @@ nothing special: `field-config.mjs --get safe.dir` answers, exit 3 = absent — 
 `panel-config.mjs`, so the Control Panel renders them and `--set` can rewrite them once the line
 exists in the profile.
 
-**The ladder, highest first** (decisions 1601 + 1902). Ask `safe-resolve.mjs`, never re-implement it:
+**The ladder, highest first.** Ask `safe-resolve.mjs`, never re-implement it:
 
 1. **CLI flag** — `safe-resolve.mjs --dir <d> --branch <b>` (hermetic tests, one-shot recovery).
 2. **Env** — `SAFE_WORKTREE` (root) / `SAFE_BRANCH` (branch).
@@ -278,21 +317,24 @@ validator.
 
 ### Context-fill auto-nudge
 
-`multi_agent.context_fill_nudge` (default **`false`**) is the spec §8.4 auto-nudge. The §8.2 panel
-alert already tells the *operator* when an agent's context fills; this knob also tells the *agent*,
-through the fast lane it already polls. It ships off because it was deferred twice as easy to make
+`multi_agent.context_fill_nudge` (default **`false`**) is the auto-nudge. The panel's 75% alert
+already tells the *operator* when an agent's context fills (and so do the harness's own statusline
+and warnings); this knob also tells the *agent*, through the fast lane it already polls. It only ever
+fires on an explicit `--fill` report (`[cap:context_fill_signal]`), and the fast lane is the
+beat-driven channel: a native-first in-session Peasant does not poll it, so for those the
+orchestrator relays the nudge by message (`[cap:message]`). It ships off because it was deferred twice as easy to make
 noisy, so every rule below is a noise rule.
 
-- **What fires it.** A `bin/panel-metrics.mjs --report` whose fill is **real** — an explicit
-  `--fill` — at or over the §8.2 alert threshold (75%, read from the dashboard's own PURE-CORE,
+- **What fires it.** A `panel-metrics.mjs --report` whose fill is **real** — an explicit
+  `--fill` — at or over the alert threshold (75%, read from the dashboard's own PURE-CORE,
   never a second copy). An estimated fill never counts, to fire *or* to re-arm: that is every figure
   that did not come from `--fill` (the env `CONTEXT_FILL` / `CONTEXT_TOKENS_USED`+`CONTEXT_WINDOW`
-  source and the token pair included), and decision 1404 makes an estimated zero unknown. The
+  source and the token pair included), and an estimated zero is unknown. The
   per-beat report `safe-beat.mjs` spawns is always an estimate, so the beat loop never nudges.
 - **What it writes.** ONE line appended to `<local_beats_dir>/inbox-<id>.md`, in the shape the save
   baton and `--broadcast-save` use — the command first, then a reason bounded at 80 characters, then
   the ack hash: `- /threadmill-scr — auto-nudge: context fill 82% ≥ 75%; … (hash: <h>)`. The command
-  is decision 1401-A's recommendation: `/threadmill-scr`, upgraded to `/clear` only when the agent's
+  is `/threadmill-scr`, upgraded to `/clear` only when the agent's
   committed resume record is at least as new as its last material beat and the fill is under 95%.
   No new transport, no new file, no git-tier write.
 - **One crossing = one nudge.** Once sent, the nudge latches. It re-arms only when a real fill
@@ -303,6 +345,43 @@ noisy, so every rule below is a noise rule.
   `inbox-threadmill.md`).
 - **Off** — the default, and what an absent key means: nothing is written, anywhere.
 
+### Notification channels
+
+`notifications.channels` is a multi-select of where the run raises things for the operator
+(attention events, escalations, the work-in-public transitions when they go to the operator rather
+than the origin). Each channel rides a capability (matrix: `agent-runtime-adapters.md`):
+
+| channel | capability | missing capability → |
+|---|---|---|
+| `slack` | `[cap:post_to_chat]` (a Slack connector) | the signed message goes into the handoff's `## Outbox` and the operator is told where to post it |
+| `push` | `[cap:push]` (a phone push from the session) | falls back to the next listed channel |
+| `macos` | a local OS notifier | falls back to the next listed channel |
+| `agent-session-file` | none — always available | — |
+| `none` | — | nothing is raised outside the session and the safe |
+
+A missing capability never fails the run and is never skipped silently.
+
+### Visibility (work in public)
+
+The `visibility:` block tunes the work-in-public contract — `references/work-in-public.md` is the
+normative text, this is only the knob list. Absent block = the defaults shown in the YAML above.
+
+- **`work_item`** — `ask` (default): resolve the work item before Phase 2 by looking first, asking at
+  most once in the entry gate; "no ticket" is honoured and recorded as `none (<reason>)`. `require`:
+  no Phase 2 without one. `off`: never ask (the handoff still records `none (visibility off)`).
+- **`tracker`** — where a work item is opened when the operator asks for one: `auto` (the connected
+  tracker, else `gh issue create` on the repo), `github`, `linear`, `jira`, `none`.
+  `[cap:tracker]`.
+- **`report_to_origin`** — post material transitions (started, PR opened, blocked, done) back to the
+  origin thread, threaded. Slack origins need `[cap:post_to_chat]`.
+- **`ping_stakeholders`** — @-mention the people an event is for (reviewers, requester, people
+  blocked by the work, a successor), once per event.
+- **`sign_off`** — the signature template on every outward message sent through the operator's
+  account; `{first_name}` is the first word of `git config user.name`.
+
+Where any of these lacks its capability, the exact signed message goes into the handoff's
+`## Outbox` (`references/handoffs.md`) and the operator gets one line saying where to post it.
+
 ### Example profiles
 
 - **Per-worktree DB + a deploy branch:** `project.base_branch=<base>`, `project.deploy_branch=<deploy>`,
@@ -310,14 +389,15 @@ noisy, so every rule below is a noise rule.
   `secrets.method=gitignored_file`, `workflow.promote=merge-to-deploy-branch`, plus discovered `quirks`.
 - **Single shared DB:** `database.kind=shared`, `database.migrations_serialized=true`,
   `secrets.method=platform_env_pull`, `workflow.push=auto-after-local-green`,
-  `workflow.promote=merge-pr-to-base`, optionally `workflow.pr_gate=["/simplify","/code-review"]`.
+  `workflow.promote=merge-pr-to-base`, optionally `workflow.pr_gate=["npm run lint:strict"]` (on top
+  of the required finisher).
 
 ---
 
 ## No `field.yml` yet → the Threadmill asks the user (3 paths)
 
 On first run with no `field.yml`, auto-detect everything the repo already knows (remote, base branch,
-stack markers, branch-naming history — see SKILL.md Phase 1), then ask which path:
+stack markers, branch-naming history — see `references/phases.md` → Phase 1), then ask which path:
 
 1. **Make a default** — auto-detect the maximum; ask ONLY the policies invisible from the repo
    (push? promote? shared DB?). Write `field.yml`.
@@ -328,9 +408,9 @@ stack markers, branch-naming history — see SKILL.md Phase 1), then ask which p
 Ask once whether to commit `field.yml` (team convention → `profile_committed: true`) or gitignore it
 (personal → `false`). Default for a shared repo: commit.
 
-**Then the once-asked Brain question (`brain.choice`, decision 0301).** All three paths seed
+**Then the once-asked Brain question (`brain.choice`).** All three paths seed
 `brain:\n  choice: solo`. After the profile is written, Phase 1 runs the **ask-once solo-vs-Brain
-question** (full flow in SKILL.md → Phase 1): it briefly explains what the Brain is and why it's worth
+question** (full flow in `references/phases.md` → Phase 1): it briefly explains what the Brain is and why it's worth
 it, then asks. On "solo" the seeded `choice: solo` stands and we never re-ask. On yes, it walks the
 user through the Brain install + a `.brains.yml` `use: [<name>]`, then persists the bound name with
 `field-config.mjs --set brain.choice <name>`. The question fires **once per project** and is **not a
@@ -433,7 +513,7 @@ Field meanings (the ones that matter for coordination):
   step boundary (the beat tier carries the minute-grade copy), folded to the git tier on every
   **material** phase/step transition (entering/leaving a build, finishing a sub-task, a non-zero
   exit, opening/closing a thread) plus the `safety_fold` cadence — NOT every minute — and its
-  `last_exit_code` is stamped by `bin/safe-run.mjs` as a shell side-effect so it stays honest
+  `last_exit_code` is stamped by `$THREADMILL_SKILL_ROOT/bin/safe-run.mjs` as a shell side-effect so it stays honest
   even if the model misreads a command's output.
 - **`resume`** — the **successor contract**: only what is NOT derivable elsewhere
   (branch/worktree/owns/scope sit above; the last commit is in git; the live step is in the beat
@@ -524,11 +604,12 @@ stays `[]` — the stamp, not the knob alone, is what runtime checks key on; a C
 must never silently not fire). Path: `<SAFE>/approvals/<id>-<slug>.json`, where `<SAFE>` is
 resolved by the safe-dir resolver — `.safe/`; a repo carrying ONLY a legacy `.ledger/` or
 `.agents-hub/` is a HARD ERROR printing the one-command migrate hint
-(`node ~/.claude/skills/threadmill/bin/safe-write.mjs --migrate-legacy`), never a silent
+(`node ~/.claude/skills/threadmill/bin/safe-write.mjs --migrate-legacy`, quoted verbatim from the
+bin's output), never a silent
 fallback — contract text uses `<SAFE>` and never hardcodes a record dir. An approval entry is
 written only on an explicit human approval — the
 human runs the printed one-liner, or the Threadmill relays an approval the human explicitly gave
-(decision 0501); **the AI never approves anything itself.**
+**the AI never approves anything itself.**
 
 ```json
 {
@@ -554,16 +635,16 @@ human runs the printed one-liner, or the Threadmill relays an approval the human
   inside entries**. Entry fields: `by` (who approved), `at` (UTC ISO), `via` (short free-form
   channel label, e.g. `one-liner`), `spec_sha`, `note` (free text or `null`).
 - **`spec_sha`** — sha256 over the **exact file bytes** at `spec_path` at approval time — no
-  normalization, never frontmatter-only. This is the hash-bind (decision 0503): any later edit to
+  normalization, never frontmatter-only. This is the hash-bind: any later edit to
   the spec flips that tier's approval stale and forces a re-ask; an approval counts only while the
   doc's sha256 still matches.
 - **`escalated`** — tier names added at approval time (an engineer escalates a milestone to
-  `product` by adding that tier here — decision 0502's mechanism). Starts `[]`; tiers only ever
+  `product` by adding that tier here — the tier-union mechanism). Starts `[]`; tiers only ever
   add — the AI may add one on explicit human instruction but never removes one.
 - **Effective required tiers** at ANY check = the stamped `approval.required` ∪ the record's
   `escalated` list. `approval.required` is the tier list stamped into the milestone's
   `agents/<id>.json` at bootstrap: the union of `workflow.ready_gate` and the milestone document's
-  `approval:` flag (the tier-union rule, decision 0502).
+  `approval:` flag (the tier-union rule).
 - **Derived `status` — never stored, always recomputed:** `ready` iff EVERY effective-required
   tier has an entry whose `spec_sha` equals the current spec's sha256; `stale` iff any
   effective-required tier's entry mismatches the current sha; else `pending`.
@@ -580,7 +661,7 @@ design — never committed, dies with the machine; durability lives in the git t
 (`safe-protocol.md` → Two tiers). Its files:
 
 - **`<id>.jsonl`** — append-only, one JSON line per beat, written by the agent's OWN loop at step
-  boundaries targeting ≤60s (via `bin/safe-run.mjs` / `bin/safe-beat.mjs`; detached
+  boundaries targeting ≤60s (via `$THREADMILL_SKILL_ROOT/bin/safe-run.mjs` / `$THREADMILL_SKILL_ROOT/bin/safe-beat.mjs`; detached
   `while sleep` touchers are forbidden — they mask hangs). The beat line:
 
   ```json
@@ -595,10 +676,11 @@ design — never committed, dies with the machine; durability lives in the git t
   greps it and wakes immediately.
 - **`threadmill.jsonl`** — the Threadmill's own beats, appended on every wakeup/pass; its tail age is the
   same-machine Threadmill-liveness clock (`timeouts.T_threadmill_dead`).
-- **`inbox-<id>.md`** — the Threadmill→Peasant fast lane; polled by the Peasant at every beat, each
+- **`inbox-<id>.md`** — the Threadmill→Peasant fast lane (beat-driven Peasants; native-first
+  in-session Peasants are messaged instead); polled by the Peasant at every beat, each
   consumed line acked with `ack: <line-hash>` in its `<id>.jsonl`. With
   `multi_agent.context_fill_nudge` on it also carries the context-fill auto-nudge (see above).
-- **`<id>.metrics.jsonl`** — the context-fill series, appended only by `bin/panel-metrics.mjs
+- **`<id>.metrics.jsonl`** — the context-fill series, appended only by `$THREADMILL_SKILL_ROOT/bin/panel-metrics.mjs
   --report`: one `{ts, context_fill, tokens_used?, tokens_remaining?, estimated?, nudge?}` object
   per line. `estimated: true` marks a figure that did not come from `--fill`; `nudge: <h>` marks
   the point that fired the auto-nudge, and is its latch.
@@ -614,7 +696,7 @@ only with the `safe.push` mirror ON (`safe-protocol.md` → *Where the safe live
 
 ## Lock file — `locks/<resource>.lock.json` (e.g. `migration`)
 
-Held by one agent at a time, acquired/released through `bin/safe-write.mjs`. Existing fields
+Held by one agent at a time, acquired/released through `$THREADMILL_SKILL_ROOT/bin/safe-write.mjs`. Existing fields
 (`holder/reason/acquired/expires`) plus the section-4 additions for liveness-based recovery and
 corruption-safe takeover (`safe-protocol.md` → Lock recovery):
 
