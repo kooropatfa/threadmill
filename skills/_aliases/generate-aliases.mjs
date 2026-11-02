@@ -144,7 +144,7 @@ function rewriteOwnReferences(body, canonicalDir) {
   const refsDir = join(SKILLS_DIR, canonicalDir, "references");
   if (!existsSync(refsDir)) return body;
   const own = new Set(readdirSync(refsDir));
-  return body.replace(/(?<![\w./$-])references\/([\w.-]+)/g, (m, file) =>
+  return body.replace(/(?<![\w./$-])references\/([\w-]+(?:\.[\w-]+)*)/g, (m, file) =>
     own.has(file) ? `../${canonicalDir}/references/${file}` : m);
 }
 

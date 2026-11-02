@@ -60,7 +60,7 @@
   // the end, alphabetically, automatically.
   var GROUP_ORDER = [
     "meta", "workflow", "project", "stack", "database", "secrets",
-    "notifications", "multi_agent", "timeouts", "confer", "quirks",
+    "notifications", "visibility", "models", "multi_agent", "timeouts", "confer", "brain", "quirks",
   ];
   // Friendly group titles (cosmetic only — anything missing falls back to a humanized key).
   var GROUP_TITLES = {

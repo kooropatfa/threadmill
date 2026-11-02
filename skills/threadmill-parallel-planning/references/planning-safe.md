@@ -193,7 +193,7 @@ Sits beside `confer_id` and follows the exact same scalar + graceful-empty patte
   the sanity gate's citation spot-check) read it.
 - **Stamped at P1 intake** by the orchestrator (sole writer of `index.md`): the intake asks for
   the doc, offering the optional field.yml `project.source_of_truth` key as the default
-  (`skills/threadmill/references/field-yml-schema.md`). field.yml is only the long-lived intake
+  (`$THREADMILL_SKILL_ROOT/references/field-yml-schema.md`). field.yml is only the long-lived intake
   *default*; **this field is the binding** (decision **0601 plan-index**).
 - **Empty = unanchored, first-class.** "none" at intake — or no field.yml key and nothing named —
   ⇒ `source_of_truth: ""`, which is **exactly today's behavior**: no anchoring rule switches on,
@@ -202,7 +202,7 @@ Sits beside `confer_id` and follows the exact same scalar + graceful-empty patte
 - **One scalar, latest binding only** — no history/list of source docs; a re-anchor overwrites the
   value (the `confer_id` single-latest precedent).
 - **Non-empty switches on the anchoring discipline** (defined in the threadmill "For planners" contract,
-  `skills/threadmill/references/planning-contract.md` — cited, not restated here): `cites:` becomes required on milestone
+  `$THREADMILL_SKILL_ROOT/references/planning-contract.md` — cited, not restated here): `cites:` becomes required on milestone
   drafts, the out-of-doc defer-to-backlog rule and the `UNVERIFIED:` no-guess clause apply, and
   the sanity gate spot-checks citation coverage. See "Anchoring" below.
 
@@ -213,7 +213,7 @@ Third scalar beside `confer_id` and `source_of_truth`, same shape and the same g
 - **`commit_granularity`** is a **scalar**, one of **`per-file`** (default) or **`per-unit`**. It is
   the schema-doc knob `field.yml workflow.commit_granularity`, recorded at the planning tier so the
   whole run inherits ONE answer (full rationale + the empirical case for the default:
-  `skills/threadmill/references/field-yml-schema.md` → Commit granularity).
+  `$THREADMILL_SKILL_ROOT/references/field-yml-schema.md` → Commit granularity).
 - **Asked once, at P1 intake**, alongside the source-of-truth binding — never per planner and never
   per Peasant. The orchestrator is the sole writer of `index.md`, so it stamps it there.
 - **Read at dispatch.** `threadmill` reads this field when it writes Peasant briefs; every brief in
@@ -332,7 +332,7 @@ graceful under a dangling or empty link in either direction.
 These rules apply **iff the plan is anchored** (`index.md` frontmatter `source_of_truth`
 non-empty, above). An unanchored plan (`""` or the field absent) skips this whole section —
 today's behavior, unchanged. The rules themselves are **defined in the threadmill
-"For planners" contract** (`skills/threadmill/references/planning-contract.md`); this section documents only how they
+"For planners" contract** (`$THREADMILL_SKILL_ROOT/references/planning-contract.md`); this section documents only how they
 land in the planning tier's files.
 
 ### `cites:` — milestone provenance (draft and final frontmatter)
@@ -354,7 +354,7 @@ milestone**; the decision queue is the only add-path:
 - ONE decision file (schema above), `recommended: defer`, `status: to-confirm` — and planning
   proceeds **without** the out-of-doc work.
 - On confirm-defer, the finding becomes a `<SAFE>/backlog/` ticket in the existing
-  self-remediation shape (`skills/threadmill/references/remediation.md`) — never lost, never
+  self-remediation shape (`$THREADMILL_SKILL_ROOT/references/remediation.md`) — never lost, never
   silently built.
 - Claims about the source doc follow the no-guess rule (decision **0605 clause-marker**):
   verified-and-cited via `cites:`, or written `UNVERIFIED:` and queued as a decision. The

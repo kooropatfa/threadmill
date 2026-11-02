@@ -132,7 +132,7 @@ analog of the Threadmill's wave-0 handoff. `index.md` is STATUS-first (schema in
 **Commit granularity (one intake question).** Ask once, with `per-file` as the recommended
 default, and stamp the answer onto `index.md` so every Peasant brief the run later dispatches
 inherits one answer instead of each planner inventing its own: `commit_granularity: per-file |
-per-unit` (schema + rationale: `skills/threadmill/references/field-yml-schema.md` → Commit
+per-unit` (schema + rationale: `$THREADMILL_SKILL_ROOT/references/field-yml-schema.md` → Commit
 granularity). The default exists because a session killed mid-milestone leaves an uncommitted
 worktree that merges to nothing, greenly — so the planning tier records the granularity at the
 same moment it records the source-of-truth binding, and `threadmill` reads it at dispatch.
@@ -140,7 +140,7 @@ same moment it records the source-of-truth binding, and `threadmill` reads it at
 **Source-of-truth anchor (one intake question, decision 0601).** Ask which document this plan
 binds to — the sprint doc / RFC / spec the milestones must trace back to. Offer the default from
 field.yml `project.source_of_truth` when that key exists (field docs:
-`skills/threadmill/references/field-yml-schema.md`); **"none" is a valid answer** (and the
+`$THREADMILL_SKILL_ROOT/references/field-yml-schema.md`); **"none" is a valid answer** (and the
 effective answer when the field.yml key is absent and the user names nothing) → the plan is
 **unanchored** and everything behaves exactly as today. Stamp the answer onto `index.md`'s
 frontmatter scalar **`source_of_truth`**, beside `confer_id` and with the same graceful-empty
@@ -167,7 +167,7 @@ no-op: proceed to P2 and stamp `confer_id: ""` (the plan is made solo; empty is 
 never a crash — `references/planning-safe.md`). If a second model **is** bound:
 
 - **ASK THE USER ONCE before firing it — this ask is mandatory and non-skippable.** Mirror the
-  Threadmill SKILL's ask-once gate for inviting a cross-model review (`skills/threadmill/references/phases.md` → Phase 4,
+  Threadmill SKILL's ask-once gate for inviting a cross-model review (`$THREADMILL_SKILL_ROOT/references/phases.md` → Phase 4,
   "Invite other models to review (ask on implement)": *"the agent asks rather than
   silently firing a foreign CLI, and never invites a model without consent"*). **Never silently
   spawn a foreign CLI.** Present the real choices (`confer.mjs --list-models`) and ask model +
@@ -224,7 +224,7 @@ a single `Plan` agent that explores-then-drafts for a small area. These are **in
 agents: no worktree, no execution boot ritual, not `agents/` members; their durable output is
 files under `<SAFE>/planning/`. Dispatch each with the run's **model plan** planner model + effort
 (`[cap:model_select]`/`[cap:effort_select]`; ask the plan first if none exists —
-`skills/threadmill/references/models-and-effort.md`), and let planners propose a milestone's
+`$THREADMILL_SKILL_ROOT/references/models-and-effort.md`), and let planners propose a milestone's
 `model:`/`effort:` override where a milestone is clearly harder than the rest.
 
 Each planner gets a **brief** (template below) carrying: its charter + owns prefix; the distilled
@@ -265,7 +265,7 @@ YOUR JOB:
    only ever flag/add a tier; the engineer approver escalates, never you). Write each to:
      <SAFE>/planning/areas/<area>/milestones/<id>-<slug>.md
 3. ANCHORED-ONLY discipline — three "For planners" rules, BY REFERENCE (one-liners here; the
-   threadmill "For planners" contract (`skills/threadmill/references/planning-contract.md`) is the definition — do NOT restate it):
+   threadmill "For planners" contract (`$THREADMILL_SKILL_ROOT/references/planning-contract.md`) is the definition — do NOT restate it):
    - `cites:` — every milestone draft traces to the source doc (or a confirmed decision id).
    - Out-of-doc → defer-to-backlog (decision 0603): work not traceable to the source doc is NEVER
      a silent milestone — ONE decision file, recommended: defer, keep planning WITHOUT it (P4).
