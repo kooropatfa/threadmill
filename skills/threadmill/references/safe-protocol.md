@@ -142,7 +142,7 @@ only directory the toolchain ever **writes**; a legacy dir is a migration source
 with one depends on what it is there to do:
 
 - **`write` / `start`** — a legacy-only record (a legacy dir and no `.safe/`) is a **hard error**.
-  The bin refuses, resolves nothing, and prints the one-command migrate hint verbatim:
+  The bin refuses, resolves nothing, and prints the one-command migrate hint verbatim (the bin prints the Claude Code install path):
   `node ~/.claude/skills/threadmill/bin/safe-write.mjs --migrate-legacy` — a `git mv` under the
   write-lock, so blobs and lock fences survive, migrating whichever legacy dir exists straight to
   `.safe/`. Nothing starts a run or stages a commit into a dead record.
@@ -159,7 +159,7 @@ More than one record dir present is a corrupted half-migration: a **hard error a
 except `migrate`** unless a declaration selects one. Never guess which is live; escalate to the user.
 
 **Ask, never probe.** One resolver answers all of this —
-`node ~/.claude/skills/threadmill/bin/safe-resolve.mjs --intent write|start|read|migrate --print dir`
+`node $THREADMILL_SKILL_ROOT/bin/safe-resolve.mjs --intent write|start|read|migrate --print dir`
 (exit 0 resolved · 2 usage · 3 no record found at all · 4 the intent refuses this state). It reads
 the repo's declaration (`safe.dir` / `safe.branch` in `field.yml`) beneath the CLI and env tiers and
 above the filesystem probe, so the answer is a repo-level fact rather than a property of whichever
@@ -226,10 +226,11 @@ them into the protocol.
 **Granting is human-only.** An approval lands in `<SAFE>/approvals/<id>-<slug>.json` only when the
 human runs the one-liner the Threadmill prints, or the Threadmill relays an approval the human
 explicitly gave. The one-liner is a normal staged safe write — the Threadmill fills
-in every placeholder (id, slug, tier, the spec's **current** sha256) so the human pastes it verbatim:
+in every placeholder (id, slug, tier, the spec's **current** sha256, and `$THREADMILL_SKILL_ROOT`
+expanded to its absolute path) so the human pastes it verbatim:
 
 ```sh
-AGENT_ID=user node ~/.claude/skills/threadmill/bin/safe-write.mjs \
+AGENT_ID=user node $THREADMILL_SKILL_ROOT/bin/safe-write.mjs \
   --stage "<SAFE>/approvals/<id>-<slug>.json" \
   --edit-cmd "<node one-liner writing/merging the tier's approval entry — shape: field-yml-schema.md → Approvals record>" \
   --message "approve <id> <tier> @ <spec-sha256, first 12>"
@@ -268,13 +269,13 @@ slip past the gate.
 This is the ONE boot ritual — the resume steps are folded in; there is no separate resume ritual.
 Every step is cheap and idempotent. Before any feature work or any response to the user:
 
-1. **Tooling preflight.** Bin tools are invoked from the skill install path
-   (`~/.claude/skills/threadmill/bin/…`) — **NEVER assume they exist in the project repo** (the
+1. **Tooling preflight.** Bin tools are invoked from the installed skill's root,
+   `$THREADMILL_SKILL_ROOT/bin/…` (e.g. `~/.claude/skills/threadmill` on Claude Code) — **NEVER assume they exist in the project repo** (the
    field-proven root cause of silent telemetry loss). Run a no-op `safe-write.mjs` check and
    append one test beat to `local_beats_dir/<id>.jsonl`. Tools unavailable → degrade to
    material-only git cadence and escalate; **never emulate the minute cadence with commits on the
    coordination branch (git or API).**
-   1a. **Global self-install check (consented, ask once).** `node ~/.claude/skills/threadmill/bin/claude-md.mjs --check ~/.claude/CLAUDE.md`. Exit 0 (the `THREADMILL-META` block — or a legacy `TRAKTOR-META` block — is present) or the output reports `declined` → do nothing, move on. Exit 3 and *not* declined → **ask the user once, in their language**, whether to add threadmill's meta-instruction to the top of their global `~/.claude/CLAUDE.md` (so every session routes build/dev work through threadmill). On **yes**: `claude-md.mjs --install ~/.claude/CLAUDE.md`. On **no**: `claude-md.mjs --decline ~/.claude/CLAUDE.md` (records the sentinel so we never re-ask) and give the in-character nudge + `/threadmill-uninstall` pointer (SKILL.md "Self-install"). This is the ONE permitted `~/home` write (Hard rules); it is idempotent and consented. Cheap — skip silently once present/declined.
+   1a. **Global self-install check (consented, ask once) — `[cap:instruction_file_install]`; skip on a harness without a global instruction file.** `node $THREADMILL_SKILL_ROOT/bin/claude-md.mjs --check ~/.claude/CLAUDE.md`. Exit 0 (the `THREADMILL-META` block — or a legacy `TRAKTOR-META` block — is present) or the output reports `declined` → do nothing, move on. Exit 3 and *not* declined → **ask the user once, in their language**, whether to add threadmill's meta-instruction to the top of their global `~/.claude/CLAUDE.md` (so every session routes build/dev work through threadmill). On **yes**: `claude-md.mjs --install ~/.claude/CLAUDE.md`. On **no**: `claude-md.mjs --decline ~/.claude/CLAUDE.md` (records the sentinel so we never re-ask) and give the in-character nudge + `/threadmill-uninstall` pointer (SKILL.md "Self-install"). This is the ONE permitted `~/home` write (Hard rules); it is idempotent and consented. Cheap — skip silently once present/declined.
 2. **Confirm identity.** From your launch brief or `.agent-session.md` in your worktree —
    `agent-id` must match `.safe/agents/<id>-*.json`. The two disagree → stop and ask. Neither
    exists → you weren't started under this protocol; stop and ask.
@@ -288,8 +289,8 @@ Every step is cheap and idempotent. Before any feature work or any response to t
 3. **Duplicate guard + epoch claim.** Is another session already live as you? Your own beat tail
    fresher than 2×`status_cadence`, OR `progress_counter` advanced past your brief's value →
    **Manual:** ask the user ONE question ("another session looks live as <id> — is it still
-   running, or did you just restart it?"); **Auto:** hard stop — the Threadmill must have `TaskStop`ped
-   the old handle before dispatching you. Clear → claim the identity with the **in-lock epoch CAS**:
+   running, or did you just restart it?"); **Auto:** hard stop — the Threadmill must have stopped the old task
+   (`[cap:task_control]`) before dispatching you. Clear → claim the identity with the **in-lock epoch CAS**:
    bump the top-level `epoch` in `agents/<id>.json` (the helper refuses if it moved past your
    brief's value) and rewrite `.agent-session.md` with the new epoch. From here, every git fold
    compares your epoch against the committed one; mismatch → stop and escalate instead of
@@ -341,7 +342,7 @@ Every step is cheap and idempotent. Before any feature work or any response to t
    additionally beats around the commands it wraps, which is not a liveness strategy on its own
    (`peasant-comms.md` → clock 1's dispatch-mode rule). Every beat also (a) polls your local inbox and (b) checks
    `threadmill.jsonl` age — older than `T_threadmill_dead` → append `attention: "THREADMILL-STALE"`,
-   `PushNotification` the user, and write a `human-escalations/` entry (a stale Threadmill must be
+   raise it to the user (`[cap:push]`), and write a `human-escalations/` entry (a stale Threadmill must be
    visible without being asked). Before feature work, check your **`depends_on` gate**: re-read
    (per step 4 — through `_safe`, fetched first only with the mirror ON) the `agents/<id>.json` of every id you depend on; start **only** when
    *all* are `status: done`. Gate unmet → set `status: waiting_for_agent`, open/keep a thread to
@@ -361,7 +362,7 @@ Every step is cheap and idempotent. Before any feature work or any response to t
    **material transition** — the ≥10-min safety fold and the PR gate — so a mid-flight spec edit
    stops you at your NEXT material transition, not instantly (see Ready-to-build gate above).
    Fold material changes via
-   `bin/safe-write.mjs`, then continue from `resume.next_step` / your checklist section. When you
+   `$THREADMILL_SKILL_ROOT/bin/safe-write.mjs`, then continue from `resume.next_step` / your checklist section. When you
    need help, jump to "Asking another agent."
 
 ---
@@ -435,7 +436,7 @@ same way; Lane 1 stays the durable record for both.
   immediately.
 - Human matters never ride the fast lane: anything for the user → `human-escalations/`.
 
-**User→Peasant is direct:** `AGENT_ID=user node ~/.claude/skills/threadmill/bin/safe-write.mjs
+**User→Peasant is direct:** `AGENT_ID=user node $THREADMILL_SKILL_ROOT/bin/safe-write.mjs
 --send m3 --topic … --message …` from any session; Peasants treat `from: user` threads as
 top-of-triage. `--on-behalf-of user` survives as optional provenance when the Threadmill relays for
 the user. In Manual mode, typing in the Peasant's own terminal stays the zero-latency path.
@@ -468,7 +469,7 @@ The Threadmill (`AGENT_ID=threadmill`, the single broadcaster — same disciplin
 command:
 
 ```sh
-AGENT_ID=threadmill node ~/.claude/skills/threadmill/bin/safe-write.mjs --broadcast-save \
+AGENT_ID=threadmill node $THREADMILL_SKILL_ROOT/bin/safe-write.mjs --broadcast-save \
   [--targets "m1,m2,…"] [--liveness-min <m>] [--message "<text>"|-]
 ```
 
@@ -543,7 +544,7 @@ native-first — it replied to the save message. It does
 ## Asking another agent
 
 **You know who:** read their `agents/<id>.json` (alive, topic in scope), then one line:
-`node ~/.claude/skills/threadmill/bin/safe-write.mjs --send <them> --topic <topic> --message
+`node $THREADMILL_SKILL_ROOT/bin/safe-write.mjs --send <them> --topic <topic> --message
 "<question>"`. Add `--block` ONLY if you genuinely cannot continue — it atomically appends the
 thread to your `open_threads` and sets `status: waiting_for_agent`,
 `blocked_on: {type:"agent", ref:"<thread-id>"}`, **and `blocked_since: <utc-now>`** in the same
@@ -569,9 +570,9 @@ poll the user; record the resolution in the file even if the answer comes via ch
 
 ---
 
-## Writing to the safe — `bin/safe-write.mjs`
+## Writing to the safe — `$THREADMILL_SKILL_ROOT/bin/safe-write.mjs`
 
-All safe writes go through this helper (run it with `node ~/.claude/skills/threadmill/bin/safe-write.mjs …`
+All safe writes go through this helper (run it with `node $THREADMILL_SKILL_ROOT/bin/safe-write.mjs …`
 — the skill install path, never assumed in the project repo; it ships as a portable Node script so
 it works on macOS, Linux, and Windows). **Local-first:** the commit lands on the coordination branch
 inside `_safe` and IS the truth the moment it lands; the network is touched only by the optional
@@ -608,7 +609,7 @@ above); `--acquire-lock <name> --reason <text>
 [--ttl <min>]`, `--release-lock <name>`, `--suspect-lock <name>`,
 `--check-lock <name> [--fence <n>]` (read-only), `--reclaim-lock <name> --dead-holder <id>
 [--grace <s>] [--force]` (Threadmill-only takeover, see Lock recovery below); `--migrate-legacy`. The
-real implementation is in `bin/safe-write.mjs`.
+real implementation is in `$THREADMILL_SKILL_ROOT/bin/safe-write.mjs`.
 
 ---
 
@@ -616,7 +617,7 @@ real implementation is in `bin/safe-write.mjs`.
 
 When the project uses ONE shared database (or any globally-serialized resource), guard it:
 
-1. **Acquire** before any DDL: `node bin/safe-write.mjs --acquire-lock migration --reason "m3 adds <table>"`.
+1. **Acquire** before any DDL: `node $THREADMILL_SKILL_ROOT/bin/safe-write.mjs --acquire-lock migration --reason "m3 adds <table>"`.
    This writes `locks/migration.lock.json` (schema in `field-yml-schema.md`) with you as `holder`,
    `state: held`, a fresh `fence` (returned to you — **record it locally in `.agent-session.md`
    AND in `resume.locks_held`**, the fence source when the session file is gone),
@@ -628,7 +629,7 @@ When the project uses ONE shared database (or any globally-serialized resource),
    updates held locks in the same commit).
 2. **Write + apply** the migration locally; commit the migration file on YOUR branch (not in the safe).
 3. **Before the irreversible step (DDL / `--release-lock`): re-check the fence** with
-   `node ~/.claude/skills/threadmill/bin/safe-write.mjs --check-lock migration --fence <your recorded fence>`
+   `node $THREADMILL_SKILL_ROOT/bin/safe-write.mjs --check-lock migration --fence <your recorded fence>`
    (read-only, lock-free; exit 0 `HELD-BY-YOU` / exit 3 `LOST`). `LOST` — live `fence` moved,
    `holder != you`, or `state != held` — means **you lost the lock** (it was taken over while you
    were unresponsive). Do NOT run DDL; roll back any local-only DDL; open a `human-escalations/`
@@ -636,7 +637,7 @@ When the project uses ONE shared database (or any globally-serialized resource),
    reconciliation." Exit 0 → proceed.
 4. **Broadcast** "schema moved" (`threads/<ts>-<you>-asks-broadcast-migration-applied.md`) so others
    pull the latest schema before their next session.
-5. **Release immediately** after apply + broadcast: `node bin/safe-write.mjs --release-lock migration`.
+5. **Release immediately** after apply + broadcast: `node $THREADMILL_SKILL_ROOT/bin/safe-write.mjs --release-lock migration`.
 
 **Rule of thumb:** hold the lock for minutes, not hours — it covers create→apply→commit only. Do schema
 *thinking* before grabbing it.
@@ -730,7 +731,7 @@ Victim m9 told to stop waiting and proceed/re-scope. m3 left intact; cycle unwin
 ```
 
 Under `deadlock_policy: escalate` (the alternative knob): steps 1 and 4 are identical, but instead of
-step 2 the Threadmill fires `PushNotification` + writes the same entry with `action: escalated-to-user`
+step 2 the Threadmill raises it to the user (`[cap:push]`) + writes the same entry with `action: escalated-to-user`
 and the **proposed** (same-rule) victim, then waits. The determinism still matters — the proposal is
 reproducible across Threadmill restarts.
 
@@ -811,7 +812,7 @@ fetched remote HEAD afterwards):
 3. **Write `human-escalations/<ts>-lock-takeover.md`** (audit): `type: lock-takeover`, `dead_holder`,
    `holder_branch`, the death-evidence `proof` (`last_heartbeat`, `last_branch_commit`,
    `beacon_frozen_since`, `expected_done_by`), `fence_old`/`fence_new`, `outcome`.
-4. `PushNotification` to the user — a holder dying mid-migration may have left a half-applied schema.
+4. Raise it to the user (`[cap:push]`) — a holder dying mid-migration may have left a half-applied schema.
 
 Doing the re-probe-and-rewrite inside the one write-lock prevents the revive-mid-reclaim race. Two
 observers can't both take over: the second's edit-script re-reads fresh state, sees a higher `fence`
@@ -860,7 +861,8 @@ On yes, five ordered steps:
 
 1. Fold `run.json.status: winding-down` (its own commit — an interrupted cleanup stays detectable
    on the next boot).
-2. Branch/worktree teardown per agent via `superpowers:finishing-a-development-branch`.
+2. Branch/worktree teardown per agent (`superpowers:finishing-a-development-branch` where
+   `[cap:superpowers]` is present; otherwise `git worktree remove` + delete the merged branch).
 3. ONE commit deleting `agents/*`, `threads/*`, `approvals/*` (gate runs only — per-run records,
    not resource tombstones), `checklist.md`, resolved `human-escalations/` entries, and `run.json`.
 4. The existing handoff ritual — close out and remove the finished handoff, its own commit
@@ -880,7 +882,7 @@ A safe committed on a run branch is carried by **every branch forked from it**. 
 `run.json` + `agents/` describing a run it has nothing to do with, and from then on the panel counts
 ghost Peasants and shows a ghost run. Two mechanisms cover this and they are complementary, not alternatives:
 
-- **Detect-on-read.** `bin/bootstrap-agents.mjs` classifies the record it is about to seed into and
+- **Detect-on-read.** `$THREADMILL_SKILL_ROOT/bin/bootstrap-agents.mjs` classifies the record it is about to seed into and
   archives an INHERITED one — at the filesystem level, uncommitted, so you can inspect the archive
   before it becomes history — then seeds fresh. `/threadmill-resume` classifies with the **same**
   predicate but is **report-only**: it names the archive files and prints the exact `cd`, and it
@@ -893,7 +895,7 @@ ghost Peasants and shows a ghost run. Two mechanisms cover this and they are com
 two bins; it is the rule for any code that reads a record and presents it as *the* run — a table, a
 panel, a report, a resume brief, a status line, a reader added tomorrow. Before it renders a
 record's `run.json` or `agents/` as the run, it asks the one classifier (`classify()` in
-`bin/lib/ownership.mjs`; `safe-ownership.mjs --json` from a shell) about the record it actually
+`$THREADMILL_SKILL_ROOT/bin/lib/ownership.mjs`; `safe-ownership.mjs --json` from a shell) about the record it actually
 resolved, with the checkout that record sits in as the checkout under classification, and it never
 re-derives the rules (decision 1001). An `inherited` answer is shown, never hidden (decision
 1402-A): the verdict, its reason and the classifier's `cd_hint` come first, verbatim; the record's
@@ -927,9 +929,9 @@ Run it from the root of the checkout that carries the record, **on the new branc
 other work:
 
 ```sh
-SAFE=$(node ~/.claude/skills/threadmill/bin/safe-resolve.mjs --intent write --print dir) || exit 1
+SAFE=$(node $THREADMILL_SKILL_ROOT/bin/safe-resolve.mjs --intent write --print dir) || exit 1
 #   a legacy-only record exits 4 with the migrate hint — archive nothing until it has been migrated
-OWN=~/.claude/skills/threadmill/bin/safe-ownership.mjs
+OWN=$THREADMILL_SKILL_ROOT/bin/safe-ownership.mjs
 
 # 1. VERDICT — ask the normative classifier. Never re-derive the rules by hand.
 node "$OWN" --safe-root "$SAFE" --cwd . --json
@@ -1010,10 +1012,10 @@ inert too.)
 ## Roadmap checklist (`checklist.md`)
 
 Lightweight progress tracking: one `## M<n> — <title>` section per milestone, `- [x]`/`- [ ]` items,
-each agent owns its own section, edits via `bin/safe-write.mjs`. This is the file the human checks for
+each agent owns its own section, edits via `$THREADMILL_SKILL_ROOT/bin/safe-write.mjs`. This is the file the human checks for
 "where are we." Keep entries terse.
 
-## Bootstrap (`bin/bootstrap-agents.mjs`)
+## Bootstrap (`$THREADMILL_SKILL_ROOT/bin/bootstrap-agents.mjs`)
 
 Reads safe-ready milestone documents (the "For planners" shape in `SKILL.md`) from the build-plan
 location and prefills `agents/*.json` (`id`, `scope`, `owns`, `depends_on`, `done_when`, seeding
