@@ -143,13 +143,9 @@ const HEADER_FOR = (canonicalDir) =>
 function rewriteOwnReferences(body, canonicalDir) {
   const refsDir = join(SKILLS_DIR, canonicalDir, "references");
   if (!existsSync(refsDir)) return body;
-  let out = body;
-  for (const file of readdirSync(refsDir)) {
-    const escaped = file.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const re = new RegExp(`(?<![\\w./-])references/${escaped}`, "g");
-    out = out.replace(re, `../${canonicalDir}/references/${file}`);
-  }
-  return out;
+  const own = new Set(readdirSync(refsDir));
+  return body.replace(/(?<![\w./$-])references\/([\w.-]+)/g, (m, file) =>
+    own.has(file) ? `../${canonicalDir}/references/${file}` : m);
 }
 
 function buildAliasContent(alias, spec, body) {

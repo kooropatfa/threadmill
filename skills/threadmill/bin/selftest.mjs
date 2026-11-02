@@ -123,6 +123,17 @@ const HARNESSES = [
     }],
     env_exits: [2],                 // documented: "could not run"
   },
+  {
+    // The 11 alias mirrors are GENERATED; --check writes nothing and fails when any mirror drifted
+    // from its canonical skill (a hand-edit, or a canonical edited without regenerating).
+    name: "alias-mirrors",
+    file: "../../_aliases/generate-aliases.mjs",
+    args: ["--check"],
+    what: "every generated alias mirror is in sync with its canonical skill",
+    green: /^all \d+ alias mirrors are in sync/m,
+    cannot_run: [],
+    env_exits: [],
+  },
 ];
 
 // ── args ───────────────────────────────────────────────────────────────────────────────────────
