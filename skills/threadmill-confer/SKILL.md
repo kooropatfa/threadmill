@@ -143,7 +143,7 @@ Run this loop **in this session** — never a detached process (the clock-1 rule
    **`reply: schema` (codex)** — `--output-schema` forces machine-exact JSON to `-o <file>`:
    ```sh
    AGENT_ID=confer BEACON_CMD_TIMEOUT=300 \
-   node "$THREADMILL_SKILL_ROOT/bin/safe-run.mjs" confer "confer → codex" -- \
+   AGENT_ID=confer node "$THREADMILL_SKILL_ROOT/bin/safe-run.mjs" "confer → codex" -- \
      codex exec "$(cat <prompt-file>)" --sandbox read-only --skip-git-repo-check \
        -m <model> -c model_reasoning_effort=<reasoning> \
        -C "$(git rev-parse --show-toplevel)" \
@@ -157,7 +157,7 @@ Run this loop **in this session** — never a detached process (the clock-1 rule
    outside that root. Keep the tool allowlist read-only:
    ```sh
    AGENT_ID=confer BEACON_CMD_TIMEOUT=300 \
-   node "$THREADMILL_SKILL_ROOT/bin/safe-run.mjs" confer "confer → claude" -- \
+   AGENT_ID=confer node "$THREADMILL_SKILL_ROOT/bin/safe-run.mjs" "confer → claude" -- \
      claude -p "$(cat <prompt-file>)" --model <model> --effort <reasoning> \
        --safe-mode --permission-mode plan --tools "Read,Grep,Glob" --disallowedTools "mcp__*" \
        --no-session-persistence --output-format json \
@@ -179,7 +179,7 @@ Run this loop **in this session** — never a detached process (the clock-1 rule
    reasoning into the model NAME (e.g. "Gemini 3.5 Flash (High)"), so there is no reasoning flag:
    ```sh
    AGENT_ID=confer BEACON_CMD_TIMEOUT=300 \
-   node "$THREADMILL_SKILL_ROOT/bin/safe-run.mjs" confer "confer → agy" -- \
+   AGENT_ID=confer node "$THREADMILL_SKILL_ROOT/bin/safe-run.mjs" "confer → agy" -- \
      agy -p "$(cat <prompt-file>)" --model "<model>" --sandbox \
      > "$SAFE_BEATS_DIR/confer/<confer-id>.agy-reply.txt"
    ```
