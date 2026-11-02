@@ -8,6 +8,8 @@ lead here.
 
 A roadmap is "safe-ready" when each milestone can be picked up by a single agent that has, from the milestone document alone, everything it needs to fill its `agents/<id>.json` and start. Per-milestone document must contain (and only contain): `id` + `slug`; a ≤80-word scope paragraph (written from the perspective of *what the agent owns*); `owns:` glob patterns (disjoint across milestones); `depends_on:` hard dependencies only (a DAG); a one-sentence testable `done_when:`; an `out_of_scope:` bullet list (≥3 bullets — without it agents gold-plate); optional `expected_coordination:` notes; plus the two optional keys below.
 
+**Optional `model:` / `effort:`** (default-absent): a per-milestone override of the run's Peasant model plan — e.g. `model: opus` + `effort: xhigh` on a risky migration while the rest run fast (`references/models-and-effort.md`). Shown to the operator in the model-plan question; never a reason to re-ask mid-run.
+
 **Two optional frontmatter keys** (both default-absent — a plan without them means exactly today's behavior; both are flat keys today's bootstrap parser accepts, unknown-key-safe):
 
 - **`approval:`** — the complexity flag (decision 0502). `approval: product` marks the milestone as needing the product green-tick on top of the engineer approval; read only when the run enables the ready-to-build gate (`field.yml workflow.ready_gate` non-empty — `references/field-yml-schema.md` → Approvals record). Tiers only ever add — the engineer approver may escalate any milestone to product at approval time; the AI never removes a tier or approves anything itself.

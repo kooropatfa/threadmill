@@ -127,4 +127,19 @@ threadmill:
   user_language: en                      # en | pl — the language Threadmill TALKS to you in. Work
                                          #   (code, commits, the safe, plans) is always English.
 
+# ── models: the run's model plan per role (references/models-and-effort.md). Asked ONCE per run before
+#    the first work (presets: Balanced · Max everywhere · Fast · Custom); a resumed run reuses
+#    run.json.models. Blank = ask / inherit. A milestone's model:/effort: frontmatter overrides peasant. ──
+models:
+  ask: once_per_run          # once_per_run | never
+  threadmill: ""             # advice only: the session cannot switch itself (operator: /model, /effort)
+  threadmill_effort: ""      # "" | low | medium | high | xhigh | max
+  planner: ""
+  planner_effort: ""
+  peasant: ""
+  peasant_effort: ""
+  finisher: ""               # the simplify + review finisher subagent
+  finisher_effort: ""
+# workflow.finisher_order: simplify-then-review (default) | review-then-simplify (+ quick re-review)
+
 quirks: {}

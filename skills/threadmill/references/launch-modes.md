@@ -17,7 +17,9 @@ paste-commands, one per peasant:
 
 ```
 # paste into a new terminal, one per peasant:
-cd ../<project>-worktrees/m3-<slug> && claude
+cd ../<project>-worktrees/m3-<slug> && claude --model <plan.peasant> --effort <plan.peasant_effort>
+#   (Codex host: codex -m <model> -c model_reasoning_effort=<level>; flags from the run's model plan,
+#    a milestone's model:/effort: frontmatter wins — references/models-and-effort.md)
 # then tell it: "load threadmill, run the Phase 0 boot ritual, you are m3"
 ```
 

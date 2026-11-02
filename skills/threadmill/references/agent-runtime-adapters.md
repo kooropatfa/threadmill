@@ -92,6 +92,8 @@ with the CLI before relying on one. When a row is months old, re-verify it.
 | `context_clear` | wipe the context losslessly | P `/clear` — typed by the **operator**, never the agent | P `/new` (operator) | ? | ? | ? | save the handoff; the operator restarts the session |
 | `context_fill_signal` | the harness exposes a context-fill figure | N (no env var; statusline only) | N | N | N | N | self-report with an explicit `--fill`, or "unknown" |
 | `post_to_chat` | post to Slack/Teams | P only via a connected connector/MCP | ? | ? | ? | ? | signed message into the handoff `## Outbox` |
+| `model_select` | choose the model per dispatched agent | Y `Agent` `model` (opus/sonnet/haiku/fable); session: operator `/model` | Y `-m <model>` on `codex exec` | ? | ? | ? | inherit the session model; record which model actually ran |
+| `effort_select` | choose reasoning effort per dispatched agent | Y `Agent` `effort` (low…max, only on an explicit instruction — the model plan is one); session: operator `/effort` | Y `-c model_reasoning_effort=<level>` | ? | ? | ? | inherit; record it |
 | `tracker` | read/write the work item | P `gh` for GitHub issues; other trackers via a connected connector/MCP | P `gh` via shell | ? | ? | P `gh` via shell | signed message into the handoff `## Outbox` |
 
 18 capabilities. Adding one means adding a row here and a degraded mode in §4, in the same change.

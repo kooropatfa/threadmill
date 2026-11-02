@@ -78,7 +78,7 @@ reads:
    summary. Update the existing handoff if one already exists for this run/slug; do not spawn a second.
 
    **Work-in-public fields — write these exactly** (`threadmill` skill, `references/work-in-public.md`;
-   inside `## STATUS`, never above `## Filesystem context`):
+   under their own `## Work in public` heading right after `## STATUS`, never above `## Filesystem context`):
 
    ```markdown
    - **Work item:** <issue/ticket URL or key | none (<reason>)>

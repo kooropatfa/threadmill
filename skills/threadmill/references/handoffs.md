@@ -120,6 +120,7 @@ get the picture from the first screen:
 - **Origin:** <slack:<channel>/<thread_ts> | issue:<url> | pr:<url> | chat>
 - **Stakeholders:** @who (role), …
 - **Contract tier:** full | lite
+- **Model plan:** threadmill <m>/<effort> · peasants <m>/<effort> · finisher <m>/<effort> · order <simplify→review | review→simplify>
 
 ## The ask (distilled intent)
 <what the user actually wants, including decisions already locked — so nobody re-litigates them>

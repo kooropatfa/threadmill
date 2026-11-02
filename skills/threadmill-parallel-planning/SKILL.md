@@ -106,7 +106,7 @@ confer loop die with it. "Cited via the boot ritual" has proven too weak in prac
 skipped it), so it is spelled out here: BEFORE the fetch, start the keep-awake in the background
 and don't spawn a second one —
 ```sh
-# macOS (Linux: systemd-inhibit / gnome-session-inhibit per the threadmill SKILL's Phase 0 block)
+# macOS (Linux: systemd-inhibit / gnome-session-inhibit per the threadmill `references/phases.md` → Phase 0)
 pgrep -f "caffeinate -dims" >/dev/null && echo "caffeinate already running" \
   || { caffeinate -dims -t 28800 & echo "caffeinate started (pid $!, 8h cap)"; }
 ```
@@ -167,8 +167,8 @@ no-op: proceed to P2 and stamp `confer_id: ""` (the plan is made solo; empty is 
 never a crash — `references/planning-safe.md`). If a second model **is** bound:
 
 - **ASK THE USER ONCE before firing it — this ask is mandatory and non-skippable.** Mirror the
-  Threadmill SKILL's ask-once gate for inviting a cross-model review (`skills/threadmill/SKILL.md`,
-  "Invite other models to review (ask on implement)", ~line 180: *"the agent asks rather than
+  Threadmill SKILL's ask-once gate for inviting a cross-model review (`skills/threadmill/references/phases.md` → Phase 4,
+  "Invite other models to review (ask on implement)": *"the agent asks rather than
   silently firing a foreign CLI, and never invites a model without consent"*). **Never silently
   spawn a foreign CLI.** Present the real choices (`confer.mjs --list-models`) and ask model +
   reasoning. The gate is **hard** (decision **0303 enforced**): the phase runs the ask every time a
@@ -222,7 +222,10 @@ Fan out with **`superpowers:subagent-driven-development`** (the family's fan-out
 dispatch an `Explore` agent (repo reconnaissance) feeding a `Plan` agent (drafts milestones) — or
 a single `Plan` agent that explores-then-drafts for a small area. These are **in-session** planner
 agents: no worktree, no execution boot ritual, not `agents/` members; their durable output is
-files under `<SAFE>/planning/`.
+files under `<SAFE>/planning/`. Dispatch each with the run's **model plan** planner model + effort
+(`[cap:model_select]`/`[cap:effort_select]`; ask the plan first if none exists —
+`skills/threadmill/references/models-and-effort.md`), and let planners propose a milestone's
+`model:`/`effort:` override where a milestone is clearly harder than the rest.
 
 Each planner gets a **brief** (template below) carrying: its charter + owns prefix; the distilled
 intent + locked constraints from `index.md`; the **output contract** (milestone drafts under
@@ -262,7 +265,7 @@ YOUR JOB:
    only ever flag/add a tier; the engineer approver escalates, never you). Write each to:
      <SAFE>/planning/areas/<area>/milestones/<id>-<slug>.md
 3. ANCHORED-ONLY discipline — three "For planners" rules, BY REFERENCE (one-liners here; the
-   threadmill SKILL.md "For planners" contract is the definition — do NOT restate it):
+   threadmill "For planners" contract (`skills/threadmill/references/planning-contract.md`) is the definition — do NOT restate it):
    - `cites:` — every milestone draft traces to the source doc (or a confirmed decision id).
    - Out-of-doc → defer-to-backlog (decision 0603): work not traceable to the source doc is NEVER
      a silent milestone — ONE decision file, recommended: defer, keep planning WITHOUT it (P4).

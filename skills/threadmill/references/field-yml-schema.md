@@ -227,6 +227,21 @@ safe:
                                          #   Both keys: see "Record location — the declaration and its
                                          #   ladder" below. A DECLARATION IS NOT AN ASSERTION.
 
+# ── models: the run's model plan per role (references/models-and-effort.md). Asked ONCE per run before
+#    the first work (presets: Balanced · Max everywhere · Fast · Custom); a resumed run reuses
+#    run.json.models. Blank = ask / inherit. A milestone's model:/effort: frontmatter overrides peasant. ──
+models:
+  ask: once_per_run          # once_per_run | never
+  threadmill: ""             # advice only: the session cannot switch itself (operator: /model, /effort)
+  threadmill_effort: ""      # "" | low | medium | high | xhigh | max
+  planner: ""
+  planner_effort: ""
+  peasant: ""
+  peasant_effort: ""
+  finisher: ""               # the simplify + review finisher subagent
+  finisher_effort: ""
+# workflow.finisher_order: simplify-then-review (default) | review-then-simplify (+ quick re-review)
+
 # ── brain: the once-asked Brain bootstrap choice. Seeded into every new profile so
 #    `field-config.mjs --set brain.choice <name>` works thereafter (the helper won't invent a missing
 #    top-level parent). A legacy field.yml lacking this block is treated as "absent → ask once, then
@@ -382,7 +397,7 @@ Where any of these lacks its capability, the exact signed message goes into the 
 ## No `field.yml` yet → the Threadmill asks the user (3 paths)
 
 On first run with no `field.yml`, auto-detect everything the repo already knows (remote, base branch,
-stack markers, branch-naming history — see SKILL.md Phase 1), then ask which path:
+stack markers, branch-naming history — see `references/phases.md` → Phase 1), then ask which path:
 
 1. **Make a default** — auto-detect the maximum; ask ONLY the policies invisible from the repo
    (push? promote? shared DB?). Write `field.yml`.
@@ -395,7 +410,7 @@ Ask once whether to commit `field.yml` (team convention → `profile_committed: 
 
 **Then the once-asked Brain question (`brain.choice`).** All three paths seed
 `brain:\n  choice: solo`. After the profile is written, Phase 1 runs the **ask-once solo-vs-Brain
-question** (full flow in SKILL.md → Phase 1): it briefly explains what the Brain is and why it's worth
+question** (full flow in `references/phases.md` → Phase 1): it briefly explains what the Brain is and why it's worth
 it, then asks. On "solo" the seeded `choice: solo` stands and we never re-ask. On yes, it walks the
 user through the Brain install + a `.brains.yml` `use: [<name>]`, then persists the bound name with
 `field-config.mjs --set brain.choice <name>`. The question fires **once per project** and is **not a

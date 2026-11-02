@@ -17,7 +17,8 @@ file is the router; full phase text: `references/phases.md`; why a rule exists: 
 - Every vendor-specific behaviour is tagged `[cap:<name>]` and gated by the capability matrix there:
   subagents, background, notify, message, task_control, file_watch, timed_wakeup, ask_user, push,
   slash_review, superpowers, worktree_isolation, hooks, instruction_file_install, context_clear,
-  context_fill_signal, post_to_chat, tracker. Absent capability → its degraded mode, never a silent skip.
+  context_fill_signal, post_to_chat, tracker, model_select, effort_select. Absent capability → its
+  degraded mode, never a silent skip.
 - Choose the **contract tier** there: `full` (frontier model, `subagents` + `background`) or `lite`
   (single-member safe, Phases 0–6 without orchestration, no confer/panel/metrics — for small-context or
   weaker models, or when `subagents` is absent). Record the tier in the handoff.
@@ -65,8 +66,10 @@ Invoking this skill pre-authorizes the following (full text: `references/phases.
    watch CI, address reviews, fix what it detects — and promote only per Phase 6.
 2. **No re-asking** on these when they serve the goal; "should I proceed?" on a routine step is a failure.
 3. **Atomic commits as save points — by default after every file** (`workflow.commit_granularity`).
-4. **Legible status:** commands via `AGENT_ID=<id> node $THREADMILL_SKILL_ROOT/bin/safe-run.mjs "<step>"
-   -- <cmd>`; explicit `safe-beat.mjs` at every step boundary; `resume.next_step` always true.
+4. **Legible status:** `resume.next_step` always true; commands via `AGENT_ID=<id> node
+   $THREADMILL_SKILL_ROOT/bin/safe-run.mjs "<step>" -- <cmd>`; explicit `safe-beat.mjs` at step
+   boundaries feeds the cross-session view — but who watches liveness is native-first
+   (`references/peasant-comms.md` → "Which machinery watches a Peasant").
 5. **Keep working while CI runs**, in scope only; poll checks, comments, `reviewDecision` `[cap:timed_wakeup]`.
 6. **Self-remediation is the default** — see below.
 7. **Durable-capture reflex:** every bug, audit, artifact or decision is committed in the step that
@@ -89,13 +92,22 @@ to undo; (7) a fix needs a product decision. **Then send the strongest signal** 
   use or takeover. **Sign** every outward message on the operator's behalf `— <first name>'s Claude`.
 - No capability → the signed message goes to the handoff's `## Outbox`. Contract: `references/work-in-public.md`.
 
+## Model plan — which model and effort for which role
+
+Once per run, before the first work starts (with the work item, never mid-run, never on resume), ask
+the operator `[cap:ask_user]` for the **model plan**: model + effort for the Threadmill/planners, the
+Peasants (a milestone's `model:`/`effort:` frontmatter overrides) and the finisher, plus the finisher
+order (simplify → review recommended). Presets: Balanced (recommended) · Max everywhere · Fast ·
+Custom. Stored in `run.json.models` (and `field.yml models:` if the operator says remember); dispatches
+pass it `[cap:model_select]`/`[cap:effort_select]`. Contract: `references/models-and-effort.md`.
+
 ## Phase overview
 
 | Phase | Duty | Detail in `references/phases.md` |
 |---|---|---|
 | 0 | Keep the machine awake — `[NICE]`, best effort | Phase 0 |
 | 0.5 | Set the terminal tab title | Phase 0.5 |
-| 1 | Work item; load `field.yml`, ask only what's missing; project self-install; Brain ask | Phase 1 |
+| 1 | Work item + model plan; load `field.yml`, ask only what's missing; project self-install; Brain ask | Phase 1 |
 | 2 | Isolated worktree (multi-agent: the orchestrator creates it, never `isolation: "worktree"`) | Phase 2 |
 | 2.5 | Bootstrap to a green smoke-test | Phase 2.5 |
 | 3 | Notifications, `.agent-session.md`, open the run handoff | Phase 3 |
@@ -172,8 +184,8 @@ Product decisions and other agents' `owns` → escalate. Loop: `references/remed
 - It launches no terminals (launchers and Agent Teams do); the optional panel is a viewer, not the
   coordination layer. Peasants never launch agents — only the Threadmill (Auto) or the human (Manual).
 - It never edits another agent's `agents/*.json`, never bypasses safe-write, never polls the user.
-- Pre-push finisher (required): `[cap:slash_review]` → `/simplify`, then standard `/code-review`, fixing
-  every Critical/Important finding; without it, the adapter matrix's self-review fallback. The billed
+- Pre-push finisher (required): `[cap:slash_review]` → `/simplify` and standard `/code-review` in the
+  model plan's order and finisher model, fixing every Critical/Important finding; without it, the adapter matrix's self-review fallback. The billed
   `/code-review ultra` is never auto-run. Pre-commit hooks are never skipped (`--no-verify`).
 - It reimplements no worktree, plan, debugging, branch-finishing or skill-editing flow: it delegates to
   `superpowers:*` `[cap:superpowers]`, with inline fallbacks (`references/phases.md` → Delegation).
