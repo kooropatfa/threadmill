@@ -339,7 +339,8 @@ demand from any session.
 
 For an in-session Peasant on a harness with `[cap:background]` + `[cap:notify]` + `[cap:message]` +
 `[cap:task_control]`. Evaluated in order, first match wins, on every harness notification and every
-monitor pass. Thresholds from `field.yml multi_agent.timeouts`.
+monitor pass. Thresholds from `field.yml multi_agent.timeouts`. Every re-dispatch below carries the
+model plan (the milestone's `model:`/`effort:` wins) — `launch-modes.md` → Dispatch bookkeeping.
 
 ```
 N1  the harness reports p's task COMPLETED
@@ -360,12 +361,16 @@ N4  p is blocked on another agent or a lock (`blocked_on`)
 
 N5  the task is running AND (a non-zero `last_exit_code` frozen > T_step_suspect, OR no commit, no
     fold and no `progress_counter` advance for > T_step_hung) AND quiet_until not in the future
+    AND p has NOT yet been messaged for this evidence (no recorded message since its last commit,
+    fold or counter advance)
     -> message p [cap:message] with the evidence verbatim ("your last command `<cmd>` exited <code>
        at <ts>; are you waiting on it?" / "no commit or fold since <ts>; still moving?"). A stale
        beat is NEVER evidence on its own here. Record the message + timestamp. STOP.
+    (Once recorded, N5 no longer matches: inside T_nudge_grace nothing matches -> WAIT; after it,
+    N6 decides. Any commit, fold or counter advance clears the record.)
 
-N6  p was messaged at least T_nudge_grace ago and nothing changed (no reply, no commit, no fold,
-    same counter)
+N6  p was messaged at least T_nudge_grace ago and nothing changed since (no reply, no commit, no
+    fold, same counter)
     -> stop the task [cap:task_control], then re-dispatch the resume brief once into the same
        worktree/branch (restart-once). Dies or hangs again -> escalate to the user. STOP.
 
