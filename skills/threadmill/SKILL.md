@@ -14,11 +14,8 @@ file is the router; full phase text: `references/phases.md`; why a rule exists: 
 
 - Resolve `THREADMILL_SKILL_ROOT` per `references/agent-runtime-adapters.md`. Every command path is
   `$THREADMILL_SKILL_ROOT/bin/…`: never a relative `bin/`, never a hard-coded `~/.claude/skills/…`.
-- Every vendor-specific behaviour is tagged `[cap:<name>]` and gated by the capability matrix there:
-  subagents, background, notify, message, task_control, file_watch, timed_wakeup, ask_user, push,
-  slash_review, superpowers, worktree_isolation, hooks, instruction_file_install, context_clear,
-  context_fill_signal, post_to_chat, tracker, model_select, effort_select. Absent capability → its
-  degraded mode, never a silent skip.
+- Every vendor-specific behaviour is tagged `[cap:<name>]` and gated by the capability matrix there
+  (§3). Absent capability → its degraded mode (§4), never a silent skip.
 - Choose the **contract tier** there: `full` (frontier model, `subagents` + `background`) or `lite`
   (single-member safe, Phases 0–6 without orchestration, no confer/panel/metrics — for small-context or
   weaker models, or when `subagents` is absent). Record the tier in the handoff.
@@ -94,12 +91,10 @@ to undo; (7) a fix needs a product decision. **Then send the strongest signal** 
 
 ## Model plan — which model and effort for which role
 
-Once per run, before the first work starts (with the work item, never mid-run, never on resume), ask
-the operator `[cap:ask_user]` for the **model plan**: model + effort for the Threadmill/planners, the
-Peasants (a milestone's `model:`/`effort:` frontmatter overrides) and the finisher, plus the finisher
-order (simplify → review recommended). Presets: Balanced (recommended) · Max everywhere · Fast ·
-Custom. Stored in `run.json.models` (and `field.yml models:` if the operator says remember); dispatches
-pass it `[cap:model_select]`/`[cap:effort_select]`. Contract: `references/models-and-effort.md`.
+Once per run, before the first work (never mid-run, never on resume; `lite` tier: skip and inherit),
+ask the operator `[cap:ask_user]` for model + effort per role (Threadmill/planners, Peasants, finisher)
+and the finisher order. Presets: Balanced (recommended) · Max everywhere · Fast · Custom. Contract:
+`references/models-and-effort.md`.
 
 ## Phase overview
 
@@ -156,7 +151,7 @@ Threadmill writes it via safe-write. A Threadmill joining a run in flight reads 
   stopped with its task control.
 - Beats, the beacon and the R-tree stay for Manual mode and the cross-session view (`/threadmill-report`).
 - Death is never declared on one clock: a stale beat beside a fresh commit is never dead
-  (`references/peasant-comms.md`; long form: `references/phases.md` → Three status clocks).
+  (`references/peasant-comms.md` → R4, death evidence).
 
 ## Going down — broadcast-save the fleet
 
@@ -183,13 +178,12 @@ Product decisions and other agents' `owns` → escalate. Loop: `references/remed
 
 - It launches no terminals (launchers and Agent Teams do); the optional panel is a viewer, not the
   coordination layer. Peasants never launch agents — only the Threadmill (Auto) or the human (Manual).
-- It never edits another agent's `agents/*.json`, never bypasses safe-write, never polls the user.
+- It never polls the user: escalations are file-based plus one push.
 - Pre-push finisher (required): `[cap:slash_review]` → `/simplify` and standard `/code-review` in the
   model plan's order and finisher model, fixing every Critical/Important finding; without it, the adapter matrix's self-review fallback. The billed
   `/code-review ultra` is never auto-run. Pre-commit hooks are never skipped (`--no-verify`).
 - It reimplements no worktree, plan, debugging, branch-finishing or skill-editing flow: it delegates to
   `superpowers:*` `[cap:superpowers]`, with inline fallbacks (`references/phases.md` → Delegation).
-- It writes nothing to the home dir except the consented `CLAUDE.md` self-install.
 
 # For planners — writing roadmaps that work with this safe
 

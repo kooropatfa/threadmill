@@ -58,7 +58,6 @@ Stored in `workflow.finisher_order`.
   run, it goes in the handoff under `## Work in public` as `- **Model plan:** …`.
 - If the operator says "remember this", the answer also goes to **`field.yml models:`**, as
   defaults for future runs, via `field-config.mjs --set`.
-- Record it in the handoff so a successor uses the same plan.
 
 ## 4. How each role gets its model
 
@@ -74,19 +73,7 @@ A skill instruction counts as the explicit request that the harness requires bef
 agent's effort. The model plan **is** that instruction, so set effort only from the plan, never on a
 whim.
 
-## 5. Knobs (`field.yml`)
+## 5. Knobs
 
-```yaml
-models:
-  ask: once_per_run          # once_per_run | never (use the pins / inherit)
-  threadmill: ""             # model id for the orchestrating session (advice only; "" → ask)
-  threadmill_effort: ""      # "" | low | medium | high | xhigh | max
-  planner: ""                # parallel-planning subagents
-  planner_effort: ""
-  peasant: ""                # default for every Peasant (a milestone's model:/effort: overrides)
-  peasant_effort: ""
-  finisher: ""               # simplify + review
-  finisher_effort: ""
-workflow:
-  finisher_order: simplify-then-review   # simplify-then-review | review-then-simplify
-```
+`field.yml models:` (per-role `<role>` / `<role>_effort`, `ask`) and `workflow.finisher_order` —
+schema and defaults in `field-yml-schema.md`.

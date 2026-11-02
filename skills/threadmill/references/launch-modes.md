@@ -75,7 +75,7 @@ handed — `pwd` equals the handed path, `git branch --show-current` equals `<id
 `git merge-base --is-ancestor <base_branch> HEAD` proves the branch grows out of the run's base.
 Any mismatch ⇒ stop and escalate; never "repair" it by creating a second worktree.
 
-Scope of the ban: **dispatched peasants.** A single-agent run provisions its own workspace (SKILL.md
+Scope of the ban: **dispatched peasants.** A single-agent run provisions its own workspace (`references/phases.md`
 Phase 2 — `superpowers:using-git-worktrees` where `[cap:superpowers]` is present, a plain
 `git worktree add` otherwise) — there is no orchestrator to hand it a worktree, and it bases itself
 off the freshly-fetched base branch itself.
@@ -93,7 +93,7 @@ noticing.
 So the failure mode is silent and dangerous. Do **not** write "don't commit, I'll collect it" into
 a peasant brief. The correct instruction is always: *"commit your work atomically on your branch
 `<branch>` with a clear message; do NOT push; the orchestrator merges your branch."* The commit is
-the peasant's durable save-point (SKILL.md "Atomic commits as save points") **and** the only channel
+the peasant's durable save-point (`references/phases.md` → Autonomy contract, "Atomic commits as save points") **and** the only channel
 through which its work reaches the orchestrator. If you ever catch yourself typing "nie commituj" /
 "do not commit" into a dispatch, stop — that guarantees the merge collects nothing.
 
@@ -131,6 +131,12 @@ dispatch step*, **before** the Peasant's session exists — in Auto before the `
 Manual before the paste-block is printed. Skipping either half makes the Peasant invisible: the run
 reads dead, the panel never attaches to its threads, and user↔peasant chat degrades to
 durable-commit-only delivery.
+
+**The same step passes the model plan and the work item.** Auto: spawn with the plan's Peasant
+`model` + `effort` (`[cap:model_select]`/`[cap:effort_select]`; a milestone's `model:`/`effort:`
+frontmatter wins). Manual: the paste-command carries the flags (above). Both: the brief names the
+run's work item and origin, and says *do not post to humans — record `resume.pr` / `status`; the
+Threadmill relays* (`references/models-and-effort.md` §4, `references/work-in-public.md`).
 
 ### A local port is a SHARED resource — the peasant that assumes it owns one measures someone else (anti-pattern)
 
@@ -620,8 +626,9 @@ peasant.
 
 Phase 5, between "local tests green" and "push + open PR", every push policy:
 
-1. **The finisher — required.** `[cap:slash_review]`: `/simplify`, then `/code-review` at standard
-   (non-billed) effort; fix every Critical and Important finding, commit. On a harness without it,
+1. **The finisher — required.** `[cap:slash_review]`: `/simplify` and standard (non-billed)
+   `/code-review`, in the model plan's `workflow.finisher_order` and on its finisher model/effort
+   (`references/models-and-effort.md`); fix every Critical and Important finding, commit. On a harness without it,
    run the adapter's **self-review fallback** (`agent-runtime-adapters.md`) — the gate degrades, it
    is never skipped.
 2. **`workflow.pr_gate` — project commands on top.** If `field.yml` lists any (e.g. a strict lint, a

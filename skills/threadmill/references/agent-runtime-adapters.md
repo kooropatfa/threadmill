@@ -96,7 +96,7 @@ with the CLI before relying on one. When a row is months old, re-verify it.
 | `effort_select` | choose reasoning effort per dispatched agent | Y `Agent` `effort` (low…max, only on an explicit instruction — the model plan is one); session: operator `/effort` | Y `-c model_reasoning_effort=<level>` | ? | ? | ? | inherit; record it |
 | `tracker` | read/write the work item | P `gh` for GitHub issues; other trackers via a connected connector/MCP | P `gh` via shell | ? | ? | P `gh` via shell | signed message into the handoff `## Outbox` |
 
-18 capabilities. Adding one means adding a row here and a degraded mode in §4, in the same change.
+Adding a capability means adding a row here and a degraded mode in §4, in the same change.
 
 ## 4. Degraded modes
 

@@ -89,7 +89,7 @@ This covers Slack messages, PR and issue comments, and review replies.
 
 ## 5. Authorization and degraded mode
 
-- **Pre-authorized** (no confirmation needed when `visibility` is on): replies in the origin thread;
+- **Pre-authorized** (no confirmation needed while `visibility.report_to_origin` / `visibility.ping_stakeholders` are true — the default): replies in the origin thread;
   comments on the run's own PR and work item; @-mentions of the stakeholders above.
 - **Ask first:** a new channel, a DM to someone outside the conversation, or a message to an
   external party. These count as outward-facing actions under the autonomy contract.

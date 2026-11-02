@@ -14,6 +14,7 @@ workflow:
   worktree: always
   ci_monitoring: true
   pr_gate: []                            # extra PROJECT pre-PR commands, run after the required
+  finisher_order: simplify-then-review   # simplify-then-review | review-then-simplify (+ a quick re-review of the simplify diff)
                                          #   [cap:slash_review] finisher (never instead of it),
                                          #   e.g. ["npm run lint:strict"]
   commit_granularity: per-file           # per-file | per-unit — how often a Peasant commits.
@@ -140,6 +141,5 @@ models:
   peasant_effort: ""
   finisher: ""               # the simplify + review finisher subagent
   finisher_effort: ""
-# workflow.finisher_order: simplify-then-review (default) | review-then-simplify (+ quick re-review)
 
 quirks: {}

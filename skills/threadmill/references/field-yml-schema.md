@@ -25,6 +25,7 @@ workflow:
   worktree: always
   ci_monitoring: true
   pr_gate: []                            # extra PROJECT pre-PR commands, run AFTER the required
+  finisher_order: simplify-then-review   # simplify-then-review | review-then-simplify (+ a quick re-review of the simplify diff)
                                          #   [cap:slash_review] finisher (/simplify → /code-review,
                                          #   self-review fallback) — never instead of it. e.g.
                                          #   ["npm run lint:strict"]. See launch-modes.md → "The
@@ -240,7 +241,6 @@ models:
   peasant_effort: ""
   finisher: ""               # the simplify + review finisher subagent
   finisher_effort: ""
-# workflow.finisher_order: simplify-then-review (default) | review-then-simplify (+ quick re-review)
 
 # ── brain: the once-asked Brain bootstrap choice. Seeded into every new profile so
 #    `field-config.mjs --set brain.choice <name>` works thereafter (the helper won't invent a missing

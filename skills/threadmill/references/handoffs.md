@@ -177,7 +177,7 @@ get the picture from the first screen:
 <!-- Signed outward messages NOT yet posted, because [cap:post_to_chat] or [cap:tracker] is absent
      (no Slack connector, tracker unreachable, gh not authenticated). One entry per message:
      destination (origin thread / PR / ticket) + the exact text, already signed. Delete an entry
-     once it is posted. Empty is fine: write "none". -->
+     once it is posted. Empty is fine: write `- none`. -->
 ```
 
 - **`## Filesystem context` stays first — no section may be inserted above it.** Everything else in
@@ -185,7 +185,7 @@ get the picture from the first screen:
 - The **Orchestra** line duplicates nothing: it is the Threadmill's *distillation* (one line per
   milestone), not the raw table — the live table comes from the safe on demand.
 - Link, don't restate: threads, escalations, backlog tickets, `checklist.md` carry their own detail.
-- **The work-in-public fields** (`Work item`, `Origin`, `Stakeholders`, `Contract tier`) and the
+- **The work-in-public fields** (`Work item`, `Origin`, `Stakeholders`, `Contract tier`, `Model plan`) under `## Work in public`, and the
   `## Outbox` are spelled exactly as above: the resume and save skills read them by those labels.
   `Work item: none (<reason>)` is a valid value; a blank one is not. What each field means and when
   the Outbox fills is `references/work-in-public.md`.
