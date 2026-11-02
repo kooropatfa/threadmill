@@ -9,7 +9,8 @@ detects + recovers from deadlocks and dead-held locks.
 **Invariant (the foundation of section 4):** only the **Threadmill** does cross-agent reasoning and the
 irreversible acts (breaking a cycle, taking over a lock). Peasants only (a) write their own
 `blocked_on`/`beacon` truthfully and (b) **flag** suspicions. One writer per irreversible act, plus
-re-validation against fresh `<remote>/main` inside the safe-write.mjs write-lock right before committing →
+re-validation inside the safe-write.mjs write-lock against the `_safe` tip (no fetch, no reset) right
+before committing →
 deterministic and corruption-safe even though every reader may see slightly-stale committed state.
 
 ---
@@ -696,13 +697,13 @@ the sole observer, but a peasant may independently *flag* a cycle):
 2. **Tie-break — highest `id` lexicographically.**
 
 Both keys are functions of the cycle membership only → identical for any observer. The irreversible
-act is still gated through the single Threadmill writer inside the write-lock, which re-reads fresh
-`<remote>/<base>` before acting — so a stale flag can never cause a wrong break.
+act is still gated through the single Threadmill writer inside the write-lock, which re-validates
+against the `_safe` tip before acting — so a stale flag can never cause a wrong break.
 
 ### Break (Threadmill-only, `deadlock_policy: auto-break`)
 
-1. **Re-validate inside the write-lock.** `safe-write.mjs` resets `_safe` to fresh `<remote>/<base>`; re-run
-   `detect_cycle`. Cycle gone (someone replied) → abort, commit nothing.
+1. **Re-validate inside the write-lock.** Under the lock the `_safe` worktree IS the record's tip
+   (`safe-write.mjs` does no fetch and no reset); re-run `detect_cycle` against it. Cycle gone (someone replied) → abort, commit nothing.
 2. **Don't delete the victim's `blocked_on`** (you never edit another agent's file). Instead append a
    Threadmill message to the victim's **blocking thread** (an orchestration write, the same allowance the
    escalation ladder uses): *"Deadlock `m9 → m3 → m9`. You (m9) are the deterministically-chosen
@@ -778,9 +779,11 @@ probe_lock_holder() {
 }
 ```
 
-Death is **never** declared on a single clock. It requires **all three to agree**: (1) liveness — 3
-missed (~10 min) not covered by `quiet_until`; (2) commit-clock — `git log -1 holder_branch` shows no
-movement in the window; (3) beacon — `phase`/`step` frozen AND `expected_done_by` absent-or-passed. A
+Death is **never** declared on a single signal. It requires **death evidence (liveness + commit +
+beacon)**, all three agreeing: (1) liveness — 3 missed (~10 min) not covered by `quiet_until`; (2)
+commit — `git log -1 holder_branch` shows no movement in the window; (3) beacon — `phase`/`step`
+frozen AND `expected_done_by` absent-or-passed. (Not the three *status* clocks of
+`peasant-comms.md`.) A
 holder doing a legitimately long migration that **announced** its ETA (`expected_done_by`/`quiet_until`)
 is NOT declared dead until that time — the "a migration can take a while" guard. All three agree →
 mark `state: suspect`; takeover additionally requires the **grace gate** — `now − suspect_since ≥
@@ -795,10 +798,12 @@ It NEVER seizes the lock itself.
 
 ### Safe takeover (Threadmill-only, one atomic safe-write)
 
-`node bin/safe-write.mjs --reclaim-lock <name> --dead-holder <id>` does the following, after the helper
-acquires the write-lock and resets `_safe` to fresh `<remote>/<base>`:
+`node $THREADMILL_SKILL_ROOT/bin/safe-write.mjs --reclaim-lock <name> --dead-holder <id>` does the
+following, after the helper acquires the write-lock — validating against the `_safe` tip, with no
+fetch and no reset (with the `safe.push` mirror ON, the mirror phase re-runs this CAS against the
+fetched remote HEAD afterwards):
 
-1. **Gate, then re-probe on the freshest state.** The reclaim REFUSES unless `state == suspect`
+1. **Gate, then re-probe on the in-lock state.** The reclaim REFUSES unless `state == suspect`
    AND `now − suspect_since ≥ lock_takeover_grace` (`--grace <s>` to tune, `--force` to override
    with explicit user confirmation). Holder revived (heartbeat moved / branch committed / beacon
    advanced) or already released → ABORT, restore `state: held` (or leave released) in its own
@@ -810,7 +815,7 @@ acquires the write-lock and resets `_safe` to fresh `<remote>/<base>`:
    `takeover_observer: threadmill`, `takeover_at`. A waiting claimant then `--acquire-lock`s fresh (which
    reads the tombstone's fence and bumps it again).
 3. **Write `human-escalations/<ts>-lock-takeover.md`** (audit): `type: lock-takeover`, `dead_holder`,
-   `holder_branch`, the three-clock `proof` (`last_heartbeat`, `last_branch_commit`,
+   `holder_branch`, the death-evidence `proof` (`last_heartbeat`, `last_branch_commit`,
    `beacon_frozen_since`, `expected_done_by`), `fence_old`/`fence_new`, `outcome`.
 4. `PushNotification` to the user — a holder dying mid-migration may have left a half-applied schema.
 
