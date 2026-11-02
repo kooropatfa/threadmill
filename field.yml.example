@@ -13,7 +13,9 @@ workflow:
   promote_command: null
   worktree: always
   ci_monitoring: true
-  pr_gate: []                            # e.g. ["/simplify", "/code-review"]
+  pr_gate: []                            # extra PROJECT pre-PR commands, run after the required
+                                         #   [cap:slash_review] finisher (never instead of it),
+                                         #   e.g. ["npm run lint:strict"]
   commit_granularity: per-file           # per-file | per-unit — how often a Peasant commits.
                                          #   per-file (default): every file created or finished is
                                          #   a commit; a peasant does NOT wait for the milestone.
@@ -46,6 +48,18 @@ project:
 
 notifications:
   channels: [agent-session-file]         # slack | macos | push | agent-session-file | none
+                                         #   slack needs [cap:post_to_chat] (a Slack connector),
+                                         #   push needs [cap:push]; a missing one degrades, never fails
+
+# Work in public: anchor the work to a work item, report status back where the request came from,
+# ping the people waiting, and sign outward messages. The full contract is
+# skills/threadmill/references/work-in-public.md. Absent block = these defaults.
+visibility:
+  work_item: ask            # ask | require | off
+  tracker: auto             # auto | github | linear | jira | none
+  report_to_origin: true
+  ping_stakeholders: true
+  sign_off: "{first_name}'s Claude"
 
 safe:                                    # the record tier: where it lives, which branch, whether it mirrors
   push:   false                          # false (default) | true — mirror every git-tier fold to
@@ -77,7 +91,7 @@ multi_agent:
     T_threadmill_dead: 15m               # Threadmill beat older than this → presumed dead
   beacon_cmd_timeout: 900s
   confer:                                # cross-model design discussion (threadmill-confer; confer-protocol.md)
-    # read by bin/confer.mjs (env CONFER_* > field.yml > default):
+    # read by confer.mjs (env CONFER_* > field.yml > default):
     loop_window: 6                       # participant turns the unresolved set must stay flat to suspect looping
     loop_similarity: 0.8                 # mean pairwise Jaccard over turn bodies → repeating arguments
     loop_grace: 2                        # post-LOOPING-nudge participant turns still looping → escalate
