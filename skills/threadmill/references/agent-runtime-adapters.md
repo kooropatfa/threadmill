@@ -27,14 +27,19 @@ before the first command, in this order; the first directory that contains `SKIL
    - `${OPENCODE_SKILLS_DIR:-${XDG_CONFIG_HOME:-~/.config}/opencode/skills}/threadmill` (OpenCode)
 
 ```sh
-export THREADMILL_SKILL_ROOT="${THREADMILL_SKILL_ROOT:-$(for d in \
+export THREADMILL_SKILL_ROOT="$(for d in \
+  "${THREADMILL_SKILL_ROOT:-}" \
+  "${THREADMILL_SKILLS_DIR:+$THREADMILL_SKILLS_DIR/threadmill}" \
   "${CLAUDE_SKILLS_DIR:-$HOME/.claude/skills}/threadmill" \
   "${CODEX_HOME:-$HOME/.codex}/skills/threadmill" \
   "$HOME/.agents/skills/threadmill" \
   "${OPENCODE_SKILLS_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills}/threadmill"; do
-  [ -f "$d/SKILL.md" ] && { echo "$d"; break; }; done)}"
-[ -f "$THREADMILL_SKILL_ROOT/SKILL.md" ] || echo "THREADMILL_SKILL_ROOT unresolved — STOP"
+  [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; break; }; done)"
+[ -n "$THREADMILL_SKILL_ROOT" ] || { echo "THREADMILL_SKILL_ROOT unresolved — STOP" >&2; exit 1; }
 ```
+
+A stale `$THREADMILL_SKILL_ROOT` (no `SKILL.md`) falls through to the probes; an unresolved root
+exits non-zero, so a command prefixed with this block never runs against an empty root.
 
 - Many harnesses do **not** keep shell state between tool calls. Either prefix each command with the
   block above, or substitute the resolved **absolute** path into every command you run and write.

@@ -25,11 +25,11 @@ workflow:
   worktree: always
   ci_monitoring: true
   pr_gate: []                            # extra PROJECT pre-PR commands, run AFTER the required
-  finisher_order: simplify-then-review   # simplify-then-review | review-then-simplify (+ a quick re-review of the simplify diff)
                                          #   [cap:slash_review] finisher (/simplify → /code-review,
                                          #   self-review fallback) — never instead of it. e.g.
                                          #   ["npm run lint:strict"]. See launch-modes.md → "The
                                          #   pre-PR gate (required)"
+  finisher_order: simplify-then-review   # simplify-then-review | review-then-simplify (+ a quick re-review of the simplify diff)
   commit_granularity: per-file           # per-file | per-unit
                                          #   per-file (DEFAULT): a Peasant commits after EVERY
                                          #   file it creates or finishes, not when the milestone

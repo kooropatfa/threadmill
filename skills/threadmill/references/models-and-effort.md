@@ -57,7 +57,9 @@ Stored in `workflow.finisher_order`.
 - **`run.json.models`** is the run's plan. The Threadmill writes it via safe-write. In a single-agent
   run, it goes in the handoff under `## Work in public` as `- **Model plan:** …`.
 - If the operator says "remember this", the answer also goes to **`field.yml models:`**, as
-  defaults for future runs, via `field-config.mjs --set`.
+  defaults for future runs, via `field-config.mjs --set`. On a profile with no `models:` block yet (`--set` exits 3 — it
+  never invents a missing parent), write the whole `models:` block, plus `workflow.finisher_order`,
+  as a normal in-repo edit, exactly as the legacy `brain:` flow does.
 
 ## 4. How each role gets its model
 
