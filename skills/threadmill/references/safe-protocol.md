@@ -2,7 +2,7 @@
 
 The multi-agent coordination layer. Loaded on demand when a run has more than one agent (a
 `.safe/` record exists on the run's coordination branch). The per-agent isolation/autonomy layer
-(Phases 0–6) and the three status clocks are in `SKILL.md` and `peasant-comms.md`; this file is the
+(Phases 0–6) and the three status clocks are in `references/phases.md` and `peasant-comms.md`; this file is the
 **social** layer: how agents present state, talk, share serialized resources, and how the Threadmill
 detects + recovers from deadlocks and dead-held locks.
 
@@ -1017,7 +1017,7 @@ each agent owns its own section, edits via `$THREADMILL_SKILL_ROOT/bin/safe-writ
 
 ## Bootstrap (`$THREADMILL_SKILL_ROOT/bin/bootstrap-agents.mjs`)
 
-Reads safe-ready milestone documents (the "For planners" shape in `SKILL.md`) from the build-plan
+Reads safe-ready milestone documents (the "For planners" shape in `references/planning-contract.md`) from the build-plan
 location and prefills `agents/*.json` (`id`, `scope`, `owns`, `depends_on`, `done_when`, seeding
 `"epoch": 0` and `"resume": null`) so a peasant started against the roadmap has everything from the
 moment it loads. Optional convenience; the Threadmill

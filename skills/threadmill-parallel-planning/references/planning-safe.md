@@ -332,7 +332,7 @@ graceful under a dangling or empty link in either direction.
 These rules apply **iff the plan is anchored** (`index.md` frontmatter `source_of_truth`
 non-empty, above). An unanchored plan (`""` or the field absent) skips this whole section —
 today's behavior, unchanged. The rules themselves are **defined in the threadmill SKILL.md
-"For planners" contract** (`skills/threadmill/SKILL.md`); this section documents only how they
+"For planners" contract** (`skills/threadmill/references/planning-contract.md`); this section documents only how they
 land in the planning tier's files.
 
 ### `cites:` — milestone provenance (draft and final frontmatter)
