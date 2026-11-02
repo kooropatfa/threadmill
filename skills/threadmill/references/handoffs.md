@@ -116,6 +116,12 @@ get the picture from the first screen:
 - Backlog stamped through: <the last milestone whose closed tickets are stamped `fixed` in <SAFE>/backlog/ | "none closed yet">
 - Next step: `cd <repo-abs>` FIRST, then <the single next action a successor would take>
 
+## Work in public (references/work-in-public.md)
+- **Work item:** <url | none (reason)>
+- **Origin:** <slack:<channel>/<thread_ts> | issue:<url> | pr:<url> | chat>
+- **Stakeholders:** @who (role), …
+- **Contract tier:** full | lite
+
 ## The ask (distilled intent)
 <what the user actually wants, including decisions already locked — so nobody re-litigates them>
 
@@ -166,6 +172,12 @@ get the picture from the first screen:
 <!-- the fix / workaround / decision that resolved each, with a link to the commit/PR/thread -->
 ### Not-yet-recorded
 <!-- loose ends, open questions, learnings worth capturing that haven't landed anywhere durable yet -->
+
+## Outbox
+<!-- Signed outward messages NOT yet posted, because [cap:post_to_chat] or [cap:tracker] is absent
+     (no Slack connector, tracker unreachable, gh not authenticated). One entry per message:
+     destination (origin thread / PR / ticket) + the exact text, already signed. Delete an entry
+     once it is posted. Empty is fine: write "none". -->
 ```
 
 - **`## Filesystem context` stays first — no section may be inserted above it.** Everything else in
@@ -173,6 +185,10 @@ get the picture from the first screen:
 - The **Orchestra** line duplicates nothing: it is the Threadmill's *distillation* (one line per
   milestone), not the raw table — the live table comes from the safe on demand.
 - Link, don't restate: threads, escalations, backlog tickets, `checklist.md` carry their own detail.
+- **The work-in-public fields** (`Work item`, `Origin`, `Stakeholders`, `Contract tier`) and the
+  `## Outbox` are spelled exactly as above: the resume and save skills read them by those labels.
+  `Work item: none (<reason>)` is a valid value; a blank one is not. What each field means and when
+  the Outbox fills is `references/work-in-public.md`.
 - Keep it under ~2 screens. A handoff that needs scrolling to find "next step" has failed its test.
 - **STATUS is a CLAIM about state, and an unstamped closed ticket makes it false — treat one as a
   resume hazard.** A milestone that closed backlog tickets in code and left them reading
