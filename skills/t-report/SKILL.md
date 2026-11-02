@@ -26,9 +26,10 @@ commit, never touch `run.json`, locks, threads, or agent files. Fetch, render, p
    staleness explicitly ("may be N min behind").
 2. **Render the table.**
    ```sh
-   node ~/.claude/skills/threadmill/bin/safe-table.mjs
+   node "$THREADMILL_SKILL_ROOT/bin/safe-table.mjs"
    ```
-   Bin tools live at the **skill install path** — never assume they exist in the project repo.
+   Bin tools live at the **skill install path** (`$THREADMILL_SKILL_ROOT`, resolved per the `threadmill`
+   skill's `references/agent-runtime-adapters.md` §1) — never assume they exist in the project repo.
    Any row's dot RED → run again with `--dead` and include the death-candidate list. `--json`
    exists for machine consumption. No model work to render — print what the tool emits.
 3. **Print, in order:**
@@ -72,6 +73,6 @@ commit, never touch `run.json`, locks, threads, or agent files. Fetch, render, p
 ## Classification semantics — cite, don't re-derive
 
 Dot colors, the three clocks (beat tail vs branch commits vs safety folds), and the R0–R10
-decision tree are defined ONCE in `~/.claude/skills/threadmill/references/peasant-comms.md`
+decision tree are defined ONCE in the `threadmill` skill's `references/peasant-comms.md`
 (clocks, table contract, decision tree) and `references/safe-protocol.md` (safe layout,
 threads, escalations, locks). This skill cites them and duplicates nothing.

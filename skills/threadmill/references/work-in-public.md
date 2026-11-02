@@ -95,6 +95,10 @@ This covers Slack messages, PR and issue comments, and review replies.
   external party. These count as outward-facing actions under the autonomy contract.
 - **Missing capability** (no Slack connector, tracker not reachable, `gh` not authenticated): never
   fail the run, and never skip silently.
-  1. Write the exact message, already signed, into the handoff's `## Outbox` section.
+  1. Write the exact message, already signed, into the handoff's `## Outbox` section, with its
+     destination (`- to: <origin> — "<message> — <Name>'s Claude"`). With nothing pending, the
+     section holds the single line `- none`.
   2. Tell the operator in one line where to post it, or which connector to connect.
-- See the capability matrix in `agent-runtime-adapters.md` (`post-to-chat`, `tracker`).
+
+  `/threadmill-resume` surfaces a non-empty Outbox to the operator first.
+- See the capability matrix in `agent-runtime-adapters.md` (`[cap:post_to_chat]`, `[cap:tracker]`).

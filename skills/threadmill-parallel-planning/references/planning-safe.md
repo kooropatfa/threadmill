@@ -117,10 +117,10 @@ Field notes:
 ### Confirming a decision (orchestrator, after batch review)
 
 ```sh
-SAFE=$(node ~/.claude/skills/threadmill/bin/safe-resolve.mjs --intent write --print dir) || exit 1
+SAFE=$(node "$THREADMILL_SKILL_ROOT/bin/safe-resolve.mjs" --intent write --print dir) || exit 1
 #   write intent: a legacy-only record exits 4 and prints no dir — the `|| exit 1` turns that into
 #   a stop instead of an empty $SAFE. Never re-derive the record dir with `test -d`.
-AGENT_ID=planner node ~/.claude/skills/threadmill/bin/safe-write.mjs \
+AGENT_ID=planner node "$THREADMILL_SKILL_ROOT/bin/safe-write.mjs" \
   --stage "$SAFE/planning/decisions/0007-auth-session-store.md" \
   --edit-cmd "sed -i '' -e 's/^status: to-confirm/status: confirmed/' -e 's/^chosen: null/chosen: redis/' $SAFE/planning/decisions/0007-auth-session-store.md" \
   --message "planning(planner): decision 0007 confirmed by user — Redis"

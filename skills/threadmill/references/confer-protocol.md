@@ -4,7 +4,11 @@ The coordination layer for a **confer**: a threaded conversation in which two or
 (the current host plus Claude Code, Codex, Gemini via agy, Copilot, or a custom adapter) discuss a plan or
 solution **until they reach consensus on the best approach**, politely, in turn, and fast. It works
 **standalone** (a single worktree, no safe run) and as an **optional plan-review hook** inside a
-Threadmill run. The runbook (how the `/threadmill-confer` skill drives it) is in
+Threadmill run. **Host vs participant:** the host (the side running this skill) is one of the
+harnesses the installer supports — Claude Code, Codex, or OpenCode with the generic fallbacks. agy
+and Copilot are **participants only**, and Copilot is **Manual only** (`manual_only: true`, no
+headless path, and `confer.mjs --list-models` rejects it); see `agent-runtime-adapters.md` §2.
+The runbook (how the `/threadmill-confer` skill drives it) is in
 `skills/threadmill-confer/SKILL.md`; this file is the **protocol**: file formats, the turn handshake,
 the termination math, N-party turn discipline, and the durable outcome.
 
@@ -136,8 +140,9 @@ hang (the `--check-threadmill` tail-age idea, `bin/safe-beat.mjs:92-116`).
 ### The Auto loop (the host drives a one-shot foreign call per turn)
 
 The current host runs the loop **in-session** (no detached toucher — the clock-1 rule). Resolve
-`THREADMILL_SKILL_ROOT` from this host's actual install (`~/.claude/skills/threadmill` for Claude,
-`~/.codex/skills/threadmill` for Codex); never infer it from the foreign participant. Per turn:
+`THREADMILL_SKILL_ROOT` from this host's actual install (`agent-runtime-adapters.md` §1 — e.g.
+`~/.claude/skills/threadmill` for Claude Code, `~/.codex/skills/threadmill` for Codex); never infer
+it from the foreign participant. Per turn:
 
 1. Compose the turn → `confer.mjs --append --as <host-role> …` (appends both files, flips
    `turn_token`). The host role is the current agent (`claude`, `codex`, etc.), not a fixed value.
@@ -362,6 +367,10 @@ not a guessed one:
   after the remapping changes. Pick `haiku` for its price at your peril; pick it for its speed and
   you get neither.
 - **`--cli agy`** parses the real `agy models` output, where reasoning is baked into the model name.
+- **Copilot and custom adapters have no model list.** `--list-models` accepts only
+  `codex|claude|agy`; `--cli copilot` (or any custom name) exits with
+  `unsupported cli`. For those, skip the listing and ask the user to type the model name (or use
+  `field.yml default_model`), then put it into the Manual paste-brief.
 - The chosen model + reasoning are passed to `--open` (`--models "<as>=…, <with>=<model>"` and
   `--reasoning <effort>`), which records them in the transcript frontmatter (`models` / `reasoning`)
   as the **request**; `models_ran` is filled in later, per turn, from what the envelope reports.
@@ -399,7 +408,7 @@ claude:  { cmd: "claude -p", positional_prompt: true, manual_only: false,
 agy:     { cmd: "agy -p", positional_prompt: true, manual_only: false,
            model_flag: "--model", reasoning_flag: null, reply: "fenced-json",
            args: ["--sandbox"] }                                        # verified Auto (Antigravity; Gemini surface)
-copilot: { manual_only: true, brief: "<paste-instructions>" }          # no verified headless path yet
+copilot: { manual_only: true, brief: "<paste-instructions>" }          # Manual only: no verified headless path, no --list-models
 ```
 
 Adapter fields: **`cmd`** (the base command), **`positional_prompt: true`** (pass the prompt as the

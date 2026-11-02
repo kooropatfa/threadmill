@@ -22,7 +22,7 @@ still holds them).
 Read the once-asked choice from `field.yml` (the key f7 owns; f5's Phase-1 writer sets it):
 
 ```bash
-node ~/.claude/skills/threadmill/bin/field-config.mjs --get brain.choice 2>/dev/null
+node "$THREADMILL_SKILL_ROOT/bin/field-config.mjs" --get brain.choice 2>/dev/null
 ```
 
 | `--get brain.choice` result | meaning | distillate ship |

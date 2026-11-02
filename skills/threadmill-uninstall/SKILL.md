@@ -12,6 +12,11 @@ because removing files the user installed is a filesystem action they own).
 
 **All messages in the user's language** (PL when they write Polish). The user asked; respect it.
 
+Resolve `THREADMILL_SKILL_ROOT` first (the `threadmill` skill's `references/agent-runtime-adapters.md`
+§1). The meta-instruction exists only where `[cap:instruction_file_install]` applies — Claude Code's
+`CLAUDE.md` files. On Codex, OpenCode or another host nothing was ever written there: skip steps 2–3
+and say so.
+
 ## The pass
 
 1. **Confirm intent, briefly.** One line in the user's language, e.g. (PL) *"No dobra — odpinam się. Na pewno? Mogę zostawić samą mechanikę, a wyłączyć tylko wymuszanie."* / (EN) *"Alright. Sure? I can keep the skills and only drop the forced instruction."* If the
@@ -20,7 +25,7 @@ because removing files the user installed is a filesystem action they own).
 2. **Remove the meta-instruction from the GLOBAL CLAUDE.md.** Idempotent, via the same tested helper
    that installed it:
    ```sh
-   node ~/.claude/skills/threadmill/bin/claude-md.mjs --uninstall ~/.claude/CLAUDE.md
+   node "$THREADMILL_SKILL_ROOT/bin/claude-md.mjs" --uninstall ~/.claude/CLAUDE.md
    ```
    This strips the `THREADMILL-META` fenced block (and the legacy `TRAKTOR-META` block from a
    pre-rebrand install — both stems are detected) **and** any `declined-by-user` sentinel, leaving the
@@ -29,7 +34,7 @@ because removing files the user installed is a filesystem action they own).
 
 3. **Remove it from the CURRENT PROJECT's CLAUDE.md**, if one exists:
    ```sh
-   node ~/.claude/skills/threadmill/bin/claude-md.mjs --uninstall "$(git rev-parse --show-toplevel)/.claude/CLAUDE.md"
+   node "$THREADMILL_SKILL_ROOT/bin/claude-md.mjs" --uninstall "$(git rev-parse --show-toplevel)/.claude/CLAUDE.md"
    ```
    Same idempotent removal. If the project file ends up effectively empty, leave it; do not delete a
    file the user may want. In a git repo, stage `.claude/CLAUDE.md` by name and commit the removal
@@ -40,12 +45,18 @@ because removing files the user installed is a filesystem action they own).
 4. **Print the skill teardown for the user to run.** Removing the symlinks is the user's call —
    print the commands, don't run them silently:
    ```sh
-   rm ~/.claude/skills/threadmill ~/.claude/skills/threadmill-resume ~/.claude/skills/threadmill-report \
-      ~/.claude/skills/threadmill-parallel-planning ~/.claude/skills/threadmill-confer \
-      ~/.claude/skills/threadmill-uninstall
+   # the skills dir ./install.sh linked into: ~/.claude/skills (--claude),
+   # ${CODEX_HOME:-~/.codex}/skills (--codex), ~/.config/opencode/skills (--opencode), or a --target
+   SKILLS_DIR=~/.claude/skills
+   SRC=$(cd -P "$THREADMILL_SKILL_ROOT" && cd ../.. && pwd)   # the Threadmill checkout
+   for d in "$SRC"/skills/*/; do
+     n=$(basename "$d"); [ -L "$SKILLS_DIR/$n" ] && echo rm "$SKILLS_DIR/$n"
+   done
    ```
-   Note that this is the symlink-install layout from the repo `README.md`; if the user installed a
-   subset, only those symlinks exist. The source repo is untouched — re-symlink any time to reinstall.
+   It only **prints** an `rm` per symlink that exists — every skill the installer links, the short
+   aliases included (`t-*`, `threadmill-c`, `threadmill-r`, `threadmill-save`). Repeat with each
+   skills dir the user installed into. The source repo is untouched — re-run `./install.sh` any time
+   to reinstall.
 
 5. **Read back + confirm.** Re-run `claude-md.mjs --check` on both files (expect exit 3 / `ABSENT`)
    and report what was removed, in the user's language.

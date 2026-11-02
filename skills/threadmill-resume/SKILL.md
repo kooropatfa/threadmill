@@ -5,9 +5,9 @@ description: Use to revive a Threadmill run after a machine restart, sleep, cras
 
 # Threadmill resume
 
-**Runtime preflight:** read the core Threadmill reference
+**Runtime preflight:** read the `threadmill` skill's
 `references/agent-runtime-adapters.md`, map vendor tool names and resolve the installed skill root
-before any command. Resume semantics do not change across Claude Code, Codex or fallback runtimes.
+(`$THREADMILL_SKILL_ROOT`, §1 there) before any command. Resume semantics do not change across Claude Code, Codex or fallback runtimes.
 
 One command that brings a fallen run back. It reads the **safe** — the record dir (`.safe/` by
 default) on the run's **coordination branch**, per the `threadmill` skill's
@@ -32,7 +32,7 @@ invoked from the detected Threadmill skill root, never assumed to exist in the p
    A legacy `.ledger/` (or
    `.agents-hub/`) and no `.safe/` is a **HARD ERROR** — the toolchain no longer reads it. Do NOT
    auto-migrate: stop and print the one-command migrate hint verbatim, then let the user run it —
-   `node ~/.claude/skills/threadmill/bin/safe-write.mjs --migrate-legacy` (one command for either
+   `node "$THREADMILL_SKILL_ROOT/bin/safe-write.mjs" --migrate-legacy` (one command for either
    legacy dir; `git mv`, so lock fences and thread history survive).
 3. None of `.safe/`/`.ledger/`/`.agents-hub/` → "no safe here — nothing to resume; to start a
    run, load the `threadmill` skill." Stop.
@@ -114,7 +114,7 @@ invoked from the detected Threadmill skill root, never assumed to exist in the p
    guard, the panel and this runbook all consume that one bin. Run it; read the JSON:
 
    ```
-   node ~/.claude/skills/threadmill/bin/safe-ownership.mjs \
+   node "$THREADMILL_SKILL_ROOT/bin/safe-ownership.mjs" \
      --safe-root <abs path to the .safe/ you located> \
      --cwd "$(git rev-parse --show-toplevel)" --json
    ```
@@ -193,6 +193,28 @@ invoked from the detected Threadmill skill root, never assumed to exist in the p
 6. `.safe/run.json` missing (run predates it) → reconstruct it once from the newest handoff +
    the agent files; ask the user only `launch_mode`.
 
+## Surface the handoff's public state FIRST (after the guards pass)
+
+Once steps 4–5 pass, and before any takeover, dispatch or work, read two things from the newest
+handoff (`threadmill` skill, `references/handoffs.md` and `references/work-in-public.md`):
+
+1. **`## Outbox`** — signed outward messages a previous session could not post. If it holds anything
+   other than `- none` (or is missing entirely), **show every pending message to the operator first**,
+   each with its destination, in one block: *"N messages are waiting to be posted — post them, or
+   connect `<connector>` and I will"*. Then continue; do not block on the answer. Once a message is
+   posted (by you, through a now-available `post_to_chat`/`tracker`, or by the operator), remove it
+   from the Outbox in the next handoff write.
+2. **The work-in-public lines in `## STATUS`**, read exactly:
+   `- **Work item:**`, `- **Origin:**`, `- **Stakeholders:**`, `- **Contract tier:**`.
+   Carry them unchanged into `.agent-session.md`, every resume brief you generate, and the next
+   handoff write: status still goes to the same origin, and the same people get pinged. A missing
+   line is reported in one line (*"handoff carries no Work item — ask once at the next entry gate"*),
+   never invented. A missing `Contract tier` defaults to re-running the selection rule
+   (`references/agent-runtime-adapters.md` §5) and recording the result.
+
+In a multi-agent run the run handoff and its Outbox belong to the Threadmill: a Peasant resuming in
+its worktree reads the four lines for its brief, but leaves surfacing and posting to the Threadmill.
+
 ## Detect who you are (first match wins)
 
 - `./.agent-session.md` with `agent-id: <id>` ≠ threadmill → **you are that Peasant.** Run the
@@ -205,7 +227,7 @@ invoked from the detected Threadmill skill root, never assumed to exist in the p
 
 ## Classify every agent (read-only — write nothing yet)
 
-Run `node ~/.claude/skills/threadmill/bin/safe-table.mjs --dead` after the fetch. Per agent:
+Run `node "$THREADMILL_SKILL_ROOT/bin/safe-table.mjs" --dead` after the fetch. Per agent:
 
 - **Beat tail age** — `<local_beats_dir>/<id>.jsonl` (same machine, minute-grade).
 - **Branch commit age** — `git log -1 <branch>`.
@@ -223,12 +245,13 @@ worktrees and branches intact → full takeover, no per-agent debugging.
 
 ## Successor-Threadmill takeover (Threadmill dead, or no live Threadmill)
 
-1. **Read the newest `docs/handoffs/*.md` FIRST** — STATUS, locked decisions, next step.
+1. **Read the newest `docs/handoffs/*.md` FIRST** — STATUS (including the four work-in-public
+   lines), locked decisions, next step — and surface its `## Outbox` as above.
    Also surface the **`## Review & backlog`** section (per-PR verdicts + deferred tickets) so you
    do not re-review work already assessed or silently drop deferred items.
 2. Read `run.json` — launch mode, remote/base, wave state, worktrees root.
 3. **CAS takeover, as your FIRST git-safe write** (takeover IS the act of becoming Threadmill):
-   `AGENT_ID=threadmill node ~/.claude/skills/threadmill/bin/safe-write.mjs --run --takeover
+   `AGENT_ID=threadmill node "$THREADMILL_SKILL_ROOT/bin/safe-write.mjs" --run --takeover
    --predecessor "<old session_label>"` — it dies if the committed `session_label` ≠ the
    predecessor, or if the committed `last_monitor_pass`/`takeover_at` is fresher than
    `T_threadmill_dead` (deadness re-validated inside the write-lock); `--force` only with explicit
@@ -244,7 +267,8 @@ worktrees and branches intact → full takeover, no per-agent debugging.
 ## Revive dead Peasants
 
 **Diagnose first:** read the dead Peasant's beat tail (last step, `last_cmd`, exit code,
-`attention`) and, in Auto, the old task's `TaskOutput`. Died mid-test vs hung on a prompt vs
+`attention`) and, in Auto, the old task's output (`[cap:notify]` — `TaskOutput` in Claude Code;
+absent → the beat tail and the branch are all you have). Died mid-test vs hung on a prompt vs
 machine sleep changes the brief's first action. The successor is built EXCLUSIVELY from committed
 state — never blind-relaunch, never wipe or recreate an existing worktree.
 
@@ -277,20 +301,25 @@ You are Peasant <id>, epoch <n+1> to CAS-claim (committed epoch: <n>). Resume; d
 - Locks: <none | locks_held: "<name>" fence=<n> — run --check-lock <name> --fence <n> before ANY
   DDL/release; locks_held is your fence source whenever .agent-session.md is absent>
 - Assumptions: <resume.assumptions | none>
+- Work item: <from the handoff>   Origin: <from the handoff>   Contract tier: <full | lite>
+- Stakeholders: <from the handoff | none>   (you never post outward; surface transitions via the safe)
 First action: run the merged Phase 0 boot ritual (threadmill skill, references/safe-protocol.md)
 — it claims your epoch, salvages any dirty worktree, re-validates locks — then continue from
 next_step.
 ```
 
-- **Auto** (`run.json.launch_mode: auto`): `TaskStop` the dead agent's old task handle BEFORE
-  re-dispatching — never two sessions under one id. Then re-dispatch the brief as a background
+- **Auto** (`run.json.launch_mode: auto`): stop the dead agent's old task handle BEFORE
+  re-dispatching — never two sessions under one id (`[cap:task_control]`, `TaskStop` in Claude
+  Code). **Without `task_control`** you cannot prove the old session is gone: do not re-dispatch;
+  write a `human-escalations/` entry naming the agent, its worktree and the exact restart command,
+  and let the operator restart it. Then re-dispatch the brief as a background
   agent in the existing worktree. Restart-once rule: a second death on the same milestone →
   escalate to the user, don't loop.
 - **Manual**: print one paste-block per dead Peasant and stop — never launch terminals:
 
 ```
 # m3 — dead 22m (beat tail: step "running tests", last_cmd "npm test", exit 1)
-cd ../<project>-worktrees/m3-chat-api && claude
+cd ../<project>-worktrees/m3-chat-api && claude     # or this host's CLI: codex, opencode
 # then type: /threadmill-resume     (it detects the worktree and resumes as m3)
 ```
 

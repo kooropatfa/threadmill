@@ -43,14 +43,16 @@ The skills below. *If you don't like it you can of course `/threadmill-uninstall
   a big goal in prose. *Output:* a milestone set the core `threadmill` skill executes.
 
 - **`threadmill-save-clear-resume`** — *aliases:* `threadmill-scr`, `threadmill-save`,
-  `threadmill-s`, `t-scr`, `t-save`, `t-s`. The honest way to shed a bloated context **without
+  `threadmill-s`, `t-scr`, `t-save`, `t-s`. The honest way to drop a session's context **without
   losing the run**. While the agent still holds full context it writes a complete, resume-ready
   handoff into the [safe](#the-safe); then it tells you, in plain words, that it's saved and **hands
   you the exact command to copy** — *"saved a detailed handoff to the safe (`docs/handoffs/…`); now
   type `/clear`, then paste `/threadmill-resume` to continue losslessly."* You `/clear` (free,
   lossless — **not** `/compact`, which burns tokens and paraphrases your work), paste, and the same
-  agent picks up exactly where it stopped. *Use it when:* "context is getting full" / before a long
-  session keeps growing.
+  agent picks up exactly where it stopped. The agent never types `/clear` itself — you do. *Use it
+  when:* you might lose the session (a usage limit, a crash, a machine restart, an account switch)
+  or you are handing the run to another agent. With 1M-token windows and auto-compaction, routine
+  context hygiene is a secondary reason.
 
 - **`threadmill-resume`** — *aliases:* `threadmill-r`, `t-resume`, `t-r`. Revives a run from the
   [safe](#the-safe) after a restart, crash, sleep, or usage-limit re-login. One command: it reads
@@ -60,8 +62,8 @@ The skills below. *If you don't like it you can of course `/threadmill-uninstall
   just prints the status table.
 
 - **`threadmill-confer`** — *aliases:* `threadmill-c`, `t-confer`, `t-c`. A cross-model design
-  review: you and a foreign CLI (Claude Code, Codex, Gemini via agy, Copilot, or custom) discuss a plan or
-  solution **in turns**, in the same worktree, until you reach consensus — politely, fast, and never
+  review: you and a foreign CLI (Claude Code, Codex, Gemini via agy, Copilot in Manual mode only, or
+  custom) discuss a plan or solution **in turns**, in the same worktree, until you reach consensus — politely, fast, and never
   looping forever (a deterministic judge forces "summarize and decide", or escalates to you). It
   first asks **which model** to bring in. The foreign model is read-only — it comments, it never
   edits. Works standalone, or as an opt-in plan-review step before a big build.
@@ -88,15 +90,20 @@ runs — **macOS, Linux, Windows alike** — for any user, with nothing to insta
 # Choose the runtime that will load the skills:
 ./install.sh --codex
 ./install.sh --claude
+./install.sh --opencode
 ./install.sh --all       # Claude Code, Codex and OpenCode
 
 # PowerShell equivalents:
 ./install.ps1 -Codex
 ./install.ps1 -Claude
+./install.ps1 -OpenCode
 ```
 
 Use `--target <dir>` for another skill-based harness. Restart the agent session after installation.
-See [AGENT_INTEGRATIONS.md](AGENT_INTEGRATIONS.md) for capability mappings and fallbacks.
+Claude Code, Codex and OpenCode can **host** a run; agy (Gemini) and Copilot take part only as
+foreign confer participants. See [AGENT_INTEGRATIONS.md](AGENT_INTEGRATIONS.md) for the summary and
+`skills/threadmill/references/agent-runtime-adapters.md` for the capability matrix, the degraded
+mode of each capability, and the full/lite contract tiers.
 
 **Claude Code self-install.** In Claude Code, Threadmill may ask once before adding its reversible
 meta-instruction to `CLAUDE.md`. Other runtimes must not write Claude-specific instruction files;
@@ -202,29 +209,33 @@ L3  agent engine          Claude Code / Codex / OpenCode
 
 Threadmill runs **with or without** an L1 launcher. If one is present, Threadmill can delegate
 launching and mobile control to it and keep only the coordination role. It delegates to
-`superpowers:*` for worktrees, plan authoring, debugging, and branch wrap-up.
+`superpowers:*` for worktrees, plan authoring, debugging, and branch wrap-up when that pack is
+installed, and uses minimal inline fallbacks when it is not.
 
 ## Handy one-liners
 
-All portable Node, zero dependencies, invoked from the skill install path:
+All portable Node, zero dependencies, invoked from the skill install path
+(`$THREADMILL_SKILL_ROOT` — e.g. `~/.claude/skills/threadmill` or `~/.codex/skills/threadmill`):
 
 ```bash
+export THREADMILL_SKILL_ROOT=~/.claude/skills/threadmill   # your harness's install path
+
 # message an agent (you're a first-class sender too):
-AGENT_ID=user node ~/.claude/skills/threadmill/bin/safe-write.mjs --send m3 --topic q --message "ship today?"
+AGENT_ID=user node "$THREADMILL_SKILL_ROOT/bin/safe-write.mjs" --send m3 --topic q --message "ship today?"
 
 # read your inbox / reply / resolve:
-node ~/.claude/skills/threadmill/bin/safe-write.mjs --inbox
-node ~/.claude/skills/threadmill/bin/safe-write.mjs --reply <thread-id> --message "done" --resolve
+node "$THREADMILL_SKILL_ROOT/bin/safe-write.mjs" --inbox
+node "$THREADMILL_SKILL_ROOT/bin/safe-write.mjs" --reply <thread-id> --message "done" --resolve
 
 # serialized resources (migrations etc.) — fenced, liveness-recovered:
-node ~/.claude/skills/threadmill/bin/safe-write.mjs --acquire-lock migration --reason "add users table"
-node ~/.claude/skills/threadmill/bin/safe-write.mjs --check-lock migration --fence 7   # before ANY DDL
+node "$THREADMILL_SKILL_ROOT/bin/safe-write.mjs" --acquire-lock migration --reason "add users table"
+node "$THREADMILL_SKILL_ROOT/bin/safe-write.mjs" --check-lock migration --fence 7   # before ANY DDL
 
 # render the status table / list dead agents, from anywhere:
-node ~/.claude/skills/threadmill/bin/safe-table.mjs [--dead] [--json]
+node "$THREADMILL_SKILL_ROOT/bin/safe-table.mjs" [--dead] [--json]
 
 # launch the dashboard (local web Control Panel):
-node ~/.claude/skills/threadmill/bin/threadmill-panel.mjs   # then open http://127.0.0.1:4317
+node "$THREADMILL_SKILL_ROOT/bin/threadmill-panel.mjs"   # then open http://127.0.0.1:4317
 ```
 
 (The bins are named `safe-*.mjs`; the old `ledger-*.mjs` compatibility symlinks have been removed.)
