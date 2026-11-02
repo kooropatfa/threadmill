@@ -9,8 +9,20 @@ description: Alias of /threadmill-save-clear-resume — the safe save → /clear
 A long session bloats. The honest fix is to **drop the context entirely** — but only after the
 run is written down somewhere durable, or you have just thrown the work away. This skill is that
 move, done safely: **while you still hold full context**, write a complete handoff to the safe in
-the exact shape `/threadmill-resume` reads; then `/clear`; then re-read your own fresh handoff and
-carry on from where you left off. One agent, no context loss, a fraction of the tokens.
+the exact shape `/threadmill-resume` reads; then **the operator** types `/clear` (you never run it
+yourself — it is the operator's command); then you re-read your own fresh handoff and carry on from
+where you left off. One agent, no context loss, a fraction of the tokens.
+
+**What this is for today.** With 1M-token windows and auto-compaction, routine context hygiene is
+rarely the reason to save. The save's real value is **recovery and handover**: surviving a crash, a
+usage-limit stop, a machine restart or an account switch, and handing the run to **another agent**
+(another session, another harness, another person's agent) with nothing lost. Run it before any of
+those can bite, and whenever you are about to hand off. A bloated context is still a valid reason,
+just no longer the main one.
+
+**Harness note** (`[cap:context_clear]`, `threadmill` skill `references/agent-runtime-adapters.md`):
+`/clear` is Claude Code's name. Codex's equivalent is `/new`; on a harness with neither, the operator
+restarts the session. In every case the operator does it, and the save below is identical.
 
 This is a **hard contract**, not a suggestion. Run the three steps in order. Skipping step 1 and
 clearing first is the one unrecoverable mistake — `/clear` is irreversible, so the handoff MUST
@@ -38,8 +50,10 @@ part you need.
 ## Step 1 — save (while you STILL hold full context)
 
 Write everything `/threadmill-resume` will look for, so the next start needs **zero re-analysis**.
-All safe writes go through the install-path helper — `node ~/.claude/skills/threadmill/bin/safe-write.mjs …`
-(never assumed to exist in the project repo). Three writes, exactly the files the resume runbook
+All safe writes go through the install-path helper — `node "$THREADMILL_SKILL_ROOT/bin/safe-write.mjs" …`
+(never assumed to exist in the project repo; resolve `THREADMILL_SKILL_ROOT` per the `threadmill`
+skill's `references/agent-runtime-adapters.md` §1, and write the resolved absolute path into the
+handoff). Three writes, exactly the files the resume runbook
 reads:
 
 **Pre-write checklist — run this BEFORE writing anything:**
@@ -58,10 +72,34 @@ reads:
 1. **The handoff story** — `docs/handoffs/<YYYY-MM-DD>-<slug>.md`, **`## Filesystem context` FIRST,
    `## STATUS` second**, in the canonical shape (`threadmill` skill, `references/handoffs.md`):
    `## Filesystem context`, `## STATUS` (last-updated, phase/wave, Orchestra line, blocked-on,
-   **Next step**), `## The ask`, `## Task list`, `## Decisions made`, `## Notes for a successor`,
-   `## Run distillate`. The single most important line is **Next step** — write the one concrete
-   action you'd take next, not a vague summary. Update the existing handoff if one already exists for
-   this run/slug; do not spawn a second.
+   **Next step**, plus the four work-in-public lines below), `## The ask`, `## Task list`,
+   `## Decisions made`, `## Notes for a successor`, `## Outbox`, `## Run distillate`. The single most
+   important line is **Next step** — write the one concrete action you'd take next, not a vague
+   summary. Update the existing handoff if one already exists for this run/slug; do not spawn a second.
+
+   **Work-in-public fields — write these exactly** (`threadmill` skill, `references/work-in-public.md`;
+   inside `## STATUS`, never above `## Filesystem context`):
+
+   ```markdown
+   - **Work item:** <issue/ticket URL or key | none (<reason>)>
+   - **Origin:** <slack:<channel>/<thread_ts> | issue:<url> | pr:<url> | chat (no external origin)>
+   - **Stakeholders:** <@handle (role) · @handle (role) | none>
+   - **Contract tier:** full | lite
+   ```
+
+   Copy them from the run's existing handoff or `.agent-session.md`; never invent a stakeholder. A
+   successor reports to the same origin and pings the same people only because these lines survive.
+
+   **`## Outbox`** — every outward message that could not be posted (no `post_to_chat` connector,
+   tracker unreachable, `gh` not authenticated), **already signed**, each with its destination:
+
+   ```markdown
+   ## Outbox
+   - to: slack:<channel>/<thread_ts> — "<exact message> — <Name>'s Claude"
+   ```
+
+   Nothing pending → the section holds the single line `- none`. Never drop a pending message: a
+   message that lived only in this context is lost on `/clear`.
 
    **The handoff MUST OPEN with `## Filesystem context` — no section above it.** This is the one
    ordering `/clear` makes load-bearing: `/clear` resets the shell to the session's *original* cwd,
@@ -84,7 +122,7 @@ reads:
    **once at run end** (it does NOT ship per-scr) — see Step 1's "Run-end Brain ship" note below.
 
    ```sh
-   AGENT_ID=<your-id> node ~/.claude/skills/threadmill/bin/safe-write.mjs \
+   AGENT_ID=<your-id> node "$THREADMILL_SKILL_ROOT/bin/safe-write.mjs" \
      --stage "docs/handoffs/<date>-<slug>.md" \
      --edit-cmd "<shell that writes the handoff content>" \
      --message "safe(<your-id>): handoff — checkpoint before /clear"
@@ -97,7 +135,8 @@ reads:
    > Saved a durable handoff to the safe:
    > **`<ABS_REPO_ROOT>/docs/handoffs/<YYYY-MM-DD>-<slug>.md`** (committed `<short-sha>`, pushed).
    >
-   > To continue losslessly: **copy the line below, type `/clear`, then paste it.**
+   > To continue losslessly: **copy the block below, type `/clear` yourself, then paste it.**
+   > (I do not run `/clear` — that is your command.)
    >
    > ```
    > cd <ABS_REPO_ROOT>
@@ -109,6 +148,7 @@ reads:
    > cd <ABS_REPO_ROOT> && <one concrete next action — identical to the handoff's "Next step" and
    > resume.next_step>.
    > Open PR(s): <#/url/state or "none">. Scratchpad folded into the handoff: <yes/no>.
+   > Outbox: <N pending — surface them to the operator first | none>.
    > Resume from next_step; do not re-plan, do not re-review what the handoff records as done.
    > ```
 
@@ -122,7 +162,7 @@ reads:
    `agents/<id>.json` `resume.next_step` (all three say the same concrete action, and all three open
    with the same `cd <ABS_REPO_ROOT>`). If this is a single-agent run you are your own orchestrator —
    fill `<agent-id>` / `<ABS_WORKTREE_PATH>` with your own. Then, and only then — **and only after
-   Step 1.5's audit exits 0** — the move is: copy → `/clear` → paste.
+   Step 1.5's audit exits 0** — the move is: the operator copies → types `/clear` → pastes.
 
    - **Multi-agent run:** in a true multi-agent run the run handoff is the threadmill orchestrator's
      single document; a Peasant does NOT fork a second run handoff. A Peasant shedding context
@@ -136,7 +176,7 @@ reads:
    `milestone_eta`, `locks_held`) is current. This is the compact state every resume loads.
 
    ```sh
-   AGENT_ID=<your-id> node ~/.claude/skills/threadmill/bin/safe-write.mjs --beacon \
+   AGENT_ID=<your-id> node "$THREADMILL_SKILL_ROOT/bin/safe-write.mjs" --beacon \
      --message "safe(<your-id>): resume.next_step before /clear"
    ```
 
@@ -201,7 +241,7 @@ to **"the tool refused."** Run it after Step 1's three writes are committed and 
 anything prints the `/clear` instruction:
 
 ```sh
-AGENT_ID=<your-id> node ~/.claude/skills/threadmill/bin/scr-audit.mjs
+AGENT_ID=<your-id> node "$THREADMILL_SKILL_ROOT/bin/scr-audit.mjs"
 ```
 
 (Canonical invocation path — decision 0901. Inside a live Threadmill run the symlink farm still
@@ -255,7 +295,7 @@ So in plan mode, do this and only this:
    move needs a durable `.safe/` handoff and that the plan file cannot serve as one.
 2. **On yes:** exit plan mode, then run Step 1's writes normally, clear the five-point gate, get
    Step 1.5's audit to exit 0, and only THEN continue to Step 2.
-3. **On no / cannot exit:** **STOP. Do NOT `/clear`.** There is no durable handoff, so there is
+3. **On no / cannot exit:** **STOP. Do NOT print the `/clear` instruction.** There is no durable handoff, so there is
    nothing safe to clear back into. Escalate to the user and wait — never degrade to writing the
    plan file and never clear "anyway."
 
@@ -266,12 +306,15 @@ never a softer fallback, never a "good enough" location. This subsumes the five-
 clearing" gate and Step 1.5: those are the gate, and plan mode is just the case where the gate is
 closed until you exit plan mode.
 
-## Step 2 — /clear
+## Step 2 — the operator types /clear
 
 **Entry condition: Step 1.5 exited 0.** If it did not, you are not here — go back and fix.
 
-Run `/clear`. The context is gone, for free. Nothing of value was in it that you did not just
-write to the safe. (Do not run `/compact` — see "Why /clear, not /compact" above.)
+Print the paste-block (Step 1) and **stop**. **The operator** types `/clear` and pastes the block;
+you never run `/clear` yourself, and you never ask a tool to run it for you. The context is then
+gone, for free. Nothing of value was in it that you did not just write to the safe. (Do not run
+`/compact` — see "Why /clear, not /compact" above.) On a harness without `/clear` the operator uses
+its equivalent (`/new` in Codex) or restarts the session; the paste-block is the same.
 
 ## Step 3 — resume (same agent, fresh context)
 
@@ -294,11 +337,13 @@ action. **Resume, never re-plan:** a run with a handoff is never re-planned.
 | The story | `docs/handoffs/<date>-<slug>.md` — STATUS + Next step (1) | newest `docs/handoffs/*.md`, FIRST |
 | The action | `agents/<id>.json` `resume.next_step` (+ `resume.*`, opening with `cd <ABS_REPO_ROOT>`) (2) | `resume.next_step` / `resume.*` |
 | The boxes | `.safe/checklist.md` your section (3) | your `checklist.md` section |
+| Work in public | `- **Work item:**` / `- **Origin:**` / `- **Stakeholders:**` / `- **Contract tier:**` in STATUS (1) | the same four lines — carried into its brief |
+| Pending messages | `## Outbox` — signed, with destination, or `- none` (1) | `## Outbox` — surfaced to the operator FIRST when non-empty |
 | Who/where | unchanged `.agent-session.md`; `git log` on your branch | `.agent-session.md`, `git log` |
 
 If a field exists on the read side and `/threadmill-scr` did not write it, the resume falls back to
 re-deriving from `git log` (git is truth) — but the point of this skill is that it never has to:
-write all four and the restart is genuinely zero-loss.
+write all of them and the restart is genuinely zero-loss.
 
 ## Run-end Brain ship (gated, run-finish-only — NOT per scr)
 
@@ -307,18 +352,19 @@ at run end** — never per scr. This is the self-improvement loop: a run's learn
 fixed / Not-yet-recorded) become durable team knowledge. It is **gated on a Brain being bound** and
 is **not a hard dependency** — a `solo` run ships nothing and finishes exactly as before:
 
-- Read the once-asked choice: `node ~/.claude/skills/threadmill/bin/field-config.mjs --get brain.choice 2>/dev/null`
+- Read the once-asked choice: `node "$THREADMILL_SKILL_ROOT/bin/field-config.mjs" --get brain.choice 2>/dev/null`
   — `solo` or absent (exit 3) → **skip silently** (no Brain bound); `<name>` → proceed.
 - **Ask once, default yes** (`This run's learnings — ship to <name> as a capture PR? [Y/n]`); on yes,
   open a `source: other` / `hint: automation_learnings` capture into the Brain's `_inbox/` (never a
   direct dimension write), body = the distillate verbatim. Threadmill **opens** the PR; a human lands it.
 - This fires inside the **run-end ritual** (`threadmill` skill `references/safe-protocol.md`), not
   here on each scr. Full mechanism (gate / ask / capture shape / invariants):
-  `references/distillate-to-brain.md`.
+  `../threadmill-save/references/distillate-to-brain.md`.
 
 ## What this skill does NOT do
 
 - Never runs `/compact` — the whole design is `/clear` + a hand-written safe handoff instead.
+- Never runs `/clear` itself — the operator types it, after the agent prints the paste-block.
 - Never clears before the save is written, verified pushed, and cleared by `scr-audit.mjs` (exit 0,
   Step 1.5) — that order is the only thing keeping the move safe.
 - Never bypasses a structural audit finding. `--force --reason` exists for heuristic findings only,

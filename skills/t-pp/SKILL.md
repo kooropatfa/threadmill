@@ -6,9 +6,12 @@ description: Alias of /threadmill-parallel-planning — turn a large goal into a
 
 # Threadmill parallel planning
 
-**Runtime preflight:** read the core Threadmill reference
+**Runtime preflight:** read the `threadmill` skill's
 `references/agent-runtime-adapters.md`, map vendor tool names and resolve the installed skill root
-before P0. Parallel planning may degrade to sequential isolated planners when no agent API exists.
+(`$THREADMILL_SKILL_ROOT`, §1 there) before P0. Parallel planners need `[cap:subagents]`; without
+it, planning degrades to one agent working the areas sequentially, writing the same committed files.
+On the `lite` contract tier (a small-context or weaker model) this skill does not run: plan with the
+`threadmill` skill's single-agent path instead.
 
 Turns a big, unstructured goal into a safe-ready roadmap — where the **planning** runs as
 parallel cooperating agents, not just the build. This is the `threadmill` skill's **Regime 2 → Regime
@@ -17,7 +20,7 @@ documents `bin/bootstrap-agents.mjs` consumes, then hands off to `threadmill` fo
 file is the runbook only;** every mechanic — `.safe/` writes, git threads, escalations, the
 Phase 0 boot ritual, the milestone contract + sanity gate — lives in the `threadmill` skill's
 `references/`. The one thing this skill owns and defines is the `<SAFE>/planning/` subtree →
-`references/planning-safe.md`. Tools are invoked from the detected Threadmill skill root, never
+`../threadmill-parallel-planning/references/planning-safe.md`. Tools are invoked from the detected Threadmill skill root, never
 assumed to exist in the project repo.
 
 **Two roles in a planning run** (mirrors Threadmill/Peasant, but for planning, and nobody is a safe
@@ -39,7 +42,7 @@ member):
 - **Resolve the record dir once — by asking the tool, never by probing.** Before staging anything:
 
   ```sh
-  SAFE=$(node ~/.claude/skills/threadmill/bin/safe-resolve.mjs --intent write --print dir) || exit 1
+  SAFE=$(node "$THREADMILL_SKILL_ROOT/bin/safe-resolve.mjs" --intent write --print dir) || exit 1
   ```
 
   Call the answer `<SAFE>`; all planning files live under `<SAFE>/planning/`. **Where the record
@@ -90,7 +93,7 @@ P7   Handoff to /threadmill   → bootstrap-agents.mjs <SAFE>/planning/milestone
 
 Run the **merged Phase 0 boot ritual** (`threadmill` skill, `references/safe-protocol.md`):
 keep-awake, set the tab title (`[plan] <goal-slug>`), tooling preflight (verify
-`~/.claude/skills/threadmill/bin/safe-write.mjs` is reachable), and `git fetch <remote> <base>`
+`$THREADMILL_SKILL_ROOT/bin/safe-write.mjs` is reachable), and `git fetch <remote> <base>`
 FIRST so you read committed state, not a stale feature branch — **the fetch only when the record
 can arrive from somewhere else** (the `safe.push` mirror is ON, or another clone/machine holds it);
 with the mirror off, the default, the local coordination branch already IS the record. Identities: the orchestrator takes
@@ -125,7 +128,7 @@ mode (planners proceed under a recommended option; the user reviews later). This
 upfront confirmation; everything after is autonomous. Write the distilled intent durably to
 `<SAFE>/planning/index.md` via `safe-write.mjs --stage` **before launching anyone** — the
 analog of the Threadmill's wave-0 handoff. `index.md` is STATUS-first (schema in
-`references/planning-safe.md`).
+`../threadmill-parallel-planning/references/planning-safe.md`).
 
 **Commit granularity (one intake question).** Ask once, with `per-file` as the recommended
 default, and stamp the answer onto `index.md` so every Peasant brief the run later dispatches
@@ -147,7 +150,7 @@ history — the `confer_id` precedent). The value is **opaque to tooling** — a
 path, or a Notion link; it is never fetched or parsed. A non-empty value switches on the
 anchoring discipline downstream: `cites:` on milestone drafts, the out-of-doc defer-to-backlog
 rule, and the `UNVERIFIED:` no-guess clause (P3/P4; field schema in
-`references/planning-safe.md`).
+`../threadmill-parallel-planning/references/planning-safe.md`).
 
 ### P1.5 — Confer-first over the whole approach (HARD gate, before decompose)
 
@@ -159,10 +162,10 @@ confer's outcome**. This is the exact step a prior run skipped and lost cross-mo
 gate is enforced.
 
 **The bound-second-model check + ASK-ONCE (ENFORCED / HARD).** A "second model" is a foreign AI
-CLI available to confer with (probe with `node ~/.claude/skills/threadmill/bin/confer.mjs --list-models
+CLI available to confer with (probe with `node "$THREADMILL_SKILL_ROOT/bin/confer.mjs" --list-models
 --cli <codex|agy> --json` — a non-empty list means one is bound). If none is bound, this phase is a
 no-op: proceed to P2 and stamp `confer_id: ""` (the plan is made solo; empty is a first-class state,
-never a crash — `references/planning-safe.md`). If a second model **is** bound:
+never a crash — `../threadmill-parallel-planning/references/planning-safe.md`). If a second model **is** bound:
 
 - **ASK THE USER ONCE before firing it — this ask is mandatory and non-skippable.** Mirror the
   Threadmill SKILL's ask-once gate for inviting a cross-model review (`skills/threadmill/SKILL.md`,
@@ -189,7 +192,7 @@ confer settled.
 
 - **CONSENSUS** → stamp the confer's **gid** onto `index.md`'s frontmatter scalar `confer_id`
   (`mintGroupId(subject)` shape `<slug>-<6hex>`; f1 mints it, f2 documents the field). This is the
-  **exact field name** `confer_id` from `references/planning-safe.md` — a single scalar, the
+  **exact field name** `confer_id` from `../threadmill-parallel-planning/references/planning-safe.md` — a single scalar, the
   latest/gating confer (decision **0202 single-latest**), the id alone (no path — decision **0201
   id-only**). Stamping a real `confer_id` marks the plan **review-ready** (the consensus IS the
   review-ready gate; the panel — f4 — computes the badge from this stamped field, so `pp` stamps
@@ -268,7 +271,7 @@ YOUR JOB:
      `UNVERIFIED:` and queued as a decision — cite or mark, never recall.
 4. For EVERY product decision (a choice that changes behavior / picks between incompatible
    approaches / needs the human): do NOT block, do NOT ping. Write ONE decision file (schema:
-   references/planning-safe.md), pick a `recommended` option, set status: to-confirm, and KEEP
+   ../threadmill-parallel-planning/references/planning-safe.md), pick a `recommended` option, set status: to-confirm, and KEEP
    PLANNING under that recommendation. The user reviews in batch later.
 5. Sketches/mockups/diagrams a decision needs for review go to:
      <SAFE>/planning/areas/<area>/artifacts/<slug>.md  (referenced by the decision's `artifact:`)
@@ -277,8 +280,8 @@ YOUR JOB:
 DURABILITY (do this for EVERY file the moment it exists — write it locally, then):
   # <SAFE> is what the REPO declares, not what this tree happens to hold — ask the resolver,
   # never `test -d`. Exit 4 = the record is legacy-only and a write must not land in it.
-  SAFE=$(node ~/.claude/skills/threadmill/bin/safe-resolve.mjs --intent write --print dir) || exit 1
-  AGENT_ID=plan-<area> node ~/.claude/skills/threadmill/bin/safe-write.mjs \
+  SAFE=$(node "$THREADMILL_SKILL_ROOT/bin/safe-resolve.mjs" --intent write --print dir) || exit 1
+  AGENT_ID=plan-<area> node "$THREADMILL_SKILL_ROOT/bin/safe-write.mjs" \
     --stage "$SAFE/planning/<path>" \
     --edit-cmd "mkdir -p $SAFE/planning/<dir> && cp \"\$CALLER_CWD/<localfile>\" $SAFE/planning/<path>" \
     --message "planning(plan-<area>): <what>"
@@ -293,7 +296,7 @@ loses nothing).
 When planner A needs the *shape* of an interface owned by area B, open a durable git thread:
 
 ```sh
-AGENT_ID=plan-auth node ~/.claude/skills/threadmill/bin/safe-write.mjs \
+AGENT_ID=plan-auth node "$THREADMILL_SKILL_ROOT/bin/safe-write.mjs" \
   --send plan-payments --topic event-shape \
   --message "auth needs the post-payment event name+payload to scope its subscriber milestone — shape?"
 ```
@@ -313,21 +316,21 @@ writer = the raising planner → no shared `decisions.md`, no write contention).
 (legacy `_ledger`) with `$CALLER_CWD` pointing back to the planner's cwd):
 
 ```sh
-SAFE=$(node ~/.claude/skills/threadmill/bin/safe-resolve.mjs --intent write --print dir) || exit 1
-AGENT_ID=plan-auth node ~/.claude/skills/threadmill/bin/safe-write.mjs \
+SAFE=$(node "$THREADMILL_SKILL_ROOT/bin/safe-resolve.mjs" --intent write --print dir) || exit 1
+AGENT_ID=plan-auth node "$THREADMILL_SKILL_ROOT/bin/safe-write.mjs" \
   --stage "$SAFE/planning/decisions/0007-auth-session-store.md" \
   --edit-cmd "mkdir -p $SAFE/planning/decisions && cp \"\$CALLER_CWD/dec-0007.md\" $SAFE/planning/decisions/0007-auth-session-store.md" \
   --message "planning(plan-auth): decision 0007 — session store (recommend: Redis; to confirm)"
 ```
 
 Artifacts → `areas/<area>/artifacts/`; milestone drafts → `areas/<area>/milestones/<id>-<slug>.md`
-in the bootstrap-readable shape. Decision-file schema + the full layout: `references/planning-safe.md`.
+in the bootstrap-readable shape. Decision-file schema + the full layout: `../threadmill-parallel-planning/references/planning-safe.md`.
 
 **Out-of-doc findings on an anchored plan (decision 0603 — defer-to-backlog).** Work NOT
 traceable to the `source_of_truth` doc is **never a silent milestone**: ONE decision file with
 `recommended: defer`, and planning proceeds **without** it (the queue is the only add-path); on
 confirm-defer it becomes a `<SAFE>/backlog/` ticket (full pattern + ticket shape:
-`references/planning-safe.md` → Anchoring). Claims about the source doc follow the no-guess
+`../threadmill-parallel-planning/references/planning-safe.md` → Anchoring). Claims about the source doc follow the no-guess
 rule (`UNVERIFIED:`, decision 0605) — the enforcement wording lives in the threadmill
 "For planners" contract; cite it, do not restate it. Unanchored plans (`source_of_truth: ""`)
 skip this paragraph entirely — today's behavior.
@@ -380,8 +383,8 @@ Announce "plan is safe-ready," print the bootstrap command, and load the `thread
 handoff, and launches Peasants by wave):
 
 ```sh
-SAFE=$(node ~/.claude/skills/threadmill/bin/safe-resolve.mjs --intent write --print dir) || exit 1
-node ~/.claude/skills/threadmill/bin/bootstrap-agents.mjs "$SAFE/planning/milestones"
+SAFE=$(node "$THREADMILL_SKILL_ROOT/bin/safe-resolve.mjs" --intent write --print dir) || exit 1
+node "$THREADMILL_SKILL_ROOT/bin/bootstrap-agents.mjs" "$SAFE/planning/milestones"
 ```
 
 This skill stops here. It creates no worktree, launches no Peasant, writes no `agents/<id>.json`
