@@ -73,7 +73,7 @@ input[type="search"] { flex: 1 1 180px; min-width: 150px; }
 .grp .sum { font-variant-numeric: tabular-nums; color: var(--soft); white-space: nowrap; }
 .grp .ask { grid-column: 1 / -1; margin: 0; color: var(--soft); font-size: 14px; max-width: 110ch; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
-.row { display: grid; grid-template-columns: 26px minmax(0, 1fr) 176px 70px 78px; gap: 0 14px; align-items: start; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.row { display: grid; grid-template-columns: 26px minmax(0, 1fr) 176px 56px 112px; gap: 0 14px; align-items: start; padding: 9px 0; border-bottom: 1px solid var(--line); }
 .row .pick { padding-top: 3px; }
 .row .pick input { width: 17px; height: 17px; accent-color: var(--parkuj); }
 .row .what { min-width: 0; cursor: pointer; background: none; border: 0; padding: 0; text-align: left; display: block; width: 100%; }
@@ -83,7 +83,7 @@ input[type="search"] { flex: 1 1 180px; min-width: 150px; }
 .tag { display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; font-weight: 600; color: var(--c); }
 .tag i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); flex: none; }
 .row .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.row .num small { display: block; color: var(--soft); font-size: 12px; }
+.row .num small { display: block; color: var(--soft); font-size: 12px; white-space: normal; line-height: 1.25; }
 .row select { padding: 3px 6px; font-size: 13px; margin-top: 4px; max-width: 100%; }
 .v-ratuj { --c: var(--ratuj); } .v-archiwum { --c: var(--archiwum); } .v-parkuj { --c: var(--parkuj); } .v-scalone { --c: var(--scalone); } .v-aktywne, .v-brak { --c: var(--aktywne); }
 
@@ -135,6 +135,8 @@ dialog textarea { width: 100%; height: 320px; font: 13px/1.45 ui-monospace, Menl
 const D = JSON.parse(document.getElementById('data').textContent);
 const GB = (kb) => (kb / 1048576).toLocaleString('pl-PL', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// A session that opens with /clear says nothing about what it was for.
+const told = (s) => (s && !new RegExp('^[/](clear|compact)( |$)').test(s) ? s : '');
 const VERDICT = { ratuj: 'Zmiany bez commita', archiwum: 'Pliki poza gitem', parkuj: 'Do zaparkowania', scalone: 'Już scalone', aktywne: 'W użyciu', brak: 'Katalog zniknął' };
 const ACTION = { ratuj: 'Migawka zmian, potem zaparkuj', archiwum: 'Zaparkuj, pliki spoza gita do archiwum', parkuj: 'Zaparkuj, gałąź zostaje', scalone: 'Usuń katalog, praca jest już scalona', slim: 'Tylko odchudź' };
 const ORDER = ['ratuj', 'archiwum', 'parkuj', 'scalone', 'aktywne'];
@@ -151,7 +153,7 @@ function about(r) {
 }
 function groupOf(r) {
   const p = r.prov || {};
-  if (p.parent) return { key: r.repo + '|p|' + p.parent, title: 'Zlecił: ' + p.parent, ask: p.parentPrompt };
+  if (p.parent) return { key: r.repo + '|p|' + p.parent, title: 'Zlecił: ' + p.parent, ask: told(p.parentPrompt) };
   if (p.how && p.how.indexOf('Paradev') >= 0) return { key: r.repo + '|paradev', title: 'Sesje otwarte przez Ciebie w Paradev', ask: 'Każdy wiersz to osobna sesja. Opis pod nazwą to pierwsze polecenie tej sesji.' };
   if (r.isMain) return { key: r.repo + '|main', title: 'Główny katalog repo', ask: '' };
   if (r.isRecord) return { key: r.repo + '|rec', title: 'Rekordy safe, zleceniodawca nieznany', ask: 'Zapis planowania biegów. Transkrypt z dnia założenia już nie istnieje, więc nie da się wskazać sesji, która je założyła.' };
@@ -208,7 +210,7 @@ function details(r) {
   if (r.dirtyList && r.dirtyList.length) a += '<h3>Pliki bez commita</h3><ul>' + li(r.dirtyList) + '</ul>';
   if (r.ignoredKeptList && r.ignoredKeptList.length) a += '<h3>Poza gitem, nie do odbudowania</h3><ul>' + li(r.ignoredKeptList) + '</ul>';
   a += '</div><div><h3>Skąd się wziął</h3><p>Założony ' + esc(p.born || 'nie wiadomo kiedy') + '. ' + esc(p.how ? p.how[0].toUpperCase() + p.how.slice(1) + '.' : '') + '</p>';
-  if (p.parent) a += '<p>Sesja ' + esc(p.session) + ' w ' + esc(p.parent) + (p.agent ? ', podagent ' + esc(p.agent) : '') + '</p>' + (p.parentPrompt ? '<p>Tamta sesja zaczęła się od: ' + esc(p.parentPrompt) + '</p>' : '');
+  if (p.parent) a += '<p>Sesja ' + esc(p.session) + ' w ' + esc(p.parent) + (p.agent ? ', podagent ' + esc(p.agent) : '') + '</p>' + (told(p.parentPrompt) ? '<p>Tamta sesja zaczęła się od: ' + esc(p.parentPrompt) + '</p>' : '');
   a += '<p><code>' + esc(r.path) + '</code></p><p>Gałąź: <code>' + esc(r.branch || 'odłączony HEAD ' + r.head) + '</code></p>';
   a += '<button class="copy" data-copy="' + esc(r.path) + '">Kopiuj ścieżkę</button><button class="copy" data-copy="' + esc('Wejdź do worktree ' + r.path + ' (gałąź ' + (r.branch || r.head) + ') i powiedz mi w pięciu zdaniach: co tam zostało zrobione, co jest niedokończone i czy warto to dokończyć, scalić czy wyrzucić. Niczego nie zmieniaj.') + '">Kopiuj pytanie „co tam jest?”</button></div>';
   return '<div class="more">' + a + '</div>';

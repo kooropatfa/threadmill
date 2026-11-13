@@ -5,23 +5,76 @@ commit_granularity: per-file
 ---
 # Planning - worktree map: see, explain, park and rescue every worktree on the machine
 
+## Resume here (a fresh session, any model)
+
+Nothing below needs the chat that produced it.
+
+1. You are resuming PLANNING (`/t-pp`), not execution. `/t-r` finds no `run.json` in this record
+   and answers "unclassified" - expected, not an error.
+2. Work from `/Users/m/projects/threadmill`, NOT from familyhub (where the first session happened
+   to start). Never switch branches in that main checkout: `~/.claude/skills/threadmill` is a
+   symlink into it, so its working tree IS the installed skill.
+3. Write to this record only through the writer, outside the Bash sandbox, and always name a
+   DIRECTORY in `--stage` (a single new file is silently dropped on git 2.45):
+
+   ```sh
+   cd /Users/m/projects/threadmill && \
+   SAFE_WORKTREE=/Users/m/projects/threadmill-worktrees/worktree-map/_safe \
+   SAFE_BRANCH=safe/worktree-map-planning SAFE_BASE=safe/worktree-map-planning AGENT_ID=planner \
+   node skills/threadmill/bin/safe-write.mjs --stage ".safe/planning-worktree-map" \
+     --edit-cmd "cp -R '<staging dir>/.' .safe/planning-worktree-map/" --message "planning(planner): ..."
+   ```
+
+   `SAFE_BASE=main` would mirror the record onto `gh/main` (`safe.push` is on in this repo).
+4. Next actions, in order:
+   a. Ask the owner to settle decision `0001` (panel tab). He raised it himself and was told the
+      cost; he had not said yes.
+   b. Re-dispatch one planner per area from `areas/<area>/brief.md`. Tell each: your earlier
+      drafts are already in `areas/<area>/` - continue from them, do not restart; read every
+      `areas/*/threads.md` first. The briefs name a scratch output directory of the dead session:
+      give the planner a new staging directory and stage it into the record yourself (planners
+      run sandboxed and cannot write here). Use general-purpose agents - `Plan` agents are
+      read-only.
+   c. `actions` is the critical area and has NO milestone yet (only artifacts and threads).
+      `lifecycle` has 1 of at most 2. `view` gets a third milestone if `0001` is `both`.
+   d. Batch review with the owner: `/simplify` the decision set, run `/copy-panel` over the
+      questions, then ask in plain Polish about what he will see, not about code.
+   e. Synthesize `milestones/`, run the sanity gate, then the finisher (`/simplify`, `/code-review`).
+   f. Hand off: `bootstrap-agents.mjs .safe/planning-worktree-map/milestones`, then `threadmill`.
+
 ## STATUS
-- Last updated: 2026-11-13 by planner
-- Record: branch `safe/worktree-map-planning`, worktree `threadmill-worktrees/worktree-map/_safe`,
-  subtree `.safe/planning-worktree-map/`. Isolated on purpose: `.safe/planning/` on `main` holds
-  the archive of earlier runs and `.safe/run.json` there belonged to `clear-the-shelf`.
-- Phase: P1 intake DONE. P1.5 confer DONE. P2 decomposed into five areas. P3 planners dispatched.
+- Last updated: 2026-11-14 by planner (session saved at the owner's request, to continue on another model)
+- Record: branch `safe/worktree-map-planning` (mirrored to `gh`), worktree
+  `threadmill-worktrees/worktree-map/_safe`, subtree `.safe/planning-worktree-map/`.
+- Phase: P1 intake DONE. P1.5 confer DONE. P2 decomposed. **P3 INTERRUPTED** - all five planners
+  were cut off by the account usage limit about 25 minutes in. Their drafts are committed as they
+  stood: PARTIAL, unreviewed, cross-area answers incomplete.
 - Confer: **CONSENSUS** after 5 turns (`2026-11-13-2200-worktree-map-approach`, codex gpt-6.1-sol,
   high). Record: `.safe/confer/2026-11-13-2200-worktree-map-approach.md`. Contracts C1-C5 there are
   binding. Transcript: `artifacts/confer-2026-11-13-transcript.md`.
-- Areas: inventory ⏳ · provenance ⏳ · actions ⏳ · view ⏳ · lifecycle ⏳ (briefs under `areas/<area>/brief.md`)
-- Decisions: 0 raised yet.
+- Areas:
+  - `inventory` ⏳ 3 drafts (`inv1` frame, `inv2` evidence, `inv3` disk), contract sketch, threads
+  - `provenance` ⏳ 3 drafts (`prov1` registry, `prov2` origin-and-about, `prov3` birth-record), threads
+  - `actions` ⏳ **0 drafts** - three artifacts (shapes, allowlist location, archive location) and threads only
+  - `view` ⏳ 2 drafts (`view1` one reading plus the terminal table, `view2` the page), threads
+  - `lifecycle` ⏳ 1 draft (`life1` end-of-run), sections sketch, threads
+- Decisions: 6 raised, 6 to-confirm, 0 confirmed (index at the bottom).
 - Target: PR to `kooropatfa/threadmill` (owner, 2026-11-13). Base branch `main`.
+- Estimate given to the owner: 9-11 hours of agent time, two calendar days, about 30-45 minutes of
+  his own; proposed in two stages - the read-only map first, the actions second.
 - Degradation, stated: planners run sandboxed and cannot write into this worktree, so they write
-  to a staging directory and the orchestrator stages each area into the record when it lands.
-  Cross-area questions go through `areas/<area>/threads.md`, not `--send`.
-- Next step: collect the five planners' drafts, stage them, run the decision batch past the owner
-  (after `/simplify` and `/copy-panel` on the questions), then synthesize `milestones/`.
+  to a staging directory and the orchestrator stages each area. Cross-area questions go through
+  `areas/<area>/threads.md`, not `--send`.
+- Next step: see "Resume here", step 4.
+
+## Outside this plan (state of the machine, 2026-11-14)
+- Free disk 60.6 GB (was 1.1 GB at its worst). One approved cleanup ran in `hooper-api` only.
+- NOTHING was removed in familyhub. 37 directories (15 GB) there are clean and parkable, 9 hold
+  uncommitted changes, 4 hold files outside git. The owner was asked to review the map and paste
+  a plan; he had not.
+- The prototype page, its screenshots, the scan data and these drafts are also kept locally,
+  outside any repo, in `~/Archiwum-worktree/mapa-worktree-2026-11-14/` (private data: session
+  prompts and paths - do not commit it).
 
 ## The goal (distilled intent)
 
@@ -171,7 +224,13 @@ Cut from v1 by agreement: general git hooks, branch deletion, sparse record work
 (All paths under `skills/threadmill/` unless stated.)
 
 ## Open cross-area threads
-- none yet (see `areas/*/threads.md`)
+- Every area has a `threads.md` with questions to its peers and the assumption it planned under.
+  The planners were stopped before answering each other fully - read all five before re-dispatch.
 
 ## Decisions index
-- none yet
+- 0001 panel tab next to the page - to-confirm (recommend both; raised by the owner's question)
+- 0101 may the map offer old safe-record folders for parking - to-confirm (recommend offer-old)
+- 0201 keep the beginning of the starting prompt in the registry - to-confirm (recommend excerpt)
+- 0202 an owner-written one-line note on a worktree - to-confirm (recommend note-command)
+- 0401 what "Kopiuj plan" puts on the clipboard - to-confirm (recommend command)
+- 0402 show parked worktrees on the page - to-confirm (recommend section)
