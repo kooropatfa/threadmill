@@ -16,3 +16,12 @@ working end to end, and because the traps are encoded in its comments.
 
 Order: scan -> (PR list via `gh`, transcript mention map) -> enrich -> page; slim-list -> slim-apply.
 Private data (scan output, prompts, paths) was never committed; only the code is here.
+
+## Known defects (found by the confer, deliberately NOT fixed here)
+
+- `slim-apply.mjs` removes a path and journals it afterwards. A crash or ENOSPC between the two
+  leaves an unrecorded deletion. The real tool journals `prepared` first (contract C2).
+- Its rebuildable regex is not a policy. `*.log`, `dist`, `.bundle` and caches can hold something
+  the owner cares about; the real tool takes an owner-authored allowlist per repo (contract C3).
+- `wt-enrich.mjs` calls a branch merged when ANY base absorbs it or ANY old PR of that branch is
+  merged. A branch reused after its PR merged reads as merged. Bind to exact revisions (contract C4).

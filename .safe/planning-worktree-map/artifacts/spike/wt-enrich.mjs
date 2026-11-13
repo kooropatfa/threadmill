@@ -151,12 +151,14 @@ async function enrich(w) {
   const b = w.bases?.[main] || {};
   const absorbed = baseKeys.some((k) => w.bases[k].absorbed);
   const pr = w.branch ? prBy.get(w.branch) : null;
+  // Threadmill's own liveness files are runtime exhaust of a dead agent, not work.
+  const kept = (w.ignoredKeptList || []).filter((p) => !/(^|\/)\.agent-(beacon\.local\.json|heartbeat)$/.test(p));
   const r = {
     repo: label, path: w.path, name: w.path.replace(/^.*\/(worktrees|[a-z-]+-worktrees)\//, '').replace(/^\/Users\/[^/]+\/projects\//, ''),
     branch: w.branch || null, detached: !!w.detached, head: w.head,
     kb: w.kb || 0, regenKb: w.regenKb || 0, nmKb: w.nmKb || 0,
-    tracked: w.tracked || 0, untracked: w.untracked || 0, ignoredKept: w.ignoredKept || 0,
-    ignoredKeptList: (w.ignoredKeptList || []).slice(0, 14), secrets: w.secrets || [],
+    tracked: w.tracked || 0, untracked: w.untracked || 0, ignoredKept: kept.length + Math.max(0, (w.ignoredKept || 0) - (w.ignoredKeptList || []).length),
+    ignoredKeptList: kept.slice(0, 14), secrets: w.secrets || [],
     ahead: b.ahead ?? null, behind: b.behind ?? null, unique: b.uniquePatches ?? null, conflict: !!b.conflict, absorbed,
     unpushed: w.unpushed, lastCommit: w.lastCommit, lastSubject: w.subject, sessions: w.sessions || 0, ownPrompt: w.firstPrompt || null,
     pr: pr ? { n: pr.number, state: pr.state, title: pr.title.slice(0, 110), base: pr.baseRefName, mergedAt: pr.mergedAt } : null,

@@ -207,7 +207,7 @@ function details(r) {
   a += '</div><div><h3>Stan i ryzyko</h3><ul>' + li(r.why && r.why.length ? r.why : ['nic do zabezpieczenia']) + '</ul>';
   if (r.dirtyList && r.dirtyList.length) a += '<h3>Pliki bez commita</h3><ul>' + li(r.dirtyList) + '</ul>';
   if (r.ignoredKeptList && r.ignoredKeptList.length) a += '<h3>Poza gitem, nie do odbudowania</h3><ul>' + li(r.ignoredKeptList) + '</ul>';
-  a += '</div><div><h3>Skąd się wziął</h3><p>Założony ' + esc(p.born || 'nie wiadomo kiedy') + '. ' + esc(p.how || '') + '</p>';
+  a += '</div><div><h3>Skąd się wziął</h3><p>Założony ' + esc(p.born || 'nie wiadomo kiedy') + '. ' + esc(p.how ? p.how[0].toUpperCase() + p.how.slice(1) + '.' : '') + '</p>';
   if (p.parent) a += '<p>Sesja ' + esc(p.session) + ' w ' + esc(p.parent) + (p.agent ? ', podagent ' + esc(p.agent) : '') + '</p>' + (p.parentPrompt ? '<p>Tamta sesja zaczęła się od: ' + esc(p.parentPrompt) + '</p>' : '');
   a += '<p><code>' + esc(r.path) + '</code></p><p>Gałąź: <code>' + esc(r.branch || 'odłączony HEAD ' + r.head) + '</code></p>';
   a += '<button class="copy" data-copy="' + esc(r.path) + '">Kopiuj ścieżkę</button><button class="copy" data-copy="' + esc('Wejdź do worktree ' + r.path + ' (gałąź ' + (r.branch || r.head) + ') i powiedz mi w pięciu zdaniach: co tam zostało zrobione, co jest niedokończone i czy warto to dokończyć, scalić czy wyrzucić. Niczego nie zmieniaj.') + '">Kopiuj pytanie „co tam jest?”</button></div>';

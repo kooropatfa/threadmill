@@ -1,5 +1,5 @@
 ---
-confer_id: ""
+confer_id: "2026-11-13-2200-worktree-map-approach"
 source_of_truth: ""
 commit_granularity: per-file
 ---
@@ -10,12 +10,18 @@ commit_granularity: per-file
 - Record: branch `safe/worktree-map-planning`, worktree `threadmill-worktrees/worktree-map/_safe`,
   subtree `.safe/planning-worktree-map/`. Isolated on purpose: `.safe/planning/` on `main` holds
   the archive of earlier runs and `.safe/run.json` there belonged to `clear-the-shelf`.
-- Phase: P1 intake DONE (owner answered six questions, all recorded below). P1.5 confer NEXT.
-- Confer: owner approved `codex` / `gpt-6.1-sol` / reasoning `high`, one whole-approach round.
-- Areas: not decomposed. Decompose FROM the confer outcome (seed split at the bottom).
-- Decisions: 0 raised.
+- Phase: P1 intake DONE. P1.5 confer DONE. P2 decomposed into five areas. P3 planners dispatched.
+- Confer: **CONSENSUS** after 5 turns (`2026-11-13-2200-worktree-map-approach`, codex gpt-6.1-sol,
+  high). Record: `.safe/confer/2026-11-13-2200-worktree-map-approach.md`. Contracts C1-C5 there are
+  binding. Transcript: `artifacts/confer-2026-11-13-transcript.md`.
+- Areas: inventory ⏳ · provenance ⏳ · actions ⏳ · view ⏳ · lifecycle ⏳ (briefs under `areas/<area>/brief.md`)
+- Decisions: 0 raised yet.
 - Target: PR to `kooropatfa/threadmill` (owner, 2026-11-13). Base branch `main`.
-- Next step: run the whole-approach confer over this file, stamp `confer_id`, then P2.
+- Degradation, stated: planners run sandboxed and cannot write into this worktree, so they write
+  to a staging directory and the orchestrator stages each area into the record when it lands.
+  Cross-area questions go through `areas/<area>/threads.md`, not `--send`.
+- Next step: collect the five planners' drafts, stage them, run the decision batch past the owner
+  (after `/simplify` and `/copy-panel` on the questions), then synthesize `milestones/`.
 
 ## The goal (distilled intent)
 
@@ -110,7 +116,9 @@ each of which cost a wrong result before it was caught:
 
 - Zero dependencies, Node stdlib only, like every other bin in this repo. `git` is the only
   external binary.
-- Read-only by default. Every mutation is explicit, dry-run first, journaled, fail-closed.
+- `scan` is strictly read-only. `map` writes the page and appends observation metadata to the
+  registry; `map --no-record` suppresses that. Every mutation of a worktree is explicit, dry-run
+  first, journaled before it deletes, fail-closed. (Wording amended by the confer.)
 - Never touch an active worktree (recent HEAD movement, index change or live session), the main
   checkout, or the current session's worktree.
 - Never push, delete a branch, or delete a safe record without an explicit owner action.
@@ -125,25 +133,45 @@ each of which cost a wrong result before it was caught:
 - No background daemon and no scheduled cleanup.
 - No cleanup of non-worktree disk hogs (`~/Library`, `~/.local/share/mise`, Downloads).
 
-## Open questions for the confer
+## Confer outcome (binding)
 
-1. Is "durable elsewhere" well defined? Local branch only vs pushed vs bundle. What does `park`
-   require before it removes a directory whose branch exists only on this disk?
-2. Rescue snapshot mechanics: a commit built from a temporary index into `refs/rescue/...`
-   (tracked plus untracked), ignored non-rebuildable files to an archive with a manifest. Gaps?
-3. Where does the registry of parked worktrees and birth certificates live so it survives both
-   `git worktree remove` and a re-clone: the common git dir, or a machine-level file?
-4. How should the birth certificate be written: a `post-checkout` hook, Threadmill's own worktree
-   creation, a Claude Code hook, or all three writing the same record?
-5. Record worktrees: sparse checkout of `.safe/` only, and removal by the end-of-run ritual once
-   the run is merged (R1). What must survive that removal?
-6. What is the smallest verdict set that is honest? The spike used five: in use, uncommitted
-   changes, files outside git, park, already merged.
+The six questions that stood here were settled; the answers are contracts **C1-C5** in
+`.safe/confer/2026-11-13-2200-worktree-map-approach.md`. In one line each:
 
-## Seed area split (to be revised after the confer)
+- **C1** `park` pins HEAD, the index and the working files as three separate things under
+  `refs/wt-rescue/...`; v1 refuses nested repos, submodules, LFS, unmerged indexes, operations in
+  progress.
+- **C2** verification walks the real filesystem and accounts for every entry; `prepared` is durable
+  in the journal before anything is removed; interrupted operations are listed and recoverable.
+- **C3** `slim` deletes only owner-allowlisted roots that are git-ignored AND have no tracked
+  descendants; a log glob is an explicit discard policy, never built in.
+- **C4** evidence is bound to exact revisions and stays explanatory; no branch deletion in v1.
+- **C5** end of run: run-owned records go through the writer inside the existing cleanup boundary,
+  run-owned worktrees are parked, the shared coordination checkout only when nobody else uses it.
 
-- `inventory` - discovery across repos and roots, facts per worktree, the JSON contract.
-- `provenance` - backward reconstruction with confidence, forward birth certificate.
-- `verdict-actions` - verdict rules with reasons; `slim`, `park`, `unpark`, `rescue`; journal.
-- `view` - the generated page and the terminal table, both pure readers of the inventory.
-- `lifecycle` - Threadmill hygiene: sparse record worktrees, end-of-run removal (R1).
+Cut from v1 by agreement: general git hooks, branch deletion, sparse record worktrees.
+
+## Areas
+
+- `inventory` - discovery, facts bound to revisions, the JSON contract, the verdict function, the
+  CLI entry. Owns `bin/worktree-map.mjs`, `bin/lib/wtmap/inventory/**`, `bin/lib/wtmap/verdict.mjs`,
+  `references/worktree-map.md`. Planner `plan-inventory`, decisions 01xx.
+- `provenance` - backward reconstruction with confidence, the first-observed registry, Threadmill's
+  own birth record. Owns `bin/lib/wtmap/provenance/**`, `bin/lib/wtmap/registry.mjs`. Planner
+  `plan-provenance`, decisions 02xx.
+- `actions` - `park`, `unpark`, `slim`, the journal (C1, C2, C3). Owns `bin/lib/wtmap/actions/**`.
+  Planner `plan-actions`, decisions 03xx.
+- `view` - the generated page and the terminal table. Owns `bin/lib/wtmap/view/**`. Planner
+  `plan-view`, decisions 04xx.
+- `lifecycle` - end-of-run cleanup (R1, C5), the `/t-w` skill entry, docs, selftest aggregate.
+  Owns the end-of-run sections of `SKILL.md` and `references/safe-protocol.md`,
+  `skills/threadmill-worktrees/**`, the alias entry, `bin/selftest.mjs` registration. Planner
+  `plan-lifecycle`, decisions 05xx.
+
+(All paths under `skills/threadmill/` unless stated.)
+
+## Open cross-area threads
+- none yet (see `areas/*/threads.md`)
+
+## Decisions index
+- none yet
