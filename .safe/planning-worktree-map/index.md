@@ -1,0 +1,149 @@
+---
+confer_id: ""
+source_of_truth: ""
+commit_granularity: per-file
+---
+# Planning - worktree map: see, explain, park and rescue every worktree on the machine
+
+## STATUS
+- Last updated: 2026-11-13 by planner
+- Record: branch `safe/worktree-map-planning`, worktree `threadmill-worktrees/worktree-map/_safe`,
+  subtree `.safe/planning-worktree-map/`. Isolated on purpose: `.safe/planning/` on `main` holds
+  the archive of earlier runs and `.safe/run.json` there belonged to `clear-the-shelf`.
+- Phase: P1 intake DONE (owner answered six questions, all recorded below). P1.5 confer NEXT.
+- Confer: owner approved `codex` / `gpt-6.1-sol` / reasoning `high`, one whole-approach round.
+- Areas: not decomposed. Decompose FROM the confer outcome (seed split at the bottom).
+- Decisions: 0 raised.
+- Target: PR to `kooropatfa/threadmill` (owner, 2026-11-13). Base branch `main`.
+- Next step: run the whole-approach confer over this file, stamp `confer_id`, then P2.
+
+## The goal (distilled intent)
+
+Owner (Marek, PL, 2026-11-13), in his words: he sets up a lot of worktrees and gets lost in them.
+He wants a comfortable interface that shows **what is in which worktree, the state of its work,
+which agent or parent worktree commissioned it, and how not to lose it** - plus a tool that
+recovers work that got lost or wrecked along the way. "Do not overwork it", but the foundation
+must be thought through properly, because it has to grow into something bigger, more convenient
+or smarter. Added later: the first-order problem is that **the disk is full**.
+
+Success, as he will judge it: he opens one page, understands in seconds what each worktree is
+about and who started it, ticks what should go, and nothing he cared about disappears.
+
+## Measured facts (2026-11-13, this machine)
+
+- Disk 460 GB, 6.3 GB free at the start of the session, 1.1 GB an hour later.
+- Worktrees on the machine: about 125 GB. `hooper-api` 234 worktrees / 72.5 GB,
+  `familyhub` 91 worktrees / 51.3 GB. Seven repos are registered in Paradev.
+- `hooper-api`: 64.5 GB of the 72.5 GB was rebuildable (`.terraform/providers` 43.0 GB, logs
+  8.4 GB, `tmp/cache` 2.9 GB, coverage 0.6 GB in idle worktrees).
+- `familyhub`: 50 of 91 worktrees are safe-record checkouts (`_safe_*`, `<slug>/_safe`), 18.5 GB.
+  Each is a FULL checkout (0.35-0.9 GB) that only ever needs `.safe/`. 31 are older than a month
+  (11.9 GB); of those 5 are dirty, 15 exist only locally, 13 hold files outside git.
+- 22 directories under the worktree roots are not registered with git at all; 248 local branches;
+  3 stashes.
+- Provenance is recoverable for about half: 44 of 91 (familyhub) and 156 of 234 (hooper-api) map
+  to the session that created them. The rest predate transcript retention (about six weeks).
+
+## Owner decisions so far (all 2026-11-13)
+
+1. **View:** a generated static HTML page, plus a terminal table. The page deletes nothing; it
+   builds a plan the owner copies out.
+2. **Home and reach:** the Threadmill repo, machine-wide, every repo. PR to `kooropatfa/threadmill`.
+3. **Disk first:** a one-off cleanup was approved against a concrete list and executed - 475
+   rebuildable, git-ignored paths in 127 idle `hooper-api` worktrees, 54.9 GB, free space
+   5.5 -> 60.6 GB, tracked state unchanged in 127 of 127. Journal:
+   `~/Archiwum-worktree/ODCHUDZANIE-2026-11-13.jsonl`. This is the precedent for `slim`.
+4. **Confer:** yes, `gpt-6.1-sol`, `high`.
+5. **Requirement R1:** after a run is merged to the base branch, the agent removes its own
+   leftovers from the safe. That is part of cleanup, i.e. of the end-of-run ritual.
+6. **Requirement R2:** for worktrees untouched for weeks he wants to see **what they are about**
+   before anything is proposed for removal. "About" is a first-class field, not a tooltip.
+7. **Requirement R3:** old safe records (a month and more) - he first said delete, then "or not",
+   then "show how much space they take". So: report size by age, never auto-delete a record.
+
+## The foundation proposed (what the confer reviews)
+
+1. **Work is not a directory.** Commits live in the shared `.git` and cost almost nothing; the
+   checkout costs 0.4-3 GB. A directory may go whenever everything in it is durable elsewhere.
+   `park` = make it durable, remove the directory, keep the branch, write a registry entry;
+   `unpark` recreates it. `slim` = delete only what a tool rebuilds.
+2. **The scanner only reads and collects evidence.** A verdict is derived from evidence and always
+   carries its reasons. No certainty = keep. An unreadable source is an error, never "empty".
+3. **Provenance: reconstruct the past, record the future.** Backward from the safe record, the
+   Paradev database, session transcripts and reflogs, each with a stated confidence. Forward: a
+   birth certificate written when a worktree is created, stored outside the worktree so it
+   survives removal.
+4. **Destructive steps are staged and journaled.** Snapshot uncommitted work to a rescue ref,
+   archive files git cannot rebuild, then remove. Dry-run by default. A path must be registered,
+   inside its worktree, git-ignored and on the rebuildable list, or the whole run stops.
+5. **One JSON inventory is the contract.** The terminal table, the page, the Threadmill panel and
+   a later, smarter agent all read the same file. Verdict logic lives in the tool, not in a view.
+
+## What the spike proved, and the traps it hit
+
+A throwaway prototype was run on the real 325 worktrees (`artifacts/spike/`, with its README).
+It produced the inventory, the per-worktree "about", the page, and the approved cleanup. Traps,
+each of which cost a wrong result before it was caught:
+
+- **A swallowed tool error read as "no result".** `rg` is a shell function in the agent shell,
+  so a spawned `rg` is ENOENT; the catch turned that into "no mention" and provenance silently
+  fell back to a wrong answer. Same class as the 2026-11-03 incident where an empty filter let
+  `git worktree remove` delete ignored secrets. Rule: zero external binaries beyond `git`, and a
+  failed probe is a hard stop.
+- **Reflog file mtime lies.** `gc` rewrote every `logs/HEAD` at once, so all 325 worktrees looked
+  active. Read the last reflog entry's own timestamp.
+- **"Merged" by ancestry is wrong here.** PRs land by squash and rebase. The content test
+  `tree(merge-tree(base, HEAD)) == tree(base)` plus the PR state answers it; `git cherry` only
+  covers rebases. A branch merged and later deliberately removed on base still looks unique.
+- **Earliest transcript mention is not the creator.** Any later session that ran
+  `git worktree list` mentions every path. Only a session alive at the worktree's birth, naming it
+  within about a day and a half, counts. Otherwise say "unknown", with the birth date.
+- **A plan index can be inherited.** Every checkout carries `.safe/planning/index.md` from `main`.
+  Only an index this branch itself changed describes this worktree.
+- **`safe.push` mirrors to `<remote>/<SAFE_BASE>`.** With `SAFE_BASE=main` a planning write would
+  push to `main`. The record branch must be its own base.
+- **`du` over-counts APFS clones**, so reclaim estimates for cloned `node_modules` are upper bounds.
+- **`.terraform`:** only `providers/` is safely disposable; the backend pointer and workspace
+  choice stay.
+
+## Hard constraints
+
+- Zero dependencies, Node stdlib only, like every other bin in this repo. `git` is the only
+  external binary.
+- Read-only by default. Every mutation is explicit, dry-run first, journaled, fail-closed.
+- Never touch an active worktree (recent HEAD movement, index change or live session), the main
+  checkout, or the current session's worktree.
+- Never push, delete a branch, or delete a safe record without an explicit owner action.
+- Works on any repo and any worktree root; no familyhub or hooper-api specifics in code.
+- The page is a local file. Session prompts and private paths must not leave the machine.
+
+## Non-goals for v1
+
+- No panel tab yet (the JSON contract is the seam for it).
+- No automatic merging or combining of work across worktrees. v1 shows overlap; a human decides.
+- No LLM calls inside the tool. The page offers a copyable "what is in there?" question instead.
+- No background daemon and no scheduled cleanup.
+- No cleanup of non-worktree disk hogs (`~/Library`, `~/.local/share/mise`, Downloads).
+
+## Open questions for the confer
+
+1. Is "durable elsewhere" well defined? Local branch only vs pushed vs bundle. What does `park`
+   require before it removes a directory whose branch exists only on this disk?
+2. Rescue snapshot mechanics: a commit built from a temporary index into `refs/rescue/...`
+   (tracked plus untracked), ignored non-rebuildable files to an archive with a manifest. Gaps?
+3. Where does the registry of parked worktrees and birth certificates live so it survives both
+   `git worktree remove` and a re-clone: the common git dir, or a machine-level file?
+4. How should the birth certificate be written: a `post-checkout` hook, Threadmill's own worktree
+   creation, a Claude Code hook, or all three writing the same record?
+5. Record worktrees: sparse checkout of `.safe/` only, and removal by the end-of-run ritual once
+   the run is merged (R1). What must survive that removal?
+6. What is the smallest verdict set that is honest? The spike used five: in use, uncommitted
+   changes, files outside git, park, already merged.
+
+## Seed area split (to be revised after the confer)
+
+- `inventory` - discovery across repos and roots, facts per worktree, the JSON contract.
+- `provenance` - backward reconstruction with confidence, forward birth certificate.
+- `verdict-actions` - verdict rules with reasons; `slim`, `park`, `unpark`, `rescue`; journal.
+- `view` - the generated page and the terminal table, both pure readers of the inventory.
+- `lifecycle` - Threadmill hygiene: sparse record worktrees, end-of-run removal (R1).
