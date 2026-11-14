@@ -28,6 +28,8 @@ The gate itself was mutated (an overlapping glob, a cycle, a missing mention): e
 
 ## Waves and stages
 
+After the finisher's `/simplify` (F1-F33 in `finisher-simplify.md`); recomputed 2026-11-14.
+
 | Wave | Milestones | Stage |
 |---|---|---|
 | 1 | inv1 | 1 |
@@ -37,6 +39,8 @@ The gate itself was mutated (an overlapping glob, a cycle, a missing mention): e
 | 5 | view2 / **act3** | 1 / **2** |
 | 6 | view3 / **act4, life1** | 1 / **2** |
 | 7 | **life2** | **2** |
+
+Critical path: inv1 > inv2 > prov2 > prov3 > act3 > life1 > life2 = 11.25 h.
 
 - **Stage 1, the read-only map** (10): inv1, inv2, inv3, act1, prov1, prov2, prov3, view1, view2,
   view3. Nothing here can change a worktree. The only writes: `map` writes the page and the saved
@@ -52,26 +56,27 @@ The gate itself was mutated (an overlapping glob, a cycle, a missing mention): e
 
 | id | depends_on | owns |
 |---|---|---|
-| inv1 | - | `bin/worktree-map.mjs`, `bin/lib/wtmap/inventory/core/**`, `references/worktree-map.md` |
+| inv1 | - | `bin/worktree-map.mjs`, `bin/lib/wtmap/inventory/core/**`, `references/worktree-map.md`, `bin/selftest.mjs` |
 | inv2 | inv1 | `bin/lib/wtmap/inventory/git/**`, `bin/lib/wtmap/inventory/record/**`, `bin/lib/wtmap/verdict.mjs` |
-| inv3 | inv1, act1 | `bin/lib/wtmap/inventory/disk/**` |
+| inv3 | act1 | `bin/lib/wtmap/inventory/disk/**` |
 | act1 | inv1 | `bin/lib/wtmap/actions/rules/**` |
 | act2 | act1, inv2, prov1 | `bin/lib/wtmap/actions/run/**`, `bin/lib/wtmap/actions/slim/**` |
-| act3 | act2, prov2, prov3 | `bin/lib/wtmap/actions/park/**` |
+| act3 | act2, prov3 | `bin/lib/wtmap/actions/park/**` |
 | act4 | act3 | `bin/lib/wtmap/actions/recover/**` |
 | prov1 | inv1 | `bin/lib/wtmap/registry.mjs`, `bin/lib/wtmap/provenance/registry/**` |
-| prov2 | prov1, inv1 | `bin/lib/wtmap/provenance/read/**` |
-| prov3 | prov1, prov2, inv1 | `bin/lib/wtmap/provenance/write/**`, `references/launch-modes.md` |
-| view1 | inv2, prov2 | `bin/lib/wtmap/view/*.mjs`, `bin/lib/wtmap/view/fixtures/**` |
-| view2 | view1, act1, prov3, inv3 | `bin/lib/wtmap/view/page/**` |
-| view3 | view2 | `bin/lib/wtmap/view/panel/**`, `bin/panel/worktrees.js`, `bin/panel/index.html`, `bin/panel/app.js`, `bin/threadmill-panel.mjs` |
-| life1 | inv1, act3, prov3 | `bin/lib/wtmap/lifecycle/**`, `references/safe-protocol.md` |
-| life2 | life1, act4, view3 | `skills/threadmill-worktrees/**`, `skills/t-w/**`, `skills/_aliases/generate-aliases.mjs`, `skills/threadmill/SKILL.md`, `bin/selftest.mjs`, `bin/safe-selftest.mjs`, `README.md`, `docs/feature-catalog.md`, `docs/farm-contract.md` |
+| prov2 | prov1, inv2, act1 | `bin/lib/wtmap/provenance/read/**` |
+| prov3 | prov2 | `bin/lib/wtmap/provenance/write/**`, `references/launch-modes.md` |
+| view1 | prov2 | `bin/lib/wtmap/view/*.mjs`, `bin/lib/wtmap/view/fixtures/**` |
+| view2 | view1, prov3, inv3 | `bin/lib/wtmap/view/page/**` |
+| view3 | view2 | `bin/lib/wtmap/view/panel/**`, `bin/panel/worktrees.js`, `bin/panel/index.html`, `bin/panel/app.js`, `bin/threadmill-panel.mjs`, `bin/panel-selftest.mjs` |
+| life1 | act3 | `bin/lib/wtmap/lifecycle/**`, `references/safe-protocol.md` |
+| life2 | life1 | `skills/threadmill-worktrees/**`, `skills/t-w/**`, `skills/_aliases/generate-aliases.mjs`, `skills/threadmill/SKILL.md`, `bin/safe-selftest.mjs`, `README.md`, `docs/feature-catalog.md`, `docs/farm-contract.md` |
 
 Paths under `skills/threadmill/` unless they start with `skills/`, `README` or `docs/`. Shared files,
-one owner each: `references/worktree-map.md` inv1; `SKILL.md`, `selftest.mjs`, `safe-selftest.mjs`
-life2; panel files view3; `launch-modes.md` prov3; `safe-protocol.md` life1. In nobody's owns:
-`panel-selftest.mjs`, `styles.css`, `references/handoffs.md`, `bin/lib/record-location.mjs`.
+one owner each: `references/worktree-map.md` and `selftest.mjs` inv1 (F15); `SKILL.md`,
+`safe-selftest.mjs` life2; panel files incl. `panel-selftest.mjs` view3 (F17); `launch-modes.md`
+prov3; `safe-protocol.md` life1. In nobody's owns: `styles.css`, `references/handoffs.md`,
+`bin/lib/record-location.mjs`.
 
 ## Changes versus the drafts
 
@@ -109,28 +114,29 @@ life2; panel files view3; `launch-modes.md` prov3; `safe-protocol.md` life1. In 
 | provenance T7, T8 | granted by life1, accepted by act3 |
 | view T8.1-T8.7, T9 | view3 sole owner of panel files; 0001 confirmed with the "last saved map" correction; T8.4 overridden by ruling 1; ruling 6 |
 
-## Decisions - built under, and the patch for each other answer
+## Decisions
 
-| Decision | Built under | Other answer -> patch |
-|---|---|---|
-| 0303+0502 merged: when a finished member's folder goes | right after its PR lands, mid-run included | **only at run end:** life1 drops `--member`, its 2 cases and mutation 6's second case; life2 drops the Phase 6 member sentence. **Never at once (map, after 3 quiet days):** act2 drops the waiver and its verification, 2 cases and 2 mutations; life1 sends no marker - every member and the record checkout are refused `active` and listed (exit 1), `--member` goes; life2's ask says "park later from /t-w". R1 is then only half met. inv2's window parameter stays, unused. |
-| 0201 prompt excerpt | `excerpt` (200 chars) | **session id and date only:** prov3 strips prompt-derived text (`about.ask.text`, Paradev workspace name) before the append, plus one case. Note for the owner: the saved inventory (state dir, owner-only) still shows a live excerpt while the transcript exists. |
-| 0101 old record folders | `offer-old` (30 days + no run uses it) | **never tickable:** default `record_offer_after_days: null` (one constant in inv2). Nothing else. |
-| 0402 parked on the page | `section` | **count:** view2 renders a parked count line instead of the section; the interrupted banner and act3's collector stay. |
-| 0401, 0302 | withdrawn as engineering: `command`; `home-archive` | - |
-| 0202 owner's note | backlog | `note: null` kept in the shape; no migration later |
-| 0301 | not raised: machine file (act1) | - |
-| 0001 | confirmed `both` | - |
+All settled 2026-11-14 and folded into the milestones as plain rules (F24); index.md "Decisions
+index" is the list. Owner-confirmed: 0001 `both`, 0002 `per-member` (supersedes 0303 and 0502),
+0101 `offer-old`, 0201 `excerpt`, 0402 `section`. Orchestrator: 0301, 0302, 0401; 0202 backlog.
+
+## Finisher - `/simplify` (2026-11-14)
+
+Four reviewers, 55 findings, deduplicated into F1-F33 (`finisher-simplify.md`), all applied by
+three agents on disjoint files; three skipped with reasons there. What changed in substance:
+liveness reads the beat tier (F1); one fail-closed record reader with `idle` NOT finished (F2);
+record checkout decided by content (F3); act2 refuses `record-in-use` at apply for every caller
+(F4); one never-inside-a-work-tree rule covers `archive_dir` too (F6); batched git and size reuse
+so a 325-worktree scan does not heat the machine (F30-F32). Net hours about +0.75: safety and
+runtime work added in inv1, inv2, act1, prov2; duplication removed in act2-4, life1, view2-3.
 
 ## Open for the owner / orchestrator
 
-1. **Owner:** the four questions above (0303+0502, 0201, 0101, 0402). The merged one relaxes "never
-   touch an active worktree" for the end-of-run command (15-minute live window) - he should hear it.
-2. **Stage 1 alone has no `/t-w`**, no aggregate registration and a stale SKILL.md home-write
-   sentence: all live in life2 (stage 2), and a stage-1 life2 would collide on the same files.
-   Recommendation: one PR at the end, with an owner checkpoint after wave 6's stage-1 milestones
-   (he runs `worktree-map.mjs map` from the run's worktree, or opens the panel tab). If stage 1 must
-   merge on its own, life2 has to be split (+~0.5 h, `SKILL.md` edits all move to stage 2).
+1. **Owner:** nothing to decide. One action: close PR #53 with a pointer to this plan.
+2. **Stage 1 alone has no `/t-w`** and a stale SKILL.md home-write sentence (both in life2); the
+   aggregate registration moved to inv1 (F15). Delivery: one PR at the end, with an owner
+   checkpoint after the stage-1 milestones (he runs `worktree-map.mjs map` from the run's worktree,
+   or opens the panel tab) and before anything from stage 2 merges.
 3. **Contract-doc sync:** after inv1 is done, deviations to `references/worktree-map.md` come by
    thread; the orchestrator applies them in one commit at a wave boundary.
 4. **Open PRs:** #63 rewrites `SKILL.md`, `safe-protocol.md`, `selftest.mjs`, `safe-selftest.mjs`,
@@ -147,20 +153,22 @@ life2; panel files view3; `launch-modes.md` prov3; `safe-protocol.md` life1. In 
 
 Agent hours per milestone, building through its gate, mutation campaign and handoff:
 
+After the finisher's `/simplify` (the first figures, before it, were 20 h total and a 9.5 h path):
+
 | inv1 | inv2 | inv3 | act1 | act2 | act3 | act4 | prov1 | prov2 | prov3 | view1 | view2 | view3 | life1 | life2 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1.75 | 1.5 | 0.75 | 1.0 | 1.75 | 2.25 | 1.0 | 0.75 | 1.5 | 0.5 | 1.0 | 1.75 | 2.0 | 1.5 | 0.75 |
+| 2.25 | 2.5 | 0.75 | 1.5 | 1.5 | 2.0 | 0.75 | 1.0 | 2.0 | 0.5 | 1.0 | 1.5 | 1.5 | 1.0 | 1.0 |
 
 | | Hours |
 |---|---|
-| Stage 1 (10 milestones) | 12.5 |
-| Stage 2 (5 milestones) | 7.25 |
-| Milestones total | **about 20** (range 17-23) |
+| Stage 1 (10 milestones) | 14.5 |
+| Stage 2 (5 milestones) | 6.25 |
+| Milestones total | **about 21** (range 18-24) |
 | Orchestration, finisher, merges | 2-3 |
-| **Total agent time** | **about 22-23** (range 19-26) |
-| Wall clock, critical path, waves fully parallel | about 9.5 h -> two calendar days still holds |
-| Wall clock, strict stage gating | about 15 h -> three days |
-| Owner's own time | 45-60 min (four questions, the stage-1 checkpoint, closing #53) |
+| **Total agent time** | **about 23-24** (range 20-27) |
+| Wall clock, critical path, waves fully parallel | about 11.25 h -> two calendar days, tight |
+| Wall clock, strict stage gating | about 16 h -> three days |
+| Owner's own time | about 30 min (the stage-1 checkpoint, closing #53) |
 
 Plainly: the owner was told 9-11 agent hours. It is about double. view3 (+2 h) and act4 (+1 h) did
 not exist then; the record in-use check and the marker verification add about 0.75 h; the rest is

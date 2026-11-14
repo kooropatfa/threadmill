@@ -3,36 +3,37 @@ id: act3
 slug: park-and-unpark
 owns:
   - skills/threadmill/bin/lib/wtmap/actions/park/**
-depends_on: [act2, prov2, prov3]
-done_when: Running `node skills/threadmill/bin/worktree-map.mjs --selftest` exits 0 with 0 FAIL while running the cases under `bin/lib/wtmap/actions/park/`, which show on hermetic fixtures that a worktree holding a staged-then-edited file, an untracked file, a deleted file, an ignored unlisted file and an allowlisted root is parked by `park` then `apply` - directory gone, branch untouched, rescue refs and archive in place - and that `unpark` then restores HEAD, the staged diff, the working diff, the untracked list and the archived file byte for byte while the root stays absent with its rebuild command printed; that a commit reachable only from a detached HEAD's reflog survives park and unpark; that `unpark` rebuilds from the pinned HEAD after the branch has moved; that each C1 refusal (unmerged index, operation in progress, locked worktree, nested repository, submodule, a path under LFS or a clean filter) and an unreadable file leave the directory byte-identical; that a file changed between the first and the second capture, and an injected journal failure, remove nothing; and that its repo's `parked` block lists the worktree with its recorded about text until it is unparked, and that the park output states that rescue refs and the registry live in `.git`, so nothing can be unparked after a re-clone, while the archive copies survive - and exits 1 after each of seven single changes, run once by the building agent and listed in its handoff: omitting the index pin when it differs from HEAD, verifying only the git snapshots and not the archived and ignored entries, skipping the second capture, removing after the `prepared` append threw, unparking from the branch tip instead of the pinned HEAD, dropping the reflog-only commit pin, and counting an unreadable entry as accounted for.
+depends_on: [act2, prov3]
+done_when: `node skills/threadmill/bin/worktree-map.mjs --selftest` passes with every case and mutation listed under `## Gate`, whose cases live under `bin/lib/wtmap/actions/park/`.
 out_of_scope:
   - Deleting or pruning rescue refs and archives - the tool never removes them in v1; `unpark` leaves them in place too.
   - Nested repositories, submodules, LFS, clean filters, sparse checkouts - refused with the reason shown (C1); support is deferred by the confer.
-  - Finishing or rolling back an interrupted park - act4.
-  - Deleting a branch, pushing, or a remote backup before parking (rejected by the confer: it blocks the purpose on a full disk).
+  - Finishing or rolling back an interrupted park - act4, through the three exports below.
+  - A remote backup before parking - rejected by the confer: it blocks the purpose on a full disk.
   - `unpark` into a path that exists, or merging into a directory that is there - refused, never overwritten.
-  - Surviving a re-clone or another machine - rescue refs and the registry live in the repo's `.git`, so after a re-clone nothing can be unparked; the archive copies in `archive_dir` survive a re-clone, not the loss of the disk. The output says so plainly.
   - Rescuing directories git does not know, or work lost before this tool existed.
   - Choosing what to park - the page and the end-of-run command decide; this milestone only refuses or does.
 expected_coordination:
-  - act2 - the frame: dry run, `apply`, both re-checks, the lock, the journal order, the run-end waiver, the outcome shape. `park` plugs into the operation seam named in act2's handoff; do not edit act2's files.
-  - act1 - refusal codes, event shapes, the predicate (which ignored roots are disposable rather than archived) and the `parked` fold. A new code or field is a thread to act1.
-  - prov2 - the `parked` list joins each entry's about text through the one function prov2 exports (events already read, the worktree id and the moment it was parked in; orchestrator ruling); this milestone reads no provenance event itself. prov2 in turn reads two things of ours: the `unpark` `completed` payload `parked: { op_id, worktree_id, path }` and the `ts` of the `park` `completed` line. Changing either shape is a thread to prov2.
-  - prov3 - `park` calls its recording function on the fresh row before `prepared` (provenance thread T8, accepted); a failure refuses that row `record-failed`, since the same unwritable registry would refuse `prepared` anyway. There is no carry-over call after `unpark`: provenance follows our `unpark` link instead. Take the function's name by thread; do not read prov3's code.
-  - life1 - parks member worktrees and the record checkout through `plan -` and `apply <id>` with the `run_end` marker (verified by act2 against the committed record), and reads the rescue ref names from the JSON to verify the pin. A record checkout is a legal target and gets no special case here.
-  - inv1 - the `archive_dir` key of the machine file and `policy.archive_max_bytes` are handed on uninterpreted in `ctx.config`; inv1 writes their paragraph into `references/worktree-map.md` from the shapes sketch; a deviation is a thread to the orchestrator.
+  - act2 - the frame: dry run, `apply`, both re-checks on light reads, the lock, the journal order, the `run_end` check, the outcome shape. `park` plugs into the operation seam named in act2's handoff; do not edit act2's files.
+  - act1 - refusal codes, event shapes, the predicate (which ignored roots are disposable rather than archived), the `parked` fold, and the one no-follow walker every walk here goes through. Our `unpark` `completed` payload `parked: { op_id, worktree_id, path }` is read by act1's `unparkLinks` fold. A new code or field is a thread to act1.
+  - prov1 - the `parked` collector reads prov1's memoized repo-scope `registry` block; an error envelope makes that repository's `parked` an error block. "Unreadable means error" is tested in prov1.
+  - prov2 - a parked entry's about text comes from prov2's join function (the events of the registry block, the worktree id, the moment it was parked); this milestone reads no provenance event itself. prov2 also reads the `ts` of our `park` `completed` line; changing it is a thread to prov2.
+  - prov3 - each park row is read once with provenance and passed to prov3's recording function before `prepared` (provenance thread T8); a failure refuses that row `record-failed`, since the same unwritable registry would refuse `prepared` anyway. No carry-over call after `unpark`. Take the function's name by thread; do not read prov3's code.
+  - inv1 - `refuseInsideWorkTree` and `writeStateFile` guard `archive_dir`; `archive_dir` and `policy.archive_max_bytes` arrive uninterpreted in `ctx.config`; fresh facts come from the light re-read. inv1's contract doc carries both keys and the re-clone limit; a deviation is a thread to the orchestrator.
+  - act4 - consumes the three exports below, named in the handoff.
+  - life1 - parks member worktrees and the record checkout through `plan -` and `apply <id>` with the `run_end` marker (verified by act2), and reads the rescue ref names from the JSON to verify the pin. A record checkout is a legal target and gets no special case here.
   - view2 - shows the `parked` entries and copies the `unpark <op_id>` line; the fields are those of the actions answer to view thread T6.
-  - Decision 0302 was withdrawn as engineering (`home-archive`): `archive_dir` from the machine file with a generic default in code; life2's first run offers the owner's folder.
+  - life2 - `/t-w`'s first run offers the owner's folder as `archive_dir` (decision 0302, withdrawn as engineering: `home-archive`).
 ---
 ## Scope
 
-You own `park` and `unpark` (contracts C1, C2). `park` pins HEAD, the staged content and the working files as separate rescue refs, copies files git cannot hold to the archive, verifies everything against an independent walk of the real directory, records provenance, journals `prepared`, then removes the directory and keeps the branch. `unpark` rebuilds the worktree from the pinned objects, never from where the branch points later. You also own each repository's `parked` list.
+You own `park` and `unpark` (contracts C1, C2) and each repository's `parked` list. `park` pins HEAD, the staged content and the working files as separate rescue refs, copies what git cannot hold to the archive, verifies everything against an independent walk of the real directory, records provenance, journals `prepared`, then removes the directory and keeps the branch. `unpark` rebuilds the worktree from the pinned objects, never from where the branch points later.
 
 ## Why this is the milestone where work can be lost
 
 Everything before it only reads or deletes what a tool rebuilds. Here a directory holding
 uncommitted work disappears, and the only copies are what this code wrote a moment earlier. The
-mutation campaign in `done_when` is the price of that. Milestone shape and sanity gate:
+mutation campaign under `## Gate` is the price of that. Milestone shape and sanity gate:
 `skills/threadmill/SKILL.md` -> "For planners". Contracts C1 and C2:
 `.safe/confer/2026-11-13-2200-worktree-map-approach.md`. Ref and archive layout, event payloads:
 `.safe/planning-worktree-map/areas/actions/artifacts/shapes.md`, sections 3-4.
@@ -58,24 +59,27 @@ mutation campaign in `done_when` is the price of that. Milestone shape and sanit
   back.
 - **The archive (decision 0302).** What git ignores and the predicate does not call disposable.
   `<archive dir>/<repo label>-<short repo id>/<worktree-id>/<utc>/files/<relative path>` plus
-  `manifest.jsonl` (path, type, mode, size, sha256). Owner-only directories, exclusive create,
-  a filesystem clone where the volume supports it, else a copy; every file re-hashed after
-  writing. The directory is the machine file's `archive_dir`; when absent, the generic
-  default `~/worktree-archive`. No Polish or machine-specific path in code: `/t-w` offers to write
-  the owner's folder into `archive_dir` on its first run (life2). Decision 0302 was withdrawn as
-  engineering: `home-archive`.
-  It holds `.env` files and keys: the tool never prints their content.
+  `manifest.jsonl` (path, type, mode, size, sha256). The directory is the machine file's
+  `archive_dir`, else the generic default `~/worktree-archive`; no machine-specific path in code.
+  Before the first byte it must pass inv1's `refuseInsideWorkTree` (any git work tree, so a home
+  directory under a dotfiles work tree refuses too). Directories are owner-only, the manifest is
+  written through `writeStateFile`, each copied file is created exclusively and owner-only - a
+  filesystem clone where the volume supports it, else a copy - and re-hashed after writing. It
+  holds `.env` files and keys: the tool never prints their content.
 - **Size before copying.** Archive bytes above `policy.archive_max_bytes` (default 1 GiB, machine
   file) refuse with `archive-too-large` and the largest ignored roots in the data, so the owner
   sees what belongs on the allowlist. An archive that would leave its volume with less than
   1 GiB free refuses with `insufficient-space`. This disk is the one that was full.
-- **Verification is independent (C2).** Walk the real directory without following links. Every
-  entry is captured (its bytes hash to the blob in the working snapshot, mode equal), archived
-  (the copy re-hashes to the manifest and to the disk), inside a disposable root, or the
-  worktree's `.git` file. Anything else, or anything unreadable, refuses the whole park.
-- **Order.** Pins and archive written and verified -> provenance recorded -> second fresh capture
-  equal to the first (trees, HEAD, index, activity, path identity) -> `prepared` on disk ->
-  removal through git's own worktree removal -> `completed`. The branch is never touched.
+- **Verification is independent (C2).** Walk the real directory through act1's walker, never
+  following links. Every entry is captured (its bytes hash to the blob in the working snapshot,
+  mode equal), archived (the copy re-hashes to the manifest and to the disk), inside a disposable
+  root, or the worktree's `.git` file. Anything else, or anything unreadable, refuses the whole
+  park.
+- **Order.** Provenance read (`ctx.scan({ only: path })`, the one read of a park that is not
+  light) -> pins and archive written and verified -> provenance recorded -> second fresh capture
+  equal to the first (trees, HEAD, index, activity and path identity from a light re-read) ->
+  `prepared` on disk -> removal through git's own worktree removal -> `completed`. The branch is
+  never touched.
 - **`unpark <op_id> [--to <path>] [--apply]`** shows first and acts only with `--apply`. The
   target must not exist (`target-exists`); default is the original path. It attaches to the
   branch only when the branch still points at the pinned HEAD and is checked out nowhere else;
@@ -83,21 +87,23 @@ mutation campaign in `done_when` is the price of that. Milestone shape and sanit
   rebuilds the staged content and the working files as two separate steps, copies the archived
   files back and re-hashes them, and prints the rebuild commands of the disposable roots. It
   journals `unpark` `completed` with the new worktree's id and path and
-  `parked: { op_id, worktree_id, path }` - the link provenance follows to carry the old records
-  over. It never deletes and never overwrites; after a crash the entry is still parked and the
-  output says to retry with `--to`.
+  `parked: { op_id, worktree_id, path }`. It never deletes and never overwrites; after a crash the
+  entry is still parked and the output says to retry with `--to`.
 - **`park <path>...`** builds the same request as a copied plan and runs the same dry run.
-- **Two exports for act4:** the restore path `unpark` uses (rebuild staged and working content
-  from the pins, copy the archive back, never overwrite), and an injectable stop inside the
-  removal, so act4's cases can interrupt a park at a chosen point. Name both in the handoff.
-- **`parked` in the inventory.** A `repo`-scope collector (orchestrator ruling 1) over that
-  repository's registry, through prov1's reader and act1's fold. `repos[].parked`: op id,
-  worktree id, original path, branch or detached, full HEAD, parked at, the ref prefix, the archive directory
-  or none, the rebuild commands, the full `unpark <op_id>` command line from `ctx.entry`, and the
-  about text from prov2's function. An unreadable registry makes it throw for that repository
-  only; view1 flattens the lists.
-- **By hand, without the tool:** `git for-each-ref refs/wt-rescue/`, then
-  `git worktree add <path> <ref>`; the archive is plain files. The park output says so.
+- **Three exports for act4**, named in the handoff: the restore path `unpark` uses (into a path
+  that does not exist; rebuild staged and working content from the pins, copy the archive back,
+  never overwrite); an injectable stop inside the removal, so act4's cases can interrupt a park at
+  a chosen point; and the verification walk (a directory and a `prepared` record in, every entry
+  not accounted for out), which act4's finish calls.
+- **`parked` in the inventory.** A repo-scope collector over prov1's `registry` block and act1's
+  fold. `repos[].parked`: op id, worktree id, original path, branch or detached, full HEAD,
+  parked at, the ref prefix, the archive directory or none, the rebuild commands, the full
+  `unpark <op_id>` command line from `ctx.entry`, and the about text from prov2's function. view1
+  flattens the lists.
+- **The park output says what survives what.** Rescue refs and the registry live in the repo's
+  `.git`, so after a re-clone nothing can be unparked; the archive copies survive a re-clone, not
+  the loss of the disk. By hand, without the tool: `git for-each-ref refs/wt-rescue/`, then
+  `git worktree add <path> <ref>`; the archive is plain files.
 
 ## Traps
 
@@ -113,8 +119,43 @@ mutation campaign in `done_when` is the price of that. Milestone shape and sanit
   verification and the `prepared` line, never before.
 - **Clones share blocks.** An archived clone costs no space, and removing the original frees
   none for those files. Sizes stay upper bounds.
-- **S94 in `safe-selftest.mjs`**: parking a record checkout needs no record-directory names and
-  no resolver. Use neither.
+- **The provenance read is the expensive one.** It is one path, once per parked row. If an
+  end-of-run with many members measures slow, thread inv1 for a read of several paths at once;
+  never record from a light row, which carries no provenance.
+
+## Gate
+
+Cases, on hermetic fixtures:
+
+1. A worktree holding a staged-then-edited file, an untracked file, a deleted file, an ignored
+   unlisted file and an allowlisted root is parked by `park` then `apply` - directory gone, branch
+   untouched, rescue refs and archive in place - and `unpark --apply` restores HEAD, the staged
+   diff, the working diff, the untracked list and the archived file byte for byte, while the root
+   stays absent with its rebuild command printed.
+2. A commit reachable only from a detached HEAD's reflog survives park and unpark.
+3. `unpark` rebuilds from the pinned HEAD after the branch has moved, and refuses a `--to` path
+   that exists with `target-exists`.
+4. Each C1 refusal (unmerged index, operation in progress, locked worktree, nested repository,
+   submodule, a path under LFS or a clean filter) and an unreadable file leave the directory
+   byte-identical.
+5. A file changed between the first and the second capture, and an injected journal failure,
+   remove nothing.
+6. An `archive_dir` inside a git work tree refuses the park before anything is written.
+7. The repo's `parked` block lists the worktree with its recorded about text until it is
+   unparked.
+8. The park output states that rescue refs and the registry live in `.git`, so nothing can be
+   unparked after a re-clone, while the archive copies survive.
+
+Mutations - the gate exits 1 after each single change; run once by the building agent and listed
+in its handoff. A mutation that leaves the gate green is a finding to report, not one to drop:
+
+1. omitting the index pin when it differs from HEAD;
+2. verifying only the git snapshots and not the archived and ignored entries;
+3. skipping the second capture;
+4. removing after the `prepared` append threw;
+5. unparking from the branch tip instead of the pinned HEAD;
+6. dropping the reflog-only commit pin;
+7. counting an unreadable entry as accounted for.
 
 ## Cut
 

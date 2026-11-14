@@ -44,13 +44,14 @@ Nothing below needs the chat that produced it.
 - Phase: P1 intake DONE. P1.5 confer DONE. P2 decomposed. P3 DONE (15 drafts). **P5 DONE** - the
   decision set went through `/simplify` (4 reviewers) and `/copy-panel`, 8 questions became 4, the
   owner answered all 4 with the recommended option (2026-11-14 01:14 UTC). **P6 SYNTHESIZED** - 15
-  final milestones in `milestones/`, 7 waves, sanity gate PASS; details in `synthesis.md`. Next:
-  the P6 finisher (`/simplify`, then `/code-review`) over `milestones/`, then the P7 handoff.
-- Estimate (synthesis, 2026-11-14): about 20 agent hours for the milestones plus 2-3 for
-  orchestration (range 19-26); critical path about 9.5 h, so two calendar days still holds. The
-  owner was first told 9-11 h; it doubled (view3, act4, record in-use check, seven mutation
-  campaigns priced honestly). Delivery: one PR, with an owner checkpoint after the stage-1 (read-only
-  map) milestones and before anything from stage 2 merges.
+  final milestones in `milestones/`, 7 waves, sanity gate PASS; details in `synthesis.md`.
+  **Finisher step 1 `/simplify` DONE** - F1-F33 applied (`finisher-simplify.md`), gate PASS again.
+  Next: finisher step 2 `/code-review` over `milestones/`, then the P7 handoff.
+- Estimate (after `/simplify`, 2026-11-14): about 21 agent hours for the milestones plus 2-3 for
+  orchestration (range 20-27); critical path about 11.25 h, two calendar days, tight. The owner was
+  first told 9-11 h; it doubled (view3, act4, the record in-use check, the beat-tier liveness,
+  batched git, seven mutation campaigns priced honestly). Delivery: one PR, with an owner
+  checkpoint after the stage-1 (read-only map) milestones and before anything from stage 2 merges.
 - Orchestrator rulings (2026-11-14, close the matching threads; synthesis applies them):
   1. `parked` and `interrupted` are actions' collectors (`act2`, `act3`) at REPO scope
      (`repos[].parked`, `repos[].interrupted`); the view flattens across repos.

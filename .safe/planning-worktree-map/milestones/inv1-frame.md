@@ -5,109 +5,179 @@ owns:
   - skills/threadmill/bin/worktree-map.mjs
   - skills/threadmill/bin/lib/wtmap/inventory/core/**
   - skills/threadmill/references/worktree-map.md
+  - skills/threadmill/bin/selftest.mjs
 depends_on: []
-done_when: Running `node skills/threadmill/bin/worktree-map.mjs --selftest` exits 0 and prints `worktree-map-selftest: <n>/<n> PASS, 0 FAIL`, with cases on hermetic git fixtures proving that `scan` lists every registered worktree of every repo under the configured roots plus one missing and one unregistered directory, each with its full HEAD OID where git has one; that the whole fixture (worktrees, git dirs, fake home, state directory) is byte- and mtime-identical after the scan; that a throwing collector yields an `error` block named in that row's `errors` and leaves every other row intact; that a read limited to one path and named blocks runs no other collector and computes no verdict; that a plug-in module two directories below `bin/lib/wtmap/` is loaded; that a deliberately failing case prints `FAIL <its name>` and makes the harness exit 1; that an unrunnable `git`, a malformed machine file or a plug-in module that fails to load exits 2 with nothing on stdout; that the state-directory lookup refuses a directory inside a git work tree and the exported state-directory function, given only a home and an environment, names the directory `ctx.stateDir` holds; that the saved-inventory reader refuses a malformed, partial or newer-schema file; and that every field the schema validator accepts is named in `skills/threadmill/references/worktree-map.md` - while `node skills/threadmill/bin/safe-selftest.mjs` still reports 0 FAIL.
+done_when: `node skills/threadmill/bin/worktree-map.mjs --selftest` passes with every case listed under `## Gate`, and `node skills/threadmill/bin/selftest.mjs` exits 0 with a `worktree-map` row among the harnesses it ran.
 out_of_scope:
-  - No probe of a worktree's content - git state, absorbed evidence, activity, sizes and the verdict rules are inv2 and inv3; this milestone ships the seam they plug into, and a row says `verdict-unavailable` until they land.
-  - No verb besides `scan`, `--help` and `--selftest` - `table`, `map`, `plan`, `park`, `apply`, `unpark`, `slim`, `recover`, `born` and `run-end` arrive through other areas' `command.mjs` files.
-  - No write by `scan`, anywhere - no output file, no cache, no registry entry, no fetch, no creation of the machine file or of the state directory.
-  - No writer of the saved inventory file - the view area writes it; this milestone names where it lives and reads it back through the validator.
-  - No external binary besides `git` (no `du`, `gh`, `rg`, `sqlite3`, `open`), and no reading of the Paradev database, session transcripts or `field.yml`.
-  - No meaning for the per-repo `rebuildable` and `discard` lists or for `archive_dir` - the entry parses the machine file and hands it on; the actions area interprets those keys.
-  - No collector of parked worktrees or interrupted operations - those are the actions area's (`act2`, `act3`); the frame places their blocks at repo scope, `repos[].parked` and `repos[].interrupted` (orchestrator ruling 1).
-  - No repair, adoption or removal of missing or unregistered directories - they are listed with what is known.
-  - No registration in `bin/selftest.mjs`, no SKILL.md, README or catalog text (lifecycle).
+  - Any probe of a worktree's content - git state, the record, activity, liveness, sizes, provenance and the verdict rules are inv2, inv3 and prov2; a row says `verdict-unavailable` until `verdict.mjs` lands.
+  - Any verb besides `scan`, `--help` and `--selftest` - every other verb arrives through another area's `command.mjs`.
+  - Writing the saved inventory, the page, a dry run or an archive - view2, act2 and act3 write them through this milestone's two home-write helpers; `scan` creates nothing, not even the state directory.
+  - A meaning for the per-repo `rebuildable` and `discard` lists, `archive_dir` or `archive_max_bytes` - handed on in `ctx.config`; act1 and act3 interpret them.
+  - The `parked` and `interrupted` collectors (act3, act2) - the frame places their blocks at repo scope.
+  - Repairing, adopting or removing missing or unregistered directories - they are listed with what is known.
+  - Reading `field.yml` or the panel's config - `/t-w` seeds `roots` from the panel's discovery roots once (life2); the map reads only its machine file.
+  - SKILL.md, README, catalog text, the `/t-w` skill and `safe-selftest.mjs` (life2) - the one edit outside this area is the `HARNESSES` entry.
 expected_coordination:
-  - Every other milestone of the plan plugs in here through three module names (`command.mjs`, `collect.mjs`, `selftest.mjs`). The seam, the `ctx` object, the exit classes and the summary line are fixed in `.safe/planning-worktree-map/areas/inventory/threads.md`, section "The seams I offer"; change one only by thread, because other `done_when` lines name them.
-  - The contract document is written whole here, every area's section included, from the planning sketches: `origin` and `about` from the provenance shapes sketch (sections 1, 3-4; `about.note` stays in the shape and is always null in v1, decision 0202 is in the backlog); inv2's `record` block (the in-use facts of a record checkout); the allowlist grammar, `archive_dir`, the policy keys and the `parked` / `interrupted` blocks at repo scope from the actions sketch. It says plainly that rescue refs and the registry live in the repo's `.git`, so after a re-clone nothing can be unparked, while the archive copies survive. No other milestone edits it: a deviation found later is a thread to the orchestrator, applied as one doc-sync commit at a wave boundary while nobody else writes the file.
-  - lifecycle registers the harness in `bin/selftest.mjs` against the summary line exactly as spelled in the threads file; the `/t-w` skill offers to write the machine file and passes PR lists. Its end-of-run command spawns this entry, so `ctx.entry`, `ctx.scopeArgv` and the fixture kit's hermetic environment are its interface.
-  - view reads a saved inventory through this milestone's reader only - view1 renders its refusal and never parses; the panel tab (view3, decision 0001 confirmed `both`) finds the file through the state-directory function and reads it through the same reader.
-  - inv2 and inv3 treat the contract document and the schema validator as their spec; a field or reason-code change is a thread to this milestone, or to the orchestrator once it is collected.
+  - Every other milestone plugs in through `command.mjs`, `collect.mjs` and `selftest.mjs`. The seam is the section "The seams I offer" of `.safe/planning-worktree-map/areas/inventory/threads.md` with the amendments settled below (the `light` flag replaces `needs` and narrowed blocks; `ctx.run` replaces `ctx.scopeArgv`). Change one only by thread: other milestones' `## Gate` sections name them.
+  - The contract document is written whole here, every area's section included, from the planning sketches and the settled list below. No other milestone edits it; a deviation found later is a thread to the orchestrator, applied as one doc-sync commit at a wave boundary.
+  - prov1 derives a repository's common git dir and repo id only through the identity function exported here; `record-location.mjs` `repoPaths` falls back to the working directory and is not used for this.
+  - act2 (saved dry runs), act3 (`archive_dir`) and view2 (the page and the saved inventory) make every home write through `refuseInsideWorkTree` and `writeStateFile`.
+  - act2, act3, life1 and `plan` re-read through `ctx.scan({ only, light: true })`. inv2's `state`, `activity` and `record` collectors and prov2's `liveness` declare `light`; inv3's `disk` and prov2's `origin` and `about` do not.
+  - life1 runs other verbs through `ctx.run(verb, argv, stdin)`; it still spawns `safe-write.mjs` and `safe-resolve.mjs` under the fixture kit's hermetic environment.
+  - inv2 bounds its git processes through the runner's count; act1's walker and prov2's transcript reader run under `ctx.limiter`; inv3 reads `--fresh-sizes` from the context.
+  - life2 makes `safe-selftest.mjs` S99 recursive under `bin/lib/` and widens S94 (until then a module stays inert by review), and seeds `roots` on `/t-w`'s first run. It no longer touches `bin/selftest.mjs`.
+  - view reads a saved inventory only through this milestone's reader; view3 finds the file through the state-directory function. Open PR #63 also edits `bin/selftest.mjs`: add the one entry by content, wherever the table is when you build.
 ---
 
 ## Scope
 
-Owns the `worktree-map` CLI entry and the inventory frame: it loads every area's commands, collectors and selftest cases from well-known module names, finds every repo and worktree under the configured roots (registered, missing, and directories git does not know), and prints one versioned JSON inventory whose shape, error model, plug-in rules, state directory and saved-file reader it documents in `references/worktree-map.md`. `scan` only reads; a probe that cannot run is an error on that row, never an empty result.
+You own the `worktree-map` entry and the inventory frame: it loads every area's verbs, collectors and selftest cases by module name, finds every repo and worktree under the configured roots (registered, missing, unregistered), and prints one versioned JSON inventory. `scan` only reads. You also own the contract document, the harness and its registration, and the helpers every area shares: identity, the git runner, the light re-read, in-process verbs and the two home-write guards.
 
 ## Why it is first
 
-Every other milestone of this plan plugs into this one and names its harness in `done_when`. It
-is deliberately the smallest thing that makes that possible: the frame and the written contract,
-with no knowledge of what is inside a worktree. Milestone shape and sanity gate:
-`skills/threadmill/SKILL.md` -> "For planners".
+Every other milestone plugs into this one and names its harness. It is the smallest thing that
+makes that possible: the frame, the shared helpers and the written contract, with no knowledge of
+what is inside a worktree. Milestone shape: `skills/threadmill/SKILL.md` -> "For planners".
 
 ## Settled for the agent (engineering choices, already made)
 
-- **The seam** is the section "The seams I offer" of
-  `.safe/planning-worktree-map/areas/inventory/threads.md`: three module names found at any depth
-  under `bin/lib/wtmap/` (the view area ships one pair in `view/` and one in `view/page/`), loaded
-  in sorted path order; three collector scopes (`worktree`, `repo`, `inventory`); the `ctx`
-  object; fail-closed loading; the exit classes 0-4; `--help` generated from the loaded verbs.
-- **A read can be narrowed.** `ctx.scan({ only, blocks })` reads one path and runs only the named
-  collectors, plus the blocks they declare in `needs`, plus every collector that declares it
-  carries activity signals whenever `activity` is named (so a re-read cannot lose a live-session
-  signal by forgetting a block). A narrowed read computes no verdict and marks itself partial in
-  `scope`. It exists so the actions area can re-read a worktree twice at apply time without
-  walking the disk.
-- **Scope flags belong to the entry** (machine file, state directory, roots, repos, the current
-  worktree, PR list files per repo). They shape `ctx.scan()` for every verb; a verb's `argv`
-  holds only its own. `ctx.scopeArgv` returns the scope flags this process was started with, so a
-  verb that spawns the entry (lifecycle's end-of-run command) keeps the same machine file and
-  state directory in the child.
-- **Libs stay inert** (`references/bin-architecture.md` §2). The entry owns argv, printing and
-  the exit code; everything under `bin/lib/wtmap/` returns. `safe-selftest.mjs` S99 is not
-  recursive, so the harness carries its own inertness case over `bin/lib/wtmap/**`. Every area's
-  gate runs it, so a module that prints at import is caught in its own milestone.
-- **Resolve the plug-in directory from the entry's real path** - bins run through the skills
-  symlink farm (`bin/selftest.mjs` shows the pattern). The loader takes that directory as a
-  parameter so a case can point it at a temp tree holding a broken module or a failing case.
-- **One git runner** for every area: argv only, no shell, `--no-optional-locks`, result returned
-  with exit code and stderr, never swallowed. git older than the version `merge-tree --write-tree`
-  needs is exit 2 with the version named.
-- **Machine file**: one JSON file, read once here, handed on as `ctx.config` with unknown keys
-  kept. Top-level keys documented in the contract: `roots`, `policy` (inventory's
-  `active_within_days` and `record_offer_after_days`, actions' `live_within_minutes` and
-  `archive_max_bytes`), `archive_dir` (actions; the code default is generic and `/t-w` offers the
-  owner's folder) and `repos` (with the actions area's `rebuildable` / `discard` lists beside
-  `bases` and `remote`). Path overridable by flag and environment; the cases always override it
-  and run under a fake home. Without the file `scan` covers the repo it runs in.
-- **State directory**: one directory outside every repo, next to the machine file by default
-  (and next to an overridden machine file, so a test that moves one moves both), with its own
-  flag. Looking it up refuses a path inside any git work tree (exit 2) and creates nothing; the
-  first verb that writes creates it owner-only through one core helper. Each area writes under
-  its own entry name, listed in the contract: the last saved inventory and the page (view), saved
-  dry runs (actions). `scan` never touches it. The
-  directory is ONE exported pure function of home and environment (environment overrides for
-  the machine file and for the directory itself); `ctx.stateDir` is its result, and the panel
-  route (view3) calls the same function outside the CLI (orchestrator ruling 6). The saved
-  inventory's path is derived from it in the same module.
-- **Saved inventory**: the contract names its place (`inventory.json` in the state directory)
-  and its rule (written whole, owner-only). Core exports a reader that parses, validates and
-  refuses a partial read or a schema it does not know; `table`, `map` and the panel tab use it,
-  never their own parsing. The schema validator itself is a pure export a lib can import.
-- **Discovery**: repos are found under the roots by their `.git` entry and grouped by common git
-  dir; worktrees come from git's own listing. An unregistered directory is a sibling of registered
-  worktrees that git does not list, or a directory whose `.git` file points at an admin dir that
-  is gone. The agent settles and documents the exact rule.
-- **Identity**: opaque `id` hashed from the common git dir and git's own worktree name, valid as
-  one ref path component, exported as a function. It is reused when a new worktree takes a
-  removed one's name; the document says so. `record_checkout` comes from the name constants in
-  `bin/lib/record-location.mjs` only - import the constants, call no resolver (S94's table in
-  `safe-selftest.mjs` must stay untouched).
-- **Bases per repo**: the machine file's list, else the remote's default branch, else the branch
-  of the main checkout; the remote-tracking ref is preferred when it exists; each carries its full
+- **The seam**: three module names found at any depth under `bin/lib/wtmap/`, loaded in sorted
+  path order; collector scopes `worktree`, `repo`, `inventory`; the `ctx` object; fail-closed
+  loading; exit classes 0-4; `--help` generated from the loaded verbs. A collector descriptor is
+  `{ key, scope, collect, light?, activity_signals? }`. There is no `needs`: a collector never
+  reads another block, and a probe two collectors share goes through `ctx.memo`. A collector that
+  declares activity signals must also declare `light`; the loader refuses one that does not
+  (exit 2), so no re-read can lose a live signal. The envelope's `scope.activity_blocks` names the
+  declaring keys, so `isActive` can tell a failed or absent declaring block from one that does
+  not exist. `selftest.mjs` modules are imported only under `--selftest`.
+- **The light re-read.** `ctx.scan({ only: <path>, light: true })` reads one worktree from its
+  path, lists no root, and runs only collectors that declare `light` (that row, and its repo at
+  repo scope): identity, state, activity with liveness, and the `record` block. No disk walk, no
+  `origin`, no `about`, no verdict; marked partial in `scope`. A full `ctx.scan({ only })`
+  without `light` runs everything for that row.
+- **In-process verbs.** `ctx.run(verb, argv, stdin)` runs a loaded verb with the caller's scope
+  (machine file, state directory, environment) and returns `{ code, out, err }`: the same text
+  and exit class the verb gives as a process, a throw coming back as 4. Each call gets a fresh
+  scan memo, so a verb run this way re-reads everything it would re-read as a process.
+- **Scope flags belong to the entry**: machine file, state directory, roots, repos, the current
+  worktree, PR list files per repo, `--fresh-sizes`. A verb's `argv` holds only its own flags.
+- **Libs stay inert** (`references/bin-architecture.md` section 2): the entry owns argv,
+  printing and the exit code; everything under `bin/lib/wtmap/` returns.
+- **Plug-in directory from the entry's real path** (bins run through the skills symlink farm;
+  `bin/selftest.mjs` shows the pattern). The loader takes it as a parameter, so a case can point
+  it at a temp tree.
+- **One git runner**: argv and optional stdin, no shell, `--no-optional-locks`, result returned
+  with exit code and stderr, never swallowed. It counts the processes it spawns, so a gate can
+  bound them. git older than what `merge-tree --write-tree --stdin` and
+  `for-each-ref %(ahead-behind:)` need is exit 2 with the version named.
+- **Bounded work.** Discovery stops descending at the first `.git` and at a stated depth (written
+  in the contract), then runs one `git worktree list --porcelain -z` per common git dir. One
+  limiter, `ctx.limiter` (about half the cores), is shared by the git runner, act1's walker and
+  prov2's transcript reader. The scan lowers its own priority (`os.setPriority`,
+  `PRIORITY_BELOW_NORMAL`) when it starts.
+- **Machine file**: one JSON file, read once, handed on as `ctx.config` with unknown keys kept.
+  Keys: `roots`, `policy` (`active_within_days`, `record_offer_after_days`,
+  `archive_max_bytes`), `archive_dir` and `repos` (`bases`, `remote`, and the actions area's
+  `rebuildable` / `discard`). Path overridable by flag and environment; the cases always override
+  it under a fake home. Without the file `scan` covers the repo it runs in.
+- **Roots and the panel.** The contract says how the two lists relate: `/t-w`'s first run seeds
+  `roots` from the panel's discovery roots (its built-in defaults plus
+  `panel-config.mjs --get panel.discovery_roots`); after that each list is edited on its own, and
+  the map reads only `roots`.
+- **State directory**: one exported pure function of home and environment (overrides for the
+  machine file and for the directory), next to the machine file by default and moved with an
+  overridden one. `ctx.stateDir` is its result; the panel route calls the same function. The
+  lookup goes through `refuseInsideWorkTree` and creates nothing. Entries: `inventory.json` and
+  the page (view2), `plans/` (act2).
+- **Two home-write helpers.** `refuseInsideWorkTree(path)` refuses a path inside any git work
+  tree or git directory, listed by a root or not, by asking git from the nearest existing
+  ancestor. `writeStateFile` writes whole: a 0700 directory created if missing, a 0600 temp file,
+  fsync, rename; every failure is thrown with its errno and leaves the previous file intact. No
+  other module writes under home.
+- **Saved inventory**: `inventory.json` in the state directory, written whole and owner-only.
+  Core exports the reader (parse, validate, refuse a partial read, a newer schema or a malformed
+  file) and the schema validator as pure functions; nobody else parses the file.
+- **Discovery of the unknown**: an unregistered directory is a sibling of registered worktrees
+  that git does not list, or a directory whose `.git` file points at an admin dir that is gone.
+  The agent settles and documents the exact rule.
+- **Identity**: one exported function, a path in, the common git dir, repo id and worktree id
+  out; it throws when git cannot answer and never falls back to the working directory. The
+  worktree id is opaque hex from the common git dir and git's own worktree name, valid as one ref
+  path component, and reused when a new worktree takes a removed one's name; the document says
+  so. `record_checkout` is a name-only hint from `COORDINATION_WORKTREE_NAMES` in
+  `bin/lib/record-location.mjs` (import the constant, call no resolver), for grouping only:
+  whether a row IS a record checkout is inv2's `record` block.
+- **Bases per repo**: the machine file's list, else the remote's default branch, else the main
+  checkout's branch; the remote-tracking ref is preferred when it exists; each carries its full
   OID and when it was last observed. None found is `no-base`, never a guess.
 - **Verdict hook**: after the collectors of a row in a full read, call the function exported by
-  `bin/lib/wtmap/verdict.mjs`. Absent file -> state `unknown`, reason `verdict-unavailable`.
+  `bin/lib/wtmap/verdict.mjs`. Absent file: state `unknown`, reason `verdict-unavailable`.
 - **Schema validator**: checks the envelope and inventory's own blocks; a foreign block only has
-  to be a value or an error envelope.
-- **The harness**: summary line, exit contract, one `FAIL <case name>` line per failed case and
-  one `SKIP <case name>: <reason>` line per skip, `t.skip(reason)`, `t.flags`, as in the threads
-  file. The fixture kit builds hermetic repos with linked worktrees, a local "remote", and a
-  record checkout on its own branch with a populated record directory (names from the constants
-  of `bin/lib/record-location.mjs`), isolated from the user's git config and home. It hands out
-  that hermetic environment and the real bin directory, so a case can spawn this entry or
-  `safe-write.mjs` / `safe-resolve.mjs` under the same isolation. The read-only case runs the
-  whole scan with every collector installed at that moment, so later milestones are covered by
-  it without touching it.
+  to be a value or an error envelope. An optional block or field added later needs no schema
+  bump and no migration; the document says so.
+- **The contract document** carries, besides the shapes of every area (provenance's `origin`,
+  `about` and `liveness`; inv2's blocks and verdict; inv3's `disk` with `measured_at`; prov1's
+  repo-scope `registry`; actions' `parked` and `interrupted`, allowlist grammar and
+  `archive_dir`), the rules every module obeys, stated once: zero dependencies and `git` as the
+  only external binary; no network, push or branch deletion; libs inert and what S99, S92b and
+  S94 of `safe-selftest.mjs` check (record-directory names only through the constants of
+  `record-location.mjs`, no resolver); rescue refs and the registry live in the repo's `.git`, so
+  after a re-clone nothing can be unparked, while the archive copies survive.
+- **The harness**: the summary line, exit contract, `FAIL <case name>` and
+  `SKIP <case name>: <reason>` lines, `t.skip(reason)` and `t.flags` of the threads file, plus
+  `--only <prefix>` (cases under one module prefix) and `--bail` (stop after the first FAIL,
+  summary still printed) for mutation runs. The fixture kit builds hermetic repos with linked
+  worktrees, a local remote and a record checkout on its own branch with a populated record
+  directory (names from the constants), isolated from the user's git config and home; it hands
+  out that environment and the real bin directory. Read-only cases share one fixture built at
+  most once per run; a case that writes gets its own. The read-only case runs the whole scan
+  with every collector installed at that moment, so later milestones are covered without
+  touching it.
+- **Registration**: one `HARNESSES` entry in `bin/selftest.mjs`, spelled exactly: name
+  `worktree-map`, file `worktree-map.mjs`, args `["--selftest"]`, green
+  `/^worktree-map-selftest: \d+\/\d+ PASS, 0 FAIL/m`, cannot_run
+  `[{ re: /^worktree-map-selftest: COULD NOT RUN/m, why: "the hermetic fixture could not be built" }]`,
+  env_exits `[2]`, and one line in its "WHAT IT RUNS" comment.
 - No mutation campaign: nothing in this milestone deletes or moves anything.
+
+## Gate
+
+Cases under `bin/lib/wtmap/inventory/core/`, on hermetic fixtures:
+
+1. `scan` lists every registered worktree of every repo under the roots plus one missing and one
+   unregistered directory, each with its full HEAD OID where git has one.
+2. The whole fixture (worktrees, git dirs, fake home, state directory) is byte- and
+   mtime-identical after a full scan with every collector installed at that moment.
+3. A throwing collector yields an `error` block named in that row's `errors`; every other row is
+   intact.
+4. A light read of one path succeeds while every configured root is unreadable, runs no collector
+   without `light`, computes no verdict and marks itself partial; a loaded collector that
+   declares activity signals without `light` stops the tool with exit 2.
+5. Discovery does not descend below a directory holding `.git` or past the stated depth, and
+   runs one `git worktree list --porcelain -z` per common git dir, counted through the runner.
+6. With the limiter at 2, no more than two git processes are in flight during a fixture scan.
+7. A plug-in module two directories below `bin/lib/wtmap/` is loaded; a `selftest.mjs` that
+   throws at import leaves `scan` working and makes `--selftest` exit 2 naming it.
+8. A deliberately failing case prints `FAIL <its name>` and exits 1; `--only <prefix>` runs only
+   that prefix's cases; `--bail` stops after the first FAIL and still prints the summary.
+9. An unrunnable `git`, a `git` below the stated version, a malformed machine file or a plug-in
+   module that fails to load exits 2 with nothing on stdout.
+10. A plug-in verb run through `ctx.run` with argv and stdin returns the same output and exit
+    class as the same verb run through the entry as a process; a throwing verb returns 4; a scan
+    inside it does not reuse the caller's memo.
+11. The identity function gives the main clone and a linked worktree the same common git dir and
+    repo id, and throws for a path outside any repository instead of answering for the working
+    directory.
+12. `refuseInsideWorkTree` refuses a path inside a git work tree no root lists and one inside a
+    git directory, and accepts one outside both; the state-directory lookup goes through it and
+    creates nothing; the exported state-directory function, given only a home and an
+    environment, names the directory `ctx.stateDir` holds.
+13. `writeStateFile` leaves the directory 0700 and the file 0600, never shows a reader half a
+    file, and on an injected failure at write, sync or rename throws with the errno and leaves
+    the previous file byte-identical.
+14. The saved-inventory reader refuses a malformed, a partial and a newer-schema file.
+15. Every field the schema validator accepts is named in `references/worktree-map.md`.
+
+Second gate: `bin/selftest.mjs` runs `safe-selftest.mjs` too, whose S92b and S94 read these
+files. A run where a harness could not run (exit 2, for example no bindable port for the panel
+harness) is not a pass; the handoff carries the line of a run that could.
