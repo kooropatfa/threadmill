@@ -3,11 +3,11 @@ id: 0202-provenance-owner-note
 area: provenance
 raised_by: plan-provenance
 created: 2026-11-13T22:06:00Z
-status: to-confirm
+status: superseded
 recommended: note-command
-chosen: null
-confirmed_by: null
-confirmed_at: null
+chosen: later
+confirmed_by: planner (batch-review simplification)
+confirmed_at: 2026-11-14T00:50:00Z
 affects_milestones: [prov3]
 artifact: null
 options:
@@ -35,3 +35,9 @@ stored next to the other records, replaces the headline on the row and leaves "w
 untouched. Editing a note on the page itself is NOT planned. If you choose `later`, `prov3` drops
 the command and nothing else changes: the record format keeps room for it, so adding it later
 needs no migration.
+
+## Resolution (2026-11-14)
+Moved to the backlog, out of v1 ("do not overwork it"): saves about one hour (the command and its
+cases in `prov3`, the note ranking in `prov2`, the "yours" marker in the view). The record format
+keeps `note: null`, so adding it later needs no migration. In the owner's terms it would be: tell
+the agent what a worktree is, and the map keeps your line.

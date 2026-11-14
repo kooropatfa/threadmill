@@ -3,11 +3,11 @@ id: 0402-view-parked-on-the-page
 area: view
 raised_by: plan-view
 created: 2026-11-13T21:16:00Z
-status: to-confirm
+status: confirmed
 recommended: section
-chosen: null
-confirmed_by: null
-confirmed_at: null
+chosen: section
+confirmed_by: Marek (AskUserQuestion, batch review)
+confirmed_at: 2026-11-14T01:14:00Z
 affects_milestones: [view1, view2]
 artifact: areas/view/artifacts/parked-section.md
 options:
@@ -17,9 +17,6 @@ options:
   - key: count
     label: One line with the number of parked worktrees
     tradeoff: least work; to see what is parked you go to the terminal
-  - key: none
-    label: Parked worktrees are not shown in v1
-    tradeoff: nothing to build; after a cleanup the page just gets shorter and you have to trust that the work is still there
 ---
 ## Decision
 After you park a worktree its directory is gone and its branch stays in the repo. Should the page
@@ -44,3 +41,9 @@ no parked entries. The actions area puts both lists into the scan (`interrupted`
 `parked` in `act3`, orchestrator ruling on view thread T6), with the description joined through
 provenance; neither view milestone waits for them. `count` needs only the two numbers; `none`
 removes the section from `view2` and the count lines from `view1`.
+
+## Simplified (2026-11-14)
+Option `none` dropped: it contradicts "how not to lose it" - the first cleanup would remove about
+200 rows without a trace - and the data is collected anyway, because `unpark <op_id>` needs it.
+The interrupted-operation notice is always shown (contract C2), whatever is chosen here. The
+question is now section or count.

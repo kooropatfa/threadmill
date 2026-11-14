@@ -3,11 +3,11 @@ id: 0401-view-copied-plan-form
 area: view
 raised_by: plan-view
 created: 2026-11-13T21:15:00Z
-status: to-confirm
+status: superseded
 recommended: command
-chosen: null
-confirmed_by: null
-confirmed_at: null
+chosen: command
+confirmed_by: planner (batch-review simplification)
+confirmed_at: 2026-11-14T00:50:00Z
 affects_milestones: [view2, act1]
 artifact: areas/view/artifacts/copied-plan.md
 options:
@@ -46,3 +46,10 @@ scan is refused with a reason instead of being parked on old information.
 `view2` and `act1` are scoped under this option and already agree on the format (view thread T5,
 actions' answer). `file` keeps the format and changes only how it travels. `text` drops the
 machine-readable plan from the page, so the copy-out part of `view2` is replanned.
+
+## Resolution (2026-11-14)
+Not raised to the owner: the confer left "the exact shape of what the page copies out" to the
+planners, and `view2` and `act1` already agree on `command`. It is the wire format between them,
+the same class as `0301`. The owner-facing promise - copying never executes anything, a second
+explicit command does - is already a hard constraint. The sample block is shown to him as
+information.

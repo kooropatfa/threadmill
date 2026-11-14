@@ -3,11 +3,11 @@ id: 0201-provenance-keep-prompt-excerpt
 area: provenance
 raised_by: plan-provenance
 created: 2026-11-13T22:05:00Z
-status: to-confirm
+status: confirmed
 recommended: excerpt
-chosen: null
-confirmed_by: null
-confirmed_at: null
+chosen: excerpt
+confirmed_by: Marek (AskUserQuestion, batch review)
+confirmed_at: 2026-11-14T01:14:00Z
 affects_milestones: [prov2, prov3]
 artifact: areas/provenance/artifacts/prompt-excerpt-preview.md
 options:
@@ -17,9 +17,6 @@ options:
   - key: pointer
     label: Keep only the session id and the date
     tradeoff: nothing you typed is copied anywhere; after about six weeks the row says who and when, not what for
-  - key: full
-    label: Keep the whole first prompt
-    tradeoff: the most context; long private text stays in .git permanently
 ---
 ## Decision
 When the map first sees a worktree, may it save the beginning of the prompt that started it, so
@@ -40,3 +37,8 @@ alone for two months the first line of the prompt is usually the only place that
 characters is enough to recognise the task and too short to hold a whole brief. `prov2` produces
 the excerpt and `prov3` stores it. Choosing `pointer` removes one field before the write;
 choosing `full` lifts the length limit. Neither replans anything.
+
+## Simplified (2026-11-14)
+Option `full` dropped: it adds nothing to recognising the task over 200 characters and keeps long
+private text. Added for a fair choice: a key or password pasted into a first prompt is kept for
+good if it falls within the 200 characters. The registry file is readable only by you.

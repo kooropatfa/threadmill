@@ -3,11 +3,11 @@ id: 0502-lifecycle-pr53-mid-run-retirement
 area: lifecycle
 raised_by: plan-lifecycle
 created: 2026-11-14T00:05:00Z
-status: to-confirm
+status: superseded
 recommended: fold-in
-chosen: null
-confirmed_by: null
-confirmed_at: null
+chosen: merged-into-0002
+confirmed_by: planner (batch-review simplification)
+confirmed_at: 2026-11-14T00:50:00Z
 affects_milestones: [life1, life2]
 artifact: areas/lifecycle/artifacts/end-of-run-sections.md
 options:
@@ -17,9 +17,6 @@ options:
   - key: end-only
     label: Folders go only when the whole run ends; close #53
     tradeoff: least work; a long run still keeps every folder until its last PR lands - the case #53 measured (155 worktrees, 174 GB, 116 MB free)
-  - key: merge-53-first
-    label: Merge #53 as it is now, this plan rewrites it later
-    tradeoff: until this plan lands, the skill removes "clean" folders with a git command that also deletes ignored files such as .env and keys; and with squash merges its second check almost never passes, so it would rarely fire anyway
 ---
 ## Decision
 When one Peasant's PR lands in the middle of a run, should its folder be parked right away, as your open PR #53 asks, or only when the whole run ends?
@@ -55,3 +52,8 @@ Not raised here, for the orchestrator: open PR #60 (planning skill, 2 files) and
 (rewrites `SKILL.md` into a router and touches `safe-protocol.md`, `selftest.mjs`,
 `safe-selftest.mjs`, `generate-aliases.mjs` and the planning skill) edit files this plan edits.
 They change merge order, not what you see.
+
+## Resolution (2026-11-14)
+Superseded: merged with `0303` into `0002-planner-when-finished-folders-go`. Option
+`merge-53-first` dropped as unsafe (`git worktree remove` deletes ignored `.env` files and keys).
+PRs #60 and #63 are a merge-order note for the orchestrator, carried in `synthesis.md`.

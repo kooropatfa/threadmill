@@ -3,11 +3,11 @@ id: 0303-actions-run-end-waiver
 area: actions
 raised_by: plan-actions
 created: 2026-11-14T00:02:00Z
-status: to-confirm
+status: superseded
 recommended: waive-at-run-end
-chosen: null
-confirmed_by: null
-confirmed_at: null
+chosen: merged-into-0002
+confirmed_by: planner (batch-review simplification)
+confirmed_at: 2026-11-14T00:50:00Z
 affects_milestones: [act2, life1]
 artifact: areas/actions/artifacts/shapes.md
 options:
@@ -39,3 +39,8 @@ progress and everything parking refuses anyway. Parking still saves all the work
 
 `act2` and `life1` are built under this option. `no-waiver` removes one field from `act2`, and
 `life1` then reports "too recent, park later from /t-w" for every folder.
+
+## Resolution (2026-11-14)
+Superseded: merged with `0502` into `0002-planner-when-finished-folders-go`, asked once. The
+wording changes from "when a run has finished" to "the end of the work in that worktree" (lifecycle
+T6), and the marker is validated against the run's agent file, so a hand-written plan cannot claim it.

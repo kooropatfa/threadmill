@@ -32,7 +32,7 @@ Nothing below needs the chat that produced it.
       needs re-running: give it a fresh staging directory, stage it into the record yourself
       (planners run sandboxed and cannot write here), general-purpose agents only.
    c. DONE: `actions` has act1-act4, `lifecycle` life1-life2, `view` view1-view3.
-   d. Batch review with the owner: `/simplify` the decision set, run `/copy-panel` over the
+   d. DONE 2026-11-14 (all four answers = recommended). The original step read: Batch review with the owner: `/simplify` the decision set, run `/copy-panel` over the
       questions, then ask in plain Polish about what he will see, not about code.
    e. Synthesize `milestones/`, run the sanity gate, then the finisher (`/simplify`, `/code-review`).
    f. Hand off: `bootstrap-agents.mjs .safe/planning-worktree-map/milestones`, then `threadmill`.
@@ -41,10 +41,16 @@ Nothing below needs the chat that produced it.
 - Last updated: 2026-11-14 00:30 UTC by planner (second session, Opus 5.5)
 - Record: branch `safe/worktree-map-planning` (mirrored to `gh`), worktree
   `threadmill-worktrees/worktree-map/_safe`, subtree `.safe/planning-worktree-map/`.
-- Phase: P1 intake DONE. P1.5 confer DONE. P2 decomposed. **P3 DONE** - the five planners were
-  re-dispatched from their briefs and finished: 15 drafts (inv1-3, prov1-3, act1-4, view1-3,
-  life1-2). Decision 0001 confirmed `both` (view3 = the panel tab). Next: orchestrator rulings
-  below, then P5 batch review of the remaining to-confirm decisions, then P6 synthesis.
+- Phase: P1 intake DONE. P1.5 confer DONE. P2 decomposed. P3 DONE (15 drafts). **P5 DONE** - the
+  decision set went through `/simplify` (4 reviewers) and `/copy-panel`, 8 questions became 4, the
+  owner answered all 4 with the recommended option (2026-11-14 01:14 UTC). **P6 SYNTHESIZED** - 15
+  final milestones in `milestones/`, 7 waves, sanity gate PASS; details in `synthesis.md`. Next:
+  the P6 finisher (`/simplify`, then `/code-review`) over `milestones/`, then the P7 handoff.
+- Estimate (synthesis, 2026-11-14): about 20 agent hours for the milestones plus 2-3 for
+  orchestration (range 19-26); critical path about 9.5 h, so two calendar days still holds. The
+  owner was first told 9-11 h; it doubled (view3, act4, record in-use check, seven mutation
+  campaigns priced honestly). Delivery: one PR, with an owner checkpoint after the stage-1 (read-only
+  map) milestones and before anything from stage 2 merges.
 - Orchestrator rulings (2026-11-14, close the matching threads; synthesis applies them):
   1. `parked` and `interrupted` are actions' collectors (`act2`, `act3`) at REPO scope
      (`repos[].parked`, `repos[].interrupted`); the view flattens across repos.
@@ -181,14 +187,19 @@ each of which cost a wrong result before it was caught:
   registry; `map --no-record` suppresses that. Every mutation of a worktree is explicit, dry-run
   first, journaled before it deletes, fail-closed. (Wording amended by the confer.)
 - Never touch an active worktree (recent HEAD movement, index change or live session), the main
-  checkout, or the current session's worktree.
+  checkout, or the current session's worktree. One owner-approved exception (decision 0002,
+  2026-11-14): the end-of-work command may park a folder the run's committed agent file names as
+  finished, when HEAD is exactly the commit the work ended on; there "active" means a session,
+  agent or uncommitted file written in the last 15 minutes. The page can never use it.
 - Never push, delete a branch, or delete a safe record without an explicit owner action.
 - Works on any repo and any worktree root; no familyhub or hooper-api specifics in code.
 - The page is a local file. Session prompts and private paths must not leave the machine.
 
 ## Non-goals for v1
 
-- No panel tab yet (the JSON contract is the seam for it).
+- No action buttons in the panel tab (decision 0001: the tab is read-only, last saved map, the
+  same "Kopiuj plan"). The tab itself IS in v1 (`view3`).
+- No owner-written notes on worktrees (decision 0202, backlog).
 - No automatic merging or combining of work across worktrees. v1 shows overlap; a human decides.
 - No LLM calls inside the tool. The page offers a copyable "what is in there?" question instead.
 - No background daemon and no scheduled cleanup.
@@ -236,13 +247,18 @@ Cut from v1 by agreement: general git hooks, branch deletion, sparse record work
   The planners were stopped before answering each other fully - read all five before re-dispatch.
 
 ## Decisions index
-- 0001 panel tab next to the page - **confirmed `both`** (2026-11-14) -> `view3`
-- 0101 may the map offer old safe-record folders for parking - to-confirm (recommend offer-old)
-- 0201 keep the beginning of the starting prompt in the registry - to-confirm (recommend excerpt)
-- 0202 an owner-written one-line note on a worktree - to-confirm (recommend note-command)
-- 0301 where the allowlist lives - NOT raised (engineering: one machine file, recorded in `act1`)
-- 0302 where archived untracked files go - to-confirm (recommend `~/Archiwum-worktree`)
-- 0303 end-of-run waiver of recency signals - to-confirm (recommend waive-at-run-end)
-- 0401 what "Kopiuj plan" puts on the clipboard - to-confirm (recommend command)
-- 0402 show parked worktrees on the page - to-confirm (recommend section)
-- 0502 PR #53 (remove a finished member's folder on merge) vs `life1` - to-confirm (recommend fold-in)
+All settled 2026-11-14. Owner-confirmed:
+- 0001 panel tab next to the page - **both** -> `view3`
+- 0002 when a finished member's folder goes (merges 0303 + 0502) - **per-member**: right after its
+  PR lands, mid-run included, unless something wrote there in the last 15 minutes
+- 0101 old safe-record folders tickable on the map - **offer-old** (30 quiet days AND no run uses it)
+- 0201 keep the first 200 characters of the starting prompt - **excerpt**
+- 0402 parked worktrees on the page - **section** (the interrupted-operation notice is always shown)
+Settled by the orchestrator (engineering, stated to the owner):
+- 0301 allowlist location - machine file (`act1`), not raised
+- 0302 archive of untracked files - home folder; generic default in code, `/t-w` offers
+  `~/Archiwum-worktree` on this machine; copies stay until the owner deletes them
+- 0401 "Kopiuj plan" - a command that only dry-runs; a second command acts
+- 0202 owner's own note on a worktree - backlog, out of v1 (`note: null` kept in the format)
+- 0303, 0502 - superseded by 0002; option "merge #53 as is" dropped as unsafe
+Owner action: close PR #53 with a pointer to this plan (agents do not close his PRs).

@@ -3,11 +3,11 @@ id: 0302-actions-archive-location
 area: actions
 raised_by: plan-actions
 created: 2026-11-14T00:02:00Z
-status: to-confirm
+status: superseded
 recommended: home-archive
-chosen: null
-confirmed_by: null
-confirmed_at: null
+chosen: home-archive
+confirmed_by: planner (batch-review simplification)
+confirmed_at: 2026-11-14T00:50:00Z
 affects_milestones: [act3, act4, life2]
 artifact: areas/actions/artifacts/archive-location.md
 options:
@@ -41,3 +41,12 @@ archive cannot fill the disk again.
 
 `act3` is built under this option, and `act4` restores from it. `inside-repo` and `ask-path` each
 change one default in `act3` and one line of the docs in `life2`; nothing else is replanned.
+
+## Resolution (2026-11-14)
+Not raised as a question: `inside-repo` loses the copies when the repo folder is deleted and
+`ask-path` blocks every park, so neither is a real alternative; the location is a key in the
+machine file (the `0301` rule). The code default stays generic; `/t-w` on first run offers
+`archive_dir` beside `roots`, on this machine `~/Archiwum-worktree`. Stated to the owner as
+information he can veto: copies of `.env` files and keys from parked folders stay there, readable
+only by him, until he deletes them. Correction to the text above: the archive outlives a re-clone,
+but the pins and the registry live in `.git`, so after a re-clone nothing can be unparked.

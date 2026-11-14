@@ -3,11 +3,11 @@ id: 0101-inventory-record-checkouts
 area: inventory
 raised_by: plan-inventory
 created: 2026-11-13T21:22:00Z
-status: to-confirm
+status: confirmed
 recommended: offer-old
-chosen: null
-confirmed_by: null
-confirmed_at: null
+chosen: offer-old
+confirmed_by: Marek (AskUserQuestion, batch review)
+confirmed_at: 2026-11-14T01:14:00Z
 affects_milestones: [inv2]
 artifact: areas/inventory/artifacts/inventory-contract.md
 options:
@@ -17,9 +17,6 @@ options:
   - key: show-only
     label: Shown, never tickable
     tradeoff: the map only reports size by age; records are parked solely by the end-of-run cleanup, so the 18.5 GB already on disk stays until you do it by hand
-  - key: offer-all
-    label: Treated like any other worktree
-    tradeoff: tickable after three quiet days (up to 18.5 GB); a run that is merely on hold may see its record folder offered
 ---
 ## Decision
 May the map let you tick old safe-record folders for parking, or should it only show how much
@@ -38,3 +35,9 @@ worktree; a younger one is listed with size and age and cannot be ticked. A reco
 written to for a month is not in use, and the month is the line you named yourself. The 30 is a
 number in the machine file, so the other two options are the same code with a different number
 (`show-only` = never, `offer-all` = 3 days). Nothing is replanned whichever you pick.
+
+## Simplified (2026-11-14)
+Option `offer-all` dropped: you named the month yourself, and 3 days would offer the record
+folders of runs that are only on hold. `offer-old` also obeys confer contract C5: a record folder
+is offered only when no other run uses it, never on age alone. If you pick `show-only`, old record
+folders are never parked from the map at all - only by a run's own cleanup.
