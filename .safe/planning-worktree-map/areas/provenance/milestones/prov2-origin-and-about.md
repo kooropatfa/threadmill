@@ -4,7 +4,7 @@ slug: origin-and-about
 owns:
   - skills/threadmill/bin/lib/wtmap/provenance/read/**
 depends_on: [prov1, inv1]
-done_when: Running `node skills/threadmill/bin/worktree-map.mjs --selftest` exits 0 with `0 FAIL` while running the cases under `bin/lib/wtmap/provenance/read/`, which show on fixture repositories, synthetic transcripts and a synthetic Paradev database that a recorded answer outranks a reconstructed one, that a session which only listed the worktree a week later is not named its creator, that a failed source is named in the block and never read as no trace, and that nothing on disk changed - and exits 1 when an unreadable transcript directory is made to count as no live session.
+done_when: Running `node skills/threadmill/bin/worktree-map.mjs --selftest` exits 0 with `0 FAIL` while running the cases under `bin/lib/wtmap/provenance/read/`, which show on fixture repositories, synthetic transcripts and a synthetic Paradev database that a recorded answer outranks a reconstructed one, that a session which only listed the worktree a week later is not named its creator, that a failed source is named in the block and never read as no trace, that the exported join function returns a parked worktree's recorded answer and carries it onto the worktree an `unpark` event links to, and that nothing on disk changed - and exits 1 when an unreadable transcript directory is made to count as no live session.
 out_of_scope:
   - Writing anything, anywhere - the registry is appended by prov3 and by the actions area.
   - What a worktree contains now - commits, diffstat, PR and sizes are inventory's blocks, and collectors do not read each other.
@@ -12,19 +12,20 @@ out_of_scope:
   - Polish wording - it returns codes, proper names and excerpts, and the labels are the view's.
   - Calling a model, or shortening a transcript beyond a fixed-length excerpt of a first prompt.
   - Agent records deleted in a branch's history, transcripts of other agent tools, a transcript index or cache - all cut from v1.
-  - The `parked` list and reading action events - this milestone only exports the function that returns the recorded answer for a worktree id.
+  - The `parked` and `interrupted` collectors and every fold over action events (act2, act3) - the one action event read here is the `unpark` link, to carry records over.
   - Editing `safe-selftest.mjs` or `references/worktree-map.md`.
 expected_coordination:
   - prov1 - every registry read goes through its reader, and a raise there becomes the `registry` source's `error` status, never an empty history.
-  - inv1 - plugs in as worktree-scope collectors under the reserved keys `origin` and `about`. Thread it (my T2) for the full list of worktree identities in a scan, a per-scan memo, overridable locations of the transcript directory and the Paradev database, and a named skip for a case that cannot run on this Node.
+  - inv1 - plugs in as worktree-scope collectors under the reserved keys `origin` and `about` (inventory's answer to my T2). `ctx` supplies the identity list of the scan, the per-scan memo, `home` and `env` for the transcript and Paradev locations, and `t.skip(reason)` for a case this Node cannot run.
   - inv2 reads `origin.activity_signals` and nothing else from these blocks - a thrown collector is what makes that row `unknown`.
-  - plan-view reads both blocks from the inventory only (my answer to its T4). The exported lists of kinds, sources, confidences and reason codes are what its gate checks labels against.
+  - plan-view reads both blocks from the inventory only (my answer to its T4). The exported lists of kinds, roles, sources, confidences and reason codes are what its gate checks labels against.
   - prov3 writes the events this milestone reads back. The shapes sketch (`areas/provenance/artifacts/registry-and-provenance-shapes.md`, sections 2-5) is the contract - do not read prov3's code.
-  - Whoever ships the `parked` collector (open between plan-actions and plan-inventory, view thread T6) joins a parked entry to its recorded answer through the one function exported here - this milestone does not ship that collector.
+  - act3 ships the `parked` collector and calls the join function exported here with the events it already read, the parked worktree's id and the moment it was parked. act3 depends on this milestone; nothing here depends on act3.
+  - The `unpark` link is actions' event, documented in their sketch (`areas/actions/artifacts/shapes.md`, section 3) and in the shapes sketch here, section 2. The cases synthesize it from that text - do not read act3's code.
   - The paragraph describing both blocks for `references/worktree-map.md` goes to inv1 through a thread.
 ---
 ## Scope
-You own the read side of provenance: the collectors behind the `origin` and `about` blocks of every worktree row. They answer who started it and what for, preferring what the registry holds and otherwise reconstructing from agent records in git, session transcripts alive at the worktree's birth, path nesting and the Paradev database. Every claim carries source and confidence; unknown carries the birth date and a reason. They report live-session signals for the verdict and write nothing.
+You own the read side of provenance: the collectors behind the `origin` and `about` blocks of every worktree row, and one exported join function for worktrees that no longer have a row. They answer who started it and what for, preferring what the registry holds, otherwise reconstructing from agent records in git, transcripts alive at birth, path nesting and the Paradev database. Every claim carries source and confidence; unknown carries the birth date and a reason. Nothing is written.
 
 ## Why this is separate from recording
 It writes nothing, so it can sit inside `scan` and land as soon as `prov1` and `inv1` exist. The
@@ -32,20 +33,29 @@ view and the verdict need these blocks early; recording (`prov3`) is a different
 document to edit. Milestone shape and sanity gate: `skills/threadmill/SKILL.md` -> "For planners".
 
 ## Engineering choices made at planning
-- **Two blocks, one computation.** `origin` (birth, commissioner, claims, source statuses,
+- **Two blocks, one computation.** `origin` (birth, role, commissioner, claims, source statuses,
   activity signals) and `about` (headline, note, member, plan, ask). Shapes, the closed lists and
   the precedence table are in the shapes sketch, sections 3-5. One precedence table, in one place.
+- **Role.** `origin.role` says `member` or `record-checkout` (or null) from the agent records,
+  so the view can show it without matching `_safe` in a path. Inventory keeps its own name-only
+  `record_checkout` flag for the verdict, because that rule must not hang on a source that can
+  fail.
 - **The registry is the memory.** A worktree the registry already answers is not reconstructed
   again, unless a source that had failed is now readable. A second look can improve an answer
   and never weakens one.
-- **Incarnations.** Inventory's id is reused when a new worktree takes a removed one's name. A
-  record applies only if the worktree was born no later than the record was written; a
-  `restored` event carries a parked worktree's records over to the directory `unpark` brought
-  back. Birth is the earliest of three creation times (sketch, section 5), each labelled by its
-  source.
-- **One function for rows that no longer exist.** Events in, a worktree id and a moment in, the
-  recorded `origin` and `about` out. A parked entry has no row, so whoever lists parked
-  worktrees joins through this instead of reading provenance events itself.
+- **Incarnations.** Inventory's id is reused when a new worktree takes a removed one's name, and
+  inventory leaves telling them apart to this rule: a record applies only if the worktree was
+  born no later than the record was written. Birth is the earliest of three creation times
+  (sketch, section 5), each labelled by its source.
+- **The join function, exported for act3.** Registry events in (the ones the caller already read
+  through `prov1`), a worktree id and a moment in, the recorded `origin` and `about` out. It is
+  the same precedence the collectors use, applied to recorded events only. A parked entry has no
+  row, so the `parked` collector joins through this instead of reading provenance events itself.
+- **Following the work back onto disk.** Actions' `unpark` `completed` event names the new
+  worktree and links the parked one: `parked: { op_id, worktree_id, path }`. The records of the
+  parked worktree, written no later than its `park` `completed` line with that `op_id`, answer
+  for the new worktree. That bound keeps out a stranger that took the parked one's name in
+  between. No provenance event of its own is written for this, and actions calls nothing here.
 - **The transcript rule.** A session counts only if it was alive at the worktree's birth and its
   first mention of the path falls within a day and a half of it. Named before the path existed or
   within minutes of its birth: the creator, `high`. Later inside the window: a candidate,
@@ -54,7 +64,8 @@ document to edit. Milestone shape and sanity gate: `skills/threadmill/SKILL.md` 
 - **Agent records come from git objects**, reachable from local branch tips and worktree HEADs,
   deduplicated by blob - so a parked record checkout still answers. Path AND branch match:
   `high`. Branch only: `medium`. A record checkout answers for itself with the run id found at
-  its HEAD.
+  its HEAD; once the end-of-run commit has deleted `run.json`, only what was recorded before
+  answers (prov3, lifecycle).
 - **A plan title counts only from an index this branch itself changed** against its base, read
   at the exact HEAD OID (contract C4's spirit: bound to revisions, not to the working files).
 - **Reflog is evidence, not a claimant.** The first surviving entry of the worktree's HEAD log is

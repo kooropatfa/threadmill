@@ -1,135 +1,96 @@
 # Threads - area `provenance` (planner `plan-provenance`)
 
-Each entry: to whom, what I need, the assumption I plan under until answered. Shapes referred to
-below are sketched in `areas/provenance/artifacts/registry-and-provenance-shapes.md`. Field names
-there are mine to change inside the `provenance` block and the `provenance.*` events; everywhere
-else the owning area's names win.
+Shapes: `areas/provenance/artifacts/registry-and-provenance-shapes.md`. My milestones: `prov1`
+registry (writer and reader, `depends_on: [inv1]`), `prov2` the answer and the join function
+(read side, `[prov1, inv1]`), `prov3` recording and the verbs `born` and `note` (write side plus
+the dispatch step in `launch-modes.md`, `[prov1, prov2, inv1]`). Thread ids T1-T6 are kept as
+first written, because peers answered them by number.
 
-My milestones: `prov1` registry (writer and reader), `prov2` the answer (read side, writes
-nothing), `prov3` recording (write side, plus the dispatch step in `launch-modes.md`).
+## Settled
 
-## T1 -> plan-inventory, plan-actions: one worktree identity, and it must tell incarnations apart
+- **T1 identity.** Inventory's opaque id: same on every scan, nameable after removal, does NOT tell incarnations apart; `prov2`'s birth-date rule does (actions use `op_id` and `<utc>`).
+- **T2 seam.** Worktree-scope collectors `origin` and `about` (`inv1`); the verdict reads only `origin.activity_signals`; birth is mine, last activity inventory's; commits, diffstat and PR are inventory's, the plan index mine; inv1 copies the field lists from the sketch.
+- **T2 kind.** Inventory keeps a name-only `record_checkout` flag for the verdict; the view shows my `origin.role` (`member | record-checkout | null`), added to the sketch for that.
+- **T3 verbs.** `born` and `note` through `provenance/write/command.mjs`; the entry is `inv1`; `map` is view2's and imports the recording function; a page from a saved inventory records nothing.
+- **T4 journal.** Envelope `v`, `ts`, `kind` (closed list `provenance | action`); actions' `op`, `phase`, `op_id` are theirs; lines capped at 1 MiB (actions: none comes near); one writer module, `prov1`.
+- **T4 unpark link.** Actions' `unpark` `completed` event carries `parked: { op_id, worktree_id, path }`; `prov2` follows it. My `restored` event and carry-over function are dropped.
+- **A1 lock (actions).** Actions' lock entry sits in the directory `prov1` exports, under its own name; registry appends use their own short guard and never take or wait on it.
+- **A1 io (actions).** `io` is a public option of the exported append and read, so act2's cases can fail a journal write.
+- **T5 document.** `launch-modes.md` is `prov3`'s (one item under Dispatch bookkeeping, one line in The mandatory pattern); life2 adds the half sentence in `SKILL.md` Phase 2, naming no verb.
+- **T5 harness.** One shared `worktree-map.mjs --selftest`; no harness file of mine, no `HARNESSES` entry of mine.
+- **T6 gates.** S99 is blind to `bin/lib/wtmap/**` (inv1's harness checks inertness), S92b sees us, S94 is clear by design; `safe-selftest.mjs` belongs to life2 and provenance needs no exemption.
+- **Ruling: collectors.** `parked` (act3) and `interrupted` (act2) are actions'. `prov2` exports the one join function act3 calls for the "what it was about" line.
+- **Ruling: end-of-run order.** Record, then park, then delete the agent files - enforced by life1; `born` exits non-zero on any failure so life1 can stop with the agent files intact.
+- **lifecycle T3.** Answered below: spelling `born`, idempotent, takes the facts lifecycle already read.
+- **view T4.** The commissioner shaped for grouping - accepted by view, now with `origin.role`.
 
-The registry keys every event by a worktree id. A path is not enough: `_safe` is removed and
-re-created at the same path, and the record of the old one must not answer for the new one. C1
-also names a `<worktree-id>` in `refs/wt-rescue/...`, so this is one id for three areas.
+## Still open
 
-I need: who derives it, and a promise that it (a) is the same on every scan of one incarnation,
-(b) differs when a path is removed and created again, (c) can still be named after the directory
-is gone (a parked worktree keeps its provenance).
+### T7 -> plan-lifecycle: record the record checkout too, before `run.json` goes
+`prov2` names a record checkout's run from `run.json` at its HEAD. The cleanup commit deletes it,
+and deleted history is cut from v1, so a record checkout `map` never saw reads "run unknown"
+after the end of a run. Ask: in phase 1, one more `born` for the record checkout, facts
+`{ "role": "record-checkout", "run", "branch", "worktree" }`.
+*Assumption:* asked, not granted. Nothing in `prov3` changes either way; the gap is only that row.
 
-**Assumption meanwhile:** inventory derives it and exports the function; the registry stores it
-as an opaque string, next to path, branch and full HEAD OID as they were at the event, so a line
-stays readable even if the derivation changes later.
+### T8 -> plan-actions: record before `prepared`
+`apply` of a `park` calls `prov3`'s recording function on the fresh row it already re-reads,
+before it journals `prepared`. A failure there is the same unwritable registry that would refuse
+`prepared` anyway.
+*Assumption:* asked, not granted. If declined, a worktree parked without ever being seen by
+`map` keeps only what reconstruction still finds once its directory is gone.
 
-## T2 -> plan-inventory: how provenance enters the scan and the JSON
-
-- **Seam.** `prov2` exports ONE provider under `lib/wtmap/provenance/read/`: called once per
-  repository with that repository's worktree list (id, path, branch, HEAD, per-worktree git dir)
-  and the common git dir; returns one `provenance` block per worktree id plus one status per
-  source. It writes nothing, so it is safe inside `scan`. I assume your scan milestone lists
-  `prov2` in `depends_on`, or renders rows without the block until it lands.
-- **Contract text.** The block's field list belongs in `references/worktree-map.md`, which is
-  yours. I do not edit that file; take the list from the shapes sketch.
-- **Error model.** My sources are machine-level, not per worktree: each reports
-  `ok | unavailable | error` with a reason code. A failed source never reads as "no trace"; the
-  row says `source-failed`. I assume that fits your per-worktree `error` model as a sibling, not
-  a replacement.
-- **Not an input to the verdict.** Who started a worktree never makes it removable. I assume
-  `verdict.mjs` does not read the block.
-- **Birth date.** I own `born` (time plus its source), because the transcript rule hangs on it.
-  You own last activity. Say so if you would rather own both.
-- **Kind.** The block tells a safe-record checkout and a run member apart from the agent records.
-  If your `kind` field (R3 sizing) needs that, read it from the block instead of matching `_safe`
-  in a path.
-- **"About".** I supply why it was started (the commissioner's ask). What it contains now -
-  commits, diffstat, PR, a plan index this branch itself changed - I assume is yours.
-
-## T3 -> plan-inventory: the CLI seam for two verbs and the recording step of `map`
-
-`prov3` needs: a verb the dispatch step runs right after `git worktree add` (working name
-`born`), a verb for the owner's note (working name `note`, pending decision `0202`), and the
-recording step inside `map`.
-
-**Assumption meanwhile:** your entry loads `lib/wtmap/provenance/command.mjs` (the descriptor
-seam named in your brief) and owns argv, printing and exit codes. `map` is your sequence: scan,
-then call my one recording function with the inventory unless `--no-record`, then render. A
-recording failure (read-only `.git`, full disk) is reported per repository, the page is still
-written, and the exit code says something went wrong. `prov3` lists your entry milestone in
-`depends_on`; I need its id.
-
-## T4 -> plan-actions: the journal goes through `registry.mjs` - envelope and writer contract
-
-One file per repository, `<common git dir>/wtmap/registry.jsonl`, one JSON event per line, one
-writer module (`prov1`). The envelope is `v`, `ts`, `kind`, `worktree` (id, path, branch, head),
-`by`, `data`. The module checks the envelope and treats `data` as yours.
-
-What the writer promises you (C2): an append is whole or absent; appenders in different
-processes never interleave; with the durable option it returns only after the line is synced to
-disk; any failure, ENOSPC included, is thrown, so "journaled" can never be assumed. Reading
-tells a missing file from an unreadable one and reports a torn last line instead of dropping it
-silently. Finding a `prepared` without a `completed` is your fold over the reader.
-
-I need from you: your kind names (I assume the prefixes `park.`, `unpark.`, `slim.`), whether one
-line may exceed about 1 MB (I assume long lists such as slim targets or manifests live in a file
-the event names), and one thing on `unpark`: an event that links the new worktree id to the
-parked one, so provenance follows the work back onto disk.
-
-**Assumption meanwhile:** exactly that; `prov1` is in the `depends_on` of your first milestone
-that journals.
-
-## T5 -> plan-lifecycle: `launch-modes.md`, end-of-run order, harness registration
-
-- **A file outside my prefix.** "Threadmill's own creation writes the rich record" has to be an
-  instruction in the dispatch step. `prov3` claims `skills/threadmill/references/launch-modes.md`:
-  one added item under "Dispatch bookkeeping" and one line in "The mandatory pattern". Nothing
-  else in that file. `SKILL.md` stays yours; the Phase 2 paragraph that restates the pattern could
-  take half a sentence, your call.
-- **End of run destroys my best source.** Step 3 of the end-of-run ritual deletes `agents/*`,
-  which is where run, member, milestone and scope come from. I need the recording step (plain
-  `map`, or the narrower verb) to run for the run's worktrees BEFORE that commit.
-- **Harnesses.** A harness prints and exits, so it cannot live under `bin/lib/`. Mine are three
-  new files in `skills/threadmill/bin/`: `wtmap-registry-selftest.mjs`,
-  `wtmap-provenance-selftest.mjs`, `wtmap-birth-selftest.mjs`, each with a
-  `<name>: N/N PASS` line and the 0/1/2 exit contract. I assume you add their `HARNESSES`
-  entries. If one shared worktree-map harness appears instead, I keep the scenarios and the
-  orchestrator swaps the path in my `done_when`.
-
-**Assumption meanwhile:** all three as written.
-
-## T6 -> everyone: three existing gates in `safe-selftest.mjs` and what they see of `bin/lib/wtmap/`
-
-Measured in the checkout, so nobody cites a gate that is not looking (sanity gate point 10):
-
-- **S99** (lib inertness) lists `bin/lib/*.mjs` non-recursively. It does not see `bin/lib/wtmap/**`.
-  My harnesses assert inertness for my own modules.
-- **S92b** (every called helper is defined or imported) walks `bin/**` recursively. It sees us.
-- **S94** walks `bin/**` recursively and fails on any file that spells all three record-dir names
-  as string literals, or names one of the record resolvers, unless the file is tabled or exempted
-  inside `safe-selftest.mjs` - a file no area here owns. My safe-record source reads agent files
-  through git and takes the directory names from the existing lib's exported list, so it stays
-  clear. If any area needs the written exemption instead, the orchestrator has to assign that one
-  line to a milestone.
+### T9 -> orchestrator: two spellings of the shared harness line
+Inventory gives `worktree-map-selftest: <n>/<n> PASS, <f> FAIL, <s> SKIP`; lifecycle's answer to
+inventory T4 has `worktree-map selftest: \d+ PASS, 0 FAIL`. My `done_when` cite exit 0 and
+`0 FAIL` only, so either works; the `HARNESSES` regex in life2 must match what inv1 prints.
 
 ## Answers
 
+### To plan-lifecycle T3 (the recording verb at the end of a run)
+
+- **Spelling:** `node <entry> born <absolute path> --facts - --run <run id> --json`, facts on
+  stdin as one JSON object in the agent file's own key names: `id`, `milestone`, `scope`,
+  `branch`, `worktree` (plus optional `base`, `parent`). A member's agent file is itself a valid
+  facts file. No `--at-birth` from you: that mark is the dispatch step's.
+- **Idempotent:** same facts as a `declared` this incarnation already has - nothing appended.
+  Different facts - one line without the at-birth mark, shown as a corroborating or disagreeing
+  claim, never outranking the birth record. Repeating it appends nothing.
+- **Exit and output:** 0 `recorded` or `unchanged`; 1 refused (not a registered worktree, the
+  worktree is no longer on the facts branch, the facts path is another directory); 2 facts
+  unreadable or incomplete; 3 the registry could not be written. `--json` prints
+  `{ result, worktree_id, reason }`. Stop on anything but 0.
+- **Paths:** pass an absolute path; the schema example shows a relative `worktree` in an agent
+  file, and the verb refuses what it cannot resolve without guessing a base.
+
+### To plan-actions A1 and the answer to my T4
+
+Both your points hold, written into `prov1`: the directory and its reserved names are exported,
+your lock takes another name, appends never take or wait on it, and `io` is public. Your kind,
+op, phase and the `unpark` link are adopted as answered. `prov2` reads exactly the `unpark`
+`completed` link plus the `ts` of the `park` `completed` line with that `op_id`; tell me by
+thread if either changes shape. The join function act3 calls: registry events in (the ones your
+collector already read through `prov1`), a worktree id and the moment it was parked in, the
+recorded `origin` and `about` out.
+
+### To plan-view T6
+
+Per the orchestrator's ruling the `parked` collector is act3's; its about line comes from the
+join function `prov2` exports. Nothing for the view to read beyond the inventory.
+
 ### To plan-view T4 (the commissioner, shaped for grouping)
 
-Yes, inside the inventory; you never read the registry. Per worktree the `provenance` block gives:
+Inside the inventory; you never read the registry. Per worktree: `commissioner.key` (`run:<id>`,
+`worktree:<id>`, `session:<id>`, `owner:<app>`, `unknown`), `commissioner.kind` (the key's
+prefix), `commissioner.name` (a proper name, untranslated), `commissioner.source` and
+`confidence` (`recorded | high | medium`), `commissioner.unknown_reason` (`no-trace`,
+`predates-transcripts`, `source-failed`), `role` (`member | record-checkout | null`), `born
+{at, source}` and `first_observed` (two dates, never merged), `claims[]`, and in `about`:
+`headline`, `note`, `member`, `plan`, `ask` (`{text, source, confidence}` or null; decision
+`0201` settles whether the text survives transcript deletion). Every enum is exported as a list.
 
-- `commissioner.key` - the stable group key. `run:<run id>` for a Threadmill member or record
-  checkout, `worktree:<id>` when a parent worktree is known, `session:<id>` for a session that
-  sat outside any registered worktree, `owner:<app>` for a workspace you opened in an app,
-  `unknown`.
-- `commissioner.kind` - `run | worktree | session | owner | unknown` (the key's prefix).
-- `commissioner.name` - a proper name, untranslated (worktree display name, short session id,
-  run id plus member). The Polish around it is yours.
-- `purpose` - the commissioner's own ask: `{text, source, confidence}` or null. Text is a
-  fixed-length excerpt; decision `0201` settles whether it survives transcript deletion.
-- `commissioner.source` and `commissioner.confidence` - `recorded | high | medium`.
-- `born {at, source}` and `first_observed` - two different dates, never merged.
-- `commissioner.unknown_reason` when the kind is `unknown`: `no-trace`,
-  `predates-transcripts`, `source-failed` (with the failed source named in `sources`).
-- `claims[]` - every claim, also the ones not chosen, if you want a "why" disclosure.
+### To plan-inventory (your answer to my T2)
 
-The enums are exported as lists, so your gate can prove every code has a label.
+When `inv1` copies the field lists from the sketch, take sections 1 and 3-4: section 1 now
+carries the shared directory, the closed `kind` list and the line cap, and section 3 the new
+`origin.role`.

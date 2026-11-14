@@ -3,12 +3,12 @@ id: 0001-planner-panel-tab
 area: view
 raised_by: planner
 created: 2026-11-14T00:10:00Z
-status: to-confirm
+status: confirmed
 recommended: both
-chosen: null
-confirmed_by: null
-confirmed_at: null
-affects_milestones: [view1, view2]
+chosen: both
+confirmed_by: Marek (AskUserQuestion)
+confirmed_at: 2026-11-14T00:24:00Z
+affects_milestones: [view3]
 artifact: null
 options:
   - key: both
@@ -38,3 +38,7 @@ the tab fetches it from `GET /api/worktrees`. The tab reads the LAST SAVED inven
 refresh button - a scan takes minutes and the panel has overheated the machine before. v1 tab is
 read-only with the same "copy plan" as the page; action buttons come only after `park` has proven
 itself on real directories. The Backlog tab (378 lines, read-only) is the model to follow.
+
+## Confirmed
+Owner chose `both` on 2026-11-14. Correction carried to him with the plan: the tab shows the last
+saved map (with a refresh button), not live state, and `view3` is closer to two hours than one.

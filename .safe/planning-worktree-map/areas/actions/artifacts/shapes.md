@@ -22,9 +22,13 @@ WTMAP_PLAN
 | `items[].action` | `park` or `slim`, anything else refuses the whole plan |
 | `items[].id`, `repo`, `path` | the request; each is re-checked against git, absolute paths only |
 | `items[].observed.head` | a staleness check: differs from the HEAD read now -> that row is refused |
+| `items[].run_end.head` | optional, end-of-run command only (decision 0303, section 6); never written by the page |
+| `by` | optional small object (who asked); copied into every event of the run |
 | everything else | ignored; it authorizes nothing |
 
-The request never carries targets, sizes or a verdict that the tool trusts.
+The request never carries targets, sizes or a verdict that the tool trusts. A wrong version, an
+unknown action, a duplicate row (same id or same path), a relative path or malformed JSON refuses
+the whole plan and saves nothing.
 
 ## 2. The two-step run
 
@@ -71,8 +75,11 @@ theirs; these are mine:
   another preserved tree. `unpark` reads it to rebuild HEAD, staged content and working content
   as three separate things.
 - Derived by two pure functions (`act1`): **parked** = a `park` `completed` with no later
-  `unpark` `completed` for the same `op_id`; **interrupted** = a `prepared` with no later
-  `completed` or `rolled-back` for the same `op_id`.
+  `unpark` `completed` for the same `op_id`; **interrupted** = a `park` or `slim` `prepared` with
+  no later `completed` or `rolled-back` for the same `op_id`. A torn line is never an event.
+- They reach the inventory as top-level `interrupted[]` (collector in `act2`) and `parked[]`
+  (collector in `act3`), `inventory` scope, one entry per operation with its `repo`. An
+  unreadable registry makes the collector throw (an error block, never an empty list).
 
 ## 4. Where a parked worktree's work lives
 
@@ -82,10 +89,53 @@ this disk, repo      refs/wt-rescue/<worktree-id>/<utc>/head        always
                      refs/wt-rescue/<worktree-id>/<utc>/worktree    when working files differ from the index
                      refs/wt-rescue/<worktree-id>/<utc>/reflog/<n>  commits found only in the worktree's own reflog
                      the branch itself, untouched
-this disk, archive   <archive dir>/<repo>/<worktree-id>/<utc>/files/<relative path>   plain copies
-                     <archive dir>/<repo>/<worktree-id>/<utc>/manifest.jsonl          path, type, mode, size, sha256
+this disk, archive   <archive dir>/<repo label>-<short repo id>/<worktree-id>/<utc>/files/<relative path>
+                     <archive dir>/<repo label>-<short repo id>/<worktree-id>/<utc>/manifest.jsonl  (path, type, mode, size, sha256)
 this disk, registry  the `prepared` and `completed` lines
 ```
 
 By hand, without the tool: `git for-each-ref refs/wt-rescue/` then
 `git worktree add <path> <ref>`; the archive is ordinary files.
+
+## 5. Refusal codes (working list; `act1` exports the closed list with data keys)
+
+Shared spelling with inventory's verdict where the fact is the same: `locked` (git's worktree
+lock), `operation-in-progress`, `unmerged-index`, `nested-repository`, `submodules`,
+`main-checkout`, `current-session`, `active`, `probe-error`, `verdict-unavailable`,
+`directory-missing`, `not-a-worktree`.
+
+| Group | Codes |
+| --- | --- |
+| whole plan | `plan-malformed`, `plan-version`, `unknown-action`, `duplicate-item`, `relative-path` |
+| identity and staleness | `id-mismatch`, `head-moved`, `run-end-head-mismatch`, `caller-inside` |
+| frame | `busy` (another acting run holds the repository lock), `interrupted-operation` (data carries the `recover <op_id>` line), `op-unavailable`, `not-writable`, `changed-since-dry-run`, `already-applied`, `unknown-dry-run`, `record-failed` |
+| C3 (`slim`, and disposable roots under `park`) | `no-allowlist`, `allowlist-invalid`, `not-ignored`, `tracked-descendants`, `escapes-worktree`, `nested-in-root`, `nothing-to-slim` |
+| C1 and C2 (`park`) | `filtered-paths` (LFS, clean filter), `sparse-checkout`, `per-worktree-config`, `per-worktree-refs`, `index-flags`, `unsupported-file-type`, `unreadable`, `conversion-mismatch`, `verify-failed`, `capture-changed`, `archive-too-large`, `insufficient-space` |
+| `unpark` and `recover` | `not-parked`, `target-exists`, `refs-missing`, `archive-mismatch`, `unaccounted-entry` |
+
+Outcome per row: `slimmed` | `parked` | `refused` | `failed` (nothing removed) | `interrupted`
+(prepared, partly done; `recover <op_id>` printed). Every row carries `head`.
+
+## 6. The end-of-run waiver (decision 0303)
+
+```
+{"action":"park","id":"<worktree id>","repo":"/abs/repo","path":"/abs/repo-worktrees/m3",
+ "observed":{"head":"<full oid>"},"run_end":{"head":"<full oid>"}}
+```
+
+| Activity source (inventory's name) | Without `run_end` | With `run_end` |
+| --- | --- | --- |
+| last HEAD reflog entry (`head-reflog`) | active within `active_within_days` (3) | ignored |
+| index written (`index`) | same | ignored |
+| last commit (`last-commit`) | same | ignored |
+| newest uncommitted file (`uncommitted-file`) | same | active within `live_within_minutes` (15) |
+| session last write, member heartbeat (provenance signals) | same | active within `live_within_minutes` (15) |
+| operation in progress, locks, every C1-C3 refusal | refuses | refuses |
+| HEAD differs from `run_end.head` (at any read) | - | refuses `run-end-head-mismatch` |
+
+One call either way: `isActive(row, policy, { waive })` from `verdict.mjs`. With the marker the
+three git sources are waived and the policy passed in carries the live window as its active
+window. Unknown counts as active.
+
+Written only by the end-of-run command (`life1`) for worktrees the run's agent files name. The
+page never writes it. Copied into every event of the operation.

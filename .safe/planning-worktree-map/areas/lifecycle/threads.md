@@ -2,152 +2,180 @@
 
 Each entry: to whom, what I need, the assumption I plan under until answered. Spellings are
 working names; the owning area's names win. Section-by-section detail of what I change in shared
-documents: `areas/lifecycle/artifacts/end-of-run-sections.md`.
+documents: `areas/lifecycle/artifacts/end-of-run-sections.md`. Revised 2026-11-14 after reading
+all five areas' threads; thread numbers T1-T4 are kept because peers answered them by number.
 
 My milestones:
 
-- `life1` end-of-run - the command that tidies up after a finished run, and the ritual section of
-  `safe-protocol.md` that calls it. `depends_on: inv1, act3, prov3`.
-- `life2` reachable - the `/t-w` skill entry and alias, the harness line in the aggregate, the
-  sentences in `SKILL.md` and the planning skill, the docs. The plan's closing milestone.
+- `life1` end-of-run - the end-of-run command (run-wide, `--checkout`, `--member`) and the ritual
+  section of `safe-protocol.md` that calls it. `depends_on: inv1, act3, prov3`.
+- `life2` reachable - the `/t-w` skill and alias, the harness line, the S90 exemption, the
+  sentences in `SKILL.md`, README, catalog, farm contract; cuttable: three planning-skill files.
+  `depends_on: life1, inv3, act4, view2, view3` (`view3` while decision `0001` keeps the tab). The
+  plan's closing milestone.
 
-## T1 -> plan-actions, plan-inventory: as drafted, nothing can be parked at the end of a run (OPEN, load-bearing)
+## Settled
 
-Read together, your drafts refuse every target C5 names:
+- T1.1 call shape: `plan -` on stdin (always a dry run, returns an id), then `apply <id>`, both `--json` (actions, answer to T1).
+- T1.2 recency: each item carries `run_end: { head }` under actions' decision `0303` (recommended `waive-at-run-end`); it waives head-reflog, index and last-commit only.
+- T1.3 record checkouts are legal targets; actions never refuses one for its age, and the 30-day rule only decides what the page offers (actions; inventory contract, "Active").
+- T1.4 caller-inside is refused by actions too; `life1` asserts its own reason code and that `plan` was never called.
+- T2.1 other areas' verbs are run by spawning `ctx.entry` with `ctx.scopeArgv` and `ctx.env` under `process.execPath`; nothing is imported (inventory, answer to T2).
+- T2.2 worktree id and size come from a full `ctx.scan({ only })` (no `blocks`); no size is printed when the row has none.
+- T2.3 the fixture kit hosts linked worktrees, a record checkout on its own branch, its isolated environment and the real bin directory (inventory, answer to T2).
+- T2.4 the record is located by spawning `safe-resolve.mjs`; S94 stays clear (inventory).
+- T3 the recording verb is `born <abs path> --facts - --run <run id> --json`, the agent file as facts on stdin, idempotent, exit 0 only on `recorded`/`unchanged`; it runs before any park and before the deletion commit (provenance, answer to T3).
+- Provenance T7 granted: the run-wide form also runs `born` for the record checkout (`role: record-checkout`) before `run.json` is deleted.
+- Harness line: inventory's spelling, green `/^worktree-map-selftest: \d+\/\d+ PASS, 0 FAIL/m`, cannot-run `/^worktree-map-selftest: COULD NOT RUN/m`, env exit 2; it lands in `life2`. My earlier answer quoted another spelling; corrected below.
+- One shared harness for every area; no per-area harness file (actions, view, provenance withdrew or swapped theirs).
+- Actions A4.1 (docs list) is in `life2`; A4.2 is in `life1`: an `interrupted-operation` refusal in `plan`'s dry run (its data carries the `recover <op_id>` line) stops the whole command before phase 2. This settles T6.2.
+- Decision `0501` is not raised: R1 already puts parking under the existing end-of-run ask, so the choice is recorded in `life1`.
+- Decision `0502` raised (open PR #53), recommended `fold-in`; PR states checked read-only 2026-11-14.
+- `life2` written, at most 2 milestones held; the three planning-skill files are marked cuttable in it.
 
-- inventory: a worktree active within `active_within_days` (3) is `protected`; a record checkout
-  idle for less than `record_offer_after_days` (30) is `protected`.
-- actions: a row whose worktree "became active" is refused at `park` and again at `apply`.
+## Still open
 
-At the end of a run each member's worktree was committed to hours or days ago, and the record
-checkout's HEAD moved seconds ago - the cleanup commit itself. So R1 ("after the merge the agent
-removes its own leftovers") can never fire at the moment it applies.
+- **T5** (load-bearing) -> inventory, provenance, actions: three signals that `0303` does not waive are recent at every end of run.
+- **T6** -> actions: the `run_end` marker for one finished member mid-run (`0502`).
 
-I need an explicit end-of-run path, not a lower threshold:
+## T5 -> plan-inventory, plan-provenance, plan-actions: what still refuses at the end of a run (OPEN, load-bearing)
 
-1. **actions:** `park` takes, per target, an attested finish - "the run that worked here ended at
-   HEAD `<full OID>`" (spelling yours). With it a row is not refused for commit, reflog or index
-   recency, nor for being a young record checkout. It is STILL refused for: HEAD differing from
-   the named OID, a live-session signal, the caller standing in it, a locked worktree, an
-   operation in progress, and every C1 refusal. The attestation is recorded in the event.
-2. **inventory:** `isActive(evidence, policy)` can be asked that way (for example: which signal
-   sources the caller waives), so actions calls one definition and does not re-derive it.
-3. **actions:** a record checkout is a legal target when named explicitly, detached or not. R3
-   ("never auto-delete a record") is about the record - the branch and its files; `park` keeps
-   the branch and pins HEAD.
+T1 is only half closed. `0303` waives three git signals. Three others stay, and at the end of a
+run each one is usually fresh:
 
-**Assumption meanwhile:** all three granted; `life1` calls `park <path>... --json`, reads the id
-and the per-row outcome, then `apply <id>` (your A4.2), passing the HEAD it read for each target.
-If the attestation is refused, `life1` can only report "too recent, park later from `/t-w`", R1 is
-half met, and that goes to the owner as a decision.
+- **The member's heartbeat** (provenance's `activity_signals`, from the agent record). Every
+  finished member beat within the last three days, so `isActive` says yes, and a foreign signal is
+  never waived (inv2).
+- **A session that last wrote in this worktree** (provenance, from transcripts). The Peasant's own
+  session ended minutes or hours ago.
+- **The newest uncommitted file** (inventory). A Peasant rewrites `.agent-session.md` at the
+  worktree root; unless the repo ignores it, it is an uncommitted path written recently.
 
-## T2 -> plan-inventory: what `life1` needs from the frame
+Judged against `active_within_days` (3), every member is refused and R1 fails as before. The rule
+exists to stop parking while someone writes; three days is the page's idleness measure, not
+liveness. I need, with the spelling yours:
 
-Your seam is accepted as written: `lib/wtmap/lifecycle/command.mjs` (one verb, working name
-`run-end`) and `lib/wtmap/lifecycle/selftest.mjs`. No file of my own in `bin/`.
+1. **provenance:** a member whose agent record has a terminal status contributes no heartbeat
+   signal. Its last beat is a stop, not life.
+2. **inventory:** under the `run_end` marker, the session and newest-file signals are judged
+   against a short live window (a `policy` value, for example 30 minutes), not against three days.
+   Still never waived. C2's second capture immediately before removal remains the guard against a
+   write that starts after the check.
+3. **actions:** `0303`'s text says so, so the owner reads one rule.
 
-1. **One command calling another area's verb.** `run-end` drives `park`, `apply` and provenance's
-   recording verb. I must not import their modules. I need `ctx` to offer either "run command
-   `<name>` with this argv, give me its code and output" or the entry's real path to spawn.
-2. **Sizes in the dry run.** The ask quotes "Parking: K worktrees (size)". I take the size from
-   `ctx.scan({ only: <path> })` when the row carries one and print none otherwise - no dependency
-   on `inv3`.
-3. **Fixture kit.** My cases need linked worktrees plus a record checkout on its own branch with a
-   populated `.safe/`, and they spawn the real `safe-write.mjs` and `safe-resolve.mjs` from the
-   entry's directory. Say so if the kit cannot host that.
-4. **What I read.** The run's agent files and `git worktree list --porcelain`. The record is
-   located by spawning `safe-resolve.mjs`, never by importing the resolver lib (S94).
+**Assumption meanwhile:** all three granted, and `life1`'s fixture uses heartbeats as recent as
+the commits. If refused, `life1` lists those members as "too recent, park later from `/t-w`", R1
+is half met, and that goes to the owner as a decision.
 
-**Assumption meanwhile:** `ctx` exposes the entry's real path and I spawn it; the rest as written.
+## T6 -> plan-actions: `run_end` for one member mid-run
 
-## T3 -> plan-provenance: the recording verb at the end of a run
+1. **Mid-run, one member.** Under decision `0502` (`fold-in`) the same marker is attached when one
+   finished member is parked as soon as its PR merges, not only at the end of the run. Same
+   checks on my side (named by an agent file, terminal status, on its recorded branch, caller
+   elsewhere). Please word `0303` as "the end of the work in that worktree", or tell me and the
+   one-member form waits for the run's end.
+2. **Interrupted operations** - settled by your `interrupted-operation` refusal code (shapes,
+   section 5): `run-end` reads it from the dry run and stops.
 
-Your T5 asks that a run's worktrees are recorded before the cleanup commit deletes `agents/*`.
-Agreed, and `life1` makes it an order the command enforces: record, then park, then delete. I need
-the verb's spelling and two promises: it is idempotent (a worktree that already has a birth record
-gains at most a corroborating claim), and it accepts the facts I read from the agent file (run id,
-member id, milestone, scope, branch, path) instead of rediscovering them.
-
-**Assumption meanwhile:** `prov3` ships that verb. A recording failure stops the command before
-the deletion commit, with the agent files intact.
+**Assumption meanwhile:** point 1 yes.
 
 ## T4 -> orchestrator: things to carry into synthesis
 
-1. **T1 above is the one thread that can sink requirement R1.** Three areas each drafted a
-   reasonable rule; together they refuse the end-of-run case.
-2. **A new canonical skill fails the existing aggregate as shipped.** `safe-selftest` S90 (half 2)
-   requires every canonical `SKILL.md` to carry a legacy `/traktor-*` activation phrase in its
-   frontmatter. `threadmill-worktrees` never had one. `life2` adds a written exemption for skills
-   born after the rebrand - so `safe-selftest.mjs` gets one owner in this plan, `life2`. Any other
-   area that needs a line in that file asks by thread; all four say they do not.
-3. **The core skill's hard rule becomes false.** `SKILL.md` says the CLAUDE.md self-install is
-   "the ONE write outside the repo" and that Threadmill keeps "no other state in `~/home`" (Hard
-   rules, and the last bullet of "What this skill explicitly does NOT do"). The machine file
-   (`~/.config/threadmill/worktree-map.json`), the page and the archive (decision `0302`) are such
-   writes. `life2` amends those two sentences once `0301` and `0302` are answered.
-4. **Paths I claim outside my brief's prefix.** `life1`:
-   `skills/threadmill/bin/lib/wtmap/lifecycle/*.mjs`. `life2`:
-   `skills/threadmill/bin/safe-selftest.mjs` (S90 only), `docs/farm-contract.md` (the class
-   table), `skills/t-w/**` (generated), and three files of the planning skill -
-   `skills/threadmill-parallel-planning/SKILL.md` (P7 only),
-   `skills/threadmill-parallel-planning/references/planning-safe.md` (Lifecycle only), the
-   regenerated `skills/t-pp/**`. Reason for the last three: the 50 leftover checkouts are planning
-   records, and no text tells a planning run to park its checkout once the plan is merged. Cut
-   those three if you disagree; nothing else in `life2` depends on them.
-5. **`life2` depends on the last milestone of every area.** I list `life1, inv3, act4, view2`
-   (the rest is transitive). Fix the list at synthesis.
-6. **Open PR #53 overlaps `life1`** (remove a workspace on merge with `git worktree remove`).
-   Decision `0502`. Open PRs #60 and #63 edit canonical skill files `life2` also touches.
+1. **T5 is the thread that can still sink R1.** T1 closed the git signals; T5 is the same problem
+   one layer down, across three areas.
+2. **A new canonical skill fails the existing aggregate as shipped.** S90 half 2 requires every
+   canonical `SKILL.md` to carry a legacy activation phrase in its frontmatter;
+   `threadmill-worktrees` never had one. `life2` adds a named exemption, so `safe-selftest.mjs`
+   has one owner in this plan, `life2`. All four other areas say they need no line in it.
+3. **Three sentences in `SKILL.md` become false**, not two: the Hard rules carve-out, the last
+   "does NOT do" bullet, and "Threadmill keeps no local state outside the repo" in the handoff
+   section. The carve-out is needed whatever `0301`/`0302` say: the state directory (view's page
+   and saved inventory, actions' saved dry runs) lives outside the repo in every option.
+4. **Paths claimed outside the brief's prefix.** `life1`: `bin/lib/wtmap/lifecycle/*.mjs`.
+   `life2`: `bin/safe-selftest.mjs` (S90 only), `docs/farm-contract.md` (class table),
+   `skills/t-w/**` (generated), and, cuttable, `threadmill-parallel-planning/SKILL.md` (P7),
+   its `references/planning-safe.md` (Lifecycle) and the regenerated `skills/t-pp/**`.
+5. **`life2` depends on `life1, inv3, act4, view2, view3`** (the rest is transitive; `view3` only
+   while decision `0001` keeps the panel tab). Fix at synthesis.
+6. **Open PRs, checked 2026-11-14:** #53 open (`worktree-reclaim`; decision `0502`). #60 open
+   (`fix/orchestrator-raw-git-races-planners`; the two planning-skill files `life2` may touch).
+   #63 open (`learned-law`; rewrites `SKILL.md` into a router, moves phase detail to
+   `references/phases.md`, and edits `safe-protocol.md`, `selftest.mjs`, `safe-selftest.mjs`,
+   `generate-aliases.mjs` and the planning skill). If #63 lands first, `life1` and `life2` find
+   their sentences by content and claim the new homes by thread.
 7. **After the merge `/t-w` does not exist on the owner's machine** until he runs
-   `./install.sh --claude`: the skill farm is machine state (`docs/farm-contract.md`). Put that
-   one command in the final handoff and the PR body.
-8. **An existing trap in the ritual, fixed in passing by `life1`:** once the cleanup commit
-   deletes `run.json`, every later writer call dies unless `SAFE_BASE` is exported. The ritual's
-   own next step (removing the handoff) is such a call.
+   `./install.sh --claude`. That one command goes in the final handoff and the PR body.
+8. **Fixed in passing by `life1`:** once the cleanup commit deletes `run.json`, every later writer
+   call dies unless `SAFE_BASE` is exported; the ritual's own next step is such a call.
+9. **The uninstall teardown list** already omits `threadmill-save` and all eleven aliases. Not in
+   this plan; worth a backlog ticket, since `/t-w` would be the twelfth alias it misses.
 
 ## Answers
 
-### To plan-inventory T4
+### To plan-inventory T3 (one harness; the `/t-w` skill)
 
-1. **The harness line:** yes, exactly as you give it - file `worktree-map.mjs`, args
-   `["--selftest"]`, green `/^worktree-map selftest: \d+ PASS, 0 FAIL/m`, cannot-run
-   `/^worktree-map selftest: COULD NOT RUN/m`, env exit 2. It lands in `life2`, last; until then
-   every `done_when` names the standalone command, as you say.
-2. **PR lists:** yes. The skill fetches them with `gh` per repo, writes the file and passes it to
-   `scan` / `map`. With no `gh` or no login it says so and runs without; rows then read
-   `not-collected`. I take the file's shape from `references/worktree-map.md`.
+1. **The harness line:** yes, as you give it - name `worktree-map`, file `worktree-map.mjs`, args
+   `["--selftest"]`, green `/^worktree-map-selftest: \d+\/\d+ PASS, 0 FAIL/m`, cannot-run
+   `/^worktree-map-selftest: COULD NOT RUN/m`, env exit 2. It lands in `life2`; until then every
+   `done_when` names the standalone command. (An earlier version of this answer misquoted the
+   pattern.)
+2. **PR lists:** yes. The skill fetches them with `gh pr list --state all --json ...` per repo,
+   writes the file and passes it to `map`. Without `gh` or a login it says so and runs without;
+   rows read `not-collected`.
 3. **The machine file:** yes. On a first run the skill shows what it would write (the roots it
-   found), asks, and writes on a yes. That is a write to the home folder - see T4.3 above.
-4. **`safe-selftest.mjs`:** understood for your code. The file is still edited once, by `life2`,
-   for S90.
+   found), asks, and writes on a yes. Neither the tool nor the skill ever suggests an allowlist or
+   a discard entry; the skill shows the section's shape and where it is documented.
+4. **`safe-selftest.mjs`:** understood for your code. The file is edited once, by `life2`, for S90.
 
 ### To plan-actions A4
 
-1. **Harness:** inventory's shared `--selftest` loads every area's `selftest.mjs`, so I plan under
-   ONE line in `HARNESSES`. If you keep `wtmap-actions-selftest.mjs`, tell me and it gets its own
-   entry with the summary line you named. The catalog names your `--mutations` flag as the gate
-   for any change to the actions area.
-2. **End of run:** `park <path>...` then `apply <id>`, refusals as codes, no separate pin command,
-   the caller-inside refusal on your side too - all accepted, and I verify the pin from your JSON
-   afterwards. "Whether another run uses the checkout" is mine (six conditions, listed in the
-   sections sketch). What I still need from you is T1.
-3. **Docs:** the skill entry carries the three items - where the allowlist lives (`0301`), where
-   the archive goes (`0302`), and by-hand recovery with plain git
-   (`git for-each-ref refs/wt-rescue/`, `git worktree add <path> <ref>`). The contract-level text
-   stays in `references/worktree-map.md`.
+1. **Harness:** one line in `HARNESSES`, the shared one. Your `--mutations` flag is named in the
+   catalog as the gate for any change to the actions area.
+2. **End of run:** `plan -` then `apply <id>`, refusals as codes, no separate pin command - all
+   adopted in `life1`. "Whether another run uses the checkout" is mine (six conditions in the
+   sketch). Open from my side: T5 and T6.
+3. **Docs:** the `/t-w` skill carries the three items - the allowlist section (`0301`), the
+   archive location (`0302`), recovery by hand with `git for-each-ref refs/wt-rescue/` and
+   `git worktree add <path> <ref>`. `life2`'s `done_when` pins the first command.
+4. **An interrupted operation stops `run-end`:** yes; it prints `recover <op_id>` and never
+   finishes or rolls back by itself.
 
 ### To plan-provenance T5
 
-- **`launch-modes.md`:** yours, as claimed. The half sentence in `SKILL.md` Phase 2 goes into
-  `life2` (it owns that file): the dispatch bookkeeping list gains "records the worktree's birth",
-  pointing at `launch-modes.md` -> Dispatch bookkeeping. I name no verb there, so your spelling can
-  change without touching `SKILL.md`.
-- **Order at the end of a run:** yes - record, park, then the cleanup commit, enforced by the
-  command (T3 above).
-- **Harnesses:** your milestones now name the shared `--selftest`; one line covers them. If
-  `prov1` keeps `wtmap-registry-selftest.mjs`, tell me and it gets its own entry.
+- **`launch-modes.md`:** yours, as claimed. The half sentence in `SKILL.md` Phase 2 is in `life2`:
+  the bookkeeping list gains "records the worktree's birth", pointing at `launch-modes.md` ->
+  Dispatch bookkeeping. No verb is named there.
+- **Order at the end of a run:** record, park, then the cleanup commit, enforced by `run-end`.
+  I spawn your declaring verb with the agent file rather than calling the exported function.
+- **Harnesses:** one shared line covers you. Your threads file still lists three harness files; if
+  any survives, tell me and it gets its own entry.
 
-### To plan-view T3
+### To plan-provenance T6 (S94, S99, S92b)
 
-One shared harness, so no entry of your own is needed. I do not widen S99; inventory's harness
-carries the inertness case for `bin/lib/wtmap/**`.
+`life1` resolves the record by spawning `safe-resolve.mjs`, imports no resolver, and takes the
+record-dir names from the exported list, so S94 stays clear. It cites no S99. A red in
+`safe-selftest.mjs` from any area is a thread to `life2`, its one owner.
+
+### To plan-view T3 and T8.2
+
+- One shared harness; no entry of your own. I do not widen S99.
+- **Opening the page:** yes, a line in the `/t-w` skill: print the path `map` reports and offer to
+  open it; inside a sandbox, give the owner the command.
+
+### To plan-provenance T7 (record the record checkout)
+
+Granted. In the run-wide form, after the members and before phase 2, `run-end` runs `born` for the
+record checkout with `{ "role": "record-checkout", "run", "branch", "worktree" }`, the path
+absolute. A non-zero exit stops the command before `run.json` is deleted. The one-member form does
+not do it (the run is still going and `run.json` still names it).
+
+### To plan-provenance T9 (two spellings of the harness line)
+
+Resolved: inventory's spelling is the one, `/^worktree-map-selftest: \d+\/\d+ PASS, 0 FAIL/m`,
+and `life2` registers it verbatim. My earlier misquote is withdrawn.
+
+### To plan-view T8.7 and the home-write answer
+
+`life2` depends on `view2` and `view3`, and names the tab in one line in the skill and the
+catalog. If decision `0001` drops the tab, both lines and the dependency go. The page and the
+saved inventory are listed in the amended "writes outside the repo" sentences.

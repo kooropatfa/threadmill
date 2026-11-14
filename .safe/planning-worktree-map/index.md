@@ -27,38 +27,46 @@ Nothing below needs the chat that produced it.
 
    `SAFE_BASE=main` would mirror the record onto `gh/main` (`safe.push` is on in this repo).
 4. Next actions, in order:
-   a. Ask the owner to settle decision `0001` (panel tab). He raised it himself and was told the
-      cost; he had not said yes.
-   b. Re-dispatch one planner per area from `areas/<area>/brief.md`. Tell each: your earlier
-      drafts are already in `areas/<area>/` - continue from them, do not restart; read every
-      `areas/*/threads.md` first. The briefs name a scratch output directory of the dead session:
-      give the planner a new staging directory and stage it into the record yourself (planners
-      run sandboxed and cannot write here). Use general-purpose agents - `Plan` agents are
-      read-only.
-   c. `actions` is the critical area and has NO milestone yet (only artifacts and threads).
-      `lifecycle` has 1 of at most 2. `view` gets a third milestone if `0001` is `both`.
+   a. DONE 2026-11-14: `0001` confirmed `both`.
+   b. DONE 2026-11-14: all five planners re-dispatched and finished (15 drafts). A planner that
+      needs re-running: give it a fresh staging directory, stage it into the record yourself
+      (planners run sandboxed and cannot write here), general-purpose agents only.
+   c. DONE: `actions` has act1-act4, `lifecycle` life1-life2, `view` view1-view3.
    d. Batch review with the owner: `/simplify` the decision set, run `/copy-panel` over the
       questions, then ask in plain Polish about what he will see, not about code.
    e. Synthesize `milestones/`, run the sanity gate, then the finisher (`/simplify`, `/code-review`).
    f. Hand off: `bootstrap-agents.mjs .safe/planning-worktree-map/milestones`, then `threadmill`.
 
 ## STATUS
-- Last updated: 2026-11-14 by planner (session saved at the owner's request, to continue on another model)
+- Last updated: 2026-11-14 00:30 UTC by planner (second session, Opus 5.5)
 - Record: branch `safe/worktree-map-planning` (mirrored to `gh`), worktree
   `threadmill-worktrees/worktree-map/_safe`, subtree `.safe/planning-worktree-map/`.
-- Phase: P1 intake DONE. P1.5 confer DONE. P2 decomposed. **P3 INTERRUPTED** - all five planners
-  were cut off by the account usage limit about 25 minutes in. Their drafts are committed as they
-  stood: PARTIAL, unreviewed, cross-area answers incomplete.
+- Phase: P1 intake DONE. P1.5 confer DONE. P2 decomposed. **P3 DONE** - the five planners were
+  re-dispatched from their briefs and finished: 15 drafts (inv1-3, prov1-3, act1-4, view1-3,
+  life1-2). Decision 0001 confirmed `both` (view3 = the panel tab). Next: orchestrator rulings
+  below, then P5 batch review of the remaining to-confirm decisions, then P6 synthesis.
+- Orchestrator rulings (2026-11-14, close the matching threads; synthesis applies them):
+  1. `parked` and `interrupted` are actions' collectors (`act2`, `act3`) at REPO scope
+     (`repos[].parked`, `repos[].interrupted`); the view flattens across repos.
+  2. One "rebuildable" predicate (`act1`); `inv3` calls it.
+  3. Live window at run end (lifecycle T5): under the `run_end` marker the session, heartbeat and
+     recent-uncommitted-file signals still refuse, but only if newer than 15 minutes. `isActive`
+     takes that window as a parameter; it never waives a live signal outright.
+  4. `run_end` also covers one member parked mid-run (decision 0502, lifecycle T6).
+  5. The selftest summary line is inventory's spelling; `life2` copies it verbatim.
+  6. The state directory is one exported function of home and environment (view T9), so the panel
+     route can find the saved inventory outside the CLI.
 - Confer: **CONSENSUS** after 5 turns (`2026-11-13-2200-worktree-map-approach`, codex gpt-6.1-sol,
   high). Record: `.safe/confer/2026-11-13-2200-worktree-map-approach.md`. Contracts C1-C5 there are
   binding. Transcript: `artifacts/confer-2026-11-13-transcript.md`.
-- Areas:
-  - `inventory` ⏳ 3 drafts (`inv1` frame, `inv2` evidence, `inv3` disk), contract sketch, threads
-  - `provenance` ⏳ 3 drafts (`prov1` registry, `prov2` origin-and-about, `prov3` birth-record), threads
-  - `actions` ⏳ **0 drafts** - three artifacts (shapes, allowlist location, archive location) and threads only
-  - `view` ⏳ 2 drafts (`view1` one reading plus the terminal table, `view2` the page), threads
-  - `lifecycle` ⏳ 1 draft (`life1` end-of-run), sections sketch, threads
-- Decisions: 6 raised, 6 to-confirm, 0 confirmed (index at the bottom).
+- Areas (all drafted, reconciled against each other's threads; open leftovers are covered by the
+  orchestrator rulings above):
+  - `inventory` ✅ `inv1` frame, `inv2` evidence, `inv3` disk (calls `act1`)
+  - `provenance` ✅ `prov1` registry, `prov2` origin-and-about, `prov3` birth-record (verb `born`)
+  - `actions` ✅ `act1` rules-and-shapes, `act2` frame-and-slim, `act3` park-and-unpark, `act4` recover
+  - `view` ✅ `view1` reading + terminal table, `view2` the page, `view3` the panel tab
+  - `lifecycle` ✅ `life1` end-of-run, `life2` reachable (skill, docs, gates)
+- Decisions: 9 raised (+0301 not raised), 1 confirmed, 8 to-confirm (index at the bottom).
 - Target: PR to `kooropatfa/threadmill` (owner, 2026-11-13). Base branch `main`.
 - Estimate given to the owner: 9-11 hours of agent time, two calendar days, about 30-45 minutes of
   his own; proposed in two stages - the read-only map first, the actions second.
@@ -228,9 +236,13 @@ Cut from v1 by agreement: general git hooks, branch deletion, sparse record work
   The planners were stopped before answering each other fully - read all five before re-dispatch.
 
 ## Decisions index
-- 0001 panel tab next to the page - to-confirm (recommend both; raised by the owner's question)
+- 0001 panel tab next to the page - **confirmed `both`** (2026-11-14) -> `view3`
 - 0101 may the map offer old safe-record folders for parking - to-confirm (recommend offer-old)
 - 0201 keep the beginning of the starting prompt in the registry - to-confirm (recommend excerpt)
 - 0202 an owner-written one-line note on a worktree - to-confirm (recommend note-command)
+- 0301 where the allowlist lives - NOT raised (engineering: one machine file, recorded in `act1`)
+- 0302 where archived untracked files go - to-confirm (recommend `~/Archiwum-worktree`)
+- 0303 end-of-run waiver of recency signals - to-confirm (recommend waive-at-run-end)
 - 0401 what "Kopiuj plan" puts on the clipboard - to-confirm (recommend command)
 - 0402 show parked worktrees on the page - to-confirm (recommend section)
+- 0502 PR #53 (remove a finished member's folder on merge) vs `life1` - to-confirm (recommend fold-in)

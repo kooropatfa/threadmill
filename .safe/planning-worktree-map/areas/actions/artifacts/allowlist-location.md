@@ -1,4 +1,9 @@
-# Sketch - where your "may be deleted" list lives (decision 0301)
+# Sketch - where your "may be deleted" list lives (decision 0301, withdrawn)
+
+**Not raised.** Settled as an engineering choice in `milestones/act1-rules-and-shapes.md`: option
+`machine`. The tool is machine-wide and must work on repos without a `field.yml`; both locations
+are guarded by the same C3 checks; the owner never edits the file by hand. Kept as a record of the
+options considered.
 
 The tool deletes a folder only when you listed it yourself for that repo, with the command that
 rebuilds it. A file pattern with no rebuild command is a separate, labelled list: "discard". The

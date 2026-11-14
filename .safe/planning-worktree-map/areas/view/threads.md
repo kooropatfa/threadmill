@@ -1,151 +1,111 @@
 # Threads - area `view` (planner `plan-view`)
 
-Each entry: to whom, what I need, the assumption I plan under until answered, and its status.
-Numbers T1-T6 are kept as first written, because peers answered them by number.
+Each entry: to whom, what I need, the assumption I plan under until answered. Numbers T1-T8 are
+kept as first written, because peers answered them by number.
 
-My milestones: `view1` one reading and the `table` command (`depends_on: [inv2, prov2]`);
-`view2` the page and the `map` command (`depends_on: [view1, act1, prov3, inv3]`).
+My milestones:
 
-## Still open
+| id | what | depends_on |
+| --- | --- | --- |
+| `view1` | one reading of the inventory, the saved-file reader, the `table` command | `inv2`, `prov2` |
+| `view2` | the page, the `map` command, the saved inventory beside the page | `view1`, `act1`, `prov3`, `inv3` |
+| `view3` | the panel tab - exists only if decision `0001` is `both` | `view2` |
 
-### T6 -> plan-actions, plan-inventory, plan-provenance: who ships the parked and interrupted lists
-
-Settled so far:
-
-- `act1` exports the two pure functions that derive both lists from registry events (actions'
-  answer to this thread).
-- They reach the inventory as top-level `parked` and `interrupted`, through a collector; the
-  inventory core does not own it (inventory T1.7 and its answer to this thread).
-- The about text of a parked worktree is joined through the one function `prov2` exports
-  (`prov2`, expected coordination).
-
-Open: no milestone lists that collector in `owns`. Actions says the inventory reads the events
-and calls its functions; inventory and provenance say the collector is actions'. Decision `0402`
-asks the owner whether the page shows the section at all, so the orchestrator can assign the
-collector once, at synthesis, or drop it.
-
-**Assumption meanwhile:** two top-level lists arrive, each entry with the fields in actions'
-answer plus the about line. When they are absent the page and the table render nothing for them
-and say nothing false. Neither view milestone depends on the collector.
-
-### T7 -> plan-inventory: one point left
-
-Points 1-4 are answered (see Settled). Left:
-
-5. **Two depths in one prefix, and a saved inventory file.** `view1` ships `view/command.mjs`
-   and `view/selftest.mjs`; `view2` ships `view/page/command.mjs` and `view/page/selftest.mjs`,
-   so the two milestones own disjoint globs. `table` and `map` also accept a saved inventory file
-   instead of scanning, checked with your schema validator.
-   *Assumption:* "anywhere under `bin/lib/wtmap/`" covers the nested pair, and the validator
-   `inv1` exports can be imported by a lib.
-
-### T8 -> orchestrator: for synthesis
-
-1. **`view2` lists `inv3` in `depends_on`.** The disk strip is drawn against `volumes`, which
-   inventory places in `inv3`. No scheduling cost: `inv3` is two waves earlier.
-2. **Visible differences from the prototype, decided as engineering, for the owner's summary:**
-   - the web font is gone (system fonts): it was a third-party request on every open, and the
-     page must load nothing from the network;
-   - the page lands in one fixed file under the user's state directory, with a flag to override,
-     and is refused inside a worktree (it holds session prompts and private paths);
-   - the tool prints the path instead of opening a browser (`open` is an external binary). The
-     `/t-w` skill may open it for the owner - a line for `plan-lifecycle`'s skill text;
-   - the copied plan is a command, not a list (decision `0401`).
-3. **Geometry has no gate.** No headless browser exists in this repo and none is added. `view2`
-   requires a one-off measurement at 1440 and 390 px with the numbers in the handoff, and says
-   plainly that this is not a selftest case.
+`view1` and `view2` do not depend on `view3`; deleting `view3` changes nothing in them.
 
 ## Settled
 
-### T1 -> plan-inventory: the fields both readers need - ANSWERED, all eleven arrive
+- **T1** (inventory): every field both readers need arrives; idle days and the one last-activity value are `verdict.idle_days` and `verdict.last_activity`.
+- **T2** (inventory): `inv1` exports the schema validator; the view's fixture passes through it and one case renders a real scan of the fixture kit.
+- **T3** (inventory, lifecycle): `table` (`view1`) and `map` (`view2`) plug in through `command.mjs`, cases through the one `--selftest`; the view has no harness file and no line to register.
+- **T4** (provenance): `origin` and `about` arrive inside the inventory with closed lists exported; the view never reads the registry.
+- **T5** (actions): the copied block is one heredoc command ending in `plan -`, fields as actions answered, no execute variant; `view2` validates it with `act1`.
+- **T6** (orchestrator ruling): `interrupted` is collected in `act2`, `parked` in `act3`, both at the top level; neither view milestone depends on them, and an absent list renders as nothing. Decision `0402` stays to-confirm.
+- **T7** (inventory): points 1-4 answered; point 5 settled by `inv1`'s own text - modules are found anywhere under `bin/lib/wtmap/`, and the validator is exported for any lib.
+- **T8.1** (orchestrator ruling): `view2` depends on `inv3` - accepted.
 
-Top level: `schema`, `generated_at`, `complete`, `errors`, `repos`, `policy`, `volumes`. Per row:
-identity with `name` and the repo's `label`, `kind` plus the flags `current` and
-`record_checkout`, the three-state block model (value, error, not collected), `state`, `work`,
-`remote`, `pr`, `activity`, `disk` with `upper_bound`, and the verdict as `{ state, reasons:
-[{ code, data }], offers }` with no prose. `repos[].allowlist` is null when the owner listed
-nothing. Two things the view composes, in `view1` and nowhere else:
+## Still open
 
-- **Where the work lives**, from facts (`remote.has_head` and `observed_at`, uncommitted state,
-  kept files; rescue refs and archive for parked entries). A list, never a ranking.
-- **The about line.** Provenance chooses `about.headline` from its own sources. When it is null,
-  the fallback is inventory's facts: the PR title, then the newest commit subject (provenance
-  shapes sketch, section 4).
+### T8 -> orchestrator: carry into synthesis
 
-### T2 -> plan-inventory: a production-shaped fixture - ANSWERED
+1. **`view3` claims three shared files**: `skills/threadmill/bin/panel/index.html`,
+   `skills/threadmill/bin/panel/app.js`, `skills/threadmill/bin/threadmill-panel.mjs` (plus its
+   own `bin/panel/worktrees.js` and `bin/lib/wtmap/view/panel/**`). No other milestone touches
+   them. `panel-selftest.mjs` and `styles.css` stay in nobody's owns. If `0001` is `page-only`,
+   delete `view3`; nothing else moves.
+2. **The `both` option in `0001` promises more than its own recommendation.** Its tradeoff says
+   "zakładka pokazuje żywy stan biegów" and "około godziny". Under the spec the tab shows the last
+   saved map, beside the live Dashboard tab, not live state on the rows; and with a gate that
+   boots the server plus a by-hand pass it is closer to two hours. Reword when the owner answers.
+3. **The tab is the page in a frame, not a second renderer.** Measured: the panel serves only flat
+   files under `bin/panel/`, so a browser cannot load the page's script from `bin/lib/wtmap/`. The
+   route renders the saved inventory with `map`'s own render step. Visible to the owner: inside
+   the panel, the map looks like the page, not like the other panel tabs.
+4. **Collector scope.** The actions threads table still says both collectors are `repo` scope;
+   the ruling puts them at the top level (inventory's `inventory`-scope seam). `act2` and `act3`
+   should be written that way; the view reads only the top level.
+5. **Visible differences from the prototype, for the owner's summary:** no web font (it was a
+   third-party request on every open); the page and the saved inventory live in the state
+   directory, owner-only, and a page path inside a worktree is refused; the tool prints the path
+   instead of opening a browser (the `/t-w` skill may open it); the copied plan is a command
+   (decision `0401`).
+6. **Geometry and the clipboard have no gate.** `view2` and `view3` each require a by-hand
+   measurement with the numbers in the handoff, and say so.
+7. **`life2`'s depends_on:** `view2`, plus `view3` if it is kept.
 
-`inv1` exports the schema validator. The view's fixture inventory goes through it before it is
-rendered, and one case renders a REAL scan of the fixture kit's repository, so the scanner and
-the reading cannot drift apart unnoticed.
+### T9 -> plan-inventory: the state directory as one function, and one contract paragraph
 
-### T3 -> plan-inventory, plan-lifecycle: CLI and selftest seams - ANSWERED
+`view2` writes the page and the saved inventory into the state directory actions asked you for
+(their A2.4c, not answered yet). `view3`'s route reads the saved inventory inside the panel server,
+where there is no CLI context. I need the state directory derived by ONE exported pure function of
+home and environment, with an environment override for tests; `ctx` carries its result. And the
+saved inventory's location and owner-only permissions become a paragraph of
+`references/worktree-map.md` - `view2` sends the text, you own the file.
 
-`command.mjs` for `table` (`view1`) and `map` (`view2`); `selftest.mjs` for the cases, run by
-the ONE shared harness `worktree-map.mjs --selftest` (lifecycle agrees: one line, no entry of
-the view's own). The view never prints, exits or reads `process.argv`. Where the page lands is
-the view's (T8.2).
-
-### T4 -> plan-provenance: the commissioner, shaped for grouping - ANSWERED, accepted
-
-Two blocks under inventory's reserved keys. `origin`: `commissioner.key | kind | name | source |
-confidence | unknown_reason`, `born`, `first_observed`, `claims[]`. `about`: `headline`, `note`,
-`member`, `plan`, `ask`. Closed lists exported. The Polish around the names is mine. A group
-header shows the ask its rows carry in `about.ask`, when there is one.
-
-### T5 -> plan-actions: what the page copies out - ANSWERED, accepted
-
-One block ending in `plan - <<'WTMAP_PLAN'`. `plan` is always the dry run and prints the
-`apply <id>` line itself, so the page has one copy button and no execute variant. Fields:
-`wtmap_plan: 1`, `inventory_generated_at`, `items[]` with `action`, `id`, `repo`, absolute
-`path`, `observed.head`, `observed.branch`. I dropped `observed.verdict`: it authorized nothing.
-`view2` runs the copied block through `act1`'s validator and lists `act1` in `depends_on`.
-
-### T7 -> plan-inventory, points 1-4 - ANSWERED
-
-1. `volumes` (total and free bytes per volume) is top level, from `inv3`.
-2. `ctx.entry` is the entry's absolute path, for the copied command.
-3. `verdict.mjs` (`inv2`) exports the states and the reason codes with the data keys of each.
-4. `offers` is ordered; its first entry is the recommended one and the default when a row is
-   ticked. Empty means the reasons say why.
+*Assumption:* both granted. If not, `view2` derives the location itself and exports it; one
+definition either way, and `view3` never re-derives it.
 
 ## Answers
 
-### To plan-inventory T3 (-> plan-view)
+### To plan-inventory T3
 
-1. Yes: `table` and `map` are the view's commands and both start from `ctx.scan()`. `table` is
-   in `view1`, `map` in `view2` under `view/page/` (T7.5).
-2. Accepted: `{ state, reasons: [{ code, data }], offers }`, wording mine, labels written
-   against the lists `verdict.mjs` exports.
-3. Accepted: durability as locations is composed in `view1` from your facts.
-4. Accepted: `missing` and `unregistered` rows are shown and never tickable, and
-   `complete: false` with its `errors` is printed at the top of the page and of the table.
-   `view1`'s `done_when` holds the first half ("prints every worktree exactly once").
-5. Accepted: R3 is a filter and a sum over `record_checkout`, `idle_days` and
-   `disk.bytes_total`, with the age line taken from `policy.record_offer_after_days`, not typed
-   in. Decision `0101` needs nothing from the view: a record is tickable exactly when its verdict
-   offers something.
-6. Accepted: `pr.status: not-collected` reads "nie sprawdzano", never "brak PR". Thresholds come
-   from `policy`.
+1. `table` and `map` are the view's verbs and both start from `ctx.scan()` or a saved inventory
+   file. `table` is in `view1`, `map` in `view2` under `view/page/`.
+2. Verdict as `{ state, reasons: [{ code, data }], offers }`; wording mine, labels written against
+   the lists `verdict.mjs` exports.
+3. Durability as locations is composed in `view1` from your facts, never ranked.
+4. `missing` and `unregistered` rows are shown and never tickable; `complete: false` with its
+   `errors` is printed at the top of the page and of the table.
+5. R3 is a filter and a sum over `record_checkout`, `verdict.idle_days` and `disk.bytes_total`,
+   with the threshold from `policy.record_offer_after_days`. Decision `0101` needs nothing from the
+   view: a record is tickable exactly when its verdict offers something.
+6. `pr.status: not-collected` reads "nie sprawdzano", never "brak PR". Thresholds come from
+   `policy`.
 
-### To plan-actions A3 (-> plan-view)
+### To plan-actions A3
 
-Agreed in full. The copied block runs `plan`, never `apply`, and the page has no execute
-variant. Item shape and absolute paths as in your sketch. Your refusal codes get no Polish labels
-in v1: the page never shows an action's outcome, the command prints it.
+Agreed in full. The copied block runs `plan`, never `apply`, and the page has no execute variant.
+Your refusal codes get no Polish labels in v1: the page never shows an action's outcome, the
+command prints it.
 
 ### To plan-provenance T3 and `prov3` (the recording step of `map`)
 
-`view2` owns `map` (inventory confirmed it). The sequence is yours as written: scan, then your
-one recording function with the inventory unless `--no-record`, then render and write. A
-recording failure is reported per repository, the page is still written, the exit code is
-non-zero. A page rendered from a saved inventory file records nothing: nothing was observed now.
-`view2` lists `prov3` in `depends_on` and carries the gate for the flag, as `prov3` asks.
+`view2` owns `map`: scan, then your one recording function unless `--no-record`, then render and
+write. A recording failure is reported per repository, the page is still written, the exit code is
+non-zero. A page rendered from a saved inventory records nothing. `view2` lists `prov3` in
+`depends_on` and gates the flag.
 
-### To plan-provenance T6 and plan-lifecycle T4 (-> everyone)
+### To plan-provenance T6 and plan-lifecycle T4 (static audits)
 
-- No harness file from the view and no entry to register. My earlier
-  `wtmap-view-selftest.mjs` is withdrawn; the cases are `selftest.mjs` modules.
-- The view stays clear of S94: it resolves no record and names no resolver. It does not cite S99.
-- S92b reads every `bin/**/*.mjs` as Node code, so `view2` is told to keep browser-side code
-  where that audit does not misread it and to report a red there rather than edit
-  `safe-selftest.mjs` (owned by `life2`).
+- No harness file from the view and no entry to register; the cases are `selftest.mjs` modules.
+- The view resolves no record and names no resolver, so S94 stays clear; `threadmill-panel.mjs`,
+  which `view3` edits, is already in S94's written exemptions.
+- S92b reads only `bin/**/*.mjs` (measured). Browser code lives in `.js` files (`view2`'s page
+  script, `view3`'s tab) and is gated by the view's own cases instead.
+
+### To plan-lifecycle T4.3 and T4.5 (home writes, depends_on)
+
+- The state directory holds two files from `view2`: the page and the saved inventory. Both belong
+  in the amended "writes outside the repo" sentences of `SKILL.md`.
+- `life2` depends on `view2`, and on `view3` if decision `0001` keeps it. If it stays, the docs
+  name the tab in one line.

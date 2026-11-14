@@ -9,28 +9,30 @@ depends_on:
   - inv1
   - act3
   - prov3
-done_when: Running `node skills/threadmill/bin/worktree-map.mjs --selftest` exits 0 with 0 FAIL and its lifecycle cases prove on a hermetic fixture of one finished run that the end-of-run command changes nothing without its apply flag; that with it every worktree the run's agent files name is recorded and then parked, exactly the run-owned record paths are removed in one `safe-write.mjs` commit while `backlog/`, `field-defaults.yml`, a released lock tombstone and an escalation the caller did not name survive, and the record checkout is parked last with the commit that last carried `run.json` reachable from its rescue head ref; that a foreign worktree, a worktree no longer on its recorded branch, the checkout the caller stands in, a run that is not winding down and a record checkout where another run is recorded are each left untouched under this command's own reason code; that each of the six wrong-target mutations named in this document turns a case red; and that the End-of-run section of `references/safe-protocol.md` names the command - while `node skills/threadmill/bin/safe-selftest.mjs` still reports 0 FAIL.
+done_when: Running `node skills/threadmill/bin/worktree-map.mjs --selftest` exits 0 with 0 FAIL and its lifecycle cases prove on a hermetic fixture of one finished run, whose members committed minutes earlier, that the end-of-run command changes nothing without its apply flag; that with it every worktree the run's agent files name is recorded and then parked, exactly the run-owned record paths are removed in one `safe-write.mjs` commit while `backlog/`, `field-defaults.yml`, a released lock tombstone and an escalation the caller did not name survive, the one-member form parks exactly that member and removes no record file, and the checkout form parks the record checkout with the commit that last carried `run.json` reachable from its rescue head ref; that a foreign worktree, a worktree no longer on its recorded branch, the checkout the caller stands in, a run that is not winding down, a member that is not finished, and a record checkout where another run is recorded or another writer has committed are each left untouched under this command's own reason code, and an interrupted operation on one member stops the command before any record path is deleted, printing its `recover` line; that each of the seven wrong-target mutations named in this document turns a case red; and that the End-of-run section of `references/safe-protocol.md` names the command - while `node skills/threadmill/bin/safe-selftest.mjs` still reports 0 FAIL.
 out_of_scope:
   - Deleting a branch, pushing, or deleting a record - parking removes a directory only (C4, C5); the coordination branch and everything the ritual lists as surviving stay.
-  - Removing a worktree in the middle of a run, as soon as its PR merges (open PR #53) - decision 0502; the end of the run is the only trigger here.
+  - Deciding that a PR has merged - the caller judges that (it needs `gh`), exactly as the ritual's green check does today; the command checks only what the record states.
   - Runs that ended before this tool existed, and planning runs that were never executed - they appear in the map and are parked from the page (R3, decision 0101).
   - park, unpark, the journal, the registry, the verdict and what counts as active - this milestone calls the public verbs of actions and provenance and re-implements none of them.
   - Worktrees a run created that no agent file names (collection throwaways, spikes) - not provably the run's, so never touched.
   - Deciding whether an escalation is resolved - no machine-readable marker exists; the caller names the resolved entries, and an unnamed one stays.
+  - Finishing or rolling back an interrupted park - the command stops and prints the `recover` line; recovery is the actions area's verb and the owner's call.
   - Steps 1, 4 and 5 of the ritual (the winding-down fold, the handoff removal, the beat tier) - they keep their existing tools.
   - Sparse record worktrees and any change to how a record checkout is created - deferred by the confer.
   - SKILL.md, the skill entry, the alias, harness registration and every document besides this one ritual section - life2.
 expected_coordination:
-  - act3 - every directory is removed by its `park` then `apply`; this milestone decides only WHICH and WHEN. Lifecycle thread T1 is load-bearing - as drafted, a worktree committed to within three days and a record checkout younger than thirty are refused, which is every target at the end of a run. Never work around a refusal; if the end-of-run attestation is missing when you start, stop and escalate.
-  - inv1 - you plug in through `command.mjs` and `selftest.mjs` under the lifecycle prefix and use its fixture kit, its git runner and its single-worktree scan (sizes). Thread T2 settles how one command calls another area's verb.
-  - prov3 - its recording verb runs for every run-owned worktree before the cleanup commit deletes the agent files (provenance T5, lifecycle T3). Take the spelling from a thread; do not read its code.
-  - life2 - points SKILL.md and the planning skill at this command. Hand it the final verb and flag spellings by thread when you finish.
-  - Decision 0501 changes when the ask happens and whether parking waits for a yes; decision 0502 changes whether a mid-run trigger exists. Build under the recommended options and keep the ask's wording in one place.
+  - act3 - every directory is removed by actions' two calls, `plan -` on stdin (always a dry run, returns an id) then `apply <id>`, both with `--json`; this milestone decides only WHICH and WHEN. Each item it sends carries `run_end: { head: "<full OID>" }` (decision 0303, recommended `waive-at-run-end`), which waives exactly three activity signals - the HEAD reflog entry, the index, the last commit - and nothing else. Record checkouts are legal targets. If 0303 is answered `no-waiver`, stop and escalate; never work around a refusal.
+  - act3, act2 - lifecycle thread T5 is still open - a session's last write, a member's last heartbeat and a freshly written uncommitted file are not waived, and at the end of a run all three are usually recent. Until it is answered, such a member is refused and listed, which is a correct outcome and not a bug to fix here. A row refused `interrupted-operation` in `plan`'s dry run stops the whole command before phase 2 and prints the `recover <op_id>` line from the refusal's data (actions A4.2).
+  - inv1 - you plug in through `command.mjs` and `selftest.mjs` under the lifecycle prefix, call other areas' verbs by spawning `ctx.entry` with `ctx.scopeArgv` and `ctx.env` under `process.execPath`, take each worktree's id (and size, once inv3 is in) from a full `ctx.scan({ only: <path> })`, and use the fixture kit (it hosts a record checkout on its own branch and the real bin directory) and the git runner.
+  - prov3 - `born <absolute path> --facts - --run <run id> --json`, the agent file on stdin as the facts, runs for every run-owned worktree before any park and, in the run-wide form, once more for the record checkout with `role: record-checkout`, all before the commit that deletes `run.json` and the agent files. Idempotent; any exit but 0 stops the command before phase 2 with the agent files intact. Spelling from provenance's answer to lifecycle T3; do not read its code.
+  - life2 - points SKILL.md and the `/t-w` skill at this command. Hand it the final verb and flag spellings by thread when you finish.
+  - Decision 0502 (open PR #53) - built under `fold-in`, the one-member form exists; under `end-only` drop that form, its two cases and mutation 6's second case. Keep the ask's wording in one place.
   - safe-selftest.mjs is not yours - its S94 fails any file under bin/** that imports or names the record resolver or spells the three record-dir names. A red there is a thread to life2, the file's one owner in this plan, never an edit.
 ---
 ## Scope
 
-You own what happens when a run ends: one end-of-run command (dry run by default) that records and parks the worktrees the run's agent files name, removes the run-owned record files through the writer inside the existing cleanup boundary, and parks the record checkout last, only when no other run uses it and the caller stands elsewhere. You also own the End-of-run ritual section of `safe-protocol.md` that calls it, and the selftest cases that prove both.
+You own what happens when a run ends: one end-of-run command (dry run by default) that records and parks the worktrees the run's agent files name, removes the run-owned record files through the writer within the existing cleanup boundary, and, last, parks the record checkout only when no other run uses it and the caller stands elsewhere. A one-member form parks one finished member mid-run (decision 0502). You also own the End-of-run section of `safe-protocol.md` and its cases.
 
 ## Why
 
@@ -43,27 +45,49 @@ gate: `skills/threadmill/SKILL.md` -> "For planners".
 Which lines of the ritual change, and to what: `areas/lifecycle/artifacts/end-of-run-sections.md`,
 sections 1 and 5. That table is the commitment; its wording is a proposal.
 
+No owner decision is raised for the ask itself. R1 already puts parking inside the end-of-run
+cleanup, so the one existing ask gains a third line and the same yes covers it. (An earlier draft
+named a decision `0501` for this; it was never written and is not needed.)
+
 ## What the command does
 
-One verb (working name `run-end`). Without its apply flag it prints the plan - which worktrees,
-their size when the scan has one, which record paths, what survives, the run's base branch - and
-changes nothing. The ritual's question to the owner quotes that output.
+One verb (working name `run-end`), three forms. Without its apply flag every form prints its plan
+and changes nothing: which worktrees, their size when the scan has one, what actions' dry run
+would refuse and why, which record paths, what survives, the run's base branch. The ritual's ask
+quotes that output.
 
-With the apply flag, three phases. Each is safe to run again after an interruption.
+| Form | Ritual step | Does |
+|---|---|---|
+| `run-end` | 2 and 3 | phase 1 (members), then phase 2 (records) |
+| `run-end --checkout` | 6, the last step | phase 3 (record checkout) |
+| `run-end --member <id>` | mid-run, when that member's PR has merged | phase 1 for that one member; never phase 2 or 3 |
 
-1. **Members.** For every worktree an agent file names: record it (provenance's verb), then park
-   it (actions' `park`, then `apply`). A worktree that is refused stays and is listed with the
-   reason code. Branches stay.
+1. **Members.** For each worktree an agent file names: check it (below), record it with `born`
+   (the agent file is the facts; the path made absolute), then build ONE plan for all of them - per item `action:
+   park`, the worktree id, repo, absolute path, `observed.head` and `run_end.head` (both the HEAD
+   read now), and `by: { tool: "run-end", run: <run id> }` on the plan - and send it to actions'
+   `plan -`, then `apply <id>`. A refused worktree stays and is listed with its reason code.
+   Branches stay. Each parked row is verified: its rescue `head` ref resolves to the HEAD sent.
+   The run-wide form also runs `born` for the record checkout (`role: record-checkout`, run,
+   branch, path) while `run.json` still names the run (provenance T7).
 2. **Records.** One commit through `safe-write.mjs` deleting the run-owned set the ritual already
    names: `agents/*`, `threads/*`, `approvals/*`, `checklist.md`, `run.json`, and the escalation
-   entries the caller named as resolved. Nothing else. Refused while a worktree named by an agent
-   file is still unrecorded.
-3. **Record checkout.** Parked only when all six conditions in the sections sketch hold. After the
-   park the command checks the pin and prints the `unpark` line.
+   entries the caller named as resolved. Nothing else. Runs only after phase 1 recorded every
+   worktree an agent file names, parked or not.
+3. **Record checkout.** Parked only when all six conditions in the sections sketch hold, each read
+   fresh. Same two calls, same marker. After the park the command checks the pin and the ancestry
+   of the last `run.json` commit, and prints the `unpark` line.
 
-Phases 1 and 2 run only when the record says the run is over: `run.json` reads `winding-down` (or
-there is no `run.json`, the single-member case) and every agent file has a terminal status. That
-is what stops a mistyped command from cleaning a live run.
+Checks before a member is touched: it is named by an agent file of this run; its agent file has a
+terminal status; for the run-wide form `run.json` reads `winding-down` (or there is no `run.json`,
+the single-member case); the worktree is still on the branch its agent file records; the caller
+does not stand in it. An `interrupted-operation` refusal in actions' dry run stops the whole
+command. These are what stop a mistyped
+command from cleaning a live run, and they are what keep the `run_end` waiver off anything that is
+not this run's finished work.
+
+Exit classes are inventory's: 0 done; 1 done, something refused (the caller reports the leftover
+and goes on); 2 usage or environment; 3 stopped before changing anything.
 
 ## The gate and its reach
 
@@ -73,7 +97,7 @@ End-of-run section names the command and still carries the first line of the ask
 `Surviving:` line verbatim (`references/handoffs.md` quotes the first). `safe-selftest.mjs` is
 named in `done_when` because its paragraph-position audits (S118, S122) read the same document.
 
-The fixture is in the sections sketch, section 5. The six mutations, each of which must turn a
+The fixture is in the sections sketch, section 5. The seven mutations, each of which must turn a
 case red:
 
 1. Take worktrees from git's own list instead of from the agent files.
@@ -81,11 +105,13 @@ case red:
 3. Widen the deletion set by one path (a lock tombstone, `backlog/`, `field-defaults.yml`).
 4. Drop "no `run.json` in the record" from the record-checkout rule.
 5. Drop the caller-inside check.
-6. Drop the winding-down and terminal-status condition.
+6. Drop the status condition - winding-down plus terminal for the run-wide form, the named
+   member's terminal status for the one-member form (two cases).
+7. Drop the "no commit by another writer" condition from the record-checkout rule.
 
-Mutation 5 hides behind `park`'s own refusal (it will not remove the directory its caller stands
-in) unless the case asserts THIS command's reason code and that `park` was never called for the
-target. Assert both, and do the same for any other refusal `park` turns out to duplicate. A
+Mutations 5 and 6 can hide behind actions' own refusals (the caller-inside refusal; a live
+heartbeat). Each case therefore asserts THIS command's reason code and that `plan` was never
+called for the target. Do the same for any other refusal actions turns out to duplicate. A
 mutation that leaves the harness green is a finding to report, not a mutation to drop.
 
 Not gated, and said so: whether the wording of the ritual reads well. That is review.
@@ -93,29 +119,43 @@ Not gated, and said so: whether the wording of the ritual reads well. That is re
 ## Engineering choices made here
 
 - A command, not prose. An agent drops a hop written in a runbook; fifty checkouts are the proof.
+- Spawn, never import. Actions' and provenance's verbs are run as `process.execPath ctx.entry
+  <verb> ...`, so their JSON and exit classes are the contract. Nothing is looked up on `PATH`.
+- The dry run calls actions' `plan -` too, so the owner sees actions' refusals before he says yes.
+  `apply` is reached only with the apply flag.
 - The record is located by spawning `safe-resolve.mjs` at read intent, so `SAFE_WORKTREE` and the
   declared record are honoured the way the writer honours them.
-- The records phase passes the base branch to the writer explicitly and the dry run prints it:
-  once `run.json` is deleted, a writer call without `SAFE_BASE` dies, and the ritual's next step
-  (removing the handoff) is such a call. The ritual text says to export it before step 3.
-- No green check here. Whether every PR is merged is the ritual's judgement (it needs `gh`); the
-  command checks only what the record states.
-- A refusal is an exit class, not an error: the caller reports the leftover and goes on.
+- Phase 2 passes the base branch to the writer explicitly and the dry run prints it: once
+  `run.json` is deleted, a writer call without `SAFE_BASE` dies, and the ritual's next step (the
+  handoff removal) is such a call. The ritual text says to export it before step 3.
+- "Another writer committed" is judged by content: every commit after the winding-down fold
+  either only deletes paths of the run-owned set or only touches `docs/handoffs/`. Anything else,
+  a mirrored commit from another machine included, refuses step 6.
+- The ask: no new question. The third line of the existing ask names the parking.
 
 ## Pitfalls
 
+- **Unparseable output is a stop, not "nothing to park".** A missing field or non-JSON from
+  `plan` or `apply` ends the command with exit 3 before phase 2. The spike's swallowed ENOENT is
+  the precedent.
 - **A detached record checkout has no branch holding its commits.** The rescue `head` ref is the
-  only thing keeping them. Verify it from `park`'s result; never assume it.
-- **The writer does not bring a per-run record checkout back.** It re-creates the default `_safe`
-  only. The recovery the command prints is `unpark`, nothing else.
-- **`git add` with a deleted path** works only for paths named one by one. Never `-A`, and name
-  the escalation files individually.
+  only thing keeping them. Verify it from `apply`'s result and `git rev-parse`; never assume it.
+- **The checkout form must be the ritual's last step.** Any writer call after it re-creates the
+  default `_safe` (on the existing branch: the writer uses `-B` only when the branch is missing),
+  undoing the park. A per-run record checkout is never re-created; the recovery the command prints
+  is `unpark`, nothing else.
+- **Deleted paths in the writer commit.** Name every path; never `-A`. A case asserts that the
+  commit's diff lists exactly the expected deletions, because `--stage` has dropped a lone new
+  file silently on git 2.45 before.
 - **Stay inside the one `##` section** of `safe-protocol.md` and add no heading. The word for the
-  pre-rebrand orchestrator must not appear in a reference document (S90).
+  pre-rebrand orchestrator must not appear in a reference document (S90). Open PR #63 rewrites
+  `safe-protocol.md` (+103 -105); if it lands first, find the section by its heading and keep the
+  first ask line verbatim from what `main` holds then.
 - **A lib may not print, exit or read argv** (`references/bin-architecture.md` section 2). Write
   through the context the entry hands you and return the exit class.
 
 ## Cut
 
-A harness file of its own (inventory's shared `--selftest` loads the cases). Mid-run retirement.
-Retroactive cleanup of the 50 existing checkouts. A check that PRs are merged.
+A harness file of its own (inventory's shared `--selftest` loads the cases). Retroactive cleanup of
+the 50 existing checkouts (the page does that). A check that PRs are merged. Any wait-and-retry
+loop for refused members: the command lists them and `/t-w` parks them later.

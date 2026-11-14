@@ -13,7 +13,7 @@ artifact: areas/view/artifacts/parked-section.md
 options:
   - key: section
     label: A closed "Zaparkowane" section with a restore command per row
-    tradeoff: you see where every parked worktree went and what it was about; the scan has to carry parked entries with their description kept from the day of parking, and no milestone owns that piece yet; recommended
+    tradeoff: you see where every parked worktree went and what it was about; the scan carries parked entries with their description kept from the day of parking (planned in the actions area); recommended
   - key: count
     label: One line with the number of parked worktrees
     tradeoff: least work; to see what is parked you go to the terminal
@@ -40,8 +40,7 @@ there is one, is announced above the list, because that is the one state that ne
 terminal table prints a count line for each.
 
 `view1` and `view2` are scoped under this option and render nothing for it when the scan carries
-no parked entries. The data exists (the actions area derives both lists from its journal, and
-provenance can join the description), but which milestone puts them into the scan is still open
-between those two areas (view thread T6). Choosing `section` means the orchestrator assigns that
-piece at synthesis; `count` needs only the two numbers; `none` removes the section from `view2`
-and the count lines from `view1`.
+no parked entries. The actions area puts both lists into the scan (`interrupted` in `act2`,
+`parked` in `act3`, orchestrator ruling on view thread T6), with the description joined through
+provenance; neither view milestone waits for them. `count` needs only the two numbers; `none`
+removes the section from `view2` and the count lines from `view1`.
