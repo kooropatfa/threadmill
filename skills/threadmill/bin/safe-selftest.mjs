@@ -7328,6 +7328,97 @@ await check("S96 the coordination branch collides with a safe/<slug>-planning re
      "and the colliding default name was never created");
 });
 
+// ---- S123–S125: the first write, the parked worktree, the ignored record ----------------------
+// docs/bugs/2026-11-14-first-write-dies-as-a-race-and-a-parked-worktree-takes-the-write.md. S96's
+// fixtures all carry a committed record, so the three states below were never built: a base with
+// NO record (every record on its first day), the default `_safe` sitting on a branch other than
+// the one this call resolved, and a record dir the base branch gitignores.
+const rl5DefaultWt = (wt) => path.join(path.dirname(wt), `${path.basename(wt)}-worktrees`, "_safe");
+const RL5_SEND = ["--send", "broadcast", "--topic", "rl5", "--message", "m"];
+
+await check("S123 the FIRST write of a record starts one — a base with no record is not a lost race", () => {
+  const E = { SAFE_BASE: "main", AGENT_ID: "rl5" };
+  const r = rl5Repo("first", [], { fieldYml: "safe:\n  push: false\n" });
+  const a = rl5("safe-write.mjs", RL5_SEND, { cwd: r.wt, env: E });
+  eq(a.code, 0, "the write completes on a repo whose base carries no record: " + a.err);
+  ok(/no record on 'safe' yet — starting one/.test(a.err), "it says it started one: " + a.err.slice(0, 200));
+  ok(!/race did not settle/.test(a.all), "and blames no race");
+  eq(git(["symbolic-ref", "--short", "HEAD"], rl5DefaultWt(r.wt)).out, "safe", "the worktree is on the coordination branch");
+  ok(git(["ls-tree", "-r", "--name-only", "safe", "--", ".safe/threads"], r.wt).out.length > 0,
+     "and the thread is committed there");
+
+  // What a failed first attempt left behind before the fix: a complete worktree with no record.
+  const left = rl5Repo("first-left", [], { fieldYml: "safe:\n  push: false\n" });
+  fs.mkdirSync(path.dirname(rl5DefaultWt(left.wt)), { recursive: true });
+  mustGit(["worktree", "add", "-q", "-B", "safe", rl5DefaultWt(left.wt), "main"], left.wt);
+  const b = rl5("safe-write.mjs", RL5_SEND, { cwd: left.wt, env: E });
+  eq(b.code, 0, "an existing, complete, record-less worktree is the first write too: " + b.err);
+
+  // A path that is not a checkout at all is NAMED as that. It used to be the race as well.
+  const junk = rl5Repo("first-junk", [], { fieldYml: "safe:\n  push: false\n" });
+  fs.mkdirSync(rl5DefaultWt(junk.wt), { recursive: true });
+  const c = rl5("safe-write.mjs", RL5_SEND, { cwd: junk.wt, env: E });
+  ok(c.code !== 0, "a plain directory in the worktree's place is refused");
+  ok(/exists and is not a git checkout/.test(c.err), "it says what is there: " + c.err.slice(0, 200));
+  ok(!/race did not settle/.test(c.err), "and does not call it a race");
+});
+
+await check("S124 the default worktree parked on another branch — a NAMED branch is refused, an unnamed one is told", () => {
+  const E = { SAFE_BASE: "main", AGENT_ID: "rl5" };
+  const r = rl5Repo("parked", [".safe"], { fieldYml: "safe:\n  push: false\n" });
+  const first = rl5("safe-write.mjs", RL5_SEND, { cwd: r.wt, env: { ...E, SAFE_BRANCH: "parked-record" } });
+  eq(first.code, 0, "an earlier run creates _safe on its own branch: " + first.err);
+  const tip = () => git(["rev-parse", "parked-record"], r.wt).out;
+  const before = tip();
+
+  // A later session names a DIFFERENT branch and no worktree: the write used to land on the parked one.
+  const a = rl5("safe-write.mjs", RL5_SEND, { cwd: r.wt, env: { ...E, SAFE_BRANCH: "mine-record" } });
+  ok(a.code !== 0, "the write is refused");
+  ok(a.err.includes("'parked-record'") && a.err.includes("'mine-record'"), "it names both branches: " + a.err.slice(0, 240));
+  ok(/SAFE_WORKTREE=/.test(a.err), "and the way out");
+  eq(tip(), before, "the parked record did not move");
+  eq(git(["rev-parse", "--verify", "--quiet", "refs/heads/mine-record"], r.wt).code, 1,
+     "nor was the named branch created behind the caller's back");
+
+  // The way out it prints, taken.
+  const own = path.join(path.dirname(rl5DefaultWt(r.wt)), "_safe_mine");
+  const b = rl5("safe-write.mjs", RL5_SEND, { cwd: r.wt, env: { ...E, SAFE_BRANCH: "mine-record", SAFE_WORKTREE: own } });
+  eq(b.code, 0, "its own worktree takes the write: " + b.err);
+  eq(git(["symbolic-ref", "--short", "HEAD"], own).out, "mine-record", "on the branch that was named");
+  eq(tip(), before, "and the parked record still did not move");
+
+  // Nothing named: the old behaviour stands — repos exist whose _safe sits on a branch they never
+  // declared — but it is no longer silent.
+  const c = rl5("safe-write.mjs", RL5_SEND, { cwd: r.wt, env: E });
+  eq(c.code, 0, "with no branch named the write still lands where the worktree is: " + c.err);
+  ok(/checked out on 'parked-record'/.test(c.err) && /branch: parked-record/.test(c.err),
+     "and says so, with the declaration to add: " + c.err.slice(0, 240));
+  ok(tip() !== before, "it did land there");
+});
+
+await check("S125 a record path under an ignore rule is refused by name — the rule, its line and the repair", () => {
+  const E = { SAFE_BASE: "main", AGENT_ID: "rl5" };
+  const r = rl5Repo("ignored", [], { fieldYml: "safe:\n  push: false\n" });
+  // The base ignores the record dir: how a repo keeps the record out of its feature branches.
+  fs.writeFileSync(path.join(r.wt, ".gitignore"), ".safe/\n");
+  mustGit(["add", ".gitignore"], r.wt);
+  mustGit(["commit", "-q", "-m", "keep the record out of feature branches"], r.wt);
+  const a = rl5("safe-write.mjs", RL5_SEND, { cwd: r.wt, env: E });
+  ok(a.code !== 0, "the write is refused");
+  ok(/an ignore rule covers it/.test(a.err) && /\.gitignore:1:\.safe\//.test(a.err),
+     "it names the rule with its file and line: " + a.err.slice(0, 240));
+  ok(!/git add failed/.test(a.err), "instead of handing over git's bare refusal");
+
+  // The repair it prints, applied on the coordination branch only.
+  const wt = rl5DefaultWt(r.wt);
+  fs.writeFileSync(path.join(wt, ".gitignore"), "");
+  mustGit(["commit", "-q", "-m", "the record is tracked on its coordination branch", "--", ".gitignore"], wt);
+  const b = rl5("safe-write.mjs", RL5_SEND, { cwd: r.wt, env: E });
+  eq(b.code, 0, "after the repair the write completes: " + b.err);
+  ok(git(["ls-tree", "-r", "--name-only", "safe", "--", ".safe/threads"], r.wt).out.length > 0, "and is committed");
+  eq(git(["show", "main:.gitignore"], r.wt).out, ".safe/", "while the base keeps its rule");
+});
+
 // ---- S97: decision 1604's open question, settled by fixture rather than by argument ------------
 // 1604 recorded, as UNVERIFIED, that a silent ref fallback might serve DIVERGENT record content
 // rather than merely an older copy of the same tree — and named rl5 as the milestone that builds the

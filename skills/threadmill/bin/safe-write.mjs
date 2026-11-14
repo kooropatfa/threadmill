@@ -205,7 +205,7 @@ import { classify } from "./safe-ownership.mjs";
 // `safe-write: ` prefix.
 import {
   resolveRecordLocation, resolveCoordinationBranch, readDeclaration,
-  probeRecordDirs, probeRecordDirName, LEGACY_RECORD_DIRS, MIGRATE_HINT,
+  probeRecordDirs, probeRecordDirName, LEGACY_RECORD_DIRS, MIGRATE_HINT, CANONICAL_RECORD_DIR,
 } from "./lib/record-location.mjs";
 // THE beat tier's directory, from the same lib `safe-beat`/`safe-run`/`safe-table`/`confer` use
 // (decision 1603): this bin carried the fifth copy of the ladder, and the one thing that must never
@@ -361,6 +361,10 @@ function defaultSafeWorktree() {
   return safe;   // new worktrees → _safe
 }
 const safeWt = process.env.SAFE_WORKTREE || process.env.LEDGER_WORKTREE || process.env.HUB_WORKTREE || defaultSafeWorktree();
+// Whether the operator NAMED the root. A named root is their own statement about where the record
+// lives; the default one is ours, so only the default is checked against the coordination branch
+// (see refuseParkedWorktree beside ensureSafeWorktree).
+const safeWtFromEnv = !!(process.env.SAFE_WORKTREE || process.env.LEDGER_WORKTREE || process.env.HUB_WORKTREE);
 
 // ── The repo's DECLARATION, and the coordination branch (decision 1601's ladder) ─────────────────
 // `field.yml` `safe.dir` / `safe.branch`: a repo STATES where its record lives and which branch
@@ -972,13 +976,79 @@ if (opt.mode === "check") {
 const worktreeHasRecord = () =>
   fs.existsSync(safeWt) &&
   [".safe", ".ledger", ".agents-hub"].some((d) => fs.existsSync(path.join(safeWt, d)));
+// ── Two states the readiness test above could not tell from a race ──────────────────────────────
+// docs/bugs/2026-11-14-first-write-dies-as-a-race-and-a-parked-worktree-takes-the-write.md
+//
+// 1. A COMPLETE CHECKOUT WITH NO RECORD IS THE FIRST WRITE. "Ready" meant "a record dir is checked
+//    out", which is false for every record on its first day: a base branch that carries no record
+//    (a new repo, or one that gitignores the record dir on its feature branches) yields a worktree
+//    that is fully checked out and empty of it. The loop then waited ten times for a racer that did
+//    not exist and died blaming one. Completeness is measured on git's own files, so a racer who
+//    peeks mid-checkout still waits: `worktree add` writes HEAD first and the index last, under
+//    index.lock.
+const realOf = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
+//    A record is STARTED only in a linked worktree — one made for the purpose by `git worktree
+//    add`, ours or the operator's. A repository of its own in the same place (a clone, a feature
+//    checkout the env points at by mistake) is still refused: starting a record there is the
+//    feature-branch leak the write guard exists to stop, and S84 pins that refusal.
+// Returns "linked" | "primary" for a COMPLETE checkout rooted at safeWt, null for anything else.
+function worktreeCheckedOut() {
+  if (!fs.existsSync(safeWt)) return null;
+  const top = git(["rev-parse", "--show-toplevel"], safeWt);
+  // A plain directory inside some other checkout answers with the OUTER root: not ours.
+  if (top.code !== 0 || realOf(top.out) !== realOf(safeWt)) return null;
+  const gd = git(["rev-parse", "--absolute-git-dir"], safeWt);
+  const common = git(["rev-parse", "--git-common-dir"], safeWt);
+  if (gd.code !== 0 || common.code !== 0) return null;
+  const complete = fs.existsSync(path.join(gd.out, "index")) && !fs.existsSync(path.join(gd.out, "index.lock"))
+    && git(["rev-parse", "--verify", "--quiet", "HEAD"], safeWt).code === 0;
+  if (!complete) return null;
+  return realOf(gd.out) === realOf(path.resolve(safeWt, common.out)) ? "primary" : "linked";
+}
+function worktreeBranch() {
+  const on = git(["symbolic-ref", "--short", "-q", "HEAD"], safeWt);
+  return on.code === 0 ? on.out : "";          // "" = detached or unreadable: nothing to compare
+}
+function startRecord() {
+  const dir = declaration().dir || CANONICAL_RECORD_DIR;
+  fs.mkdirSync(path.join(safeWt, dir), { recursive: true });
+  const on = worktreeBranch();
+  console.error(`safe-write: no record on ${on ? `'${on}'` : "this checkout"} yet — starting one at ${path.join(safeWt, dir)}`);
+}
+// 2. THE DEFAULT WORKTREE CAN BE PARKED ON ANOTHER RECORD'S BRANCH. `_safe` is reused across runs,
+//    and nothing compared the branch it sits on with the branch this call resolved: with a record
+//    present the loop answered "ready" and the write landed on whatever was checked out — exit 0, on
+//    a branch nobody asked for. When the caller NAMED the branch (env or field.yml) that is a wrong
+//    write and is refused. When nothing was named the old behaviour stands, said out loud, because
+//    repos exist whose `_safe` sits on a branch they never declared. Two layouts are legitimate and
+//    pass silently: the worktree on the coordination branch, and the record-on-base layout.
+function refuseParkedWorktree() {
+  if (safeWtFromEnv || path.basename(safeWt) !== "_safe") return;   // legacy _ledger/_hub predate the branch model
+  const have = worktreeBranch();
+  if (!have) return;
+  const { branch: want, tier, source } = coordination();
+  if (have === want || have === base) return;
+  const where = `the coordination worktree ${safeWt} is checked out on '${have}', and this call resolved the coordination branch '${want}' (${source})`;
+  if (tier === "default") {
+    console.error(`safe-write: ${where} — writing to '${have}'. Declare it once so no session has to guess:\n`
+      + `  field.yml →  safe:\n                 branch: ${have}`);
+    return;
+  }
+  die(`${where}.\n`
+    + `  Writing here would put this record on '${have}' — a branch you did not name, and possibly another run's record.\n`
+    + `  Nothing was written. Ways out:\n`
+    + `    1. give this record its own worktree: SAFE_WORKTREE=${path.join(path.dirname(safeWt), "_safe_<slug>")}\n`
+    + `       (created on '${want}' the first time it is used), or\n`
+    + `    2. if '${have}' IS the record you mean, name it: SAFE_BRANCH=${have}, or field.yml safe.branch: ${have}`);
+}
 function ensureSafeWorktree() {
   const { branch: SAFE_BRANCH, source: branchSource } = coordination();
   // The last git failure, so a PERMANENT error can be reported as itself instead of being
   // retried ten times and then blamed on a race that never happened.
   let lastErr = null;
   for (let attempt = 0; attempt < 10; attempt++) {
-    if (worktreeHasRecord()) return;                       // ready — created+checked-out (by us or a racer)
+    if (worktreeHasRecord()) { refuseParkedWorktree(); return; }   // ready — created+checked-out (by us or a racer)
+    if (worktreeCheckedOut() === "linked") { refuseParkedWorktree(); startRecord(); return; }   // complete, and no record yet: the first write
     if (!fs.existsSync(safeWt)) {
       fs.mkdirSync(path.dirname(safeWt), { recursive: true });
       const hasBranch = git(["rev-parse", "--verify", "--quiet", `refs/heads/${SAFE_BRANCH}`], mainCloneDir).code === 0;
@@ -986,6 +1056,7 @@ function ensureSafeWorktree() {
         ? git(["worktree", "add", safeWt, SAFE_BRANCH], mainCloneDir)
         : git(["worktree", "add", "-B", SAFE_BRANCH, safeWt, base], mainCloneDir);
       if (add.code === 0 && worktreeHasRecord()) return;
+      if (add.code === 0 && worktreeCheckedOut() === "linked") { startRecord(); return; }   // we created it; its base carries no record
       if (add.code !== 0) {
         lastErr = add.err;
         // A REF-NAME COLLISION IS DETERMINISTIC, so retrying is pointless and reporting it as
@@ -1016,9 +1087,20 @@ function ensureSafeWorktree() {
     }
     spawnSync(process.execPath, ["-e", "setTimeout(()=>{},150)"]);   // brief portable backoff, then re-check readiness
   }
-  if (worktreeHasRecord()) return;
+  if (worktreeHasRecord()) { refuseParkedWorktree(); return; }
+  const state = worktreeCheckedOut();
+  if (state === "linked") { refuseParkedWorktree(); startRecord(); return; }
+  // What is actually there, instead of a race nobody observed. A real race leaves a path that
+  // exists and is still being checked out; anything else is a state to repair, not to retry.
+  const top = fs.existsSync(safeWt) ? git(["rev-parse", "--show-toplevel"], safeWt) : null;
+  const found = !top ? "the path does not exist and git could not create it"
+    : top.code !== 0 || realOf(top.out) !== realOf(safeWt) ? "the path exists and is not a git checkout"
+    : state === "primary" ? "the path is a repository of its own that carries no record — a record is started only "
+        + "in a linked worktree made for it (git worktree add), never in a clone or a feature checkout"
+    : "the path is a git checkout that never finished checking out (no index, or index.lock is held)";
   die(
-    `could not create/populate the coordination worktree at ${safeWt} (concurrent create race did not settle)` +
+    `could not create/populate the coordination worktree at ${safeWt}: ${found}.` +
+    `\n  If another process is creating it right now, re-run; otherwise repair or remove that path.` +
     (lastErr ? `\n  last git error: ${lastErr}` : "")
   );
 }
@@ -1306,10 +1388,30 @@ const agentFile = (id) => {
 // G7: stage by name, then DISTINGUISH "nothing to commit" (git diff --cached --quiet → 0, return
 // false) from a real commit failure (hook, unset identity, …) which must hard-die — a silently
 // dropped safe write is corruption.
+// A record path that an ignore rule covers cannot be tracked, and `git add` says so in git's words
+// only ("The following paths are ignored…"), which names neither the rule nor the repair. Repos
+// that keep the record out of their feature branches with a `.safe/` rule hit this on the very
+// first write. Refused here, by name, rather than forced: `add -f` on a coarse stage would walk
+// through every OTHER ignore rule under the record too. Tracked files are never "ignored", so this
+// costs nothing once the record exists.
+function refuseIgnoredRecordPaths(paths) {
+  const hit = git(["check-ignore", "-v", "--", ...paths], safeWt);
+  if (hit.code !== 0 || !hit.out) return;                 // 1 = none ignored; 128 = not our call to make
+  const first = hit.out.split("\n")[0];                   // <source>:<line>:<pattern>\t<path>
+  const [rule, p] = first.split("\t");
+  const on = worktreeBranch();
+  die(`refusing to stage ${p || paths[0]}: an ignore rule covers it${on ? ` on '${on}'` : ""}, so git will not track the record here.\n`
+    + `  rule: ${rule}\n`
+    + `  The record must be TRACKED on its coordination branch, and only there. One-time repair, on this branch only:\n`
+    + `    delete that rule from the file named above inside ${safeWt}, then\n`
+    + `    git -C ${safeWt} commit -m "the record is tracked on its coordination branch" -- <that file>\n`
+    + `  Leave the rule on your other branches — it is what keeps the record out of them.`);
+}
 function stageAndCommit(paths, message) {
   if (!paths.length) die("nothing to stage");
   if (!message) die("no commit message");
   refuseWriteLockPaths(paths);      // the lock is never content — see the block beside withLock()
+  refuseIgnoredRecordPaths(paths);
   // Commit ONLY the named paths. `git commit` without pathspecs commits the WHOLE INDEX, so
   // anything another code path left staged rides along — and one does: a reconcile whose re-run
   // die()s leaves the paths it restored with `git checkout <ref> -- p` sitting in the index, and
