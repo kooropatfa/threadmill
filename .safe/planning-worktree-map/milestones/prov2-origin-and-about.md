@@ -16,12 +16,13 @@ out_of_scope:
   - The `parked` and `interrupted` collectors and every fold over action events - act1's folds, act2's and act3's collectors.
 expected_coordination:
   - prov1 - every registry read is its memoized read per repository per scan; an error there becomes the `registry` source's `error` status, never an empty history.
-  - inv2 - the one fail-closed record reader (`run.json` and agent files at a revision), the record-checkout decision and the PR-list reader come from there. Its `isActive` reads the `liveness` signals and owns the `live` and `history` tags and the run-end window. Thread inv2 for the export names; never reuse the readers of `ownership.mjs` or `beats-dir.mjs`, which fail open.
+  - inv2 - the one fail-closed record reader (`run.json` and agent files at a revision), the record-checkout decision and the PR-list reader come from there. Its `isActive` reads the `liveness` signals and owns the `live` and `history` tags and the run-end window. Thread inv2 for the export names, the record directory names included; never reuse the readers of `ownership.mjs` or `beats-dir.mjs`, which fail open.
   - act1 - its `unparkLinks(events)` fold gives the `unpark` links the join follows; no action event is folded here.
   - inv1 - plugs in as the worktree-scope collectors `origin`, `about` and `liveness`; `ctx` supplies the identities of the scan, `ctx.memo`, `home`, `env`, the git runner and `t.skip(reason)`. The light read keeps `liveness` and skips `origin` and `about`. inv1 writes the three blocks' paragraph of `references/worktree-map.md` from the shapes sketch, sections 3-4; a deviation is a thread to the orchestrator.
   - prov3 imports the rank and incarnation functions exported here and writes the events read back here. The shapes sketch (`areas/provenance/artifacts/registry-and-provenance-shapes.md`, sections 2-5) is the contract; neither reads the other's code.
   - act3 calls the join function with the events it already read, the parked worktree's id and the moment it was parked.
   - view1 reads the blocks from the inventory only and labels against the closed lists exported here; act2 and life1 reach the liveness signals only through inv2's `isActive`.
+  - life2 - this milestone's one import of a record lib, for S94's exemption row: the `liveness` collector's module imports `bin/lib/beats-dir.mjs` for its path helper only (`resolveBeatsDir`, called without the env tier or the working-directory lookup, and `BEATS_ENV_KEYS`). Send life2 that module's path relative to `bin/` and this reason by thread.
 ---
 ## Scope
 You own the read side of provenance: the `origin` and `about` blocks of every worktree row, a light `liveness` collector, and an exported join function for worktrees without a row. They answer who started a worktree, what for, and whether anything writes in it now: the registry first, then agent records in git and their history, transcripts alive at birth, path nesting and the Paradev database. Every claim carries source and confidence; nothing is written.
@@ -41,10 +42,16 @@ document to edit. Milestone shape and sanity gate: `skills/threadmill/SKILL.md` 
   list gains `pr-title` and `commit-subject`.
 - **The `liveness` collector** declares `light` and activity signals. Per worktree, four signals,
   each `{ source, at, tag: "live" }`:
-  1. the member's beat: the last line of `<id>.jsonl` in the beat tier, located by
-     `resolveBeatsDir` of `bin/lib/beats-dir.mjs` with the run's id and `ctx.env`, read as
-     `safe-table.mjs` `beatTail` reads it (the line's `ts`; the file's modification time when the
-     last line does not parse);
+  1. the member's beat: the last line of `<id>.jsonl` in the beat tier, read as `safe-table.mjs`
+     `beatTail` reads it (the line's `ts`; the file's modification time when the last line does
+     not parse). The tier is that repository's own, never the caller's: `resolveBeatsDir` of
+     `bin/lib/beats-dir.mjs` gets explicit `top` and `mainCloneDir` from inv1's identity of the
+     member's repository (so it never looks them up from the working directory), the run's record
+     that inv2's reader read as `roots`/`dirNames` with that run's id as `runId`, and an `env`
+     copied from `ctx.env` without any key of its exported `BEATS_ENV_KEYS` (so a
+     `SAFE_BEATS_DIR` or `LEDGER_BEATS_DIR` in the shell running `map` decides nothing;
+     `CLAUDE_TMP_ROOT` stays, it moves the derived root of every repository alike). An answer
+     whose `tier` is `env` throws;
   2. the member's beacon mirror, located by `mirrorPath("beacon", ...)` of
      `bin/lib/beacon-mirror.mjs` with the worktree the agent file records;
   3. the heartbeat in the member's agent file in the live record;
@@ -84,7 +91,8 @@ document to edit. Milestone shape and sanity gate: `skills/threadmill/SKILL.md` 
 - **Agent records come from git objects, history included.** The agent files at every local
   branch tip and worktree HEAD, plus every version a commit removed or replaced in a record
   directory: one log walk per repository over the record directories' agent files and `run.json`
-  (directory names from the constants of `bin/lib/record-location.mjs`), every blob read through
+  (directory names from inv2's record reader, which owns that import of
+  `bin/lib/record-location.mjs`; no module here imports it), every blob read through
   one `git cat-file --batch` process, deduplicated by blob, each claim bound to its commit. So a
   run that ended before this tool, and deleted its agent files, still names its members'
   worktrees, and a record checkout answers with the run id of the last commit that carried
@@ -122,6 +130,10 @@ Paradev database:
   signal from a minute ago, and inv2's `isActive(row, policy, { runEnd: true })` answers yes;
 - a transcript folder that exists but cannot be listed, and a beat file that cannot be read, each
   make `liveness` throw;
+- with `SAFE_BEATS_DIR` set in `ctx.env` to repo A's beat tier (and again with
+  `LEDGER_BEATS_DIR`), a member of repo B still reads its beat from B's own tier, recorded and
+  derived alike, and a scan started from a working directory outside both repositories reads the
+  same;
 - a scan of several worktrees opens the Paradev database once and runs each git walk once per
   repository;
 - nothing on disk changed.

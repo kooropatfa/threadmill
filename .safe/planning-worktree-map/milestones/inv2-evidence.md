@@ -23,7 +23,7 @@ expected_coordination:
   - act2 - calls `isActive(row, policy, { runEnd: true })` on a light read and names no source; reads the marker's agent file through the record reader and `FINISHED_STATUSES`; refuses `record-in-use` from the `record` block of that read (the code's spelling is act1's).
   - life1 - reads run and agent files through the record reader, never through `ownership.mjs`, `beats-dir.mjs` or `safe-write.mjs`'s `TERMINAL_STATUS`.
   - view1 and view2 render the verdict's offers and reasons as given (`about-unknown` included); neither re-applies the record threshold.
-  - life2 - widens S94's import regex and adds one exemption row for the record reader; send it the reader's path and the reason by thread.
+  - life2 - widens S94's import regex and adds one exemption row for the record reader (its one record-lib import: the name constants of `record-location.mjs`); send it the reader's path and the reason by thread.
 ---
 
 ## Scope
@@ -68,7 +68,8 @@ You own what git and the record say about each worktree and the judgment over it
   of `bin/lib/record-location.mjs`, no resolver is called; file shapes are those of
   `references/safe-protocol.md`. A parse or read error throws: it never reads as "no agent" or
   "no run". It exports `FINISHED_STATUSES` = `done`, `merged`, `abandoned`; `idle` means never
-  started and is NOT finished. `ownership.mjs` and `beats-dir.mjs` read fail-open and
+  started and is NOT finished. It also exports the record-directory names it uses, so prov2's
+  history walk imports no record lib of its own (finisher C4: one S94 row per importing module). `ownership.mjs` and `beats-dir.mjs` read fail-open and
   `safe-write.mjs` is a bin whose `TERMINAL_STATUS` includes `idle`: none of them is reused.
 - **Is it a record checkout** is the `record` block's verdict, by content: its folder name is in
   `COORDINATION_WORKTREE_NAMES`, OR this branch's own commits against its base change a record

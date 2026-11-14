@@ -19,7 +19,7 @@ out_of_scope:
   - Changing what inv1 or view2 do - a missing export is a thread to its owner.
 expected_coordination:
   - view2 - writes the page into the state directory, whole and owner-only. This milestone serves that file as written, so the tab and `map` show the same bytes by construction. The browser session under `## Gate` measures view2's page as well.
-  - inv1 - its state-directory function (orchestrator ruling 6) is the one module under `bin/lib/wtmap/` the server imports: a pure leaf of home and environment, so the route needs no lazy load and no error isolation. The cases point it at a fake directory through its environment override, never through the panel's discovery seams.
+  - inv1 - its `stateDir(home, env)` leaf module (orchestrator ruling 6, C13) is the one module under `bin/lib/wtmap/` the server imports: it imports only `node:path` and `node:os`, runs no git and refuses nothing (the inside-a-work-tree refusal is `writeStateFile`'s, at write time), so the route needs no lazy load and no error isolation. The cases point it at a fake directory through its environment override, never through the panel's discovery seams.
   - The three shell files are claimed here and by no other milestone - `panel/index.html` (one tab button after Backlog and one scene), `panel/app.js` (the tab name and the module in the loader list), `threadmill-panel.mjs` (one GET route, its handler, one line in the route-table comment). Touch nothing else in them; anything beyond that is a thread to the orchestrator.
   - `panel-selftest.mjs` is claimed here for one added block that reuses its `startPanel`, its hermetic environment and its cleanup; no second boot, and its existing assertions stay as they are.
   - Decision 0001 is `both`: the tab shows the last saved map, read-only, with a reload button.
@@ -80,8 +80,9 @@ Static cases under `bin/lib/wtmap/view/panel/`, run by `worktree-map.mjs --selft
 - `worktrees.js` holds no timer, interval or `EventSource`, and requests the route only from the
   tab's show handler and the reload button;
 - `index.html` carries the tab button after Backlog and one scene; `app.js` lists the module;
-- `threadmill-panel.mjs` imports nothing from `bin/lib/wtmap/` except inv1's state-directory
-  function.
+- `threadmill-panel.mjs` imports nothing from `bin/lib/wtmap/` except inv1's `stateDir` leaf
+  module, and that module's own import list is only `node:path` and `node:os`, so nothing the
+  server loads at boot can pull in git, the reader or the validator.
 
 The Worktrees block in `panel-selftest.mjs`, on the server it already boots from this checkout on
 an ephemeral port (never 4317) with a fake state directory:

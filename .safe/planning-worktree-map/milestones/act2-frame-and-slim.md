@@ -20,7 +20,8 @@ expected_coordination:
   - inv1 - the verbs `plan`, `apply` and `slim` arrive through `command.mjs`, the collector through `collect.mjs`, the cases through `selftest.mjs`. Fresh facts come from the light re-read `ctx.scan({ only: path, light: true })` (identity, state, activity, the `record` block; no disk walk, no verdict). Saved dry runs go under `plans/` in `ctx.stateDir` through `writeStateFile`; sizes come from the saved inventory through inv1's reader.
   - prov2 - its `liveness` collector (beat file, beacon mirror, agent heartbeat, transcript folder) reaches `isActive` through the light re-read as live signals. This milestone needs it neither to build nor for its gate: its live-signal case uses an uncommitted file, and life1's fixture proves the beat path end to end.
   - act3 plugs `park` into the operation seam this milestone defines and must not edit these files. Write the seam's module name and contract into the handoff.
-  - life1 calls `plan -` and then `apply <id>`, both with `--json`, and reads the per-row outcome below. It sends `run_end: { head, record, agent }` per member and `{ head, record, record_checkout: true }` for the record checkout; this milestone verifies both.
+  - act4 composes this milestone's exported checks in a recover mode (code-review C2) instead of going through the frame. Write each export's name, and the three checks a recover skips (`interrupted-operation`, missing row, `observed.head`), into the handoff.
+  - life1 calls `plan -` and then `apply <id>`, both with `--json`, and reads the per-row outcome below. It sends `run_end: { head, record, agent }` per member and `{ head, record, record_checkout: true }` for the record checkout; this milestone verifies both. A member's `head` comes from the branch its committed agent file names, not from the light read that gives `observed.head` (C12).
   - view2 copies a block that runs `plan`; the copied form is act1's. Nothing here reads the page.
 ---
 ## Scope
@@ -52,6 +53,12 @@ C2, C3 and C5: `.safe/confer/2026-11-13-2200-worktree-map-approach.md`. Shapes a
   calls a record checkout is refused `record-in-use` while that block shows any run using it - a
   page plan and a `run_end` row alike. Record age never refuses: the 30-day rule of decision 0101
   decides what the page offers, not what an explicit request may do.
+- **The checks are composable exports (code-review C2).** Each re-check above is its own exported
+  function that answers with the frame's code: the lock, path identity, the live-signal check
+  (`isActive` over `live` sources), the C1-C3 refusals, record-in-use, the `observed.head`
+  comparison, the missing-row check and the interrupted-operation check. The frame composes all of
+  them. act4's recover mode composes them without the last three, because a half-removed directory
+  has no row a light read can give.
 - **Sizes are quoted, not measured.** `plan` takes each row's `disk` figures from the saved
   inventory with that inventory's date; no disk walk at `plan` or `apply`.
 - **The end-of-work exception (decision 0002).** A folder the run's committed agent file names as
@@ -60,7 +67,14 @@ C2, C3 and C5: `.safe/confer/2026-11-13-2200-worktree-map-approach.md`. Shapes a
   - member `{ head, record, agent }`: HEAD equals `head` at every read (`run-end-head-mismatch`);
     the agent file `agent`, read through inv2's record reader as committed at the HEAD of the
     record checkout `record`, names this worktree's real path and its current branch and holds a
-    status in `FINISHED_STATUSES` (`idle` is not finished);
+    status in `FINISHED_STATUSES` (`idle` is not finished); and HEAD is the commit the work ended
+    on (code-review C12): HEAD's committer time is not later than that of the record commit that
+    marked the member finished - the oldest commit of the trailing run, in the record checkout's
+    history of that agent file, whose version (each read through the record reader) holds a
+    finished status. A commit made after the finish, or a finish commit that cannot be found,
+    refuses `run-end-unverified`. The schema's one candidate field, `last_commit_on_branch`, is not
+    used: `bootstrap-agents.mjs` seeds it null, no tool writes it, and the finished agent files of
+    Threadmill's own record hold null;
   - record checkout `{ head, record, record_checkout: true }`: HEAD equals `head`, `record` is the
     row's own path, and the row passes the record-in-use check like every record-checkout target.
 
@@ -101,6 +115,10 @@ C2, C3 and C5: `.safe/confer/2026-11-13-2200-worktree-map-approach.md`. Shapes a
   index of a worktree it is only checking.
 - **A plan is a request, not evidence** (C2). Nothing in it - not the verdict, not a size, not a
   target list - is trusted at apply.
+- **Committer time has one-second resolution and is a clock, not an order.** Fixtures run fast:
+  set `GIT_COMMITTER_DATE` explicitly in the C12 cases, or a commit made after the finish shares
+  its second and passes. A branch rebased after the finish carries new committer times and is
+  refused; that is the safe side, and `/t-w` parks it later.
 
 ## Gate
 
@@ -116,13 +134,20 @@ Cases, on hermetic fixtures:
    interrupted operation, and a record checkout whose record holds a `run.json` or an unfinished
    agent file (`record-in-use`), from a page plan and under a `run_end` marker alike.
 4. An injected journal failure through prov1's `io` deletes nothing.
-5. A verified member marker accepts a row with a commit, an index change and a reflog entry from a
-   minute ago; the same row with an uncommitted file written a minute ago is refused `active`. A
-   verified record-checkout marker on an unused, idle-for-minutes record is accepted.
+5. A verified member marker accepts a row with a commit (made before the record commit that marked
+   it finished), an index change and a reflog entry from a minute ago; the same row with an
+   uncommitted file written a minute ago is refused `active`. A verified record-checkout marker on
+   an unused, idle-for-minutes record is accepted.
 6. A marker whose agent file is missing, names another worktree or branch, holds `working` or
    `idle`, or is finished only in an uncommitted edit is refused `run-end-unverified`, and so is
    one whose record cannot be read.
 7. A repo's `interrupted` block lists a prepared-only operation with its `recover <op_id>` line.
+8. A member whose HEAD is a commit made after the record commit that marked it finished (committer
+   time set one minute later) is refused `run-end-unverified`; the same member at the commit
+   before the finish is accepted (C12).
+9. Each exported check, called alone outside the frame, refuses its case-3 row with the code the
+   frame gives; the composition without `interrupted-operation`, missing row and `observed.head`
+   accepts a worktree whose only refusal is an interrupted operation (code-review C2).
 
 Mutations - the gate exits 1 after each single change; run once by the building agent and listed
 in its handoff. A mutation that leaves the gate green is a finding to report, not one to drop:
@@ -133,7 +158,9 @@ in its handoff. A mutation that leaves the gate green is a finding to report, no
 4. deleting a target the dry run did not list;
 5. accepting a `run_end` marker without reading its agent file from the committed record;
 6. reusing the dry run's checks instead of re-running the predicate at apply;
-7. skipping the record-in-use check at apply.
+7. skipping the record-in-use check at apply;
+8. dropping the comparison of HEAD's committer time with the record commit that marked the member
+   finished (C12).
 
 ## Cut
 

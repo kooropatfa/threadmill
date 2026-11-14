@@ -20,7 +20,7 @@ expected_coordination:
   - prov3 - exports the one recording function `map` calls after the scan unless `--no-record`. A recording failure is reported per repository, the page is still written and the exit code is non-zero. prov3 must not depend on this milestone.
   - inv3 - delivers the disk block of every row and the top-level `volumes` (total and free bytes) the strip is drawn against. Thread it before relying on a field name.
   - inv1 - the CLI context (the entry's absolute path, `ctx.stateDir`), `refuseInsideWorkTree` and `writeStateFile` for both files, the schema validator, the saved-inventory reader and the contract document that names both files. A deviation is a thread to the orchestrator, never an edit of that file.
-  - inv2 - a row whose verdict carries `bulk: false` (reason `about-unknown`) may be ticked one by one and is never selected by a bulk control; the page takes the flag as given and re-derives nothing.
+  - inv2 - the verdict carries `state`, `reasons` and `offers` and no `bulk` flag. A row whose `reasons` contain `about-unknown` may be ticked one by one and is never selected by a bulk control; the page keys on that reason alone, through view1's hand-only mark, and re-derives nothing.
   - act1 - fixes the copied block (one heredoc command ending in `plan`, absolute paths, the fields in the actions answer to view T5) and exports the plan validator the cases run it through. Thread act1 before changing a field.
   - act2 and act3 - interrupted and parked entries arrive through view1's flattened lists; no dependency on either. When no repo carries a list the page renders nothing for it and claims nothing.
   - view3 serves the page file this milestone writes, byte for byte, and measures it in a browser together with the tab.
@@ -52,9 +52,9 @@ rows). Carry its shape over, not its code:
    days; size, with its rebuildable part and its discard part named apart. Ticking sets the first
    offered action (the inventory orders `offers`, recommended first); a second offer is a choice
    on the row. What a tick would free is the whole directory for park, the rebuildable and discard
-   parts for slim. A row whose verdict says `bulk: false` (reason `about-unknown`) says that nobody
-   knows what it is about and can be ticked only by hand; no bulk control selects it. `missing` and `unregistered` rows
-   are listed and never tickable.
+   parts for slim. A row whose `reasons` contain `about-unknown` (view1's hand-only mark) says
+   that nobody knows what it is about and can be ticked only by hand; no bulk control selects it.
+   `missing` and `unregistered` rows are listed and never tickable.
 7. **Opened row.** The about facts in full; state and reasons; where the work lives; where it came
    from, with source and confidence; path and branch; "Kopiuj ścieżkę"; "Kopiuj pytanie: co tam
    jest?" (a question for an agent, since the tool calls no model).
@@ -128,8 +128,10 @@ Cases on the generated file:
 - markup inside inventory text reaches the page only as inert text;
 - every worktree row shows its about line without being opened;
 - a row whose verdict offers nothing cannot enter the selection, singly or through a bulk
-  control; a row whose verdict says `bulk: false` can be ticked singly and is skipped by every
-  bulk control;
+  control; a row whose `reasons` contain `about-unknown` can be ticked singly and is skipped by
+  every bulk control;
+- the page's script reads no `bulk` property of a verdict: bulk controls key on the
+  `about-unknown` reason through view1's mark and on nothing else;
 - the disk-strip shares and the selection totals equal the sums of the fixture;
 - an interrupted operation is announced with its `recover` command, and every parked entry is
   listed with its `unpark` command;

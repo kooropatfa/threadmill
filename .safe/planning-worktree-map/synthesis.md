@@ -130,6 +130,16 @@ record checkout decided by content (F3); act2 refuses `record-in-use` at apply f
 so a 325-worktree scan does not heat the machine (F30-F32). Net hours about +0.75: safety and
 runtime work added in inv1, inv2, act1, prov2; duplication removed in act2-4, life1, view2-3.
 
+## Finisher - `/code-review` (2026-11-14)
+
+15 defects, all accepted, resolved as C1-C15 (`finisher-code-review.md`) and applied by three
+agents; gate PASS. The ones that mattered most: the page would have bulk-ticked rows nobody can
+explain (a `bulk` flag nobody produced, C1); `run-end` would have crashed on members parked
+mid-run, so no run using decision 0002 would ever clean its record (C3); the end-of-work marker
+compared HEAD with itself (C12, now: HEAD's committer time not after the record commit that marked
+the member finished - the schema's `last_commit_on_branch` is never written); `recover` could not
+pass the plan frame it was told to use (C2). Net +2 h, critical path +1.25 h.
+
 ## Open for the owner / orchestrator
 
 1. **Owner:** nothing to decide. One action: close PR #53 with a pointer to this plan.
@@ -153,21 +163,22 @@ runtime work added in inv1, inv2, act1, prov2; duplication removed in act2-4, li
 
 Agent hours per milestone, building through its gate, mutation campaign and handoff:
 
-After the finisher's `/simplify` (the first figures, before it, were 20 h total and a 9.5 h path):
+After the whole finisher, `/simplify` and `/code-review` (first synthesis: 20 h, 9.5 h path; after
+`/simplify`: 20.75 h, 11.25 h path):
 
 | inv1 | inv2 | inv3 | act1 | act2 | act3 | act4 | prov1 | prov2 | prov3 | view1 | view2 | view3 | life1 | life2 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 2.25 | 2.5 | 0.75 | 1.5 | 1.5 | 2.0 | 0.75 | 1.0 | 2.0 | 0.5 | 1.0 | 1.5 | 1.5 | 1.0 | 1.0 |
+| 2.25 | 2.5 | 0.75 | 1.5 | 2.0 | 2.25 | 1.0 | 1.0 | 2.0 | 0.75 | 1.0 | 1.5 | 1.5 | 1.5 | 1.25 |
 
 | | Hours |
 |---|---|
-| Stage 1 (10 milestones) | 14.5 |
-| Stage 2 (5 milestones) | 6.25 |
-| Milestones total | **about 21** (range 18-24) |
-| Orchestration, finisher, merges | 2-3 |
-| **Total agent time** | **about 23-24** (range 20-27) |
-| Wall clock, critical path, waves fully parallel | about 11.25 h -> two calendar days, tight |
-| Wall clock, strict stage gating | about 16 h -> three days |
+| Stage 1 (10 milestones) | 14.75 |
+| Stage 2 (5 milestones) | 8.0 |
+| Milestones total | **about 23** (range 20-26) |
+| Orchestration, merges | 2-3 |
+| **Total agent time** | **about 25-26** (range 22-29) |
+| Wall clock, critical path (inv1 > inv2 > prov2 > prov3 > act3 > life1 > life2) | about 12.5 h -> two to three calendar days |
+| Wall clock, strict stage gating | about 17 h -> three days |
 | Owner's own time | about 30 min (the stage-1 checkpoint, closing #53) |
 
 Plainly: the owner was told 9-11 agent hours. It is about double. view3 (+2 h) and act4 (+1 h) did

@@ -66,15 +66,19 @@ mutation campaign under `## Gate` is the price of that. Milestone shape and sani
   written through `writeStateFile`, each copied file is created exclusively and owner-only - a
   filesystem clone where the volume supports it, else a copy - and re-hashed after writing. It
   holds `.env` files and keys: the tool never prints their content.
+- **Empty directories (code-review C15).** Git keeps no directory without a file, so a directory
+  that git does not ignore and that holds no file at any depth is in no snapshot. The manifest
+  lists each one as `type: dir` with its mode; a park with such directories and nothing else to
+  archive still writes the manifest. `unpark` recreates them with their mode.
 - **Size before copying.** Archive bytes above `policy.archive_max_bytes` (default 1 GiB, machine
   file) refuse with `archive-too-large` and the largest ignored roots in the data, so the owner
   sees what belongs on the allowlist. An archive that would leave its volume with less than
   1 GiB free refuses with `insufficient-space`. This disk is the one that was full.
 - **Verification is independent (C2).** Walk the real directory through act1's walker, never
   following links. Every entry is captured (its bytes hash to the blob in the working snapshot,
-  mode equal), archived (the copy re-hashes to the manifest and to the disk), inside a disposable
-  root, or the worktree's `.git` file. Anything else, or anything unreadable, refuses the whole
-  park.
+  mode equal), archived (the copy re-hashes to the manifest and to the disk), an empty directory
+  the manifest lists, inside a disposable root, or the worktree's `.git` file. Anything else, or
+  anything unreadable, refuses the whole park.
 - **Order.** Provenance read (`ctx.scan({ only: path })`, the one read of a park that is not
   light) -> pins and archive written and verified -> provenance recorded -> second fresh capture
   equal to the first (trees, HEAD, index, activity and path identity from a light re-read) ->
@@ -85,7 +89,8 @@ mutation campaign under `## Gate` is the price of that. Milestone shape and sani
   branch only when the branch still points at the pinned HEAD and is checked out nowhere else;
   otherwise it checks out the pinned HEAD detached and says where the branch is now. Then it
   rebuilds the staged content and the working files as two separate steps, copies the archived
-  files back and re-hashes them, and prints the rebuild commands of the disposable roots. It
+  files back and re-hashes them, recreates the listed empty directories, and prints the rebuild
+  commands of the disposable roots. It
   journals `unpark` `completed` with the new worktree's id and path and
   `parked: { op_id, worktree_id, path }`. It never deletes and never overwrites; after a crash the
   entry is still parked and the output says to retry with `--to`.
@@ -145,6 +150,9 @@ Cases, on hermetic fixtures:
    unparked.
 8. The park output states that rescue refs and the registry live in `.git`, so nothing can be
    unparked after a re-clone, while the archive copies survive.
+9. A worktree whose only extra content is an empty untracked directory and a nested pair of empty
+   directories parks without a refusal, its manifest lists the empty ones, and `unpark --apply`
+   recreates them with their mode (C15).
 
 Mutations - the gate exits 1 after each single change; run once by the building agent and listed
 in its handoff. A mutation that leaves the gate green is a finding to report, not one to drop:

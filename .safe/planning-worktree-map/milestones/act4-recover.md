@@ -15,7 +15,7 @@ out_of_scope:
   - Work lost before this tool existed, directories git does not know, a registry that was deleted.
 expected_coordination:
   - act3 - three exports named in act3's handoff: the verification walk (finish), the restore path into a path that does not exist (rollback), and the injectable stop inside the removal (the cases). Never re-implement any of them.
-  - act2 - `recover` takes the repository lock, re-checks through the frame on light reads, and writes through the same journal. A bare `recover` prints the list act2's `interrupted` collector builds; this milestone never folds the journal itself. An interrupted operation makes act2 refuse that worktree with `interrupted-operation`, whose data carries the `recover <op_id>` line.
+  - act2 - `recover` composes act2's exported checks in recover mode (named in act2's handoff), never the plan frame, and writes through the same journal. A bare `recover` prints the list act2's `interrupted` collector builds; this milestone never folds the journal itself. An interrupted operation makes act2 refuse that worktree with `interrupted-operation`, whose data carries the `recover <op_id>` line.
   - act1 - refusal codes (a new one is a thread to act1), the event shapes of `prepared`, `completed` and `rolled-back`, and the predicate a slim finish re-runs.
   - life1 stops and prints the `recover <op_id>` line when one of its targets has an interrupted operation; it never calls `recover` (actions thread A4.2).
   - view2 announces interrupted operations with the command line from act2's collector; nothing here talks to the page.
@@ -37,6 +37,14 @@ C2: `.safe/confer/2026-11-13-2200-worktree-map-approach.md`.
 - **Three verbs in one.** `recover` lists; `recover <op_id> --finish` or `recover <op_id>
   --rollback --to <path>` shows what it would do; `--apply` acts. It takes the repository lock
   like every acting verb.
+- **Recover mode, not the plan frame (code-review C2).** The frame would refuse every interrupted
+  operation for the very `interrupted-operation`, missing row and `observed.head` mismatch that
+  recover exists to clear, and a light read of a half-removed directory gives no row. So recover
+  composes act2's exported checks itself: identity and targets come from the journal's `prepared`
+  event (worktree id, path, HEAD, targets), never from a light read of what is left; then the
+  repository lock, the live-signal check (`isActive` over its `live` sources) and the C1/C2
+  refusals that still apply. Skipped, and only here: `interrupted-operation`, the missing-row
+  check and the `observed.head` comparison. Finishing a `slim` goes the same way.
 - **Finish a park.** The directory may be intact, partly removed or gone. act3's verification walk
   runs over what is still there against the `prepared` record: every entry must be captured,
   archived or inside a disposable root, with the same bytes as at park time. Then the removal
@@ -48,7 +56,7 @@ C2: `.safe/confer/2026-11-13-2200-worktree-map-approach.md`.
   `--to` is required and must not exist (`target-exists`). The original path is not written to,
   not merged into and not removed; the output names it and what is still in it. `rolled-back`
   carries the new path.
-- **Finish a slim.** The remaining targets pass the predicate and the frame's re-checks again,
+- **Finish a slim.** The remaining targets pass the predicate and the recover-mode checks again,
   then go; `completed`. **Roll back a slim**: nothing is deleted; `rolled-back` names what was
   already gone, with the rebuild command for a root and "cannot be brought back" for a discarded
   file.
@@ -72,18 +80,20 @@ C2: `.safe/confer/2026-11-13-2200-worktree-map-approach.md`.
 ## Gate
 
 Cases, on hermetic fixtures that interrupt a park through act3's removal stop at three points -
-after `prepared` with nothing removed, partway through the removal, after the removal but before
+after `prepared` with nothing removed, partway through the removal after the worktree's `.git`
+file was removed (files still on disk, no row a light read can give), after the removal but before
 `completed` - and a slim partway:
 
 1. A bare `recover` lists all four with their op ids, and `recover <op_id>` without `--apply`
    changes nothing.
-2. `--finish --apply` completes each and journals `completed`; a second finish is harmless; a
-   finish refuses `unaccounted-entry` while the directory holds an entry the `prepared` record does
-   not account for.
-3. `--rollback --to <fresh path> --apply` of each park leaves a registered worktree at that path at
-   the pinned HEAD with the staged content, the working files and the archived files restored,
-   leaves the original path byte-identical, and journals `rolled-back`; a `--to` that exists is
-   refused `target-exists`.
+2. `--finish --apply` completes each, the park interrupted after its `.git` file was removed
+   included, and journals `completed`; a second finish is harmless; a finish refuses
+   `unaccounted-entry` while the directory holds an entry the `prepared` record does not account
+   for.
+3. `--rollback --to <fresh path> --apply` of each park, the one interrupted after its `.git` file
+   was removed included, leaves a registered worktree at that path at the pinned HEAD with the
+   staged content, the working files and the archived files restored, leaves the original path
+   byte-identical, and journals `rolled-back`; a `--to` that exists is refused `target-exists`.
 4. Rolling back the slim deletes nothing further and prints the rebuild commands; finishing it
    re-runs the predicate on the remaining targets.
 5. With the registry unreadable, `recover` changes nothing and prints the by-hand git commands.

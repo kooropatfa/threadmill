@@ -24,7 +24,8 @@ out_of_scope:
 expected_coordination:
   - life1 - hands over the final verb and flag spellings of the end-of-run command (`run-end`, `--checkout`, `--member`, `--apply <id>` are working names). SKILL.md and the `/t-w` skill quote them.
   - inv1 - registers the `worktree-map` harness in `bin/selftest.mjs` and writes the contract doc, including the paragraph on how the machine file's `roots` relate to the panel's discovery roots, which the skill links to. The machine file's keys (`roots`, `archive_dir`, `policy`, the allowlist section) are inv1's to document.
-  - inv2 - its record reader under `bin/lib/wtmap/inventory/record/` is the one worktree-map module the S94 exemption row names.
+  - inv1, inv2, prov2 - each names its one record-lib import in its own `expected_coordination` and sends the importing module's path and reason by thread; S94 gets one exemption row per module (code-review C4): inv1's core (the name constants of `record-location.mjs` only), inv2's record reader under `bin/lib/wtmap/inventory/record/` (the same constants, no resolver), prov2's `liveness` (the path-building helper of `beats-dir.mjs` only, never its environment or working-directory fallback, code-review C5).
+  - prov1 - its lock error names the lock path and the exact by-hand removal after checking that no such process runs (C14); the `/t-w` docs carry the same two lines, taken verbatim by thread.
   - act4, view2 and view3 are named in the docs only; the verbs (`table`, `map`, `plan`, `apply`, `slim`, `park`, `unpark`, `recover`) and the panel tab (decision 0001) are frozen in this plan. A spelling that changes is a thread to this milestone.
   - The home-write carve-out lists the machine file, the state directory (page, saved inventory, saved dry runs) and the archive (`archive_dir`). Decision 0002 gives the Phase 2 disk sentence and the Phase 6 member sentence: a finished member's folder is parked right after its PR lands, mid-run included.
   - Open PR #63 edits files listed in `owns` (#60 no longer does: the planning-skill files are cut). If #63 (SKILL.md as a router; phase detail moved to `references/phases.md`) lands first, find each sentence by content in its new home and claim that file by thread before editing it.
@@ -63,16 +64,22 @@ What it does, in order. The tool runs only `git`; everything else is the skill's
    `open` is blocked; give the owner the command instead. `table` for a terminal answer.
 4. **Acting.** The owner pastes the copied block, or runs it himself. The skill runs `plan -`,
    shows the dry run, and runs `apply <id>` only on the owner's yes in this session. `unpark` and
-   `recover` the same way: show first, act on a yes. These run outside the Bash sandbox, like
-   `git worktree add`, because they remove worktrees and write refs.
-5. **Docs it carries.** The allowlist section of the machine file with one example (decision
+   `recover` the same way: show first, act on a yes.
+5. **What runs outside the sandbox (code-review C9).** The skill says it plainly: `map`, the
+   first-run machine-file write, `plan` and `apply`, `park`, `unpark`, `slim`, `recover` and
+   `run-end` all run outside the Bash sandbox, like `git worktree add` - they write the registry
+   in the repo's `.git`, refs, or files in the home directory. Only `table` on a saved inventory
+   and `--help` run inside it.
+6. **Docs it carries.** The allowlist section of the machine file with one example (decision
    0301, not raised: the machine file); where the archive goes (`archive_dir`), and plainly that
    rescue refs and the registry live in the repo's `.git`, so after a re-clone nothing can be
    unparked, while the archive copies survive; recovery by hand for the day the tool is not
    there: `git for-each-ref refs/wt-rescue/`, then `git worktree add <path> <ref>`; the archive
-   is plain files with a manifest. Everything else links to `references/worktree-map.md`.
-6. Names the panel tab in one line (decision 0001).
-7. Speaks the owner's language; the tool's output stays English.
+   is plain files with a manifest; a lock that stays held (C14): the same two lines prov1's error
+   prints - the lock path, and its removal by hand after checking that no process with the
+   recorded pid runs on the recorded host. Everything else links to `references/worktree-map.md`.
+7. Names the panel tab in one line (decision 0001).
+8. Speaks the owner's language; the tool's output stays English.
 
 ## The other files, in one line each
 
@@ -86,9 +93,12 @@ What it does, in order. The tool runs only `git`; everything else is the skill's
   - **S99** imports every module under `bin/lib/**`, recursively (`references/bin-architecture.md`
     5.1 B), and asserts it reached at least one module under `bin/lib/wtmap/`.
   - **S94**'s import tell matches a relative import of `record-location.mjs` or `beats-dir.mjs` at
-    any depth (`../` chains included), and gains one exemption row with its reason: inv2's record
-    reader imports the name constants and calls no resolver. Key that row by the path relative to
-    `bin/`, not by basename - module names such as `collect.mjs` repeat under `wtmap/`.
+    any depth (`../` chains included), and gains one exemption row per worktree-map module that
+    imports a record lib, each with its reason (code-review C4): inv1's core and inv2's record
+    reader import the name constants of `record-location.mjs` and call no resolver; prov2's
+    `liveness` imports the path-building helper of `beats-dir.mjs` only, never its environment
+    or working-directory fallback. Key each row by the path relative to `bin/`, not by basename -
+    module names such as `collect.mjs` repeat under `wtmap/`.
 - `skills/threadmill/SKILL.md`: the rows of section 2 of the sketch - the Hard-rules carve-out,
   the "does NOT do" bullet, the handoff-section sentence "no local state outside the repo", the
   Phase 2 bookkeeping list (provenance's half sentence) and disk sentence, the Phase 6 removal
@@ -114,10 +124,10 @@ What it does, in order. The tool runs only `git`; everything else is the skill's
 ## Pitfalls
 
 - **S90 half 1:** the new skill's body must not name the pre-rebrand orchestrator.
-- **The widened S94 and S99 see every new worktree-map module.** A second module that imports the
-  record lib directly, a shebang or an executable bit under `bin/lib/wtmap/` is a finding for its
-  owner by thread - never a second exemption row without the orchestrator's reason, never a
-  blanket `wtmap/**` row.
+- **The widened S94 and S99 see every new worktree-map module.** The three listed imports are not
+  findings. An UNLISTED module that imports a record lib, a shebang or an executable bit under
+  `bin/lib/wtmap/` is a finding for its owner by thread - never an extra exemption row without
+  the orchestrator's reason, never a blanket `wtmap/**` row.
 - **The generator overwrites hand edits** in alias directories. Edit the canonical, regenerate.
 - **A cut PR list is worse than none.** A missing merged PR keeps a row (the safe side), but the
   page would say "checked"; hence the loud stop at the limit.
@@ -131,9 +141,10 @@ What it does, in order. The tool runs only `git`; everything else is the skill's
    `git status --porcelain skills/` empty with `skills/t-w/SKILL.md` present (both mirrors).
 2. `node skills/threadmill/bin/safe-selftest.mjs` reports 0 FAIL while
    `skills/threadmill-worktrees/SKILL.md` exists with no legacy activation phrase in its
-   frontmatter; S99 has imported modules under `bin/lib/wtmap/`; S94 has found inv2's record reader
-   through the widened tell, and an exemption row that matches no file fails (new: today only a
-   stale S93 table row does).
+   frontmatter; S99 has imported modules under `bin/lib/wtmap/`; S94 has found all three listed
+   modules (inv1's core, inv2's record reader, prov2's `liveness`) through the widened tell, each
+   exempted by its own row with its reason, and an exemption row that matches no file fails (new:
+   today only a stale S93 table row does).
 3. `skills/threadmill-worktrees/SKILL.md` contains the literal `git for-each-ref refs/wt-rescue/` -
    the one doc item that matters when the tool is gone (quote `git grep -nF` of it in the handoff).
 4. `node skills/threadmill/bin/selftest.mjs` exits 0 with a `worktree-map` row among the harnesses

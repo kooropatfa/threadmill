@@ -34,8 +34,16 @@ Nothing below needs the chat that produced it.
    c. DONE: `actions` has act1-act4, `lifecycle` life1-life2, `view` view1-view3.
    d. DONE 2026-11-14 (all four answers = recommended). The original step read: Batch review with the owner: `/simplify` the decision set, run `/copy-panel` over the
       questions, then ask in plain Polish about what he will see, not about code.
-   e. Synthesize `milestones/`, run the sanity gate, then the finisher (`/simplify`, `/code-review`).
-   f. Hand off: `bootstrap-agents.mjs .safe/planning-worktree-map/milestones`, then `threadmill`.
+   e. DONE 2026-11-14: `milestones/` synthesized, gate PASS, finisher `/simplify` + `/code-review`
+      applied. Re-run the gate after any edit:
+      `node artifacts/synth-tools/gate.mjs <threadmill>/skills/threadmill/bin/bootstrap-agents.mjs milestones`
+      (from this subtree; it lifts the real parser, it never runs bootstrap).
+   f. NEXT, only on the owner's go: execution (Regime 3). Load `threadmill`, branch the run off
+      `kooropatfa/threadmill` `main`, then
+      `node skills/threadmill/bin/bootstrap-agents.mjs .safe/planning-worktree-map/milestones`.
+      Before that: check open PR #63 (rewrites `SKILL.md`, `safe-protocol.md`, the selftests) -
+      merge order decides where life1/life2 find their sentences. Checkpoint the owner after the
+      stage-1 milestones (see `synthesis.md`).
 
 ## STATUS
 - Last updated: 2026-11-14 00:30 UTC by planner (second session, Opus 5.5)
@@ -45,13 +53,15 @@ Nothing below needs the chat that produced it.
   decision set went through `/simplify` (4 reviewers) and `/copy-panel`, 8 questions became 4, the
   owner answered all 4 with the recommended option (2026-11-14 01:14 UTC). **P6 SYNTHESIZED** - 15
   final milestones in `milestones/`, 7 waves, sanity gate PASS; details in `synthesis.md`.
-  **Finisher step 1 `/simplify` DONE** - F1-F33 applied (`finisher-simplify.md`), gate PASS again.
-  Next: finisher step 2 `/code-review` over `milestones/`, then the P7 handoff.
-- Estimate (after `/simplify`, 2026-11-14): about 21 agent hours for the milestones plus 2-3 for
-  orchestration (range 20-27); critical path about 11.25 h, two calendar days, tight. The owner was
-  first told 9-11 h; it doubled (view3, act4, the record in-use check, the beat-tier liveness,
-  batched git, seven mutation campaigns priced honestly). Delivery: one PR, with an owner
-  checkpoint after the stage-1 (read-only map) milestones and before anything from stage 2 merges.
+  **P6 finisher DONE**: `/simplify` (F1-F33, `finisher-simplify.md`) and `/code-review` (C1-C15,
+  `finisher-code-review.md`) applied; sanity gate and parser lint PASS. **PLAN IS SAFE-READY.**
+  P7 handoff is printed, NOT run: the owner asked for planning only (2026-11-14). Execution starts
+  only on his go.
+- Estimate (final, 2026-11-14): about 23 agent hours for the milestones plus 2-3 for orchestration
+  (range 22-29); critical path about 12.5 h, two to three calendar days. The owner was first told
+  9-11 h; it more than doubled (view3, act4, the record in-use check, beat-tier liveness, batched
+  git, fixes from review, seven mutation campaigns priced honestly). Delivery: one PR, with an
+  owner checkpoint after the stage-1 (read-only map) milestones and before stage 2 merges.
 - Orchestrator rulings (2026-11-14, close the matching threads; synthesis applies them):
   1. `parked` and `interrupted` are actions' collectors (`act2`, `act3`) at REPO scope
      (`repos[].parked`, `repos[].interrupted`); the view flattens across repos.

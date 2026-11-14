@@ -25,7 +25,7 @@ expected_coordination:
   - life2 adds the half sentence in `SKILL.md` Phase 2 that points at the dispatch item written here.
 ---
 ## Scope
-You own the write side of provenance: the one recording function that `map` and `park` call, and the verb `born` that the dispatch step runs right after `git worktree add`. Recording appends a worktree's answer the first time it is seen, or when a better one appears, so it outlives the transcripts. `born` records what Threadmill knows at birth - run, member, milestone, scope, branch, path - idempotently, one worktree or many per call. A record never authorizes cleanup.
+You own the write side of provenance: the one recording function that `map` and `park` call, and the verb `born` that the dispatch step runs once its stamp names the worktree. Recording appends a worktree's answer the first time it is seen, or when a better one appears, so it outlives the transcripts. `born` records what Threadmill knows at birth - run, member, milestone, scope, branch, path - idempotently, one worktree or many per call. A record never authorizes cleanup.
 
 ## Why this is last in the area
 It needs the writer (`prov1`), and the blocks it snapshots and the rank it compares by (`prov2`).
@@ -58,6 +58,7 @@ Milestone shape and sanity gate: `skills/threadmill/SKILL.md` -> "For planners".
   the at-birth record. The same different facts again: nothing.
 - **What `born` refuses.** Per object, with a reason code and nothing appended for it: a path that
   is not a registered worktree of the repository, a facts branch the worktree is no longer on, a
+  facts `worktree` that is null (`worktree-not-stamped`: dispatch stamp (a) has not run yet), a
   facts `worktree` whose real path is not the given path, an object without `id`; the other
   objects still go in, and the exit is 1. Exit 2: unreadable or incomplete facts - one malformed
   line refuses the whole input and nothing is appended. Exit 3: the registry could not be
@@ -67,12 +68,14 @@ Milestone shape and sanity gate: `skills/threadmill/SKILL.md` -> "For planners".
   the dispatch step runs `born`. All end in the same append and the same idempotence check.
 - **Failure at dispatch does not stop the dispatch.** The verb says why and returns non-zero; the
   worktree exists and the next `map` will observe it.
-- **The document edit.** One added item under "Dispatch bookkeeping" and one line in "The
-  mandatory pattern", quoting `born <worktrees_root>/<slug> --at-birth --facts
-  <record dir>/agents/<id>-<slug>.json --run <run_id>` at the skill install path like every other
-  tool call in that file, and one sentence that a wave may pipe its members' facts as JSON lines
-  into a single `born --at-birth --facts -`. The case extracts the quoted command from the
-  document and runs it, so the text and the tool cannot drift apart.
+- **The document edit.** One added item under "Dispatch bookkeeping", placed after (a), and one
+  line in "The mandatory pattern" after `git worktree add`, both saying the order: `git worktree
+  add`, then dispatch stamp (a) writes the agent file's `worktree`, then `born
+  <worktrees_root>/<slug> --at-birth --facts <record dir>/agents/<id>-<slug>.json --run <run_id>`
+  (quoted at the skill install path like every other tool call in that file), then the launch.
+  One sentence adds that a wave may pipe its members' facts, once their stamps are written, as
+  JSON lines into a single `born --at-birth --facts -`. The case extracts the quoted lines from
+  the document and runs them in that order, so the text and the tool cannot drift apart.
 - **Prompt text.** The excerpt is stored as prov2 produced it, at most 200 characters, in the
   owner-only registry (decision 0201: excerpt).
 - **No mutation campaign.** Nothing here deletes or moves anything; the cases under `## Gate` are
@@ -87,15 +90,21 @@ Cases, on a fixture repository:
   facts at most one more that leaves the birth record the answer;
 - `born --facts -` with three JSON lines appends three lines through one append and one sync,
   counted through prov1's `io`; one malformed line appends nothing and exits 2;
-- each refusal (not a registered worktree, a branch the worktree is no longer on, a facts
-  `worktree` whose real path differs, an object without `id`) appends nothing for that object
-  while a valid object in the same input is appended;
+- each refusal (not a registered worktree, a branch the worktree is no longer on, a null facts
+  `worktree` as `worktree-not-stamped`, a facts `worktree` whose real path differs, an object
+  without `id`) appends nothing for that object while a valid object in the same input is
+  appended;
 - an unwritable registry makes `born` exit 3 with the errno, and the recording function report it
   for that repository while another repository is recorded;
-- the command quoted under Dispatch bookkeeping in `skills/threadmill/references/launch-modes.md`,
-  run with its placeholders filled right after `git worktree add`, makes that row's `origin` say
-  recorded by Threadmill at birth, and keeps that answer after the fixture's transcripts are
-  deleted, its agent files are removed by a commit and the worktree directory is removed.
+- the real dispatch order, with no pre-filled agent file: the member's agent file as
+  `bin/bootstrap-agents.mjs` writes it (`worktree: null`), then the lines quoted in
+  `skills/threadmill/references/launch-modes.md` in the document's order - `git worktree add`,
+  stamp (a) committed through `safe-write.mjs` as the document prescribes, the quoted `born` with
+  only the run's own values substituted - makes that row's `origin` say recorded by Threadmill at
+  birth, and keeps that answer after the fixture's transcripts are deleted, its agent files are
+  removed by a commit and the worktree directory is removed;
+- the same quoted `born` run between `git worktree add` and stamp (a) refuses
+  `worktree-not-stamped`, exits 1 and appends nothing; run again after the stamp, it records.
 
 ## What was cut, and what covers the gap
 - **General git hooks** (confer): first-observed recording covers worktrees made by hand or by an
@@ -115,6 +124,9 @@ Cases, on a fixture repository:
   Reconstructing again costs a second pass over gigabytes of transcripts.
 - **A scope line is free text.** It goes into one JSON string on one line; passing it as a shell
   flag is where quoting breaks, which is why `born` reads facts as JSON and has no scope flag.
+- **Bootstrap writes `worktree: null`.** Until dispatch stamp (a) the agent file names no
+  worktree, so a `born` placed before the stamp would record a member without a path. Hence the
+  order in the document and the refusal; a fixture with `worktree` already filled hides both.
 - **The agent file's `worktree` may be relative.** The schema example in
   `references/field-yml-schema.md` shows one; the dispatch stamp writes an absolute path. Compare
   real paths; refuse what cannot be resolved without guessing a base.

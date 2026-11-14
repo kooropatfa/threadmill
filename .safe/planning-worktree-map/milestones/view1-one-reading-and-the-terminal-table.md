@@ -14,7 +14,7 @@ out_of_scope:
   - Any language besides Polish - strings sit in one table so a second language is a later, separate change.
 expected_coordination:
   - prov2 - delivers `origin` (commissioner, birth, claims) and `about` (the headline already chosen, fallback included, with its source; member, plan, ask) inside the inventory, and exports their closed lists (shapes sketch, sections 3-4). A member is a row whose `about.member` is set. Never read the registry.
-  - inv2 - delivers the verdict (state, reasons with their data, `about-unknown` included, offers, the `bulk` flag, `idle_days`, `last_activity`) and the state, work, remote, pr, activity and `record` blocks, and exports from `verdict.mjs` the lists of states and reason codes with the data keys of each. Write labels against those lists, not against the planning sketch. A record checkout is what the `record` block says; inv1's name hint only groups.
+  - inv2 - delivers the verdict (state, reasons with their data, `about-unknown` included, offers, `idle_days`, `last_activity`; there is no `bulk` flag - a bulk control skips a row whose `reasons` contain `about-unknown`, and this reading keys on that reason and nothing else) and the state, work, remote, pr, activity and `record` blocks, and exports from `verdict.mjs` the lists of states and reason codes with the data keys of each. Write labels against those lists, not against the planning sketch. A record checkout is what the `record` block says; inv1's name hint only groups.
   - inv1 - owns the CLI entry and its seams (`command.mjs` and `selftest.mjs` anywhere under `bin/lib/wtmap/`), the fixture kit, the contract document, the schema validator, `ctx.stateDir` and the saved-inventory reader. `table` reads through that reader, never its own parsing; the fixture inventory goes through the validator before it is rendered.
   - inv3 - delivers the disk block. Until it lands a real row has no size - shown as not measured, never as zero.
   - view2 imports this reading and the fixture inventory. Publish the exported names on a thread when they are stable.
@@ -43,6 +43,9 @@ What the reading provides:
   source named, exactly as prov2 chose it. A null headline reads "Nie wiadomo, o czym to jest"
   next to the label of the verdict's `about-unknown` reason - never a blank, and no fallback of
   this reading's own.
+- **Hand-only rows** (C1). A row whose verdict `reasons` contain `about-unknown` is marked
+  hand-only: no bulk control selects it, a single tick may. The mark keys on that reason and
+  nothing else; no `bulk` field exists and none is read. view2's bulk controls take the mark.
 - **Polish labels** for verdict states, reason codes with their data, commissioner kind, source,
   confidence, birth source and unknown reason. A code with no label is printed raw and marked as
   unknown, never dropped.
@@ -86,7 +89,10 @@ The cases examine text: what the table and the reading return. Two inputs, on pu
   a block that is an error, a block that was not collected, a detached HEAD, a row with a null
   headline and the `about-unknown` reason, two repos, parked and interrupted blocks on both repos
   in the shape of the actions sketch at repo scope (one of them an error block), and one text
-  field carrying markup (view2 needs it). It lives in `view/fixtures/` and view2 imports it.
+  field carrying markup (view2 needs it). For view2 it also carries (C11) top-level `volumes`
+  with total and free bytes, `disk` blocks with rebuildable and discard parts and one marked
+  `upper_bound`, and at least one row whose verdict holds two offers. It lives in
+  `view/fixtures/` and view2 imports it.
 - **A real scan** of the fixture kit's repository through `table --scan`. A hand-written shape
   production never emits is how `panel-selftest` once stayed green on a broken chain; this case
   fails when the scanner and the reading disagree about a field.
@@ -105,6 +111,12 @@ Cases:
   line naming the file and no table;
 - every verdict state, reason code and provenance code that inv2 and prov2 export as lists has a
   Polish label, so a code added there without a label here turns the case red;
+- a row is hand-only exactly when its `reasons` contain `about-unknown`: the fixture's
+  `about-unknown` row is, a row with offers and no such reason is not, and a handcrafted row
+  carrying `bulk: false` without that reason is not;
+- the fixture inventory holds every item listed above for view2 (`volumes`, the disk parts, an
+  `upper_bound` size, a row with two offers, the `about-unknown` row), so none of them can drop
+  out of it silently;
 - no file under the view prefix holds an emoji or a long dash.
 
 The cases cannot see how a terminal draws the text; nothing here claims they do.

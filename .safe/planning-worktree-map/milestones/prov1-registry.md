@@ -19,6 +19,7 @@ expected_coordination:
   - act2 takes its action lock through the exclusive-entry primitive exported here (no wait), under a name of its own in the exported directory, and appends journal lines through the writer. Its cases pass a failing `io` through the public append to prove nothing is removed when the journal write fails.
   - act2 (`interrupted`), act3 (`parked`), prov2 and prov3 take the `registry` block through the one exported function and never open the file. They do not re-test "unreadable means error, never empty" - that case lives here. act1's folds take its events as a plain argument.
   - Envelope, promises, the shared directory and the `io` option are in `areas/provenance/artifacts/registry-and-provenance-shapes.md`, section 1.
+  - life2 - its documentation carries the same two lines as the held-lock error (the lock path with the holder, and the by-hand removal after checking that no such process runs); send it the wording by thread once the error text is fixed.
 ---
 ## Scope
 You own the worktree-map registry: one append-only JSON-lines file per repository in its common git dir, shared by provenance records and the actions journal; its one writer and reader; one memoized read per repository per scan for every consumer; and the one exclusive-entry lock primitive that the append guard and the actions lock both use. An append is whole or absent and synced before it returns; every failure reaches the caller; unreadable is an error, never empty.
@@ -48,6 +49,12 @@ The actions area cannot journal `prepared` before a removal (contract C2) until 
   that cannot be read. It either waits, with a bound that ends in a thrown error and never in an
   unguarded write, or does not wait at all. The append guard uses it waiting, held for one append
   only (check the last byte, write, sync, release); act2's action lock uses it without waiting.
+- **A stale entry can be cleared by hand.** Held stays held: the primitive never removes an entry
+  it cannot prove dead. But a refusal as held, and the error that ends a wait, carry two lines:
+  the lock path with what the entry says of its holder (host, pid, start time, or that it cannot
+  be read), and the exact command that removes that entry, to run only after checking on that
+  host that no such process runs. A crashed holder on another host, or one a sandbox answers with
+  EPERM, otherwise blocks the repository for good.
 - **Durable by default.** Every append is synced before it returns; the directory too when the
   file was just created. One append may take several events and sync once.
 - **Owner-only.** The directory and the file are created owner-only: lines hold private paths and
@@ -88,7 +95,12 @@ Cases, on a temporary repository with a linked worktree:
 - the lock primitive: a second no-wait entry is refused as held; a waiting entry ends in a thrown
   error after its bound; release by a non-owner is refused; an entry whose holder is gone on this
   host is reclaimed by exactly one of two reclaimers; an entry whose holder answers EPERM, or
-  that names another host, stays held.
+  that names another host, stays held;
+- clearing a stale entry: for an entry naming another host, for one whose holder answers EPERM
+  and for one that cannot be read, both the no-wait refusal and the error that ends a wait name
+  the lock path, the holder's host, pid and start time as the entry records them, and the removal
+  command; the entry is still there afterwards; running that command by hand lets the next entry
+  succeed.
 
 Mutations, each run once by the building agent and listed in its handoff; each must turn a case
 red (one that leaves the gate green is a finding to report):
