@@ -79,13 +79,6 @@ import { sessionAgentId } from "./session-id.mjs";
 // declared twice (here and at threadmill-panel.mjs:346) as a 1001-class duplication, and a lib that
 // re-typed the list would keep that defect alive in the file that exists to end it.
 export const COORD_WORKTREE_BASES = new Set(COORDINATION_WORKTREE_NAMES);
-// A repo that keeps MORE THAN ONE record keeps each in its own worktree, named `_safe_<slug>` /
-// `_safe-<slug>` beside the default one. Those are coordination worktrees by the same construction
-// — a record moved out of the feature worktree on purpose — and matching the three bare names only
-// classified every one of them INHERITED, so the write guard refused the worktree it had just been
-// pointed at (docs/bugs/2026-11-14-first-write-dies-as-a-race-and-a-parked-worktree-takes-the-write.md).
-export const isCoordinationWorktreeName = (name) =>
-  COORD_WORKTREE_BASES.has(name) || /^_safe[_-][A-Za-z0-9._-]+$/.test(name);
 
 function git(args, cwd) {
   const r = spawnSync("git", args, { cwd, encoding: "utf8" });
@@ -177,7 +170,7 @@ export function classify({ safeRoot, cwd } = {}) {
 
   // Rule 2 — coordination-record exemption (see the header block).
   const recordHome = path.basename(path.dirname(safeRootAbs));
-  if (isCoordinationWorktreeName(recordHome)) {
+  if (COORD_WORKTREE_BASES.has(recordHome)) {
     return { ...out, verdict: "owned", matched_predicate: "coordination-record",
       reason: `record lives in the '${recordHome}' coordination worktree — the canonical safe home (0103-A), not a carried ghost` };
   }
