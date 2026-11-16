@@ -1,9 +1,11 @@
 # The record's first write dies as a "race", and a parked `_safe` takes the write
 
+**A problem report with a proposal. Nothing in the tool is changed by this document or its PR.**
+
 Found 2026-11-14 while running a planning record and six Peasants in a repo that carries
 `safe/<slug>-planning` branches, gitignores `.safe/` on its feature branches and keeps a parked
 record in the default `_safe` worktree. Every state below was reproduced on the live tree
-(`e2c49f2`, git 2.45.2) in a scratch repository before anything was changed.
+(`e2c49f2`, git 2.45.2) in a scratch repository.
 
 ## What happens
 
@@ -32,7 +34,7 @@ record with plain git.
 4. **A second record's own worktree is refused as INHERITED.** The coordination-record rule of the
    ownership classifier matches three bare names (`_safe`, `_ledger`, `_hub`). A repo that keeps
    several records keeps each in `_safe_<slug>`; pointed at one with `SAFE_WORKTREE`, the write
-   guard refuses it as inherited. So the way out of defect 2 was closed too.
+   guard refuses it as inherited. So the way out of defect 2 is closed too.
 
 ## Repro (scratch repo, bare remote, `SAFE_BASE=main AGENT_ID=planner SAFE_PUSH=0`)
 
@@ -50,41 +52,39 @@ SAFE_BRANCH=other-record STAGE .safe/planning/t4.md        # 2: exit 0, t4.md is
 SAFE_BRANCH=third SAFE_WORKTREE=$PWD/../repo-worktrees/_safe_x STAGE .safe/planning/t5.md   # 1 again
 ```
 
-## The fix
+## Proposal (for the tool's owner to accept, change or reject)
 
-- **First write.** A complete checkout with no record is the first write: the record dir is
-  created (`field.yml safe.dir`, else `.safe`) and the write proceeds, with one stderr line saying
-  a record was started and where. Completeness is read from git's own files (HEAD resolves, the
-  index exists, `index.lock` is not held), so a racer who peeks mid-checkout still waits. A record
-  is started only in a **linked** worktree; a repository of its own in that place (a clone, a
-  feature checkout the env points at by mistake) is still refused, which is what S84 pins.
-- **The terminal error says what is there** (no path / not a checkout / a repository of its own /
-  an unfinished checkout) instead of naming a race nobody observed.
+- **First write.** Treat a complete checkout with no record as the first write: create the record
+  dir (`field.yml safe.dir`, else `.safe`), proceed, and say on stderr that a record was started
+  and where. Read completeness from git's own files (HEAD resolves, the index exists, `index.lock`
+  is not held), so a racer who peeks mid-checkout still waits. Start a record only in a linked
+  worktree; a repository of its own in that place (a clone, a feature checkout the env points at
+  by mistake) stays refused, which is what S84 pins today.
+- **The terminal error** names what is at the path (no path / not a checkout / a repository of its
+  own / an unfinished checkout) instead of a race nobody observed.
 - **Parked worktree.** For the default `_safe` only: when it sits on a named branch that is neither
-  the resolved coordination branch nor the base, a call that NAMED its branch (env or `field.yml`)
-  is refused, with both branches and the two ways out. A call that named nothing keeps today's
-  behaviour and says so, with the declaration to add - repos exist whose `_safe` sits on a branch
-  they never declared, and refusing those would strand live runs. An env-named root is the
-  operator's own statement and is not checked; nor are the legacy `_ledger` / `_hub`.
-- **Ignored record path.** Refused before `git add`, naming the rule with its file and line and
-  the one-time repair on the coordination branch. Not forced: `add -f` on a coarse stage would walk
+  the resolved coordination branch nor the base, refuse a call that NAMED its branch (env or
+  `field.yml`), with both branches and the ways out. A call that named nothing keeps today's
+  behaviour and says so, with the declaration to add. **This is the one behaviour change:** an
+  invocation that exits 0 today would exit 1. Repos exist whose `_safe` sits on a branch they never
+  declared, which is why the unnamed case is proposed as a warning and not a refusal.
+- **Ignored record path.** Refuse before `git add`, naming the rule with its file and line and the
+  one-time repair on the coordination branch. Not `add -f`: on a coarse stage it would walk
   through every other ignore rule under the record.
-- **Named record worktrees.** `_safe_<slug>` and `_safe-<slug>` are coordination worktrees by the
-  same construction as `_safe`.
+- **Named record worktrees.** Count `_safe_<slug>` and `_safe-<slug>` as coordination worktrees.
 
-## Tests
+## Material, if useful
 
-`safe-selftest.mjs` S123 (first write: default worktree, a worktree left behind, a plain directory),
-S124 (parked worktree: named branch refused, own worktree works, unnamed branch told) and S125
-(ignored record path, and the repair). Run on the unfixed bins, exactly those three fail. S84 is
-unchanged and still green: a clone holding only `.ledger.bak/` is still not written to.
+A working implementation of the proposal with three selftest cases exists on the branch
+`proposal/first-write-and-wrong-branch-worktree-code` (commit `66da5e1`, not part of this PR):
+`safe-selftest.mjs` passes 153/153 there, and on the unchanged bins exactly the three new cases
+(S123 first write, S124 parked worktree, S125 ignored path) fail. It was written before the owner
+said that a project session should report and propose, not change the tool; take it, change it or
+ignore it.
 
-## What this does not fix
+## Related
 
-- A new file inside a not-yet-tracked directory of an existing record can still be dropped with
-  `nothing to commit` on git 2.45. That is PR #62, which fixes it; this change does not touch that
-  line.
-- The repo that surfaced this still has to declare its record once (`field.yml` → `safe.branch`),
-  and remove the `.safe/` rule on its coordination branch. Both are now named by the tool.
+- A new file inside a not-yet-tracked directory of an existing record can be dropped with
+  `nothing to commit` on git 2.45. PR #62 covers that; the proposal above does not touch that line.
 - Sandboxed sessions cannot write a worktree outside their own directory at all, so there the
   record tools need a sandbox exception per call. Not a defect of this bin.
