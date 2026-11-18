@@ -10,6 +10,7 @@ owns:
   - README.md
   - docs/feature-catalog.md
   - docs/farm-contract.md
+  - docs/bugs/2026-09-15-worktrees-fill-the-disk.md
 depends_on: [life1]
 done_when: `node skills/_aliases/generate-aliases.mjs`, `node skills/threadmill/bin/safe-selftest.mjs` and the aggregate `node skills/threadmill/bin/selftest.mjs` pass every check listed under `## Gate`.
 out_of_scope:
@@ -32,7 +33,7 @@ expected_coordination:
 ---
 ## Scope
 
-You make the worktree map reachable and documented: the `threadmill-worktrees` skill and its `/t-w` alias, the `safe-selftest.mjs` changes the new files need (S90 on a closed list, S99 recursive, S94 at any import depth), the core skill's sentences the map makes false (home writes, worktree removal, the end-of-run ask), the README, the feature catalog and the farm contract.
+You make the worktree map reachable and documented: the `threadmill-worktrees` skill and its `/t-w` alias, the `safe-selftest.mjs` changes the new files need (S90 on a closed list, S99 recursive, S94 at any import depth), the core skill's sentences the map makes false (home writes, worktree removal, the end-of-run ask), the README, the feature catalog, the farm contract, and PR #53's field report under `docs/bugs/`.
 
 ## Why this is last
 
@@ -106,6 +107,12 @@ What it does, in order. The tool runs only `git`; everything else is the skill's
 - `README.md`, `docs/feature-catalog.md`, `docs/farm-contract.md`: the rows of section 4 of the
   sketch. Both self-test lists already omit `farm-guard`; add it with the new name and drop the
   count.
+- `docs/bugs/2026-09-15-worktrees-fill-the-disk.md`: the field report of PR #53, which this plan
+  supersedes (decision 0002), copied byte for byte from the planning record:
+  `git show safe/worktree-map-planning:.safe/planning-worktree-map/artifacts/pr53/2026-09-15-worktrees-fill-the-disk.md`
+  (taken from #53's head `f39f192`, owner's ask 2026-11-18). Its numbers stay as written. The
+  Phase 2 disk sentence and the Phase 6 removal sentence in `SKILL.md` link to it, as #53's own
+  sentences did.
 - **Cut to a backlog note:** the planning-skill files - open PR #60 edits them. The map already
   offers an idle planning checkout once no run uses it (decision 0101). The orchestrator files the
   backlog note.
@@ -133,7 +140,8 @@ What it does, in order. The tool runs only `git`; everything else is the skill's
   page would say "checked"; hence the loud stop at the limit.
 - **After the merge `/t-w` does not exist on the owner's machine** until `./install.sh --claude`
   is run: the skill farm is machine state (`docs/farm-contract.md`). Put that one command in the
-  PR body and the final handoff.
+  PR body and the final handoff, with the line "Supersedes #53; its field report is carried in
+  `docs/bugs/2026-09-15-worktrees-fill-the-disk.md`." The owner closes #53; agents do not.
 
 ## Gate
 
@@ -149,6 +157,9 @@ What it does, in order. The tool runs only `git`; everything else is the skill's
    the one doc item that matters when the tool is gone (quote `git grep -nF` of it in the handoff).
 4. `node skills/threadmill/bin/selftest.mjs` exits 0 with a `worktree-map` row among the harnesses
    it ran.
+5. `git show safe/worktree-map-planning:.safe/planning-worktree-map/artifacts/pr53/2026-09-15-worktrees-fill-the-disk.md | cmp - docs/bugs/2026-09-15-worktrees-fill-the-disk.md`
+   exits 0, and `git grep -nF 2026-09-15-worktrees-fill-the-disk skills/threadmill/SKILL.md` finds
+   the link (quote both in the handoff).
 
 Not gated, and said so: whether the skill and the amended sentences read well. That is review.
 

@@ -70,7 +70,7 @@ Critical path: inv1 > inv2 > prov2 > prov3 > act3 > life1 > life2 = 11.25 h.
 | view2 | view1, prov3, inv3 | `bin/lib/wtmap/view/page/**` |
 | view3 | view2 | `bin/lib/wtmap/view/panel/**`, `bin/panel/worktrees.js`, `bin/panel/index.html`, `bin/panel/app.js`, `bin/threadmill-panel.mjs`, `bin/panel-selftest.mjs` |
 | life1 | act3 | `bin/lib/wtmap/lifecycle/**`, `references/safe-protocol.md` |
-| life2 | life1 | `skills/threadmill-worktrees/**`, `skills/t-w/**`, `skills/_aliases/generate-aliases.mjs`, `skills/threadmill/SKILL.md`, `bin/safe-selftest.mjs`, `README.md`, `docs/feature-catalog.md`, `docs/farm-contract.md` |
+| life2 | life1 | `skills/threadmill-worktrees/**`, `skills/t-w/**`, `skills/_aliases/generate-aliases.mjs`, `skills/threadmill/SKILL.md`, `bin/safe-selftest.mjs`, `README.md`, `docs/feature-catalog.md`, `docs/farm-contract.md`, `docs/bugs/2026-09-15-worktrees-fill-the-disk.md` (PR #53's report, 2026-11-18) |
 
 Paths under `skills/threadmill/` unless they start with `skills/`, `README` or `docs/`. Shared files,
 one owner each: `references/worktree-map.md` and `selftest.mjs` inv1 (F15); `SKILL.md`,

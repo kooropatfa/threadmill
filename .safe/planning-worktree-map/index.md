@@ -272,4 +272,7 @@ Settled by the orchestrator (engineering, stated to the owner):
 - 0401 "Kopiuj plan" - a command that only dry-runs; a second command acts
 - 0202 owner's own note on a worktree - backlog, out of v1 (`note: null` kept in the format)
 - 0303, 0502 - superseded by 0002; option "merge #53 as is" dropped as unsafe
-Owner action: close PR #53 with a pointer to this plan (agents do not close his PRs).
+Owner action: close PR #53 with a pointer to this plan (agents do not close his PRs). Its field
+report is kept (owner, 2026-11-18): a byte copy from #53's head `f39f192` sits in
+`artifacts/pr53/`, and `life2` lands it at `docs/bugs/2026-09-15-worktrees-fill-the-disk.md` in the
+map's PR, whose body says "Supersedes #53".
