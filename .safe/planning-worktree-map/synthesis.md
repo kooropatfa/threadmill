@@ -142,7 +142,7 @@ pass the plan frame it was told to use (C2). Net +2 h, critical path +1.25 h.
 
 ## Open for the owner / orchestrator
 
-1. **Owner:** nothing to decide. One action: close PR #53 with a pointer to this plan.
+1. **Owner:** nothing to decide. PR #53 closed by the owner on 2026-11-24; its report is carried by life2.
 2. **Stage 1 alone has no `/t-w`** and a stale SKILL.md home-write sentence (both in life2); the
    aggregate registration moved to inv1 (F15). Delivery: one PR at the end, with an owner
    checkpoint after the stage-1 milestones (he runs `worktree-map.mjs map` from the run's worktree,
